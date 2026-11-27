@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 113: the sign-in hand-over to the application shells (T-APPS01-01; spec v0.14 REQ-APP-03, AC-76;
+-- CyberOS SDD — schema v0, part 120: the sign-in hand-over to the application shells (T-APPS01-01; spec v0.14 REQ-APP-03, AC-76;
 -- ADR-011 point 4; plan section 18 and section 6 row 76; baseline v0.4 R-18).
 --
 -- shell_handovers         one row per confirmed hand-over: the SHA-256 (hex) of the random 32-byte code the shell receives, the

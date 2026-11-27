@@ -128,10 +128,12 @@ describe("migration 0091: export_snapshot", () => {
     expect((await db.query<{ n: number }>(`select count(*)::int n from pg_class where relname = 'snapshot_hook_probe'`)).rows[0].n).toBe(0);
   });
 
-  it("lists every table of schema public by name, its columns in order and every row as text forms", async () => {
+  it("lists every table of schema public by name, its columns in order and every row as text forms; never the tables no copy holds (0118)", async () => {
     const snap = (await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r;
+    const excluded = (await db.query<{ t: string[] }>(`select export_excluded_tables() as t`)).rows[0].t;
+    expect(excluded).toEqual(["provider_keys"]);   // REQ-KEY-08, ADR-010 point 6
     const tables = (await db.query<{ t: string }>(`select tablename as t from pg_tables where schemaname = 'public' order by tablename collate "C"`)).rows.map((r) => r.t);
-    expect(snap.tables.map((t) => t.name)).toEqual(tables);
+    expect(snap.tables.map((t) => t.name)).toEqual(tables.filter((t) => !excluded.includes(t)));
     for (const t of snap.tables) {
       const cols = (await db.query<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position`, [t.name])).rows.map((r) => r.c);
       expect(t.columns.map((c) => c.name), t.name).toEqual(cols);

@@ -93,6 +93,13 @@ export function dependencyOrder(tables, fks) {
   return order;
 }
 
+/** The tables no copy holds (ADR-010 point 6, REQ-KEY-08): the database's own declaration, export_excluded_tables() (0118), so the
+ *  export, the backup's fingerprint and this comparison agree; none on a database from before it, which has no such table. */
+export async function excludedTables(db) {
+  const has = (await db.query(`select to_regprocedure('public.export_excluded_tables()') is not null as ok`)).rows[0]?.ok;
+  return has ? (await db.query(`select public.export_excluded_tables() as t`)).rows[0].t : [];
+}
+
 async function targetColumns(db) {
   const r = await db.query(`select c.relname as t, a.attname as c, format_type(a.atttypid, a.atttypmod) as ty
     from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid
@@ -114,8 +121,13 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   // 2. the target: same tables and columns, empty
   const T1 = clock();
   const cols = await targetColumns(db);
+  const excluded = new Set(await excludedTables(db));   // compared by neither side; still required empty below
   const want = new Map(manifest.tables.map((t) => [t.name, t]));
   for (const name of new Set([...cols.keys(), ...want.keys()])) {
+    if (excluded.has(name)) {
+      if (want.has(name)) throw new RestoreRefused(`the export holds ${name}, which no copy may hold; it was not made by this application`);
+      continue;
+    }
     const a = JSON.stringify(cols.get(name) ?? null); const b = JSON.stringify(want.get(name)?.columns ?? null);
     if (a !== b) throw new RestoreRefused(`table ${name} differs between the target (${a}) and the export (${b}); apply the export's migrations (${manifest.schema?.migration}) and nothing else`);
   }

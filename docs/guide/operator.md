@@ -120,6 +120,8 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `CRON_SECRET` | a random value of at least 16 characters, for example the output of `openssl rand -hex 32` (Type Secret); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, health check, nightly journal check) |
    | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
+   | `PROVIDER_KEY_ENCRYPTION_KEY_V1` | optional, only when your organization will save AI provider keys: 32 random bytes in base64, the output of `openssl rand -base64 32` (Type Secret); never in the database, never pasted anywhere else (section 9) |
+   | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, every AI key action answers that keys are unavailable and nothing else changes |
 
    The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
 
@@ -354,7 +356,15 @@ In the folder of the project you are restoring, open the export (named by its st
 the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and
 every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
 
-**What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity and
+**What a restore brings back.** No AI provider key: an export and a backup leave the key table out, so after a restore every
+saved key reads none and its owner saves it again (section 9). A Supabase platform backup does hold the keys, those of people
+whose admission has ended included, so after any restore from a platform backup, run `keys reset --cause restored` before the application serves:
+
+```sh
+node installer/cli.mjs keys reset --cause restored --config restore.env
+```
+
+The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
 a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
 restore uses them by itself; a file storage could not give back intact is named in the stored files step's line and in the backup's
@@ -422,6 +432,48 @@ the administrator enables it under Organization → AI → AI profiles. Before e
 conditions to check with the provider: it must not train on your inputs or outputs, and must keep them for 30 days or less in
 ordinary operation. CyberSkill cannot verify your provider contract; the administrator confirms the conditions, and the
 confirmation is recorded with the profile.
+
+**Cloud profiles and AI keys.** A profile is local (a member's paired workstation runs the model) or cloud: the application's
+server sends the request to the provider's own endpoint, with a provider key. The administrator adds a cloud profile under
+Organization → AI → AI profiles with its evaluation record, its adapter (Anthropic's Messages API is the one this release ships),
+the HTTPS endpoint on that provider's host and the model; it starts disabled, and enabling it shows the conditions above first.
+An endpoint that is not HTTPS or not on the adapter's host is refused. Each cloud profile draws its key from the organization's
+key, which only the administrator saves, replaces or removes under Organization → AI → AI keys, or, where the administrator
+allows it for that profile, from a member's own key, which each member saves on their own screen, My AI keys. Before allowing
+member keys the administrator reads and confirms the statement shown there: the organization does not check the training and
+retention settings of members' own provider accounts. Requests on the organization's key count against the shared allowance;
+requests on a member's key are paid by that member and reserve nothing. A request never moves to another key, member or profile.
+A saved key is never shown again, to anyone: the screens show only that it exists, its provider, its state and when it was saved.
+
+**The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that lives only in Vercel
+(section 2 step 5): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
+`PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`. Set them only when your organization will save AI keys; without them the application
+serves as before and every key action answers that keys are unavailable. The values are optional in the configuration file
+(section 3) too: the installer checks each one's length when present, never prints it and leaves it out of every report. Keep
+the value in your password manager; never paste it into a ticket, a chat or a pull request.
+
+**Rotating it.** Add `PROVIDER_KEY_ENCRYPTION_KEY_V2` in Vercel and in your configuration file, set
+`PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=2` in both, redeploy, then re-encrypt every saved key under version 2 in one transaction:
+
+```sh
+node installer/cli.mjs keys rotate --config install.env
+```
+
+It prints how many keys it re-encrypted. A key whose version is not configured, or that does not decrypt, stops it with nothing
+changed and names the key by its profile and saved time. Afterwards remove `PROVIDER_KEY_ENCRYPTION_KEY_V1` from Vercel and the
+file.
+
+**A lost key-encryption key, or a restore.** If a version still in use is lost, the keys under it cannot be read: requests that
+would use them end with "key unavailable" and the application never deletes a key on its own. Remove them all, recorded with
+the cause, then ask the administrator and the members to save their keys again:
+
+```sh
+node installer/cli.mjs keys reset --cause kek_unavailable --config install.env
+```
+
+An export and a backup leave the key table out, so a restore from one brings back no key (section 7); after a restore from a
+Supabase platform backup, run `keys reset --cause restored` as section 7 says. Records are unaffected either way. In CyberSkill's
+own installation no cloud profile is enabled and no member keys are allowed until a constitution revision allows them.
 
 ## 10. Security settings on your side
 

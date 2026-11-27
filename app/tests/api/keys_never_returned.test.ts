@@ -1,0 +1,89 @@
+// T-KEYS01-01 deciding evidence, "never returned" part (spec REQ-KEY-03, REQ-KEY-08; AC-KEY-03; plan §6 row KEY-03; ADR-010 point 3):
+// no route or page reads the ciphertext column or calls the one function that returns it; only the key module (and, from
+// T-KEYS01-05, the server sender) does, and the key module answers a slot's state and time only. Later key routes add their
+// answers to the sweep below (T-KEYS01-02, -03, -06). T-KEYS01-03 adds the real answers of the member's key route, the rendered
+// My AI keys screen and the Organization screen's AI tab, read by a member, S and a GOD holder with seeded keys.
+import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { boot, as, state, serverMock, req, ctx, res } from "./_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import * as Keys from "@/app/api/v1/keys/route";
+import * as OrgKey from "@/app/api/v1/admin/profiles/[profileId]/organization-key/route";
+import KeysPage from "@/app/keys/page";
+import AdminPage from "@/app/admin/page";
+
+const SRC = join(__dirname, "..", "..", "src");
+const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
+  const p = join(dir, f);
+  return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx)$/.test(f) ? [p] : [];
+});
+/** What only the key module and the sender may name: the column, the secret function and the in-memory decryption. */
+const SECRET_READS = /\bciphertext\b|provider_key_secret|decryptForSend|\bunseal\b/;
+const MAY_READ = ["domain/keys.ts", "domain/providers/"];
+
+describe("no route, page or other module reads a key back (REQ-KEY-08)", () => {
+  it("only the key module and the server sender name the ciphertext, the secret function or the decryption", () => {
+    const readers = files(SRC).map((p) => relative(SRC, p)).filter((p) => SECRET_READS.test(readFileSync(join(SRC, p), "utf8")));
+    expect(readers.filter((p) => !MAY_READ.some((m) => p.startsWith(m)))).toEqual([]);
+    expect(readers).toContain("domain/keys.ts");
+  });
+  it("the key module's answers to routes carry state and time only (the types a route can return)", () => {
+    const src = readFileSync(join(SRC, "domain", "keys.ts"), "utf8");
+    for (const t of ["SaveKeyResult", "RemoveKeyResult"]) {
+      const decl = new RegExp(`export type ${t} = ([^;]+);`).exec(src)?.[1] ?? "";
+      expect(decl, t).not.toMatch(/ciphertext|nonce|key:/);
+    }
+  });
+});
+
+describe("the key routes' answers and the key screens carry no key (T-KEYS01-03; AC-KEY-03)", () => {
+  const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+  const KEK = { PROVIDER_KEY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 7).toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" };
+  const GOD = "00000000-0000-4000-8000-0000000000c1";
+  const keyOf = (who: string) => `sk-test-${"x".repeat(40)}-${who.slice(-4)}`;
+  const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
+  beforeAll(async () => {
+    await boot(); Object.assign(process.env, KEK);
+    await q(`insert into users (id, email, admitted_at) values ($1, 'god.holder@example.test', now())`, [GOD]);
+    await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [GOD, U.stephen]);
+  });
+  afterAll(() => { for (const k of Object.keys(KEK)) delete process.env[k]; });
+
+  it("a member, S and a GOD holder: every answer and screen they get holds no seeded key, no ciphertext and the words ciphertext and nonce nowhere", async () => {
+    const p = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256, enabled) values ('sweep-profile', 'cloud:anthropic', 'cloud', 'm', repeat('a', 64), true) returning id`))[0].id;
+    const closed = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256, enabled) values ('sweep-closed', 'cloud:anthropic', 'cloud', 'm', repeat('a', 64), true) returning id`))[0].id;
+    await q(`select set_member_keys($1, true, encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex'), $2, gen_random_uuid())`, [p, U.stephen]);
+    const answers: unknown[] = []; const screens: string[] = [];
+    as(U.stephen);
+    answers.push(await res(OrgKey.POST(req("POST", { key: "sk-test-" + "o".repeat(40), requestId: randomUUID() }), ctx({ profileId: p }))));
+    for (const who of [U.demo, U.stephen, GOD]) {
+      as(who);
+      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }))));               // saved
+      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who) + "r", requestId: randomUUID() }))));         // replaced
+      answers.push(await res(Keys.POST(req("POST", { profileId: closed, key: keyOf(who), requestId: randomUUID() }))));          // refused
+      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }, `http://test.local/x?key=${keyOf(who)}`))));   // in the address
+    }
+    for (const who of [U.demo, U.stephen, GOD]) {
+      as(who);
+      screens.push(renderToStaticMarkup(await (KeysPage as unknown as () => Promise<ReactElement>)()));
+      // the AI tab: S reads it; anyone else is refused before any key state is read (forbidden(), a 403)
+      try { screens.push(renderToStaticMarkup(await (AdminPage as unknown as (x: unknown) => Promise<ReactElement>)({ searchParams: Promise.resolve({ tab: "ai" }) }))); }
+      catch (e) { expect(who).not.toBe(U.stephen); screens.push(String(e)); }
+    }
+    expect(screens.filter((h) => h.includes("sweep-profile"))).toHaveLength(4);   // three My AI keys screens and S's AI tab
+    const stored = await q<{ ciphertext: string; nonce: string }>(`select ciphertext, nonce from provider_keys where profile_id = $1`, [p]);
+    expect(stored).toHaveLength(4);   // the organization's and three members' keys
+    as(U.demo);
+    answers.push(await res(Keys.DELETE(req("DELETE", { profileId: p, requestId: randomUUID() }))));
+    const out = JSON.stringify(answers) + screens.join("\n");
+    for (const who of [U.demo, U.stephen, GOD]) expect(out).not.toContain(keyOf(who));
+    expect(out).not.toMatch(/sk-test|ciphertext|nonce/i);
+    for (const s of stored) { expect(out).not.toContain(s.ciphertext); expect(out).not.toContain(s.nonce); }
+  });
+});

@@ -1,4 +1,4 @@
-// Sign-in hand-over to the application shells (T-APPS01-01; REQ-APP-03, AC-76; ADR-011 point 4; migration 0113). The shell holds
+// Sign-in hand-over to the application shells (T-APPS01-01; REQ-APP-03, AC-76; ADR-011 point 4; migration 0120). The shell holds
 // a verifier (32 random bytes) and sends its challenge (base64url of its SHA-256) to /auth/shell/start; the confirmation click on
 // /auth/shell/finish stores the SHA-256 of a random 32-byte code with that challenge (60 seconds, single use) and sends the code to
 // the fixed scheme below; /auth/shell/exchange takes code and verifier and starts the shell's own session. States and refusals are

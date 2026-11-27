@@ -148,6 +148,18 @@ class Builder(unittest.TestCase):
         # an escape that is not one value (\u002e followed by hex) or beyond U+10FFFF is read as written, never a crash
         self.assertIsNone(sdd_release.value_refusal(b"x \\u002eab \\u{110000} \\ud800 y"))
 
+    def test_a_provider_key_or_a_set_key_encryption_key_fails_the_build(self):
+        # T-KEYS01-07 (REQ-KEY-08, ADR-010 point 6): a seeded key in plain, escaped, UTF-16, gzip or base64 form, an Anthropic key's
+        # shape, a key-encryption key's name with a value; the empty configuration line of .env.example and the name in prose pass
+        seeded = b"sk-ant-scan-" + b"Q" * 40
+        kek = b"PROVIDER_KEY_ENCRYPTION_KEY_V1=" + base64.b64encode(b"\x07" * 32)
+        for data in (seeded, b"x " + seeded + b" y", seeded.decode().encode("utf-16-le"), gzip.compress(seeded), base64.b64encode(b"..." + seeded),
+                     b"sk-ant-api03-" + b"a" * 40, kek, b'PROVIDER_KEY_ENCRYPTION_KEY_CURRENT="12345"'):
+            self.assertIsNotNone(sdd_release.value_refusal(data), data[:40])
+        for data in (b"PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=\nPROVIDER_KEY_ENCRYPTION_KEY_V1=\n", b"set `PROVIDER_KEY_ENCRYPTION_KEY_V1` in the hosting store",
+                     b"keys start with sk-ant- and are typed once"):
+            self.assertIsNone(sdd_release.value_refusal(data), data[:40])
+
     def test_the_release_deny_list_holds_every_value_of_the_source_check(self):
         src = (HERE.parents[1] / "app/tests/no_cyberskill_values.test.ts").read_text()
         values = {re.sub(r"\\(.)", r"\1", v).lower() for v in re.findall(r'\[\s*"[^"]*",\s*/(.+?)/i\s*\]', src)}

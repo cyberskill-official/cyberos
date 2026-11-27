@@ -125,7 +125,7 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
 }
 
 // ---- primary actions (REQ-UI-04) ----
-export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "organization";
+export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization";
 export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner";
 /** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
 export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
@@ -162,6 +162,9 @@ export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: stri
   { screen: "coverage", viewer: "member", when: "always", action: "Record or update a unit" },
   { screen: "my-workstation", viewer: "member", when: "a step is not done", action: "The next step not done" },
   { screen: "my-workstation", viewer: "member", when: "every step is done", action: null },
+  // My AI keys (REQ-KEY-03; T-KEYS01-03): the profiles in the order the screen lists them (by name)
+  { screen: "my-ai-keys", viewer: "member", when: "an allowed profile has no key", action: "Save a key for the first allowed profile without one" },
+  { screen: "my-ai-keys", viewer: "member", when: "every allowed profile has a key", action: null },
   { screen: "organization", viewer: "organization owner", when: "a person waits for admission", action: "Admit the first person waiting" },
   { screen: "organization", viewer: "organization owner", when: "nobody waits", action: null },
 ];

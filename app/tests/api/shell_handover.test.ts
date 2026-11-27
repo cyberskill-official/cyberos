@@ -1,4 +1,4 @@
-// T-APPS01-01 deciding evidence, server part (REQ-APP-03, AC-76; ADR-011 point 4; plan section 6 row 76; migration 0113). The real
+// T-APPS01-01 deciding evidence, server part (REQ-APP-03, AC-76; ADR-011 point 4; plan section 6 row 76; migration 0120). The real
 // routes /auth/shell/start, /auth/callback, /auth/shell/finish and /auth/shell/exchange run with the real @/db/server cookie code;
 // Supabase Auth (PKCE exchange, user, logout, the admin API's user read and one-time sign-in link, the link's verification) is the
 // harness's fake, and the service role's rpc runs the real migrations on PGlite. Checked: the start cookie's attributes (HttpOnly,
@@ -9,7 +9,7 @@
 // words are the ones the module declares; nobody but the service role reaches the table or its functions.
 // "No identity added" is shown here only as far as a fake can show it: the exchange makes exactly the admin user read, the one-time
 // link (magiclink) and its verification, and no sign-up or identity call. Whether the real Auth server adds an identity when it
-// verifies that link is unproven until the exchange runs against a real Auth server (PRG-2263, pending apps01-realauth).
+// verifies that link is unproven until the exchange runs against a real Auth server (PRG-2282, pending apps01-realauth).
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";

@@ -12,12 +12,13 @@ export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
 );
 /** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
- *  organization owner Organization, the signed-in account and sign-out. Each page passes the account (frameData in @/ui/load). */
-export type FrameData = { account: string; owner: boolean };
-export const Frame = ({ account = "", owner = false }: Partial<FrameData>) => (
+ *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), the
+ *  signed-in account and sign-out. Each page passes the account (frameData in @/ui/load). */
+export type FrameData = { account: string; owner: boolean; keys?: boolean };
+export const Frame = ({ account = "", owner = false, keys = false }: Partial<FrameData>) => (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
-    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link><Link href="/devices">My workstation</Link>{owner ? <Link href="/admin">Organization</Link> : null}</nav>
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link><Link href="/devices">My workstation</Link>{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}</nav>
     {account ? <span className="app-account">{account}</span> : null}
     <SignOut />
   </header>

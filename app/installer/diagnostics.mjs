@@ -24,6 +24,22 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   const enabled = Number((await db.query(`select count(*)::int as n from public.profiles where enabled`)).rows[0]?.n ?? 0);
   checks.push({ name: "inference profiles", ok: true, detail: enabled ? `${enabled} enabled` : "none enabled: AI is off" });
   if (signIn) checks.push(signIn);
+  // provider keys whose key-encryption key version is not configured cannot be read (ADR-010 point 2, REQ-KEY-07; review M2): named by
+  // slot and saved time, never a key; the operator configures the version or runs keys reset --cause kek_unavailable
+  const hasKeys = (await db.query(`select to_regprocedure('public.provider_keys_status()') is not null as present`)).rows[0]?.present;
+  if (hasKeys) {
+    const versions = (await db.query(`select public.provider_keys_status() as s`)).rows[0]?.s ?? [];
+    const configured = new Set(Object.keys(values).map((n) => /^PROVIDER_KEY_ENCRYPTION_KEY_V([1-9][0-9]*)$/.exec(n)?.[1]).filter(Boolean).map(Number));
+    const unreadable = versions.filter((v) => !configured.has(v.kek_version));
+    const total = versions.reduce((n, v) => n + v.rows, 0);
+    // the application decrypts with the hosting store's values; the configuration file need not hold them (operator guide §9): only
+    // versions this configuration names are checked, and a reset is advised only for a value that is lost (review N1)
+    const checked = configured.size > 0;
+    checks.push({ name: "provider keys", ok: !checked || unreadable.length === 0, detail: !total ? "none saved"
+      : !checked ? `${total} saved; no key-encryption key in this configuration, so their versions are not checked here`
+      : unreadable.length === 0 ? `${total} saved, every key-encryption key version configured`
+      : `${unreadable.reduce((n, v) => n + v.rows, 0)} of ${total} cannot be read with this configuration: version ${unreadable.map((v) => v.kek_version).join(", ")} not configured (${unreadable.flatMap((v) => v.slots).map((x) => `${x.profile_id}/${x.owner_kind} saved ${x.saved_at}`).join("; ")}); configure it here and in the hosting store, and run keys reset --cause kek_unavailable only if that value is lost` });
+  }
   const hasRecovery = (await db.query(`select to_regprocedure('public.owner_recovery_status()') is not null as present`)).rows[0]?.present;
   const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
   return {

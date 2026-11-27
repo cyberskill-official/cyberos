@@ -41,6 +41,7 @@ export const TERMS: Term[] = [
   { term: "Handoff for a coding agent", explain: "A package's approved tasks exported for a coding agent to work on.", replaces: ["Agent handoffs"] },
   { term: "Toolkit export", explain: "A revision written out in the files a coding toolkit reads.", replaces: ["Toolkit projection"] },
   { term: "My workstation", explain: "Connecting your own computer so AI work can run on it.", replaces: ["Workstation connections"] },
+  { term: "My AI keys", explain: "Your own provider keys for the AI profiles where the organization owner allows them; they are never shown again once saved." },
   { term: "Organization", explain: "The organization owner's administration: people, projects, AI and maintenance.", replaces: ["Organization administration"] },
 ];
 
