@@ -262,8 +262,16 @@ describe("AC-76 /auth/shell/exchange", () => {
   it("a post from another site is refused before the code is read", async () => {
     const code = await handedOver(U.demo);
     const before = await rows();
-    for (const h of [{ origin: "https://evil.example.test" }, { "sec-fetch-site": "cross-site" }] as Array<Record<string, string>>) expect((await post({ code, verifier: VERIFIER }, h)).status).toBe(403);
+    for (const h of [{ origin: "https://evil.example.test" }, { "sec-fetch-site": "cross-site" }, { origin: "null" }, { origin: "null", "sec-fetch-site": "cross-site" },
+      { origin: "null", "sec-fetch-site": "same-site" }, { origin: ORIGIN, "sec-fetch-site": "cross-site" }] as Array<Record<string, string>>)
+      expect((await post({ code, verifier: VERIFIER }, h).then((r) => r.status)), JSON.stringify(h)).toBe(403);
     expect(await rows()).toEqual(before);
+  });
+  it("the shell's own load is let through: Origin null with Sec-Fetch-Site none (what WKWebView sends), or the installation's origin", async () => {
+    for (const h of [{ origin: "null", "sec-fetch-site": "none" }, { origin: ORIGIN, "sec-fetch-site": "same-origin" }] as Array<Record<string, string>>) {
+      const code = await handedOver(U.demo);
+      expect((await post({ code, verifier: VERIFIER }, h)).headers.get("location"), JSON.stringify(h)).toBe(`${ORIGIN}/`);
+    }
   });
   it("a non-admitted account gets the browser's answer: the session starts, admission and memberships are unchanged", async () => {
     const world = async () => ({ users: await q(`select id, admitted_at, admitted_by from users order by id`), memberships: await q(`select * from memberships order by id`) });
@@ -278,6 +286,16 @@ describe("AC-76 /auth/shell/exchange", () => {
 });
 
 describe("AC-76 the declared states and refusals, and the privileges (ADR-008)", () => {
+  it("the sign-in screen shows each exchange refusal's sentence with its code; an unknown value shows nothing", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { SignInScreen } = await import("@/ui/Shell");
+    for (const [k, v] of Object.entries(SHELL_EXCHANGE_REFUSALS)) {
+      const html = renderToStaticMarkup(SignInScreen({ signin: `shell-${k}` }));
+      expect(html).toContain(`data-refusal="shell-${k}"`); expect(html).toContain(`(code: shell-${k})`);
+      expect(html).toContain(v.replace(/'/g, "&#x27;"));
+    }
+    expect(renderToStaticMarkup(SignInScreen({ signin: "shell-<b>made-up" }))).not.toContain("role=\"alert\"");
+  });
   it("the SQL states and refusal words are the module's", async () => {
     const states = await q<{ s: string }>(`select shell_handover_state(u, e) as s from (values (now(), now() + interval '1 minute'), (null, now() - interval '1 second'), (null, now() + interval '1 minute')) v(u, e)`);
     expect(states.map((r) => r.s)).toEqual(["used", "lapsed", "open"]);

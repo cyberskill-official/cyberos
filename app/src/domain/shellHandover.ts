@@ -56,8 +56,11 @@ export const issueHandover = (db: SupabaseClient, a: { userId: string; challenge
 export const takeHandover = (db: SupabaseClient, a: { codeHash: string; challenge: string | null }) =>
   call<{ status: "taken"; user_id: string } | { status: "refused"; reason: Exclude<ShellRefusal, "failed"> }>(db, "shell_handover_take", { p_code_hash: a.codeHash, p_challenge: a.challenge });
 
-/** A form post from another site (Origin or Sec-Fetch-Site say so) is refused: the shell's own load carries neither. */
+/** A post from another site (its Origin or Sec-Fetch-Site say so) is refused. The shell's own load of the exchange (WKWebView
+ *  load of a URLRequest) carries `Origin: null` with `Sec-Fetch-Site: none`, which no page can send (a page's post says same-origin,
+ *  same-site or cross-site), so that pair alone is let through besides the installation's own origin. */
 export function crossSite(req: Request, origin: string): boolean {
-  const o = req.headers.get("origin");
-  return (o !== null && o !== origin) || req.headers.get("sec-fetch-site") === "cross-site";
+  const o = req.headers.get("origin"); const site = req.headers.get("sec-fetch-site");
+  if (site === "cross-site") return true;
+  return !(o === null || o === origin || (o === "null" && site === "none"));
 }

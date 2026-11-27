@@ -66,7 +66,8 @@ const SIGNIN_REASONS: Record<string, string> = {
 };
 const SignInReason = ({ reason }: { reason?: string }) => {
   const text = reason ? SIGNIN_REASONS[reason] : undefined;
-  return text ? <p role="alert">{text}</p> : null;
+  // the shells' exchange refusals name their state as a code too (DEC-248 (4)); a known key only, so the address puts no words here
+  return text ? <p role="alert" data-refusal={reason}>{text}{reason!.startsWith("shell-") ? ` (code: ${reason})` : null}</p> : null;
 };
 /** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it names no organization
  *  (never another one) and says which variable is missing, keeping the link: sign-in itself needs only the sign-in domain (T-DIST01-01). */
