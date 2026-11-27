@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TextEncoder } from "node:util";
-import { dirSource, verifyExport } from "./restore-export.mjs";
+import { dirSource, excludedTables, verifyExport } from "./restore-export.mjs";
 
 export const EXPORT_FORMAT = "cyberos/export/v1";
 const TEXT_FORMS = "TimeZone UTC; DateStyle ISO, YMD; IntervalStyle postgres; extra_float_digits 1; bytea_output hex";
@@ -52,8 +52,9 @@ export function buildBackup(snap, { identity, exportId, startedAt, migration, st
 
 /** {table: [rows, md5]} for every table of public but the two the flag itself writes; plain reads. */
 export async function fingerprint(db) {
+  const excluded = new Set(await excludedTables(db));   // the tables no copy holds (0118): left out as the snapshot leaves them out
   const tables = (await db.query(`select c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                                   where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`)).rows.map((r) => r.t).filter((t) => !FLAG_WRITES.has(t));
+                                   where n.nspname = 'public' and c.relkind in ('r', 'p') order by 1`)).rows.map((r) => r.t).filter((t) => !FLAG_WRITES.has(t) && !excluded.has(t));
   const out = {};
   for (const t of tables) {
     if (!TABLE_RE.test(t)) throw new BackupError(`unexpected table name ${JSON.stringify(t)}`);

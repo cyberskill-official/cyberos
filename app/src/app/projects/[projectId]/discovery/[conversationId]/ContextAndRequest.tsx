@@ -35,6 +35,9 @@ const REFUSED: Record<RefusalReason, string> = {
   paused: "AI assistance was paused for this project, so nothing was proposed; send a new request once it is resumed",
   profile_unavailable: "its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available",
   cap: "the shared allowance cap would be exceeded, so nothing was proposed",
+  requester_not_member: "you are no longer an admitted member of this project, so nothing was proposed",
+  key_unavailable: "no usable AI key is saved for its profile (none was saved, or it was removed or replaced), so nothing was proposed; manual work continues, and a new request uses the key saved now",
+  key_invalid: "the AI provider did not accept the key saved for its profile, so nothing was proposed; its owner replaces or removes it, and manual work continues",
 };
 export const refusedText = (reason: string | null): string => REFUSED[reason as RefusalReason] ?? "it was refused, so nothing was proposed";
 

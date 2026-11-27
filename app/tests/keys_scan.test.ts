@@ -1,0 +1,260 @@
+// T-KEYS01-07 deciding evidence, the scan of ADR-010 point 6 (spec REQ-KEY-08; AC-KEY-03 scan part; plan §6 row KEY-03): two
+// distinctive synthetic keys, the organization's and a member's, are saved through the real routes and driven down every path a key
+// takes: a successful cloud send and a provider's 401 through the stub provider on 127.0.0.1, the key routes' refusals (a bad shape
+// with the key in the body, the key in the address, a body that is not JSON, not_owner, a malformed key-encryption key holding the
+// key, no key-encryption key at all), the inference route's answers (an extra key field ignored, refused key_invalid), S's removal
+// of a member's key and the end of a member's admission. Then every output that runs in-process is produced: both export kinds,
+// the trace, a handoff, a projection, the recovery export, the installer's backup and report, the diagnostics output and the
+// journal check with its alerts; every table but provider_keys is read (request_log and provider_key_events among them), and the
+// server's log output (console) is captured for the whole file. All of it is searched for each key in plain, base64 (standard and
+// URL-safe), hex and URL-encoded forms and a part of it, and for the stored ciphertexts and the key-encryption key: any hit fails.
+// Not covered here: the release build (sdd/tools/sdd_release.py, Python; its deny-list and seeded pattern are tested by
+// sdd/tools/test_sdd_release.py) and the scheduled routes' own wrappers (cron/export needs the Blob store: runExport is run
+// directly; cron/inference sends to the profile's real endpoint: the sender is run with the stub as its endpoint).
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { inspect } from "node:util";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { as, boot, ctx, req, res, serverMock, state } from "./api/_harness";
+import { U } from "./db";
+import { MemoryExportStore } from "./mirror-fakes";
+import { PRIVILEGE_CATALOG } from "./privilege-catalog";
+import { forms, KEK_ENV, KEY_MEMBER, KEY_ORG, scan, type Output } from "./keys_seed";
+import { startStubProvider, type StubProvider } from "@/domain/providers/stub";
+import { runExport, SCHEMA_MIGRATION } from "@/domain/export";
+import { runJournalCheck, KEY_COLUMNS, type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
+import type { Alert } from "@/ops/alerts";
+import { takeBackup } from "../installer/backup.mjs";
+import { buildReport, writeReport } from "../installer/report.mjs";
+import { diagnose, diagnosticsText } from "../installer/diagnostics.mjs";
+
+// the server's log output for the whole file, captured before any module under test runs
+const logs: string[] = [];
+for (const m of ["log", "info", "warn", "error", "debug"] as const)
+  vi.spyOn(console, m).mockImplementation((...a: unknown[]) => { logs.push(a.map((x) => (typeof x === "string" ? x : inspect(x, { depth: 10 }))).join(" ")); });
+
+const deferred: Array<() => Promise<unknown>> = [];
+vi.mock("@/db/server", () => serverMock());
+// the route's send after its answer would go to the profile's real endpoint: it is kept, never run; the sender runs with the stub
+vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: (fn: () => Promise<unknown>) => { deferred.push(fn); } }));
+const OrgKey = await import("@/app/api/v1/admin/profiles/[profileId]/organization-key/route");
+const MemberKeys = await import("@/app/api/v1/admin/profiles/[profileId]/member-keys/route");
+const MemberKey = await import("@/app/api/v1/admin/profiles/[profileId]/member-keys/[userId]/route");
+const OwnKey = await import("@/app/api/v1/keys/route");
+const Admission = await import("@/app/api/v1/admin/users/[userId]/admission/route");
+const Requests = await import("@/app/api/v1/inference/requests/route");
+const Exports = await import("@/app/api/v1/exports/route");
+const Trace = await import("@/app/api/v1/revisions/[revisionId]/trace/route");
+const Handoffs = await import("@/app/api/v1/revisions/[revisionId]/handoffs/route");
+const Handoff = await import("@/app/api/v1/handoffs/[handoffId]/route");
+const Adapters = await import("@/app/api/v1/projects/[projectId]/adapters/route");
+const Projections = await import("@/app/api/v1/revisions/[revisionId]/projections/route");
+const Projection = await import("@/app/api/v1/projections/[projectionId]/route");
+const { transitionClient } = await import("@/db/server");
+const { chosenKey, sendCloudJob } = await import("@/domain/providers");
+
+const MEMBER2 = "00000000-0000-4000-8000-0000000000b2", MEMBER3 = "00000000-0000-4000-8000-0000000000b3";
+const q = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => (await state.db!.query<T>(sql, args)).rows;
+const rpc = async (fn: string, args: unknown[]) =>   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a transition function's jsonb answer
+  (await q<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+const db = () => transitionClient() as unknown as SupabaseClient;
+const rid = () => randomUUID();
+
+const outputs: Output[] = []; const ciphertexts = new Set<string>();
+/** A route's answer, kept as an output: its status and body. */
+async function answer(label: string, r: Response | Promise<Response>) {
+  const a = await res(r); outputs.push([`answer: ${label}`, JSON.stringify(a)]); return a;
+}
+const keepCiphertexts = async () => { for (const r of await q<{ ciphertext: string }>(`select ciphertext from provider_keys`)) ciphertexts.add(r.ciphertext); };
+let stub: StubProvider; let profile: string; let project: string; let draft: string;
+const sentKeys: string[] = [];
+
+async function ask(label: string, who: string, extra: Record<string, unknown> = {}) {
+  as(who);
+  const conv = (await rpc("start_conversation", [project, draft, "c", who, rid()])).conversation_id;
+  return answer(label, Requests.POST(req("POST", { conversationId: conv, profileId: profile, requestId: rid(), ...extra })));
+}
+async function send(label: string, jobId: string, scenario: StubProvider["scenario"]) {
+  stub.scenario = scenario; stub.requests.length = 0;
+  const outcome = await sendCloudJob(db(), jobId, { resolveKey: chosenKey(db()), testEndpoint: stub.url });
+  outputs.push([`sender outcome: ${label}`, JSON.stringify(outcome)]);
+  sentKeys.push(...stub.requests.map((r) => String(r.headers["x-api-key"])));
+  return outcome;
+}
+const orgKey = (body: unknown, url?: string) => OrgKey.POST(new Request(url ?? "http://test.local/x", { method: "POST", headers: { "content-type": "application/json" },
+  body: typeof body === "string" ? body : JSON.stringify(body) }), ctx({ profileId: profile }));
+
+beforeAll(async () => {
+  await boot(); project = state.project; Object.assign(process.env, KEK_ENV); stub = await startStubProvider();
+  stub.text = JSON.stringify({ proposal: { title: "Draft", intent: "AI intent", answered_questions: [], open_questions: [] } });
+  for (const [id, email] of [[MEMBER2, "member2@example.test"], [MEMBER3, "member3@example.test"]]) {
+    await q(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [id, email]);
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, id, U.stephen]);
+  }
+  draft = (await rpc("create_draft", [project, "D", U.demo, rid()])).draft_id;
+  await rpc("save_draft", [project, draft, 0, JSON.stringify({ title: "Draft", intent: "v1", answered_questions: [] }), U.demo, rid()]);
+  profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, evaluation_sha256)
+    values ('cloud-scan', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', repeat('a', 64)) returning id`))[0].id;
+  await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
+
+  // the keys saved through the real routes: S's organization key, member keys allowed, three members' own keys
+  as(U.stephen);
+  expect((await answer("organization key saved", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "saved" });
+  const statement = (await q<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`))[0].s;
+  expect((await answer("member keys allowed", MemberKeys.POST(req("POST", { allowed: true, statementSha256: statement, requestId: rid() }), ctx({ profileId: profile })))).body).toMatchObject({ status: "allowed" });
+  for (const who of [U.demo, MEMBER3]) {
+    as(who);
+    expect((await answer("member key saved", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() })))).body).toMatchObject({ status: "saved" });
+  }
+  await keepCiphertexts();
+
+  // the key routes' refusals, each carrying a key
+  as(U.stephen);
+  expect((await answer("bad shape", orgKey({ key: `${KEY_ORG} ${KEY_MEMBER}`, requestId: rid() }))).status).toBe(422);
+  expect((await answer("bad shape, newline", orgKey({ key: `${KEY_ORG}\n`, requestId: rid() }))).status).toBe(422);
+  expect((await answer("key in the address", orgKey({ key: KEY_ORG, requestId: rid() }, `http://test.local/x?key=${encodeURIComponent(KEY_ORG)}`))).status).toBe(422);
+  expect((await answer("body not JSON", orgKey(`key=${encodeURIComponent(KEY_ORG)}&raw=${KEY_ORG}`))).status).toBe(422);
+  expect((await answer("request id not a UUID", orgKey({ key: KEY_ORG, requestId: KEY_ORG }))).status).toBe(422);
+  as(U.demo);
+  expect((await answer("not_owner", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "not_owner" });
+  expect((await answer("own key in the address", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() }, `http://test.local/x?key=${KEY_MEMBER}`)))).status).toBe(422);
+  expect((await answer("own key, bad shape", OwnKey.POST(req("POST", { profileId: profile, key: ` ${KEY_MEMBER}`, requestId: rid() })))).status).toBe(422);
+  expect((await answer("removal of another's key, not S", MemberKey.DELETE(req("DELETE", { requestId: rid() }), ctx({ profileId: profile, userId: MEMBER3 })))).status).toBe(403);
+  as(null);
+  expect((await answer("signed out", orgKey({ key: KEY_ORG, requestId: rid() }))).status).toBe(401);
+  as(U.stephen);
+  process.env.PROVIDER_KEY_ENCRYPTION_KEY_V1 = KEY_ORG;   // an operator pastes the provider key where the key-encryption key goes
+  expect((await answer("malformed key-encryption key", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "key_unavailable" });
+  for (const k of Object.keys(KEK_ENV)) delete process.env[k];
+  expect((await answer("no key-encryption key", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "key_unavailable" });
+  Object.assign(process.env, KEK_ENV);
+
+  // the cloud sends: a member's key and the organization's key out through the stub, then a 401 on the member's key
+  const mine = await ask("request on the member's key", U.demo, { key: KEY_ORG, apiKey: KEY_MEMBER, headers: { "x-api-key": KEY_ORG } });
+  expect(mine.body).toMatchObject({ status: "queued", key_source: "member" });
+  expect(await send("success, member key", mine.body.job_id, "success")).toMatchObject({ status: "stored" });
+  const org = await ask("request on the organization's key", MEMBER2);
+  expect(org.body).toMatchObject({ status: "queued", key_source: "organization" });
+  expect(await send("success, organization key", org.body.job_id, "success")).toMatchObject({ status: "stored" });
+  const bad = await ask("request before the 401", U.demo);
+  expect(await send("401", bad.body.job_id, "unauthorized")).toMatchObject({ status: "failed", reason: "key_invalid", http_status: 401 });
+  expect((await ask("refused key_invalid", U.demo)).body).toMatchObject({ status: "refused", reason: "key_invalid" });
+  const forbidden = await ask("request before the 403", MEMBER2);
+  expect(await send("403", forbidden.body.job_id, "forbidden")).toMatchObject({ status: "failed", reason: "provider_forbidden" });
+  expect(sentKeys).toEqual([KEY_MEMBER, KEY_ORG, KEY_MEMBER, KEY_ORG]);   // the keys really travelled: the scan below is not empty-handed
+  await keepCiphertexts();
+
+  // S removes the member's invalid key; S ends MEMBER3's admission, which removes their key; refusals of both
+  as(U.stephen);
+  expect((await answer("S removes a member's key", MemberKey.DELETE(req("DELETE", { requestId: rid() }), ctx({ profileId: profile, userId: U.demo })))).body).toMatchObject({ status: "removed" });
+  expect((await answer("admission end refused, owner", Admission.DELETE(req("DELETE", { reason: KEY_ORG, requestId: rid() }), ctx({ userId: U.stephen })))).status).toBe(409);
+  expect((await answer("admission ended", Admission.DELETE(req("DELETE", { reason: "Left on 2026-11-27", requestId: rid() }), ctx({ userId: MEMBER3 })))).body).toMatchObject({ status: "ended" });
+  expect(await q(`select owner_kind from provider_keys`)).toEqual([{ owner_kind: "organization" }]);   // the organization's key stays for the copies below
+
+  // every output that runs in-process
+  const pkg = (await rpc("create_package", [project, "P", U.stephen, rid()])).package_id;
+  const rev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { title: "P", text: "t" }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [],
+    plan: { text: "p" }, tasks: [{ id: "T-1", criteria: ["AC-KEY-03"] }], criteria: [{ id: "AC-KEY-03", text: "t", check: "c" }] }), U.demo, rid()]);
+  await rpc("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
+  await rpc("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
+  await rpc("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
+  as(U.demo);
+  expect((await answer("task bundle", Exports.POST(req("POST", { kind: "task-bundle", scope: { revisionId: rev.revision_id }, requestId: rid() })))).status).toBe(201);
+  expect((await answer("trace", Trace.GET(req("GET"), ctx({ revisionId: rev.revision_id })))).status).toBe(200);
+  const h = await answer("handoff", Handoffs.POST(req("POST", { taskIds: ["T-1"], baseRef: "main@abc", requestId: rid() }), ctx({ revisionId: rev.revision_id })));
+  expect(h.status).toBe(201);
+  expect((await answer("handoff files", Handoff.GET(req("GET"), ctx({ handoffId: h.body.handoff_id })))).status).toBe(200);
+  as(U.stephen);
+  expect((await answer("project archive", Exports.POST(req("POST", { kind: "project-archive", scope: { projectId: project }, requestId: rid() })))).status).toBe(201);
+  expect((await answer("adapter configured", Adapters.POST(req("POST", { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" }, requestId: rid() }), ctx({ projectId: project })))).status).toBe(201);
+  as(U.demo);
+  const p = await answer("projection", Projections.POST(req("POST", { adapter: "speckit", requestId: rid() }), ctx({ revisionId: rev.revision_id })));
+  expect(p.status).toBe(201);
+  expect((await answer("projection files", Projection.GET(req("GET"), ctx({ projectionId: p.body.projection_id })))).status).toBe(200);
+
+  const store = new MemoryExportStore();
+  outputs.push(["recovery export report", JSON.stringify(await runExport(db(), store, { identity: "0123456789abcdef" }))]);
+  for (const [path, f] of store.files) outputs.push([`recovery export ${path}`, f.bytes]);
+  const dir = join(mkdtempSync(join(tmpdir(), "keys-scan-")), "backup");
+  outputs.push(["installer backup result", JSON.stringify(await takeBackup(state.db!, { dir, migration: SCHEMA_MIGRATION }))]);
+  const files = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : [join(d, f)]));
+  for (const f of files(dir)) outputs.push([`installer backup ${relative(dir, f)}`, readFileSync(f)]);
+  const values = { APP_ORIGIN: "https://sdd.example.org", GOOGLE_WORKSPACE_DOMAIN: "example.org", ORGANIZATION_NAME: "Example Organization", FIRST_OWNER_EMAIL: "owner@example.org", ...KEK_ENV };
+  const reportPath = join(mkdtempSync(join(tmpdir(), "keys-scan-")), "install-report.json");
+  writeReport(reportPath, buildReport({ mode: "upgrade", outcome: "upgraded", operator: "Test Operator", startedAt: "2026-11-27T00:00:00.000Z", finishedAt: "2026-11-27T00:01:00.000Z",
+    manifest: { version: "1.0.0", schema_version: SCHEMA_MIGRATION, files: [] } as never, archiveSha256: "a".repeat(64), schemaVersion: SCHEMA_MIGRATION, values,
+    steps: [], checks: [] }), KEK_ENV);
+  outputs.push(["installer report", readFileSync(reportPath)]);
+  const diag = await diagnose(state.db!, { manifest: { version: "1.0.0", schema_version: SCHEMA_MIGRATION, files: [] } as never, migrations: [], catalog: PRIVILEGE_CATALOG, values,
+    signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" } });
+  outputs.push(["diagnostics", diagnosticsText(diag, KEK_ENV)]);
+  const alerts: Alert[] = [];
+  const journal = await runJournalCheck(journalStore, { notify: async (a) => { alerts.push(a); } });
+  outputs.push(["journal check", JSON.stringify(journal)], ["journal alerts", JSON.stringify(alerts)]);
+
+  // every table but provider_keys, read after everything ran (request_log, provider_key_events, inference_jobs, journal...)
+  for (const { t } of await q<{ t: string }>(`select tablename as t from pg_tables where schemaname = 'public' and tablename <> 'provider_keys' order by 1`))
+    outputs.push([`table ${t}`, JSON.stringify((await q(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') as r from public."${t}" x`))[0].r)]);
+}, 120_000);
+afterAll(async () => { for (const k of Object.keys(KEK_ENV)) delete process.env[k]; await stub?.close(); });
+
+/** The journal job's store over the test database (as tests/journal.test.ts, without the role switch: the owner reads everything). */
+const journalStore: JournalStore = {
+  decisionColumns: async () => Object.keys((await q<{ r: object }>(`select to_jsonb(d) as r from decisions d limit 1`))[0]?.r ?? {}),
+  decisions: async () => (await q<{ r: DecisionRow }>(`select to_jsonb(d) as r from decisions d order by ${KEY_COLUMNS.map((k) => `d.${k}`).join(", ")}`)).map((x) => x.r),
+  entries: () => q<JournalEntry>(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256 from journal order by seq`),
+  maintenanceOpen: async () => (await q(`select 1 from maintenance_windows where ended_at is null`)).length > 0,
+  append: async (es) => { for (const e of es) await q(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5, $6)`,
+    [e.seq, e.decision_id, e.format, e.row_sha256, e.prev_sha256, e.chain_sha256]); },
+};
+
+describe("the search finds a key in every form (self-test)", () => {
+  const pad = (s: string) => `{"before":"x${s}y","after":1}`;
+  it.each(forms(KEY_ORG).map((f) => [f.form, f.needle] as const))("%s: %s", (form, needle) => {
+    expect(scan([["seeded", pad(needle)]], { key: KEY_ORG })).toContain(`seeded: key as ${form}`);
+  });
+  it("finds base64 and base64url at every alignment inside a larger value, hex and URL encoding in either case, and in bytes", () => {
+    for (const lead of ["", "a", "ab", "abc"]) {
+      const v = Buffer.from(`${lead}${KEY_ORG}tail`);
+      expect(scan([["b64", v.toString("base64")]], { key: KEY_ORG }), lead).toContain("b64: key as base64");
+      expect(scan([["b64url", v.toString("base64url")]], { key: KEY_ORG }), lead).toContain("b64url: key as base64url");
+    }
+    expect(scan([["hex", Buffer.from(KEY_ORG).toString("hex").toUpperCase()]], { key: KEY_ORG })).toContain("hex: key as hex");
+    expect(scan([["url", encodeURIComponent(KEY_ORG).toLowerCase()]], { key: KEY_ORG })).toContain("url: key as url-encoded");
+    expect(scan([["bytes", new TextEncoder().encode(pad(KEY_ORG))]], { key: KEY_ORG })).toContain("bytes: key as plain");
+    expect(scan([["truncated", KEY_ORG.slice(0, 40)]], { key: KEY_ORG })).toContain("truncated: key as part");
+  });
+  it("finds nothing in a clean output, nor the other key's forms", () => {
+    expect(scan([["clean", pad("sk-ant-scan-other") + Buffer.from("sk-ant-scan-other").toString("base64")]], { key: KEY_ORG })).toEqual([]);
+    expect(scan([["other", KEY_MEMBER + Buffer.from(KEY_MEMBER).toString("base64")]], { key: KEY_ORG })).toEqual([]);
+  });
+});
+
+describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 point 6)", () => {
+  it("every output was produced and the server's log was captured", () => {
+    const labels = outputs.map(([l]) => l);
+    for (const want of ["answer: task bundle", "answer: project archive", "answer: trace", "answer: handoff files", "answer: projection files", "recovery export report",
+      "installer backup manifest.json", "installer report", "diagnostics", "journal check", "table request_log", "table provider_key_events", "table inference_jobs", "table journal"])
+      expect(labels, want).toContain(want);
+    expect(labels.some((l) => /^recovery export exports\/.*\/manifest\.json$/.test(l))).toBe(true);
+    expect(logs.some((l) => l.includes("PROVIDER_KEY_ENCRYPTION_KEY_V1"))).toBe(true);   // the malformed configuration was logged, by name
+    expect(deferred.length).toBeGreaterThan(0);   // the route scheduled its own sends; they were never run against the real endpoint
+  });
+  it("no answer, copy, report, diagnostics, journal, table or log line holds either key in any form", () => {
+    expect(scan([...outputs, ["server log", logs.join("\n")]], { "organization key": KEY_ORG, "member key": KEY_MEMBER })).toEqual([]);
+  });
+  it("none holds a stored ciphertext or the key-encryption key", () => {
+    expect(ciphertexts.size).toBeGreaterThanOrEqual(3);
+    const secrets: Record<string, string> = { "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
+    [...ciphertexts].forEach((c, i) => { secrets[`ciphertext ${i}`] = c; });
+    expect(scan([...outputs, ["server log", logs.join("\n")]], secrets)).toEqual([]);
+  });
+  it("the key routes' request_log responses hold only the slot's state and time", async () => {
+    const rows = await q<{ response: Record<string, unknown> }>(`select response from request_log where operation in ('save_provider_key', 'remove_provider_key')`);
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    for (const { response } of rows) expect(Object.keys(response).every((k) => ["status", "state", "saved_at", "removed_at", "reason"].includes(k)), JSON.stringify(response)).toBe(true);
+  });
+});

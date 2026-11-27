@@ -14,3 +14,4 @@ export declare function restoreExport(o: { source: ExportSource; db: QueryDb; lo
 export declare function pickExport(ids: string[], before: string | undefined): string;
 export declare function dirSource(dir: string): ExportSource;
 export declare function main(argv: string[]): Promise<void>;
+export declare function excludedTables(db: QueryDb): Promise<string[]>;

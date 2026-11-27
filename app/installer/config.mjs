@@ -108,6 +108,46 @@ export const FIELDS = [
 ];
 const BY_NAME = new Map(FIELDS.map((f) => [f.name, f]));
 
+// Provider key-encryption keys (T-KEYS01-01; ADR-010 point 2): optional, never asked for on a terminal. When present each is checked
+// (32 random bytes in base64) and CURRENT must name a configured version; a problem names the variable, never the value. The same
+// rules as app/src/config/installation.ts (tests/installer/config.test.ts keeps the two in step).
+export const KEK_CURRENT = "PROVIDER_KEY_ENCRYPTION_KEY_CURRENT";
+export const KEK_VERSION = /^PROVIDER_KEY_ENCRYPTION_KEY_V([1-9][0-9]{0,3})$/;
+const KEK_EXPECT = "32 random bytes in base64 (openssl rand -base64 32)";
+const isKekName = (n) => n === KEK_CURRENT || KEK_VERSION.test(n);
+/** A strict base64 value decoding to exactly 32 bytes, else null. */
+export const kekBytes = (raw) => {
+  const v = raw.trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(v)) return null;
+  const b = Buffer.from(v, "base64");
+  return b.length === 32 && b.toString("base64") === v ? b : null;
+};
+/** The key-encryption key values from the file, else the environment, checked; problems are pushed by name. */
+function loadKeks(file, env, problems) {
+  const names = [...new Set([...Object.keys(file), ...Object.keys(env)].filter(isKekName))].sort();
+  const out = {};
+  for (const n of names) {
+    const fromFile = file[n]?.trim(), fromEnv = env[n]?.trim();
+    if (fromFile && fromEnv && fromFile !== fromEnv) { problems.push({ variable: n, reason: "is set in both the file and the environment, differently" }); continue; }
+    const v = fromFile || fromEnv;
+    if (!v) continue;
+    if (n === KEK_CURRENT) {
+      if (!/^[1-9][0-9]{0,3}$/.test(v)) problems.push({ variable: n, reason: "is malformed (the version number of a configured PROVIDER_KEY_ENCRYPTION_KEY_V<n>)" });
+      else out[n] = v;
+    } else if (!kekBytes(v)) problems.push({ variable: n, reason: `is malformed (${KEK_EXPECT})` });
+    else out[n] = v;
+  }
+  if (out[KEK_CURRENT] && !out[`PROVIDER_KEY_ENCRYPTION_KEY_V${out[KEK_CURRENT]}`] && !problems.some((p) => p.variable === `PROVIDER_KEY_ENCRYPTION_KEY_V${out[KEK_CURRENT]}`))
+    problems.push({ variable: `PROVIDER_KEY_ENCRYPTION_KEY_V${out[KEK_CURRENT]}`, reason: `is not set (${KEK_CURRENT} names it, ${KEK_EXPECT})` });
+  return out;
+}
+/** The configured key-encryption keys of loaded values: {current, keys: Map<version, Buffer>}, or null without CURRENT. */
+export function configuredKeks(values) {
+  const keys = new Map();
+  for (const [n, v] of Object.entries(values)) { const m = KEK_VERSION.exec(n); if (m) keys.set(Number(m[1]), kekBytes(v)); }
+  return values[KEK_CURRENT] ? { current: Number(values[KEK_CURRENT]), keys } : null;
+}
+
 /** Parse a KEY=VALUE file (# comments, optional matching quotes); an unknown or repeated key is refused by name. */
 export function parseConfigFile(text) {
   const out = {}, problems = [];
@@ -118,7 +158,7 @@ export function parseConfigFile(text) {
     if (!m) { problems.push({ variable: `line ${i + 1}`, reason: "is not KEY=VALUE" }); continue; }
     let v = m[2];
     if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v[v.length - 1] === v[0]) v = v.slice(1, -1);
-    if (!BY_NAME.has(m[1])) problems.push({ variable: m[1], reason: "is not a configuration value the installer knows" });
+    if (!BY_NAME.has(m[1]) && !isKekName(m[1])) problems.push({ variable: m[1], reason: "is not a configuration value the installer knows" });
     else if (m[1] in out) problems.push({ variable: m[1], reason: "is set twice in the file" });
     else out[m[1]] = v;
   }
@@ -155,6 +195,7 @@ export async function loadConfig({ file = {}, env = {}, ask } = {}) {
     if (v === null) problems.push({ variable: f.name, reason: `is malformed (${f.expect})` });
     else values[f.name] = v;
   }
+  Object.assign(values, loadKeks(file, env, problems));
   if (!problems.length) {
     const ref = supabaseRef(new URL(values.NEXT_PUBLIC_SUPABASE_URL).hostname);
     const db = new URL(values.SDD_DATABASE_URL);
@@ -172,6 +213,7 @@ export async function loadConfig({ file = {}, env = {}, ask } = {}) {
 /** The secret values of a configuration, for the output filter: each secret, and the database password on its own. */
 export function secretValues(values) {
   const out = FIELDS.filter((f) => f.secret && values[f.name]).map((f) => values[f.name]);
+  for (const [n, v] of Object.entries(values)) if (KEK_VERSION.test(n) && v) out.push(v);   // key-encryption keys (ADR-010 point 2)
   if (values.SDD_DATABASE_URL) {
     const pw = new URL(values.SDD_DATABASE_URL).password;
     if (pw) out.push(pw, decode(pw) ?? pw);
