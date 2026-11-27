@@ -23,6 +23,8 @@ import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
   content: unknown; is_approver: boolean; is_god: boolean; actor_contributed: boolean; readiness_blockers: string[];
+  /** 0132 (review M-1): the own-contribution review condition as gate1_approve applies it by the case (review_condition_met) */
+  review_condition_met: boolean;
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
     items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { text: string; by: string; at: string } | null }> }>;
@@ -72,14 +74,15 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
   const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
   const reviewFindings = [...lines(blockingText).map((text) => ({ severity: "blocking", text })), ...lines(otherText).map((text) => ({ severity: "non_blocking", text }))];
-  const reviewedByOther = v.reviews.some((r) => r.subject_sha256 === subject && r.reviewer_id !== actorId);
   const canReview = !v.is_approver && rev.status === "ready";
   // overrides recorded on this exact digest, by the rule they stand in for (REQ-J05-04): C-11 review, C-10 readiness
   const onSubject = v.overrides.filter((o) => o.subject_sha256 === subject);
   const last = (xs: Override[]) => (xs.length ? xs[xs.length - 1] : null);
   const reviewOverride = last(onSubject.filter((o) => o.rule_id === "C-11"));
   const readinessOverride = last(onSubject.filter((o) => o.rule_id === "C-10"));
-  const needsReview = v.actor_contributed && !reviewedByOther;
+  // the gate's own condition by the case (review_condition_met): one person, the independent review of this exact content
+  const oneCase = v.team_case === "one";
+  const needsReview = !v.review_condition_met;
   // an out-of-date revision is refused by gate1_approve through the same revision_out_of_date (0109), so it offers no Approve: the
   // panel says why and the way on instead (spec section 13 "reconciled resubmission path shown"; REC-AUDIT-005 db-gates-1#5)
   const decidable = !rev.out_of_date && (rev.status === "ready" || (rev.status === "draft" && readinessOverride !== null));
@@ -145,8 +148,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
-          <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
-            {needsReview && reviewOverride && !twoOverrides && <span>You contributed to this content; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
+          <p>{needsReview && !reviewOverride && <span>{oneCase ? "No independent review of this exact content is recorded: record one first." : "You contributed to this content: a review by another member is required first."} </span>}
+            {needsReview && reviewOverride && !twoOverrides && <span>{oneCase ? "No independent review of this exact content" : "You contributed to this content; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
             <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (

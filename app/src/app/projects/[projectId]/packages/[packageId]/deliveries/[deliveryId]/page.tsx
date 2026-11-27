@@ -14,7 +14,7 @@ import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
-import type { TeamCase } from "@/domain/team";
+import { TEAM_CODES, type TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
@@ -22,6 +22,8 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
+  /** 0132 (review H-1): the own-contribution review condition as the gate applies it by the case (review_condition_met) */
+  review_condition_met: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
   independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
@@ -94,7 +96,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const st = await loadPackageStage(packageId);
   // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
-  const needsReviewOf = (s: Sub) => s.approver_contributed && !v.is_approver && !s.review_present && !s.decision;
+  const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
 
@@ -126,7 +128,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               {r.can_prove && <ProofActions run={r} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>))}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
-          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
+          {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
+          {v.team_case === "one" && !s.decision && <p><strong>Independent review of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
+            : <em>required — {TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
+          {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
@@ -138,7 +143,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             isApprover={v.is_approver} canAccept={v.is_approver && decidable}
             needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
-            reviewRequired={s.approver_contributed && !s.review_present} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
+            reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
   </>); };

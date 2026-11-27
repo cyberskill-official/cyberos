@@ -212,4 +212,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "a member's statement of the project's case (REQ-TEAM-09), through the page loader as the service role (per-call check)" },
   { kind: "function", object: "public.proof_write_rule(uuid, uuid)", since: "0130",
     reason: "who may record a proof of a run now (ADR-013 point 3), read inside record_proof, delivery_view and resume_view as the service role" },
+  { kind: "function", object: "public.review_condition_met(text, uuid, uuid, text)", since: "0132",
+    reason: "whether the own-contribution review condition holds by the case (REQ-TEAM-03), read inside the gates and delivery_view and revision_view as the service role" },
 ];
