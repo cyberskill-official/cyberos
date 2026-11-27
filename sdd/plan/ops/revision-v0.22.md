@@ -286,7 +286,9 @@ carries the v0.21 package e9e154cd as approved by DEC-297). Subject SHA-256 at t
 | `sdd/constitution.md` (unchanged, v0.9) | `495add14399ef478eea8f271496dc5f2d19717903ea11087605935df036d1453` |
 | `sdd/plan/architecture.md` (unchanged) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
 
-No agent pre-review round was run on this candidate.
+An independent agent review of draft 2018e9f0 found 3 high, 12 medium and 7 low findings, all answered in ab1176ea and
+verified closed by the same reviewer; that verification's one medium and four low findings are answered in this
+commit. No review by Demo took place and none is claimed.
 
 ## 10. Follow-ups after this revision
 
