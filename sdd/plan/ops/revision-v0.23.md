@@ -2,7 +2,7 @@
 id: REV-SDD-023
 title: Revision v0.23 — change manifest (first-day use, release names, review rules by team size; baseline v0.5; draft)
 date: 2026-11-28
-status: draft 3; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); independent review of draft 1 (56c2a2e6) answered in draft 2 (§13); not a package candidate; not approved
+status: draft 4; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); independent review of draft 1 (56c2a2e6) answered in draft 2, verification of draft 3 (48b4a6c3) answered in draft 4 (§13); not a package candidate; not approved
 derives_from: DEC-301, DEC-305, DEC-308, DEC-309, DEC-310, DEC-313, DEC-314 (answers to Q1 to Q7) (baseline v0.5, docs/product/baseline-v0.5.md; readable deltas docs/product/baseline-v0.5-draft.md); open items baseline-v05-first-day (DEC-301), records-stale-2026-11 (PRG-2239)
 owner: Stephen Cheng (answers given, DEC-314; constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.23-2026-11-27 (local only)
@@ -23,7 +23,7 @@ approved sentences that still call the release-key custody open now cite DEC-225
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.15; derives from baseline v0.5 (extending v0.4, v0.3, v0.2); constitution line names v0.10 as proposed, v0.9 governing until adopted; custody tag baseline-v0.5-accepted (to follow). §1 REQ-SCOPE-07. §2 appended sentences on actors RV and E; appended notes on the matrix rows for member removal, exact-subject review, Gate 1, assessment and Gate 2; five rows added (S's removal, independent review, review bundle, the setting, one's own email notices). Appended sentences on REQ-ACC-07, REQ-J01-02, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09. §4 one row. §5 four rows. §6 appended text on the Gate 1, assess and Gate 2 rows; five rows added. §13 four rows; REQ-UI-03 (1) names the count and Help; REQ-UI-04 gains Help and Example; REQ-UI-05 (5) and REQ-UI-06 one sentence each. §15 appended sentences on AC-03, AC-10, AC-41, AC-61, AC-DIST-04 and AC-DIST-07 (the last two the baseline's own); AC-77 to AC-84; a block with AC-DAY-01 to 10, AC-TEAM-01 to 06 and AC-VER-01 and 02 in the baseline's text. §16 three paragraphs (decided; DEC-314, Q1 to Q5 and by the analyst) and one sentence on the U-11 paragraph. §17 one row. §18 appended sentences on REQ-DIST-04 (key custody), REQ-DIST-05, -06, -08, -10, -12; REQ-APP-06 one sentence. New §21 REQ-DAY-01…12, §22 REQ-VER-01…05, §23 REQ-TEAM-01…11 | D-038 to D-045 and the clauses; DEC-301, DEC-305, DEC-308, DEC-309, DEC-313; DEC-225, DEC-242 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.15; derives from baseline v0.5 (extending v0.4, v0.3, v0.2); constitution line names v0.10 as proposed, v0.9 governing until adopted; custody tag baseline-v0.5-accepted (to follow). §1 REQ-SCOPE-07. §2 appended sentences on actors RV and E; appended notes on the matrix rows for member removal, exact-subject review, Gate 1, assessment and Gate 2; five rows added (S's removal, independent review, review bundle, the setting, one's own email notices). Appended sentences on REQ-ACC-07, REQ-J01-02, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09. §4 one row. §5 four rows. §6 appended text on the Gate 1, assess and Gate 2 rows; five rows added. §13 four rows; REQ-UI-03 (1) names the count and Help; REQ-UI-04 gains Help and Example; REQ-UI-05 (5) and REQ-UI-06 one sentence each. §15 appended sentences on AC-03, AC-10, AC-41, AC-61, AC-DIST-04 and AC-DIST-07 (the last two the baseline's own); AC-77 to AC-84; a block with AC-DAY-01 to 10, AC-TEAM-01 to 06 and AC-VER-01 and 02 in the baseline's text. §16 three paragraphs (decided; DEC-314, Q1 to Q7 and by the analyst) and one sentence on the U-11 paragraph. §17 one row. §18 appended sentences on REQ-DIST-04 (key custody), REQ-DIST-05, -06, -08, -10, -12; REQ-APP-06 one sentence. New §21 REQ-DAY-01…12, §22 REQ-VER-01…05, §23 REQ-TEAM-01…11 | D-038 to D-045 and the clauses; DEC-301, DEC-305, DEC-308, DEC-309, DEC-313; DEC-225, DEC-242 |
 | `sdd/plan/plan.md` | version 0.20 (derives from spec v0.15 and baseline v0.5; constitution v0.10 proposed). §2 three rows (ADR-012, ADR-013, ADR-009/011 qualified). §6 rows DAY-01 to DAY-10, TEAM-01 to TEAM-06, VER-01, VER-02, 77 to 83 and their note, and a reading of row DIST-04. §12 two sentences restated (key custody). New §19 (first-day), §20 (release names), §21 (team size): what each adds, what exists, mechanism, order, state rule, environments and what needs Stephen, residual risks R-22 to R-33 and the plan's own R-34, R-35 | D-038 to D-045; DEC-248; DEC-225, DEC-242 |
 | `sdd/plan/adr/ADR-012-turn-notices.md` | new, proposed: one count, the setting, when a notice is sent, the content-free template, SMTP (DEC-314, Q1) and the installer's verification, the sent-notice record, no effect on acts | D-040; R-22, R-23 |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | new, proposed: the case function and its locks, Gate 1, assessments and proofs, Gate 2, the independent-review record, the label and journal format v3, exports, the setting, removal, statements and codes | D-045, D-043; R-27, R-30 to R-33 |
@@ -111,7 +111,7 @@ it fixes what every customer must have.
 - **C** Both. Widest choice; two paths to build, verify and test.
 - **Recommendation: A.** Self-hosted customers bring their own mail. Depends on it: REQ-DAY-06, ADR-012 point 5, T-DAY01-05,
   -06.
-- **Answered: A as recommended, Stephen 2026-11-28, DEC-314** ("Yes, SMTP only"). He asked about allowing both because CyberSkill uses Resend; Resend accepts SMTP, so one path serves it. The mail module keeps one sending function, so a provider's own interface is a later task, not a revision (ADR-012 point 5).
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314** ("Yes, SMTP only"). He asked about allowing both because CyberSkill uses Resend; Resend accepts SMTP, so one path serves it. The mail module keeps one sending function, so a provider's own interface is a later task (ADR-012 point 5).
 
 **Q2. Which mail account serves the preview and CyberSkill's own installation?** An account, and possibly spend.
 - **A** Google Workspace's SMTP (`smtp.gmail.com`) with an app password of a CyberSkill account you name (an existing one or a
@@ -187,7 +187,7 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
    two people) and the journal's format v3 (ADR-013 point 6).
 4. **Codes in the message** (`[team:<code>]`) carried to the API answer as `reason`, rather than a new error mechanism.
 5. **`counted_proof`** beside `run_reviewer_proof`, used only in the one- and two-person cases; in the full case every check, refusal and wording is today's, and Gate 2 adds only fixed re-checks (submitter, declared human, run's creator); designations are read at the record's time.
-6. **Lock order**: the writers of membership (`add_member`, `appoint_approver`, `remove_member`, S's removal, the admission end) and of non-member declarations (`declare_contribution`) are ordered against the gates' locks; `submit_delivery` needs none, since its declared humans are already members (draft 1's share lock dropped).
+6. **Lock order**: the writers of membership (`add_member`, `appoint_approver`, `remove_member`, S's removal) and of non-member declarations (`declare_contribution`) are ordered against the gates' locks; `submit_delivery` needs none, since its declared humans are already members (draft 1's share lock dropped).
 7. **The independent review's slip guard** matches the actor's email address and account identifier as text and their display name as whole words, ignoring case; a gate counts, and its label names, the newest valid review.
 8. **The work handed to the independent reviewer**: now Q7, answered A (DEC-314): the review bundle.
 9. **Exports' "first lines"** as the manifest's first field, `team_size_verdicts`, written first by the zip builder.
@@ -196,7 +196,7 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
 12. **The setting and the form's places**: the setting on the Organization screen's Projects tab; the form in the revision's
     "Before approval" and on the delivery version (baseline "Remains open").
 13. **The count** refreshed every 60 seconds while the page is visible, through `GET /api/v1/me/turn`; no Realtime.
-14. **"Grown since the last notice"** read as greater than the count last kept for the person; the count advances only on a send, no growth or email off; at most one notice an hour per address; people taken in order of when their count was last kept.
+14. **"Grown since the last notice"** read as greater than the count last kept for the person; the count advances only on a send, no growth, email off or an invalid address (`address_invalid`, one alert; the next growth tries again); at most one notice an hour per address; people taken in order of when they were last reached, each reached person's time advanced whatever the outcome; the verification digest taken over all five mail values, the password included.
 15. **The job runs every 15 minutes** so that "at most once an hour" never loses or long delays a notice (ADR-012 point 3); a notice goes within 75 minutes of the growth.
 16. **Help and the example for every signed-in person** (baseline proposal 6; the waiting statement carries the Help link), replacing draft 1's admitted-only choice.
 17. **`roles.ts`** as the roles' declaration, with four new glossary terms; role words for a member, a reviewer of the
@@ -215,7 +215,9 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
     outside the Gate 2).
 28. **Order of the packages**: SDD-TEAM-01 merges first and alone; T-DAY01-01 depends on SDD-TEAM-01 merged; no SDD-TEAM-01 task depends on SDD-DAY-01; SDD-VER-01 is independent (coordinator's ruling, H3).
 29. **The diagnostics' mail state** comes from a content-free state the notice job records in `installation_settings`, since diagnostics cannot see the hosting values.
-30. **The label's check** is `team_label is null or (shape)`; the C-11 link is checked by the gates; the bootstrap load and the recovery import leave it null.
+30. **The label's check** is `team_label is null or (shape)`; the C-11 link is checked by the gates; the bootstrap load leaves it null (the recovery import inserts no decision rows; it records claims).
+31. **A proof's case at write time** (`record_proof` takes only a run): the case of the packages whose latest undecided delivery version names the run; with none, or with such packages in different cases, the case of the project's current members; `counted_proof` decides at Gate 2 (ADR-013 point 3).
+32. **The review bundle's answer** is built by its own `export_review_bundle_response`, its count is its package's verdicts, and the identifiers it may carry are listed in ADR-013 point 7.
 
 ## 6. Where the accepted baseline could not be carried as written
 
@@ -342,4 +344,13 @@ Not named. Package commit: `<to be filled>`. Subject SHA-256 at that commit (`gi
   `app/tests/assessments.test.ts` 130-138, `app/src/ui/stage.ts` 15-21, `submit_delivery`'s declaration check,
   `export_task_bundle`'s status check, `appoint_approver`'s membership insert, the `exports` kind check); all were confirmed
   except that H4's suggested window was replaced by a 15-minute job keeping the hour per address. All are answered in
-  draft 2. Draft 2 is not yet reviewed; no review by Demo took place and none is claimed.
+  draft 2. No review by Demo took place and none is claimed.
+- **Draft 3, `48b4a6c3`** (2026-11-28): an independent verification confirmed the 27 findings of draft 1 closed and found
+  **1 high, 8 medium and 7 low** (N1 to N9, L-a to L-g) and two wording points on DEC-314 (Q1's "not a revision", Q2's
+  "stays off" with no step). Each claim was checked against the code first (`import_project_archive`'s record-type and
+  path check and its claims, `export_archive_response` and `export_bundle_response` returning the stored manifest,
+  `record_proof(p_run, …)`, `submission_runs`, `add_member`'s admission check, T-KEYS01-06's admission end); all were
+  confirmed and are answered in draft 4. Checking N1 also found that `keep_archive_files`, the trigger that keeps an
+  archive's record bodies, maps only the four existing types, so without a patch the archive export itself would refuse
+  a project holding an independent review; T-TEAM01-06 and ADR-013 point 7 now patch it (draft 4's own finding, N10).
+  Draft 4 is not yet verified.
