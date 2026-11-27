@@ -2,9 +2,9 @@
 id: REV-SDD-023
 title: Revision v0.23 — change manifest (first-day use, release names, review rules by team size; baseline v0.5; draft)
 date: 2026-11-28
-status: draft 2 before Stephen's answers to Q1 to Q7; independent review of draft 1 (56c2a2e6) answered (§13); not a package candidate; not approved
-derives_from: DEC-301, DEC-305, DEC-308, DEC-309, DEC-310, DEC-313 (baseline v0.5, docs/product/baseline-v0.5.md; readable deltas docs/product/baseline-v0.5-draft.md); open items baseline-v05-first-day (DEC-301), records-stale-2026-11 (PRG-2239)
-owner: Stephen Cheng (answers, constitution adoption, Gate 1); Claude (analyst, draft)
+status: draft 3; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); independent review of draft 1 (56c2a2e6) answered in draft 2 (§13); not a package candidate; not approved
+derives_from: DEC-301, DEC-305, DEC-308, DEC-309, DEC-310, DEC-313, DEC-314 (answers to Q1 to Q7) (baseline v0.5, docs/product/baseline-v0.5.md; readable deltas docs/product/baseline-v0.5-draft.md); open items baseline-v05-first-day (DEC-301), records-stale-2026-11 (PRG-2239)
+owner: Stephen Cheng (answers given, DEC-314; constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.23-2026-11-27 (local only)
 ---
 
@@ -23,14 +23,14 @@ approved sentences that still call the release-key custody open now cite DEC-225
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.15; derives from baseline v0.5 (extending v0.4, v0.3, v0.2); constitution line names v0.10 as proposed, v0.9 governing until adopted; custody tag baseline-v0.5-accepted (to follow). §1 REQ-SCOPE-07. §2 appended sentences on actors RV and E; appended notes on the matrix rows for member removal, exact-subject review, Gate 1, assessment and Gate 2; five rows added (S's removal, independent review, review bundle, the setting, one's own email notices). Appended sentences on REQ-ACC-07, REQ-J01-02, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09. §4 one row. §5 four rows. §6 appended text on the Gate 1, assess and Gate 2 rows; five rows added. §13 four rows; REQ-UI-03 (1) names the count and Help; REQ-UI-04 gains Help and Example; REQ-UI-05 (5) and REQ-UI-06 one sentence each. §15 appended sentences on AC-03, AC-10, AC-41, AC-61, AC-DIST-04 and AC-DIST-07 (the last two the baseline's own); AC-77 to AC-84; a block with AC-DAY-01 to 10, AC-TEAM-01 to 06 and AC-VER-01 and 02 in the baseline's text. §16 three paragraphs (decided; drafted on Q1 to Q5 and by the analyst) and one sentence on the U-11 paragraph. §17 one row. §18 appended sentences on REQ-DIST-04 (key custody), REQ-DIST-05, -06, -08, -10, -12; REQ-APP-06 one sentence. New §21 REQ-DAY-01…12, §22 REQ-VER-01…05, §23 REQ-TEAM-01…11 | D-038 to D-045 and the clauses; DEC-301, DEC-305, DEC-308, DEC-309, DEC-313; DEC-225, DEC-242 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.15; derives from baseline v0.5 (extending v0.4, v0.3, v0.2); constitution line names v0.10 as proposed, v0.9 governing until adopted; custody tag baseline-v0.5-accepted (to follow). §1 REQ-SCOPE-07. §2 appended sentences on actors RV and E; appended notes on the matrix rows for member removal, exact-subject review, Gate 1, assessment and Gate 2; five rows added (S's removal, independent review, review bundle, the setting, one's own email notices). Appended sentences on REQ-ACC-07, REQ-J01-02, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09. §4 one row. §5 four rows. §6 appended text on the Gate 1, assess and Gate 2 rows; five rows added. §13 four rows; REQ-UI-03 (1) names the count and Help; REQ-UI-04 gains Help and Example; REQ-UI-05 (5) and REQ-UI-06 one sentence each. §15 appended sentences on AC-03, AC-10, AC-41, AC-61, AC-DIST-04 and AC-DIST-07 (the last two the baseline's own); AC-77 to AC-84; a block with AC-DAY-01 to 10, AC-TEAM-01 to 06 and AC-VER-01 and 02 in the baseline's text. §16 three paragraphs (decided; DEC-314, Q1 to Q5 and by the analyst) and one sentence on the U-11 paragraph. §17 one row. §18 appended sentences on REQ-DIST-04 (key custody), REQ-DIST-05, -06, -08, -10, -12; REQ-APP-06 one sentence. New §21 REQ-DAY-01…12, §22 REQ-VER-01…05, §23 REQ-TEAM-01…11 | D-038 to D-045 and the clauses; DEC-301, DEC-305, DEC-308, DEC-309, DEC-313; DEC-225, DEC-242 |
 | `sdd/plan/plan.md` | version 0.20 (derives from spec v0.15 and baseline v0.5; constitution v0.10 proposed). §2 three rows (ADR-012, ADR-013, ADR-009/011 qualified). §6 rows DAY-01 to DAY-10, TEAM-01 to TEAM-06, VER-01, VER-02, 77 to 83 and their note, and a reading of row DIST-04. §12 two sentences restated (key custody). New §19 (first-day), §20 (release names), §21 (team size): what each adds, what exists, mechanism, order, state rule, environments and what needs Stephen, residual risks R-22 to R-33 and the plan's own R-34, R-35 | D-038 to D-045; DEC-248; DEC-225, DEC-242 |
-| `sdd/plan/adr/ADR-012-turn-notices.md` | new, proposed: one count, the setting, when a notice is sent, the content-free template, SMTP (drafted on Q1) and the installer's verification, the sent-notice record, no effect on acts | D-040; R-22, R-23 |
+| `sdd/plan/adr/ADR-012-turn-notices.md` | new, proposed: one count, the setting, when a notice is sent, the content-free template, SMTP (DEC-314, Q1) and the installer's verification, the sent-notice record, no effect on acts | D-040; R-22, R-23 |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | new, proposed: the case function and its locks, Gate 1, assessments and proofs, Gate 2, the independent-review record, the label and journal format v3, exports, the setting, removal, statements and codes | D-045, D-043; R-27, R-30 to R-33 |
 | `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | Decision 6 one appended sentence (release names and support); Context and Open, one clause each (key custody decided) | D-044, D-035 clause; DEC-225, DEC-242 |
 | `sdd/plan/adr/ADR-011-application-shells.md` | point 7 one clause (`apps-v<YEAR.MONTH.BUILD>`, build number `BUILD.N`) | D-044 |
 | `sdd/tasks/tasks.md` | version 0.20 (derives from spec v0.15, plan v0.20, baseline v0.5). §1 row "v0.23 package". T-DIST01-12 two clauses (custody decided); T-APPS01-03 one clause (tag form). New §29 SDD-DAY-01 (T-DAY01-01 to -13), §30 SDD-VER-01 (T-VER01-01 to -05), §31 SDD-TEAM-01 (T-TEAM01-01 to -10) | D-038 to D-045 |
-| `sdd/constitution.md` | version 0.10, derives from baseline v0.5 for the restated clauses. C-06 and C-07 one sentence each (the D-014 and D-013 clauses); C-11 and C-12 restated by appended sentences to D-045; C-34, C-35, C-36, C-40 one clause or sentence each; C-32 a paragraph on how one-person mode and the product's rule relate (drafted on Q4); traceability rows. **Adopted only by Stephen's decision (C-31)** | D-045, D-006, D-013, D-014 clauses; DEC-283, DEC-285, DEC-308, DEC-313 |
+| `sdd/constitution.md` | version 0.10, derives from baseline v0.5 for the restated clauses. C-06 and C-07 one sentence each (the D-014 and D-013 clauses); C-11 and C-12 restated by appended sentences to D-045; C-34, C-35, C-36, C-40 one clause or sentence each; C-32 a paragraph on how one-person mode and the product's rule relate (DEC-314, Q4); traceability rows. **Adopted only by Stephen's decision (C-31)** | D-045, D-006, D-013, D-014 clauses; DEC-283, DEC-285, DEC-308, DEC-313 |
 
 Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-008, ADR-010, the baselines, `docs/**`, `app/**`, `sdd/tools/**`,
 and every requirement, criterion, plan row and task not named above.
@@ -51,8 +51,8 @@ and every requirement, criterion, plan row and task not named above.
 | §8 exclusion sentence (a notice is in scope, never decides) | REQ-SCOPE-07, REQ-DAY-06 | — | — |
 | D-041 help, declarations, stage link, first-use link; signed-in only (P6) | REQ-DAY-07, REQ-DAY-08, REQ-UI-03 (1), REQ-UI-04, REQ-UI-05 (5) | §19 help | T-DAY01-07 |
 | D-042 example; U-24 A; D-018 clause | REQ-DAY-09 | §19 help and example | T-DAY01-08 |
-| Proposal 9 (three UX lows; "S designates" if Stephen lets pinned tests change) | REQ-DAY-10 (drafted on Q5) | §6 row 83 | T-DAY01-09 |
-| U-27 A walkers; §10 item 4 | REQ-DAY-11 (drafted on Q3) | §19 environments | T-DAY01-11 |
+| Proposal 9 (three UX lows; "S designates" if Stephen lets pinned tests change) | REQ-DAY-10 (DEC-314, Q5) | §6 row 83 | T-DAY01-09 |
+| U-27 A walkers; §10 item 4 | REQ-DAY-11 (DEC-314, Q3) | §19 environments | T-DAY01-11 |
 | D-043 small teams said | REQ-TEAM-09 | §21; ADR-013 point 10 | T-TEAM01-07 |
 | D-044 names; proposals 10 to 13 (12 confirmed, DEC-313) | REQ-VER-01, REQ-VER-04 | §20; ADR-009 Decision 6, ADR-011 point 7 | T-VER01-01, -02, -04 |
 | D-044 notes' first line (P) | REQ-VER-02 | §20 | T-VER01-02, -03 |
@@ -62,7 +62,7 @@ and every requirement, criterion, plan row and task not named above.
 | D-045 when decided; proposals 15, 22 | REQ-TEAM-02 | ADR-013 points 1, 3 | T-TEAM01-03, -04 |
 | D-045 table, Gate 1 and Gate 2; D-006 and U-06 A clauses; §4 Gate 1, Gate 2 clauses; AC-10 clause | REQ-TEAM-03, REQ-J05-03, REQ-J05-09, §2 RV, §6 rows, AC-10 | ADR-013 points 2, 4 | T-TEAM01-03, -04 |
 | D-045 assessments and proofs; §4 generated-scope clause; proposals 16, 17 | REQ-TEAM-04, REQ-ACC-07, REQ-J01-05, REQ-J05-08, §2 E, AC-41, AC-61 | ADR-013 point 3 | T-TEAM01-04 |
-| D-045 independent review; proposals 18 (confirmed), 19; D-013 and §3 roles clauses | REQ-TEAM-05, §2 matrix rows (review, review bundle), AC-81, AC-84 | ADR-013 points 5, 7 | T-TEAM01-02, -10 (review bundle, drafted on Q7) |
+| D-045 independent review; proposals 18 (confirmed), 19; D-013 and §3 roles clauses | REQ-TEAM-05, §2 matrix rows (review, review bundle), AC-81, AC-84 | ADR-013 points 5, 7 | T-TEAM01-02, -10 (review bundle, DEC-314, Q7) |
 | D-045 label; proposal 20 | REQ-TEAM-06 | ADR-013 points 6, 7 | T-TEAM01-03, -04, -06 |
 | D-045 setting; proposal 21 | REQ-TEAM-07, §2 matrix row | ADR-013 point 8 | T-TEAM01-01 |
 | D-014, J-01, AC-03 clauses; proposal 23 (confirmed) | REQ-TEAM-08, REQ-J01-02, §2 matrix rows, AC-03 | ADR-013 point 9 | T-TEAM01-05 |
@@ -101,7 +101,7 @@ Additive except these sentences, each appended to the text it qualifies, as base
 
 ## 4. Questions for Stephen
 
-Each changes the package before Gate 1; the text is drafted on the recommendation and marked "drafted on Qn". Q6 and Q7 were added after the independent review of draft 1 (§13).
+Stephen answered all seven on 2026-11-27 and 28 (DEC-314, to be recorded by the analyst); the text that depended on each answer now cites "DEC-314, Qn". The questions stay here with their options as the record of what was weighed. Q6 and Q7 were added after the independent review of draft 1 (§13).
 
 **Q1. Which mail path do email notices use?** The baseline leaves it to the plan (D-040 "Remains open"); it is asked because
 it fixes what every customer must have.
@@ -111,6 +111,7 @@ it fixes what every customer must have.
 - **C** Both. Widest choice; two paths to build, verify and test.
 - **Recommendation: A.** Self-hosted customers bring their own mail. Depends on it: REQ-DAY-06, ADR-012 point 5, T-DAY01-05,
   -06.
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314** ("Yes, SMTP only"). He asked about allowing both because CyberSkill uses Resend; Resend accepts SMTP, so one path serves it. The mail module keeps one sending function, so a provider's own interface is a later task, not a revision (ADR-012 point 5).
 
 **Q2. Which mail account serves the preview and CyberSkill's own installation?** An account, and possibly spend.
 - **A** Google Workspace's SMTP (`smtp.gmail.com`) with an app password of a CyberSkill account you name (an existing one or a
@@ -118,6 +119,7 @@ it fixes what every customer must have.
 - **B** A transactional provider's account (free tier). Built for this; a new account, data processor and terms.
 - **C** None before 1.0.0: email is tested only against the test sink and stays off in CyberSkill's installation.
 - **Recommendation: A.** Depends on it: T-DAY01-12 (outside SDD-DAY-01's Gate 2), plan §19 environments.
+- **Answered: CyberSkill's existing Resend account over SMTP, Stephen 2026-11-28, DEC-314** ("Our Resend account"), option B made concrete: `smtp.resend.com`, port 465 or 587, user `resend`, a sending-only API key as password that Stephen creates and puts into the preview's hosting himself, a verified domain; no agent sees the key; Resend receives the recipient addresses and that a notice was sent, nothing else.
 
 **Q3. Who walks the first session (U-27 A)?** The baseline asks people new to SDD, one per role, before the Gate 2; only you
 can name them.
@@ -128,6 +130,7 @@ can name them.
 - **C** A mix: staff for member, approver and evidence reviewer; an outside person for the organization owner on a fresh
   installation.
 - **Recommendation: A**, named by a decision row before T-DAY01-11. Depends on it: REQ-DAY-11, T-DAY01-11.
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314**: CyberSkill people who have never used SDD, named by him in a decision row before T-DAY01-11.
 
 **Q4. How does CyberOS's own one-person mode read beside the product's team-size rule?** Baseline §10 item 7 leaves it to you
 at the constitution's adoption.
@@ -140,6 +143,7 @@ at the constitution's adoption.
   more `sdd/tools` change before 1.0.0.
 - **Recommendation: A**, revisited when the records are tidied after the release (DEC-307). Depends on it: constitution
   C-32's v0.10 paragraph, C-35's last sentence, plan §21 environments.
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314**: the repository's verdict rows keep the override tokens for now, the product uses the label; revisited when the records move into the application after the release (DEC-307).
 
 **Q5. Does this round replace the three words DEC-296 held ("by S", "Admit", "Organization administration")?** DEC-296 kept
 them until the December review because pinned tests outside `tests/ui` hold them; baseline proposal 9 takes "S designates"
@@ -147,6 +151,7 @@ only if you let those tests change. This round rewrites the designation screen (
 - **A** Yes, in T-DAY01-09: the pinned tests change with the words, and `ux-pinned-wording-review` closes with this package.
 - **B** No: the words stay until the December review.
 - **Recommendation: A.** Depends on it: REQ-DAY-10, AC-83, T-DAY01-09.
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314** ("Yes, replace now"). This ends DEC-296's hold for the three words; the analyst records that with DEC-314.
 
 **Q6. In the two-person case, what does "the other person is not a current member" block?** Baseline §4 says that if
 the counted person who is not the approver "is not a current member … the gate is blocked"; it does not say what happens to
@@ -157,6 +162,7 @@ a review or assessment that person already recorded. Raised by the independent r
 - **B** The text read literally: the gate is blocked whenever the other counted person is not a current member, until they
   return or a GOD override stands in. Strictest; a departure after the work was reviewed still blocks the gate.
 - **Recommendation: A.** Depends on it: REQ-TEAM-03, ADR-013 points 2 and 4, plan row TEAM-02, T-TEAM01-03, -04.
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314** ("Yes, it counts").
 
 **Q7. What does the outside independent reviewer receive?** The baseline says the person's own export, "the task bundle";
 `export_task_bundle` serves only an approved revision, and the complete project archive (draft 1's text) holds far more
@@ -167,6 +173,7 @@ than the subject. Raised by the coordinator's ruling on the review.
 - **B** The complete project archive and the delivered output, as drafted first. No new export; hands an outsider every
   revision, decision and review of the project.
 - **Recommendation: A.** Depends on it: REQ-TEAM-05, the §2 and §6 rows, AC-84, ADR-013 point 7, plan row 84, T-TEAM01-10.
+- **Answered: A as recommended, Stephen 2026-11-28, DEC-314** ("Only the reviewed item"): the review bundle carries only the item under review with the digest the review cites.
 
 ## 5. Choices that are the analyst's, not Stephen's
 
@@ -182,7 +189,7 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
 5. **`counted_proof`** beside `run_reviewer_proof`, used only in the one- and two-person cases; in the full case every check, refusal and wording is today's, and Gate 2 adds only fixed re-checks (submitter, declared human, run's creator); designations are read at the record's time.
 6. **Lock order**: the writers of membership (`add_member`, `appoint_approver`, `remove_member`, S's removal, the admission end) and of non-member declarations (`declare_contribution`) are ordered against the gates' locks; `submit_delivery` needs none, since its declared humans are already members (draft 1's share lock dropped).
 7. **The independent review's slip guard** matches the actor's email address and account identifier as text and their display name as whole words, ignoring case; a gate counts, and its label names, the newest valid review.
-8. **The work handed to the independent reviewer**: now Q7 (drafted on A, the review bundle).
+8. **The work handed to the independent reviewer**: now Q7, answered A (DEC-314): the review bundle.
 9. **Exports' "first lines"** as the manifest's first field, `team_size_verdicts`, written first by the zip builder.
 10. **My work's decision items** show the case the coming gate will apply.
 11. **S's administration screen** lists each higher-case package by identifier and reason, never its title (coordinator's ruling); members see titles on the People tab.
@@ -214,7 +221,7 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
 
 - **"Handing them the work is the person's own export (the task bundle)"** (D-013 and §3 roles clause). `export_task_bundle`
   refuses any revision that is not approved, so before Gate 1 no bundle exists, and a bundle never carries a delivery. Stated
-  instead (drafted on Q7 A): a review bundle, a form of the least-necessary task bundle cut to the exact subject, exported by
+  instead (DEC-314, Q7 A): a review bundle, a form of the least-necessary task bundle cut to the exact subject, exported by
   the one person (REQ-TEAM-05, T-TEAM01-10).
 - **"Every export (complete project archive, task bundle, trace)"** and "the archive and the trace carry each
   independent-review record". The archive's manifest names a `trace.json` it does not contain, and it exports no override
@@ -223,7 +230,7 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
   it).
 - **"Counts … in its first lines".** The exports are JSON and zips; stated as the manifest's first field.
 - **AC-DAY-03's tab title at zero** and **AC-DAY-02's "every signed-in screen" links to help** no longer deviate: draft 2 carries the number in the title at zero and gives help to every signed-in person (review M3, M4). Omitting the number at zero would need a baseline clause.
-- **D-045 two-person "not a current member … blocked"** is ambiguous for acts already recorded: Q6 (drafted on A).
+- **D-045 two-person "not a current member … blocked"** is ambiguous for acts already recorded: Q6, answered A (DEC-314).
 - **"My work's decision items show these labels".** Those items are decisions not yet taken; stated as the case the gate
   will apply.
 - **D-043 on S's screen "lists each package whose case is higher".** S has no content access (§3); each such package is listed
@@ -290,8 +297,8 @@ shells (D-037) except their version form. The architecture file and ADR-001 to A
 
 ## 10. Path to governing, and what follows Gate 1
 
-1. Stephen answers Q1 to Q7; the answers are recorded in an analyst session and stated in the text ("drafted on Qn" becomes
-   the decision row's id).
+1. Stephen answered Q1 to Q7 (DEC-314); an analyst session records DEC-314 with the words of §4, and records that Q5 ends
+   DEC-296's hold for the three words; the text already cites DEC-314.
 2. An independent agent reads the draft branch with the lessons of REV-SDD-022 §9 in its brief; its findings are fixed and
    verified before a package candidate is named here.
 3. **Stephen adopts constitution v0.10 by a decision row (C-31)** whose subject cell begins `CONSTITUTION v0.10 — ADOPTED` (the form `sdd_docs.py` reads), naming its SHA-256, before or with the verdict.
