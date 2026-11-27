@@ -121,7 +121,7 @@ export default async function AdminPage(props?: AdminProps) {
         {v.projects.length === 0 ? <p>No projects yet.</p> : v.projects.map((p) => (
           <section key={p.project_id}>
             <h3>{p.name}</h3>
-            <p><small>Members: {p.members.map((m) => m.email).join(", ") || "none"}. Members are added and removed by the project&apos;s approver on the project page.</small></p>
+            <p><small>Members: {p.members.map((m) => m.email).join(", ") || "none"}. Members are added and removed by the project&apos;s approver on the project page; you may also remove a member here, and a removal that would lower the case the project&apos;s current members make is yours alone.</small></p>
             <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
               users={v.users} members={p.members} />
           </section>))}

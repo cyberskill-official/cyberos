@@ -48,7 +48,7 @@ export const TEAM_CODES = {
     clears: "The person the case names records the proof: the approver for one person, the evidence reviewer otherwise." },
   removal_lowers_case: { sentence: "This removal would lower the case the project's current members make.",
     clears: "S removes the member from the Organization screen." },
-  not_owner: { sentence: "Only the organization owner (S) turns \"Require full separation\" on or off.",
+  not_owner: { sentence: "Only the organization owner (S) may do this: turn \"Require full separation\" on or off, or remove a member from the Organization screen.",
     clears: "S, on the Organization screen." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type TeamCode = keyof typeof TEAM_CODES;

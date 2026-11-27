@@ -86,6 +86,7 @@ describe("F-042 effective ranges are only ever ended, once", () => {
     });
   }
   it("the code's endings still work and an ended range is never reopened or re-ended", async () => {
+    await db.query(`with u as (insert into users (id, email, admitted_at) values (gen_random_uuid(), 'extra.member@example.test', now()) returning id) insert into memberships (project_id, user_id, created_by) select $1, id, $2 from u`, [project, U.stephen]);   // a fourth current member: the removal below does not lower the case (REQ-TEAM-08)
     expect((await rpc("remove_member", [project, U.pending, U.stephen, randomUUID()])).status).toBe("removed");
     await rpc("revoke_god", [U.demo, U.stephen, randomUUID()]);
     await rpc("appoint_approver", [project, U.demo, U.stephen, randomUUID()]);

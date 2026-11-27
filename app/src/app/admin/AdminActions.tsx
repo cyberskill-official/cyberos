@@ -130,6 +130,11 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
       <label>Evidence reviewer <select aria-label={`Evidence reviewer of ${name}`} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
         {!reviewerId && <option value="">(none designated)</option>}{members.filter((m) => m.user_id !== approverId).map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>{" "}
       <button disabled={busy || !reviewer || reviewer === reviewerId} onClick={() => void run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: reviewer, requestId: rid() }), `Evidence reviewer of ${name} designated.`)}>Designate evidence reviewer</button>
+      {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
+          current approver, who has no control here (a replacement is appointed first) */}
+      <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => <li key={m.user_id}>{m.email}{" "}
+        <button aria-label={`Remove ${m.email} from ${name}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+          `${m.email} removed from ${name}.`)}>Remove from project</button></li>)}</ul>
       {region}
     </div>
   );
