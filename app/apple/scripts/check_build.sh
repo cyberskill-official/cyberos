@@ -21,7 +21,7 @@ project="$apple/CyberOSSDD.xcodeproj/project.pbxproj"
 entitlements_file="$apple/CyberOSSDD.entitlements"
 
 MACOS_ALLOWED="com.apple.security.app-sandbox com.apple.security.network.client com.apple.security.files.user-selected.read-write"
-SIGNING_ADDED="application-identifier com.apple.application-identifier com.apple.developer.team-identifier get-task-allow com.apple.security.get-task-allow"
+SIGNING_ADDED="application-identifier com.apple.application-identifier com.apple.developer.team-identifier get-task-allow com.apple.security.get-task-allow beta-reports-active"
 
 fail() { echo "check_build: FAIL: $*" >&2; exit 1; }
 
@@ -57,8 +57,8 @@ check() {
       [[ "$(printf '%s' "$json" | /usr/bin/python3 -c "import json,sys; print(json.load(sys.stdin).get('$k') is True)")" == True ]] || fail "the macOS build lacks $k = true (ADR-011 point 6)"
     done
   fi
-  if [[ "$release" == --release && ( " $keys " == *get-task-allow* || $'\n'"$keys" == *get-task-allow* ) ]]; then
-    fail "a release build carries get-task-allow (a debug build's entitlement)"
+  if [[ "$release" == --release ]] && [[ "$(printf '%s' "$json" | /usr/bin/python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('get-task-allow') is True or d.get('com.apple.security.get-task-allow') is True)")" == True ]]; then
+    fail "a release build carries get-task-allow = true (a debug build's entitlement)"
   fi
 
   # 2b. the shell's sources: no keychain, only the address in the preferences, nothing run in or read from a page
