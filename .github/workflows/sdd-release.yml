@@ -75,16 +75,27 @@ jobs:
           from=$(printf '%s\n' "$tags" | grep -Ex 'sdd-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' | sed -n 1p || true)
           if [ -z "$from" ]; then from=ef1722a7d2c1215abf018820ae602317807ddab4; fi
           { echo "version=$v"; echo "candidate=$candidate"; echo "notes_from=$from"; } >> "$GITHUB_OUTPUT"
-      - name: The name is the next sdd build, in this build's month (release_names.py, spec §22), before anything is built
+      - name: The name is the next sdd build, in this build's month, and the tag's message begins with the operator-action line (release_names.py, spec §22), before anything is built
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # the annotated tag's message, read from the API (the checkout may hold the tag as a lightweight one): its first
+          # line is the operator-action line the notes begin with (T-VER01-03); a lightweight tag or one that names another
+          # commit is refused
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type + " " + .object.sha')
+          case "$ref" in
+            "tag "*) ;;
+            *) echo "::error::$GITHUB_REF_NAME is not an annotated tag: its message begins with the operator-action line (spec §22 REQ-VER-02)"; exit 1 ;;
+          esac
+          target=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#tag }" --jq '.object.type + " " + .object.sha')
+          if [ "$target" != "commit $GITHUB_SHA" ]; then echo "::error::the tag object names $target, not commit $GITHUB_SHA"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#tag }" --jq '.message' > "$RUNNER_TEMP/tag-message.txt"
           # the published releases: tags whose run of this workflow succeeded, so a refused tag uses up no BUILD number
           # (T-VER01-01); a failed listing fails the run
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/sdd-release.yml/runs?event=push&status=success" \
             --jq '.workflow_runs[].head_branch' > "$RUNNER_TEMP/published.txt"
-          python3 sdd/tools/release_names.py check --module sdd --name "${GITHUB_REF_NAME#sdd-v}" --published "$RUNNER_TEMP/published.txt"
+          python3 sdd/tools/release_names.py check --module sdd --name "${GITHUB_REF_NAME#sdd-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
@@ -113,7 +124,7 @@ jobs:
         run: |
           set -euo pipefail
           flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi
-          python3 sdd/tools/sdd_release.py build --version "$VERSION" --app-build app/.vercel/output --notes-from "$NOTES_FROM" --published "$RUNNER_TEMP/published.txt" $flag --out "$RUNNER_TEMP/release"
+          python3 sdd/tools/sdd_release.py build --version "$VERSION" --app-build app/.vercel/output --notes-from "$NOTES_FROM" --published "$RUNNER_TEMP/published.txt" --tag-message "$RUNNER_TEMP/tag-message.txt" $flag --out "$RUNNER_TEMP/release"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/release/sdd-$VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
         with:
