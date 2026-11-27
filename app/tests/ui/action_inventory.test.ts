@@ -16,6 +16,7 @@ const ADDED_SINCE = [
   "DELETE /api/v1/admin/profiles/:param/organization-key", "POST /api/v1/admin/profiles/:param/organization-key",   // T-KEYS01-02 (REQ-KEY-04)
   "POST /api/v1/admin/profiles/:param/member-keys",   // T-KEYS01-02 (REQ-KEY-02)
   "DELETE /api/v1/admin/users/:param/admission", "DELETE /api/v1/admin/profiles/:param/member-keys/:param",   // T-KEYS01-06 (REQ-KEY-09, REQ-KEY-10)
+  "DELETE /api/v1/keys", "POST /api/v1/keys",   // T-KEYS01-03 (REQ-KEY-03)
 ];
 
 describe("action inventory (AC-71)", () => {
