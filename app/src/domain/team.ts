@@ -26,7 +26,9 @@ export const LABEL_TEXT = {
   alsoReviewed: (name: string) => `reviewed by ${name}`,
 } as const;
 
-/** The refusal codes (REQ-TEAM-10), each with its plain sentence and who clears it (REQ-TEAM-09). */
+/** The refusal codes (REQ-TEAM-10), each with its plain sentence and who clears it (REQ-TEAM-09). The database raises
+ *  `[team:<code>] <sentence>`, the sentence first and equal (tests/team_declaration.test.ts); where a code has a second clearing
+ *  variant, the database writes that variant's text after the sentence and teamClears reads it back. */
 export const TEAM_CODES = {
   independent_review_missing: { sentence: "No independent review of this exact subject is recorded.",
     clears: "The approver records an independent review of it, or a rule-override holder records an override of the review by another member on it." },
@@ -39,7 +41,9 @@ export const TEAM_CODES = {
   not_one_person_case: { sentence: "This is only for a package whose case is one person.",
     clears: "Nobody: the package's case follows the people counted for it, and its usual review rules apply." },
   other_person_not_member: { sentence: "The other counted person must review this subject, and they are not a current member.",
-    clears: "The approver adds them as a member again (S admits them again first if their admission was ended), or a rule-override holder records an override of the review by another member." },
+    clears: "The approver adds them as a member again, or a rule-override holder records an override of the review by another member.",
+    // the variant the database writes when the person's admission was ended: S acts first (REQ-TEAM-03, DEC-314 Q6)
+    clearsNotAdmitted: "The organization owner (S) admits them again first, then the approver adds them as a member, or a rule-override holder records an override of the review by another member." },
   no_evidence_reviewer: { sentence: "No evidence reviewer is designated for this project.",
     clears: "S designates a current member other than the approver as the evidence reviewer." },
   assessor_not_allowed: { sentence: "The case of this package does not allow this person to record its assessments.",
@@ -50,9 +54,14 @@ export const TEAM_CODES = {
     clears: "S removes the member from the Organization screen." },
   not_owner: { sentence: "Only the organization owner (S) may do this: turn \"Require full separation\" on or off, or remove a member from the Organization screen.",
     clears: "S, on the Organization screen." },
-} as const satisfies Record<string, { sentence: string; clears: string }>;
+} as const satisfies Record<string, { sentence: string; clears: string; clearsNotAdmitted?: string }>;
 export type TeamCode = keyof typeof TEAM_CODES;
 export const isTeamCode = (c: unknown): c is TeamCode => typeof c === "string" && Object.hasOwn(TEAM_CODES, c);
+/** Who clears a refusal: the variant the database's message names, else the code's own (other_person_not_member, M-3). */
+export function teamClears(code: TeamCode, message?: string): string {
+  const c: { clears: string; clearsNotAdmitted?: string } = TEAM_CODES[code];
+  return c.clearsNotAdmitted && message?.includes(c.clearsNotAdmitted) ? c.clearsNotAdmitted : c.clears;
+}
 
 /** "Require full separation" (REQ-TEAM-07): what turning it on does, said beside the control. */
 export const SEPARATION_STATEMENT = "When on, every project uses the full-separation rules whatever its size: a gate needing one rule override passes with it, a project of fewer than three people cannot pass a gate that needs two, and a one-person project cannot pass Gate 2. It governs verdicts recorded after the change; a recorded verdict keeps its label.";
@@ -84,5 +93,5 @@ export const STATEMENT_TEXT = {
   required: "The organization owner (S) requires full separation: every project uses the full-separation rules whatever its size.",
   higherIntro: "These packages keep a higher case, because people who left or people declared on them still count for them:",
   reason: (former: number, declared: number) => [former ? `${former} former member${former === 1 ? "" : "s"}` : "", declared ? `${declared} declared non-member${declared === 1 ? "" : "s"}` : ""]
-    .filter(Boolean).join(" and ") + " still count",
+    .filter(Boolean).join(" and ") + (former + declared === 1 ? " still counts" : " still count"),
 } as const;

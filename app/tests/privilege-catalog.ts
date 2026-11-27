@@ -210,4 +210,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the packages whose case is higher than the current members' (REQ-TEAM-09), read only inside project_team_statement and org_admin_view" },
   { kind: "function", object: "public.project_team_statement(uuid, uuid)", since: "0128",
     reason: "a member's statement of the project's case (REQ-TEAM-09), through the page loader as the service role (per-call check)" },
+  { kind: "function", object: "public.proof_write_rule(uuid, uuid)", since: "0129",
+    reason: "who may record a proof of a run now (ADR-013 point 3), read inside record_proof, delivery_view and resume_view as the service role" },
 ];

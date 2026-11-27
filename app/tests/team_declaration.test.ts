@@ -1,12 +1,14 @@
 // T-TEAM01-01 deciding evidence, plan §6 row 80's declaration part (spec REQ-TEAM-10, AC-80; DEC-248; migration 0121): the cases,
 // label fields and refusal codes are declared once in app/src/domain/team.ts and equal what the database derives and raises. Later
-// tasks extend this file (the label's check constraint, T-TEAM01-03; every code raised, T-TEAM01-02 to -05).
+// tasks extend this file (the label's check constraint, T-TEAM01-03; every code raised, T-TEAM01-02 to -05). T-TEAM01-08 (state
+// audit M-2, M-3; migration 0129): every `[team:<code>] <text>` the functions write starts with the declared sentence, and
+// other_person_not_member's two clearing variants are each written whole and shown as written.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, seed, U, type Db } from "./db";
-import { CASE_TEXT, isTeamCode, TEAM_CASES, TEAM_CODES, TEAM_LABEL_FIELDS } from "@/domain/team";
+import { CASE_TEXT, isTeamCode, TEAM_CASES, TEAM_CODES, TEAM_LABEL_FIELDS, teamClears, type TeamCode } from "@/domain/team";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { refusalDetail, refusalSentence } from "@/ui/refusal";
 
@@ -39,6 +41,27 @@ describe("the declaration equals the database (AC-80, declaration part)", () => 
     const raised = [...new Set([...snapshot.matchAll(/\[team:([a-z_]+)\]/g)].map((m) => m[1]))];
     expect(raised).toContain("not_owner");
     expect(raised.filter((c) => !isTeamCode(c))).toEqual([]);
+  });
+  it("every [team:<code>] text the functions write starts with that code's declared sentence (M-2)", () => {
+    // each SQL string literal from the code to its closing quote (a doubled quote is one quote); a format's %s stays in the tail
+    const written = [...snapshot.matchAll(/\[team:([a-z_]+)\] ((?:[^']|'')*)'/g)].map((m) => ({ code: m[1] as TeamCode, text: m[2].replace(/''/g, "'") }));
+    expect(written.length).toBeGreaterThanOrEqual(20);
+    for (const w of written) expect(w.text.startsWith(TEAM_CODES[w.code].sentence), `${w.code}: ${w.text}`).toBe(true);
+    // other_person_not_member: the sentence, then exactly one of its two declared clearing variants; both are written (M-3)
+    const opn = written.filter((w) => w.code === "other_person_not_member").map((w) => w.text);
+    const { sentence, clears, clearsNotAdmitted } = TEAM_CODES.other_person_not_member;
+    expect(new Set(opn)).toEqual(new Set([`${sentence} ${clears}`, `${sentence} ${clearsNotAdmitted}`]));
+  });
+  it("other_person_not_member on the screen: S first when the database names S first, the approver otherwise (M-3)", () => {
+    const { sentence, clears, clearsNotAdmitted } = TEAM_CODES.other_person_not_member;
+    const shown = (tail: string) => refusalSentence({ ok: false, status: 422, data: { error: "UNPROCESSABLE", reason: "other_person_not_member",
+      message: `[team:other_person_not_member] ${sentence} ${tail}` } });
+    expect(shown(clearsNotAdmitted)).toBe(`${sentence} ${clearsNotAdmitted}`);
+    expect(shown(clearsNotAdmitted)).toMatch(/^The other counted person .* The organization owner \(S\) admits them again first/);
+    expect(shown(clears)).toBe(`${sentence} ${clears}`);
+    expect(clears).toMatch(/^The approver /);
+    expect(teamClears("other_person_not_member")).toBe(clears);
+    expect(teamClears("not_owner", clearsNotAdmitted)).toBe(TEAM_CODES.not_owner.clears);   // only a code with a variant reads it
   });
   it("the label fields are those of ADR-013 point 6", () => {
     expect([...TEAM_LABEL_FIELDS]).toEqual(["case", "counted", "full_separation_required", "independent_review_id", "assessed_by", "reviewed_by"]);

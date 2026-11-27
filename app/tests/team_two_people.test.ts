@@ -51,7 +51,7 @@ describe("Gate 1, two people (AC-TEAM-02)", () => {
     await removeByOwner(project, B);
     expect((await t.one<{ c: string }>(`select team_case($1)->>'case' as c`, [pkg])).c).toBe("two");   // still counted
     await expect(t.approve(rev, A)).rejects.toThrow(
-      /^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member: the approver adds them as a member again, or a rule-override holder records an override of the review by another member\.$/);
+      /^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member\. The approver adds them as a member again, or a rule-override holder records an override of the review by another member\.$/);
     expect(await t.q(`select 1 from decisions where revision_id = $1`, [rev.id])).toEqual([]);
     const o = await t.override(project, rev, A);
     expect(await t.approve(rev, A, o)).toMatchObject({ status: "approved", override_rule: "C-11" });
@@ -63,7 +63,7 @@ describe("Gate 1, two people (AC-TEAM-02)", () => {
     await removeByOwner(project, B);
     await t.rpc("end_admission", [B, "left the organization", U.stephen, rid()]);
     await expect(t.approve(rev, A)).rejects.toThrow(
-      /^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member: the organization owner \(S\) admits them again, then the approver adds them as a member, or a rule-override holder records an override of the review by another member\.$/);
+      /^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member\. The organization owner \(S\) admits them again first, then the approver adds them as a member, or a rule-override holder records an override of the review by another member\.$/);
   });
   it("the other person removed after reviewing: their review still counts", async () => {
     const B = await t.person();
@@ -159,7 +159,7 @@ describe("Assessments, proofs and Gate 2, two people (AC-TEAM-02)", () => {
     const { B, project, sub } = await delivered({ approverContributed: true, submitter: "A" });
     await t.assess(sub, B);
     await t.rpc("remove_member_by_owner", [project, B, U.stephen, rid()]);
-    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member: the approver adds them as a member again/);
+    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member\. The approver adds them as a member again/);
     expect(await t.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
   });
   it("removed after reviewing and assessing: their review and assessment still count; the label names them", async () => {
