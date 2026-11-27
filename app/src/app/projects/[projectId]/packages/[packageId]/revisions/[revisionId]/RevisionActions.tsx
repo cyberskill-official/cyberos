@@ -15,6 +15,9 @@ import { downloadZip } from "@/ui/zip";
 import { Plain, refusal, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 import { when } from "@/ui/ItemList";
+import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
+import type { IndependentReview } from "@/domain/independentReviews";
+import type { TeamCase } from "@/domain/team";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -25,6 +28,7 @@ export type RevisionView = {
   decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
+  team_case: TeamCase; independent_reviews: IndependentReview[];   // 0122 (REQ-TEAM-05, AC-81)
 };
 
 /** The revision screen's sections (T-UX01-06; REQ-UI-04): before approval (readiness, contributors, review), the plan approval, exports
@@ -128,6 +132,9 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></p>}
       </section>
+      {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
+      {(v.team_case === "one" || v.independent_reviews.length > 0) && <IndependentReviewForm projectId={projectId} kind="revision" subjectId={rev.id} subjectSha={subject}
+        reviews={v.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
       </Panel>
       {/* the override list and the override control moved to "More" below */}
       <Panel title="Plan approval">

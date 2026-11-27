@@ -12,6 +12,9 @@ import { noNamedRun, runStanding } from "@/ui/outcomes";
 import { Plain, findingLabel } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
+import type { IndependentReview } from "@/domain/independentReviews";
+import type { TeamCase } from "@/domain/team";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -19,6 +22,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
+  independent_reviews: IndependentReview[];   // 0122 (REQ-TEAM-05, AC-81)
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
@@ -28,7 +32,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
-  is_god: boolean; override_rules: string[]; submissions: Sub[] };
+  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
 // the revision's generation contracts, the regeneration runs for this exact output and their independent assessment) and, once
 // decided, the statement the decision recorded — proof, not applicable (with the inventory version) or overridden by GOD.
@@ -122,6 +126,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
+          {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
+          {(v.team_case === "one" || s.independent_reviews.length > 0) && <IndependentReviewForm projectId={v.delivery.project_id} kind="delivery" subjectId={s.id}
+            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
           <h3>Decision</h3>
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             isApprover={v.is_approver} canAccept={v.is_approver && decidable}

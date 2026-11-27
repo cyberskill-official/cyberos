@@ -184,4 +184,12 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "S turns full separation on or off, called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.separation_view(uuid)", since: "0121",
     reason: "S's read of the setting and its history, through the admin page loader as the service role (per-call check)" },
+  { kind: "table", object: "public.independent_reviews", since: "0122",
+    reason: "independent reviews of one-person packages (REQ-TEAM-05, ADR-013 point 5); immutable, written only by record_independent_review" },
+  { kind: "function", object: "public.independent_review_names(text, uuid)", since: "0122",
+    reason: "whether an identity names a user (ADR-013 point 5); read only inside record_independent_review and independent_review_ok" },
+  { kind: "function", object: "public.record_independent_review(text, uuid, text, text, text, text, uuid, uuid, uuid)", since: "0122",
+    reason: "the approver records an independent review, called by the routes as the service role (per-call check); a client call would choose its own actor" },
+  { kind: "function", object: "public.independent_review_ok(text, uuid, text)", since: "0122",
+    reason: "the newest independent review a gate counts (ADR-013 point 5), read inside the gates as the service role" },
 ];
