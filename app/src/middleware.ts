@@ -9,11 +9,15 @@
 // Security headers (T-SEC01-02; AC-38; ADR-008 §2): every response leaving here — page, API, attachment download, error,
 // redirect — carries the headers of src/security/headers.ts, with a fresh CSP nonce that the request also carries so
 // Next.js puts it on its inline scripts.
+// Application shells (T-APPS01-01; REQ-APP-05, ADR-011 points 4 and 5): every answer to a session within the idle bound carries
+// `Cache-Control: no-store`, so signed-in pages stay out of disk caches; the shell's confirmation page may post-and-redirect to the
+// shell's fixed scheme (form-action).
 import { NextResponse, type NextRequest } from "next/server";
 import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
-import { newNonce, securityHeaders } from "@/security/headers";
+import { NO_STORE, newNonce, securityHeaders } from "@/security/headers";
+import { SHELL_SCHEME } from "@/domain/shellHandover";
 import { InstallationConfigError, configuredAppOrigin } from "@/config/installation";
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
@@ -22,7 +26,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = req.headers.get("host") ?? req.nextUrl.host;
   const dev = process.env.NODE_ENV === "development";
   let sec: Record<string, string>;
-  try { sec = securityHeaders({ nonce: newNonce(), host, dev }); configuredAppOrigin(); } catch (e) {
+  const formAction = path === "/auth/shell/finish" ? [`${SHELL_SCHEME}:`] : undefined;
+  try { sec = securityHeaders({ nonce: newNonce(), host, dev, formAction }); configuredAppOrigin(); } catch (e) {
     // a missing or malformed NEXT_PUBLIC_SUPABASE_URL, or a malformed APP_ORIGIN when set (T-DIST01-01): every response is refused 503 naming the variable,
     // with the same headers and a connect-src of the application only, never a bare 500
     if (!(e instanceof InstallationConfigError)) throw e;
@@ -43,7 +48,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     for (const [k, v] of Object.entries(sec)) res.headers.set(k, v);
     return res;
   };
-  const pass = () => {
+  const pass = (signedIn = false) => {
+    if (signedIn) sec = { ...sec, "Cache-Control": NO_STORE };
     const forward = new Headers(req.headers);   // includes cookie changes made above
     forward.set("content-security-policy", sec["Content-Security-Policy"]);   // Next.js reads the nonce from here
     return finish(NextResponse.next({ request: { headers: forward } }));
@@ -68,7 +74,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   // refreshes an expired access token (the refreshed cookies arrive through `sink`); a revoked session is cleared by it
   const { data } = await supabase.auth.getUser();
   if (data.user) sink.set(LAST_USE_COOKIE, await signLastUse(idle.binding, Date.now()), sessionCookieOptions(origin));
-  return pass();
+  return pass(true);   // a session within the idle bound: no-store whether or not Auth confirmed it just now
 }
 
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

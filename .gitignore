@@ -26,3 +26,7 @@ __pycache__/
 /.sdd-release/
 # T-DIST01-09 names this evidence path; the dist/ rule above is for build output
 !sdd/records/evidence/dist/
+
+# Xcode per-user state of the application shells (T-APPS01-02)
+app/apple/**/xcuserdata/
+app/apple/**/project.xcworkspace/xcuserdata/

@@ -20,6 +20,8 @@ export const REFERRER_POLICY = "strict-origin-when-cross-origin";
 export const NOSNIFF = "nosniff";
 /** An internal tool: no page, API answer or asset is indexed or followed (T-PILOT01-10, DEC-158 preview). */
 export const ROBOTS = "noindex, nofollow";
+/** Every answer to a signed-in session (T-APPS01-01; REQ-APP-05, ADR-011 point 5): kept out of browsers' and web views' caches. */
+export const NO_STORE = "no-store";
 
 /** Origins the browser may connect to besides the application itself: the installation's configured Supabase API (Auth,
  *  Data API) and nothing else. A missing or malformed NEXT_PUBLIC_SUPABASE_URL is refused by name (T-DIST01-01). */
@@ -33,7 +35,9 @@ export function isLocalHost(host: string): boolean {
 }
 
 /** The policy for HTML-capable responses; `nonce` is fresh per request. */
-export function contentSecurityPolicy(nonce: string, opts: { dev?: boolean; connect?: string[] } = {}): string {
+/** `formAction`: extra form-action sources; only the shell's confirmation page names its callback scheme (ADR-011 point 4), since a
+ *  browser checks the redirect after a form post against form-action. */
+export function contentSecurityPolicy(nonce: string, opts: { dev?: boolean; connect?: string[]; formAction?: string[] } = {}): string {
   const connect = opts.connect ?? declaredConnectOrigins();
   return [
     "default-src 'self'",
@@ -45,7 +49,7 @@ export function contentSecurityPolicy(nonce: string, opts: { dev?: boolean; conn
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    `form-action 'self'${opts.formAction?.length ? " " + opts.formAction.join(" ") : ""}`,
   ].join("; ");
 }
 
@@ -53,7 +57,7 @@ export function contentSecurityPolicy(nonce: string, opts: { dev?: boolean; conn
 export const STATIC_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /** All security headers for one response to `host` (the Host the client used). */
-export function securityHeaders(opts: { nonce: string; host: string; dev?: boolean; connect?: string[] }): Record<string, string> {
+export function securityHeaders(opts: { nonce: string; host: string; dev?: boolean; connect?: string[]; formAction?: string[] }): Record<string, string> {
   return {
     "Content-Security-Policy": contentSecurityPolicy(opts.nonce, opts),
     "X-Content-Type-Options": NOSNIFF,

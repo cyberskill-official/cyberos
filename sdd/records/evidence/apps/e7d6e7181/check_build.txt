@@ -1,0 +1,16 @@
+commit e7d6e7181, Xcode 27.2 (27B52)
+check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing sandbox and package reference fail)
+self-test rc=0
+check_build: FAIL: entitlement com.apple.security.temporary-exception.files.absolute-path.read-only is not allowed on macos (ADR-011 point 6)
+macOS debug build (ad hoc signed) rc=1
+check_build: OK ios CyberOSSDD.app: no App Transport Security key, entitlements [], no package
+iOS debug build (unsigned) rc=0
+check_build: FAIL: entitlement com.apple.security.temporary-exception.files.absolute-path.read-only is not allowed on macos (ADR-011 point 6)
+macOS --release without a tag rc=1 (expected 1)
+Ran 1 test in 26.342s
+
+OK
+check_build: OK macos CyberOSSDD.app: no App Transport Security key, entitlements [com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.get-task-allow com.apple.security.network.client], no package
+macOS Release build (ad hoc signed) rc=0
+check_build: OK ios CyberOSSDD.app: no App Transport Security key, entitlements [], no package
+iOS Release build (unsigned) rc=0

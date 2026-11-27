@@ -15,9 +15,10 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
-import { HSTS, NOSNIFF, REFERRER_POLICY, ROBOTS, STATIC_CSP, contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
+import { HSTS, NO_STORE, NOSNIFF, REFERRER_POLICY, ROBOTS, STATIC_CSP, contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
 import { FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_harness";
 import { middleware } from "@/middleware";
+import { LAST_USE_COOKIE, signLastUse } from "@/db/server";
 
 const APP = join(__dirname, "..", "..");
 const NEXT = join(APP, "node_modules", "next", "dist", "bin", "next");
@@ -176,3 +177,46 @@ describe("AC-38 responses the middleware itself produces (idle-session redirect 
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+// T-APPS01-01 (REQ-APP-05, ADR-011 points 4 and 5; plan section 6 row 76): every answer to a session within the idle bound carries
+// Cache-Control: no-store, from the middleware, and the built app keeps it on its HTML pages; a request with no session is untouched.
+// Only the shell's confirmation page lets a form post redirect to the shell's scheme (form-action).
+describe("T-APPS01-01 no-store on signed-in answers; form-action of the confirmation page", () => {
+  const signed = async (auth: FakeAuth) => {
+    const sid = "55555555-5555-4555-8555-555555555555";
+    const s = auth.issue("00000000-0000-4000-8000-000000000002", sid);
+    return cookieHeader([sessionCookie(s), { name: LAST_USE_COOKIE, value: await signLastUse(sid, Date.now()) }]);
+  };
+  it("middleware: a session within the idle bound gets no-store on pages and API; no session gets no Cache-Control from it", async () => {
+    authEnv();
+    const auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch);
+    try {
+      for (const path of ["/", "/projects/x", "/api/v1/projects"]) {
+        const on = await middleware(new NextRequest(`http://localhost:3000${path}`, { headers: { cookie: await signed(auth), host: "localhost:3000" } }));
+        expect(on.headers.get("cache-control"), path).toBe(NO_STORE);
+        const off = await middleware(new NextRequest(`http://localhost:3000${path}`, { headers: { host: "localhost:3000" } }));
+        expect(off.headers.get("cache-control"), path).toBeNull();
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("form-action names the shell's scheme on /auth/shell/finish only", async () => {
+    authEnv();
+    const fa = async (path: string) => (await middleware(new NextRequest(`http://localhost:3000${path}`, { headers: { host: "localhost:3000" } }))).headers.get("content-security-policy")!.split("; ").find((d) => d.startsWith("form-action"));
+    expect(await fa("/auth/shell/finish")).toBe("form-action 'self' cyberos-sdd:");
+    for (const p of ["/", "/auth/shell/start", "/auth/shell/exchange", "/auth/signin"]) expect(await fa(p), p).toBe("form-action 'self'");
+  });
+  it.skipIf(!!REMOTE)("built app: an HTML page answered to a signed-in session carries no-store", async () => {
+    authEnv();   // the same service-role key as the built app's ENV, so the last-use marker verifies there
+    const auth = new FakeAuth();
+    const cookie = await signed(auth);
+    const r = await new Promise<Res>((resolve, reject) => {
+      const u = new URL("/", base);
+      const rq = httpRequest(u, { headers: { cookie, host: localHost()! } });
+      rq.on("response", (x) => { let body = ""; x.on("data", (d) => (body += d)); x.on("end", () => resolve({ status: x.statusCode ?? 0, headers: x.headers, body })); });
+      rq.on("error", reject); rq.end();
+    });
+    expect(r.headers["content-type"]).toMatch(/text\/html/);
+    expect(r.headers["cache-control"]).toBe(NO_STORE);
+  });
+});
+
