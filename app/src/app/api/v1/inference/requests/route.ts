@@ -7,7 +7,7 @@ import { after, NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { createInferenceRequest, inferenceHttpStatus } from "@/domain/inference";
 import { requireUuid } from "@/domain/membership";
-import { placeholderResolveKey, sendCloudJob } from "@/domain/providers";
+import { chosenKey, sendCloudJob } from "@/domain/providers";
 import { actor, handle, json } from "../../../_lib";
 
 export const maxDuration = 300;   // SEND_ROUTE_MAX_DURATION_S (src/domain/providers): the send after the answer runs within it (ADR-010 point 5)
@@ -22,7 +22,7 @@ export const POST = (req: Request) => handle(async () => {
     actorId, requestId: requireUuid(b.requestId, "requestId") });
   if (r.status === "queued" && (r.request.profile as { route_class?: unknown } | null)?.route_class === "cloud") {
     after(async () => {
-      try { await sendCloudJob(transitionClient(), r.job_id, { resolveKey: placeholderResolveKey }); }
+      try { await sendCloudJob(transitionClient(), r.job_id, { resolveKey: chosenKey(transitionClient()) }); }
       catch (e) { console.error("cloud send", r.job_id, e instanceof Error ? e.name : "error"); }   // the sweep sends it again; no provider or key text
     });
   }

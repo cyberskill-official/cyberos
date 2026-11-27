@@ -42,6 +42,8 @@ beforeAll(async () => {
   profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint)
     values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages') returning id`)).rows[0].id;
   await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
+  // the organization's key for the cloud profile, so its requests queue (REQ-KEY-01; 0117); the sends below inject their own key
+  await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [profile, U.stephen]);
 });
 afterAll(async () => { await stub?.close(); });
 
@@ -87,6 +89,10 @@ describe("the Anthropic adapter against the stub provider", () => {
     expect(out).toEqual({ status: "failed", job_id: id, reason: "key_invalid", http_status: 401 });
     expect((await job(id)).failure).toEqual({ reason: "key_invalid", http_status: 401, detail: "HTTP 401" });
     expect(stub.requests).toHaveLength(1);   // no retry, no other source (REQ-KEY-06)
+    // the chosen row is marked invalid with its history entry (0117); later requests on it are refused key_invalid until replaced
+    expect((await q<{ state: string }>(`select state from provider_keys where profile_id = $1`, [profile])).rows).toEqual([{ state: "invalid" }]);
+    expect((await q(`select 1 from provider_key_events where profile_id = $1 and event = 'marked_invalid' and actor_id is null`, [profile])).rows).toHaveLength(1);
+    await q(`update provider_keys set state = 'saved' where profile_id = $1`, [profile]);   // as replaced, for the next cases
   });
 
   it("HTTP 403 is not a key failure: provider_forbidden with its status; 500 is provider_unavailable", async () => {
@@ -108,10 +114,10 @@ describe("the Anthropic adapter against the stub provider", () => {
     for (const form of [KEY, Buffer.from(KEY).toString("base64"), Buffer.from(KEY).toString("hex"), encodeURIComponent(KEY)]) expect(all).not.toContain(form);
   });
 
-  it("without a key nothing is sent: the placeholder resolver, a resolver that throws, an unknown code all end key_unavailable", async () => {
+  it("without a key nothing is sent: the placeholder resolver, a resolver that throws, an unknown code all end refused key_unavailable", async () => {
     for (const resolveKey of [placeholderResolveKey, async () => { throw new Error(KEY); }, async () => ({ ok: false as const, code: "something_else" })]) {
       const { id, out } = await send("success", { resolveKey });
-      expect(out).toEqual({ status: "failed", job_id: id, reason: "key_unavailable", http_status: null });
+      expect(out).toEqual({ status: "refused", job_id: id, reason: "key_unavailable" });   // refused, not failed (0117, REQ-KEY-07)
     }
     expect(stub.requests).toHaveLength(0);
     expect(await everything()).not.toContain(KEY);

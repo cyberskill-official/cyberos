@@ -41,6 +41,8 @@ beforeAll(async () => {
   cloudProfile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint)
     values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages') returning id`)).rows[0].id;
   localProfile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('ollama-gemma4', 'ollama', 'local', 'gemma4:e4b', true, 'T1') returning id`)).rows[0].id;
+  // the organization's key for the cloud profile, so its requests queue (REQ-KEY-01; 0117); the sends below inject their own key
+  await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [cloudProfile, U.stephen]);
   for (const p of [cloudProfile, localProfile]) await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, p, U.stephen]);
   const code = (await rpc("create_pairing_code", [U.demo, randomUUID()])).code; TOK = h("device-token-cloud-tests");
   await rpc("pair_device", [code, "Demo's workstation", TOK]);
@@ -167,7 +169,7 @@ describe("lease, failure and REQ-AI-13", () => {
 });
 
 describe("the sending routes", () => {
-  it("the request route schedules the send after its answer for a cloud job only; with no key the job ends failed key_unavailable", async () => {
+  it("the request route schedules the send after its answer for a cloud job only; with no key-encryption key the job ends refused key_unavailable", async () => {
     deferred.length = 0; as(U.demo);
     const conv = (await rpc("start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id;
     const r = await res(requestRoute(req("POST", { conversationId: conv, profileId: localProfile, requestId: randomUUID() })));
@@ -179,7 +181,7 @@ describe("the sending routes", () => {
     expect((await job(rc.body.job_id)).status).toBe("queued");   // the answer comes first
     await deferred[0]();
     expect(fetchSpy).not.toHaveBeenCalled(); fetchSpy.mockRestore();   // no key: nothing leaves the server
-    expect((await job(rc.body.job_id))).toMatchObject({ status: "failed", device_id: null, failure: { reason: "key_unavailable", http_status: null, detail: "" } });
+    expect((await job(rc.body.job_id))).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", device_id: null, failure: null });
     expect(await reservation(rc.body.job_id)).toBe("released");
   });
 
@@ -189,10 +191,10 @@ describe("the sending routes", () => {
     let t = 0; const now = () => t;
     const resolveKey = vi.fn(async () => { t += SWEEP_DEADLINE_MS; return { ok: false as const, code: "key_unavailable" }; });   // the first send uses the time up
     const report = await sweepCloudJobs(db(), { resolveKey, now });
-    expect(report).toEqual({ attempted: 1, outcomes: { "failed:key_unavailable": 1 }, stopped_at_deadline: true, errors: 0 });
-    expect((await job(a.job_id)).status).toBe("failed"); expect((await job(b.job_id)).status).toBe("queued");
-    expect((await sweepCloudJobs(db(), { resolveKey: placeholderResolveKey })).outcomes).toEqual({ "failed:key_unavailable": 1 });
-    expect((await job(b.job_id)).status).toBe("failed");
+    expect(report).toEqual({ attempted: 1, outcomes: { refused: 1 }, stopped_at_deadline: true, errors: 0 });
+    expect((await job(a.job_id)).status).toBe("refused"); expect((await job(b.job_id)).status).toBe("queued");
+    expect((await sweepCloudJobs(db(), { resolveKey: placeholderResolveKey })).outcomes).toEqual({ refused: 1 });
+    expect((await job(b.job_id)).status).toBe("refused");
     expect(await sendCloudJob(db(), b.job_id, { resolveKey: placeholderResolveKey })).toEqual({ status: "none", job_id: b.job_id });
   });
 });

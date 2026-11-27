@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
-import { placeholderResolveKey, sweepCloudJobs } from "@/domain/providers";
+import { chosenKey, sweepCloudJobs } from "@/domain/providers";
 import { cronAuthorized } from "@/ops/alerts";
 import { handle } from "../../../_lib";
 
@@ -15,6 +15,6 @@ export const maxDuration = 300;   // SEND_ROUTE_MAX_DURATION_S; the sweep's dead
 
 export const GET = (req: Request) => handle(async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
-  const report = await sweepCloudJobs(transitionClient(), { resolveKey: placeholderResolveKey });
+  const report = await sweepCloudJobs(transitionClient(), { resolveKey: chosenKey(transitionClient()) });
   return NextResponse.json(report, { headers: { "cache-control": "no-store" } });
 });

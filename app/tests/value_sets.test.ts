@@ -54,6 +54,7 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["provider_key_events_owner_kind_check", OWNER_KINDS],
   ["provider_key_events_event_check", KEY_EVENTS],   // REQ-KEY-10
   ["provider_key_events_cause_check", REMOVAL_CAUSES],   // REQ-KEY-07: the causes of a removal
+  ["inference_jobs_key_source_check", OWNER_KINDS],   // REQ-KEY-05: a request's key source (0117)
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {

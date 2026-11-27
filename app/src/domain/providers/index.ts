@@ -17,6 +17,7 @@ import { buildChatBody, containsToolOutput, isObj, JobRefused, parseProposal, PR
 import { resultRefusal } from "../../../connector/worker.ts";
 import { DomainError, fromPostgres } from "../errors";
 import { adapterOf, cloudEndpointIssue, type CloudAdapter } from "./registry";
+import { decryptForSend } from "../keys";
 
 export * from "./registry";
 
@@ -54,14 +55,23 @@ export const SWEEP_DEADLINE_MS = SEND_ROUTE_MAX_DURATION_S * 1000 - SEND_TIMEOUT
 export type ClaimedCloudJob = {
   status: "claimed"; job_id: string; claim_id: string; attempt: number; lease_seconds: number; expires_in_seconds: number;
   request: unknown; request_sha256: string; material: unknown; created_by: string; project_id: string;
+  /** The source chosen at creation and the chosen row's id (0117): the only key this job can use (REQ-KEY-06). */
+  key: { source: "organization" | "member" | null; key_id: string | null };
   profile: { id: string; adapter: string | null; endpoint: string | null; model_id: string };
 };
 
 /** The key for one send, supplied by the caller (T-KEYS01-05 brings the source choice, the rechecks and the decryption). */
 export type KeyResolution = { ok: true; key: string } | { ok: false; code: string };
 export type ResolveKey = (job: ClaimedCloudJob) => Promise<KeyResolution>;
-/** Until T-KEYS01-05: no key is available, so every send ends failed key_unavailable before anything leaves the server. */
+/** No key at all: every send ends key_unavailable before anything leaves the server (tests). */
 export const placeholderResolveKey: ResolveKey = async () => ({ ok: false, code: "key_unavailable" });
+/** The routes' resolver (T-KEYS01-05; ADR-010 point 4): the job's chosen row, and only it, decrypted in memory for this one send. A row
+ *  gone answers key_unavailable, an invalid one key_invalid; the database has already rechecked requester, conditions and slot. */
+export const chosenKey = (db: SupabaseClient): ResolveKey => async (job) => {
+  if (!job.key?.key_id) return { ok: false, code: "key_unavailable" };
+  const k = await decryptForSend(db, job.key.key_id);
+  return k.ok ? { ok: true, key: k.key } : { ok: false, code: k.code };
+};
 
 export type SendOptions = {
   resolveKey: ResolveKey;
@@ -76,7 +86,7 @@ export type SendOptions = {
 export type SendOutcome =
   | { status: "none"; job_id: string }                                   // not claimable now (taken, ended, not a cloud job)
   | { status: "stored"; job_id: string; proposal_id: string; stale_draft: boolean }
-  | { status: "refused"; job_id: string; reason: string }               // REQ-AI-13 at the result: nothing stored
+  | { status: "refused"; job_id: string; reason: string }               // REQ-AI-13 or REQ-KEY-06 at the send or the result: nothing stored
   | { status: "failed"; job_id: string; reason: CloudFailureReason; http_status: number | null }
   | { status: "lease_lost"; job_id: string };                           // the claim lapsed or the job was cancelled meanwhile
 
@@ -92,14 +102,17 @@ export async function sendCloudJob(db: SupabaseClient, jobId: string, opts: Send
   if (opts.testEndpoint !== undefined && (env.NODE_ENV !== "test" || !/^http:\/\/127\.0\.0\.1:\d+\//.test(opts.testEndpoint))) {
     throw new Error("a test endpoint is a loopback stub, honoured only in the test environment");
   }
-  const c = await call<ClaimedCloudJob | { status: "none" }>(db, "cloud_claim", { p_job: jobId });
+  const c = await call<ClaimedCloudJob | { status: "none" } | { status: "refused"; reason: string }>(db, "cloud_claim", { p_job: jobId });
+  if (c.status === "refused") return { status: "refused", job_id: jobId, reason: c.reason };   // REQ-KEY-06 at the send (0117): no key read
   if (c.status !== "claimed") return { status: "none", job_id: jobId };
   const requestId = randomUUID();   // one key per job for its result or failure, as the workstation's (connector/worker.ts)
   const end = async (reason: CloudFailureReason, httpStatus: number | null = null, detail: string | null = null): Promise<SendOutcome> => {
+    let r: { status: string };
     try {
-      await call(db, "cloud_fail", { p_job: c.job_id, p_claim: c.claim_id, p_reason: reason, p_http_status: httpStatus, p_detail: detail, p_request_id: requestId });
+      r = await call<{ status: string }>(db, "cloud_fail", { p_job: c.job_id, p_claim: c.claim_id, p_reason: reason, p_http_status: httpStatus, p_detail: detail, p_request_id: requestId });
     } catch (e) { if (e instanceof DomainError && (e.code === "STALE" || e.code === "FORBIDDEN")) return { status: "lease_lost", job_id: c.job_id }; throw e; }
-    return { status: "failed", job_id: c.job_id, reason, http_status: httpStatus };
+    // key_unavailable ends the job refused, not failed (0117, REQ-KEY-07)
+    return r.status === "refused" ? { status: "refused", job_id: c.job_id, reason } : { status: "failed", job_id: c.job_id, reason, http_status: httpStatus };
   };
 
   const adapter = adapterOf(c.profile.adapter);
