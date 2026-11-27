@@ -5,6 +5,9 @@
 // ordered; the outcome assertions prove it is the right lock: without it, F-088 and F-091 do not wait at all ("did not wait"),
 // while F-089, F-090 and F-099 still wait on another lock (a foreign key, the proposal row, the unique index) but then decide on
 // stale reads, and their outcome assertions fail (an approval that succeeds, a conflict version, a unique violation).
+// SDD-KEYS-01 (REQ-KEY-02, REQ-KEY-09): a member's key save against an admission end and against a withdrawal of member keys, in
+// both orders; no member key outlives either. Where the save waits, its share locks (review H1, 0119) are what refuse it; where the
+// end or withdrawal waits, it waits on the saved row's foreign keys and its deletion removes the key (0115, 0116), 0119 or not.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
@@ -131,5 +134,66 @@ describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () =>
       expect(r.b.ok && r.b.r.status).toBe("unchanged");
     });
     expect(await currentMember(p, U.outsider)).toBe(1);
+  });
+});
+
+describe.skipIf(!REMOTE)("SDD-KEYS-01 races on real Postgres (staging): a member key never outlives an admission end or a withdrawal", () => {
+  /** An admitted member of its own and a cloud profile of its own with member keys allowed. */
+  async function keys(): Promise<{ user: string; profile: string }> {
+    const user = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [user, `race-${user.slice(0, 8)}@example.test`]);
+    const profile = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, tier, adapter, endpoint, paid, est_cost_usd)
+      values ($1, 'cloud:anthropic', 'cloud', 'm', 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`, [`race-${user.slice(0, 8)}`])).rows[0].id;
+    const sha = (await db.query<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`)).rows[0].s;
+    expect((await rpc("set_member_keys", [profile, true, sha, U.stephen, randomUUID()])).status).toBe("allowed");
+    return { user, profile };
+  }
+  /** A synthetic ciphertext and nonce, never key material (LSN-029). */
+  const save = (k: { user: string; profile: string }): [string, unknown[]] =>
+    ["save_provider_key", [randomUUID(), k.profile, "member", "A".repeat(40), "B".repeat(16), 1, k.user, randomUUID()]];
+  const endAdmission = (k: { user: string }): [string, unknown[]] => ["end_admission", [k.user, "race", U.stephen, randomUUID()]];
+  const withdraw = (k: { profile: string }): [string, unknown[]] => ["set_member_keys", [k.profile, false, null, U.stephen, randomUUID()]];
+  const memberKeys = async (k: { user: string; profile: string }) =>
+    (await db.query(`select 1 from provider_keys where profile_id = $1 and owner_kind = 'member' and owner_user = $2`, [k.profile, k.user])).rows.length;
+  const ok = (b: Settled) => { if (!b.ok) throw b.e; return b.r; };
+
+  it("a save waiting on an admission end is refused not_owner; nothing is stored", async () => {
+    const k = await keys();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(k), save(k));
+      expect(r.a.status).toBe("ended");
+      expect(ok(r.b)).toMatchObject({ status: "refused", reason: "not_owner" });
+    });
+    expect(await memberKeys(k)).toBe(0);
+  });
+
+  it("an admission end waiting on a save removes the key it saved", async () => {
+    const k = await keys();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, save(k), endAdmission(k));
+      expect(r.a.status).toBe("saved");
+      expect(ok(r.b)).toMatchObject({ status: "ended", keys_removed: 1 });
+    });
+    expect(await memberKeys(k)).toBe(0);
+  });
+
+  it("a save waiting on a withdrawal of member keys is refused member_keys_not_allowed; nothing is stored", async () => {
+    const k = await keys();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, withdraw(k), save(k));
+      expect(r.a.status).toBe("withdrawn");
+      expect(ok(r.b)).toMatchObject({ status: "refused", reason: "member_keys_not_allowed" });
+    });
+    expect(await memberKeys(k)).toBe(0);
+  });
+
+  it("a withdrawal waiting on a save removes the key it saved", async () => {
+    const k = await keys();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, save(k), withdraw(k));
+      expect(r.a.status).toBe("saved");
+      expect(ok(r.b)).toMatchObject({ status: "withdrawn", removed: 1 });
+    });
+    expect(await memberKeys(k)).toBe(0);
   });
 });
