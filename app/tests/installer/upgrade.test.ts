@@ -105,7 +105,11 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual(["authorization", "backup", "recovery flag on", "no writes since the backup",
       "stored files", "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "deploy", "recovery flag off"]);
     const after = await tableRows(db, FLAG_TABLES);
-    for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
+    // a column a later migration adds (0124: decisions.team_label) is compared on the columns the installation had; the kept rows'
+    // values are unchanged, and a verdict recorded before the migration keeps no label (plan §21)
+    const had = (rows: unknown[], keep: unknown[]) => rows.map((x, i) => Object.fromEntries(Object.keys((keep[i] ?? {}) as object).map((k) => [k, (x as Record<string, unknown>)[k]])));
+    for (const [t, rows] of Object.entries(before)) expect(had(after[t] as unknown[], rows as unknown[]), t).toEqual(rows);
+    expect((after.decisions as { team_label?: unknown }[]).every((d) => d.team_label === null)).toBe(true);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.length);
     expect(await openWindows(db)).toBe(0);
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual([`upgrade to sdd 1.0.0-candidate.1, run ${r.report.run}`]);
