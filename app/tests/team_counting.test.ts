@@ -7,7 +7,8 @@
 // 0125): a person who joins raises the case at the next gate, and an assessment the higher case does not allow then blocks
 // assessor_not_allowed until the right person records it; an evidence reviewer's proof of a run they created, stored under the
 // two-person fallback, is not counted when the run's package is full separation; of two proofs by the evidence reviewer of their
-// time, neither the creator's, where the newer fails today's checks, the version stays blocked and the older is never counted.
+// time, neither the creator's, where the newer fails today's checks, the older counts and the version is accepted, as today
+// (migration 0130, state audit H-1 option A; pending item team01-proof-selection-text: the approved text says the older never counts).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
@@ -201,7 +202,9 @@ describe("Gate 2 counting (AC-TEAM-05, REQ-TEAM-02)", () => {
     const view = (await t.rpc("delivery_view", [sub.delivery, C])).submissions[0].named_runs[0];
     expect(view).toMatchObject({ proof: null, can_prove: false });        // C is not the evidence reviewer
   });
-  it("two proofs by the evidence reviewer of their time, neither the creator's, the newer failing today's checks: blocked, the older never counted", async () => {
+  // pending item team01-proof-selection-text (H-1, option A, migration 0130): full separation keeps today's choice, the newest proof
+  // that passes today's checks, plus the creator check; the approved text's "the older never counts" awaits its ruling
+  it("two proofs by the evidence reviewer of their time, neither the creator's, the newer failing today's checks: the older counts, as today, and the version is accepted", async () => {
     const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person();
     const { project, pkg } = await t.project(A, [B, C, D]);
     await t.designate(project, B);
@@ -211,12 +214,15 @@ describe("Gate 2 counting (AC-TEAM-05, REQ-TEAM-02)", () => {
     const run = await t.run(k, rev, D);
     const sub = await t.submit(pkg, rev, D, { declared: [D, C], runs: [run] });
     const older = await t.prove(run, B);                                // passes today's checks on its own
+    await t.assess(sub, B);                                             // B, the evidence reviewer of its time, assesses AC-1
     await t.designate(project, C);
     const newer = await t.prove(run, C);                                // by the evidence reviewer of its time, a declared human
     const ok = async (proof: string) => (await t.one<{ r: boolean }>(`select generation_proof_assessor_ok($1, $2) as r`, [proof, sub.id])).r;
-    expect([await ok(older.proof_id), await ok(newer.proof_id)]).toEqual([false, false]);
-    expect(await t.one(`select run_reviewer_proof($1) as r`, [run])).toEqual({ r: newer.proof_id });
-    expect(await t.counted(run, sub)).toBeNull();
-    expect(await t.proofBlockers(sub, k, run)).toContain("generated scope (AC-42): the regeneration checks lack an independent assessment (by the project's evidence reviewer, who is neither a declared contributor nor the submitter)");
+    expect([await ok(older.proof_id), await ok(newer.proof_id)]).toEqual([true, false]);
+    expect(await t.one(`select run_reviewer_proof($1) as r`, [run])).toEqual({ r: newer.proof_id });   // the proof shown, as today
+    expect(await t.counted(run, sub)).toBe(older.proof_id);
+    expect(await t.proofBlockers(sub, k, run)).toEqual([]);
+    const a = await t.accept(sub, A, { contract: k.contract_id, run });
+    expect(a).toMatchObject({ status: "accepted", override_id: null, generated_scope: { condition: "proof", proof_id: older.proof_id } });
   });
 });
