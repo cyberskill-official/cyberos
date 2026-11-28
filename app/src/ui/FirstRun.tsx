@@ -1,0 +1,69 @@
+import Link from "next/link";
+import { ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
+import { groupQueue, type QueueItem } from "@/ui/steps";
+import { ADMIN_HREF, when } from "@/ui/ItemList";
+
+// The first-run panel of My work (spec REQ-DAY-01; plan §19; T-DAY01-02): per project, the person's roles in words with the
+// glossary's sentence, who holds the other roles, and the next step or that nothing waits; for the organization owner the setup
+// steps still open, read from org_admin_view; to the holder of the rule-override right what the right is. A project's part is open
+// while the person has no recorded action in it (the resume view's `recent`) and collapsed after, never gone. It reads only what
+// the page already read and stores nothing, on the server or in the browser.
+
+/** A project of the resume view as the panel reads it (migration 0134). */
+export type FirstRunProject = { project_id: string; name: string; is_approver?: boolean; is_evidence_reviewer?: boolean; approver?: string | null;
+  evidence_reviewer?: string | null; project_team_case?: string | null; waiting: QueueItem[]; in_progress?: QueueItem[]; recent?: unknown[] };
+/** org_admin_view's parts the setup steps read. */
+export type SetupView = { pending: unknown[]; projects: Array<{ project_id: string; name: string; approver: unknown | null; evidence_reviewer: unknown | null;
+  members?: unknown[]; team?: { counted: number } | null }> };
+
+/** The open setup steps of the organization, each from records (REQ-DAY-01): people waiting, no project, a project without an
+ *  approver, a project of two or more current members without an evidence reviewer. */
+export function setupSteps(v: SetupView): Array<{ text: string; href: string }> {
+  const out: Array<{ text: string; href: string }> = [];
+  if (v.pending.length > 0) out.push({ text: `${v.pending.length} ${v.pending.length === 1 ? "person waits" : "people wait"} for admission.`, href: "/admin#admission" });
+  if (v.projects.length === 0) out.push({ text: "There is no project yet: create the first one.", href: "/admin?tab=projects" });
+  for (const p of v.projects) {
+    if (!p.approver) out.push({ text: `${p.name} has no project approver.`, href: "/admin?tab=projects" });
+    const counted = p.team?.counted ?? p.members?.length ?? 0;
+    if (counted >= 2 && !p.evidence_reviewer) out.push({ text: `${p.name} has ${counted} current members and no evidence reviewer.`, href: "/admin?tab=projects" });
+  }
+  return out;
+}
+
+const words = (id: RoleId) => ROLES.find((r) => r.id === id)!.words;
+
+function ProjectPart({ p }: { p: FirstRunProject }) {
+  const roles = projectRoles(p);
+  const first = groupQueue({ projects: [p], admission: [] }, when)["your turn"][0];
+  const one = p.project_team_case === "one";
+  return (
+    <details open={(p.recent?.length ?? 0) === 0} data-first-run={p.project_id}>
+      <summary>{p.name}: you are {roles.map((r) => words(r).toLowerCase()).join(", ")}</summary>
+      <ul>{roles.map((r) => <li key={r}><strong>{words(r)}.</strong> {roleSentence(r)}</li>)}</ul>
+      <p>{p.is_approver ? "You are the project approver." : p.approver ? `Project approver: ${p.approver}.` : "No project approver is designated yet."}{" "}
+        {one ? "No evidence reviewer is needed on a project of one person." : p.is_evidence_reviewer ? "You are the evidence reviewer."
+          : p.evidence_reviewer ? `Evidence reviewer: ${p.evidence_reviewer}.` : "No evidence reviewer is designated yet."}</p>
+      <p>{first ? <>Your next step: {first.href ?? ADMIN_HREF[first.kind] ? <Link href={(first.href ?? ADMIN_HREF[first.kind])!}>{first.sentence}</Link> : first.sentence}</>
+        : "Nothing waits on you in this project."}</p>
+    </details>
+  );
+}
+
+/** The panel. `projects` null: the read failed, said as such, never shown as no role. `setup` null for a person who is not the
+ *  organization owner; "failed" when the owner's read failed. */
+export function FirstRun({ projects, setup, god }: { projects: FirstRunProject[] | null; setup: SetupView | "failed" | null; god: boolean }) {
+  const steps = setup && setup !== "failed" ? setupSteps(setup) : [];
+  return (
+    <section className="cs-card app-flat app-panel" aria-labelledby="first-run"><h2 id="first-run">Your roles</h2>
+      {projects === null ? <p>Your roles could not be read just now; try again shortly. This does not mean you hold no role.</p>
+        : projects.length === 0 ? <p>You are in no project yet. The organization owner assigns you to one.</p>
+        : projects.map((p) => <ProjectPart key={p.project_id} p={p} />)}
+      {setup === "failed" ? <p>The organization&apos;s setup steps could not be read just now.</p>
+        : setup ? <details open={steps.length > 0} data-first-run="organization"><summary>{words("organization-owner")}: {steps.length === 0 ? "nothing to set up" : `${steps.length} setup ${steps.length === 1 ? "step" : "steps"} open`}</summary>
+            <p>{roleSentence("organization-owner")}</p>
+            {steps.length === 0 ? <p>Every setup step is done.</p> : <ul>{steps.map((s, i) => <li key={i}><Link href={s.href}>{s.text}</Link></li>)}</ul>}
+          </details> : null}
+      {god ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override")} Its control stays in the detail of a screen where a gate is blocked.</p> : null}
+    </section>
+  );
+}

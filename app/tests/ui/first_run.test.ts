@@ -1,0 +1,118 @@
+// T-DAY01-02 (plan §6 rows DAY-01 and 77, the panel part; REQ-DAY-01): My work's first-run panel names, per project, the
+// person's roles in words with the glossary's sentence, who holds the other roles and the next step or that nothing waits; the
+// owner sees each open setup step and no other; the rule-override right is said to its holder; a project's part is open until the
+// person's first recorded action in it and collapsed, still present, after; a failed read is said, never shown as no role; the
+// page writes nothing and the panel is a server part (no browser storage).
+import { describe, it, expect, vi } from "vitest";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import type { ReactElement } from "react";
+import { roleSentence } from "@/ui/roles";
+import { setupSteps } from "@/ui/FirstRun";
+
+type S = { view: unknown; viewError: boolean; owner: boolean; god: boolean; admin: unknown; adminError: boolean; writes: string[] };
+const st = vi.hoisted(() => ({ view: null, viewError: false, owner: false, god: false, admin: null, adminError: false, writes: [] as string[] }) as S);
+vi.mock("@/db/server", () => {
+  const client = {
+    rpc: async (fn: string) => {
+      if (fn === "resume_view") return st.viewError ? { data: null, error: { message: "boom" } } : { data: st.view, error: null };
+      if (fn === "org_admin_view") return st.adminError ? { data: null, error: { message: "boom" } } : { data: st.admin, error: null };
+      if (fn === "my_projects") return { data: [], error: null };
+      if (fn === "is_org_admin") return { data: st.owner, error: null };
+      if (fn === "is_current_god") return { data: st.god, error: null };
+      return { data: false, error: null };
+    },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "p@example.test", admitted_at: "2026-11-01T00:00:00Z" }, error: null }) }) }),
+      insert: () => { st.writes.push("insert"); }, update: () => { st.writes.push("update"); }, delete: () => { st.writes.push("delete"); } }),
+  };
+  return { currentUserId: async () => "00000000-0000-4000-8000-000000000001", transitionClient: () => client };
+});
+import Home from "@/app/page";
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+
+const decide = { kind: "decide", label: "x", href: "/projects/p1/packages/k/revisions/r", at: "2026-11-03T00:00:00Z", subject: "Billing — revision #2", package: "Billing", detail: null };
+const project = (o: Record<string, unknown> = {}) => ({ project_id: "p1", name: "Pilot", is_approver: false, is_evidence_reviewer: false, approver: "Ann", evidence_reviewer: "Rae",
+  project_team_case: "two", waiting: [], in_progress: [], recent: [], ...o });
+const render = async (projects: unknown[], o: Partial<S> = {}) => {
+  Object.assign(st, { viewError: false, owner: false, god: false, admin: null, adminError: false, ...o, view: { projects, admission: [] } });
+  return renderToStaticMarkup(await Home({}));
+};
+const esc = (s: string) => s.replace(/'/g, "&#x27;");
+const part = (html: string, id: string) => html.slice(html.indexOf(`data-first-run="${id}"`) - 20).split("</details>")[0];
+
+describe("roles in words, the other roles' holders and the next step (AC-DAY-01)", () => {
+  it("member only: Member with its sentence; the approver and evidence reviewer by name; nothing waits", async () => {
+    const html = part(await render([project()]), "p1");
+    expect(html).toContain("<strong>Member.</strong> " + esc(roleSentence("member")));
+    expect(html).not.toContain("Project approver.</strong>");
+    expect(html).toContain("Project approver: Ann.");
+    expect(html).toContain("Evidence reviewer: Rae.");
+    expect(html).toContain("Nothing waits on you in this project.");
+  });
+  it("approver: Project approver with its sentence, the next step is the first item of their turn, linked", async () => {
+    const html = part(await render([project({ is_approver: true, approver: "Me", waiting: [decide] })]), "p1");
+    expect(html).toContain("<strong>Project approver.</strong> " + esc(roleSentence("project-approver")));
+    expect(html).toContain("You are the project approver.");
+    expect(html).toContain('Your next step: <a href="/projects/p1/packages/k/revisions/r">Decide on the plan: Billing — revision #2 in Pilot');
+  });
+  it("evidence reviewer; reviewer of the approver's work on two or more people", async () => {
+    const html = part(await render([project({ is_evidence_reviewer: true, evidence_reviewer: "Me" })]), "p1");
+    expect(html).toContain("<strong>Evidence reviewer.</strong> " + esc(roleSentence("evidence-reviewer")));
+    expect(html).toContain("You are the evidence reviewer.");
+    expect(html).toContain("<strong>Reviewer of the approver&#x27;s work.</strong>");
+  });
+  it("a project of one person says no evidence reviewer is needed; none designated is said", async () => {
+    expect(part(await render([project({ is_approver: true, project_team_case: "one", evidence_reviewer: null })]), "p1")).toContain("No evidence reviewer is needed on a project of one person.");
+    const html = part(await render([project({ approver: null, evidence_reviewer: null, project_team_case: "full" })]), "p1");
+    expect(html).toContain("No project approver is designated yet."); expect(html).toContain("No evidence reviewer is designated yet.");
+  });
+  it("the organization owner in no project sees the setup steps; the rule-override holder is told the right", async () => {
+    const html = await render([], { owner: true, god: true, admin: { pending: [{}], projects: [] } });
+    expect(html).toContain("You are in no project yet.");
+    expect(part(html, "organization")).toContain("1 person waits for admission.");
+    expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
+    expect(html).toContain('data-first-run="rule-override"');
+    expect(html).toContain("Its control stays in the detail of a screen where a gate is blocked.");
+  });
+  it("neither owner nor holder: no setup part, no right said", async () => {
+    const html = await render([project()]);
+    expect(html).not.toContain('data-first-run="organization"'); expect(html).not.toContain('data-first-run="rule-override"');
+  });
+});
+
+describe("the owner's setup steps: each open step and no other (plan row DAY-01)", () => {
+  it("no approver; two or more members without an evidence reviewer; never for a project of one current member", () => {
+    expect(setupSteps({ pending: [], projects: [] }).map((s) => s.text)).toEqual(["There is no project yet: create the first one."]);
+    expect(setupSteps({ pending: [], projects: [
+      { project_id: "a", name: "A", approver: null, evidence_reviewer: null, team: { counted: 1 } },
+      { project_id: "b", name: "B", approver: {}, evidence_reviewer: null, team: { counted: 2 } },
+      { project_id: "c", name: "C", approver: {}, evidence_reviewer: {}, team: { counted: 3 } }] }).map((s) => s.text))
+      .toEqual(["A has no project approver.", "B has 2 current members and no evidence reviewer."]);
+  });
+  it("a failed read of the owner's view is said", async () => {
+    expect(await render([], { owner: true, adminError: true })).toContain("The organization&#x27;s setup steps could not be read just now.");
+  });
+});
+
+describe("open until the first recorded action, collapsed after, never gone (AC-77)", () => {
+  it("no recorded action: open; one: collapsed and still present", async () => {
+    expect(await render([project()])).toMatch(/<details open="" data-first-run="p1">/);
+    const html = await render([project({ recent: [{ operation: "save_draft", at: "2026-11-02T00:00:00Z" }] })]);
+    expect(html).toMatch(/<details data-first-run="p1">/);
+  });
+});
+
+describe("a failed read and what the page writes (AC-DAY-01, AC-77)", () => {
+  it("a failed resume read says the roles could not be read, never no role", async () => {
+    const html = await render([], { viewError: true });
+    expect(html).toContain("Your roles could not be read just now");
+    expect(html).not.toContain("You are in no project yet.");
+  });
+  it("loading My work writes no row; the panel is a server part that touches no browser storage", async () => {
+    st.writes = [];
+    await render([project()], { owner: true, admin: { pending: [], projects: [] } });
+    expect(st.writes).toEqual([]);
+    const src = readFileSync(new URL("../../src/ui/FirstRun.tsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/use client|localStorage|sessionStorage|indexedDB|document\.cookie/);
+  });
+});
