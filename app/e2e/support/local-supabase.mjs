@@ -105,11 +105,14 @@ function caller(req) {
 async function rpc(db, who, fn, args) {
   const meta = await serialized(() => db.query(
     `select p.proargnames as names, (select array_agg(format_type(t, null) order by i) from unnest(p.proargtypes) with ordinality u(t, i)) as types,
-            p.proretset as setof, (select typtype from pg_type where oid = p.prorettype) as rettype
+            p.proretset as setof, (select typtype from pg_type where oid = p.prorettype) as rettype, p.pronargs as nargs, p.pronargdefaults as ndefaults
        from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn]));
-  if (meta.rows.length !== 1) throw httpError(404, "PGRST202", `Could not find the function public.${fn}`);
-  const { names, types, setof, rettype } = meta.rows[0];
   const keys = Object.keys(args ?? {});
+  // an overloaded function (add_catalog_profile since 0114): as PostgREST, the one whose input argument names take exactly the keys sent
+  const fits = meta.rows.length === 1 ? meta.rows : meta.rows.filter((r) => keys.length >= r.nargs - r.ndefaults
+    && keys.every((k) => { const i = (r.names ?? []).indexOf(k); return i >= 0 && i < r.nargs; }));
+  if (fits.length !== 1) throw httpError(404, "PGRST202", `Could not find the function public.${fn}`);
+  const { names, types, setof, rettype } = fits[0];
   const params = []; const parts = [];
   for (const k of keys) {
     const i = (names ?? []).indexOf(k);
