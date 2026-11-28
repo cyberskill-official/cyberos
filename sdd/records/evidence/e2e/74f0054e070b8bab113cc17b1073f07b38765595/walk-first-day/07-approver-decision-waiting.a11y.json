@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "approver-decision-waiting",
+  "screenshot": "07-approver-decision-waiting.png",
+  "url": "http://127.0.0.1:3191/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f/packages/fc8de8c3-cb59-44d8-9366-e0fda47d886d/revisions/25f8a168-80aa-41a6-b191-e24238f5780c",
+  "at": "2026-11-28T11:57:23.195Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

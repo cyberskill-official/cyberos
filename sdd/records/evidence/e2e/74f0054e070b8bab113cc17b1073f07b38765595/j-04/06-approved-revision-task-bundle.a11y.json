@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "approved-revision-task-bundle",
+  "screenshot": "06-approved-revision-task-bundle.png",
+  "url": "http://127.0.0.1:3191/projects/15684338-db41-4078-98ae-5e7ec4a3a92a/packages/ad36da1a-e418-4b39-b7aa-0d438d826363/revisions/de43c055-172f-4acf-ad91-a25451f8ea17",
+  "at": "2026-11-28T11:57:11.848Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "export task bundle",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Download task bundle (identified; matches this approved revision)",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Task bundle exported",
+      "inLiveRegion": true
+    }
+  ]
+}
