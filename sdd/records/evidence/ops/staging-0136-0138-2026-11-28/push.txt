@@ -1,0 +1,31 @@
+GUARD PASSED: HEAD c06111f1f4cbd7c6880a99185dc67e3e6627f572; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+481de993d2b135cff45f17058ed818f2c46f0250d5e0048cbd5151beab801a0f  0136_first_day_read_model.sql
+a25e706028b699902a50f225fb69561d1fb951e583a8279850b84c3cff8a2910  0137_notices.sql
+cc57f08b1b7b4bcb7c2aad8e94d70a27d57bab24170d9091a033cf36252bd5cc  0138_cloud_not_sent_released.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2F.claude%2Fworktrees%2Fcompassionate-tereshkova-cb267d%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0136_first_day_read_model.sql
+ • 0137_notices.sql
+ • 0138_cloud_not_sent_released.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 3/3 reviewed files
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --yes --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2F.claude%2Fworktrees%2Fcompassionate-tereshkova-cb267d%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+Connecting to remote database...
+Do you want to push these migrations to the remote database?
+ • 0136_first_day_read_model.sql
+ • 0137_notices.sql
+ • 0138_cloud_not_sent_released.sql
+ [Y/n] y
+Applying migration 0136_first_day_read_model.sql...
+Applying migration 0137_notices.sql...
+Applying migration 0138_cloud_not_sent_released.sql...
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
