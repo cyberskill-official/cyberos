@@ -171,6 +171,8 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
           p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });
       } catch (e) {
         errors++; console.error("notice-sender: a person's run failed:", (e as Error).message);
+        // a notice sent but not recorded: stop, so no more mail goes out unrecorded and the hourly limit holds (review R2-L-1)
+        if (outcome === "sent") { run.reached++; run.sent++; run.complete = false; break; }
         if (outcome === null) await call(db, "record_notice_reach", { p_user: p.user_id, p_count: p.last_count, p_advance: false, p_recipient: null, p_outcome: null, ...at() })
           .catch(() => undefined);   // the person still counts as reached when the database takes it
       }
@@ -187,7 +189,7 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
 async function alertFailures(run: NoticeRun, errors: number, notifier: Notifier, clock: () => Date) {
   const failed = Object.values(run.failures).reduce((n, x) => n + (x ?? 0), 0) + errors;
   if (failed) {
-    const alert: Alert = { source: "notice-sender", severity: "warning", summary: `${failed} notice${failed === 1 ? "" : "s"} not sent`,
+    const alert: Alert = { source: "notice-sender", severity: "warning", summary: `${failed} notice${failed === 1 ? "" : "s"} not sent or not recorded`,
       details: { codes: run.failures, failures: failed, ...(errors ? { errors } : {}) }, at: clock().toISOString() };   // codes and counts, never an address
     try { await notifier.notify(alert); run.alerted = true; } catch (e) { console.error("notice-sender: the alert failed:", (e as Error).message); }
   }

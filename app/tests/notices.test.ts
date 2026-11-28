@@ -115,6 +115,16 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
     expect(await w.kept(U.stephen)).toBe(0);
     failFor = null;
   });
+  it("a notice sent but not recorded stops the run: no more mail goes out unrecorded (review R2-L-1)", async () => {
+    const w = await world();
+    const base = w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> };
+    const failing = { rpc: async (fn: string, args: Record<string, unknown>) => fn === "record_notice_reach" && args.p_outcome === "sent"
+      ? { data: null, error: { message: "ERR_MAINTENANCE" } } : base.rpc(fn, args) } as unknown as SupabaseClient;
+    await w.pending();   // something waits for the owner
+    const r = await runNotices(failing, w.deps());
+    expect(r).toMatchObject({ sent: 1, complete: false });
+    expect(w.alerts).toHaveLength(1);
+  });
   it("address_invalid advances the count and raises one alert; the next growth tries again", async () => {
     const w = await world();
     sink.invalid.add(EMAIL.stephen);
