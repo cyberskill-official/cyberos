@@ -18,8 +18,8 @@ type Report = { state: "none" } | { state: "uploading" } | { state: "bound"; upl
 export function IndependentReviewList({ reviews, subjectSha }: { reviews: IndependentReview[]; subjectSha: string }) {
   if (reviews.length === 0) return <p>No independent review is recorded on this subject.</p>;
   return <ul>{reviews.map((r) => <li key={r.id} data-independent-review={r.id}>
-    {r.kind === "agent" ? "Agent" : "Person"} <strong>{r.identity}</strong>: examined &quot;{r.examined}&quot; — report SHA-256 <code>{r.report_sha256}</code>{" "}
-    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? `, on a different subject ${r.subject_sha256.slice(0, 12)}…` : ""})</small></li>)}</ul>;
+    {r.kind === "agent" ? "Agent" : "Person"} <strong>{r.identity}</strong>: examined &quot;{r.examined}&quot; — <details className="app-inline-block"><summary>report SHA-256</summary><code>{r.report_sha256}</code></details>{" "}
+    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? <>, on a different subject {sha(r.subject_sha256)}</> : ""})</small></li>)}</ul>;
 }
 
 export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, reviews, canRecord }: {
@@ -73,7 +73,8 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
         <p><label>Report (uploaded and bound to this project){" "}<input type="file" disabled={busy} onChange={(e) => void attach(e.target.files?.[0])} /></label>{" "}
           {report.state === "uploading" && <small>uploading…</small>}
           {report.state === "bound" && <small>bound {sha(report.sha256)} ({report.size} bytes)</small>}</p>
-        <p><button className="cs-button" disabled={busy || report.state !== "bound" || !identity.trim() || !examined.trim()} onClick={() => void record()}>
+        {/* the subject's fingerprint, compared with the review bundle's, is a shown value (REQ-UI-05 (4), AC-70) */}
+        <p><button className="cs-button" disabled={busy || report.state !== "bound" || !identity.trim() || !examined.trim()} data-shown-value="subject to approve" onClick={() => void record()}>
           Record the independent review of {subjectSha.slice(0, 12)}…</button></p>
       </div>}
       {act.region}
