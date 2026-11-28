@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Term } from "@/ui/Term";
 import { CASE_TEXT, STATEMENT_TEXT, type TeamStatementView } from "@/domain/team";
 // Small teams said on screen (REQ-TEAM-09, AC-DAY-10; migration 0129), in team.ts's words: the case the project's current members
 // make, what each gate needs and from whom, and each package whose case is higher with its reason. Members see each package by its
@@ -16,7 +17,7 @@ export function TeamStatement({ view: v, name, projectId }: { view: TeamStatemen
   const heading = `Who counts on ${name}`;
   return (
     <section aria-label={heading} data-team-statement={v.case}>
-      <p><strong>{STATEMENT_TEXT.counted(v.counted)}: {CASE_TEXT[v.case]}.</strong> {statementText(v)}</p>
+      <p><strong>{STATEMENT_TEXT.counted(v.counted)}: {v.case === "full" ? <Term>{CASE_TEXT.full}</Term> : CASE_TEXT[v.case]}.</strong> {statementText(v)}</p>
       {v.packages.length > 0 && <>
         <p>{STATEMENT_TEXT.higherIntro}</p>
         <ul aria-label={`Packages of ${name} with a higher case`}>{v.packages.map((p) => (

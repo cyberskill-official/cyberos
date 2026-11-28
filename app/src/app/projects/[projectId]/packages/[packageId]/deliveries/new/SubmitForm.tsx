@@ -1,4 +1,5 @@
 "use client";
+import { Term } from "@/ui/Term";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
@@ -101,14 +102,14 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
           <small>The import fills the form only; nothing is submitted until you press Submit.</small></p>
         <p role="status">{imported}</p>
         {!delivery && <p><label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} className="app-w-md" /></label></p>}
-        {delivery && <p>Version {delivery.nextVersion} of “{delivery.title}”. Earlier versions stay as they were.</p>}
+        {delivery && <p><Term>Version</Term> {delivery.nextVersion} of “{delivery.title}”. Earlier versions stay as they were.</p>}
         <p><label>Delivered version (commit id or other exact reference) <input value={outputRef} onChange={(e) => setOutputRef(e.target.value)} className="app-w-md" /></label></p>
         <p><label>Output SHA-256 (required when evidence binds an attachment) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} className="app-w-md app-mono" /></label></p>
         <p><label>Tool used (recorded, never attribution) <input value={tool} onChange={(e) => setTool(e.target.value)} /></label></p>
       </Panel>
       <Panel title="2. Runs behind this version">
         {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
-          Delivery acceptance (Gate 2) can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
+          <Term>Delivery acceptance (Gate 2)</Term> can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
               run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {when(x.created_at)}

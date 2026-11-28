@@ -1,0 +1,75 @@
+import { currentUserId } from "@/db/server";
+import { frameData } from "@/ui/load";
+import { Gate, Shell } from "@/ui/Shell";
+import { TERMS, termId } from "@/ui/terms";
+import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
+// a role's sentence is its glossary term's (as roleSentence; tests/ui/roles holds every role's term in the glossary)
+import { ROLES, ROLE_LAYOUT, type LayoutScreen } from "@/ui/roles";
+export const dynamic = "force-dynamic";
+
+// Help (T-DAY01-07; REQ-DAY-07, REQ-DAY-08; plan §19 "Help and example"): one page in three parts, each generated from the
+// declarations the screens use, so help cannot say what the screens do not and a term, stage or role added to a declaration
+// appears here with no other edit: the glossary (TERMS, anchors #term-<id>), the journey (STAGES with their actors as a plain
+// stepper, `?stage=<id>` marking the current one, then QUEUE_KINDS and PRIMARY_ACTIONS; anchors #stage-<id>) and the roles
+// (ROLES and ROLE_LAYOUT; anchors #role-<id>). For every signed-in person, admitted or not; signed out, the sign-in screen. It
+// reads only the frame's values and writes nothing, on the server or in the browser.
+
+/** Each screen of the primary-action table in words (a screen added to `Screen` must be named here: the type says so). */
+const SCREEN: Record<Screen, string> = {
+  "sign-in": "Sign in", "my-work": "My work", project: "Project", draft: "Draft", discovery: "Discovery", package: "Package",
+  revision: "Revision", submit: "Submit a delivery", delivery: "Delivery", capabilities: "Capabilities and releases", coverage: "Coverage",
+  "my-workstation": "My workstation", "my-ai-keys": "My AI keys", organization: "Organization",
+};
+const LAYOUT: Record<LayoutScreen, string> = {
+  frame: "The frame", project: "Project", draft: "Draft", package: "Package", delivery: "Delivery", organization: "Organization",
+};
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export default async function Help({ searchParams }: { searchParams?: Promise<{ stage?: string | string[]; signin?: string | string[] }> }) {
+  const actorId = await currentUserId();
+  const q = (await searchParams) ?? {};
+  if (!actorId) return <Gate state="signed-out" signin={typeof q.signin === "string" ? q.signin : undefined} />;
+  const frame = await frameData();
+  const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
+  return (
+    <Shell frame={frame}>
+      <h1>Help</h1>
+      <p data-purpose>The words the screens use, the stages a package goes through with who acts at each, and what each role does.</p>
+
+      <section aria-labelledby="help-glossary">
+        <h2 id="help-glossary">Glossary</h2>
+        <dl>{TERMS.map((t) => <div key={t.term} id={`term-${termId(t.term)}`}><dt><strong>{t.term}</strong></dt><dd>{t.explain}</dd></div>)}</dl>
+      </section>
+
+      <section aria-labelledby="help-journey">
+        <h2 id="help-journey">The journey</h2>
+        <p>A package moves through these stages in this order; each says what happens next and who acts.</p>
+        <ol className="cs-stepper" data-orientation="vertical">
+          {Object.entries(STAGES).map(([id, s]) => (
+            <li key={id} id={`stage-${id}`} className="cs-stepper-step" data-status={id === current ? "current" : undefined} aria-current={id === current ? "step" : undefined}>
+              <span className="cs-stepper-bar" aria-hidden="true" />
+              <span className="cs-stepper-title">{s.title}</span>
+              <span className="cs-stepper-description">{s.next} {s.actor ? `Who acts: the ${s.actor}.` : "Nobody needs to act."}</span>
+            </li>))}
+        </ol>
+        <h3>What waits on My work</h3>
+        <dl>{QUEUE_GROUPS.map((g) => <div key={g}><dt>{cap(g)}</dt><dd><ul>{Object.entries(QUEUE_KINDS).filter(([, k]) => k.group === g).map(([kind, k]) => <li key={kind}>{k.act}</li>)}</ul></dd></div>)}</dl>
+        <h3>Main action per screen</h3>
+        <table>
+          <thead><tr><th scope="col">Screen</th><th scope="col">Who</th><th scope="col">When</th><th scope="col">Main action</th></tr></thead>
+          <tbody>{PRIMARY_ACTIONS.map((r, i) => <tr key={i}><td>{SCREEN[r.screen]}</td><td>{cap(r.viewer)}</td><td>{cap(r.when)}</td><td>{r.action ?? "None in this state"}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="help-roles">
+        <h2 id="help-roles">The roles</h2>
+        <dl>{ROLES.map((r) => { const up = Object.entries(ROLE_LAYOUT[r.id] ?? {}) as Array<[LayoutScreen, string[]]>;
+          return <div key={r.id} id={`role-${r.id}`}><dt><strong>{r.words}</strong></dt><dd>
+            <p>{TERMS.find((t) => t.term === r.term)?.explain} {r.does}</p>
+            <p>{up.length ? `Shown first: ${up.map(([s, e]) => `${LAYOUT[s] ?? s}: ${e.join(", ")}`).join("; ")}. The rest is behind More on the same screen.`
+              : "Shows what the person's other roles show."}</p>
+          </dd></div>; })}</dl>
+      </section>
+    </Shell>
+  );
+}

@@ -1,4 +1,5 @@
 "use client";
+import { Term } from "@/ui/Term";
 import { useState, type ReactNode } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
@@ -99,7 +100,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           <button disabled={busy || !examined.trim()} {...(reviewPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
       )}
       {isGod && (
-        <div><strong>Rule override</strong> <small>(you may record overrides; process rules only; recorded and displayed, never silent)</small>{" "}
+        <div><strong><Term>Rule override</Term></strong> <small>(you may record overrides; process rules only; recorded and displayed, never silent)</small>{" "}
           <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.filter((r) => gateRules("delivery").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
           <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
           <button disabled={busy || !oRationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/overrides`, body: { projectId, rule, subjectSha256: submissionSha, rationale: oRationale } },
@@ -108,7 +109,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           <details><summary>Rules</summary><small>Review by another member C-11, evidence sufficiency C-12; out-of-scope work AC-29; the override right is the GOD role (C-32).</small></details></div>
       )}
       {isApprover && canAccept && (
-        <div><strong>Delivery acceptance (Gate 2)</strong>{" "}
+        <div><strong><Term>Delivery acceptance (Gate 2)</Term></strong>{" "}
           {reviewOverride && <span>{oneCase ? "No independent review of this exact version" : "You contributed; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
           {scope.length > 0 && <span>Out-of-scope work: {scope.length} run task(s) outside the approved revision; no override stands in for it. </span>}
           {!attributed && <span>No accountable contributor is declared on this version; no override stands in for attribution. </span>}

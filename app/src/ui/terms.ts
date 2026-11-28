@@ -72,3 +72,20 @@ export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {
     for (const b of x.beside!) t = t.replace(new RegExp(`(${esc(b)}[^.;!?]{0,50}?)${esc(r)}`, "gi"), "$1 ");
   return replaced.filter((r) => wordOf(r).test(t));
 }
+
+/** The stable anchor of a term's entry in help (`#term-<id>`; REQ-DAY-07, REQ-DAY-08): lower case, each run of other characters
+ *  one hyphen ("Plan approval (Gate 1)" gives "plan-approval-gate-1"). */
+export const termId = (term: string) => term.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** The address of a term's entry in help, the target of its first use on a screen (the Term component). */
+export const termHref = (term: string) => `/help#term-${termId(term)}`;
+/** The glossary terms a text uses, each with where its first whole-word use starts, matched as written (case-sensitive, so a
+ *  record's own name in other case is not taken for a term); a longer term is read before a shorter one it contains, so
+ *  "Organization owner" is not also a use of "Organization" (REQ-DAY-08; the wording check of plan §6 row 70). */
+export function termUses(text: string, terms: Term[] = TERMS): string[] {
+  let t = text; const out: string[] = [];
+  for (const x of [...terms].sort((a, b) => b.term.length - a.term.length)) {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc(x.term)}(?![\\p{L}\\p{N}])`, "gu");
+    if (re.test(t)) { out.push(x.term); t = t.replace(re, (m) => " ".repeat(m.length)); }
+  }
+  return out;
+}

@@ -1,4 +1,5 @@
 "use client";
+import { Term } from "@/ui/Term";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftContent, SaveResult } from "@/domain/drafts";
 import { api, rid } from "@/ui/api";
@@ -81,7 +82,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
 
   return (
     <div>
-      <p>Draft version {version}</p>
+      <p><Term>Draft</Term> version {version}</p>
       {/* the notice in the status region, its buttons outside it, so they are not read out as part of it (PR #350 review N-6) */}
       <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.</p>}</div>
       {/* both buttons leave with the choice: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}

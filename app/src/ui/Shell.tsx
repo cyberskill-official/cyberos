@@ -30,7 +30,7 @@ export const Frame = ({ account = "", owner = false, keys = false, workstation =
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
     <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
-      {up.includes("My workstation") ? null : <More>{ws}</More>}</nav>
+      {up.includes("My workstation") ? null : <More>{ws}</More>}<Link href="/help">Help</Link></nav>
     {account ? <span className="app-account">{account}</span> : null}
     <SignOut />
   </header>

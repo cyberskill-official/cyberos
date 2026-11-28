@@ -62,5 +62,5 @@ test("wording on a page: detail, a marked value and hidden text are left out; th
   expect(wordingProblems(await pageWording(page))).toEqual([]);
   await seed(page, { body: `<h2>Revisions (immutable)</h2><p>Fingerprint ${FP}</p><button>Declare</button>` });
   expect(wordingProblems(await pageWording(page))).toEqual(['heading with a parenthesis: "Revisions (immutable)"', 'button named by one word: "Declare"',
-    `fingerprint outside detail: "${FP}"`]);
+    `fingerprint outside detail: "${FP}"`, 'first use of "Fingerprint" is not a link to its help entry']);   // the term rule (T-DAY01-07)
 });

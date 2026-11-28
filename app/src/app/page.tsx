@@ -48,7 +48,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (notAdmitted) return (<>{frame}
     <main>
       <h1>My work</h1>
-      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.</p>
+      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted. <Link href="/help">Help</Link> explains the terms, the journey and the roles.</p>
     </main></>
   );
   // My work (REQ-J01-06, T-UX01-04): every item of the home view in three groups, one sentence each (composed in @/ui/steps from the

@@ -58,7 +58,7 @@ describe("the project, draft and discovery screens (PGlite)", () => {
 
   it("each package shows its stage and next step, with the link for the person who takes it", async () => {
     const html = await project();
-    expect(html).toContain('data-stage="no-revision"><strong>No plan yet.</strong> A member writes the first revision of the plan.');
+    expect(html).toContain('data-stage="no-revision"><strong><a href="/help?stage=no-revision#stage-no-revision">No plan yet</a>.</strong> A member writes the first revision of the plan.');
     expect(html).toContain(`href="/projects/${state.project}/packages/${pkg}#new-revision">Write the first revision</a>`);
   });
 

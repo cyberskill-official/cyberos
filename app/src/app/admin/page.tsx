@@ -1,5 +1,6 @@
 import { arrange } from "@/ui/roles";
 import { loadView, frameData } from "@/ui/load";
+import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
@@ -151,7 +152,7 @@ export default async function AdminPage(props?: AdminProps) {
           {!keys ? <p>The AI keys are unavailable right now.</p> : keys.profiles.length === 0 ? <p>No cloud profile is in the catalog, so no key can be saved.</p> :
             <ul>{keys.profiles.map((p) => (
               <li key={p.profile_id}><strong>{p.name}</strong> ({p.provider}{p.enabled ? "" : ", not enabled"})
-                <p>Organization key: {slotText(p.organization_key)}</p>
+                <p><Term>Organization</Term> key: {slotText(p.organization_key)}</p>
                 <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
                 <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
                 <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />
