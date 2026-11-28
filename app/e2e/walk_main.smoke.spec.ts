@@ -160,7 +160,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByRole("button", { name: "Accept this delivery" }).click();
   await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
+  await expect(page.getByText(/Delivery acceptance \(Gate 2\): ACCEPTED/)).toBeVisible();
   await observe(page, "approver", "accepted", false);   // accepted: nothing waits
   await stageAcross("accepted");
   await harness.shot(page, "accepted");

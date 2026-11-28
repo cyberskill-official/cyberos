@@ -12,7 +12,7 @@ export type Term = {
   /** Other shown forms that contain a replaced word and are allowed (the gates' buttons, the plain name with its number). */
   forms?: string[];
   /** For a gate: the plain names a replaced number may stand beside (REQ-UI-05 (1)): "Gate 1" is allowed when one of these comes
-   *  just before it in the same sentence, as in "plan approval, Gate 1" or "Delivery acceptance: ACCEPTED (Gate 2)". */
+   *  just before it in the same sentence, as in "plan approval, Gate 1". */
   beside?: string[];
 };
 
