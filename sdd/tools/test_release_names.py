@@ -107,6 +107,12 @@ class Cli(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("is not YEAR.MONTH.BUILD", r.stderr); self.assertIn("Operator action:", r.stderr)
 
+    def test_check_help_prints_the_command_that_makes_the_published_list(self):   # EV1-06
+        r = subprocess.run([sys.executable, str(HERE / "release_names.py"), "check", "--help"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('gh api --paginate "repos/OWNER/REPO/actions/workflows/sdd-release.yml/runs?event=push&status=success"', r.stdout)
+        self.assertIn("> published.txt", r.stdout)
+
     def test_shell_version_prints_the_settings_after_the_name_check(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "p").write_text("apps-v2027.1.2\n")

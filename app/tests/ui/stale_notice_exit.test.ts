@@ -21,7 +21,7 @@ describe("a stale or already-decided notice closes on reload and on the area's n
   it("Gate 1: reload closes both notices and announces the refreshed view; each action closes them first", () => {
     expect(gate1).toMatch(/const reload = \(\) => \{ s\.begin\(\); setStale\(null\); setDecided\(null\); s\.say\("Showing the current subject\.", \{ refresh: true \}\); \};/);
     expect(gate1).toMatch(/<StaleDecision [^>]*onReload=\{reload\} \/>/);
-    expect(gate1).toMatch(/const run = \(c: ActionCall, okMsg: string, onOk\?: \(\) => void\) => \{ setStale\(null\); setDecided\(null\); return act\.run\(c, okMsg, \{ onOk \}\); \};/);
+    expect(gate1).toMatch(/const run = \(c: ActionCall, okMsg: ReactNode, onOk\?: \(\) => void\) => \{ setStale\(null\); setDecided\(null\); return act\.run\(c, okMsg, \{ onOk \}\); \};/);
     expect(gate1).toMatch(/const approve = [^\n]*act\.guard\(async \(\) => \{\n\s*s\.begin\(\); setStale\(null\); setDecided\(null\);/);
   });
   it("no reload bypasses the action hook", () => {
