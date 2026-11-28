@@ -560,7 +560,7 @@ password or key. The provider receives each recipient's address and the time of 
 **Changing a value.** The application sends only while its five values give the recorded digest. A host, user or sender written
 with extra spaces, or a port written with spaces, still matches; a password with an extra space does not. If you change any value
 in Vercel, run `notices verify` again with the new values; until then nothing is sent, and diagnostics (section 8) say "changed
-since verification (seen <time>)". To turn email notices off for everyone, remove the five values from Vercel.
+since verification (seen <time>)". To turn email notices off for everyone, remove the five values from Vercel: nothing is sent from then on, and diagnostics say "changed since verification" because a verification is still recorded.
 
 **When a notice fails.** A failed notice blocks nothing anyone does. Each attempt is recorded with its address, time, count and
 outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_invalid`); a run with failures raises one alert

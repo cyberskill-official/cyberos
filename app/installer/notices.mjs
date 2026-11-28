@@ -56,7 +56,7 @@ export function parseNoticesArgs(argv) {
 export class NoticesError extends Error {}
 
 /** One test message through the provider; resolves when it was accepted for `to`, else throws NoticesError naming the code only.
- *  `testOnly` (tests): the sink's port and its CA, added to the trusted roots; verification stays on. */
+ *  `testOnly` (tests): the sink's port and its CA, the only trusted root for that send; verification stays on. */
 export async function sendTestMessage(v, to, organization, { nodemailer, testOnly = {} }) {
   const port = Number(String(v.port).trim());
   const transport = nodemailer.createTransport({
