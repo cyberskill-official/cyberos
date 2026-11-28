@@ -961,8 +961,8 @@ records do not lean to is not here: it is a question (U-44 to U-53).
     them; in CyberOS an analyst session writes the row from Stephen's words and agent sessions commit under his
     account (C-37), so a signature would prove nothing there, and a rule that differs by project is one more thing to
     get wrong. This is weaker than A10.10's host-verified answer, and for answers to the loop's questions it prefers
-    U-36 A to the sentence of the option he chose for U-37 ("Approvals count where the code host verifies them");
-    **Stephen to confirm at acceptance.**
+    U-36 A to the sentence of the option he chose for U-37 ("Approvals count where the code host verifies them").
+    It is no longer a proposal to confirm: it is U-52's recommended answer, and U-52's answer decides it.
 26. **Where proof is asked, it is rounds the package's tooling ran; a round run by hand is not counted** (D-062).
     Alternative: count the hand-run round. Chosen because DEC-329 gives that round another purpose, to shape the
     tooling, and what ships is the tooling.
@@ -1070,12 +1070,13 @@ beyond what DEC-330 records, and nothing about the internal assistant beyond DEC
 1. U-44 to U-53 are to be asked as batch 2. After Stephen's answers this draft is corrected (the departures table gains a
    row for each part of the strategy that U-44's answer leaves out of the tooling), the merged text
    `docs/product/baseline-v0.6.md` is made, and he accepts it by a statement naming its SHA-256.
-2. Stephen confirms at acceptance nine proposals that go beyond his recorded words: the stop rule is the switch out of
-   focused mode (proposal 6); a repository's stop instruction takes effect at the next step boundary (proposal 7); beside SDD a silent specification gives a proposal, not a fix (proposal 12); the package
-   is private and by grant (proposal 18); each batch pull request gets an agent review (proposal 23); beside SDD a
-   decision row counts as an answer to the loop's questions, which prefers U-36 A to a sentence of U-37 A (proposal 25); no round starts without the owner's recorded statement on D-022
-   (proposal 29), and setup starts only by a person's hand after that statement (proposal 32); the copy of a disconnected repository
-   stays in the application (proposal 16).
+2. Stephen confirms at acceptance eight proposals that go beyond his recorded words: the stop rule is the switch out
+   of focused mode (proposal 6); a repository's stop instruction takes effect at the next step boundary (proposal 7);
+   beside SDD a silent specification gives a proposal, not a fix (proposal 12); the copy of a disconnected repository
+   stays in the application (proposal 16); the package is private and by grant (proposal 18); each batch pull request
+   gets an agent review (proposal 23); no round starts without the owner's recorded statement on D-022 (proposal 29);
+   setup starts only by a person's hand after that statement (proposal 32). Proposal 25 (a decision row as an answer
+   beside SDD) is U-52's recommended answer and is decided by U-52.
 3. Offered in batch 1 and not chosen, so not in the first release: a switch per project (U-41 B); answers and starts
    from the application (U-37 B, U-42 B); a hosted runner (U-31 C).
 4. Plan choices: how fine a step boundary is inside the fix step; how a repository's committed workflow files and changed templates follow a newer package (the kit stamps each workflow

@@ -14,11 +14,11 @@ The questions are in order of consequence. They are the points where DEC-329 to 
 say two things, and the choice changes what a person can do. None of the answers authorizes building, spending or a
 rule change by itself.
 
-Beside these, the draft asks Stephen to confirm nine proposals at acceptance (its §9, point 2). They go beyond his
+Beside these, the draft asks Stephen to confirm eight proposals at acceptance (its §9, point 2). They go beyond his
 recorded words; accepting the merged text confirms them, and he changes any of them by saying so before he accepts.
-One of them settles a point where two of his batch-1 answers meet: beside SDD a decision row in SDD's records counts as
-his answer to the loop (answer 6), although the option he chose for answer 7 says approvals count where the code host
-verifies them (the draft's proposal 25). An approval of a pull request stays where the code host verifies it.
+
+Questions 4 and 8 were added after eight rounds of independent review: in each round the text on these two points
+moved again, which showed that a decision was missing and not a wording.
 
 **Q1 (U-44). Which parts of the strategy does the first release's tooling run?**
 DEC-329 names "the loop of audit, verification, fix, review and merge with its stop rule, kill switch, spending ceilings
