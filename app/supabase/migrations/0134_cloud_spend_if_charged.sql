@@ -32,8 +32,9 @@
 -- cancel_inference_job   a job the server holds (claimed, no device) is settled before the cancel's release (job row, then
 --                        org_policy, as cloud_result); a queued job and a workstation's are released as before (agent review H1)
 -- end_admission          the person's jobs the server holds have their reservations marked settled before the jobs end refused;
---                        a plain update, not settle_job_reservation: end_admission holds the person's users row and
---                        reserve_allowance holds org_policy while its insert takes that row for key share (agent review H2)
+--                        the job rows are locked first (the order cloud_fail and cloud_result keep: job, then reservation;
+--                        review round 2 M1), then a plain update, not settle_job_reservation: end_admission holds the person's
+--                        users row and reserve_allowance holds org_policy while its insert takes that row for key share (H2)
 --
 -- Each function is redefined from its current definition with only the anchored text changed; the block fails the migration unless
 -- each anchor occurs exactly once (as 0066). AC-07 and REQ-AI-13 read otherwise and are restated by the analyst (spec-debt-DEC-323).
@@ -102,8 +103,10 @@ $a$),
   update allowance_reservations set status = 'released', amount_usd = 0 where job_id = p_job and status = 'reserved';$a$),
     (9, 'end_admission(uuid, text, uuid, uuid)'::regprocedure,
      $a$  update inference_jobs set status = 'refused', refusal_reason = 'requester_not_member'$a$,
-     $a$  update allowance_reservations r set status = 'settled'   -- DEC-323: the server's sends in flight may be at the provider
-    from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'claimed' and j.device_id is null and r.status = 'reserved';
+     $a$  perform 1 from inference_jobs where created_by = p_user and status in ('queued', 'claimed') order by id for update;   -- job rows first, as cloud_fail
+  update allowance_reservations r set status = 'settled'   -- DEC-323: the server's sends in flight may be at the provider
+    from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'claimed' and j.device_id is null
+     and r.status = 'reserved' and r.amount_usd > 0;
   update inference_jobs set status = 'refused', refusal_reason = 'requester_not_member'$a$)
   ) as t(n, fn, old, new)
   order by n
