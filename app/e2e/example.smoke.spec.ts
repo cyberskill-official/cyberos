@@ -23,7 +23,7 @@ const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async
   return [t, error ? "unreadable" : (data ?? []).length] as const;
 })));
 
-test("example: signed out, from the waiting statement, every stage for every role, GET only, nothing written", async ({ page, harness }) => {
+test("example signed out, from the waiting statement, every stage for every role, GET only, nothing written", async ({ page, harness }) => {
   test.setTimeout(300_000);
   await harness.people("approver"); await harness.signOut();
   await page.goto("/help/example?stage=work&role=member");

@@ -13,7 +13,7 @@ const service = createClient(E2E.supabaseURL, E2E.serviceKey, { auth: { persistS
 const requestLogRows = async () => { const { data, error } = await service.from("request_log").select("*"); if (error) throw new Error(error.message); return (data ?? []).length; };
 const storage = (p: Page) => p.evaluate(() => [localStorage.length, sessionStorage.length]);
 
-test("help: signed out, from the waiting statement, on every screen, the stage line, nothing written", async ({ page, harness }) => {
+test("help signed out, from the waiting statement, on every screen, the stage line, nothing written", async ({ page, harness }) => {
   test.setTimeout(240_000);
   // signed out: the sign-in screen, with its one action
   await harness.people("approver"); await harness.signOut();
