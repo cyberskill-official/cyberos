@@ -179,3 +179,15 @@ describe("three lows (REQ-DAY-10, AC-83)", () => {
       .toBe("Latest handoff exported @h by a@x.test. Latest progress report: in progress, by b@x.test, @p.");
   });
 });
+
+// review R2-L-2: criterionOpen read from the database's own sentences (acceptance_blockers)
+import { deliveryFacts } from "@/ui/stage";
+describe("a criterion to assess, from the blocker sentences", () => {
+  const f = (b: string[]) => deliveryFacts("d", { revision_id: "r", is_latest: true, blockers: [], acceptance_blockers: b, decision: null });
+  it("not yet assessed, to reassess after the approver, or to assess again in the case: open; a not-satisfied criterion alone: not", () => {
+    expect(f(["criterion AC-1 not yet assessed"]).criterionOpen).toBe(true);
+    expect(f(["criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)"]).criterionOpen).toBe(true);
+    expect(f(["[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion AC-1: the person the case names assesses it again."]).criterionOpen).toBe(true);
+    expect(f(["criterion AC-1 assessed as not satisfied"]).criterionOpen).toBe(false);
+  });
+});
