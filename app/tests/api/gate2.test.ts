@@ -91,6 +91,6 @@ describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () =
     const ok = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: v, contractId: k.contract_id, runManifestId: run.run_manifest_id }, s2);
     expect(ok.status).toBe(200); expect(ok.body.generated_scope).toMatchObject({ applies: true, condition: "proof", coverage_version: v, run_manifest_id: run.run_manifest_id });
     const after = await page();
-    expect(after).toContain("applicable — proved"); expect(after).toContain("ACCEPTED (Gate 2)");
+    expect(after).toContain("applicable — proved"); expect(after).toContain("Delivery acceptance (Gate 2)</a>: ACCEPTED");
   });
 });

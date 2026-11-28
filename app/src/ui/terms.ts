@@ -12,7 +12,7 @@ export type Term = {
   /** Other shown forms that contain a replaced word and are allowed (the gates' buttons, the plain name with its number). */
   forms?: string[];
   /** For a gate: the plain names a replaced number may stand beside (REQ-UI-05 (1)): "Gate 1" is allowed when one of these comes
-   *  just before it in the same sentence, as in "plan approval, Gate 1" or "Delivery acceptance: ACCEPTED (Gate 2)". */
+   *  just before it in the same sentence, as in "plan approval, Gate 1". */
   beside?: string[];
 };
 
@@ -56,7 +56,7 @@ export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Re
 /** Values a person must read, copy or compare to act (REQ-UI-05 (4)): an element carrying this attribute may show a digest,
  *  an identifier or a code outside expandable detail. Its value names the case. */
 export const SHOWN_VALUE_ATTR = "data-shown-value";
-export const SHOWN_VALUES = ["pairing code", "command", "stale subject", "subject to approve", "subject to override"] as const;
+export const SHOWN_VALUES = ["pairing code", "command", "stale subject", "subject to approve", "subject to override", "subject to review"] as const;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordOf = (r: string) => (r === "S" ? /(?<![\w.'’-])S(?![\w'’-])/ : new RegExp(`(?<![\\w-])${esc(r)}s?(?![\\w-])`, "i"));

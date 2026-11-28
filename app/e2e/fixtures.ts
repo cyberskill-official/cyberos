@@ -22,6 +22,8 @@ export const PEOPLE = {
   pending: { email: `e2e-pending-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // signed in, not yet admitted
   newcomer: { email: `e2e-newcomer-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // first arrival (T-UX01-03), admitted in its walk
   waiting: { email: `e2e-waiting-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // the queue walk's admission item, admitted at its end
+  // the first-day walk's own waiting person: the owner admits them there, so the queue walk's stays waiting (e2e-base-failures)
+  firstday: { email: `e2e-firstday-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };

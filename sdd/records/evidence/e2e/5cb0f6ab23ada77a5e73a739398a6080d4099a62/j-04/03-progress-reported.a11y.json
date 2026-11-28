@@ -1,0 +1,55 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "progress-reported",
+  "screenshot": "03-progress-reported.png",
+  "url": "http://127.0.0.1:3191/projects/d71afa7b-da34-4a77-99b9-fd2d81544255/packages/988357b0-5b1c-4f1c-86a2-1e81e710d6be?tab=work",
+  "at": "2026-11-28T16:33:17.242Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "report progress",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Report the progress",
+      "ok": true
+    },
+    {
+      "action": "report progress while the person moved to the lesson field",
+      "settled": true,
+      "expected": "kept",
+      "got": "kept",
+      "active": "<input> Reason",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Progress reported.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Progress reported.",
+      "inLiveRegion": true
+    }
+  ]
+}

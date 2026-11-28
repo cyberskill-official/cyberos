@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-delivery-review-needed",
+  "screenshot": "09-lands-delivery-review-needed.png",
+  "url": "http://127.0.0.1:3191/projects/8d10500f-8949-4a21-8d47-f9cd75df5adb/packages/9fdab6d8-1298-4b96-82e8-cf7f47dcd83b/deliveries/1fcd96b4-5e9e-4d62-981f-92ccbd920738",
+  "at": "2026-11-28T16:35:06.117Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

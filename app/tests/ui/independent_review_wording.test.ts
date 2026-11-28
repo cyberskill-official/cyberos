@@ -1,0 +1,42 @@
+// e2e-base-failures (AC-70, REQ-UI-05 (4)): the independent review's digests sit in expandable detail, the record button's subject
+// being a declared shown value; states the smokes do not reach (recorded reviews, one on a different subject, the trace's list)
+// are rendered here and read by the same wording rule as the walks (e2e/support/wording.ts).
+import { describe, it, expect, vi } from "vitest";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+import { wordingProblems } from "../../e2e/support/wording";
+import { IndependentReviewForm, IndependentReviewList } from "@/ui/IndependentReviewForm";
+import { TraceView } from "@/ui/TraceView";
+import { SHOWN_VALUE_ATTR } from "@/ui/terms";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+const SUBJECT = "a".repeat(64), OTHER = "b".repeat(64), REPORT = "c".repeat(64);
+const review = (subject: string) => ({ id: "r-" + subject[0], kind: "agent", identity: "Reviewer", examined: "plan", report_sha256: REPORT,
+  recorded_by: "x@example.test", recorded_at: "2026-11-28T10:00:00Z", subject_sha256: subject });
+/** The visible text as the walks read it: a closed details counts for its summary only; a shown value is left out. */
+const visible = (html: string) => html.replace(new RegExp(`<(\\w+)[^>]*${SHOWN_VALUE_ATTR}="[^"]*"[^>]*>[\\s\\S]*?</\\1>`, "g"), " ")
+  .replace(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const problems = (html: string) => wordingProblems({ headings: [], buttons: [], text: visible(html) }).filter((p) => p.startsWith("fingerprint"));
+
+describe("independent review digests (AC-70)", () => {
+  it("the list: the report's SHA-256 and a different subject only in detail, the full report digest kept (AC-81)", () => {
+    const html = renderToStaticMarkup(createElement(IndependentReviewList, { reviews: [review(SUBJECT), review(OTHER)] as never, subjectSha: SUBJECT }));
+    expect(html).toContain(`<code>${REPORT}</code>`);
+    expect(problems(html)).toEqual([]);
+  });
+  it("the form: the record button names the subject as a shown value", () => {
+    const html = renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: "p", kind: "revision", subjectId: "s", subjectSha: SUBJECT, reviews: [], canRecord: true }));
+    expect(html).toMatch(new RegExp(`<button[^>]*${SHOWN_VALUE_ATTR}="subject to review"[^>]*>Record the independent review of aaaaaaaaaaaa…`));
+    expect(problems(html)).toEqual([]);
+  });
+  it("the trace: each review's subject and report only in detail", () => {
+    const trace = { criteria: [], tasks: [], deliveries: [], independent_reviews: [{ id: "i", reviewer_kind: "agent", identity: "Reviewer", subject_sha256: SUBJECT, report: { sha256: REPORT, present: false } }] };
+    const html = renderToStaticMarkup(createElement(TraceView, { trace, projectId: "p" }));
+    expect(html).toContain("Independent review by Reviewer");
+    expect(problems(html)).toEqual([]);
+  });
+  it("self-test: a digest outside detail is found", () => {
+    expect(problems(`<p>report ${REPORT}</p>`)).toHaveLength(1);
+  });
+});

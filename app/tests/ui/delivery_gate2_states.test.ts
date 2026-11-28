@@ -71,7 +71,7 @@ describe("acceptance blockers are shown as such only on a version Gate 2 can sti
     expect(await deliveryPage(pkg, s.delivery_id)).toContain("<strong>Accepted at delivery acceptance (Gate 2)</strong>");
     await approved(pkg, r1.revision_id, "v2");
     const html = await deliveryPage(pkg, s.delivery_id);
-    expect(html).toContain("ACCEPTED (Gate 2)");
+    expect(html).toContain("Delivery acceptance (Gate 2)</a>: ACCEPTED");
     expect(html).not.toContain("Would block acceptance at Gate 2");
     expect(html).not.toContain("No acceptance blockers.");
     expect(html).toMatch(/Open issues on this version[^<]*<\/strong><\/p><ul><li>out of date/);

@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-blockers",
+  "screenshot": "13-lands-blockers.png",
+  "url": "http://127.0.0.1:3191/projects/8020abf6-405e-4e38-a5ed-25ad81e65826/packages/e9e61564-d577-499f-8e22-3287a7b39d82/revisions/7911218c-ae0a-4566-a637-34a55a15c94e",
+  "at": "2026-11-28T16:35:10.255Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

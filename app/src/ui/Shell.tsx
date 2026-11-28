@@ -101,7 +101,8 @@ export const Panel = ({ title, children, id }: { title: string; children: ReactN
   <section className="cs-card app-flat app-panel" id={id}><h2>{title}</h2>{children}</section>
 );
 /** A fingerprint, shown in expandable detail (REQ-UI-05 (4); T-UX01-09): its first twelve characters, the whole one as the title. */
-export const sha = (s?: string | null) => (s ? <details className="app-inline-block"><summary>fingerprint</summary><code title={s}>{s.slice(0, 12)}…</code></details> : <em>none</em>);
+/** `label`: the summary, where two fingerprints sit side by side (the subject's and the report's). */
+export const sha = (s?: string | null, label = "fingerprint") => (s ? <details className="app-inline-block"><summary>{label}</summary><code title={s}>{s.slice(0, 12)}…</code></details> : <em>none</em>);
 
 // ---- GOD overrides (D-026; spec §13 badge "<decision> — <rule> overridden by GOD <holder> (<time>)"; AC-34: never silent) ----
 export type Override = { id: string; rule_id: string; subject_kind?: string; subject_id?: string; subject_sha256?: string; actor_id: string; actor_email: string; rationale: string; at: string };
