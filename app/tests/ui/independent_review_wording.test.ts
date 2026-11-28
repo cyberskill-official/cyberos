@@ -27,7 +27,7 @@ describe("independent review digests (AC-70)", () => {
   });
   it("the form: the record button names the subject as a shown value", () => {
     const html = renderToStaticMarkup(createElement(IndependentReviewForm, { projectId: "p", kind: "revision", subjectId: "s", subjectSha: SUBJECT, reviews: [], canRecord: true }));
-    expect(html).toMatch(new RegExp(`<button[^>]*${SHOWN_VALUE_ATTR}="subject to approve"[^>]*>Record the independent review of aaaaaaaaaaaa…`));
+    expect(html).toMatch(new RegExp(`<button[^>]*${SHOWN_VALUE_ATTR}="subject to review"[^>]*>Record the independent review of aaaaaaaaaaaa…`));
     expect(problems(html)).toEqual([]);
   });
   it("the trace: each review's subject and report only in detail", () => {

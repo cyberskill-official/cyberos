@@ -109,7 +109,7 @@ async function rpc(db, who, fn, args) {
        from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [fn]));
   const keys = Object.keys(args ?? {});
   // an overloaded function (add_catalog_profile since 0114): as PostgREST, the one whose input argument names take exactly the keys sent
-  const fits = meta.rows.length === 1 ? meta.rows : meta.rows.filter((r) => keys.length >= r.nargs - r.ndefaults
+  const fits = meta.rows.length === 1 ? meta.rows : meta.rows.filter((r) => (r.names ?? []).slice(0, r.nargs - r.ndefaults).every((n) => keys.includes(n))
     && keys.every((k) => { const i = (r.names ?? []).indexOf(k); return i >= 0 && i < r.nargs; }));
   if (fits.length !== 1) throw httpError(404, "PGRST202", `Could not find the function public.${fn}`);
   const { names, types, setof, rettype } = fits[0];
