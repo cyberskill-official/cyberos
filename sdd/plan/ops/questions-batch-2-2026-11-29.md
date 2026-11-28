@@ -15,8 +15,10 @@ say two things, and the choice changes what a person can do. None of the answers
 rule change by itself.
 
 Beside these, the draft asks Stephen to confirm six proposals at acceptance (its §9, point 2). They go beyond his
-recorded words but are readings of them; accepting the merged text confirms them, and he changes any of them by saying
-so before he accepts.
+recorded words; accepting the merged text confirms them, and he changes any of them by saying so before he accepts.
+One of them settles a point where two of his batch-1 answers meet: beside SDD a decision row in SDD's records counts as
+his answer to the loop (answer 6), although the option he chose for answer 7 says approvals count where the code host
+verifies them (the draft's proposal 25).
 
 **Q1 (U-44). Which parts of the strategy does the first release's tooling run?**
 DEC-329 names "the loop of audit, verification, fix, review and merge with its stop rule, kill switch, spending ceilings
@@ -26,9 +28,10 @@ and circuit breakers". The strategy describes more: feature lanes (A3.7), a fitn
   review and with the test-erosion check on each batch (A9.2); the scheduled check for red CI on the main branch and
   for a large merged feature, which the stop rule needs (C6, L73); the weekly digest; guardrails; circuit breakers;
   ceilings; the kill switch; preparing a release. Release authority can be turned on only in a project whose release
-  is a tag and a release entry on the code host (A11.4, L537): there the tooling tags the release pull request's head,
-  creates the entry, runs the smoke commands and merges the pull request (A4.5, L295); for a project that publishes to
-  a registry or deploys, on is not provided. Feature lanes, the fitness loop, fuzzing and corpus runs, triage of
+  is a tag and a release entry on the code host (A11.4, L537): there the tooling puts a pre-release tag on the
+  release pull request's head, runs the smoke commands on it, and only then creates the final tag and the release
+  entry and merges the pull request; a failed smoke test creates no final tag (A4.5, L295; C8, L96). For a project
+  that publishes to a registry or deploys, on is not provided. Feature lanes, the fitness loop, fuzzing and corpus runs, triage of
   issues and outside pull requests, hotfixes and pulling a release stay in the plan's text and are marked "not
   provided in this release" (the strategy lets a setup step be recorded as not applicable, A10, L503). Smallest build
   that is the loop DEC-329 names; findings come only from audits and from what people write to the inbox, and nothing
@@ -63,7 +66,8 @@ pull request needs an approval by a listed approver other than its author. The s
 wherever the host allows it (A9.17, A10.1) and waits for any human approval the host requires (A8.2). The constitution
 revision needs this answer, and that revision is the first step of track B after the baseline
 (`sdd/plan/ops/release-1-plan.md`, section 3); it is asked now so that the revision does not wait (DEC-332). Whatever
-the answer, C-39 changes, because a scheduled start has no person in the session.
+the answer, C-39 changes, because the scheduled start you chose in batch 1 (answer 1) has no person in the session;
+it would stand only if CyberOS ran the loop solely in sessions you start, and then nothing would run without you.
 - A (R): a dedicated bot account opens each batch pull request. It waits for the approval of a listed approver other
   than its author on its head commit (today that is you), as C-37 already asks; the loop merges it once that approval,
   the required checks and the independent agent review hold, which C-37 must newly allow a bot account to do. No
@@ -76,7 +80,8 @@ the answer, C-39 changes, because a scheduled start has no person in the session
   check's rule that a bot is never exempt (`docs/guide/kit.md`, section 9) must change.
 - C: your own account from CI, as a session you direct works today (DEC-169). C-37 does not change. Your credential
   then sits where agent-run code executes, and no check on that account can tell the loop from you, so your answers
-  and your raising of a ceiling need another form, such as a commit signed with a key no agent can read (A10.1).
+  and your raising of a ceiling need another form, such as a commit signed with a key no agent can read (A10.1), and
+  the kill switch must sit where that credential cannot write it.
 
 **Q4 (U-50). While a module is off, can its records still be read and exported?**
 DEC-304 says off "hides its screens and stops its jobs and deletes no record". It does not say whether a person can
