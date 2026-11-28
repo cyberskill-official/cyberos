@@ -14,7 +14,7 @@ The questions are in order of consequence. They are the points where DEC-329 to 
 say two things, and the choice changes what a person can do. None of the answers authorizes building, spending or a
 rule change by itself.
 
-Beside these, the draft asks Stephen to confirm seven proposals at acceptance (its §9, point 2). They go beyond his
+Beside these, the draft asks Stephen to confirm eight proposals at acceptance (its §9, point 2). They go beyond his
 recorded words; accepting the merged text confirms them, and he changes any of them by saying so before he accepts.
 One of them settles a point where two of his batch-1 answers meet: beside SDD a decision row in SDD's records counts as
 his answer to the loop (answer 6), although the option he chose for answer 7 says approvals count where the code host
@@ -56,10 +56,12 @@ Vietlott deploys on every merge to main (its `.evolve/rules.md`, line 143), so e
 release: it opens only when the release trigger holds, which needs a clean audit (A3.6, C8), and a person merges it.
 - A (R): CyberOS: the tooling runs rounds on the release candidate until the stop rule (two clean audits in a row, each
   with fewer than 5 low findings; this reading of "stop rule" is the draft's proposal 6, and answering A or B confirms
-  it), with its batches merged. Vietlott: installed by the pinned line in place of its committed copy, setup and
-  bootstrap complete, one full round closed on its integration branch; its batch to main is not asked. Rounds a person
-  runs by hand count for neither. It proves audit, verification, fix, combine and close in a second repository without
-  waiting for that repository to be clean; the way from the integration branch to main is then proven in CyberOS only.
+  it), with its batches merged. Vietlott: installed by the pinned line in place of its committed copy; setup and
+  bootstrap complete, which ends with bootstrap's batch merged into main by a person, a merge that deploys vietlott
+  (A10, L511; A4.7, L311); then one full round closed on its integration branch. No later batch is asked. Rounds a
+  person runs by hand count for neither. It proves audit, verification, fix, combine and close in a second repository
+  without waiting for that repository to be clean; a batch opened by the release trigger is then proven in CyberOS
+  only.
 - B: both repositories reach the stop rule, and vietlott's batch is merged by a person as a release. The strongest
   proof. The release then waits on vietlott's own defects and on its bootstrap, which has not started.
 - C: CyberOS to the stop rule; vietlott installed and set up only. The fastest. "Any repository" is then proven by an
