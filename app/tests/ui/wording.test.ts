@@ -104,11 +104,8 @@ const counts = () => {
 };
 
 /** Findings per file (T-UX01-02 declared the screens' before counts; the screen tasks lowered them; T-UX01-09 leaves one, below). */
-const EXCEPTIONS: Record<string, number> = {
-  // tests/api/admin.test.ts reads "Not loaded. The seed is loaded once, by S, with the load script at handover" word for word, and
-  // AC-71 keeps that test unedited: the one exception left, recorded for the analyst (T-UX01-09)
-  "app/admin/page.tsx": 1,
-};
+// T-DAY01-09 (DEC-314, Q5; AC-83): the held words are replaced with the tests that pinned them; no exception is kept
+const EXCEPTIONS: Record<string, number> = {};
 
 describe("wording on the source (AC-70)", () => {
   it("scans the screen modules", () => expect(files.length).toBeGreaterThan(20));

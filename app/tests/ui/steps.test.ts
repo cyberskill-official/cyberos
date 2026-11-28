@@ -19,7 +19,8 @@ const SAMPLES: Record<Stage, StageFacts> = {
   "plan-approval": { revisions: [rev(1, "approved"), rev(2, "ready")], currentApproved: "r1", authorization: "active", delivery: dl("r1") },
   paused: { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "paused", delivery: null },
   work: { revisions: [rev(1, "approved"), rev(2, "draft")], currentApproved: "r1", authorization: "active", delivery: null },
-  "new-version": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true, assessmentOpen: true }) },
+  // T-DAY01-09 (AC-83): a new version is asked for once every criterion is assessed; while one is open the delivery is in review
+  "new-version": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true }) },
   "delivery-review": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { assessmentOpen: true }) },
   "delivery-acceptance": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1") },
   accepted: { revisions: [rev(1, "superseded"), rev(2, "approved")], currentApproved: "r2", authorization: "active", delivery: dl("r2", { accepted: true }) },
@@ -146,5 +147,34 @@ describe("being built: the latest handoff and progress as optional facts (REQ-DA
   it("only on the stage being built", () => {
     for (const s of Object.keys(SAMPLES) as Stage[]) if (s !== "work")
       expect(stageOf({ ...SAMPLES[s], handoff: { at: "t", by: "a" }, progress: null }, at).building).toBeUndefined();
+  });
+});
+
+// T-DAY01-09 (plan §6 rows DAY-07 and 83): the being-built sentence on My work's deliver item; ties in your turn by the declared
+// kind order then subject; the delivery in review from its first submission until every criterion is assessed, naming who assesses
+// in the package's case.
+import { groupQueue as gq, REVIEW_ONE_PERSON } from "@/ui/steps";
+describe("three lows (REQ-DAY-10, AC-83)", () => {
+  it("items of your turn waiting since the same time: the declared order of the kinds, then the subject", () => {
+    const at = "2026-11-03T00:00:00Z";
+    const i = (kind: string, subject: string) => ({ kind, label: kind, at, subject });
+    const g = gq({ admission: [], projects: [{ project_id: "p", name: "P", waiting: [i("question", "B"), i("decide", "Z"), i("question", "A"), i("assess", "C"), i("decide", "Y")] }] }, () => "");
+    expect(g["your turn"].map((x) => `${x.kind}:${x.subject}`)).toEqual(["decide:Y", "decide:Z", "assess:C", "question:A", "question:B"]);
+  });
+  it("in review while a criterion is open, even with a blocker only the submitter clears; who assesses by case", () => {
+    const d = (x: object) => ({ revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", x) });
+    expect(stageOf(d({ assessmentOpen: true, blockedOnSubmitter: true })).stage).toBe("delivery-review");
+    expect(stageOf(d({ assessmentOpen: true })).actor).toBe("evidence reviewer");
+    const one = stageOf({ ...d({ assessmentOpen: true }), teamCase: "one" });
+    expect(one).toMatchObject({ stage: "delivery-review", actor: "project approver", next: REVIEW_ONE_PERSON.next });
+    expect(stageOf({ ...d({ assessmentOpen: true }), teamCase: "two" }).actor).toBe("evidence reviewer");
+    expect(stageOf(d({ blockedOnSubmitter: true })).stage).toBe("new-version");
+  });
+  it("My work's deliver item carries the latest handoff and progress report, or that none was exported", () => {
+    const w = (x: object) => gq({ admission: [], projects: [{ project_id: "p", name: "P", waiting: [], in_progress: [{ kind: "deliver", label: "d", subject: "S", at: "t", ...x }] }] }, (t) => `@${t}`)["in progress"][0];
+    expect(w({}).building).toBeUndefined();
+    expect(w({ handoff: null, progress: null }).building).toBe("No handoff was exported yet. No progress report yet.");
+    expect(w({ handoff: { at: "h", by: "a@x.test" }, progress: { status: "in progress", at: "p", by: "b@x.test" } }).building)
+      .toBe("Latest handoff exported @h by a@x.test. Latest progress report: in progress, by b@x.test, @p.");
   });
 });

@@ -20,7 +20,7 @@ export function AdmissionList({ pending, primary = false }: { pending: Array<{ u
   return (
     <div>
       <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
-        <button aria-label={`Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit</button></li>)}</ul>
+        <button aria-label={`Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit this person</button></li>)}</ul>
       {region}
     </div>
   );

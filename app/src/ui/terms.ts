@@ -51,7 +51,7 @@ export const TERMS: Term[] = [
 ];
 
 /** Button names of one word that are clear on their own (REQ-UI-05 (3)); any other button names its act and its object. */
-export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Remove", "Retry", "Admit"] as const;
+export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Remove", "Retry"] as const;
 
 /** Values a person must read, copy or compare to act (REQ-UI-05 (4)): an element carrying this attribute may show a digest,
  *  an identifier or a code outside expandable detail. Its value names the case. */

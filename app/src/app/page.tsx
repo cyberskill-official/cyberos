@@ -65,7 +65,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const listed = [...projects, ...resume.projects.filter((r) => !projects.some((p) => p.project_id === r.project_id))];
   const list = (items: GroupedItem[], primary = false) => <ul className="app-queue">{items.map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind];
     // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
-    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />
+    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
       {primary && i === 0 && href ? <> <Link href={href} className="cs-button" data-variant="primary" data-primary-action>{w.act}</Link></> : null}</li>; })}</ul>;
   return (<>{frame}
     <main>

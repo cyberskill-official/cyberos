@@ -4,6 +4,8 @@
 import { loadView } from "@/ui/load";
 import { stageOf, type StageFacts, type StageStatement } from "@/ui/steps";
 import type { TeamLabelView } from "@/ui/TeamLabel";
+import type { TeamCase } from "@/domain/team";
+import { when } from "@/ui/ItemList";
 
 type Sub = { revision_id: string; is_latest: boolean; blockers: string[]; acceptance_blockers: string[]; decision: { verdict: string; team_label?: TeamLabelView | null } | null };
 /** `submitter`: the viewer may submit a new version of the latest delivery (the delivery view's can_add_version). */
@@ -34,21 +36,29 @@ export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["deliv
  *  revision's Gate 1 verdict; null when it has none. */
 export async function loadPackageStage(packageId: string): Promise<(PackageFacts & { stage: StageStatement; label: TeamLabelView | null }) | null> {
   const pv = await loadView<{ is_approver: boolean; authorization: string; package: { current_approved_revision: string | null };
-    revisions: Array<{ id: string; rev: number; status: string; out_of_date: boolean; team_label?: TeamLabelView | null }> }>("package_view", { p_package: packageId });
+    revisions: Array<{ id: string; rev: number; status: string; out_of_date: boolean; team_label?: TeamLabelView | null }>;
+    progress: Array<{ status: string; at: string; by_email?: string | null }> }>("package_view", { p_package: packageId });
   if (!("data" in pv)) return null;
-  let delivery: StageFacts["delivery"] = null; let isEvidenceReviewer = false; let submitter = false; let accepted: TeamLabelView | null | undefined;
+  let delivery: StageFacts["delivery"] = null; let teamCase: TeamCase | null = null; let isEvidenceReviewer = false; let submitter = false; let accepted: TeamLabelView | null | undefined;
   // with no approved revision no delivery decides the stage, so the delivery reads are skipped
   const dl = pv.data.package.current_approved_revision ? await loadView<Array<{ id: string }>>("package_deliveries", { p_package: packageId }) : { actorId: "", data: [] as Array<{ id: string }> };
   if (!("data" in dl)) return null;
   if (dl.data[0]) {
-    const dv = await loadView<{ is_evidence_reviewer: boolean; can_add_version: boolean; submissions: Sub[] }>("delivery_view", { p_delivery: dl.data[0].id });
+    const dv = await loadView<{ is_evidence_reviewer: boolean; can_add_version: boolean; submissions: Sub[]; team_case?: TeamCase | null }>("delivery_view", { p_delivery: dl.data[0].id });
     if (!("data" in dv)) return null;
     const latest = dv.data.submissions.find((s) => s.is_latest) ?? dv.data.submissions.at(-1);
     if (latest) { delivery = deliveryFacts(dl.data[0].id, latest); if (latest.decision) accepted = latest.decision.team_label ?? null; }
     isEvidenceReviewer = dv.data.is_evidence_reviewer;
     submitter = dv.data.can_add_version;   // who may submit a new version, as the delivery view itself says
+    teamCase = dv.data.team_case ?? null;
   }
-  const facts: StageFacts = { revisions: pv.data.revisions, currentApproved: pv.data.package.current_approved_revision, authorization: pv.data.authorization, delivery };
+  // the latest handoff export and progress report, for the stage "Approved, being built" (REQ-DAY-03; T-DAY01-09); a failed handoff
+  // read leaves them out, so no sentence is shown rather than a wrong one
+  const ho = pv.data.package.current_approved_revision ? await loadView<Array<{ at: string; by: string | null }>>("package_handoffs", { p_package: packageId }) : null;
+  const latestProgress = pv.data.progress?.[0];
+  const building = ho && "data" in ho ? { handoff: ho.data[0] ? { at: ho.data[0].at, by: ho.data[0].by } : null,
+    progress: latestProgress ? { status: latestProgress.status, at: latestProgress.at, by: latestProgress.by_email ?? null } : null } : {};
+  const facts: StageFacts = { revisions: pv.data.revisions, currentApproved: pv.data.package.current_approved_revision, authorization: pv.data.authorization, delivery, teamCase, ...building };
   const label = accepted !== undefined ? accepted : pv.data.revisions.find((r) => r.id === pv.data.package.current_approved_revision)?.team_label ?? null;
-  return { facts, isApprover: pv.data.is_approver, isEvidenceReviewer, submitter, stage: stageOf(facts), label };
+  return { facts, isApprover: pv.data.is_approver, isEvidenceReviewer, submitter, stage: stageOf(facts, when), label };
 }

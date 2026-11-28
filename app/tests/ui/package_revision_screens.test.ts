@@ -70,7 +70,7 @@ describe("package and revision screens (PGlite)", () => {
     await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
     as(U.demo);
     const html = await revisionPage();
-    expect(stageOf(html)).toEqual(["work", "Approved, being built.", "A member hands the work off and submits a delivery."]);
+    expect(stageOf(html)).toEqual(["work", "Approved, being built.", "A member hands the work off and submits a delivery. No handoff was exported yet. No progress report yet."]);   // T-DAY01-09 (REQ-DAY-03)
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);
     expect(primaries(html)).toEqual(["Export the handoff"]);
     const pkgHtml = await packagePage();
