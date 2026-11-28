@@ -87,11 +87,11 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
   await observe(page, "approver", "decision-waiting", true);
 
   // the organization owner: admit the first waiting person in one; a project with an approver and an evidence reviewer within four more
-  await harness.people("waiting");
+  await harness.people("firstday");
   walk.start("owner"); await page.goto("/");
   await page.locator('[data-first-run="organization"]').getByRole("link", { name: /wait(s)? for admission/ }).click();
-  await page.getByRole("button", { name: `Admit ${PEOPLE.waiting.email}` }).click();
-  await expect(page.getByText(`${PEOPLE.waiting.email} admitted.`)).toBeVisible();
+  await page.getByRole("button", { name: `Admit ${PEOPLE.firstday.email}` }).click();
+  await expect(page.getByText(`${PEOPLE.firstday.email} admitted.`)).toBeVisible();
   const admitted = steps("owner");
   await observe(page, "owner", "admitted", false);
   const name = `First day owner ${randomUUID().slice(0, 8)}`;
@@ -104,12 +104,12 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
   // the new project's People and settings: the owner, its approver, adds the person just admitted
   const created = (await harness.rpc<{ projects: Array<{ project_id: string; name: string }> }>("org_admin_view", { p_actor: harness.id("approver") })).projects.find((p) => p.name === name)!;
   await page.goto(`/projects/${created.project_id}?tab=people`);
-  await page.getByLabel("Add member").selectOption({ label: PEOPLE.waiting.email });
+  await page.getByLabel("Add member").selectOption({ label: PEOPLE.firstday.email });
   await page.getByRole("button", { name: "Add member" }).click();
-  await expect(page.getByText(`${PEOPLE.waiting.email} added to the project.`)).toBeVisible();
+  await expect(page.getByText(`${PEOPLE.firstday.email} added to the project.`)).toBeVisible();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Organization" }).click();
   await page.getByRole("navigation", { name: "Organization" }).getByRole("link", { name: "Projects" }).click();
-  await page.getByLabel(`Evidence reviewer of ${name}`).selectOption({ label: PEOPLE.waiting.email });
+  await page.getByLabel(`Evidence reviewer of ${name}`).selectOption({ label: PEOPLE.firstday.email });
   await page.getByLabel(`Evidence reviewer of ${name}`).locator("xpath=ancestor::div[1]").getByRole("button", { name: "Designate evidence reviewer" }).click();
   await expect.poll(async () => (await harness.rpc<{ projects: Array<{ name: string; evidence_reviewer: unknown }> }>("org_admin_view", { p_actor: harness.id("approver") }))
     .projects.find((p) => p.name === name)?.evidence_reviewer ?? null).not.toBeNull();
