@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "reviewer-delivery-to-assess",
+  "screenshot": "05-reviewer-delivery-to-assess.png",
+  "url": "http://127.0.0.1:3191/projects/9ec8eb42-a59e-464d-b387-d29fb088be41/packages/ab35ed77-07e3-4830-a500-d2b7cda4f68b/deliveries/b0f11f7c-796c-4421-9973-71e0f362c06c",
+  "at": "2026-11-28T19:20:19.705Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
