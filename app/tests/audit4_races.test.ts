@@ -8,6 +8,11 @@
 // SDD-KEYS-01 (REQ-KEY-02, REQ-KEY-09): a member's key save against an admission end and against a withdrawal of member keys, in
 // both orders; no member key outlives either. Where the save waits, its share locks (review H1, 0119) are what refuse it; where the
 // end or withdrawal waits, it waits on the saved row's foreign keys and its deletion removes the key (0115, 0116), 0119 or not.
+// Audit finding admission/end-admission-grant-race (REQ-KEY-09, REQ-ACC-02; 0135): every grant that an admission end ends, run
+// while an end is uncommitted, waits for it (the subject's users row for share; org_admins for a handover) and is refused, so no
+// membership, approver, evidence reviewer, project approver, GOD holding, device or owner outlives the end. Without 0135 the grant
+// still waits (on a foreign key or the owner row) but decides on its stale read and succeeds. Where the end waits for the grant,
+// it ends what was granted or refuses (approver). The reverse handover is not run: it would move staging's owner.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
@@ -195,5 +200,104 @@ describe.skipIf(!REMOTE)("SDD-KEYS-01 races on real Postgres (staging): a member
       expect(ok(r.b)).toMatchObject({ status: "withdrawn", removed: 1 });
     });
     expect(await memberKeys(k)).toBe(0);
+  });
+});
+
+describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-KEY-09)", () => {
+  /** An admitted person of their own. */
+  async function person(): Promise<string> {
+    const u = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [u, `grant-${u.slice(0, 8)}@example.test`]);
+    return u;
+  }
+  const endAdmission = (u: string): [string, unknown[]] => ["end_admission", [u, "race", U.stephen, randomUUID()]];
+  const refusedNotAdmitted = (b: Settled) => { expect(b.ok).toBe(false); if (!b.ok) expect(b.e.message).toMatch(/not admitted|admitted (human )?user|ERR_FORBIDDEN/); };
+  const ok = (b: Settled) => { if (!b.ok) throw b.e; return b.r; };
+  const one = async (sql: string, args: unknown[]) => (await db.query(sql, args)).rows.length;
+  const pairingCode = async (u: string) => (await rpc("create_pairing_code", [u, randomUUID()])).code as string;
+  const pair = (code: string): [string, unknown[]] => ["pair_device", [code, "race device", randomUUID().replace(/-/g, "").padEnd(64, "0")]];
+  const liveDevices = (u: string) => one(`select 1 from devices where user_id = $1 and revoked_at is null`, [u]);
+
+  it("add_member waiting on an end is refused; no membership is left", async () => {
+    const p = await project(); const x = await person();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), ["add_member", [p, x, U.stephen, randomUUID()]]);
+      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+    });
+    expect(await currentMember(p, x)).toBe(0);
+  });
+  it("an end waiting on add_member ends the membership it added", async () => {
+    const p = await project(); const x = await person();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, ["add_member", [p, x, U.stephen, randomUUID()]], endAdmission(x));
+      expect(r.a.status).toBe("added"); expect(ok(r.b)).toMatchObject({ status: "ended", memberships_ended: 1 });
+    });
+    expect(await currentMember(p, x)).toBe(0);
+  });
+  it("appoint_approver waiting on an end is refused; the project keeps its approver", async () => {
+    const p = await project(); const x = await person();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), ["appoint_approver", [p, x, U.stephen, randomUUID()]]);
+      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+    });
+    expect(await currentApprover(p)).toEqual([U.stephen]);
+  });
+  it("an end waiting on appoint_approver is refused approver; the new approver stays admitted", async () => {
+    const p = await project(); const x = await person();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, ["appoint_approver", [p, x, U.stephen, randomUUID()]], endAdmission(x));
+      expect(r.a.status).toBeDefined(); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "approver" });
+    });
+    expect(await currentApprover(p)).toEqual([x]);
+    expect(await one(`select 1 from users where id = $1 and admitted_at is not null`, [x])).toBe(1);
+  });
+  it("designate_evidence_reviewer waiting on an end is refused; no designation is left", async () => {
+    const p = await project(); const x = await person();
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, x, U.stephen]);
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), ["designate_evidence_reviewer", [p, x, U.stephen, randomUUID()]]);
+      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+    });
+    expect(await one(`select 1 from evidence_reviewer_designations where user_id = $1 and effective_to is null`, [x])).toBe(0);
+  });
+  it("create_project naming an approver whose end is in flight is refused; no project is made", async () => {
+    const x = await person(); const name = `race-${x.slice(0, 8)}`;
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), ["create_project", [name, x, U.stephen, randomUUID()]]);
+      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+    });
+    expect(await one(`select 1 from projects where name = $1`, [name])).toBe(0);
+  });
+  it("grant_god waiting on an end is refused; no GOD holding is left", async () => {
+    const x = await person();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), ["grant_god", [x, U.stephen, randomUUID()]]);
+      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+    });
+    expect(await one(`select 1 from god_holders where user_id = $1 and effective_to is null`, [x])).toBe(0);
+  });
+  it("pair_device waiting on an end is refused; no device is left", async () => {
+    const x = await person(); const code = await pairingCode(x);
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), pair(code));
+      expect(r.a.status).toBe("ended"); refusedNotAdmitted(r.b);
+    });
+    expect(await liveDevices(x)).toBe(0);
+  });
+  it("an end waiting on pair_device revokes the device it paired", async () => {
+    const x = await person(); const code = await pairingCode(x);
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, pair(code), endAdmission(x));
+      expect(r.a.status).toBe("paired"); expect(ok(r.b)).toMatchObject({ status: "ended", devices_revoked: 1 });
+    });
+    expect(await liveDevices(x)).toBe(0);
+  });
+  it("hand_over_org_admin waiting on an end is refused not-admitted; the owner stays", async () => {
+    const x = await person();
+    await withSessions(db, 2, async ([a, b]) => {
+      const r = await race(a, b, endAdmission(x), ["hand_over_org_admin", [x, U.stephen, randomUUID()]]);
+      expect(r.a.status).toBe("ended"); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "not-admitted" });
+    });
+    expect(await one(`select 1 from org_admins where user_id = $1 and effective_to is null`, [U.stephen])).toBe(1);
   });
 });
