@@ -18,6 +18,19 @@ Read `AGENTS.md` first and follow its arrival protocol. You are an implementer (
 
 **Never**: edit approved files (a change is a new revision for Gate 1), push, change settings, spend, deploy, or run tests against any database but the staging branch.
 
+**How agents work** (DEC-328; working rules, changed by a decision row)
+
+1. **Keep going inside what is approved.** Within an approved task list an agent works task after task without asking: it builds, tests, opens its pull request, gets the independent review, fixes what the review finds and merges under C-37. It stops and asks only at these points: a gate verdict; a database push; spending; a tag or a release; a change to approved text or to the constitution; a choice the approved text does not settle; an action that was refused. A stop is one question with its options, the trade-off of each and a recommendation.
+2. **Review, fix, repeat, and stop on a rule.** A pull request that changes `app/`, `sdd/tools/` or `.github/` is reviewed by an independent agent at high effort, and the loop repeats on the fixed head until a round finds nothing of medium or higher; lows go to a named open item. A fix that changes code is reviewed again. "No bugs left" is not a state anyone can check, so the stop rule is the round's result. A finding outside the pull request's scope becomes an open item with an owner and a due point, never silence. Before a package is offered to Gate 2 its full test sets pass on the final head: the unit suite, the whole end-to-end set in one run, and the remote suite where it has migrations. Tests that pass alone are not evidence of the set.
+3. **Look for the states nobody declared.** When a change touches a state (a status, a stage, a queue kind, a setting that changes what a person can do), the agent lists every place that decides or shows it and reports as a finding any place that decides it apart from the declared function (DEC-248).
+4. **When the choice is the agent's, lift all three.** Prefer the option that improves the experience of the user, the developer and the agent together. When one must give way, say which and why, in the row or in the question; never trade one silently. No choice made this way changes approved behaviour: that is a revision.
+5. **Parallel by default, one merge at a time.** Independent pieces run in parallel sessions or helpers, on the models of the table below. Five limits keep them from colliding:
+   - One merge slot. The coordinating session grants it to one branch at a time.
+   - Numbers are taken at the merge. A progress-row or migration number is assigned only inside the slot, after the base is merged into the branch; a branch that waited renumbers.
+   - One heavy run at a time on a machine: a precheck, a full suite, the end-to-end set or a remote suite. Never stop a run you did not start.
+   - A record that never changes once written (a delivery manifest, a gate package) merges before anything that would renumber what it cites.
+   - A session never does what another session was refused.
+
 **Model and effort** (DEC-303; a working rule, change it by a decision row)
 
 | Kind of work | Model | Effort | Agent definition |
