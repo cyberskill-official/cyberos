@@ -1,0 +1,46 @@
+GUARD PASSED: HEAD f4371d06e93a34032e90ed41727271bec92b0180; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+87ebeda79c72093bb26f558e85e61a10965a84a9482d43bdcf49a9aea2c44ed7  0113_provider_keys.sql
+5b57d8079d58202659af5ca93800142c550056c21a9189b6247c7c21cf773624  0114_cloud_profiles.sql
+bffb78f702ec0db9f6190ddb0c1a0ed7e2383f4881730e33e5065423e1b1e9a4  0115_member_keys_permission.sql
+ac44b51b5969335c01354c059500ab9cc8b740dae23792b054e9c413e736695a  0116_admission_end.sql
+7dcbf850950d354f9b4a532efc42546e64e94b24bea55d525446d4de16ad76b7  0117_key_source.sql
+897a72ad0153e5b85b67ebae38f1a51ea26d152c804734744408d9ce01ee0a03  0118_export_excludes_keys.sql
+c128f44a602065e93e89c85f10ddf07bf836007977e20a1c18f3246d38b3f8a7  0119_keys_review_fixes.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 112, latest 0112
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 74 tables, non-empty only):
+  allowance_reservations: 1
+  approver_assignments: 9
+  authorizations: 1
+  contributions: 1
+  conversations: 2
+  draft_versions: 2
+  drafts: 3
+  inference_jobs: 1
+  memberships: 16
+  org_admins: 1
+  org_policy: 1
+  package_revisions: 1
+  packages: 1
+  profiles: 1
+  project_profiles: 1
+  projects: 7
+  proposals: 1
+  request_log: 19
+  users: 4
+  total rows: 73
+project names: "First project", "race", "race", "race", "race", "race", "race"
+
+RESULT: privileges and RLS as expected

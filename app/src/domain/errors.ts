@@ -1,7 +1,11 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
 export class DomainError extends Error {
+  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), carried to the API answer; unset otherwise. */
+  readonly reason?: string;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
+    const team = /^\[team:([a-z_]+)\]/.exec(message ?? "");
+    if (team) this.reason = team[1];
   }
   get status(): number {
     return { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, STALE: 412, UNPROCESSABLE: 422, UNAVAILABLE: 503 }[this.code];
@@ -14,7 +18,8 @@ export class DomainError extends Error {
  *  ERR_MAINTENANCE (recovery in progress, DEC-126, migrations 0060 and 0061) is checked first, so it is never mapped as another tag;
  *  it is answered 503 with its message, which names the time the window started (since 0061 it no longer carries S's reason).
  *  A FORBIDDEN keeps its reason, a fixed role rule (a bare tag keeps the code as its message); a NOT_FOUND never does, so a
- *  reason cannot confirm to a non-member that a record exists (DEC-160). */
+ *  reason cannot confirm to a non-member that a record exists (DEC-160). A message starting `[team:<code>]` keeps that code as the
+ *  error's `reason` (DomainError), which the route layer answers beside the message (spec REQ-TEAM-10). */
 export function fromPostgres(err: { message?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
   if (m.includes("ERR_MAINTENANCE")) return new DomainError("UNAVAILABLE", m.replace(/^.*?ERR_MAINTENANCE:?\s*/, ""));

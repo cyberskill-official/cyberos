@@ -3,6 +3,7 @@
 // screens take a package's stage and next step only from stageOf(), the home screen its groups and sentences from QUEUE_KINDS,
 // and each screen marks as primary the act PRIMARY_ACTIONS gives its viewer. The checks of plan §6 rows 68 to 70 read these
 // same declarations. Nothing here reads or writes a record.
+import type { TeamCase } from "@/domain/team";
 
 /** The tab of a screen is this query value on the screen's own address; the first tab is the default (plan §16). */
 export const TAB_PARAM = "tab";
@@ -104,9 +105,10 @@ export const queueSentence = (kind: QueueKind, x: { subject: string; project: st
   `${QUEUE_KINDS[kind].act}: ${x.subject}${x.detail ? ` (${x.detail})` : ""} in ${x.project}${x.since ? `, since ${x.since}` : ""}.`;
 
 /** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
-export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null };
+export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
+  team_case?: TeamCase | null };   // 0127: a decide or accept item's case, shown in the label's words (REQ-TEAM-06)
 export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: QueueItem[] }>; admission: QueueItem[] };
-export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string };
+export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string; team_case?: TeamCase | null };
 /** The three groups of My work (REQ-J01-06): your turn, the longest waiting first; in progress; for your information, newest first.
  *  A kind this file does not declare keeps the view's own label, under "for your information", so nothing the view returns is lost. */
 export function groupQueue(v: QueueView, since: (at?: string | null) => string): Record<QueueGroup, GroupedItem[]> {
@@ -115,7 +117,8 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
     const k = QUEUE_KINDS[w.kind as QueueKind];
     if (!k) { out["for your information"].push({ kind: w.kind, href: w.href, at: w.at, act: w.label, sentence: w.label }); return; }
     out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: k.act,
-      sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }) });
+      sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }),
+      ...(w.team_case ? { team_case: w.team_case } : {}) });
   };
   for (const p of v.projects) for (const w of [...p.waiting, ...(p.in_progress ?? [])]) add(w, p.name);
   for (const w of v.admission) add(w, "the organization");

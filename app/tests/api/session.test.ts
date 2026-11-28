@@ -125,6 +125,7 @@ describe("AC-37 a removed member holding a live cookie is denied on the next pro
     expect(await api()).toBe(200);
     expect(await download()).toBe(200);
 
+    await state.db!.query(`with u as (insert into users (id, email, admitted_at) values (gen_random_uuid(), 'extra.member@example.test', now()) returning id) insert into memberships (project_id, user_id, created_by) select $1, id, $2 from u`, [state.project, U.stephen]);   // a fourth current member: the removal below does not lower the case (REQ-TEAM-08)
     await state.db!.query(`select remove_member($1, $2, $3, $4)`, [state.project, U.demo, U.stephen, randomUUID()]);
     expect(await currentUserId()).toBe(U.demo);          // the cookie is still live …
     expect(await page()).toEqual({ actorId: U.demo, error: "NOT_FOUND" });   // … but grants nothing

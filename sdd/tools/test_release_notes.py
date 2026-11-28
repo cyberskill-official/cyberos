@@ -142,6 +142,19 @@ class ReleaseNotes(unittest.TestCase):
         finally:
             self.git("reset", "-q", "--hard", self.end)
 
+    def test_a_release_note_begins_with_the_operator_action_line_of_the_tag_message(self):   # T-VER01-03, plan §6 VER-02
+        msg = self.tmp / "tag-message"
+        msg.write_text("Operator action: none before or after upgrading; no migration in this build.\n\nMore words.\n")
+        note = self.run_tool(f"{self.base}..{self.end}", "--tag-message", str(msg))
+        self.assertTrue(note.startswith("Operator action: none before or after upgrading; no migration in this build.\n\n# Release note"), note[:200])
+        self.assertNotIn("More words", note)
+        self.assertTrue(self.run_tool(f"{self.base}..{self.end}").startswith("# Release note"))   # no tag message, no line
+        for bad in ("Release 2027.1.1\nOperator action: none\n", "Operator action:\n", ""):
+            msg.write_text(bad)
+            r = subprocess.run([sys.executable, str(TOOL), f"{self.base}..{self.end}", "--tag-message", str(msg)],
+                               env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(r.returncode, 0); self.assertIn("Operator action:", r.stderr)
+
     def test_empty_range(self):
         f = self.facts(f"{self.end}..{self.end}")
         self.assertEqual((f["bound"], f["unbound"], f["decisions"], f["migrations"], f["closed"]), ({}, [], [], [], []))

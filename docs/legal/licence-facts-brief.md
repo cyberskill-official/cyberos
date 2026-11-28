@@ -12,7 +12,7 @@ SDD (spec-driven delivery) is CyberSkill's software for running a software proje
 - **One signed release archive per version** (`sdd-<version>.tar.gz`), published to a **private OCI repository**; each organization receives a **read-only access token** (T-DIST01-12). The archive is signed in CI with a key held in a protected GitHub environment; the installer refuses an archive that does not verify (DEC-225, AC-DIST-05).
 - **An installer** in the archive (a Node command-line tool) installs and upgrades: it checks the signature and every file's checksum, asks for the organization's own settings (no CyberSkill defaults), applies the database migrations, verifies, and writes a report (ADR-009 Decision 2).
 - **No calls home.** The installed application connects only to the organization's own application, Supabase and sign-in origins; nothing is sent to CyberSkill (REQ-DIST-08, AC-DIST-07).
-- **Versions.** Semantic versions; the latest two minor versions are supported (ADR-009 Decision 6). **Q:** support entitlement, response times and upgrade rights per version are open (U-11).
+- **Versions.** Releases are named `YEAR.MONTH.BUILD`: the month the release's first candidate was built, then a build number that counts up with every release (spec §22, DEC-305). Every fix ships in the newest build and nothing is back-ported; a build is supported while the month it was published is the current or the previous calendar month, and the newest build always is (U-28 A). **Q:** support entitlement, response times and upgrade rights per version are open (U-11).
 
 ## 3. What a release archive contains (ADR-009 Decision 1)
 

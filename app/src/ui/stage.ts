@@ -3,8 +3,9 @@
 // and nothing else. The project screen shows it per package; the package, revision and delivery screens show the same statement.
 import { loadView } from "@/ui/load";
 import { stageOf, type StageFacts, type StageStatement } from "@/ui/steps";
+import type { TeamLabelView } from "@/ui/TeamLabel";
 
-type Sub = { revision_id: string; is_latest: boolean; blockers: string[]; acceptance_blockers: string[]; decision: { verdict: string } | null };
+type Sub = { revision_id: string; is_latest: boolean; blockers: string[]; acceptance_blockers: string[]; decision: { verdict: string; team_label?: TeamLabelView | null } | null };
 /** `submitter`: the viewer may submit a new version of the latest delivery (the delivery view's can_add_version). */
 export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceReviewer: boolean; submitter: boolean };
 
@@ -12,6 +13,10 @@ export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceR
  *  evidence or without passing evidence, an attachment no longer bound, submitted against an earlier revision) and a criterion
  *  assessed as not satisfied. */
 const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence|contributor|no longer bound|out of date/;
+/** A team-size blocker (`[team:<code>]`, migration 0126) is sorted by its code, never by its sentence: none is the submitter's (the
+ *  case's assessor records it again, or S designates the evidence reviewer), so each keeps the delivery in review. */
+const TEAM = /^\[team:[a-z_]+\]/;
+const bySubmitter = (b: string, own: Set<string>) => !TEAM.test(b) && (own.has(b) || SUBMITTER.test(b));
 /** The latest version's blockers, split by who clears them: the submitter (SUBMITTER, and every one of the submission's own blockers)
  *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A
  *  blocker no pattern names counts as the evidence reviewer's, never as nothing left: the stage never says "decide" while Gate 2
@@ -19,17 +24,19 @@ const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence
 export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["delivery"]> {
   const own = new Set(s.blockers ?? []);
   const all = [...new Set([...(s.acceptance_blockers ?? []), ...own])];
-  const submitter = all.filter((b) => own.has(b) || SUBMITTER.test(b));
+  const submitter = all.filter((b) => bySubmitter(b, own));
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
     blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length };
 }
 
 /** The stage of one package and the viewer's roles, or null when a read failed (the screen then says so, never a guessed stage). */
-export async function loadPackageStage(packageId: string): Promise<(PackageFacts & { stage: StageStatement }) | null> {
+/** `label`: the label of the verdict the stage stands on (REQ-TEAM-06): the latest delivery's acceptance, else the current approved
+ *  revision's Gate 1 verdict; null when it has none. */
+export async function loadPackageStage(packageId: string): Promise<(PackageFacts & { stage: StageStatement; label: TeamLabelView | null }) | null> {
   const pv = await loadView<{ is_approver: boolean; authorization: string; package: { current_approved_revision: string | null };
-    revisions: Array<{ id: string; rev: number; status: string; out_of_date: boolean }> }>("package_view", { p_package: packageId });
+    revisions: Array<{ id: string; rev: number; status: string; out_of_date: boolean; team_label?: TeamLabelView | null }> }>("package_view", { p_package: packageId });
   if (!("data" in pv)) return null;
-  let delivery: StageFacts["delivery"] = null; let isEvidenceReviewer = false; let submitter = false;
+  let delivery: StageFacts["delivery"] = null; let isEvidenceReviewer = false; let submitter = false; let accepted: TeamLabelView | null | undefined;
   // with no approved revision no delivery decides the stage, so the delivery reads are skipped
   const dl = pv.data.package.current_approved_revision ? await loadView<Array<{ id: string }>>("package_deliveries", { p_package: packageId }) : { actorId: "", data: [] as Array<{ id: string }> };
   if (!("data" in dl)) return null;
@@ -37,10 +44,11 @@ export async function loadPackageStage(packageId: string): Promise<(PackageFacts
     const dv = await loadView<{ is_evidence_reviewer: boolean; can_add_version: boolean; submissions: Sub[] }>("delivery_view", { p_delivery: dl.data[0].id });
     if (!("data" in dv)) return null;
     const latest = dv.data.submissions.find((s) => s.is_latest) ?? dv.data.submissions.at(-1);
-    if (latest) delivery = deliveryFacts(dl.data[0].id, latest);
+    if (latest) { delivery = deliveryFacts(dl.data[0].id, latest); if (latest.decision) accepted = latest.decision.team_label ?? null; }
     isEvidenceReviewer = dv.data.is_evidence_reviewer;
     submitter = dv.data.can_add_version;   // who may submit a new version, as the delivery view itself says
   }
   const facts: StageFacts = { revisions: pv.data.revisions, currentApproved: pv.data.package.current_approved_revision, authorization: pv.data.authorization, delivery };
-  return { facts, isApprover: pv.data.is_approver, isEvidenceReviewer, submitter, stage: stageOf(facts) };
+  const label = accepted !== undefined ? accepted : pv.data.revisions.find((r) => r.id === pv.data.package.current_approved_revision)?.team_label ?? null;
+  return { facts, isApprover: pv.data.is_approver, isEvidenceReviewer, submitter, stage: stageOf(facts), label };
 }

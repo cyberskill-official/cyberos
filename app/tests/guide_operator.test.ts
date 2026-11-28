@@ -46,7 +46,7 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
   it("each command it gives is one the installer accepts (its own argument parser)", () => {
     for (const l of commandLines) {
       // the guide's placeholders, given sample values of their kind
-      const filled = l.replaceAll("X.Y.Z", "1.2.3").replace(/\bHEX\b/, "0".repeat(64));
+      const filled = l.replaceAll("YEAR.MONTH.BUILD", "2027.1.1").replace(/\bHEX\b/, "0".repeat(64));
       const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
       expect(argv[0] === "keys" ? parseKeysArgs(argv) : parseArgs(argv), l).not.toBeNull();
     }
@@ -105,3 +105,50 @@ describe("the guides' AI keys parts name what exists (T-KEYS01-08)", () => {
   });
 });
 
+
+// T-TEAM01-09 (REQ-TEAM-09, REQ-DIST-13 guide part): the guides describe the review rules by team size in the screens' own words:
+// each control they name is in the screen's code, each sentence they quote is team.ts's declaration, each code is a declared one.
+describe("the guides' team-size parts name what exists (T-TEAM01-09)", () => {
+  const docs = (f: string) => readFileSync(join(APP, "..", "docs", "guide", f), "utf8");
+  const src = (p: string) => readFileSync(join(APP, "src", p), "utf8");
+  const quoted = (g: string, s: string) => expect(g, s).toContain(`"${s}"`);
+  it("the approver guide covers the three cases, the independent review, the review bundle and the label", async () => {
+    const { CASE_TEXT, LABEL_TEXT, TEAM_CODES } = await import("@/domain/team");
+    const g = docs("approver.md"), form = src("ui/IndependentReviewForm.tsx"), rev = src("app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx");
+    for (const c of Object.values(CASE_TEXT)) expect(g, c).toContain(`**${c}**`);
+    for (const c of ["Download for the independent reviewer", "Reviewer identity", "What was examined", "Report (uploaded and bound to this project)", "Independent review"]) {
+      quoted(g, c); expect(form, c).toContain(c);
+    }
+    expect(g).toContain('"Record the independent review of …"'); expect(form).toContain("Record the independent review of {");
+    quoted(g, "Before approval"); expect(rev).toContain('<Panel title="Before approval">');
+    expect(src("app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page.tsx")).toContain("<h3>Decision</h3>");
+    for (const c of ["independent_review_missing", "independent_review_names_actor", "other_person_not_member", "removal_lowers_case"] as const) quoted(g, TEAM_CODES[c].sentence);
+    expect(g).toContain(`"${LABEL_TEXT.one}; ${LABEL_TEXT.oneByReview("<identity>")}"`);
+    expect(g).toContain(`"…; ${LABEL_TEXT.oneByOverride}"`);
+    for (const s of [LABEL_TEXT.twoAssessed("<name>"), LABEL_TEXT.alsoReviewed("<name>"), LABEL_TEXT.twoReviewed("<name>")]) quoted(g, s);
+  });
+  it("the evidence reviewer guide covers the two-person case, and its codes are declared ones", async () => {
+    const { TEAM_CODES, STATEMENT_TEXT } = await import("@/domain/team");
+    const g = docs("reviewer.md");
+    expect(g).toContain("also when you contributed, submitted or created the run; the approver never does");
+    expect(STATEMENT_TEXT.two("a", "b")).toContain("also of what they contributed, submitted or ran");
+    const codes = [...g.matchAll(/`team:([a-z_]+)`/g)].map((m) => m[1]);
+    expect(codes).toEqual(["assessor_not_allowed", "proof_not_allowed"]);
+    for (const c of codes) expect(Object.keys(TEAM_CODES)).toContain(c);
+  });
+  it("the organization owner guide's setting, removal and statement are on the administration screen", async () => {
+    const { SEPARATION_STATEMENT } = await import("@/domain/team");
+    const g = docs("org-admin.md"), admin = src("app/admin/AdminActions.tsx") + src("app/admin/page.tsx");
+    for (const c of ["Require full separation", "Stop requiring full separation", "Remove from project", "Full separation", "Project roles", "History"]) { quoted(g, c); expect(admin, c).toContain(c); }
+    expect(g).toContain(SEPARATION_STATEMENT.slice("When on, ".length, SEPARATION_STATEMENT.indexOf(" It governs")));
+    expect(admin).toContain("<TeamStatement");
+  });
+  it("the member guide says who counts and where the People tab states it", async () => {
+    const { STATEMENT_TEXT } = await import("@/domain/team");
+    const g = docs("member.md");
+    expect(g).toContain('"Who counts on <project>"'); expect(src("ui/TeamStatement.tsx")).toContain("`Who counts on ${name}`");
+    quoted(g, STATEMENT_TEXT.reason(2, 0));
+    for (const s of ["current or former", "member or not", "the independent reviewer", "never lowers the case"]) expect(g, s).toContain(s);
+    expect(src("app/projects/[projectId]/page.tsx")).toContain("<TeamStatement");
+  });
+});
