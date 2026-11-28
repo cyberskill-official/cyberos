@@ -1050,6 +1050,8 @@ connects and who sees (U-47), AC-EVO-18 (U-51, U-53), AC-EVO-12 in who answers b
 | R-45 | Beside SDD the loop produces more proposals than the approver answers | Proposals wait in the records and count as open; unanswered questions pause the loop (D-053, D-056) | The loop can stand paused on the approver, which is the intended failure |
 | R-46 | An agent that starts on a schedule, with no person in the session, breaks rules CyberOS has today (C-37, C-39) | The loop does not run in CyberOS before the constitution revision is adopted (DEC-329; §10) | Until then EVOLVE is proven on fixtures and in vietlott only |
 | R-47 | One signing key or channel now reaches every repository that runs EVOLVE as well as every installation | The kit's controls apply: the pinned signer, a reviewed change of the pin, tags only by the named holder (D-051) | The custody of the key is still an open item (`kit-key-custody`) |
+| R-48 | The second pilot is a repository where every merge to main deploys the live site and where agents work through the maintainer's account, so its batches are releases and the account proves nothing | A batch whose merge deploys is merged by an approver while release authority is off, and after the first batch one opens only when the release trigger holds (D-058); an act through a shared account counts only in the strategy's forms for it (D-055, U-52); U-45 A asks vietlott for one closed round, not for a batch after bootstrap | Bootstrap's own batch still deploys vietlott when an approver merges it; a pilot that runs under its maintainer's account does not exercise the dedicated identity |
+| R-49 | Under U-44 A a confirmed security finding that reproduces at the last release has no automatic fix path: the strategy makes it a hotfix, which the first release's tooling does not prepare | It is taken out of the round, goes to an approver as a question in the private place, and counts as open, so no audit is clean and the stop rule is not reached while it stands (D-049, AC-EVO-10) | The loop stays in focused mode, and the first release's proof in CyberOS (U-45) waits, until a person ships the fix |
 
 ## 8. Not changed
 
@@ -1117,7 +1119,9 @@ adoption of the constitution text (C-31) and Gate 1. This list is a starting poi
    person in the session; the clause must say under whose standing authorization the loop runs and what stops it.
 6. **C-37**: its first sentence (pull requests "opened under Stephen's account") and its merge conditions against
    U-46's answer, and, if the working branch comes to deploy on merge (open item `deploy-on-merge`, DEC-283), D-058's
-   rule that an approver merges a batch whose merge deploys; `evolve/` joins `app/`, `sdd/tools/` and `.github/` as a path whose pull requests need the
+   rule that an approver merges a batch whose merge deploys. C-36's list of approvers names `zintaen` and
+   `cyberskill-demo` (`sdd/sdd.toml`, `[review] approvers`), so under U-46 A either of them, when not the author,
+   lets a loop batch merge; the revision says whether that is meant or whether loop batches need Stephen's. `evolve/` joins `app/`, `sdd/tools/` and `.github/` as a path whose pull requests need the
    independent agent review.
 7. **C-33**: how a defect fix by the loop is accepted (DEC-302, `evolve-adoption`): today the bug path ends with
    Verify by the evidence reviewer and a Gate 2 on the exact corrected delivery. The revision says what a batch of
