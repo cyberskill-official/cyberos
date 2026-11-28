@@ -18,7 +18,7 @@ Beside these, the draft asks Stephen to confirm six proposals at acceptance (its
 recorded words; accepting the merged text confirms them, and he changes any of them by saying so before he accepts.
 One of them settles a point where two of his batch-1 answers meet: beside SDD a decision row in SDD's records counts as
 his answer to the loop (answer 6), although the option he chose for answer 7 says approvals count where the code host
-verifies them (the draft's proposal 25).
+verifies them (the draft's proposal 25). An approval of a pull request stays where the code host verifies it.
 
 **Q1 (U-44). Which parts of the strategy does the first release's tooling run?**
 DEC-329 names "the loop of audit, verification, fix, review and merge with its stop rule, kill switch, spending ceilings
@@ -64,7 +64,11 @@ started (its `.evolve/handoff.md` on `origin/main` at `9f84d16`, as the clone on
 C-37 says work reaches the working branch only through pull requests opened under your account, and that anyone else's
 pull request needs an approval by a listed approver other than its author. The strategy asks for a separate bot identity
 wherever the host allows it (A9.17, A10.1) and waits for any human approval the host requires (A8.2). The constitution
-revision needs this answer, and that revision is the first step of track B after the baseline
+revision needs this answer. In every option your own account stays one that agent sessions use under C-37, so your
+answers to the loop and your raising of a ceiling need a form the strategy accepts for a shared account (a commit
+signed with a key no agent can read, a review approval, or a reply on a channel agents cannot post to as you; A10.1),
+and the kill switch must sit where that account's credentials cannot write it; the revision names both. That revision
+is the first step of track B after the baseline
 (`sdd/plan/ops/release-1-plan.md`, section 3); it is asked now so that the revision does not wait (DEC-332). Whatever
 the answer, C-39 changes, because the scheduled start you chose in batch 1 (answer 1) has no person in the session;
 it would stand only if CyberOS ran the loop solely in sessions you start, and then nothing would run without you.
@@ -79,9 +83,7 @@ it would stand only if CyberOS ran the loop solely in sessions you start, and th
   review, with no approval. Fully unattended. Code that no person read reaches the working branch, and the approval
   check's rule that a bot is never exempt (`docs/guide/kit.md`, section 9) must change.
 - C: your own account from CI, as a session you direct works today (DEC-169). C-37 does not change. Your credential
-  then sits where agent-run code executes, and no check on that account can tell the loop from you, so your answers
-  and your raising of a ceiling need another form, such as a commit signed with a key no agent can read (A10.1), and
-  the kill switch must sit where that credential cannot write it.
+  then sits where agent-run code executes, and the loop's own acts on the code host cannot be told from yours.
 
 **Q4 (U-50). While a module is off, can its records still be read and exported?**
 DEC-304 says off "hides its screens and stops its jobs and deletes no record". It does not say whether a person can
