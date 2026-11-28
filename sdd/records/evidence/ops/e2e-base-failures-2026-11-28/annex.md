@@ -71,7 +71,9 @@ Those are records of their time and are never edited. Review round 3 confirmed t
   028896982c3f1528af0aa927f77d1b655bded4bf6ea0e87b4c18df57810c5c99.
 - Focused unit tests: tests/ui (all), api/gate2, api/independent_reviews, guide_operator, all passing.
 - Agent review (separate agent, high effort), four rounds to 5cb0f6ab2:
-  - Round 1: one medium (the two result messages) and four lows, all fixed.
+  - Round 1: one medium, four lows and two nits. Fixed: the medium's two result messages on the independent review form,
+    three lows (L-1 to L-3) and one nit (N-1). Open, all predating this branch: the medium's third place, the override
+    result message (item 1 below), L-4 and N-2 (items 3 and 4).
   - Rounds 2 to 4: no finding of medium or higher.
 
 ## Open lows (pending:e2ebase-review-lows, monthly review 2026-12)
