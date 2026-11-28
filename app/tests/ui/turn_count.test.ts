@@ -1,0 +1,67 @@
+// T-DAY01-04 (plan §6 rows DAY-03 and 77, the frame's part; REQ-DAY-04): the frame shows the count beside My work and the tab's
+// title begins with it, zero included; an item added while the page is open appears within one refresh interval (fake clock) and
+// only while the page is visible; a failed read shows "not known", never zero; a person not yet admitted sees 0 and nothing is asked;
+// the count is My work's own *your turn* group.
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { createElement, type ReactElement } from "react";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { Frame } from "@/ui/Shell";
+import { TURN_INTERVAL_MS, countText, readTurn, startTurnRefresh, titleFor } from "@/ui/TurnCount";
+import { groupQueue, turnCount, type QueueView } from "@/ui/steps";
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+const withFetch = (f: () => Promise<Response>) => { vi.stubGlobal("fetch", f); return readTurn(); };
+const fakeDoc = () => {
+  const ls = new Set<() => void>();
+  return { visibilityState: "visible" as DocumentVisibilityState, fire: () => ls.forEach((f) => f()),
+    addEventListener: (_: string, f: () => void) => { ls.add(f); }, removeEventListener: (_: string, f: () => void) => { ls.delete(f); } };
+};
+
+describe("the frame's number and the title (AC-DAY-03)", () => {
+  it("the number beside My work; zero shown as 0; a failed read as not known; a person not admitted 0", () => {
+    expect(renderToStaticMarkup(createElement(Frame, { count: 3 }))).toMatch(/>My work<\/a><span class="app-turn-count" data-turn-count="3"[^>]*>3<\/span>/);
+    expect(renderToStaticMarkup(createElement(Frame, { count: 0 }))).toContain('data-turn-count="0"');
+    expect(renderToStaticMarkup(createElement(Frame, { count: null }))).toContain(">not known</span>");
+    expect(renderToStaticMarkup(createElement(Frame, { count: 5, admitted: false }))).toContain('data-turn-count="0"');
+    expect(titleFor(3)).toBe("(3) CyberOS — SDD"); expect(titleFor(0)).toBe("(0) CyberOS — SDD"); expect(titleFor(null)).toBe("CyberOS — SDD");
+    expect(countText(null)).toBe("not known");
+  });
+  it("the count is the length of My work's your-turn group, from groupQueue itself", () => {
+    const item = (kind: string, at: string) => ({ kind, label: kind, at, subject: "s" });
+    const v: QueueView = { admission: [item("admission", "2026-11-01T00:00:00Z")], projects: [{ project_id: "p", name: "P",
+      waiting: [item("decide", "2026-11-02T00:00:00Z"), item("finding", "2026-11-03T00:00:00Z")], in_progress: [item("deliver", "2026-11-02T00:00:00Z")] }] };
+    expect(turnCount(v)).toBe(groupQueue(v, () => "")["your turn"].length);
+    expect(turnCount(v)).toBe(2);
+  });
+});
+
+describe("the refresh every 60 seconds while visible (plan row DAY-03, fake clock)", () => {
+  it("an item added while the page is open appears within one interval, without a reload; nothing is asked while hidden", async () => {
+    vi.useFakeTimers();
+    const doc = fakeDoc(); let server = 1; const read = vi.fn(async () => server); const seen: Array<number | null> = [];
+    const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
+    server = 2;
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);
+    expect(seen).toEqual([2]);
+    doc.visibilityState = "hidden";
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 3);
+    expect(read).toHaveBeenCalledTimes(1);
+    doc.visibilityState = "visible"; server = 4; doc.fire(); await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual([2, 4]);
+    stop(); await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 2);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it("a failed read gives null (not known), never zero; the route's answer is checked", async () => {
+    expect(await withFetch(async () => { throw new Error("offline"); })).toBeNull();
+    expect(await withFetch(async () => new Response("{}", { status: 500 }))).toBeNull();
+    expect(await withFetch(async () => Response.json({ count: "3" }))).toBeNull();
+    expect(await withFetch(async () => Response.json({ count: 3 }))).toBe(3);
+  });
+  it("a person not yet admitted: the frame asks nothing; the part stores nothing in the browser", () => {
+    const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/if \(!poll\) return;/);
+    expect(src).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
+  });
+});

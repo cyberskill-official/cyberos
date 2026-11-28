@@ -147,6 +147,10 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
   return out;
 }
 
+/** The count of waiting items (REQ-DAY-04; ADR-012 point 1; DEC-248 clause 2): the length of My work's *your turn* group, from
+ *  groupQueue itself, so the frame, the count's route, the notice job and My work cannot differ. */
+export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your turn"].length;
+
 // ---- primary actions (REQ-UI-04) ----
 export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization";
 export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner";

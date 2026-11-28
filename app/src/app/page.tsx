@@ -5,7 +5,7 @@ import { workstationSelected } from "@/ui/load";
 export const dynamic = "force-dynamic";
 
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
-import { groupQueue, type GroupedItem } from "@/ui/steps";
+import { groupQueue, turnCount, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
 import { TeamLabel } from "@/ui/TeamLabel";
 import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
@@ -33,14 +33,18 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const { data: isS } = await db.rpc("is_org_admin", { p_user: actorId });
   const { data: keys } = await db.rpc("member_keys_offered", {});   // the frame's My AI keys link (REQ-UI-03 (1); T-KEYS01-03)
   const workstation = await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
-  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation} />;
+  const notAdmitted = !meError && !!me && !me.admitted_at;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
   const { data: rv, error: rvError } = await db.rpc("resume_view", { p_actor: actorId });
   if (rvError) console.error("home: resume_view failed:", rvError.message);
   const resume = (rv ?? { projects: [], admission: [] }) as Resume;
+  // the frame's count (REQ-DAY-04; T-DAY01-04): from this page's own read, no second call; 0 and no refresh for a person not yet
+  // admitted; "not known" when the queue could not be read
+  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation}
+    count={notAdmitted ? 0 : rvError ? null : turnCount(resume)} admitted={!notAdmitted} />;
   // signed in but not admitted (REQ-J01-07 (2)): one statement in place of the work queue, no project list; every refusal elsewhere
   // is unchanged. Unknown (a failed read) is not "not admitted": the queue is shown as before.
-  if (!meError && me && !me.admitted_at) return (<>{frame}
+  if (notAdmitted) return (<>{frame}
     <main>
       <h1>My work</h1>
       <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.</p>

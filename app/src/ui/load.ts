@@ -1,6 +1,7 @@
 // Server-side page loaders: identity from the session cookie, reads through the view functions (per-call checks).
 import { currentUserId, transitionClient } from "@/db/server";
 import { projectRoles, type RoleId } from "@/ui/roles";
+import { turnCount, type QueueView } from "@/ui/steps";
 import { discoveryAiState } from "@/ui/outcomes";
 export type Loaded<T> = { actorId: string; data: T } | { actorId: null } | { actorId: string; error: "FORBIDDEN" | "NOT_FOUND" | "ERROR" };
 export async function loadView<T>(fn: string, args: Record<string, unknown>): Promise<Loaded<T>> {
@@ -29,14 +30,28 @@ export async function trailNames(projectId: string, packageId?: string): Promise
 /** What the frame shows (REQ-UI-03 (1); T-UX01-03): the signed-in account, whether to link Organization and whether to link My
  *  AI keys (member_keys_offered: an enabled profile allows member keys; REQ-KEY-03, T-KEYS01-03). A failed read names the account
  *  plainly ("Your account"), never by its id, and links neither; each page still checks its own reads. */
-export async function frameData(): Promise<{ account: string; owner: boolean; keys: boolean; workstation: boolean }> {
-  const actorId = await currentUserId();
-  if (!actorId) return { account: "", owner: false, keys: false, workstation: true };
+/** The person's count of waiting items (REQ-DAY-04; ADR-012 point 1): turnCount over their resume view; 0 for a person not yet
+ *  admitted (who has no queue); null when a read fails, which the frame shows as "not known", never zero. Reads only. */
+export async function turnCountOf(actorId: string): Promise<number | null> {
   const db = transitionClient();
-  const [{ data: me, error: meError }, { data: owner, error: ownerError }, { data: keys, error: keysError }, workstation] = await Promise.all([
-    db.from("users").select("email").eq("id", actorId).maybeSingle(), db.rpc("is_org_admin", { p_user: actorId }), db.rpc("member_keys_offered", {}), workstationSelected(actorId)]);
+  const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
+  if (meError || !me) return null;
+  if (!me.admitted_at) return 0;
+  const { data, error } = await db.rpc("resume_view", { p_actor: actorId });
+  if (error || !data) { if (error) console.error("count: resume_view failed:", error.message); return null; }
+  return turnCount(data as QueueView);
+}
+
+export async function frameData(): Promise<{ account: string; owner: boolean; keys: boolean; workstation: boolean; count: number | null; admitted: boolean }> {
+  const actorId = await currentUserId();
+  if (!actorId) return { account: "", owner: false, keys: false, workstation: true, count: 0, admitted: false };
+  const db = transitionClient();
+  const [{ data: me, error: meError }, { data: owner, error: ownerError }, { data: keys, error: keysError }, workstation, count] = await Promise.all([
+    db.from("users").select("email, admitted_at").eq("id", actorId).maybeSingle(), db.rpc("is_org_admin", { p_user: actorId }), db.rpc("member_keys_offered", {}),
+    workstationSelected(actorId), turnCountOf(actorId)]);
   if (meError || ownerError || keysError) console.error("frame: read failed:", meError?.message ?? ownerError?.message ?? keysError?.message);
-  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true, workstation };
+  // admitted unknown (a failed read) keeps the refresh on: the route answers 0 for a person not admitted anyway
+  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true, workstation, count, admitted: meError || !me ? true : !!me.admitted_at };
 }
 
 /** The viewer's roles in a project, for the collapse by role (REQ-DAY-02; T-DAY01-03): member, plus project approver and evidence
