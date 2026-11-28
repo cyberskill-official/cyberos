@@ -1,4 +1,6 @@
-# SDD kit release (DEC-105, DEC-107, DEC-108): Stephen pushes a tag kit-vX.Y.Z on a commit of impl/first-wave; this
+# SDD kit release (DEC-105, DEC-107, DEC-108, T-VER01-02): Stephen pushes an annotated tag kit-vX.Y.Z, X.Y.Z being
+# YEAR.MONTH.BUILD and its message beginning with the operator-action line (spec §22; he runs `release_names.py check`
+# on both first, since a tag cannot be moved), on a commit of impl/first-wave; this
 # workflow checks that commit, builds the kit archive (sdd/tools/kit_release.py: tools, templates, approval workflows,
 # signer key, kit guide; never CyberOS's records), signs it with the release key and pushes it to
 # ghcr.io/cyberskill-official/sdd-kit under the tag X.Y.Z. The signature is verified against sdd/tools/kit-signer.pub
@@ -40,6 +42,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read   # the list of this workflow's successful runs: the published releases the name is counted from
     outputs:
       version: ${{ steps.tag.outputs.version }}
       sha256: ${{ steps.build.outputs.sha256 }}
@@ -65,19 +68,48 @@ jobs:
           if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave; then
             echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
           fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          # the notes run from the newest kit release tag on this history (either form, kit-vX.Y.Z exactly)
+          tags=$(git tag -l 'kit-v*' --merged "$GITHUB_SHA^" --sort=-v:refname)
+          from=$(printf '%s\n' "$tags" | grep -Ex 'kit-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' | sed -n 1p || true)
+          if [ -z "$from" ]; then echo "::error::no earlier kit-vX.Y.Z tag on this history to start the notes from"; exit 1; fi
+          { echo "version=$v"; echo "notes_from=$from"; } >> "$GITHUB_OUTPUT"
+      - name: The name is the next kit build, in this build's month, and the tag's message begins with the operator-action line (release_names.py, spec §22), before anything is built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # the annotated tag's message, read from the API (the checkout may hold the tag as a lightweight one): its first
+          # line is the operator-action line the notes begin with (T-VER01-03); a lightweight tag or one that names another
+          # commit is refused
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type + " " + .object.sha')
+          case "$ref" in
+            "tag "*) ;;
+            *) echo "::error::$GITHUB_REF_NAME is not an annotated tag: its message begins with the operator-action line (spec §22 REQ-VER-02)"; exit 1 ;;
+          esac
+          target=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#tag }" --jq '.object.type + " " + .object.sha')
+          if [ "$target" != "commit $GITHUB_SHA" ]; then echo "::error::the tag object names $target, not commit $GITHUB_SHA"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#tag }" --jq '.message' > "$RUNNER_TEMP/tag-message.txt"
+          # the published releases: tags whose run of this workflow succeeded (its publish job included), so a refused
+          # tag uses up no BUILD number (T-VER01-02); a failed listing fails the run
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/kit-release.yml/runs?event=push&status=success" \
+            --jq '.workflow_runs[].head_branch' > "$RUNNER_TEMP/published.txt"
+      - name: Check the name and the tag message (no token in this step, which runs the tagged commit's code)
+        run: |
+          set -euo pipefail
+          python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt"
       - name: Kit tests and records check on the tagged commit
         run: |
           set -euo pipefail
-          python3 -m unittest sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_kit.py sdd/tools/test_status.py
+          python3 -m unittest sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_kit.py sdd/tools/test_status.py sdd/tools/test_release_names.py sdd/tools/test_release_notes.py
           python3 sdd/tools/status.py --check
       - name: Build the archive
         id: build
         env:
           VERSION: ${{ steps.tag.outputs.version }}
+          NOTES_FROM: ${{ steps.tag.outputs.notes_from }}
         run: |
           set -euo pipefail
-          python3 sdd/tools/kit_release.py build --version "$VERSION" --out "$RUNNER_TEMP/release"
+          python3 sdd/tools/kit_release.py build --version "$VERSION" --published "$RUNNER_TEMP/published.txt" --tag-message "$RUNNER_TEMP/tag-message.txt" --notes-from "$NOTES_FROM" --out "$RUNNER_TEMP/release"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
         with:

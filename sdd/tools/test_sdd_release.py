@@ -6,6 +6,7 @@ deny-listed value fails the build; release.json's digests match the files; a tes
 changed byte is refused. The builds read this repository's own migrations at HEAD, as a release candidate."""
 import base64, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from unittest import mock
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -461,38 +462,84 @@ class Signing(unittest.TestCase):
 
     def test_the_command_line_builds_and_verifies(self):
         out = self.d / "out"
-        real = (sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes)
+        real = (sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes, sdd_release.now)
         sdd_release.clean_checkout = lambda: sdd_release.git("rev-parse", "HEAD").strip()   # this test checkout may have edits
         sdd_release.generated_catalog = lambda: json.dumps(CATALOG).encode()                 # node is not on the records job
-        sdd_release.generated_notes = lambda start, head: b"# notes\n"
+        sdd_release.generated_notes = lambda start, head, operator: f"{operator}\n\n# notes\n".encode()
+        sdd_release.now = lambda: datetime(2027, 1, 15, tzinfo=timezone.utc)                # a fake build clock (UTC)
+        published = self.d / "published.txt"; published.write_text("sdd-v1.0.0-candidate.3\nsdd-v2027.1.1-candidate.11\n")
+        message = self.d / "tag-message"; message.write_text("Operator action: none; no migration.\n\nCandidate 12.\n")
         try:
             buf = io.StringIO(); old, sys.stdout = sys.stdout, buf
             try:
-                rc = sdd_release.main(["build", "--version", "1.0.0", "--candidate", "12", "--app-build", str(self.d / "output"),
-                                       "--notes-from", "HEAD~1", "--out", str(out)])
+                rc = sdd_release.main(["build", "--version", "2027.1.1", "--candidate", "12", "--app-build", str(self.d / "output"),
+                                       "--notes-from", "HEAD~1", "--published", str(published), "--tag-message", str(message), "--out", str(out)])
             finally: sys.stdout = old
-        finally: sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes = real
+        finally: sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes, sdd_release.now = real
         self.assertEqual(rc, 0)
-        data = (out / "sdd-1.0.0.tar.gz").read_bytes()
+        data = (out / "sdd-2027.1.1.tar.gz").read_bytes()
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:   # T-VER01-03: the notes begin with the tag's operator-action line
+            self.assertTrue(t.extractfile("release-notes.md").read().startswith(b"Operator action: none; no migration.\n\n"))
         self.assertIn(hashlib.sha256(data).hexdigest(), buf.getvalue())
         sig = self.d / "a.sig"; sig.write_bytes(sign(self.d, self.key, data, sdd_release.NAMESPACE))
         pub = self.d / "signer.pub"; pub.write_text("# the pinned signer, commented as app/installer/signer.pub is\n" + self.signer + "\n")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 1.0.0-candidate.12 release candidate", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 2027.1.1-candidate.12 release candidate", r.stdout)
         pub.write_text(self.signer + "\n" + self.other_signer + "\n")   # two key lines: which one is meant is not guessed
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("exactly one key line", r.stderr)
         pub.write_text("\ufeff# saved with a byte-order mark, as some editors do\n" + self.signer + "\n", encoding="utf-8")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         pub.write_text("# only comments\n")
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-2027.1.1.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("no key line", r.stderr)
 
+
+    def test_a_name_that_is_not_the_next_build_is_refused_before_anything_is_built(self):   # T-VER01-01, plan §6 VER-01
+        published = self.d / "published.txt"
+        published.write_text("sdd-v1.0.0-candidate.3\nsdd-v2027.1.1-candidate.2\nsdd-v2027.1.1\n")
+        real = (sdd_release.clean_checkout, sdd_release.now)
+        def built(): raise AssertionError("the build started")
+        sdd_release.clean_checkout, sdd_release.now = built, (lambda: datetime(2027, 2, 1, 1, tzinfo=timezone.utc))
+        try:
+            for version, cand, why in (("2027.02.2", False, "is not YEAR.MONTH.BUILD"), ("2027.13.2", False, "the month 13"),
+                                       ("2027.2.3", "1", "BUILD must be 2"), ("2027.1.2", "1", "the build's month in UTC, 2027.2"),
+                                       ("1.0.0", "4", "old X.Y.Z form")):
+                with self.subTest(version=version):
+                    err = io.StringIO(); old, sys.stderr = sys.stderr, err
+                    try:
+                        args = ["build", "--version", version, "--app-build", "x", "--notes-from", "HEAD", "--published", str(published),
+                                "--tag-message", "unread"]
+                        rc = sdd_release.main(args + (["--candidate", cand] if cand else []))
+                    finally: sys.stderr = old
+                    self.assertEqual(rc, 1); self.assertIn(why, err.getvalue())
+            with self.assertRaisesRegex(ReleaseError, "--published"): sdd_release.name_refusal("2027.2.2", False, str(self.d / "none"))
+            sdd_release.name_refusal("2027.2.2", 1, str(published))   # the next build, in the build's month: no refusal
+        finally: sdd_release.clean_checkout, sdd_release.now = real
+
+    def test_a_tag_message_without_the_operator_action_line_is_refused_before_anything_is_built(self):   # T-VER01-03, VER-02
+        published = self.d / "published.txt"; published.write_text("")
+        message = self.d / "tag-message"
+        real = (sdd_release.clean_checkout, sdd_release.now)
+        def built(): raise AssertionError("the build started")
+        sdd_release.clean_checkout, sdd_release.now = built, (lambda: datetime(2027, 1, 2, tzinfo=timezone.utc))
+        try:
+            for text in ("Release 2027.1.1\nOperator action: none\n", "Operator action:\n", "", None):
+                with self.subTest(text=text):
+                    if text is None: message.unlink()
+                    else: message.write_text(text)
+                    err = io.StringIO(); old, sys.stderr = sys.stderr, err
+                    try:
+                        rc = sdd_release.main(["build", "--version", "2027.1.1", "--candidate", "1", "--app-build", "x", "--notes-from", "HEAD",
+                                               "--published", str(published), "--tag-message", str(message)])
+                    finally: sys.stderr = old
+                    self.assertEqual(rc, 1); self.assertIn("--tag-message", err.getvalue())
+        finally: sdd_release.clean_checkout, sdd_release.now = real
 
 
 class Workflow(unittest.TestCase):
@@ -579,6 +626,39 @@ class Workflow(unittest.TestCase):
         for tag in ("sdd-v1.0.0-candidate", "sdd-v1.0.0-candidate.0", "sdd-v1.0.0-candidate.01", "sdd-v1.0.0-rc1", "sdd-v1.0.0-candidate.1000000",
                     "sdd-v1.0.0-candidate.1-candidate.2", "sdd-v1.0.0-candidate.", "sdd-v1.0.0-candidate.1a", "sdd-v01.0.0", "sdd-v1.0"):
             with self.subTest(tag=tag): self.assertIsNone(parse(tag))
+
+    def test_the_name_is_checked_against_published_releases_before_anything_is_built(self):   # T-VER01-01
+        b = self.build
+        self.assertIn("      actions: read", b)
+        self.assertIn('actions/workflows/sdd-release.yml/runs?event=push&status=success"', b)   # published = a run that succeeded
+        self.assertIn("--jq '.workflow_runs[].head_branch' > \"$RUNNER_TEMP/published.txt\"", b)
+        check = ('python3 sdd/tools/release_names.py check --module sdd --name "${GITHUB_REF_NAME#sdd-v}" --published "$RUNNER_TEMP/published.txt"'
+                 ' --message "$RUNNER_TEMP/tag-message.txt"')
+        self.assertIn(check, b)
+        self.assertLess(b.index(check), b.index("actions/setup-node")); self.assertLess(b.index(check), b.index("npm ci"))
+        self.assertIn('--published "$RUNNER_TEMP/published.txt"', b[b.index("sdd_release.py build"):])
+        self.assertIn("GH_TOKEN: ${{ github.token }}", b); self.assertNotIn("github.token", self.sign)
+        step = b[b.rindex("      - name:", 0, b.index(check)):b.index(check)]   # L-9: the step running the tagged commit's code has no token
+        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
+
+    def test_the_tag_message_is_read_from_the_annotated_tag_and_passed_to_the_notes(self):   # T-VER01-03
+        b = self.build
+        script = b[b.index('ref=$(gh api'):b.index("gh api --paginate")]
+        bindir = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, bindir)
+        (bindir / "gh").write_text('#!/bin/bash\ncase "$2" in\n  */git/ref/tags/*) echo "$REF" ;;\n'
+                                    '  */git/tags/*) if [ "$4" = .message ]; then printf "Operator action: none.\\n"; else echo "$TARGET"; fi ;;\nesac\n')
+        (bindir / "gh").chmod(0o755)
+        def run(ref, target):
+            env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "REF": ref, "TARGET": target, "GITHUB_SHA": "c" * 40,
+                   "GITHUB_REPOSITORY": "o/r", "GITHUB_REF_NAME": "sdd-v2027.1.1", "RUNNER_TEMP": str(bindir)}
+            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script], env=env, capture_output=True, text=True)
+            return r.returncode, r.stdout + r.stderr
+        rc, out = run("tag " + "a" * 40, "commit " + "c" * 40)
+        self.assertEqual(rc, 0, out); self.assertEqual((bindir / "tag-message.txt").read_text(), "Operator action: none.\n")
+        rc, out = run("commit " + "c" * 40, ""); self.assertEqual(rc, 1); self.assertIn("is not an annotated tag", out)
+        rc, out = run("tag " + "a" * 40, "commit " + "d" * 40); self.assertEqual(rc, 1); self.assertIn("not commit", out)
+        self.assertLess(b.index("tag-message.txt"), b.index("npm ci"))
+        self.assertIn('--tag-message "$RUNNER_TEMP/tag-message.txt"', b[b.index("sdd_release.py build"):])
 
     def test_verify_checks_the_pinned_signer_and_publishes_nothing(self):
         v = self.verify
