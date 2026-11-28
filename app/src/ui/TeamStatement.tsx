@@ -21,7 +21,9 @@ export function TeamStatement({ view: v, name, projectId }: { view: TeamStatemen
       {v.packages.length > 0 && <>
         <p>{STATEMENT_TEXT.higherIntro}</p>
         <ul aria-label={`Packages of ${name} with a higher case`}>{v.packages.map((p) => (
-          <li key={p.package_id}>{p.title !== undefined && projectId ? <Link href={`/projects/${projectId}/packages/${p.package_id}`}>{p.title}</Link> : <code>{p.package_id}</code>}
+          <li key={p.package_id}>{p.title !== undefined && projectId ? <Link href={`/projects/${projectId}/packages/${p.package_id}`}>{p.title}</Link>
+            // the Organization screen names a package by its identifier, never its title (REQ-TEAM-09): a declared shown value (AC-70)
+            : <code data-shown-value="package identifier">{p.package_id}</code>}
             {" — "}{CASE_TEXT[p.case]}: {STATEMENT_TEXT.reason(p.former_members, p.declared_non_members)}.</li>))}</ul>
       </>}
     </section>

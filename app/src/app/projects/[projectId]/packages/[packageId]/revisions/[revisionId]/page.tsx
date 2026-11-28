@@ -17,6 +17,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const v = l.data; const c = v.content as RevisionContent;
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
+  const trNames = await loadView<Record<string, string>>("trace_label_names", { p_revision: revisionId });
   const prov = await loadProvenance(projectId, "package_revisions", revisionId);
   const decisionProv = (await Promise.all(v.decisions.map(async (d) => ({ id: d.id, gate: d.gate, p: await loadProvenance(projectId, "decisions", d.id) })))).filter((x) => x.p);
   const names = await trailNames(projectId, packageId);
@@ -42,7 +43,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
         {(c.open_inputs ?? []).length > 0 && <details><summary>Open inputs</summary><pre>{JSON.stringify(c.open_inputs, null, 2)}</pre></details>}
       </Panel>
       <RevisionActions projectId={projectId} packageId={packageId} view={v} actorId={l.actorId}
-        trace={"data" in tr ? <TraceView trace={tr.data} projectId={projectId} /> : null}
+        trace={"data" in tr ? <TraceView trace={tr.data} projectId={projectId} names={"data" in trNames ? trNames.data : {}} /> : null}
         projections={"data" in pj ? <ProjectionsPanel revisionId={revisionId} status={v.revision.status} view={pj.data} /> : null} />
     </Shell>
   );

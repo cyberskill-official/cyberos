@@ -17,12 +17,13 @@ export type Trace = { criteria: Array<{ id: string; check: string | null }>; tas
   team_size_verdicts?: { one: number; two: number }; independent_reviews?: IR[];
   decisions?: Array<{ id: string; gate: number; verdict: string; decided_at: string; team_label?: Label | null }> };
 
-export function TraceView({ trace, projectId }: { trace: Trace; projectId: string }) {
+/** `names`: user id to name for the people the labels list (trace_label_names, 0139); the trace itself carries ids, as its export does. */
+export function TraceView({ trace, projectId, names = {} }: { trace: Trace; projectId: string; names?: Record<string, string> }) {
   const subs = trace.deliveries.flatMap((d) => (d.submissions ?? []).map((s) => ({ d, s })));
   const tasksOf = (id: string) => trace.tasks.filter((t) => Array.isArray(t.criteria) && t.criteria.includes(id)).map((t) => t.id);
-  // the labels and independent reviews (REQ-TEAM-06): the trace carries ids, so the label names the people by id, as the trace does
+  // the labels and independent reviews (REQ-TEAM-06): the label names the people by name, as everywhere else (review EV1-01)
   const irs = [...(trace.independent_reviews ?? []), ...subs.flatMap(({ s }) => s.independent_reviews ?? [])];
-  const label = (l: Label | null | undefined, gate: number) => l ? <TeamLabel view={{ label: l, gate, reviewer: irs.find((x) => x.id === l.independent_review_id)?.identity ?? null, names: {} }} /> : null;
+  const label = (l: Label | null | undefined, gate: number) => l ? <TeamLabel view={{ label: l, gate, reviewer: irs.find((x) => x.id === l.independent_review_id)?.identity ?? null, names }} /> : null;
   const tc = trace.team_size_verdicts;
   return <>{tc && <p data-team-size-verdicts>One-person verdicts: {tc.one}; two-person verdicts: {tc.two}.</p>}
     {(trace.decisions ?? []).filter((d) => d.gate === 1).map((d) => <p key={d.id}><Term>Plan approval (Gate 1)</Term>: {d.verdict}{label(d.team_label, 1)}</p>)}

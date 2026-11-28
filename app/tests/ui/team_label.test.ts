@@ -108,8 +108,9 @@ describe("two people and full separation", () => {
     expect(g1.label).toMatchObject({ case: "two", reviewed_by: [] }); expect(labelText(g1)).toBeNull();
     const r = renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: project, packageId: pkg, revisionId: rev.id }) }));
     // every label there is the acceptance's: the stage line (standing on it), its decision and the trace's Gate 2 cell; none for Gate 1
-    expect(r.split("data-team-label").length - 1).toBe(3); expect(r.split(esc(LABEL_TEXT.twoAssessed(email))).length - 1).toBe(2);
-    expect(r).toContain(LABEL_TEXT.twoAssessed(M));   // the trace names people by id, as the trace does
+    // the trace names people by name too (review EV1-01 of the SDD-TEAM-01 delivery): all three by name, none by id
+    expect(r.split("data-team-label").length - 1).toBe(3); expect(r.split(esc(LABEL_TEXT.twoAssessed(email))).length - 1).toBe(3);
+    expect(r).not.toContain(LABEL_TEXT.twoAssessed(M));
   });
   it("a full-separation verdict (three people) shows no label on its package", async () => {
     const [A, M, N] = [await t.person(), await t.person(), await t.person()];

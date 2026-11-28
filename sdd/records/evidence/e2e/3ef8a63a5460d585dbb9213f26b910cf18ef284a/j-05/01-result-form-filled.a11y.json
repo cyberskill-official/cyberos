@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "result-form-filled",
+  "screenshot": "01-result-form-filled.png",
+  "url": "http://127.0.0.1:3191/projects/b3896b9c-195a-4c39-8e36-792242589394/packages/03062821-2c84-452d-b54b-6a323d401832/deliveries/new",
+  "at": "2026-11-28T20:24:11.092Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

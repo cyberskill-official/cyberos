@@ -1,6 +1,6 @@
 // T-TEAM01-05 deciding evidence, plan §6 row TEAM-05's removal part and AC-03 (spec REQ-TEAM-08, AC-TEAM-05; ADR-013 point 9;
 // migration 0124): the approver's removal that would take the project's current members from three to two, or from two to one, is
-// refused removal_lowers_case naming S, through the route and the function, whatever the setting, and nothing changes; from four to
+// refused removal_lowers_case naming the organization owner, through the route and the function, whatever the setting, and nothing changes; from four to
 // three it is allowed as before; S's removal of the same member succeeds. On the People tab the refusal shows its declared sentence
 // and who clears it (ProjectAdminPanel sends through the shared action hook, whose refusal() reads the reason). Real routes on PGlite.
 import { describe, it, expect, beforeAll, vi } from "vitest";
@@ -40,15 +40,15 @@ beforeAll(async () => {
 
 describe("the approver's removal that lowers the case is S's act (REQ-TEAM-08, AC-TEAM-05)", () => {
   for (const [from, to] of [[3, 2], [2, 1]]) {
-    it(`${from} to ${to} current members: refused removal_lowers_case naming S, through the route and the function; nothing changes`, async () => {
+    it(`${from} to ${to} current members: refused removal_lowers_case naming the organization owner, through the route and the function; nothing changes`, async () => {
       const { p, people } = await project(from - 1); const before = await members(p);
       as(approver);
       const r = await viaRoute(p, people[0]);
       expect([r.status, r.body.error, r.body.reason]).toEqual([422, "UNPROCESSABLE", "removal_lowers_case"]);
-      expect(r.body.message).toMatch(/^\[team:removal_lowers_case\] .*organization owner \(S\)/);
-      // the People tab's refusal: the declared sentence and who clears it, which names S
+      expect(r.body.message).toMatch(/^\[team:removal_lowers_case\] .*Only the organization owner makes it/);
+      // the People tab's refusal: the declared sentence and who clears it, which names the organization owner
       expect(refusalSentence({ ok: false, status: r.status, data: r.body })).toBe(`${TEAM_CODES.removal_lowers_case.sentence} ${TEAM_CODES.removal_lowers_case.clears}`);
-      expect(TEAM_CODES.removal_lowers_case.clears).toMatch(/^S /);
+      expect(TEAM_CODES.removal_lowers_case.clears).toMatch(/^The organization owner /);
       await expect(q(`select remove_member($1, $2, $3, $4)`, [p, people[0], approver, randomUUID()])).rejects.toThrow(/ERR_UNPROCESSABLE: \[team:removal_lowers_case\]/);
       expect(await members(p)).toEqual(before);
       expect((await q(`select 1 from request_log where operation = 'remove_member' and actor_id = $1`, [approver])).length).toBe(0);

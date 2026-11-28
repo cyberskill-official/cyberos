@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "target-accepted-deployed",
+  "screenshot": "01-target-accepted-deployed.png",
+  "url": "http://127.0.0.1:3191/projects/7c195df1-cee2-4c34-a03a-a90fa8a219a1/capabilities",
+  "at": "2026-11-28T20:25:02.201Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

@@ -150,7 +150,8 @@ describe("the guides' team-size parts name what exists (T-TEAM01-09)", () => {
   it("the member guide says who counts and where the People tab states it", async () => {
     const { STATEMENT_TEXT } = await import("@/domain/team");
     const g = docs("member.md");
-    expect(g).toContain('"Who counts on <project>"'); expect(src("ui/TeamStatement.tsx")).toContain("`Who counts on ${name}`");
+    // the statement has no visible heading, only its section's accessible name (review G-1 of the SDD-TEAM-01 delivery)
+    expect(g).toContain("the statement of who counts, above the project's approver and members"); expect(src("ui/TeamStatement.tsx")).toContain("data-team-statement");
     quoted(g, STATEMENT_TEXT.reason(2, 0));
     for (const s of ["current or former", "member or not", "the independent reviewer", "never lowers the case"]) expect(g, s).toContain(s);
     expect(src("app/projects/[projectId]/page.tsx")).toContain("<TeamStatement");

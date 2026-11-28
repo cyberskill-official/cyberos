@@ -36,7 +36,7 @@ describe("the statement per case, in team.ts's words", () => {
     expect(STATEMENT_TEXT.two("a@example.test", null)).toMatch(/the organization owner designates one/);   // T-DAY01-10: the role in words (REQ-UI-05 (1)), found by the first-day walk
     expect(html(V({ counted: 2, case: "two" }))).toContain(esc(`${STATEMENT_TEXT.counted(2)}: ${CASE_TEXT.two}.`));
   });
-  it("three or more: the separation of roles; the setting on: S requires full separation", () => {
+  it("three or more: the separation of roles; the setting on: the organization owner requires full separation", () => {
     expect(statementText(V({ counted: 4, case: "full" }))).toBe(STATEMENT_TEXT.full);
     expect(statementText(V({ counted: 1, case: "full", full_separation_required: true }))).toBe(`${STATEMENT_TEXT.required} ${STATEMENT_TEXT.full}`);
     expect(html(V({ counted: 1, case: "full", full_separation_required: true }))).toContain(esc(STATEMENT_TEXT.required));
@@ -50,7 +50,7 @@ describe("the statement per case, in team.ts's words", () => {
     expect(member).toContain(esc(`${CASE_TEXT.full}: ${STATEMENT_TEXT.reason(1, 2)}.`));
     expect(STATEMENT_TEXT.reason(1, 2)).toBe("1 former member and 2 declared non-members still count");
     const admin = html(V({ packages: [p] }));
-    expect(admin).toContain(`<code>${p.package_id}</code>`); expect(admin).not.toContain("<a ");
+    expect(admin).toContain(`<code data-shown-value="package identifier">${p.package_id}</code>`); expect(admin).not.toContain("<a ");
   });
 });
 
@@ -91,7 +91,7 @@ describe("each team refusal shows its rule and who clears it (REQ-TEAM-09, REQ-U
     expect(h).toMatch(new RegExp(`^<div>Not accepted: ${esc(TEAM_CODES[code].sentence).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^<]*<details><summary>Details</summary><code>[^<]*\\[team:${code}\\]`));
   });
   it("a gate's blocker or refusal listing a team rule shows its words, the code moved to the detail", () => {
-    const b = "[team:no_evidence_reviewer] No evidence reviewer is designated for this project. S designates a current member other than the approver as the evidence reviewer.";
+    const b = "[team:no_evidence_reviewer] No evidence reviewer is designated for this project. The organization owner designates a current member other than the approver as the evidence reviewer.";
     const h = renderToStaticMarkup(h_("span", null, h_(Plain, { text: b })));
     expect(h.startsWith(`<span>${TEAM_CODES.no_evidence_reviewer.sentence}`)).toBe(true);
     expect(h).toMatch(/<details[^>]*><summary>Rules<\/summary>team:no_evidence_reviewer<\/details>/);
