@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "owner-help",
+  "screenshot": "10-owner-help.png",
+  "url": "http://127.0.0.1:3191/help",
+  "at": "2026-11-28T19:20:25.022Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
