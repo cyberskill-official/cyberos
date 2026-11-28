@@ -1,6 +1,6 @@
 # CyberOS
 
-CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD — Spec-Driven Development — is its first module, with a usable GUI from the first working increment, and the means by which the rest of CyberOS will be built.
+CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD — Spec-Driven Delivery — is its first module, with a usable GUI from the first working increment, and the means by which the rest of CyberOS will be built.
 
 ## Status (derived from `sdd/records/`; run `python3 sdd/tools/status.py` for the live view)
 
