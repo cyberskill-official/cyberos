@@ -33,12 +33,18 @@ export async function trailNames(projectId: string, packageId?: string): Promise
  *  plainly ("Your account"), never by its id, and links neither; each page still checks its own reads. */
 /** The person's count of waiting items (REQ-DAY-04; ADR-012 point 1): turnCount over their resume view; 0 for a person not yet
  *  admitted (who has no queue); null when a read fails, which the frame shows as "not known", never zero. Reads only. */
+/** The person's resume view, read once per request: My work, the frame's count and the title share it (plan §19: My work makes no
+ *  second call; review M-3). */
+export const resumeViewOf = cache(async (actorId: string) => {
+  const { data, error } = await transitionClient().rpc("resume_view", { p_actor: actorId });
+  return { data, error };
+});
 export const turnCountOf = cache(async (actorId: string): Promise<number | null> => {
   const db = transitionClient();
   const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
   if (meError || !me) return null;
   if (!me.admitted_at) return 0;
-  const { data, error } = await db.rpc("resume_view", { p_actor: actorId });
+  const { data, error } = await resumeViewOf(actorId);
   if (error || !data) { if (error) console.error("count: resume_view failed:", error.message); return null; }
   return turnCount(data as QueueView);
 });   // one read per request: the frame and the title share it

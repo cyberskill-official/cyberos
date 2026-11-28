@@ -25,7 +25,7 @@ describe("the frame's number and the title (AC-DAY-03)", () => {
     expect(renderToStaticMarkup(createElement(Frame, { count: 0 }))).toContain('data-turn-count="0"');
     expect(renderToStaticMarkup(createElement(Frame, { count: null }))).toContain(">not known</span>");
     expect(renderToStaticMarkup(createElement(Frame, { count: 5, admitted: false }))).toContain('data-turn-count="0"');
-    expect(titleFor(3)).toBe("(3) CyberOS — SDD"); expect(titleFor(0)).toBe("(0) CyberOS — SDD"); expect(titleFor(null)).toBe("CyberOS — SDD");
+    expect(titleFor(3)).toBe("(3) CyberOS — SDD"); expect(titleFor(0)).toBe("(0) CyberOS — SDD"); expect(titleFor(null)).toBe("(not known) CyberOS — SDD");   // review L-1
     expect(countText(null)).toBe("not known");
   });
   it("the count is the length of My work's your-turn group, from groupQueue itself", () => {

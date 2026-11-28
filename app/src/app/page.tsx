@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
-import { workstationSelected } from "@/ui/load";
+import { resumeViewOf, workstationSelected } from "@/ui/load";
 export const dynamic = "force-dynamic";
 
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
@@ -36,7 +36,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const workstation = await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
   const notAdmitted = !meError && !!me && !me.admitted_at;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
-  const { data: rv, error: rvError } = await db.rpc("resume_view", { p_actor: actorId });
+  const { data: rv, error: rvError } = await resumeViewOf(actorId);   // the one read, shared with the title (review M-3)
   if (rvError) console.error("home: resume_view failed:", rvError.message);
   const resume = (rv ?? { projects: [], admission: [] }) as Resume;
   // the frame's count (REQ-DAY-04; T-DAY01-04): from this page's own read, no second call; 0 and no refresh for a person not yet

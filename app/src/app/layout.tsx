@@ -4,13 +4,13 @@ import "./globals.css";
 import type { MaintenanceState } from "@/domain/maintenance";
 import { loadView, turnCountOf } from "@/ui/load";
 import { currentUserId } from "@/db/server";
-import { titleFor } from "@/ui/steps";
+import { TITLE, titleFor } from "@/ui/steps";
 import { MaintenanceBanner } from "@/ui/Maintenance";
 /** The tab's title carries the count of waiting items from the first render (REQ-DAY-04; T-DAY01-04): the same derivation as the
- *  frame's number; the product name alone when signed out or when the count cannot be read. */
+ *  frame's number, "not known" when it cannot be read; the product name alone when signed out. */
 export async function generateMetadata() {
   const actorId = await currentUserId().catch(() => null);
-  return { title: titleFor(actorId ? await turnCountOf(actorId).catch(() => null) : null) };
+  return { title: actorId ? titleFor(await turnCountOf(actorId).catch(() => null)) : TITLE };
 }
 // Every page renders per request, so Next.js can put the per-request CSP nonce on its inline scripts (T-SEC01-02, AC-38);
 // this includes the not-found page, which would otherwise be prerendered without a nonce.
