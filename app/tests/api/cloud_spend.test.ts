@@ -6,6 +6,13 @@
 // reserves nothing. Server send through the routes' own resolver to the stub provider on 127.0.0.1; synthetic keys only.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer as httpServer, type Server as HttpServer } from "node:http";
+import { createServer as httpsServer } from "node:https";
+import { createServer as netServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { as, boot, req, res, serverMock, state } from "./_harness";
 import { U } from "../db";
@@ -16,7 +23,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: (fn: () => Promise<unknown>) => { deferred.push(fn); } }));
 const { POST: requestRoute } = await import("@/app/api/v1/inference/requests/route");
 const { transitionClient } = await import("@/db/server");
-const { chosenKey, sendCloudJob, CLOUD_FAILURE_REASONS } = await import("@/domain/providers");
+const { chosenKey, sendCloudJob, notSent, CLOUD_FAILURE_REASONS } = await import("@/domain/providers");
 const { saveKey } = await import("@/domain/keys");
 
 const KEK = { PROVIDER_KEY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 7).toString("base64"), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" };
@@ -165,5 +172,78 @@ describe("count it if charged (DEC-323; REQ-AI-07)", () => {
   it("one declaration: the charged reasons are exactly the sender's answered or unknown outcomes", async () => {
     const charged = (await q<{ r: string }>(`select r from unnest($1::text[]) r where cloud_failure_charged(r) order by r`, [[...CLOUD_FAILURE_REASONS]])).rows.map((x) => x.r);
     expect(charged).toEqual(["invalid_output", "provider_timeout", "provider_unreachable", "tool_call_output"]);
+  });
+});
+
+// DEC-324 ("Don't count it"; open item dec324-not-sent-fix; migration 0138): a send that never reached the provider is released, by
+// the code of fetch's own error; every other failed send still settles at the estimate (DEC-323). Each case is a real socket on
+// 127.0.0.1 or a real lookup of a reserved name, reached through the sender's own fetch call (fetchFn only swaps the address).
+const hasOpenssl = (() => { try { execFileSync("openssl", ["version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+describe("never sent is not counted (DEC-324; REQ-AI-07)", () => {
+  let plain: HttpServer; let base = ""; let closedPort = 0;
+  beforeAll(async () => {
+    plain = httpServer((rq, rs) => {
+      rq.resume();
+      rq.on("end", () => {
+        if (rq.url === "/redirect") { rs.writeHead(302, { location: "https://api.anthropic.com/v1/messages" }); rs.end(); }
+        else if (rq.url === "/reset") rq.socket.resetAndDestroy();   // the request arrived, then the connection is reset
+        // "/hang": no answer, until the send's own timeout
+      });
+    });
+    await new Promise<void>((r) => plain.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(plain.address() as AddressInfo).port}`;
+    const probe = netServer(); await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+    closedPort = (probe.address() as AddressInfo).port; await new Promise<void>((r) => probe.close(() => r()));   // nothing listens there now
+  });
+  afterAll(async () => { plain.closeAllConnections(); await new Promise<void>((r) => plain.close(() => r())); });
+
+  const via = (target: string, jobId: string, timeoutMs = 2_000) => sendCloudJob(db(), jobId, { resolveKey: chosenKey(db()), testEndpoint: stub.url, timeoutMs,
+    fetchFn: ((_url: string, init: RequestInit) => fetch(target, init)) as typeof fetch });
+  async function outcome(target: string, timeoutMs?: number) {
+    const p = await cloud(); const r = await ask(U.demo, p);
+    expect(r.body).toMatchObject({ status: "queued", key_source: "organization" });
+    return { sent: await via(target, r.body.job_id, timeoutMs), resv: await reservations(r.body.job_id) };
+  }
+  const released = [{ status: "released", amount_usd: "0.0000" }], settled = [{ status: "settled", amount_usd: "0.0500" }];
+
+  it("the connection is refused: released", async () => {
+    const o = await outcome(`http://127.0.0.1:${closedPort}/v1/messages`);
+    expect(o.sent).toMatchObject({ status: "failed", reason: "provider_not_reached" }); expect(o.resv).toEqual(released);
+  });
+  it("the provider's name does not resolve: released", async () => {
+    const o = await outcome("http://provider.cyberos-test.invalid/v1/messages");   // RFC 6761: .invalid never resolves
+    expect(o.sent).toMatchObject({ status: "failed", reason: "provider_not_reached" }); expect(o.resv).toEqual(released);
+  });
+  it.skipIf(!hasOpenssl)("the TLS certificate check fails: released", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "not-sent-tls-"));
+    try {
+      execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "k.pem", "-out", "c.pem", "-days", "2", "-subj", "/CN=127.0.0.1"], { cwd: dir, stdio: "ignore" });
+      let requests = 0;
+      const tls = httpsServer({ key: readFileSync(join(dir, "k.pem")), cert: readFileSync(join(dir, "c.pem")) }, (_q, rs) => { requests++; rs.end("{}"); });
+      await new Promise<void>((r) => tls.listen(0, "127.0.0.1", r));
+      try {
+        const o = await outcome(`https://127.0.0.1:${(tls.address() as AddressInfo).port}/v1/messages`);
+        expect(o.sent).toMatchObject({ status: "failed", reason: "provider_not_reached" }); expect(o.resv).toEqual(released);
+        expect(requests).toBe(0);   // the self-signed certificate stopped the handshake: no request reached the server
+      } finally { tls.closeAllConnections(); await new Promise<void>((r) => tls.close(() => r())); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("no answer in time, a reset after the request arrived, and a refused redirect still settle at the estimate (DEC-323)", async () => {
+    for (const [path, reason, timeout] of [["/hang", "provider_timeout", 300], ["/reset", "provider_unreachable", undefined],
+      ["/redirect", "provider_unreachable", undefined]] as const) {
+      const o = await outcome(base + path, timeout);
+      expect(o.sent, path).toMatchObject({ status: "failed", reason }); expect(o.resv, path).toEqual(settled);
+    }
+  });
+  it("only a listed code on the cause counts as not sent; a multi-address connect only when every attempt is", () => {
+    const failed = (cause: unknown) => new TypeError("fetch failed", { cause });
+    expect(notSent(failed(Object.assign(new Error("x"), { code: "ECONNREFUSED" })))).toBe(true);
+    expect(notSent(failed(Object.assign(new AggregateError([Object.assign(new Error(), { code: "ECONNREFUSED" }), Object.assign(new Error(), { code: "ENOTFOUND" })]))))).toBe(true);
+    for (const code of ["ECONNRESET", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT", "EPIPE", "ERR_SSL_WRONG_VERSION_NUMBER", undefined])
+      expect(notSent(failed(Object.assign(new Error("x"), { code }))), String(code)).toBe(false);
+    expect(notSent(failed(new AggregateError([Object.assign(new Error(), { code: "ECONNREFUSED" }), Object.assign(new Error(), { code: "ETIMEDOUT" })])))).toBe(false);
+    expect(notSent(failed(new AggregateError([])))).toBe(false);
+    expect(notSent(new Error("no cause"))).toBe(false);
+    expect(notSent(null)).toBe(false);
   });
 });
