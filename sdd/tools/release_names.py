@@ -4,7 +4,7 @@
 One check for every module's release tools: the SDD application (tags sdd-v*), the kit (kit-v*) and the shells (apps-v*).
 
   python3 sdd/tools/release_names.py check --module sdd|kit|apps --name NAME --published FILE --message FILE [--at ISO]
-      run the checks the release workflow runs, before the holder pushes a release tag (a tag cannot be moved, DEC-247):
+      run the checks the release workflow runs, before the holder pushes a release tag (a published tag never moves, DEC-247, DEC-325):
       NAME is YEAR.MONTH.BUILD or YEAR.MONTH.BUILD-candidate.N (without the tag's prefix); FILE lists the module's
       published releases, one tag name per line (a release whose release workflow run succeeded); --message is the
       annotated tag's message, whose first line must begin "Operator action:"; --at is the build's clock (default now).

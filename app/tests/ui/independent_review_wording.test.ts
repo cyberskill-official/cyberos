@@ -3,6 +3,8 @@
 // are rendered here and read by the same wording rule as the walks (e2e/support/wording.ts).
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createElement, type ReactElement } from "react";
 import { wordingProblems } from "../../e2e/support/wording";
 import { IndependentReviewForm, IndependentReviewList } from "@/ui/IndependentReviewForm";
@@ -41,6 +43,10 @@ describe("independent review digests (AC-70)", () => {
     const html = renderToStaticMarkup(overrideRecorded("C-11", SUBJECT));
     expect(html).toContain("recorded on content");
     expect(problems(html)).toEqual([]);
+    // the button sends this message, not a string of its own (review L-5)
+    const src = readFileSync(fileURLToPath(new URL("../../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx", import.meta.url)), "utf8");
+    expect(src).toMatch(/\/overrides`[^\n]*overrideRecorded\(rule, subject\)/);
+    expect(src).not.toMatch(/recorded on content \$\{/);
   });
   it("self-test: a digest outside detail is found", () => {
     expect(problems(`<p>report ${REPORT}</p>`)).toHaveLength(1);
