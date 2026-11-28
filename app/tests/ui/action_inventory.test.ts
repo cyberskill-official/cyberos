@@ -8,21 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { difference, inventory } from "../../scripts/action-inventory.mjs";
+import { ADDED_SINCE } from "./action_inventory_added";
 
 const BEFORE = fileURLToPath(new URL("./action_inventory.before.txt", import.meta.url));
 const before = readFileSync(BEFORE, "utf8").split("\n").filter(Boolean);
-/** Requests added by work packages after the round, each with its task: the stored inventory stays as it was stored. */
-const ADDED_SINCE = [
-  "DELETE /api/v1/admin/profiles/:param/organization-key", "POST /api/v1/admin/profiles/:param/organization-key",   // T-KEYS01-02 (REQ-KEY-04)
-  "POST /api/v1/admin/profiles/:param/member-keys",   // T-KEYS01-02 (REQ-KEY-02)
-  "DELETE /api/v1/admin/users/:param/admission", "DELETE /api/v1/admin/profiles/:param/member-keys/:param",   // T-KEYS01-06 (REQ-KEY-09, REQ-KEY-10)
-  "DELETE /api/v1/keys", "POST /api/v1/keys",   // T-KEYS01-03 (REQ-KEY-03)
-  "PUT /api/v1/admin/separation",   // T-TEAM01-01 (REQ-TEAM-07)
-  "POST /api/v1/revisions/:param/independent-reviews", "POST /api/v1/submissions/:param/independent-reviews",   // T-TEAM01-02 (REQ-TEAM-05)
-  "DELETE /api/v1/admin/projects/:param/members/:param",   // T-TEAM01-05 (REQ-TEAM-08)
-  "GET /api/v1/me/turn",   // T-DAY01-04 (REQ-DAY-04, the count's read; REQ-DAY-12)
-  "PUT /api/v1/me/notices",   // T-DAY01-05 (REQ-DAY-05)
-];
 
 describe("action inventory (AC-71)", () => {
   it("every route literal of the screens is read as a request with its method", () => {

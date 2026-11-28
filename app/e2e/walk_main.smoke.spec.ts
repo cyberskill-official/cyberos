@@ -21,6 +21,7 @@ import { StepCounter, journeyProblems } from "./support/steps";
 import { myWorkAct, pageStructure, structureProblems } from "./support/structure";
 import { pageWording, wordingProblems } from "./support/wording";
 import type { QueueView, Stage } from "../src/ui/steps";
+import { ADDED_SINCE } from "../tests/ui/action_inventory_added";
 
 const PACKAGE = /^\/projects\/[^/]+\/packages\/[^/]+$/;
 
@@ -166,7 +167,8 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
 
   // the action inventory of this commit's source, which must be the stored one
   // (run as a script: Playwright's loader does not take the .mjs module)
-  const stored = readFileSync(join(__dirname, "..", "tests", "ui", "action_inventory.before.txt"), "utf8").split("\n").filter(Boolean);
+  // with the requests work packages added since, each named with its task (e2e-base-failures)
+  const stored = [...readFileSync(join(__dirname, "..", "tests", "ui", "action_inventory.before.txt"), "utf8").split("\n").filter(Boolean), ...ADDED_SINCE].sort();
   const now = execFileSync(process.execPath, [join(__dirname, "..", "scripts", "action-inventory.mjs")], { encoding: "utf8" }).split("\n").filter(Boolean);
   expect(now).toEqual(stored);
 
