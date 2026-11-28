@@ -238,11 +238,13 @@ describe("never sent is not counted (DEC-324; REQ-AI-07)", () => {
   it("only a listed code on the cause counts as not sent; a multi-address connect only when every attempt is", () => {
     const failed = (cause: unknown) => new TypeError("fetch failed", { cause });
     expect(notSent(failed(Object.assign(new Error("x"), { code: "ECONNREFUSED" })))).toBe(true);
-    expect(notSent(failed(Object.assign(new AggregateError([Object.assign(new Error(), { code: "ECONNREFUSED" }), Object.assign(new Error(), { code: "ENOTFOUND" })]))))).toBe(true);
+    const attempts = (...codes: string[]) =>   // Node's shape: the AggregateError carries its first attempt's code (agent review M1)
+      Object.assign(new AggregateError(codes.map((code) => Object.assign(new Error(code), { code }))), { code: codes[0] });
+    expect(notSent(failed(attempts("ECONNREFUSED", "ECONNREFUSED")))).toBe(true);
     for (const code of ["ECONNRESET", "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT", "EPIPE", "ERR_SSL_WRONG_VERSION_NUMBER", undefined])
       expect(notSent(failed(Object.assign(new Error("x"), { code }))), String(code)).toBe(false);
-    expect(notSent(failed(new AggregateError([Object.assign(new Error(), { code: "ECONNREFUSED" }), Object.assign(new Error(), { code: "ETIMEDOUT" })])))).toBe(false);
-    expect(notSent(failed(new AggregateError([])))).toBe(false);
+    expect(notSent(failed(attempts("ECONNREFUSED", "ETIMEDOUT")))).toBe(false);   // one attempt timed out: counted
+    expect(notSent(failed(Object.assign(new AggregateError([]), { code: "ECONNREFUSED" })))).toBe(false);
     expect(notSent(new Error("no cause"))).toBe(false);
     expect(notSent(null)).toBe(false);
   });

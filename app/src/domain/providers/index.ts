@@ -189,22 +189,23 @@ export async function sendCloudJob(db: SupabaseClient, jobId: string, opts: Send
  *  timeout, a TLS protocol error, a refused redirect, an error with no code) is not on the list and counts (DEC-323): the rule
  *  never under-counts. */
 const NOT_SENT_CODES = new Set([
-  "ENOTFOUND", "EAI_AGAIN", "EAI_NONAME",   // name resolution
+  "ENOTFOUND", "EAI_AGAIN",                 // name resolution
   "ECONNREFUSED",                           // connection refused
   "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT",
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY", "CERT_SIGNATURE_FAILURE", "CERT_NOT_YET_VALID",
   "CERT_HAS_EXPIRED", "ERROR_IN_CERT_NOT_BEFORE_FIELD", "ERROR_IN_CERT_NOT_AFTER_FIELD", "CERT_CHAIN_TOO_LONG", "CERT_REVOKED",
-  "INVALID_CA", "PATH_LENGTH_EXCEEDED", "INVALID_PURPOSE", "CERT_UNTRUSTED", "CERT_REJECTED", "HOSTNAME_MISMATCH",
+  "INVALID_CA", "PATH_LENGTH_EXCEEDED", "INVALID_PURPOSE", "CERT_UNTRUSTED", "CERT_REJECTED",
   "ERR_TLS_CERT_ALTNAME_INVALID",           // the TLS certificate check
 ]);
 const codeOf = (v: unknown) => (v as { code?: unknown } | null)?.code;
-/** Whether a fetch failure certainly sent nothing (DEC-324): its cause carries a code on the list, or every attempt of a multi-
- *  address connect (an AggregateError's errors) does. */
+/** Whether a fetch failure certainly sent nothing (DEC-324). A multi-address connect fails with an AggregateError whose own code is
+ *  its first attempt's (Node): it is decided by its attempts, every one of which must carry a listed code; any other cause by its
+ *  own code. */
 export function notSent(e: unknown): boolean {
   const cause = (e as { cause?: unknown } | null)?.cause as { errors?: unknown } | undefined;
   if (cause == null) return false;
-  if (NOT_SENT_CODES.has(codeOf(cause) as string)) return true;
-  return Array.isArray(cause.errors) && cause.errors.length > 0 && cause.errors.every((x) => NOT_SENT_CODES.has(codeOf(x) as string));
+  if (Array.isArray(cause.errors)) return cause.errors.length > 0 && cause.errors.every((x) => NOT_SENT_CODES.has(codeOf(x) as string));
+  return NOT_SENT_CODES.has(codeOf(cause) as string);
 }
 
 /** The one provider call. The key is asked for here and lives only in this frame and in this request's headers: when the call
