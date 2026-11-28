@@ -7,8 +7,8 @@ import { createElement, type ReactElement } from "react";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { Frame } from "@/ui/Shell";
-import { TURN_INTERVAL_MS, countText, readTurn, startTurnRefresh, titleFor } from "@/ui/TurnCount";
-import { groupQueue, turnCount, type QueueView } from "@/ui/steps";
+import { TURN_INTERVAL_MS, countText, readTurn, startTurnRefresh } from "@/ui/TurnCount";
+import { groupQueue, titleFor, turnCount, type QueueView } from "@/ui/steps";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });

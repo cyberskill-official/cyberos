@@ -164,6 +164,11 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
   return out;
 }
 
+/** The tab's title with the count first, zero included; without a known count the product name alone (REQ-DAY-04). The server
+ *  renders it with the screen (the root layout's metadata) and the frame's count part sets it again on each refresh. */
+export const TITLE = "CyberOS — SDD";
+export const titleFor = (n: number | null) => (n === null ? TITLE : `(${n}) ${TITLE}`);
+
 /** The count of waiting items (REQ-DAY-04; ADR-012 point 1; DEC-248 clause 2): the length of My work's *your turn* group, from
  *  groupQueue itself, so the frame, the count's route, the notice job and My work cannot differ. */
 export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your turn"].length;

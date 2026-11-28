@@ -2,9 +2,16 @@ import type { ReactNode } from "react";
 import "@cyberskill/design/styles.css";
 import "./globals.css";
 import type { MaintenanceState } from "@/domain/maintenance";
-import { loadView } from "@/ui/load";
+import { loadView, turnCountOf } from "@/ui/load";
+import { currentUserId } from "@/db/server";
+import { titleFor } from "@/ui/steps";
 import { MaintenanceBanner } from "@/ui/Maintenance";
-export const metadata = { title: "CyberOS — SDD" };
+/** The tab's title carries the count of waiting items from the first render (REQ-DAY-04; T-DAY01-04): the same derivation as the
+ *  frame's number; the product name alone when signed out or when the count cannot be read. */
+export async function generateMetadata() {
+  const actorId = await currentUserId().catch(() => null);
+  return { title: titleFor(actorId ? await turnCountOf(actorId).catch(() => null) : null) };
+}
 // Every page renders per request, so Next.js can put the per-request CSP nonce on its inline scripts (T-SEC01-02, AC-38);
 // this includes the not-found page, which would otherwise be prerendered without a nonce.
 export const dynamic = "force-dynamic";

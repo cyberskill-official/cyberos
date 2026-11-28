@@ -1,12 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
+import { titleFor } from "@/ui/steps";
 // The count of waiting items in the frame and the tab's title (spec REQ-DAY-04; ADR-012 point 1; T-DAY01-04). The server renders the
 // first number with the screen; this part asks GET /api/v1/me/turn again every 60 seconds while the page is visible and sets the
 // number and document.title. A failed read shows "not known", never zero. A person not yet admitted sees 0 and nothing is asked.
 // It stores nothing, on the server or in the browser.
 export const TURN_INTERVAL_MS = 60_000;
-export const TITLE = "CyberOS — SDD";
-export const titleFor = (n: number | null) => (n === null ? TITLE : `(${n}) ${TITLE}`);
 export const countText = (n: number | null) => (n === null ? "not known" : String(n));
 
 /** One read of the route: the count, or null on any failure. */

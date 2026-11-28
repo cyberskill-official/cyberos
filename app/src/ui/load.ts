@@ -1,4 +1,5 @@
 // Server-side page loaders: identity from the session cookie, reads through the view functions (per-call checks).
+import { cache } from "react";
 import { currentUserId, transitionClient } from "@/db/server";
 import { projectRoles, type RoleId } from "@/ui/roles";
 import { turnCount, type QueueView } from "@/ui/steps";
@@ -32,7 +33,7 @@ export async function trailNames(projectId: string, packageId?: string): Promise
  *  plainly ("Your account"), never by its id, and links neither; each page still checks its own reads. */
 /** The person's count of waiting items (REQ-DAY-04; ADR-012 point 1): turnCount over their resume view; 0 for a person not yet
  *  admitted (who has no queue); null when a read fails, which the frame shows as "not known", never zero. Reads only. */
-export async function turnCountOf(actorId: string): Promise<number | null> {
+export const turnCountOf = cache(async (actorId: string): Promise<number | null> => {
   const db = transitionClient();
   const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
   if (meError || !me) return null;
@@ -40,7 +41,7 @@ export async function turnCountOf(actorId: string): Promise<number | null> {
   const { data, error } = await db.rpc("resume_view", { p_actor: actorId });
   if (error || !data) { if (error) console.error("count: resume_view failed:", error.message); return null; }
   return turnCount(data as QueueView);
-}
+});   // one read per request: the frame and the title share it
 
 export async function frameData(): Promise<{ account: string; owner: boolean; keys: boolean; workstation: boolean; count: number | null; admitted: boolean }> {
   const actorId = await currentUserId();
