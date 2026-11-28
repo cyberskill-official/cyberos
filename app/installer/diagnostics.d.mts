@@ -9,7 +9,7 @@ export type Diagnostics = {
   schema_version: string; configuration_digest: string; checks: Check[];
   /** A pending owner recovery by its time and method, never its email; null on a database from before migration 0111. */
   owner_recovery: { pending: false } | { pending: true; method: string; started_at: string; expires_at: string } | null;
-  /** The notice job's recorded state: "not configured", "verified at <time>" or "changed since verification (seen <time>)"; null before 0135. */
+  /** The notice job's recorded state: "not configured", "verified at <time>" or "changed since verification (seen <time>)"; null before 0137. */
   email_notices: string | null;
 };
 export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check }): Promise<Diagnostics>;

@@ -1,4 +1,4 @@
-// T-DAY01-05 deciding evidence, plan §6 row 78's setting part (spec REQ-DAY-05, AC-78; ADR-012 point 2; migration 0135): a person
+// T-DAY01-05 deciding evidence, plan §6 row 78's setting part (spec REQ-DAY-05, AC-78; ADR-012 point 2; migration 0137): a person
 // turns only their own email notices off and on through PUT /api/v1/me/notices; the route takes no person identifier, and another
 // person's setting is unchanged by every request; My work shows the setting, and says email is not set up while the mail settings are
 // not verified. Real route on PGlite.

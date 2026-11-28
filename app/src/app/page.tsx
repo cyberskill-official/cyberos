@@ -60,7 +60,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (setupRead?.error) console.error("home: org_admin_view failed:", setupRead.error.message);
   const setup: SetupView | "failed" | null = setupRead ? (setupRead.error ? "failed" : setupRead.data as SetupView) : null;
   const { data: god } = await db.rpc("is_current_god", { p_user: actorId });
-  // the person's own email notices (REQ-DAY-05, 0135); a failed read leaves the panel out
+  // the person's own email notices (REQ-DAY-05, 0137); a failed read leaves the panel out
   const notices = (await db.rpc("notice_setting_view", { p_actor: actorId })).data as { email_on: boolean; mail_verified: boolean } | null;
   const first = groups["your turn"][0];
   const recentOf = new Map(resume.projects.map((p) => [p.project_id, p.recent]));

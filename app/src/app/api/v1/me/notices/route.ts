@@ -1,6 +1,6 @@
 // PUT /api/v1/me/notices {on, requestId} — the signed-in person turns their own email notices on or off (spec REQ-DAY-05, AC-78;
 // ADR-012 point 2). The route takes no person identifier: the actor is the session's, and any other field is ignored. A person not
-// admitted is refused 403 (set_notice_setting, migration 0135); an unchanged value answers unchanged.
+// admitted is refused 403 (set_notice_setting, migration 0137); an unchanged value answers unchanged.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

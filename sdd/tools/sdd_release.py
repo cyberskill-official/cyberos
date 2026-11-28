@@ -2,8 +2,13 @@
 """Build and verify a release of SDD as a self-hosted package (T-DIST01-03; ADR-009 Decision 1; AC-DIST-05, AC-DIST-06).
 CyberOS only: an installation never runs this.
 
-  python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --notes-from REV [--candidate N] [--out DIR]
-      write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from HEAD and print its SHA-256. It runs only in a clean
+  python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --notes-from REV --published FILE --tag-message FILE
+                                          [--candidate N] [--out DIR]
+      write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from HEAD and print its SHA-256. X.Y.Z is YEAR.MONTH.BUILD
+      (spec §22): before anything else, release_names.name_problems checks it, with the candidate suffix, against the
+      published sdd-v* releases FILE lists (one tag name per line, as release_names.py says) and this build's clock in
+      UTC, and refuses it with every problem named (T-VER01-01); the tag's annotated message (--tag-message) must begin
+      with the operator-action line, which becomes the release notes' first line (T-VER01-03). It runs only in a clean
       checkout of HEAD. Everything from the repository comes from git at HEAD; the tool itself generates the privilege
       catalog (app/scripts/privilege-catalog-json.mjs, from the checkout, which is HEAD) and the release notes
       (release_notes.build over REV..HEAD with the ledger at HEAD). The one input built outside it, the application
@@ -44,6 +49,7 @@ is the workflow's step, by the kit's procedure: ssh-keygen -Y sign -n sdd-releas
 environment. Standard library only.
 """
 import argparse, base64, gzip, hashlib, io, json, os, posixpath, re, subprocess, sys, tarfile, zlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,6 +58,7 @@ sys.path.insert(0, str(HERE))
 import kit
 from kit_release import tracked
 import release_notes
+import release_names
 
 NAMESPACE = "sdd-release"
 FORMAT = "cyberos/sdd-release/v1"
@@ -470,9 +477,15 @@ def generated_catalog():
     return r.stdout
 
 
-def generated_notes(start, head):
-    """The release notes for start..head, the ledger read at head (never the working tree)."""
-    try: text, _ = release_notes.build(start, head, head, f"{start}..{head[:8]}")
+def operator_line(path):
+    """The operator-action line of the tag's message in `path` (release_names.operator_line), refused before anything is built."""
+    try: return release_names.operator_line(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e: raise ReleaseError(f"--tag-message: {e}") from None
+
+
+def generated_notes(start, head, operator):
+    """The release notes for start..head, the ledger read at head (never the working tree), the operator-action line first."""
+    try: text, _ = release_notes.build(start, head, head, f"{start}..{head[:8]}", operator)
     except SystemExit as e: raise ReleaseError(f"release notes: {e}") from None
     return text.encode("utf-8")
 
@@ -486,6 +499,20 @@ def tracked_at(paths, rev):
 def candidate_number_ok(n):
     """N of sdd-vX.Y.Z-candidate.N: an int from 1 to 999999 (the workflow's tag pattern; the installer's too)."""
     return type(n) is int and 1 <= n <= 999999
+
+
+def now():
+    """The build's clock (the tests replace it)."""
+    return datetime.now(timezone.utc)
+
+
+def name_refusal(version, candidate, published):
+    """Refuse a release name that is not the next sdd build (release_names.name_problems), before anything is built."""
+    name = version + (f"-candidate.{candidate}" if candidate is not False else "")
+    try: tags = release_names.read_lines(published)
+    except (OSError, UnicodeDecodeError) as e: raise ReleaseError(f"--published {published}: {e}") from None
+    problems = release_names.name_problems("sdd", name, tags, now())
+    if problems: raise ReleaseError("; ".join(problems))
 
 
 def release_name(manifest):
@@ -629,16 +656,18 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Build or verify an SDD self-hosted release.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
-    for k in ("--version", "--app-build", "--notes-from"): b.add_argument(k, required=True)
+    for k in ("--version", "--app-build", "--notes-from", "--published", "--tag-message"): b.add_argument(k, required=True)
     b.add_argument("--candidate", type=int, default=False, metavar="N"); b.add_argument("--out", default=".sdd-release")
     v = sub.add_parser("verify")
     for k in ("--archive", "--signature", "--signer"): v.add_argument(k, required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
+            name_refusal(a.version, a.candidate, a.published)
+            operator = operator_line(a.tag_message)
             head = clean_checkout()
             since = int(git("show", "-s", "--format=%ct", head).strip())
-            files, links = members(a.version, head, a.app_build, generated_catalog(), generated_notes(a.notes_from, head), a.candidate, since)
+            files, links = members(a.version, head, a.app_build, generated_catalog(), generated_notes(a.notes_from, head, operator), a.candidate, since)
             data = archive_bytes(files, links)
             out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
             (out / f"sdd-{a.version}.tar.gz").write_bytes(data)

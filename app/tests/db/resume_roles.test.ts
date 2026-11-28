@@ -1,4 +1,4 @@
-// T-DAY01-01 deciding evidence, the data part of plan §6 rows DAY-01, DAY-07 and 77 (migration 0134): resume_view gives, per project,
+// T-DAY01-01 deciding evidence, the data part of plan §6 rows DAY-01, DAY-07 and 77 (migration 0136): resume_view gives, per project,
 // the person's roles, who holds the other roles by name, the case of the current members and `recent` (the panel's open state);
 // the "deliver" item's handoff and progress are tests/db/resume_view's.
 // A non-member's project is not listed (AC-36). Synthetic data only.

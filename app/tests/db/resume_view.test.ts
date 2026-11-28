@@ -61,7 +61,7 @@ describe("My work's assessment and proof items by case (AC-47, AC-61, REQ-TEAM-0
   });
 });
 
-// T-DAY01-01 (plan §6 row DAY-07, data part; migration 0134)
+// T-DAY01-01 (plan §6 row DAY-07, data part; migration 0136)
 const client = () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
   const keys = Object.keys(args); const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
   try { const r = await db.query<{ r: unknown }>(`select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, vals); return { data: r.rows[0]?.r ?? null, error: null }; }

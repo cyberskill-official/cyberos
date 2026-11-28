@@ -22,7 +22,7 @@ The **SDD kit** is CyberSkill's process tooling (Python, standard library only) 
 - **Channel:** a private package repository. Each organization gets read access by grant. The installer refuses an archive whose signature does not verify (D-028, DEC-225, AC-DIST-05).
 - **No call home:** the installed application sends nothing to CyberSkill: no telemetry, no licence check, no update check (D-033, REQ-DIST-08, AC-DIST-07).
 - **Enforcement is contract plus channel only.** Without a grant, an organization gets no new releases. Nothing in the application checks a licence (U-12 A, D-032). So after termination CyberSkill cannot switch an installation off. The terms have to rely on the customer's promise and on cutting off releases.
-- **Support:** the latest two minor versions are supported, with security fixes on both. Support is by email in business hours (U-13 B, D-035). Critical security fixes are published within 7 days and high ones within 30 days (DEC-072). Response times and any entitlement are not yet decided (U-11).
+- **Support:** a build is supported while the month it was published is the current or the previous calendar month, and the newest build always is; every fix, security fixes included, ships in the newest build and nothing is back-ported (U-28 A, D-035 clause, spec §22). Releases are named `YEAR.MONTH.BUILD` (DEC-305). Support is by email in business hours (U-13 B, D-035). Critical security fixes are published within 7 days and high ones within 30 days (DEC-072). Response times and any entitlement are not yet decided (U-11).
 
 ## 3. The drafts
 
@@ -64,7 +64,7 @@ Each one is bracketed in the drafts. The decision sheet carries his recommendati
 
 | Choice | Options | Trade-off |
 |---|---|---|
-| Licence model | (a) annual subscription per installation; (b) perpetual licence for versions received, plus paid annual support and upgrades; (c) fixed term of several years | (a) fits channel-only enforcement: when payment stops, releases stop. (b) is easier to sell, but the customer keeps using old versions that are outside the two-version support window. (c) sits in between |
+| Licence model | (a) annual subscription per installation; (b) perpetual licence for versions received, plus paid annual support and upgrades; (c) fixed term of several years | (a) fits channel-only enforcement: when payment stops, releases stop. (b) is easier to sell, but the customer keeps using old versions that are outside the support window (builds published in the current or the previous month, U-28 A). (c) sits in between |
 | Fee basis | per installation; per named user; per project | Per installation needs no counting and fits "nothing in the app checks a licence" (U-12 A). Per user needs the customer to report numbers |
 | Users in scope | unlimited within the one organization; a capped number | A cap cannot be checked technically (U-12 A) |
 | Liability cap | fees paid in the last 12 months; a fixed sum; a multiple of fees | A low cap protects CyberSkill but may be refused by larger customers |

@@ -6,6 +6,7 @@ same release, commits no tools and passes its records check with the installed t
   python3 -m unittest sdd/tools/test_kit_release.py
 """
 import hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -74,13 +75,19 @@ class Release(unittest.TestCase):
         # it from git while the file stays in the working tree; the clone runs this tree's copy of the release tool
         clone = self.tmp / "clone"
         subprocess.run(["git", "clone", "-q", str(REPO_ROOT), str(clone)], env=GIT_ENV, check=True, capture_output=True)
-        for name in ("kit_release.py", "kit.py", "sdd_init.py", "sdd_config.py"): shutil.copy2(HERE / name, clone / "sdd/tools" / name)
+        for name in ("kit_release.py", "kit.py", "sdd_init.py", "sdd_config.py", "release_names.py", "release_notes.py"): shutil.copy2(HERE / name, clone / "sdd/tools" / name)
         key = clone / "sdd/tools/kit-signer.pub"
         if key.exists():
             subprocess.run(["git", "-C", str(clone), "rm", "-q", "--cached", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
             subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key leaves git"], env=GIT_ENV, check=True)
         key.write_text(self.pub + "\n")   # present in the working tree, not in git
-        build = [sys.executable, str(clone / "sdd/tools/kit_release.py"), "build", "--version", kit_release.declared_version(), "--out", str(self.tmp / "out")]   # the version the tree declares (F-129)
+        # the clone declares the next kit build in this month (T-VER01-02); no kit release in this form is published yet
+        utc = kit_release.now(); version = f"{utc.year}.{utc.month}.1"
+        (clone / "sdd/tools/kit-version").write_text(version + "\n")
+        subprocess.run(["git", "-C", str(clone), "commit", "-q", "-am", "fixture: the next kit build"], env=GIT_ENV, check=True)
+        (self.tmp / "published").write_text("kit-v0.2.0\n"); (self.tmp / "message").write_text("Operator action: none.\n")
+        build = [sys.executable, str(clone / "sdd/tools/kit_release.py"), "build", "--version", version, "--out", str(self.tmp / "out"),
+                 "--published", str(self.tmp / "published"), "--tag-message", str(self.tmp / "message"), "--notes-from", "HEAD~1"]   # the version the tree declares (F-129)
         r = subprocess.run(build, cwd=clone, env=GIT_ENV, capture_output=True, text=True, timeout=120)
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("not committed", r.stdout + r.stderr)
         self.assertFalse((self.tmp / "out").exists() and any((self.tmp / "out").iterdir()))
@@ -94,8 +101,33 @@ class Release(unittest.TestCase):
     def test_the_tree_declares_the_release_it_builds(self):   # audit4-F129: 0.2.0 is the release that accepts '.' (DEC-115, DEC-123; MINOR: PRG-808)
         self.assertEqual(kit_release.declared_version(), "0.2.0")   # sdd/tools/kit-version, as committed
         with self.assertRaisesRegex(SystemExit, r"--version 0\.1\.2 is not the version this tree declares \(sdd/tools/kit-version: 0\.2\.0\)"):
-            kit_release.main(["build", "--version", "0.1.2", "--out", str(self.tmp)])
+            kit_release.main(["build", "--version", "0.1.2", "--out", str(self.tmp), "--published", "x", "--tag-message", "x", "--notes-from", "HEAD"])
         self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_a_kit_release_is_named_by_its_build_month_and_the_next_build(self):   # T-VER01-02; plan §6 VER-01, 79
+        pub = self.tmp / "published"; pub.write_text("kit-v0.2.0\nkit-v2027.1.1\nsdd-v2027.1.2\n")
+        real = kit_release.now
+        kit_release.now = lambda: datetime(2027, 2, 1, 2, tzinfo=timezone.utc)
+        try:
+            kit_release.name_refusal("2027.2.2", str(pub))   # the next kit build in the build's month
+            for version, why in (("2027.1.2", "the build's month in UTC, 2027.2"),   # a kit-version committed in January
+                                 ("2027.2.3", "BUILD must be 2"), ("2027.02.2", "is not YEAR.MONTH.BUILD"),
+                                 ("2027.2.2-candidate.1", "builds no candidates"), ("0.3.0", "old X.Y.Z form")):
+                with self.subTest(version=version), self.assertRaisesRegex(SystemExit, re.escape(why)):
+                    kit_release.name_refusal(version, str(pub))
+        finally: kit_release.now = real
+
+    def test_the_kit_release_carries_notes_beginning_with_the_operator_action_line(self):   # T-VER01-02, -03; plan §6 VER-02
+        msg = self.tmp / "message"; msg.write_text("Operator action: after upgrading, run kit.py install again.\n\nWhy.\n")
+        notes = kit_release.kit_notes("HEAD~1", "2027.1.1", str(msg))
+        self.assertTrue(notes.startswith(b"Operator action: after upgrading, run kit.py install again.\n\n# Release note"), notes[:120])
+        archive = kit_release.build_archive(self.pub, "2027.1.1", notes)
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as t:
+            self.assertEqual(t.extractfile("release-notes.md").read(), notes)
+        self.assertEqual(kit_release.build_archive(self.pub, "2027.1.1", notes), archive)   # still reproducible
+        for bad in ("Release 2027.1.1\n", "Operator action:\n"):
+            msg.write_text(bad)
+            with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, "--tag-message"): kit_release.kit_notes("HEAD~1", "2027.1.1", str(msg))
 
     def test_the_first_release_creates_the_package(self):   # run 38022388249: tags/list is 404 before the first push
         self.fake.missing = True
@@ -284,6 +316,33 @@ class Release(unittest.TestCase):
         self.assertNotIn("git fetch", build); self.assertIn("fetch-depth: 0", build)   # run 37976777960: no credentials to fetch
         # the full ref, so a tag named origin/impl/first-wave cannot shadow the branch (review 6087815755, M-1)
         self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave', build)
+
+    def test_the_kit_workflow_checks_name_and_tag_message_before_building_and_passes_them_on(self):   # T-VER01-02, -03
+        rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
+        jobs = rel[rel.index("\njobs:\n"):]
+        build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  sign:\n")]
+        self.assertIn("      actions: read", build)
+        self.assertIn('actions/workflows/kit-release.yml/runs?event=push&status=success"', build)
+        check = ('python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt"'
+                 ' --message "$RUNNER_TEMP/tag-message.txt"')
+        self.assertIn(check, build); self.assertLess(build.index(check), build.index("python3 -m unittest"))
+        step = build[build.rindex("      - name:", 0, build.index(check)):build.index(check)]   # L-9: no token beside the tagged commit's code
+        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
+        self.assertIn('git/ref/tags/$GITHUB_REF_NAME', build); self.assertIn("is not an annotated tag", build)
+        self.assertIn('if [ "$target" != "commit $GITHUB_SHA" ]', build)
+        cmd = build[build.index("kit_release.py build"):]
+        for arg in ('--published "$RUNNER_TEMP/published.txt"', '--tag-message "$RUNNER_TEMP/tag-message.txt"', '--notes-from "$NOTES_FROM"'):
+            self.assertIn(arg, cmd)
+        self.assertNotIn("github.token", jobs[jobs.index("\n  sign:\n"):jobs.index("\n  publish:\n")])
+        # the notes start at the newest kit-vX.Y.Z tag of either form on this history, run as the step runs it
+        script = build[build.index("tags=$(git tag -l 'kit-v*'"):build.index('          { echo "version=$v"')]
+        repo = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, repo)
+        g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True, env=GIT_ENV).stdout.strip()
+        g("init", "-q"); g("commit", "-q", "--allow-empty", "-m", "a"); g("tag", "kit-v0.2.0"); g("tag", "kit-v2027.1.1-rc")
+        g("commit", "-q", "--allow-empty", "-m", "b"); g("tag", "kit-v2027.1.1"); g("commit", "-q", "--allow-empty", "-m", "c")
+        r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=repo, capture_output=True, text=True,
+                           env={**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD")})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "kit-v2027.1.1"), r.stderr)
 
     def test_the_job_that_can_write_packages_runs_only_the_verified_release(self):   # audit4-F067
         root = HERE.parents[1]

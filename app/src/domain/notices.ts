@@ -16,7 +16,7 @@ import { turnCount, type QueueView } from "@/ui/steps";
 
 type Env = Record<string, string | undefined>;
 
-/** Every outcome a sent-notice row may record (sent_notices.outcome, migration 0135). */
+/** Every outcome a sent-notice row may record (sent_notices.outcome, migration 0137). */
 export const OUTCOMES = ["sent", "smtp_refused", "smtp_unreachable", "smtp_timeout", "address_invalid"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 

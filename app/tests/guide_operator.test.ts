@@ -50,7 +50,7 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
   it("each command it gives is one the installer accepts (its own argument parser)", () => {
     for (const l of commandLines) {
       // the guide's placeholders, given sample values of their kind
-      const filled = l.replaceAll("X.Y.Z", "1.2.3").replace(/\bHEX\b/, "0".repeat(64));
+      const filled = l.replaceAll("YEAR.MONTH.BUILD", "2027.1.1").replace(/\bHEX\b/, "0".repeat(64));
       const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
       expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : parseArgs(argv), l).not.toBeNull();
     }

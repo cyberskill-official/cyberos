@@ -5,7 +5,7 @@
 //       sends one test message to ADDRESS through the configured SMTP provider (465 implicit TLS or 587 with STARTTLS required,
 //       certificates verified, through nodemailer as the application does); only when the provider accepts it does it record, through
 //       the one database connection, the host, port, user and sender, a salted scrypt digest of all five values in their canonical form
-//       (a random 16-byte salt and the cost parameters stored beside it) and the time (record_mail_verification, migration 0135). The
+//       (a random 16-byte salt and the cost parameters stored beside it) and the time (record_mail_verification, migration 0137). The
 //       password itself is never stored. It prints a report with no secret.
 // The canonical form and the digest are byte-identical to app/src/domain/notices.ts (tests/installer/notices.test.ts keeps the two in
 // step): host, user and sender trimmed, the port as a number, the password exactly as configured, in this fixed order.
@@ -31,7 +31,7 @@ export const mailDigest = (v, saltHex, params = DIGEST_PARAMS) =>
 export const mailValuesOf = (values) => (values.NOTICE_SMTP_HOST === undefined ? null
   : { host: values.NOTICE_SMTP_HOST, port: values.NOTICE_SMTP_PORT, user: values.NOTICE_SMTP_USER, password: values.NOTICE_SMTP_PASSWORD, from: values.NOTICE_FROM });
 
-/** The job's recorded state as diagnostics say it (mail_status, migration 0135). */
+/** The job's recorded state as diagnostics say it (mail_status, migration 0137). */
 export function mailStatusText(s) {
   if (!s?.verified_at) return "not configured";
   const iso = (t) => new Date(t).toISOString();

@@ -10,7 +10,7 @@ import { ADMIN_HREF, when } from "@/ui/ItemList";
 // while the person has no recorded action in it (the resume view's `recent`) and collapsed after, never gone. It reads only what
 // the page already read and stores nothing, on the server or in the browser.
 
-/** A project of the resume view as the panel reads it (migration 0134). */
+/** A project of the resume view as the panel reads it (migration 0136). */
 export type FirstRunProject = { project_id: string; name: string; is_approver?: boolean; is_evidence_reviewer?: boolean; approver?: string | null;
   evidence_reviewer?: string | null; project_team_case?: string | null; waiting: QueueItem[]; in_progress?: QueueItem[]; recent?: unknown[] };
 /** org_admin_view's parts the setup steps read. */

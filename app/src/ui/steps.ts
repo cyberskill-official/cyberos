@@ -152,7 +152,7 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
     out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: k.act, subject: w.subject ?? w.label,
       sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }),
       ...(w.team_case ? { team_case: w.team_case } : {}),
-      // the "deliver" item during "Approved, being built": the latest handoff and progress report (REQ-DAY-03; 0134)
+      // the "deliver" item during "Approved, being built": the latest handoff and progress report (REQ-DAY-03; 0136)
       ...(w.kind === "deliver" && b.handoff !== undefined ? { building: buildingSentence({ handoff: b.handoff ?? null, progress: b.progress ?? null }, since) } : {}) });
   };
   for (const p of v.projects) for (const w of [...p.waiting, ...(p.in_progress ?? [])]) add(w, p.name);

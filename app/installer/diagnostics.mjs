@@ -7,7 +7,7 @@
 // the text is secret-scanned before it is printed, as a report is. Nothing is sent anywhere: the operator chooses what to share.
 // A pending owner recovery (REQ-DIST-15, migration 0111) is shown by its time and method only, never its email
 // (owner_recovery_status); null on a database from before it.
-// Email notices (T-DAY01-06; ADR-012 point 5): the state the notice job recorded (mail_status, migration 0135), never computed from
+// Email notices (T-DAY01-06; ADR-012 point 5): the state the notice job recorded (mail_status, migration 0137), never computed from
 // this configuration file, which need not match hosting: "not configured", "verified at <time>" or "changed since verification (seen
 // <time>)"; null on a database from before it. Never a mail setting, the digest or an address.
 import { readAppliedMigrations } from "./apply.mjs";

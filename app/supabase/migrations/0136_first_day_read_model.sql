@@ -21,7 +21,7 @@ begin
       'project_id', p.id,
       'name', p.name,
       'is_approver', is_current_approver(p.id, p_actor),
-      -- 0134 (REQ-DAY-01, T-DAY01-01): the person's roles, who holds the other roles (by name), and the case of the current members
+      -- 0136 (REQ-DAY-01, T-DAY01-01): the person's roles, who holds the other roles (by name), and the case of the current members
       'is_evidence_reviewer', is_current_evidence_reviewer(p.id, p_actor),
       'approver', (select coalesce(nullif(u.display_name, ''), u.email) from approver_assignments aa join users u on u.id = aa.user_id
                     where aa.project_id = p.id and aa.effective_to is null and is_current_member(p.id, aa.user_id) order by aa.user_id limit 1),
@@ -198,7 +198,7 @@ begin
                'href', '/projects/' || p.id || '/packages/' || pk.id,
                'at', (select max(d.decided_at) from decisions d where d.revision_id = r.id and d.gate = 1),
                'subject', pk.title || ' — revision #' || r.rev, 'package', pk.title, 'detail', null,
-               -- 0134 (REQ-DAY-03, T-DAY01-01): the latest handoff export and progress report of the package, or null
+               -- 0136 (REQ-DAY-03, T-DAY01-01): the latest handoff export and progress report of the package, or null
                'handoff', (select jsonb_build_object('at', h.created_at, 'by', (select email from users where id = h.created_by))
                              from handoffs h where h.package_id = pk.id order by h.created_at desc, h.id desc limit 1),
                'progress', (select jsonb_build_object('status', pr.status, 'at', pr.created_at, 'by', (select email from users where id = pr.created_by))

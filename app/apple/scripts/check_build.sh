@@ -10,7 +10,9 @@
 #   - in the shell's sources (Shell/*.swift): a keychain call, a preference written under any key but the address, a user script, a
 #     script message handler, page script run by the shell or a changed user agent (REQ-APP-04, REQ-APP-05).
 # The three macOS entitlements must be true. With --release it also refuses get-task-allow (a debug build's) and requires the commit
-# checked out to carry a tag apps-v<semver> equal to the build's version.
+# checked out to carry a tag apps-vYEAR.MONTH.BUILD-candidate.N whose YEAR.MONTH.BUILD is the build's shown version
+# (CFBundleShortVersionString, no candidate suffix) and whose BUILD.N is its build field (CFBundleVersion) (T-VER01-04, REQ-VER-04;
+# set_version.sh prints both for xcodebuild).
 #
 #   app/apple/scripts/check_build.sh <path to CyberOSSDD.app> [--release]
 #   app/apple/scripts/check_build.sh --self-test      seeds each refusal into a copy and fails if the check lets one through
@@ -19,6 +21,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 apple="$(cd "$here/.." && pwd)"
 project="$apple/CyberOSSDD.xcodeproj/project.pbxproj"
 entitlements_file="$apple/CyberOSSDD.entitlements"
+names="$(cd "$apple/../../sdd/tools" && pwd)/release_names.py"   # the one parse of a shell tag (T-VER01-04)
 
 MACOS_ALLOWED="com.apple.security.app-sandbox com.apple.security.network.client com.apple.security.files.user-selected.read-write"
 SIGNING_ADDED="application-identifier com.apple.application-identifier com.apple.developer.team-identifier get-task-allow com.apple.security.get-task-allow beta-reports-active"
@@ -73,16 +76,25 @@ check() {
     fail "$pbx references a package: Apple's frameworks only (ADR-011 point 1)"
   fi
 
-  # 4. a release build comes from a tag apps-v<semver> equal to its version
+  # 4. a release build comes from a tag apps-vYEAR.MONTH.BUILD-candidate.N naming its version and build field
   if [[ "$release" == --release ]]; then
-    local version tag
-    version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist")"
-    tag="$(git -C "$apple" tag --points-at HEAD | grep -E '^apps-v[0-9]+\.[0-9]+\.[0-9]+$' || true)"
-    [[ -n "$tag" ]] || fail "a release build needs the commit checked out to carry a tag apps-v<semver>"
-    [[ "$tag" == "apps-v$version" ]] || fail "tag $tag does not name the build's version $version"
+    local tag
+    tag="$(git -C "$apple" tag --points-at HEAD | python3 "$names" shell-tag)" || fail "a release build needs the commit checked out to carry a tag apps-vYEAR.MONTH.BUILD-candidate.N"
+    check_version "$plist" "$tag"
     [[ -z "$(git -C "$apple" status --porcelain -- .)" ]] || fail "app/apple has changes not in the tagged commit"
   fi
   echo "check_build: OK $platform $(basename "$app"): no App Transport Security key, entitlements [${keys//$'\n'/ }], no package"
+}
+
+# check_version <Info.plist> <tag>: the shown version is the tag's YEAR.MONTH.BUILD and the build field its BUILD.N
+check_version() {
+  local plist="$1" tag="$2" version build settings want_version want_build
+  settings="$(python3 "$names" shell-version --tag "$tag" 2>&1)" || fail "$settings"
+  want_version="${settings#MARKETING_VERSION=}"; want_version="${want_version%% *}"; want_build="${settings##*CURRENT_PROJECT_VERSION=}"
+  version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null || true)"
+  build="$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || true)"
+  [[ "$version" == "$want_version" ]] || fail "the build's version $version is not $want_version, the YEAR.MONTH.BUILD of tag $tag"
+  [[ "$build" == "$want_build" ]] || fail "the build's build field $build is not $want_build, the BUILD.N of tag $tag"
 }
 
 self_test() {
@@ -121,11 +133,44 @@ self_test() {
     rm -rf "$tmp/src.bad"; cp -R "$tmp/src" "$tmp/src.bad"; printf '\nfunc seeded() { %s }\n' "$seed" >> "$tmp/src.bad/ShellController.swift"
     expect_fail "source: $seed" "$tmp/mac.app" "$tmp/project.pbxproj" "$tmp/ents" "$tmp/src.bad"
   done
-  echo "check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail)"
+  # the version and build field against the tag (T-VER01-04)
+  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>2027.1.3</string><key>CFBundleVersion</key><string>3.2</string></dict></plist>' > "$tmp/v.plist"
+  ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 ) >/dev/null 2>&1 || { echo "self-test: the version check refused a matching build" >&2; exit 1; }
+  for t in apps-v2027.1.3 apps-v2027.1.3-candidate.1 apps-v2027.1.4-candidate.2 apps-v2027.01.3-candidate.2 apps-v0.1.0; do
+    if ( check_version "$tmp/v.plist" "$t" ) >/dev/null 2>&1; then echo "self-test: let through: version against $t" >&2; exit 1; fi
+  done
+  plutil -replace CFBundleShortVersionString -string 2027.1.3-candidate.2 "$tmp/v.plist"
+  if ( check_version "$tmp/v.plist" apps-v2027.1.3-candidate.2 ) >/dev/null 2>&1; then echo "self-test: let through: a candidate suffix in the version" >&2; exit 1; fi
+  # set_version.sh: both settings from the tag, its name checked; release_notes.sh: the operator-action line first
+  local got
+  got="$("$here/set_version.sh" --tag apps-v2027.1.3-candidate.2 --tags <(printf 'apps-v0.1.0
+apps-v2027.1.2
+') --at 2027-01-20T00:00:00+00:00)"
+  [[ "$got" == "MARKETING_VERSION=2027.1.3 CURRENT_PROJECT_VERSION=3.2" ]] || { echo "self-test: set_version printed $got" >&2; exit 1; }
+  for bad in "apps-v2027.1.4-candidate.1" "apps-v2027.2.3-candidate.1" "apps-v2027.1.3"; do
+    if "$here/set_version.sh" --tag "$bad" --tags <(printf 'apps-v2027.1.2
+') --at 2027-01-20T00:00:00+00:00 >/dev/null 2>&1; then
+      echo "self-test: set_version let through $bad" >&2; exit 1; fi
+  done
+  printf 'Operator action: none; the shell only changes its icon.
+
+What changed.
+' > "$tmp/msg"
+  "$here/release_notes.sh" "$tmp/notes" --message "$tmp/msg" >/dev/null
+  # a candidate retried on the same commit: the newest build's highest candidate is the one taken
+  [[ "$(printf 'apps-v2027.1.3-candidate.1\napps-v2027.1.3-candidate.2\napps-v2027.1.2\nkit-v2027.1.9\n' | python3 "$names" shell-tag)" == apps-v2027.1.3-candidate.2 ]] \
+    || { echo "self-test: shell-tag did not take the retried candidate" >&2; exit 1; }
+  [[ "$(head -n 1 "$tmp/notes/release-notes.md")" == "Operator action: none; the shell only changes its icon." && \
+     "$(head -n 1 "$tmp/notes/what-to-test.txt")" == "Operator action: none; the shell only changes its icon." ]] || { echo "self-test: the notes do not begin with the line" >&2; exit 1; }
+  printf 'Shell 2027.1.3
+Operator action: none
+' > "$tmp/msg"
+  if "$here/release_notes.sh" "$tmp/notes2" --message "$tmp/msg" >/dev/null 2>&1; then echo "self-test: release_notes let through a message without the line first" >&2; exit 1; fi
+  echo "check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail; the version and build field match the tag; set_version and release_notes)"
 }
 
 case "${1:-}" in
   --self-test) self_test ;;
-  ""|-h|--help) sed -n '2,14p' "$0"; exit 2 ;;
+  ""|-h|--help) sed -n '2,18p' "$0"; exit 2 ;;
   *) check "$1" "$project" "$entitlements_file" "$apple/Shell" "${2:-}" ;;
 esac
