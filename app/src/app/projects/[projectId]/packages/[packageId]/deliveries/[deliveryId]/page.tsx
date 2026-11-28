@@ -12,14 +12,21 @@ import { noNamedRun, runStanding } from "@/ui/outcomes";
 import { Plain, findingLabel } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
+import type { IndependentReview } from "@/domain/independentReviews";
+import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
+import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
+  /** 0132 (review H-1): the own-contribution review condition as the gate applies it by the case (review_condition_met) */
+  review_condition_met: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
-  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
+  independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
+  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
   assessments: Array<{ id: string; criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
@@ -28,7 +35,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
-  is_god: boolean; override_rules: string[]; submissions: Sub[] };
+  is_god: boolean; override_rules: string[]; submissions: Sub[]; team_case: TeamCase };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
 // the revision's generation contracts, the regeneration runs for this exact output and their independent assessment) and, once
 // decided, the statement the decision recorded — proof, not applicable (with the inventory version) or overridden by GOD.
@@ -78,7 +85,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const earlier = v.submissions.filter((s) => s !== latest).sort((a, b) => b.version - a.version);
   // the one primary action (REQ-UI-04): the evidence reviewer's next assessment, else the next proof; the approver's acceptance when
   // nothing blocks (ReviewActions); the submitter's new version when the stage waits on it
-  const nextAssessment = (s: Sub) => (v.is_evidence_reviewer && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
+  // who records assessments and proofs follows the package's case (REQ-TEAM-04): the approver on a one-person package
+  const assessor = v.team_case === "one" ? v.is_approver : v.is_evidence_reviewer;
+  const prover = v.team_case === "one" ? "the approver" : "the evidence reviewer";
+  const nextAssessment = (s: Sub) => (assessor && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
   // the submitter's new version, when the stage waits on it, is the one primary: a submitter who is also the evidence reviewer
   // sees no second one (F-UX-01/02); else the next assessment, the next proof, then the requested review
   const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
@@ -86,12 +96,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const st = await loadPackageStage(packageId);
   // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
-  const needsReviewOf = (s: Sub) => s.approver_contributed && !v.is_approver && !s.review_present && !s.decision;
+  const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
 
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
-            <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
+            <OverrideBadge decision="accepted" o={s.decision.override} /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
@@ -114,20 +124,28 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
           {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => (
             <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}){r.output_commit ? ` for ${r.output_commit}` : ""}, recorded by {r.recorded_by}:{" "}
-              {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by the evidence reviewer {r.proof.assessor} ({when(r.proof.at)})</> : <em>no proof by the evidence reviewer yet</em>}
+              {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by {prover} {r.proof.assessor} ({when(r.proof.at)})</>
+                : r.uncounted_proof ? <>proof <strong>{r.uncounted_proof.verdict}</strong> by {prover} {r.uncounted_proof.assessor} ({when(r.uncounted_proof.at)}) <em>{UNCOUNTED_PROOF_TEXT.lead}{r.uncounted_proof.reason ? `: ${UNCOUNTED_PROOF_TEXT.reasons[r.uncounted_proof.reason]}` : ""}.</em></>
+                : <em>no proof by {prover} yet</em>}
               {r.can_prove && <ProofActions run={r} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>))}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
-          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
+          {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
+          {v.team_case === "one" && !s.decision && <p><strong>Independent review of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
+            : <em>required — {TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
+          {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <details><summary>Rule overrides on version {s.version} ({s.overrides.length})</summary><OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} /></details>}
+          {/* the independent review (REQ-TEAM-05): listed wherever recorded; recorded by the approver while the case is one person */}
+          {(v.team_case === "one" || s.independent_reviews.length > 0) && <IndependentReviewForm projectId={v.delivery.project_id} kind="delivery" subjectId={s.id}
+            subjectSha={s.content_sha256} reviews={s.independent_reviews} canRecord={v.is_approver && v.team_case === "one"} />}
           <h3>Decision</h3>
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             isApprover={v.is_approver} canAccept={v.is_approver && decidable}
             needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
-            reviewRequired={s.approver_contributed && !s.review_present} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
+            reviewRequired={!s.review_condition_met} oneCase={v.team_case === "one"} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
   </>); };
@@ -135,9 +153,11 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
       <p data-purpose>One delivery, assessed, then accepted at delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
-      {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
+      {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Provenance p={prov} />
-      <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>
+      {/* REQ-TEAM-04: on a one-person package the approver assesses and no evidence reviewer is needed, so that step is not shown */}
+      <p><strong>Who may assess:</strong> {v.team_case === "one" ? <>the project approver{v.is_approver ? " (you)" : ""}: on a one-person project the approver records the assessments and the regeneration proofs, with no evidence reviewer.</>
+        : v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — {v.team_case === "two" ? "on a two-person project also for what they contributed to, submitted or ran; never the approver." : "never a declared contributor, the submitter or the approver."}</>
         : <em>no evidence reviewer is designated — nobody can record assessments until the organization owner designates one, so delivery acceptance (Gate 2) stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
       <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>

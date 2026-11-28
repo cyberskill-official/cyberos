@@ -3,6 +3,7 @@
 // (REMEDY); the code, the status and the server's message as written are shown only inside an expandable detail. One module for every screen.
 import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
+import { isTeamCode, TEAM_CODES, teamClears } from "@/domain/team";
 
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
  *  only when the server gave no message, and what to do. */
@@ -31,6 +32,8 @@ const str = (d: unknown, k: string): string | undefined =>
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
+  const team = str(r.data, "reason");   // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09)
+  if (isTeamCode(team)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
   const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
   if (!said) return `${what}; ${todo}.`;
@@ -72,7 +75,8 @@ const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w
 export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
   // F-n: only the two shapes the database writes ("raised F-n", "finding F-n"); a package's own F-n ids stay; no lookbehind, which older Safari cannot parse
-  const t = text.replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  // a team-size rule's code (`[team:<code>]`, in a gate's blocker list) goes to the detail; its sentence and who clears it stay (REQ-TEAM-09)
+  const t = text.replace(/\[team:([a-z_]+)\]\s*/g, (_m, c: string) => { refs.push(`team:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }

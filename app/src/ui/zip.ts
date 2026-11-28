@@ -64,14 +64,21 @@ export function unzip(z: Uint8Array): Map<string, Uint8Array> {
 }
 
 const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
-/** The JSON form → zip entries: handoff and projection `files` [{path, content}] verbatim; task-bundle and project-archive `files` {path: value} as JSON;
+/** The count of one- and two-person verdicts first (REQ-TEAM-06, REQ-EXP-03), when present: a jsonb object keeps no key order. Key
+ *  order changes no digest (manifest_sha256 is canonical); exports made before migration 0127 carry no count and pass unchanged. */
+export function countFirst<T>(v: T): T {
+  if (!v || typeof v !== "object" || Array.isArray(v) || !("team_size_verdicts" in v)) return v;
+  const { team_size_verdicts, ...rest } = v as Record<string, unknown>;
+  return { team_size_verdicts, ...rest } as T;
+}
+/** The JSON form → zip entries: handoff and projection `files` [{path, content}] verbatim; task-bundle, review-bundle and project-archive `files` {path: value} as JSON;
  *  a project archive's `history` as history.ndjson (the name its manifest gives); always manifest.json. */
 export function zipEntries(form: { manifest: unknown; files?: unknown; history?: unknown[] }): ZipEntry[] {
   const out: ZipEntry[] = [];
   if (Array.isArray(form.files)) for (const f of form.files as Array<{ path: string; content: string }>) out.push({ path: f.path, data: f.content });
-  else if (form.files && typeof form.files === "object") for (const [path, v] of Object.entries(form.files)) out.push({ path, data: json(v) });
+  else if (form.files && typeof form.files === "object") for (const [path, v] of Object.entries(form.files)) out.push({ path, data: json(path === "trace.json" ? countFirst(v) : v) });
   if (Array.isArray(form.history)) out.push({ path: "history.ndjson", data: form.history.map((h) => JSON.stringify(h) + "\n").join("") });
-  out.push({ path: "manifest.json", data: json(form.manifest) });
+  out.push({ path: "manifest.json", data: json(countFirst(form.manifest)) });
   return out;
 }
 
