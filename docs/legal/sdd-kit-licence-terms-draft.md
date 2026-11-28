@@ -31,7 +31,7 @@ Terms defined in the SDD Self-Hosted Licence keep their meaning. In addition:
 | Term | Meaning |
 |---|---|
 | **Kit** | CyberSkill's SDD process tooling (the tools, templates and workflow definitions of a kit release), as delivered in Kit Releases |
-| **Kit Release** | One signed version of the Kit, published as a package in CyberSkill's private registry and tagged `kit-vX.Y.Z` (DEC-107, DEC-108, DEC-112) |
+| **Kit Release** | One signed version of the Kit, published as a package in CyberSkill's private registry and tagged `kit-vYEAR.MONTH.BUILD` (DEC-107, DEC-108, DEC-112; spec §22) |
 | **Kit Token** | The read-only credential through which a Licensed Repository fetches Kit Releases (DEC-107, DEC-110) |
 | **Licensed Repository** | A source repository the Order Form names, owned or controlled by the Customer, in which the Kit is used |
 | **Project Files** | The files a Licensed Repository commits so that the Kit can run: the installer file `sdd/kit.py`, the configuration `sdd/sdd.toml`, the workflow files the Kit writes under `.github/workflows/`, and the scaffold files the Kit writes when adopted (such as `README.md`, `AGENTS.md`, `CLAUDE.md`, `.gitignore` and record templates) |
@@ -79,9 +79,9 @@ K.5.1 CyberSkill publishes Kit Releases in its private registry and gives the Cu
 
 K.5.2 Each Licensed Repository pins one Kit Release by version and SHA-256. Upgrades happen only when the Customer merges an update pull request, or runs the update command.
 
-K.5.3 Kit Releases use semantic versions with release notes. [CyberSkill supports the latest [two] minor versions of the Kit.]
+K.5.3 Kit Releases are named `YEAR.MONTH.BUILD` (the month the release was built, then a build number that counts up with every Kit Release), and their release notes begin with a line saying whether the Licensee must act before upgrading, after upgrading or not at all. [CyberSkill supports the newest Kit Release and every Kit Release published in the current or the previous calendar month; fixes ship in the newest Kit Release only.]
 
-> *Open point:* the records set a support window for SDD (U-13 B), not for the kit. The kit's maintainer guide requires at least a minor-version bump and a release note when templates change (DEC-131).
+> *Open point:* the records set a support window for SDD (U-13 B, U-28 A), not for the kit; the bracket above proposes the same rule for it. When templates change, the kit's maintainer guide requires a release note whose first line is the operator-action line (spec §22, which replaced DEC-131's version bump).
 
 K.5.4 **First contact and support.** By email to the address in the Order Form, [during business hours].
 

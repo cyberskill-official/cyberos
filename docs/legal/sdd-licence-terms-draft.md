@@ -37,7 +37,7 @@ Each term is defined once, here.
 | **Customer Data** | Everything stored in or passing through the Installation: records, attachments, identities, exports, AI prompts and outputs (D-033) |
 | **Channel** | The private package repository from which CyberSkill makes Releases available, and the read-only access CyberSkill grants to it |
 | **Authorized Users** | People the Customer admits to the Installation with a Google work account in the Customer's configured sign-in domain (D-029, U-10 A) |
-| **Supported Versions** | The latest two minor versions of SDD (U-13 B, D-035) |
+| **Supported Versions** | The newest build of SDD and every build published in the current or the previous calendar month (U-13 B, D-035 clause, U-28 A) |
 | **Kit** | The SDD kit, licensed under Schedule K |
 | **Design System** | `@cyberskill/design`, CyberSkill's user-interface package, whose compiled output is part of SDD (DEC-222, DEC-292) |
 | **Third-Party Components** | Software in a Release that third parties own, listed in the third-party notices that travel with each Release |
@@ -110,7 +110,7 @@ Each term is defined once, here.
 
 > *Record:* D-030, U-14 A. No automatic updates (REQ-DIST-12). Any help from CyberSkill is a screen-share with the Customer's hands on the keys, never CyberSkill credentials (U-14 A).
 
-4.4 **Supported Versions.** CyberSkill supports the latest two minor versions of SDD, with security fixes on both. CyberSkill aims to publish fixes for critical vulnerabilities within 7 days and for high ones within 30 days of learning of them, as a published Release. Applying a fix is the Customer's act.
+4.4 **Supported Versions.** CyberSkill supports the newest build of SDD and every build published in the current or the previous calendar month. Every fix, security fixes included, ships in the newest build and is not back-ported, so the Customer upgrades to the newest build to receive it; every Supported Version upgrades directly to the newest build. CyberSkill aims to publish fixes for critical vulnerabilities within 7 days and for high ones within 30 days of learning of them, as a published Release. Applying a fix is the Customer's act.
 
 > *Record:* U-13 B, D-035, DEC-072, REQ-DIST-10.
 
@@ -123,7 +123,7 @@ Each term is defined once, here.
 
 > *Record:* REQ-DIST-08, D-033; operator guide §8.
 
-4.7 **Releases included.** [All Releases published during the term are included in the fees.] [Major versions are licensed separately.]
+4.7 **Releases included.** [All Releases published during the term are included in the fees.] [Releases published after the term are licensed separately.]
 
 > *Note:* U-11 lists "support and update entitlement" as open.
 

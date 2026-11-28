@@ -230,6 +230,26 @@ describe("the version comparison with the database (read only, after every other
   });
 });
 
+describe("a target named YEAR.MONTH.BUILD (T-VER01-04; spec §22 REQ-VER-04; plan §6 row 79)", () => {
+  const applied = (...m: string[]) => m.map((x) => ({ version: x.slice(0, 4), name: x.slice(5) }));
+  const named = archiveOf(release({ version: "2027.1.1", edit: (r) => { r.manifest.candidate_number = 2; } }));
+  const target = (t: string) => (a: string, s: string, c: string) => upgrade(a, s, c).map((x) => (x === "1.0.0-candidate.1" ? t : x));
+  it("upgrade accepts --target 2027.1.1-candidate.2 and compares migrations as before", async () => {
+    const r = await run(target("2027.1.1-candidate.2"), named, { w: world({ applied: applied("0001_init") }) });
+    expect(r.out).toMatch(/preflight: sdd 2027\.1\.1-candidate\.2 release candidate verified \(schema 0003, \d+ files\)/);
+    expect(r.out).toMatch(/at 0001; 2 migrations of this release pending \(0002 to 0003\)/);
+    const newer = await run(target("2027.1.1-candidate.2"), named, { w: world({ applied: applied("0001_init", "0002_members", "0003_first_owner", "0004_later") }) });
+    expect(newer.code).toBe(1);
+    expect(newer.out).toMatch(/the database is newer than this release \(database at 0004, release at 0003\)/);
+  });
+  it("refuses a target with a leading zero, and one that is not this release", async () => {
+    expect(await main(target("2027.01.1-candidate.2")("a", "s", "c"), world().io)).toBe(2);
+    const other = await run(target("2027.1.1-candidate.1"), named, { w: world({ applied: applied("0001_init") }) });
+    expect(other.code).toBe(1);
+    expect(other.out).toMatch(/--target 2027\.1\.1-candidate\.1 is not this release \(sdd 2027\.1\.1-candidate\.2\)/);
+  });
+});
+
 describe("usage", () => {
   it.each([[[]], [["install"]], [["deploy", "--archive", "a", "--signature", "s"]], [["install", "--archive", "a"]], [["install", "--archive", "a", "--signature", "s", "--signer", "k"]]])(
     "refuses %j with the usage line (no --signer: the signer is pinned)", async (argv) => {
