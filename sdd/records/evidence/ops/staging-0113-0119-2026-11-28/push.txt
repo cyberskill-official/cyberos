@@ -1,0 +1,47 @@
+GUARD PASSED: HEAD f4371d06e93a34032e90ed41727271bec92b0180; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+87ebeda79c72093bb26f558e85e61a10965a84a9482d43bdcf49a9aea2c44ed7  0113_provider_keys.sql
+5b57d8079d58202659af5ca93800142c550056c21a9189b6247c7c21cf773624  0114_cloud_profiles.sql
+bffb78f702ec0db9f6190ddb0c1a0ed7e2383f4881730e33e5065423e1b1e9a4  0115_member_keys_permission.sql
+ac44b51b5969335c01354c059500ab9cc8b740dae23792b054e9c413e736695a  0116_admission_end.sql
+7dcbf850950d354f9b4a532efc42546e64e94b24bea55d525446d4de16ad76b7  0117_key_source.sql
+897a72ad0153e5b85b67ebae38f1a51ea26d152c804734744408d9ce01ee0a03  0118_export_excludes_keys.sql
+c128f44a602065e93e89c85f10ddf07bf836007977e20a1c18f3246d38b3f8a7  0119_keys_review_fixes.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2F.claude%2Fworktrees%2Fcompassionate-tereshkova-cb267d%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0113_provider_keys.sql
+ • 0114_cloud_profiles.sql
+ • 0115_member_keys_permission.sql
+ • 0116_admission_end.sql
+ • 0117_key_source.sql
+ • 0118_export_excludes_keys.sql
+ • 0119_keys_review_fixes.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 7/7 reviewed files
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --yes --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2F.claude%2Fworktrees%2Fcompassionate-tereshkova-cb267d%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+Connecting to remote database...
+Do you want to push these migrations to the remote database?
+ • 0113_provider_keys.sql
+ • 0114_cloud_profiles.sql
+ • 0115_member_keys_permission.sql
+ • 0116_admission_end.sql
+ • 0117_key_source.sql
+ • 0118_export_excludes_keys.sql
+ • 0119_keys_review_fixes.sql
+ [Y/n] y
+Applying migration 0113_provider_keys.sql...
+Applying migration 0114_cloud_profiles.sql...
+Applying migration 0115_member_keys_permission.sql...
+Applying migration 0116_admission_end.sql...
+Applying migration 0117_key_source.sql...
+Applying migration 0118_export_excludes_keys.sql...
+Applying migration 0119_keys_review_fixes.sql...
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
