@@ -20,17 +20,19 @@ export const SignOut = () => (
 export type FrameData = { account: string; owner: boolean; keys?: boolean; workstation?: boolean;
   /** The count of waiting items beside My work (REQ-DAY-04; T-DAY01-04): null when the read failed ("not known"); `admitted` false
    *  shows 0 and asks nothing. Left out (a screen that does not pass it), no count is shown. */
-  count?: number | null; admitted?: boolean };
+  count?: number | null; admitted?: boolean;
+  /** The frame entry this screen is (review L-6): My workstation's own screen opens "More" on its link. */
+  here?: string };
 /** `workstation`: a workstation profile is selected in one of the person's projects; until then My workstation is behind "More"
  *  (REQ-DAY-02, roles.ts; T-DAY01-03). Left out, it stays up front as before. */
-export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true }: Partial<FrameData>) => {
+export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here }: Partial<FrameData>) => {
   const up = arrange("frame", ["member"], { workstation }).upFront;
   const ws = <Link href="/devices">My workstation</Link>;
   return (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
     <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
-      {up.includes("My workstation") ? null : <More>{ws}</More>}<Link href="/help">Help</Link></nav>
+      {up.includes("My workstation") ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
     {account ? <span className="app-account">{account}</span> : null}
     <SignOut />
   </header>

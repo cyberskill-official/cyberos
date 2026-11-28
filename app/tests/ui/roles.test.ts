@@ -100,5 +100,7 @@ describe("one \"More\", opened by an address behind it (AC-77)", () => {
   it("the frame: My workstation behind More until a workstation profile is selected", () => {
     expect(renderToStaticMarkup(createElement(Frame, { workstation: false }))).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary><a href="\/devices">My workstation<\/a><\/details>/);
     expect(renderToStaticMarkup(createElement(Frame, { workstation: true }))).not.toContain("<details");
+    // on My workstation's own screen, More is open on it (review L-6)
+    expect(renderToStaticMarkup(createElement(Frame, { workstation: false, here: "/devices" }))).toMatch(/<details class="app-more" data-more="true" open="">/);
   });
 });
