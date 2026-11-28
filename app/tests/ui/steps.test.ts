@@ -129,3 +129,22 @@ describe("step counter (AC-72; e2e/support/steps)", () => {
     expect(journeyProblems(walk(["/", "/projects/p", "/projects/p/packages/k"]), { maxChanges: 12, of: pkg, maxOpenings: 2 })).toEqual([]);
   });
 });
+
+// T-DAY01-01 (plan §6 row DAY-07, the stage function's part): the latest handoff and progress are optional facts; on "Approved,
+// being built" they give the being-built sentence, elsewhere and when not gathered nothing; the nine stages and their order stay.
+describe("being built: the latest handoff and progress as optional facts (REQ-DAY-03)", () => {
+  const at = (x: string) => `@${x}`;
+  it("the nine stages, in order, unchanged", () => {
+    expect(Object.keys(STAGES)).toEqual(["no-revision", "drafting", "plan-approval", "paused", "work", "new-version", "delivery-review", "delivery-acceptance", "accepted"]);
+  });
+  it("not gathered: no sentence; gathered with none: no handoff yet; with both: who and when", () => {
+    expect(stageOf(SAMPLES.work).building).toBeUndefined();
+    expect(stageOf({ ...SAMPLES.work, handoff: null, progress: null }, at).building).toBe("No handoff was exported yet. No progress report yet.");
+    expect(stageOf({ ...SAMPLES.work, handoff: { at: "t1", by: "a@x.test" }, progress: { status: "blocked", at: "t2", by: "b@x.test" } }, at).building)
+      .toBe("Latest handoff exported @t1 by a@x.test. Latest progress report: blocked, by b@x.test, @t2.");
+  });
+  it("only on the stage being built", () => {
+    for (const s of Object.keys(SAMPLES) as Stage[]) if (s !== "work")
+      expect(stageOf({ ...SAMPLES[s], handoff: { at: "t", by: "a" }, progress: null }, at).building).toBeUndefined();
+  });
+});

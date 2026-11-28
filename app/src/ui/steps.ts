@@ -24,8 +24,24 @@ export type StageFacts = {
    *  still waits for the evidence reviewer's assessment; whether a blocker only its submitter clears with a new version is open
    *  (no contributor declared, a criterion without evidence or without passing evidence); whether it is accepted. */
   delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean } | null;
+  /** Optional (REQ-DAY-03; T-DAY01-01): the package's latest handoff export and progress report, null when there is none. A screen
+   *  that gathers them gets the "being built" sentence on the stage "Approved, being built"; one that does not, none. */
+  handoff?: Building["handoff"];
+  progress?: Building["progress"];
 };
-export type StageStatement = { stage: Stage; title: string; next: string; actor: Actor | null; action: string | null; target: Target | null };
+/** The latest handoff export and progress report of a package (resume_view's "deliver" item, package_handoffs, package_view). */
+export type Building = { handoff: { at: string; by: string | null } | null; progress: { status: string; at: string; by: string | null } | null };
+export type StageStatement = { stage: Stage; title: string; next: string; actor: Actor | null; action: string | null; target: Target | null;
+  /** During "Approved, being built", when the facts carry them: the latest handoff and progress report in one sentence (REQ-DAY-03). */
+  building?: string | null };
+
+/** The latest handoff (when, by whom) and progress report (status, by whom, when), or that no handoff was exported yet (REQ-DAY-03).
+ *  `at` formats a time; the screens pass the one they show times with. */
+export function buildingSentence(b: Building, at: (t: string) => string): string {
+  const h = b.handoff ? `Latest handoff exported ${at(b.handoff.at)}${b.handoff.by ? ` by ${b.handoff.by}` : ""}.` : "No handoff was exported yet.";
+  const p = b.progress ? ` Latest progress report: ${b.progress.status}${b.progress.by ? `, by ${b.progress.by}` : ""}, ${at(b.progress.at)}.` : " No progress report yet.";
+  return h + p;
+}
 
 /** The declared stages in their order, each with its title, its next step and who takes it (AC-69: none without a statement). */
 export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
@@ -42,7 +58,11 @@ export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
 
 /** The one function from a package's read view to its stage and next step (REQ-UI-03 (5)). A revision ready for plan approval
  *  comes first: a decision waits on it whatever else the package holds. */
-export function stageOf(f: StageFacts): StageStatement {
+export function stageOf(f: StageFacts, at: (t: string) => string = (t) => t): StageStatement {
+  const s = stageOnly(f);
+  return s.stage === "work" && f.handoff !== undefined ? { ...s, building: buildingSentence({ handoff: f.handoff, progress: f.progress ?? null }, at) } : s;
+}
+function stageOnly(f: StageFacts): StageStatement {
   const latest = [...f.revisions].filter((r) => r.status !== "superseded" && !r.out_of_date).sort((a, b) => b.rev - a.rev);
   const ready = latest.find((r) => r.status === "ready");
   const at = (stage: Stage, target: Target | null): StageStatement => ({ stage, ...STAGES[stage], target });
@@ -107,7 +127,7 @@ export const queueSentence = (kind: QueueKind, x: { subject: string; project: st
 /** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
 export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
   team_case?: TeamCase | null };   // 0127: a decide or accept item's case, shown in the label's words (REQ-TEAM-06)
-export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: QueueItem[] }>; admission: QueueItem[] };
+export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: Array<QueueItem & Partial<Building>> }>; admission: QueueItem[] };
 export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string; team_case?: TeamCase | null };
 /** The three groups of My work (REQ-J01-06): your turn, the longest waiting first; in progress; for your information, newest first.
  *  A kind this file does not declare keeps the view's own label, under "for your information", so nothing the view returns is lost. */

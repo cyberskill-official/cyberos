@@ -27,6 +27,11 @@ export const TERMS: Term[] = [
   { term: "Evidence reviewer", explain: "The person who assesses a delivery's evidence before it can be accepted." },
   { term: "Organization owner", explain: "The person who admits people, creates projects and names their approvers.", replaces: ["S", "release authority"] },
   { term: "Rule override", explain: "A recorded decision to set one rule aside, shown wherever it applies and never silent." },
+  // the roles' and the team-size rules' terms (REQ-DAY-01, REQ-DAY-02; T-DAY01-01)
+  { term: "Member", explain: "A person assigned to a project, who writes its drafts, plans and deliveries." },
+  { term: "Reviewer of the approver's work", explain: "A member other than the project approver who reviews what the approver contributed before the approver decides on it." },
+  { term: "Independent review", explain: "On a project of one person, a review by an agent or someone outside the project, recorded before each gate in place of a second member." },
+  { term: "Full separation", explain: "Three or more people, or the organization owner's setting: the approver, the evidence reviewer and the author are different people." },
   // changed on screen
   { term: "My work", explain: "What waits on you, what is in progress, and what others recorded on your work.", replaces: ["Where you left off"] },
   { term: "Plan approval (Gate 1)", explain: "The project approver's decision that a revision's plan may be built.", replaces: ["Gate 1"],
