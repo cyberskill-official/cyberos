@@ -14,7 +14,7 @@ The questions are in order of consequence. They are the points where DEC-329 to 
 say two things, and the choice changes what a person can do. None of the answers authorizes building, spending or a
 rule change by itself.
 
-Beside these, the draft asks Stephen to confirm eight proposals at acceptance (its §9, point 2). They go beyond his
+Beside these, the draft asks Stephen to confirm nine proposals at acceptance (its §9, point 2). They go beyond his
 recorded words; accepting the merged text confirms them, and he changes any of them by saying so before he accepts.
 One of them settles a point where two of his batch-1 answers meet: beside SDD a decision row in SDD's records counts as
 his answer to the loop (answer 6), although the option he chose for answer 7 says approvals count where the code host
@@ -26,18 +26,21 @@ and circuit breakers". The strategy describes more: feature lanes (A3.7), a fitn
 (A5), triage of issues and outside pull requests (A5), hotfixes and pulling a bad release (A4.4, A4.8).
 - A (R): the round and what guards it: setup with bootstrap; rounds in both modes; batch pull requests with their
   review and with the test-erosion check on each batch (A9.2); the scheduled check for red CI on the main branch and
-  for a large merged feature, which the stop rule needs (C6, L73); the weekly digest; guardrails; circuit breakers;
-  ceilings; the kill switch; preparing a release. Release authority can be turned on only in a project whose release
-  is a tag and a release entry on the code host (A11.4, L537): there the tooling puts a pre-release tag on the
-  release pull request's head, runs the smoke commands on it, and only then creates the final tag and the release
-  entry and merges the pull request; a failed smoke test creates no final tag (A4.5, L295; C8, L96). For a project
-  that publishes to a registry or deploys, on is not provided. Feature lanes, the fitness loop, fuzzing and corpus runs, triage of
-  issues and outside pull requests, hotfixes and pulling a release stay in the plan's text and are marked "not
-  provided in this release" (the strategy lets a setup step be recorded as not applicable, A10, L503). Smallest build
-  that is the loop DEC-329 names; findings come only from audits and from what people write to the inbox, and nothing
-  reacts to a new issue by itself. A confirmed security finding that reproduces at the last release is taken out of
-  the round (A8.7, L458) and goes to the approver as a question in the private place; the loop prepares no hotfix for
-  it, and it counts as open for the stop rule until a person ships the fix.
+  for a large merged feature, which the stop rule needs (C6, L73); monthly mutation testing in maintenance mode (A9.2,
+  L471); the weekly digest; guardrails; circuit breakers; ceilings; the kill switch; preparing a release. Release
+  authority can be turned on only in a project whose release is a tag and a release entry on the code host (A11.4,
+  L537): there the tooling puts a pre-release tag on the release pull request's head, runs the smoke commands on it,
+  and only then creates the final tag and the release entry and merges the pull request; a failed smoke test creates
+  no final tag (A4.5, L295; C8, L96). For a project that publishes to a registry or deploys, on is not provided.
+  Feature lanes, the fitness loop, fuzzing and corpus runs, triage of issues and outside pull requests (the one-off
+  triage of setup included), the weekly check of dependencies and upstream formats, the bench on each push, hotfixes
+  and pulling a release stay in the plan's text and are marked "not provided in this release" (the strategy lets a
+  setup step be recorded as not applicable, A10, L503). Smallest build that is the loop DEC-329 names; findings come
+  only from audits, from the checks listed here and from what an approver adds to the inbox by a pull request; no job
+  reads text from outside the repository, so no state branch is needed for one (A7.5, L383), and nothing reacts to a
+  new issue by itself. A confirmed security finding that reproduces at the last release is taken out of the round
+  (A8.7, L458) and goes to the approver as a question in the private place; the loop prepares no hotfix for it, and
+  it counts as open for the stop rule until a person ships the fix.
 - B: everything the strategy describes. Complete as written; about twice the tooling and tests, more scheduled jobs
   that spend, and a later release.
 - C: A plus triage of issues. One more source of findings; one more job that reads text from outside, which needs the
@@ -54,9 +57,9 @@ pull request merged (2026-11-27); it has no integration branch, no lease and no 
 started (its `.evolve/handoff.md` on `origin/main` at `9f84d16`, as the clone on this machine last fetched it).
 Vietlott deploys on every merge to main (its `.evolve/rules.md`, line 143), so each of its batches after bootstrap is a
 release: it opens only when the release trigger holds, which needs a clean audit (A3.6, C8), and a person merges it.
-- A (R): CyberOS: the tooling runs rounds on the release candidate until the stop rule (two clean audits in a row, each
+- A (R): CyberOS: the tooling runs rounds until the stop rule (two clean audits in a row, each
   with fewer than 5 low findings; this reading of "stop rule" is the draft's proposal 6, and answering A or B confirms
-  it), with its batches merged. Vietlott: installed by the pinned line in place of its committed copy; setup and
+  it), with its batches merged, and the release candidate built from the commit the last clean audit read. Vietlott: installed by the pinned line in place of its committed copy; setup and
   bootstrap complete, which ends with bootstrap's batch merged into main by a person, a merge that deploys vietlott
   (A10, L511; A4.7, L311); then one full round closed on its integration branch. No later batch is asked. Rounds a
   person runs by hand count for neither. It proves audit, verification, fix, combine and close in a second repository
@@ -93,7 +96,8 @@ it would stand only if CyberOS ran the loop solely in sessions you start, and th
   review, with no approval. Fully unattended. Code that no person read reaches the working branch, and the approval
   check's rule that a bot is never exempt (`docs/guide/kit.md`, section 9) must change.
 - C: your own account from CI, as a session you direct works today (DEC-169). C-37 does not change. Your credential
-  then sits where agent-run code executes, and the loop's own acts on the code host cannot be told from yours.
+  then sits where agent-run code executes, and the loop's own acts on the code host cannot be told from yours; it is
+  also an exception to the strategy's rule of a dedicated identity, to be recorded in CyberOS's rules file (A8.3).
 
 **Q4 (U-50). While a module is off, can its records still be read and exported?**
 DEC-304 says off "hides its screens and stops its jobs and deletes no record". It does not say whether a person can
@@ -108,16 +112,16 @@ still read or export by address. It matters most for SDD, whose approvers have t
 **Q5 (U-47). Who connects a repository to an installation, and who sees its EVOLVE screens?**
 DEC-334 says the organization owner uses the two switches. It does not say who connects a repository or who may look.
 The screens list open defects of a repository.
-- A (R): the organization owner connects and disconnects. The owner and the admitted people the owner names for that
-  repository see its screens. Findings stay with people chosen for them; the owner keeps one more list.
-- B: the owner connects; every admitted person sees every connected repository. Nothing to keep. Open defects of every
+- A (R): the organization owner connects and disconnects. The organization owner and the admitted people they name
+  for that repository see its screens. Findings stay with people chosen for them; the organization owner keeps one
+  more list.
+- B: the organization owner connects; every admitted person sees every connected repository. Nothing to keep. Open defects of every
   repository are visible to the whole organization.
-- C: the owner connects a repository to one SDD project, and that project's members see its screens. No new list.
+- C: the organization owner connects a repository to one SDD project, and that project's members see its screens. No new list.
   EVOLVE's screens then need SDD on and a project, which the rule that each module is standalone speaks against.
 
 **Q6 (U-51). A connected repository's runner cannot reach the installation, so it cannot read the two switches. Does the loop go on?**
-- A (R): no. It starts no new step and records why, until the installation answers or the repository is disconnected
-  in its rules file. A kill switch set in the application can then never fail silently. A connected loop depends on
+- A (R): no. It starts no new step and records why, until the installation answers or the repository is disconnected. A kill switch set in the application can then never fail silently. A connected loop depends on
   the installation being reachable, which "standalone" (DEC-304) and "the files work without CyberOS" (DEC-334
   answer 3) speak against; an idle loop harms nothing, and people can still fix by hand.
 - B: yes. It goes on and records that the switches could not be read; the repository's own kill switch and stop
