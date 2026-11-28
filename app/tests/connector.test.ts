@@ -81,6 +81,7 @@ describe("claim, lease, result", () => {
   });
   it("membership rechecked before dispatch: a removed member's queued job is not claimable; expiry and lapsed leases return jobs to the queue", async () => {
     const r = await request();
+    await db.query(`with u as (insert into users (id, email, admitted_at) values (gen_random_uuid(), 'extra.member@example.test', now()) returning id) insert into memberships (project_id, user_id, created_by) select $1, id, $2 from u`, [project, U.stephen]);   // a fourth current member: the removal below does not lower the case (REQ-TEAM-08)
     await rpc("remove_member", [project, U.demo, U.stephen, randomUUID()]);
     expect((await rpc("connector_claim", [TOK])).status).toBe("none");
     await rpc("add_member", [project, U.demo, U.stephen, randomUUID()]);

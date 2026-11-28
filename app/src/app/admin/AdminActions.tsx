@@ -5,6 +5,7 @@ import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
+import { SEPARATION_STATEMENT } from "@/domain/team";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -101,6 +102,22 @@ export function CreateProjectForm({ users }: { users: AdminUser[] }) {
   );
 }
 
+/** S turns "Require full separation" on or off (REQ-TEAM-07, AC-TEAM-06; ADR-013 point 8), the value loaded from the server, beside
+ *  the statement of what it does; one request id per intent through the shared action hook (REQ-TEAM-10). */
+export function SeparationControl({ required }: { required: boolean }) {
+  const { run, region, busy } = useAdminAction();
+  return (
+    <div>
+      <p>Require full separation: <strong>{required ? "on" : "off"}</strong>.</p>
+      <p>{SEPARATION_STATEMENT}</p>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/separation", body: { required: !required }, method: "PUT" },
+        required ? "Full separation is no longer required; each package's case follows its people." : "Full separation is now required on every project.")}>
+        {required ? "Stop requiring full separation" : "Require full separation"}</button>
+      {region}
+    </div>
+  );
+}
+
 export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
 }) {
@@ -113,6 +130,11 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
       <label>Evidence reviewer <select aria-label={`Evidence reviewer of ${name}`} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
         {!reviewerId && <option value="">(none designated)</option>}{members.filter((m) => m.user_id !== approverId).map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>{" "}
       <button disabled={busy || !reviewer || reviewer === reviewerId} onClick={() => void run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: reviewer, requestId: rid() }), `Evidence reviewer of ${name} designated.`)}>Designate evidence reviewer</button>
+      {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
+          current approver, who has no control here (a replacement is appointed first) */}
+      <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => <li key={m.user_id}>{m.email}{" "}
+        <button aria-label={`Remove ${m.email} from ${name}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+          `${m.email} removed from ${name}.`)}>Remove from project</button></li>)}</ul>
       {region}
     </div>
   );

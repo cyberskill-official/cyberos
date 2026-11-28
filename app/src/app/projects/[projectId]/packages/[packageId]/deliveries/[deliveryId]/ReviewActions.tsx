@@ -15,11 +15,13 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed }: {
+export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed, oneCase = false }: {
   deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean; needsReview: boolean; /** the requested review is this viewer's one primary act (F-UX-01) */ reviewPrimary?: boolean; blockers: string[]; scopeBlockers: string[];
   projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext;
   /** a contributor is declared on this version: attribution, which no override stands in for (C-32; gate2_accept checks it first) */
-  attributed: boolean }) {
+  attributed: boolean;
+  /** a one-person package (REQ-TEAM-03): the independent review of this exact version takes the other member's review's place */
+  oneCase?: boolean }) {
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
   // the finding acted on is the one shown: the pick while it is listed, else the first listed (a refresh can change the list)
   const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState("");
@@ -66,14 +68,14 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && attributed && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired)) && gateRationale.trim() !== "";
   // what the button waits for, in the order of the terms above (REC-AUDIT-005 db-delivery-1#7): a review is named only when one is required
   const toState = [changedUnits.length === 0 && "the changed units", !gateRationale.trim() && "the rationale"].filter(Boolean).join(" and ");
-  const oneOverride = "Needs the review by another member (or an override of it) and no blockers; one override is named per verdict.";
+  const oneOverride = `Needs ${oneCase ? "the independent review of this exact version (or an override of the review by another member)" : "the review by another member (or an override of it)"} and no blockers; one override is named per verdict.`;
   const hint = acceptable ? "Your explicit decision; nothing accepts automatically."
     : !attributed ? "No contributor is declared, so this version cannot be accepted."
     : scope.length > 0 ? "Out-of-scope work blocks acceptance."
     : pendingAck.length > 0 && changedUnits.length > 0 ? `Acknowledge ${pendingAck.length} uncounted out-of-scope run(s) first.`
     // missing units or rationale before the review (the audit's break-check for Gate 2 acceptance, review round 1)
     : toState ? `State ${toState}.`
-    : reviewRequired && reviewOverride === null ? (evidence.length || gsUnproved ? oneOverride : "Needs another member's review.")
+    : reviewRequired && reviewOverride === null ? (evidence.length || gsUnproved ? oneOverride : oneCase ? "Needs an independent review of this exact version." : "Needs another member's review.")
     : reviewRequired ? oneOverride
     : evidence.length ? `${evidence.length} blocker(s) — see above` : "The generated-scope proof would be refused — see above.";
   return (
@@ -107,7 +109,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
       )}
       {isApprover && canAccept && (
         <div><strong>Delivery acceptance (Gate 2)</strong>{" "}
-          {reviewOverride && <span>You contributed; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
+          {reviewOverride && <span>{oneCase ? "No independent review of this exact version" : "You contributed; no review by another member"} — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
           {scope.length > 0 && <span>Out-of-scope work: {scope.length} run task(s) outside the approved revision; no override stands in for it. </span>}
           {!attributed && <span>No accountable contributor is declared on this version; no override stands in for attribution. </span>}
           {evidenceOverride && !reviewRequired && attributed && <span>{evidence.length} blocker(s) — a recorded override of evidence sufficiency by {evidenceOverride.actor_email} stands in for it. </span>}
