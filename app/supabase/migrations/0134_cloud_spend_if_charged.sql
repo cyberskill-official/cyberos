@@ -11,8 +11,10 @@
 --       invalid_output, tool_call_output (cloud_fail); every cloud_result, stored or refused (requester out, profile paused or
 --       unselected, key changed: cloud_job_refusal, or store_job_result's REQ-AI-13 refusal), settled with the usage it reports
 --   the outcome is unknown: settled at the estimate
---       provider_timeout, provider_unreachable (no answer or a dropped connection, which may follow a charged request); a lease
---       the server held that lapses or expires (expire_jobs)
+--       provider_timeout, provider_unreachable (no answer or a dropped connection, which may follow a charged request; it also
+--       covers a connection never made, so it may over-count, never under-count); a lease the server held that lapses or expires
+--       (expire_jobs); a job the server holds that its requester cancels (cancel_inference_job) or whose requester's admission
+--       ends (end_admission): the send may already be at the provider, and its own result or failure then finds the claim gone
 --
 -- A job requeued after a lapsed lease is sent again on a new reservation, taken at the claim; refused cap when the cap cannot cover
 -- it. Member-key jobs reserve nothing (REQ-KEY-05), so for them nothing changes. Workstation jobs are unchanged.
@@ -27,10 +29,15 @@
 --                        again through reserve_allowance; refused cap through end_cloud_job_refused when the cap cannot cover it
 -- expire_jobs            locks the server-held jobs whose lease lapsed or expired (job rows first, then org_policy in the settle,
 --                        the order cloud_result and cloud_fail keep), ends or requeues them as before, then settles them
+-- cancel_inference_job   a job the server holds (claimed, no device) is settled before the cancel's release (job row, then
+--                        org_policy, as cloud_result); a queued job and a workstation's are released as before (agent review H1)
+-- end_admission          the person's jobs the server holds have their reservations marked settled before the jobs end refused;
+--                        a plain update, not settle_job_reservation: end_admission holds the person's users row and
+--                        reserve_allowance holds org_policy while its insert takes that row for key share (agent review H2)
 --
 -- Each function is redefined from its current definition with only the anchored text changed; the block fails the migration unless
 -- each anchor occurs exactly once (as 0066). AC-07 and REQ-AI-13 read otherwise and are restated by the analyst (spec-debt-DEC-323).
--- Signatures and grants are unchanged. tests/api/cloud_spend.test.ts; tests/audit4_races.test.ts (real database).
+-- Signatures and grants are unchanged. tests/api/cloud_spend.test.ts, tests/cloud_jobs.test.ts (PGlite, one connection).
 
 create or replace function cloud_failure_charged(p_reason text) returns boolean
 language sql immutable set search_path = public as $$
@@ -88,7 +95,16 @@ $a$),
 $a$,
      $a$  perform settle_job_reservation(x, null) from unnest(v_sent) x;   -- DEC-323: settled at the estimate, before the releases below
   update allowance_reservations r set status = 'released', amount_usd = 0
-$a$)
+$a$),
+    (8, 'cancel_inference_job(uuid, uuid, uuid)'::regprocedure,
+     $a$  update allowance_reservations set status = 'released', amount_usd = 0 where job_id = p_job and status = 'reserved';$a$,
+     $a$  if v_job.status = 'claimed' and v_job.device_id is null then perform settle_job_reservation(p_job, null); end if;   -- DEC-323: may be at the provider
+  update allowance_reservations set status = 'released', amount_usd = 0 where job_id = p_job and status = 'reserved';$a$),
+    (9, 'end_admission(uuid, text, uuid, uuid)'::regprocedure,
+     $a$  update inference_jobs set status = 'refused', refusal_reason = 'requester_not_member'$a$,
+     $a$  update allowance_reservations r set status = 'settled'   -- DEC-323: the server's sends in flight may be at the provider
+    from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'claimed' and j.device_id is null and r.status = 'reserved';
+  update inference_jobs set status = 'refused', refusal_reason = 'requester_not_member'$a$)
   ) as t(n, fn, old, new)
   order by n
   loop
@@ -101,7 +117,7 @@ $a$)
 end $$;
 
 -- Privileges: service_role only, as before (create or replace keeps them; stated, as since 0013).
-revoke execute on function cloud_fail(uuid, uuid, text, integer, text, uuid), cloud_result(uuid, uuid, jsonb, uuid), cloud_claim(uuid), expire_jobs()
-  from public, anon, authenticated;
-grant execute on function cloud_fail(uuid, uuid, text, integer, text, uuid), cloud_result(uuid, uuid, jsonb, uuid), cloud_claim(uuid), expire_jobs()
-  to service_role;
+revoke execute on function cloud_fail(uuid, uuid, text, integer, text, uuid), cloud_result(uuid, uuid, jsonb, uuid), cloud_claim(uuid), expire_jobs(),
+  cancel_inference_job(uuid, uuid, uuid), end_admission(uuid, text, uuid, uuid) from public, anon, authenticated;
+grant execute on function cloud_fail(uuid, uuid, text, integer, text, uuid), cloud_result(uuid, uuid, jsonb, uuid), cloud_claim(uuid), expire_jobs(),
+  cancel_inference_job(uuid, uuid, uuid), end_admission(uuid, text, uuid, uuid) to service_role;

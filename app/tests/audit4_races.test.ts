@@ -10,9 +10,11 @@
 // end or withdrawal waits, it waits on the saved row's foreign keys and its deletion removes the key (0115, 0116), 0119 or not.
 // Audit finding admission/end-admission-grant-race (REQ-KEY-09, REQ-ACC-02; 0135): every grant that an admission end ends, run
 // while an end is uncommitted, waits for it (the subject's users row for share; org_admins for a handover) and is refused, so no
-// membership, approver, evidence reviewer, project approver, GOD holding, device or owner outlives the end. Without 0135 the grant
-// still waits (on a foreign key or the owner row) but decides on its stale read and succeeds. Where the end waits for the grant,
-// it ends what was granted or refuses (approver). The reverse handover is not run: it would move staging's owner.
+// membership, approver, evidence reviewer, project approver, GOD holding, device or owner outlives the end. Without 0135 the six
+// grants still wait (on a foreign key) but decide on their stale read and succeed; the handover does not wait at all ("did not
+// wait"): its test person has no auth identity, so move_org_admin would refuse before the owner row, and the test guards the new
+// lock, not the owner move itself. Where the end waits for the grant, it ends what was granted or refuses (approver). The
+// reverse handover is not run: it would move staging's owner.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";

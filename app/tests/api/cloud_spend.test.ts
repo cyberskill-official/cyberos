@@ -2,8 +2,8 @@
 // 0134): a cloud request on the organization's key counts against the shared cap when the provider may have charged for it. The
 // #585 review's scenario (a draft whose answers are always invalid, repeated) now stops at the cap; a provider's error releases; an
 // unknown outcome (no answer in time) settles; a lapsed lease settles and the next send reserves again, refused cap when the cap
-// cannot cover it; a member's key still reserves nothing. Server send through the routes' own resolver to the stub provider on
-// 127.0.0.1; synthetic keys only.
+// cannot cover it; a job the server holds that is cancelled or whose requester's admission ends settles; a member's key still
+// reserves nothing. Server send through the routes' own resolver to the stub provider on 127.0.0.1; synthetic keys only.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -125,6 +125,28 @@ describe("count it if charged (DEC-323; REQ-AI-07)", () => {
     expect(await q(`select status, refusal_reason from inference_jobs where id = $1`, [b.body.job_id]).then((x) => x.rows)).toEqual([{ status: "refused", refusal_reason: "cap" }]);
     expect(await reservations(b.body.job_id)).toEqual([{ status: "settled", amount_usd: "0.0500" }]);
     await capRoom(1000);
+  });
+
+  it("a job the server holds and its requester cancels is settled; a queued one is released (agent review H1)", async () => {
+    const p = await cloud();
+    const a = await ask(U.demo, p);
+    expect(await rpc("cloud_claim", [a.body.job_id])).toMatchObject({ status: "claimed" });
+    expect(await rpc("cancel_inference_job", [a.body.job_id, U.demo, randomUUID()])).toMatchObject({ status: "cancelled", was: "claimed" });
+    expect(await reservations(a.body.job_id)).toEqual([{ status: "settled", amount_usd: "0.0500" }]);
+    const b = await ask(U.demo, p);
+    expect(await rpc("cancel_inference_job", [b.body.job_id, U.demo, randomUUID()])).toMatchObject({ status: "cancelled", was: "queued" });
+    expect(await reservations(b.body.job_id)).toEqual([{ status: "released", amount_usd: "0.0000" }]);
+  });
+
+  it("an admission end settles the person's job the server holds and releases a queued one (agent review H2)", async () => {
+    const p = await cloud(); const x = randomUUID();
+    await q(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `spend-${x.slice(0, 8)}@example.test`]);
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, x, U.stephen]);
+    const a = await ask(x, p); const b = await ask(x, p);
+    expect(await rpc("cloud_claim", [a.body.job_id])).toMatchObject({ status: "claimed" });
+    expect(await rpc("end_admission", [x, "spend test", U.stephen, randomUUID()])).toMatchObject({ status: "ended", requests_ended: 2 });
+    expect(await reservations(a.body.job_id)).toEqual([{ status: "settled", amount_usd: "0.0500" }]);
+    expect(await reservations(b.body.job_id)).toEqual([{ status: "released", amount_usd: "0.0000" }]);
   });
 
   it("a member's key still reserves nothing, whatever the outcome", async () => {
