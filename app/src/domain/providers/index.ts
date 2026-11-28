@@ -28,7 +28,11 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 }
 
 /** Why the server ended a cloud job failed, declared once (DEC-248 clause 1): cloud_fail's own list (0114) is pinned to it in
- *  tests/provider_adapter.test.ts. A provider's answer is never stored, only one of these and the HTTP status. */
+ *  tests/provider_adapter.test.ts. A provider's answer is never stored, only one of these and the HTTP status.
+ *  The reason is also how the server tells the database what happened at the provider (DEC-323, 0134): an organization-key job's
+ *  reservation is released for a job never sent or refused by the provider with an error, and settled at its estimate when the
+ *  provider answered (invalid_output, tool_call_output) or the outcome is unknown (provider_timeout, provider_unreachable):
+ *  cloud_failure_charged, pinned in tests/api/cloud_spend.test.ts. */
 export const CLOUD_FAILURE_REASONS = [
   "key_unavailable",        // the resolver had no usable key (T-KEYS01-05 decides which; until then always)
   "key_invalid",            // the provider answered 401: the key is not valid (ADR-010 point 4)

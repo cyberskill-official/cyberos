@@ -134,7 +134,9 @@ describe("lease, failure and REQ-AI-13", () => {
     await q(`update inference_jobs set expires_at = now() - interval '1 second' where id = $1`, [r.job_id]);
     await rpc("expire_jobs", []);
     expect((await job(r.job_id)).availability.at(-1)).toMatchObject({ event: "expired_running", detail: "the job expired while the server held it" });
-    expect(await reservation(r.job_id)).toBe("released");
+    // DEC-323 (0134): sent, outcome unknown: the lapse settled the first reservation, the second send took a new one, the expiry settled it
+    expect((await q<{ status: string }>(`select status from allowance_reservations where job_id = $1 order by created_at, id`, [r.job_id])).rows.map((x) => x.status))
+      .toEqual(["settled", "settled"]);
   });
 
   it("a failure releases the reservation and keeps the code and HTTP status, never a provider's text; unknown reasons are refused", async () => {
@@ -148,13 +150,13 @@ describe("lease, failure and REQ-AI-13", () => {
     expect((await rpc("inference_job_view", [r.job_id, U.demo])).reason).toBe("provider_forbidden");
   });
 
-  it("REQ-AI-13 at the result: paused after the claim, the result stores nothing and ends refused with its reservation released", async () => {
+  it("REQ-AI-13 at the result: paused after the claim, the result stores nothing and ends refused; the provider answered, so its reservation is settled (DEC-323)", async () => {
     const r = await request(); const c = await rpc("cloud_claim", [r.job_id]);
     await rpc("set_ai_pause", [project, true, "audit", U.stephen, randomUUID()]);
     const a = await rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify(good), randomUUID()]);
     expect(a).toEqual({ status: "refused", job_id: r.job_id, reason: "paused", proposed: false });
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: "paused", result_proposal_id: null });
-    expect(await reservation(r.job_id)).toBe("released");
+    expect(await reservation(r.job_id)).toBe("settled");
     await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]);
   });
 
