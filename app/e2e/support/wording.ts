@@ -17,7 +17,8 @@ import { SHORT_BUTTONS, SHOWN_VALUE_ATTR, TERMS, replacedTerms, termId, termUses
  *  entry in help; the page check fills it, the source check applies the same rule to the source (tests/ui/wording.test.ts). */
 export type Wording = { headings: string[]; buttons: string[]; text: string; terms?: Array<{ term: string; linked: boolean }> };
 /** Elements whose text is not a use of a term: no link can stand there (inside another link, a control or a heading). */
-export const NOT_A_USE = ["h1", "h2", "h3", "h4", "h5", "h6", "button", "a", "summary", "label", "legend", "option", "select", "th", "caption", "code", "pre", "textarea"];
+// an action's announcement in a live region is a result message, not the screen's own text (T-DAY01-10)
+export const NOT_A_USE = ["h1", "h2", "h3", "h4", "h5", "h6", "button", "a", "summary", "label", "legend", "option", "select", "th", "caption", "code", "pre", "textarea", '[role="status"]', '[role="alert"]'];
 /** The first use of each term on a screen that is not inside a link to its help entry (REQ-DAY-08). */
 export const termLinkProblems = (terms: NonNullable<Wording["terms"]>) =>
   terms.filter((t) => !t.linked).map((t) => `first use of "${t.term}" is not a link to its help entry`);

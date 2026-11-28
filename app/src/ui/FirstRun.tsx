@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
+import { Term } from "@/ui/Term";
 
 // The first-run panel of My work (spec REQ-DAY-01; plan §19; T-DAY01-02): per project, the person's roles in words with the
 // glossary's sentence, who holds the other roles, and the next step or that nothing waits; for the organization owner the setup
@@ -40,10 +41,10 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   return (
     <details open={(p.recent?.length ?? 0) === 0} data-first-run={p.project_id}>
       <summary>{p.name}: you are {roles.map((r) => words(r).toLowerCase()).join(", ")}</summary>
-      <ul>{roles.map((r) => <li key={r}><strong>{words(r)}.</strong> {roleSentence(r)}</li>)}</ul>
-      <p>{p.is_approver ? "You are the project approver." : p.approver ? `Project approver: ${p.approver}.` : "No project approver is designated yet."}{" "}
+      <ul>{roles.map((r) => <li key={r}><strong><Term term={ROLES.find((x) => x.id === r)!.term}>{words(r)}</Term>.</strong> {roleSentence(r)}</li>)}</ul>
+      <p>{p.is_approver ? "You are the project approver." : p.approver ? <><Term>Project approver</Term>: {p.approver}.</> : "No project approver is designated yet."}{" "}
         {one ? "No evidence reviewer is needed on a project of one person." : p.is_evidence_reviewer ? "You are the evidence reviewer."
-          : p.evidence_reviewer ? `Evidence reviewer: ${p.evidence_reviewer}.` : "No evidence reviewer is designated yet."}</p>
+          : p.evidence_reviewer ? <><Term>Evidence reviewer</Term>: {p.evidence_reviewer}.</> : "No evidence reviewer is designated yet."}</p>
       <p>{first ? <>Your next step: {first.href ?? ADMIN_HREF[first.kind] ? <Link href={(first.href ?? ADMIN_HREF[first.kind])!}>{first.sentence}</Link> : first.sentence}</>
         : "Nothing waits on you in this project."}</p>
     </details>

@@ -43,23 +43,23 @@ const part = (html: string, id: string) => html.slice(html.indexOf(`data-first-r
 describe("roles in words, the other roles' holders and the next step (AC-DAY-01)", () => {
   it("member only: Member with its sentence; the approver and evidence reviewer by name; nothing waits", async () => {
     const html = part(await render([project()]), "p1");
-    expect(html).toContain("<strong>Member.</strong> " + esc(roleSentence("member")));
-    expect(html).not.toContain("Project approver.</strong>");
-    expect(html).toContain("Project approver: Ann.");
-    expect(html).toContain("Evidence reviewer: Rae.");
+    expect(html).toContain(">Member</a>.</strong> " + esc(roleSentence("member")));
+    expect(html).not.toContain(">Project approver</a>.</strong>");
+    expect(html).toContain(">Project approver</a>: Ann.");
+    expect(html).toContain(">Evidence reviewer</a>: Rae.");
     expect(html).toContain("Nothing waits on you in this project.");
   });
   it("approver: Project approver with its sentence, the next step is the first item of their turn, linked", async () => {
     const html = part(await render([project({ is_approver: true, approver: "Me", waiting: [decide] })]), "p1");
-    expect(html).toContain("<strong>Project approver.</strong> " + esc(roleSentence("project-approver")));
+    expect(html).toContain(">Project approver</a>.</strong> " + esc(roleSentence("project-approver")));
     expect(html).toContain("You are the project approver.");
     expect(html).toContain('Your next step: <a href="/projects/p1/packages/k/revisions/r">Decide on the plan: Billing — revision #2 in Pilot');
   });
   it("evidence reviewer; reviewer of the approver's work on two or more people", async () => {
     const html = part(await render([project({ is_evidence_reviewer: true, evidence_reviewer: "Me" })]), "p1");
-    expect(html).toContain("<strong>Evidence reviewer.</strong> " + esc(roleSentence("evidence-reviewer")));
+    expect(html).toContain(">Evidence reviewer</a>.</strong> " + esc(roleSentence("evidence-reviewer")));
     expect(html).toContain("You are the evidence reviewer.");
-    expect(html).toContain("<strong>Reviewer of the approver&#x27;s work.</strong>");
+    expect(html).toContain(">Reviewer of the approver&#x27;s work</a>.</strong>");
   });
   it("a project of one person says no evidence reviewer is needed; none designated is said", async () => {
     expect(part(await render([project({ is_approver: true, project_team_case: "one", evidence_reviewer: null })]), "p1")).toContain("No evidence reviewer is needed on a project of one person.");
