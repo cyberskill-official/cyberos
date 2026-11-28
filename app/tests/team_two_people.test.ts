@@ -56,14 +56,14 @@ describe("Gate 1, two people (AC-TEAM-02)", () => {
     const o = await t.override(project, rev, A);
     expect(await t.approve(rev, A, o)).toMatchObject({ status: "approved", override_rule: "C-11" });
   });
-  it("the other person's admission also ended: the refusal names S first", async () => {
+  it("the other person's admission also ended: the refusal names the organization owner first", async () => {
     const B = await t.person();
     const { project, pkg } = await t.project(A, [B]);
     const rev = await t.revision(pkg, A);
     await removeByOwner(project, B);
     await t.rpc("end_admission", [B, "left the organization", U.stephen, rid()]);
     await expect(t.approve(rev, A)).rejects.toThrow(
-      /^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member\. The organization owner \(S\) admits them again first, then the approver adds them as a member, or a rule-override holder records an override of the review by another member\.$/);
+      /^ERR_UNPROCESSABLE: \[team:other_person_not_member\] The other counted person must review this subject, and they are not a current member\. The organization owner admits them again first, then the approver adds them as a member, or a rule-override holder records an override of the review by another member\.$/);
   });
   it("the other person removed after reviewing: their review still counts", async () => {
     const B = await t.person();
@@ -148,11 +148,11 @@ describe("Assessments, proofs and Gate 2, two people (AC-TEAM-02)", () => {
     expect(await t.counted(run, sub)).toBe(p.proof_id);                 // the two-person package counts it
     expect(await t.counted(run, sub2)).toBeNull();                       // the full-separation package never counts the creator's proof
   });
-  it("with no evidence reviewer designated: assessment and proof refused no_evidence_reviewer; Gate 2 stays blocked naming S", async () => {
+  it("with no evidence reviewer designated: assessment and proof refused no_evidence_reviewer; Gate 2 stays blocked naming the organization owner", async () => {
     const { B, sub, run } = await delivered({ designate: false });
     await expect(t.assess(sub, B)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[team:no_evidence_reviewer\] No evidence reviewer is designated for this project\.$/);
     await expect(t.prove(run, B)).rejects.toThrow(/\[team:no_evidence_reviewer\]/);
-    await expect(t.accept(sub, A)).rejects.toThrow(/not acceptable: criterion AC-1 not yet assessed; \[team:no_evidence_reviewer\] No evidence reviewer is designated for this project\. S designates a current member other than the approver as the evidence reviewer\.$/);
+    await expect(t.accept(sub, A)).rejects.toThrow(/not acceptable: criterion AC-1 not yet assessed; \[team:no_evidence_reviewer\] No evidence reviewer is designated for this project\. The organization owner designates a current member other than the approver as the evidence reviewer\.$/);
     expect(await t.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
   });
   it("the approver contributed and the other person was removed before reviewing: other_person_not_member naming the approver", async () => {
