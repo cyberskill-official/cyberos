@@ -1,0 +1,116 @@
+---
+id: REV-SDD-024
+title: Revision v0.24 — change manifest (restating the spec debts of DEC-318, DEC-320, DEC-321, DEC-323, DEC-324 and DEC-325 and the text gaps of the five builds)
+date: 2026-11-28
+status: draft package for Gate 1 in one-person mode; not approved
+derives_from: DEC-318, DEC-320, DEC-321, DEC-323, DEC-324, DEC-325; open items keys01-text-gaps (PRG-2277), apps01-files-gap (PRG-2280), apps01-nonadmitted (PRG-2281), team01-display-name-example and team01-report-already-bound (PRG-2326), team01-upgrade-test-column (PRG-2330), team01-trace-count (PRG-2334), team01-plan-rows-81-84 (PRG-2344), ver01-published-source (PRG-2359), ver01-refused-release-tag and ver01-shell-release-build (PRG-2360), day01-text-gaps (PRG-2395)
+owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
+branch: rev/v0.24-2026-11-28 (local only)
+---
+
+# Revision v0.24 — restating what was decided and built since revision v0.23
+
+Five work packages were built under revisions v0.22 and v0.23 (SDD-KEYS-01, SDD-APPS-01, SDD-TEAM-01, SDD-VER-01,
+SDD-DAY-01). Building and reviewing them, and the security audit of 2026-11-28, left sentences in the approved subject that
+no longer read as decided: six decisions of Stephen's that the text does not state yet, and gaps the builds reported where
+the text was silent, named a thing that does not exist, or said something other than what could be built. A gate verdict
+waits while spec debt is open (REC-AUDIT-002 F-07), so the Gate 2 of each of the five packages follows this revision.
+
+This revision restates. It adds and removes no requirement, criterion, plan row or task, adds or widens no work package,
+and asks Stephen no new question: the two questions it needed are answered (DEC-324, DEC-325).
+
+## 1. Changes to the approved subject
+
+| File | Change | Source |
+|---|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.16; the constitution line names v0.10 as adopted (DEC-316) and the custody line the tag `baseline-v0.5-accepted` as made. REQ-AI-07, AC-07, REQ-AI-13, REQ-KEY-06: the reservation of a request the server sent on the organization's key. REQ-KEY-11, AC-75: the required cost estimate. REQ-KEY-08: `keys reset` is a guarded write. REQ-APP-03, AC-76: a signed-in account that is not admitted. REQ-DAY-10: one of the three held words was on no screen. REQ-VER-04: what published means, a shell's release, a refused release tag. REQ-TEAM-04: the proof that counts in full separation. REQ-TEAM-05: who is refused the review bundle and how; a report whose bytes the project already holds. REQ-TEAM-06: what the count counts | §2 |
+| `sdd/plan/plan.md` | version 0.21 (derives from spec v0.16; constitution v0.10 adopted). §6 rows 07, 74, 75, 76, 81, 84, KEY-01, TEAM-05. §20 "Mechanism": published, a refused release tag, a shell's release. §21 R-35: the upgrade test's comparison | §2 |
+| `sdd/plan/adr/ADR-010-provider-keys.md` | points 2, 4, 5 and 6, one clause or sentence each (the log, the sent request's reservation, the estimate, `keys reset`, the deny-list pattern) | DEC-318, DEC-323, DEC-324; keys01-text-gaps |
+| `sdd/plan/adr/ADR-011-application-shells.md` | point 7, one clause (candidate tag, the shell's release) | DEC-320 |
+| `sdd/plan/adr/ADR-012-turn-notices.md` | point 5: `nodemailer` is MIT-0, not MIT | day01-text-gaps |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | point 3, two sentences restated (the proof that counts in `full`); point 5, the display-name example and the already-bound report; point 7, what the count counts | DEC-321; team01 items |
+| `sdd/tasks/tasks.md` | version 0.21 (derives from spec v0.16, plan v0.21). §1 row "v0.24 package". T-KEYS01-03 and T-APPS01-01 file lists; T-KEYS01-04, -05, -07; T-APPS01-01's check; T-VER01-01; T-TEAM01-04 | §2 |
+
+Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-009, the baselines, `docs/**`, `app/**`,
+`sdd/tools/**`, and every requirement, criterion, plan row and task not named above. Each restated passage carries the
+mark "SPEC v0.16", "plan v0.21", "tasks v0.21" or "revision v0.24", so the diff and a search for the mark agree.
+
+## 2. Each item, what the text now says, and where
+
+| Item | Decided or built | Spec | Plan / ADR | Tasks |
+|---|---|---|---|---|
+| spec-debt-DEC-318 | S adds a cloud profile with an estimated cost per request above zero; it is stored as paid with it; a profile without one cannot be used on the organization's key | REQ-KEY-11, AC-75 | row 75; ADR-010 point 5 | T-KEYS01-04 |
+| spec-debt-DEC-323, spec-debt-DEC-324 | A request the server sent on the organization's key settles at its estimate when the provider answered or the outcome is not known; it is released when the provider refused it with an error or it never reached the provider (address not resolved, connection refused, TLS check failed); a request sent again reserves again | REQ-AI-07, AC-07, REQ-AI-13, REQ-KEY-06 | rows 07 and 74; ADR-010 point 4 | T-KEYS01-05 |
+| spec-debt-DEC-321 | In full separation the proof that counts is chosen as before (the newest proof that passes the checks), plus one check: not by the run's creator. The sentence that named "the newest by the evidence reviewer of its time" as the only one judged, and "the older is never counted", is removed | REQ-TEAM-04 | row TEAM-05; ADR-013 point 3 (two places) | T-TEAM01-04 |
+| spec-debt-DEC-320 M-1, ver01-published-source | Published: for the SDD application and the kit, a tag whose release-workflow run ended in success, read from the run list; for the shells every `apps-v*` tag. No "release list" is read | REQ-VER-04 | §20 Mechanism | T-VER01-01 |
+| spec-debt-DEC-320 M-2, ver01-shell-release-build | A shell's release is the tag `apps-vYEAR.MONTH.BUILD` on the promoted candidate's commit and builds nothing; builds are archived from candidate tags | REQ-VER-04 | §20 Mechanism; ADR-011 point 7 | — |
+| spec-debt-DEC-320 M-4, spec-debt-DEC-325, ver01-refused-release-tag | A release tag that was refused and published nothing is deleted by the repository owner with his bypass and pushed again, each deletion recorded; a tag that published a release never moves | REQ-VER-04 | §20 Mechanism | T-VER01-01 |
+| team01-plan-rows-81-84 | A member who is not the current approver is refused `ERR_FORBIDDEN`, the approver of a package in another case `not_one_person_case`, a person who cannot see the project as not found | REQ-TEAM-05 | rows 81 and 84 | — |
+| team01-display-name-example | The whole-word rule stands; the example that contradicted it is replaced | — | ADR-013 point 5 | — |
+| team01-report-already-bound | A report whose exact bytes the project already holds gets no new upload; the form refuses it and asks for a new file | REQ-TEAM-05 | ADR-013 point 5 | — |
+| team01-upgrade-test-column | The upgrade test compares a decision row by the installation's own columns (one existing expectation edited, outside row TEAM-03's list) | — | §21 R-35 | — |
+| team01-trace-count | The count is of verdicts recorded with case one or two, shown or not; a manifest counts its export's scope, a trace the revision it traces | REQ-TEAM-06 | ADR-013 point 7 | — |
+| keys01-text-gaps (1) | T-KEYS01-03 needed one migration for the screen's read function | — | — | T-KEYS01-03 files |
+| keys01-text-gaps (2) | A request cannot be refused `member_keys_not_allowed`: withdrawal deletes the member keys, so the request takes the next source | — | row KEY-01 | — |
+| keys01-text-gaps (3) | A key that cannot be read is reported in the server's log and in diagnostics, not in the journal | — | ADR-010 point 2 | — |
+| keys01-text-gaps (4) | `keys reset` is a guarded write, refused while a recovery is in progress; it runs once the restore has ended and before the application serves | REQ-KEY-08 | ADR-010 point 6 | T-KEYS01-07 |
+| keys01-text-gaps (5) | The release deny-list refuses a set value of the key-encryption configuration names, not the bare name | — | ADR-010 point 6 | T-KEYS01-07 |
+| apps01-files-gap | Five files T-APPS01-01 needed and did not list | — | — | T-APPS01-01 files |
+| apps01-nonadmitted | A signed-in account that is not admitted is handed over and exchanged as any other; admission and memberships unchanged, protected actions refused as in the browser | REQ-APP-03, AC-76 | row 76 | T-APPS01-01 check |
+| day01-text-gaps (a) | `nodemailer`'s licence is MIT-0 | — | ADR-012 point 5 | — |
+| day01-text-gaps (b) | "Organization administration" was on no screen; its exception is removed all the same | REQ-DAY-10 | — | — |
+
+## 3. Choices that are the analyst's
+
+Where no decision of Stephen's settles an item, the text is restated to what was built, reviewed and merged, because the
+build is the only reading that the approved criteria, the tests and an independent review have already met:
+
+- **apps01-nonadmitted.** AC-76 and T-APPS01-01 named a test for a non-admitted account without its answer. The built
+  answer is the browser's (REQ-APP-03 "the same admission and membership checks as in the browser", REQ-ACC-01
+  "authentication is separate from admission"). Refusing the hand-over instead would make the shell stricter than the
+  browser and would stop a person waiting for admission from seeing the waiting statement.
+- **Published and a shell's release** follow `release_names.py` as merged in pull request #584; the review kept both
+  open only because the text named a release list that does not exist.
+- **The count** counts by the recorded case, not by the sentence shown. Counting only labelled verdicts would hide a
+  two-person Gate 1 that ran as in full separation from the very count D-045 added to make small-team verdicts visible.
+- **The other team, keys and day items** restate one sentence each to the build, with no alternative that changes what a
+  person can do.
+
+## 4. Not taken into this revision
+
+- **`constitution-c21-c23-cloud`** (PRG-2242): amending C-21 and C-23 is a constitution revision adopted only by Stephen
+  (C-31), due before any cloud profile or member key in CyberSkill's own installation, not before a Gate 2.
+- **`day01-text-gaps` (c)** and **`e2e-base-failures`** (PRG-2396): the local stand-in lacks `add_catalog_profile`; that
+  is a test fault, not a sentence of the approved subject.
+- **The DEC-324 code** (`dec324-not-sent-fix`): the text states the decision; the build is the implementer's, with its
+  review, before the Gate 2 of SDD-KEYS-01.
+- **`ux-pinned-wording-review`** (DEC-296): closed in the records by DEC-314 Q5 and T-DAY01-09, no text change.
+- **Review lows** of the five packages and **`audit-hardening-notes`**: the 2026-12 monthly review.
+
+## 5. Facts checked (2026-11-28, on `impl/first-wave` 79eea0605)
+
+- `sdd/tools/release_names.py` lines 23 to 29 define published per module and the shell's release as stated in §2.
+- `app/supabase/schema.snapshot.sql`: `team_size_verdicts` counts `decisions` by `team_label->>'case'`, by project in the
+  archive, by package in the task and review bundles, by revision in `trace_revision`.
+- `app/supabase/migrations/0123_independent_review.sql`, `independent_review_names`: whole words, both sides reduced to
+  runs of letters and digits; its own example is "Ann" against "Annabel's agent".
+- `app/src/ui/IndependentReviewForm.tsx` line 41: the refusal of a file already in the project.
+- `app/supabase/migrations/0134_cloud_spend_if_charged.sql`: `cloud_result` settles before `cloud_job_refusal`;
+  `cloud_fail` settles the charged reasons; a cancel and an admission end settle a job the server holds.
+- `app/src/domain/keys.ts` line 122: a key that cannot be read is written to the server's log by slot and version.
+- `sdd/tools/sdd_release.py` line 107: the deny-list pattern is `PROVIDER_KEY_ENCRYPTION_KEY_(V<n>|CURRENT)` followed
+  by a set value.
+- `sdd/plan/ops/runbook.md` line 64 already says `keys reset` is refused while a recovery is in progress.
+
+## 6. Path to governing (one-person mode, REV-SDD-018 §3)
+
+1. An independent agent reviews this package against the decisions and the code (C-37's reviewer, high effort); its
+   findings are answered in §8 before Stephen is asked.
+2. Stephen reads this annex and the diff: `git diff 09257379b <package commit> -- sdd/specs sdd/plan sdd/tasks`.
+3. Gate 1 names the package commit, scope SDD-KEYS-01, SDD-APPS-01, SDD-TEAM-01, SDD-VER-01 and SDD-DAY-01 (no package
+   added or widened), in one-person mode with Stephen's override of C-11; his words are recorded.
+4. The analyst records that the package states the debts (`resolves:` for each spec-debt item and each text-gap item of
+   §2), the agent pushes the branch, opens the pull request and merges on the checks; Stephen tags `gate1-v024-<commit>`.
+
+Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited;
+that is expected for a package candidate.
