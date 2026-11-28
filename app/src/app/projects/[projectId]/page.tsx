@@ -1,5 +1,7 @@
+import { Tabs } from "@/ui/Tabs";
+import { arrange } from "@/ui/roles";
 import Link from "next/link";
-import { loadView, frameData } from "@/ui/load";
+import { viewerRoles, loadView, frameData } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { StartDraft, StartPackage } from "./ProjectActions";
 import { ArchiveExport } from "./ArchiveExport";
@@ -27,7 +29,6 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // all three are rendered on the server, the others hidden, so what the screen offered before is still in its markup and every
   // stored link and anchor lands on its content (plan §16). Capabilities and releases and Coverage are their own screens.
   const people = `${base}?tab=people`; const records = `${base}?tab=records`;
-  const cur = (k: string) => (tab === k ? "page" as const : undefined);
   const ad = await loadView<Omit<AdaptersView, "shipped">>("project_adapters", { p_project: projectId });
   // The approver's administration of this project (members, AI pause; REC-AUDIT-004 F-053): read only when the actor is the approver.
   type Admin = { members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
@@ -39,13 +40,10 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   return (
     <Shell frame={frame} trail={[{ href: base, label: v.project.name }]}>
       <h1>{v.project.name}</h1>
-      <nav aria-label="Project" className="app-tabs"><ul>
-        <li><Link href={`/projects/${projectId}`} aria-current={cur("work")}>Work</Link></li>
-        <li><Link href={`/projects/${projectId}/capabilities`}>Capabilities and releases</Link></li>
-        <li><Link href={`/projects/${projectId}/coverage`}>Coverage</Link></li>
-        <li><Link href={people} aria-current={cur("people")}>People and settings</Link></li>
-        <li><Link href={records} aria-current={cur("records")}>Records</Link></li>
-      </ul></nav>
+      {/* the tabs the viewer's roles do not use on day one are behind "More" (REQ-DAY-02; T-DAY01-03) */}
+      <Tabs label="Project" tabs={[{ label: "Work", href: base }, { label: "Capabilities and releases", href: `/projects/${projectId}/capabilities` },
+        { label: "Coverage", href: `/projects/${projectId}/coverage` }, { label: "People and settings", href: people }, { label: "Records", href: records }]} current={tab === "people" ? people : tab === "records" ? records : base}
+        upFront={arrange("project", (await viewerRoles(projectId)).roles).upFront} />
       {/* Work: drafts and packages, each package with its stage and next step, "Start a draft" as the primary action */}
       <div data-tab-panel role="region" aria-label="Work" hidden={tab !== "work"}>
         <p data-purpose>The project&apos;s drafts and packages, each with its stage and next step.</p>

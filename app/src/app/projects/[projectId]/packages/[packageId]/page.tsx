@@ -1,5 +1,6 @@
+import { arrange } from "@/ui/roles";
 import Link from "next/link";
-import { loadView, trailNames, frameData } from "@/ui/load";
+import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ExternalWork, LessonForm, ProgressReport } from "./PackageActions";
 import { Tabs } from "@/ui/Tabs";
@@ -53,7 +54,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       <p data-purpose>One package from its plan to its accepted delivery.</p>
       {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
       <div className="app-spaced">Current approved revision: {sha(v.package.current_approved_revision)} · External work: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</div>
-      <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
+      <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} upFront={arrange("package", (await viewerRoles(projectId)).roles).upFront} />
       {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}
       <div data-tab-panel role="region" aria-label="Plan tab" hidden={tab !== "plan"}>
         <Panel title="Revisions">

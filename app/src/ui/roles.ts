@@ -5,7 +5,7 @@ import { TERMS } from "@/ui/terms";
 
 export type RoleId = "member" | "project-approver" | "evidence-reviewer" | "approver-work-reviewer" | "organization-owner" | "rule-override";
 /** A screen or the frame whose entries (tabs, sections, links) the collapse arranges. */
-export type LayoutScreen = "frame" | "project" | "draft" | "package" | "delivery" | "revision" | "organization";
+export type LayoutScreen = "frame" | "project" | "draft" | "package" | "delivery" | "organization";
 
 export type Role = {
   id: RoleId;
@@ -40,8 +40,9 @@ export const LAYOUT_ENTRIES: Record<LayoutScreen, string[]> = {
   project: ["Work", "Capabilities and releases", "Coverage", "People and settings", "Records"],
   draft: ["Write", "Discover"],
   package: ["Plan", "Work", "Deliveries", "History"],
-  revision: ["Revision", "Decision"],
-  delivery: ["Delivery", "Assessments", "Decision", "Independent review"],
+  // the delivery screen keeps every part up front for every role; the order changes: the assessments first for whoever records them.
+  // The revision screen, its decision and the delivery's decision and independent-review form stay as they are for every role.
+  delivery: ["Delivery", "Assessments"],
   organization: ["People", "Projects", "AI", "Maintenance"],
 };
 
@@ -66,12 +67,11 @@ const CONDITIONAL: Partial<Record<LayoutScreen, Record<string, keyof LayoutFacts
  *  A role absent from a screen leaves that screen to the other roles (a screen none of the viewer's roles lists shows all). The
  *  first-session walks may move an entry; the table is then changed here, never per screen. */
 const MEMBER: Partial<Record<LayoutScreen, string[]>> = {
-  frame: ["My work"], project: ["Work"], draft: ["Write"], package: ["Plan", "Work", "Deliveries"],
-  revision: ["Revision"], delivery: ["Delivery"],
+  frame: ["My work"], project: ["Work"], draft: ["Write"], package: ["Plan", "Work", "Deliveries"], delivery: ["Delivery", "Assessments"],
 };
 export const ROLE_LAYOUT: Record<RoleId, Partial<Record<LayoutScreen, string[]>>> = {
   member: MEMBER,
-  "project-approver": { ...MEMBER, project: ["Work", "People and settings"], revision: ["Revision", "Decision"], delivery: ["Delivery", "Decision"] },
+  "project-approver": { ...MEMBER, project: ["Work", "People and settings"] },
   // the assessments first on a delivery
   "evidence-reviewer": { ...MEMBER, delivery: ["Assessments", "Delivery"] },
   "approver-work-reviewer": MEMBER,
@@ -79,10 +79,9 @@ export const ROLE_LAYOUT: Record<RoleId, Partial<Record<LayoutScreen, string[]>>
   // unchanged: the override control stays where it is today, in the detail where a gate is blocked
   "rule-override": {},
 };
-/** The approver of a one-person project (REQ-TEAM-01) also sees the assessments first and the independent-review form up front. */
-export const ONE_PERSON_APPROVER: Partial<Record<LayoutScreen, string[]>> = {
-  delivery: ["Assessments", "Delivery", "Decision", "Independent review"], revision: ["Revision", "Decision"],
-};
+/** The approver of a one-person project (REQ-TEAM-01) also sees the assessments first on a delivery; the independent-review form
+ *  before each gate is already up front on the revision and the delivery while the case is one person. */
+export const ONE_PERSON_APPROVER: Partial<Record<LayoutScreen, string[]>> = { delivery: ["Assessments", "Delivery"] };
 
 /** What a viewer holding these roles sees up front on a screen, in the order given (a role listing an entry first puts it first),
  *  and what is behind "More": the union of the roles' up-front entries, plus the conditional entries whose fact holds. */

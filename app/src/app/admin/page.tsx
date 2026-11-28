@@ -1,3 +1,4 @@
+import { arrange } from "@/ui/roles";
 import { loadView, frameData } from "@/ui/load";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -76,7 +77,9 @@ export default async function AdminPage(props?: AdminProps) {
     <Shell frame={frame}>
       <h1>Organization</h1>
       <p data-purpose>The organization owner&apos;s administration: people, projects, AI and maintenance. It shows no project content: names, roles and members only.</p>
-      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
+      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
+        upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
+          maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }).upFront} />
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">

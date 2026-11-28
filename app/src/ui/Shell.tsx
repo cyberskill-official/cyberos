@@ -7,6 +7,8 @@ import { PageStatus } from "@/ui/announce";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
 import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
+import { arrange } from "@/ui/roles";
+import { More } from "@/ui/More";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
@@ -14,15 +16,22 @@ export const SignOut = () => (
 /** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
  *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), the
  *  signed-in account and sign-out. Each page passes the account (frameData in @/ui/load). */
-export type FrameData = { account: string; owner: boolean; keys?: boolean };
-export const Frame = ({ account = "", owner = false, keys = false }: Partial<FrameData>) => (
+export type FrameData = { account: string; owner: boolean; keys?: boolean; workstation?: boolean };
+/** `workstation`: a workstation profile is selected in one of the person's projects; until then My workstation is behind "More"
+ *  (REQ-DAY-02, roles.ts; T-DAY01-03). Left out, it stays up front as before. */
+export const Frame = ({ account = "", owner = false, keys = false, workstation = true }: Partial<FrameData>) => {
+  const up = arrange("frame", ["member"], { workstation }).upFront;
+  const ws = <Link href="/devices">My workstation</Link>;
+  return (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
-    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link><Link href="/devices">My workstation</Link>{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}</nav>
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{up.includes("My workstation") ? ws : null}{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
+      {up.includes("My workstation") ? null : <More>{ws}</More>}</nav>
     {account ? <span className="app-account">{account}</span> : null}
     <SignOut />
   </header>
-);
+  );
+};
 /** One entry of the trail: a record by its own name and its address (REQ-UI-03 (1)). */
 export type TrailEntry = { href: string; label: string };
 /** A screen under a project: the trail names the project and its records, each a link, the last one this screen. */

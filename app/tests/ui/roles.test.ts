@@ -28,9 +28,9 @@ describe("arrange: up front and behind More (REQ-DAY-02's table)", () => {
   it("evidence reviewer: the assessments first on a delivery", () => {
     expect(arrange("delivery", ["member", "evidence-reviewer"]).upFront[0]).toBe("Assessments");
   });
-  it("one-person approver: assessments first and the independent-review form up front", () => {
-    const a = arrange("delivery", ["member", "project-approver"], {}, true);
-    expect(a.upFront[0]).toBe("Assessments"); expect(a.upFront).toContain("Independent review");
+  it("one-person approver: assessments first; a member and an approver of two people keep the delivery's order; nothing behind More", () => {
+    expect(arrange("delivery", ["member", "project-approver"], {}, true)).toEqual({ upFront: ["Assessments", "Delivery"], more: [] });
+    expect(arrange("delivery", ["member", "project-approver"])).toEqual({ upFront: ["Delivery", "Assessments"], more: [] });
   });
   it("conditions: Discover with AI on, My workstation with a profile selected, AI and Maintenance once they exist", () => {
     expect(arrange("draft", ["member"]).more).toEqual(["Discover"]);
@@ -52,5 +52,53 @@ describe("projectRoles: the roles in one project from the resume view", () => {
     expect(projectRoles({ is_evidence_reviewer: true, approver: "A", project_team_case: "two" })).toEqual(["member", "evidence-reviewer", "approver-work-reviewer"]);
     expect(projectRoles({ approver: "A", project_team_case: "one" })).toEqual(["member"]);
     expect(projectRoles({ approver: null, project_team_case: "full" })).toEqual(["member"]);
+  });
+});
+
+// T-DAY01-03 (plan §6 row DAY-05, the screens' part; AC-77 tab address): every screen reads its up-front tabs from roles.ts only, and a
+// tab behind "More" named by the address opens with "More" expanded on it.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+import { Tabs, projectTabs } from "@/ui/Tabs";
+import { Frame } from "@/ui/Shell";
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+const src = (p: string) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
+
+describe("the screens read the one table (REQ-DAY-02)", () => {
+  const SCREENS: Array<[string, LayoutScreen]> = [
+    ["app/projects/[projectId]/page.tsx", "project"], ["app/projects/[projectId]/capabilities/page.tsx", "project"], ["app/projects/[projectId]/coverage/page.tsx", "project"],
+    ["app/projects/[projectId]/drafts/[draftId]/page.tsx", "draft"], ["app/projects/[projectId]/discovery/[conversationId]/page.tsx", "draft"],
+    ["app/projects/[projectId]/packages/[packageId]/page.tsx", "package"], ["app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page.tsx", "delivery"],
+    ["app/admin/page.tsx", "organization"], ["ui/Shell.tsx", "frame"]];
+  it.each(SCREENS)("%s arranges its entries with arrange(\"%s\", …) and declares no list of its own", (file, screen) => {
+    const s = src(file);
+    expect(s).toContain(`arrange("${screen}"`);
+    expect(s).not.toMatch(/upFront=\{\[/);   // never a literal list on a screen
+  });
+  it("each screen's tab labels are the table's entries for that screen", () => {
+    expect(projectTabs("p").map((t) => t.label)).toEqual(LAYOUT_ENTRIES.project);
+    expect(src("app/projects/[projectId]/packages/[packageId]/page.tsx")).toContain('[["plan", "Plan"], ["work", "Work"], ["deliveries", "Deliveries"], ["history", "History"]]');
+    expect(src("app/admin/page.tsx")).toContain('[["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"]]');
+  });
+});
+
+describe("one \"More\", opened by an address behind it (AC-77)", () => {
+  const tabs = projectTabs("p"); const up = arrange("project", ["member"]).upFront;
+  it("a member's project screen: Work up front, the rest in one closed More", () => {
+    const html = renderToStaticMarkup(createElement(Tabs, { label: "Project", tabs, current: "/projects/p", upFront: up }));
+    expect(html.match(/<details/g)).toHaveLength(1);
+    expect(html).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary>/);
+    expect(html.split("<details")[0]).toContain(">Work</a>");
+    for (const l of ["Capabilities and releases", "Coverage", "People and settings", "Records"]) expect(html.split("<details")[1]).toContain(`>${l}</a>`);
+  });
+  it("the stored address of a tab behind More opens it expanded, the tab marked current", () => {
+    const html = renderToStaticMarkup(createElement(Tabs, { label: "Project", tabs, current: "/projects/p?tab=records", upFront: up }));
+    expect(html).toMatch(/<details class="app-more" data-more="true" open="">/);
+    expect(html).toContain('<a aria-current="page" href="/projects/p?tab=records">Records</a>');
+  });
+  it("the frame: My workstation behind More until a workstation profile is selected", () => {
+    expect(renderToStaticMarkup(createElement(Frame, { workstation: false }))).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary><a href="\/devices">My workstation<\/a><\/details>/);
+    expect(renderToStaticMarkup(createElement(Frame, { workstation: true }))).not.toContain("<details");
   });
 });

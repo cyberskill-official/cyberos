@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
+import { workstationSelected } from "@/ui/load";
 export const dynamic = "force-dynamic";
 
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
@@ -31,7 +32,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (meError) console.error("home: user read failed:", meError.message);   // unknown, not "not admitted" (as on devices; REC-AUDIT-005 ui-server-1#3)
   const { data: isS } = await db.rpc("is_org_admin", { p_user: actorId });
   const { data: keys } = await db.rpc("member_keys_offered", {});   // the frame's My AI keys link (REQ-UI-03 (1); T-KEYS01-03)
-  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} />;
+  const workstation = await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
+  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation} />;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
   const { data: rv, error: rvError } = await db.rpc("resume_view", { p_actor: actorId });
   if (rvError) console.error("home: resume_view failed:", rvError.message);

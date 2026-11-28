@@ -1,5 +1,6 @@
+import { arrange } from "@/ui/roles";
 import Link from "next/link";
-import { loadView, trailNames, frameData } from "@/ui/load";
+import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { StageLine } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { CriterionTable } from "./CriterionTable";
@@ -98,7 +99,17 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
+  // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
+  const lay = await viewerRoles(projectId);
+  const assessFirst = arrange("delivery", lay.roles, {}, lay.one).upFront[0] === "Assessments";
+  const evidenceOf = (s: Sub) => <>
+          <h3>Evidence by criterion</h3>
+          <CriterionTable projectId={v.delivery.project_id} submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} evidence={s.evidence} assessments={s.assessments}
+            assessmentRefusal={s.assessment_refusal} primaryCriterion={primaryCriterion(s)}
+            provenance={Object.fromEntries([...s.evidence.filter((e) => provOf(e.id)).map((e) => [e.id, <Provenance p={provOf(e.id)} />]),
+              ...s.assessments.filter((a) => provOf(a.id)).map((a) => [a.id, <Provenance p={provOf(a.id)} />])])} /></>;
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
+          {assessFirst && evidenceOf(s)}
 
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
             <OverrideBadge decision="accepted" o={s.decision.override} /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
@@ -106,11 +117,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
-          <h3>Evidence by criterion</h3>
-          <CriterionTable projectId={v.delivery.project_id} submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} evidence={s.evidence} assessments={s.assessments}
-            assessmentRefusal={s.assessment_refusal} primaryCriterion={primaryCriterion(s)}
-            provenance={Object.fromEntries([...s.evidence.filter((e) => provOf(e.id)).map((e) => [e.id, <Provenance p={provOf(e.id)} />]),
-              ...s.assessments.filter((a) => provOf(a.id)).map((a) => [a.id, <Provenance p={provOf(a.id)} />])])} />
+          {!assessFirst && evidenceOf(s)}
           {s.findings.length > 0 && <><h3>Findings</h3><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
