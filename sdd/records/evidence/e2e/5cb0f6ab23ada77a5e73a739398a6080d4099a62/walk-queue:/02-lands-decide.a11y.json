@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-decide",
+  "screenshot": "02-lands-decide.png",
+  "url": "http://127.0.0.1:3191/projects/8020abf6-405e-4e38-a5ed-25ad81e65826/packages/fde7ebb4-b99a-4da8-95f7-67aa87c5f1a5/revisions/cd535c69-04de-4e8e-bdec-7223d8da870d",
+  "at": "2026-11-28T16:34:58.288Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
