@@ -32,7 +32,8 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
  *  The reason is also how the server tells the database what happened at the provider (DEC-323, 0134): an organization-key job's
  *  reservation is released for a job never sent or refused by the provider with an error, and settled at its estimate when the
  *  provider answered (invalid_output, tool_call_output) or the outcome is unknown (provider_timeout, provider_unreachable):
- *  cloud_failure_charged, pinned in tests/api/cloud_spend.test.ts. */
+ *  cloud_failure_charged, pinned in tests/api/cloud_spend.test.ts. A send that never reached the provider (provider_not_reached:
+ *  the name did not resolve, the connection was refused, or the TLS certificate check failed) is released (DEC-324, 0138). */
 export const CLOUD_FAILURE_REASONS = [
   "key_unavailable",        // the resolver had no usable key (T-KEYS01-05 decides which; until then always)
   "key_invalid",            // the provider answered 401: the key is not valid (ADR-010 point 4)
@@ -41,7 +42,8 @@ export const CLOUD_FAILURE_REASONS = [
   "provider_unavailable",   // 5xx
   "provider_error",         // any other non-2xx
   "provider_timeout",       // no answer within the send timeout
-  "provider_unreachable",   // no answer at all (connection, TLS, a redirect refused)
+  "provider_unreachable",   // no answer at all and the request may have left (a reset, a dropped or timed-out connection, a redirect refused)
+  "provider_not_reached",   // nothing left the server: name resolution, connection refused, TLS certificate check (DEC-324; notSent)
   "invalid_request",        // the job cannot be sent: no adapter, an endpoint off its host, a request the instruction does not serve
   "invalid_output",         // the answer is not one JSON object whose proposal has the draft's shape (DR-1, DEC-093)
   "tool_call_output",       // the answer carries a tool or function call (inference only)
@@ -182,6 +184,30 @@ export async function sendCloudJob(db: SupabaseClient, jobId: string, opts: Send
   }
 }
 
+/** DEC-324: the codes of fetch's cause that can only arise before any byte of the request is sent: the name did not resolve, the
+ *  connection was refused, or the certificate check of the TLS handshake failed. Anything else (a reset, an abort, a connect
+ *  timeout, a TLS protocol error, a refused redirect, an error with no code) is not on the list and counts (DEC-323): the rule
+ *  never under-counts. */
+const NOT_SENT_CODES = new Set([
+  "ENOTFOUND", "EAI_AGAIN",                 // name resolution
+  "ECONNREFUSED",                           // connection refused
+  "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY", "CERT_SIGNATURE_FAILURE", "CERT_NOT_YET_VALID",
+  "CERT_HAS_EXPIRED", "ERROR_IN_CERT_NOT_BEFORE_FIELD", "ERROR_IN_CERT_NOT_AFTER_FIELD", "CERT_CHAIN_TOO_LONG", "CERT_REVOKED",
+  "INVALID_CA", "PATH_LENGTH_EXCEEDED", "INVALID_PURPOSE", "CERT_UNTRUSTED", "CERT_REJECTED",
+  "ERR_TLS_CERT_ALTNAME_INVALID",           // the TLS certificate check
+]);
+const codeOf = (v: unknown) => (v as { code?: unknown } | null)?.code;
+/** Whether a fetch failure certainly sent nothing (DEC-324). A multi-address connect fails with an AggregateError whose own code is
+ *  its first attempt's (Node): it is decided by its attempts, every one of which must carry a listed code; any other cause by its
+ *  own code. */
+export function notSent(e: unknown): boolean {
+  const cause = (e as { cause?: unknown } | null)?.cause as { errors?: unknown } | undefined;
+  if (cause == null) return false;
+  if (Array.isArray(cause.errors)) return cause.errors.length > 0 && cause.errors.every((x) => NOT_SENT_CODES.has(codeOf(x) as string));
+  return NOT_SENT_CODES.has(codeOf(cause) as string);
+}
+
 /** The one provider call. The key is asked for here and lives only in this frame and in this request's headers: when the call
  *  ends nothing refers to it. JSON body, no redirect, bounded by the timeout; a resolver that throws counts as no key. */
 async function dispatch(c: ClaimedCloudJob, adapter: CloudAdapter, url: string, body: unknown, o: SendOptions): Promise<{ res: Response } | { reason: CloudFailureReason }> {
@@ -191,7 +217,7 @@ async function dispatch(c: ClaimedCloudJob, adapter: CloudAdapter, url: string, 
     return { res: await (o.fetchFn ?? fetch)(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(o.timeoutMs ?? SEND_TIMEOUT_MS),
       headers: { "content-type": "application/json", ...adapter.headers(k.key) }, body: JSON.stringify(body) }) };
   } catch (e) {
-    return { reason: (e as Error)?.name === "TimeoutError" ? "provider_timeout" : "provider_unreachable" };   // the error itself is dropped
+    return { reason: (e as Error)?.name === "TimeoutError" ? "provider_timeout" : notSent(e) ? "provider_not_reached" : "provider_unreachable" };   // the error itself is dropped
   }
 }
 
