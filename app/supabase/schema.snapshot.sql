@@ -9722,7 +9722,10 @@ CREATE OR REPLACE FUNCTION public.trace_label_names(p_revision uuid, p_actor uui
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  with labels as (select l from jsonb_path_query(trace_revision(p_revision, p_actor), 'lax $.**.team_label ? (@.type() == "object")') l),
+  -- the two places the trace carries a label, exactly: never a team_label an author wrote into the revision's content (review L-2)
+  with t as (select trace_revision(p_revision, p_actor) as j),
+       labels as (select l from t, jsonb_path_query(t.j, 'lax $.decisions[*].team_label ? (@.type() == "object")') l
+                  union all select l from t, jsonb_path_query(t.j, 'lax $.deliveries[*].submissions[*].decision.team_label ? (@.type() == "object")') l),
        ids as (select jsonb_array_elements_text(l->'assessed_by') id from labels where jsonb_typeof(l->'assessed_by') = 'array'
                union select jsonb_array_elements_text(l->'reviewed_by') from labels where jsonb_typeof(l->'reviewed_by') = 'array')
   select coalesce(jsonb_object_agg(u.id, u.email), '{}'::jsonb) from users u where u.id::text in (select id from ids);

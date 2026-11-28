@@ -200,6 +200,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the proof of a run Gate 2 counts by the case (ADR-013 point 3), read inside the gate path and the views as the service role" },
   { kind: "function", object: "public.team_label_view(uuid)", since: "0127",
     reason: "a verdict's label with the names it shows (REQ-TEAM-06), read inside the views as the service role" },
+  { kind: "function", object: "public.trace_label_names(uuid, uuid)", since: "0139",
+    reason: "the names a revision's trace labels list (REQ-TEAM-06, review EV1-01), read by the revision and capabilities pages as the service role through trace_revision's member check" },
   { kind: "function", object: "public.review_bundle_file(text, uuid)", since: "0128",
     reason: "the review bundle's one file (ADR-013 point 7), read inside export_review_bundle and its response as the service role" },
   { kind: "function", object: "public.export_review_bundle(text, uuid, uuid, uuid)", since: "0128",

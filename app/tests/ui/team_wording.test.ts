@@ -62,6 +62,13 @@ describe("the team package's texts read as the walks read a screen", () => {
     expect(text(visible(renderToStaticMarkup(createElement(TraceView, { trace, projectId: "p" }))))).toContain(`record identifier outside detail: "${B}"`);
   });
 
+  it("both screens that show the trace pass it the names (the capabilities screen shows it in an open details; review L-4)", () => {
+    for (const page of ["capabilities/page.tsx", "packages/[packageId]/revisions/[revisionId]/page.tsx"]) {
+      const src = readFileSync(fileURLToPath(new URL(`../../src/app/projects/[projectId]/${page}`, import.meta.url)), "utf8");
+      expect(src, page).toContain('"trace_label_names"'); expect(src, page).toMatch(/<TraceView [^>]*names=\{/);
+    }
+  });
+
   it("the Organization screen's statement lists a higher-case package by its identifier as a declared shown value (EV1-03)", () => {
     const html = renderToStaticMarkup(createElement(TeamStatement, { name: "Alpha", view: { counted: 3, case: "full", full_separation_required: true,
       approver: "ann@example.test", evidence_reviewer: "ben@example.test", packages: [{ package_id: A, case: "full", former_members: 1, declared_non_members: 0 }] } }));
