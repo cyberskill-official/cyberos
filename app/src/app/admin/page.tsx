@@ -1,4 +1,6 @@
+import { arrange } from "@/ui/roles";
 import { loadView, frameData } from "@/ui/load";
+import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
@@ -76,7 +78,9 @@ export default async function AdminPage(props?: AdminProps) {
     <Shell frame={frame}>
       <h1>Organization</h1>
       <p data-purpose>The organization owner&apos;s administration: people, projects, AI and maintenance. It shows no project content: names, roles and members only.</p>
-      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
+      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
+        upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
+          maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }).upFront} />
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">
@@ -148,7 +152,7 @@ export default async function AdminPage(props?: AdminProps) {
           {!keys ? <p>The AI keys are unavailable right now.</p> : keys.profiles.length === 0 ? <p>No cloud profile is in the catalog, so no key can be saved.</p> :
             <ul>{keys.profiles.map((p) => (
               <li key={p.profile_id}><strong>{p.name}</strong> ({p.provider}{p.enabled ? "" : ", not enabled"})
-                <p>Organization key: {slotText(p.organization_key)}</p>
+                <p><Term>Organization</Term> key: {slotText(p.organization_key)}</p>
                 <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
                 <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
                 <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />
@@ -195,7 +199,7 @@ export default async function AdminPage(props?: AdminProps) {
       {"data" in sl && <Panel title="Seed load">
         <p>Seed load (this product&apos;s records, loaded once).</p>
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
-          : <p>Not loaded. The seed is loaded once, by S, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
+          : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
       </Panel>}
       <section id="owner-recovery">
         <Panel title="Owner recovery">

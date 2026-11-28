@@ -31,6 +31,7 @@ import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, configuredKeks, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { KEYS_USAGE, keysMain } from "./keys.mjs";
+import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
@@ -46,7 +47,7 @@ const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]\n" +
               "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]\n" +
-              KEYS_USAGE.replace("usage: ", "       ");
+              KEYS_USAGE.replace("usage: ", "       ") + "\n" + NOTICES_USAGE.replace("usage: ", "       ");
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
 // which imports `pg` as installer/package.json pins it. Loading it opens no connection.
@@ -217,6 +218,11 @@ export async function main(argv, io = {}) {
     const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
     return keysMain(argv, { io: { env, ask, fetch: io.fetch ?? globalThis.fetch, connect: io.connect ?? defaultConnect }, out, err, secrets,
       loadConfig, readConfigFile, secretValues, verifyConfig, configuredKeks });
+  }
+  if (argv[0] === "notices") {   // the operator's mail verification (installer/notices.mjs, T-DAY01-06)
+    const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
+    return noticesMain(argv, { io: { env, ask, fetch: io.fetch ?? globalThis.fetch, connect: io.connect ?? defaultConnect, smtp: io.smtp },
+      out, err, secrets, named: namedSecrets, loadConfig, readConfigFile, secretValues, verifyConfig });
   }
   const opts = parseArgs(argv);
   if (!opts) { err(USAGE); return 2; }

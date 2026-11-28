@@ -35,7 +35,8 @@ const satisfied = (s: Sub) => q("record_assessment", [s.submission_id, s.content
 const deliveryPage = async (pkg: string, delivery: string) =>
   renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
 /** The markup of one version's panel (newest version first on the page). */
-const panel = (html: string, version: number) => { const start = html.indexOf(`Version ${version} — `); return html.slice(start, html.indexOf("</section>", start)); };
+// a term's help link (T-DAY01-07) is read as its words
+const panel = (h: string, version: number) => { const html = h.replace(/<a [^>]*href="\/help#term-[^"]*">([^<]*)<\/a>/g, "$1"); const start = html.indexOf(`Version ${version} — `); return html.slice(start, html.indexOf("</section>", start)); };
 
 beforeAll(async () => {
   await boot();
@@ -91,7 +92,7 @@ describe("Gate 2 never offers an override for missing attribution, and names wha
     await expect(q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })])).rejects.toThrow(/no accountable contributor/);
     const html = await deliveryPage(pkg, s.delivery_id);
-    expect(html).toContain("<strong>Delivery acceptance (Gate 2)</strong>");
+    expect(html).toMatch(/<strong><a [^>]*href="\/help#term-delivery-acceptance-gate-2">Delivery acceptance \(Gate 2\)<\/a><\/strong>/);   // the term's first use links to help (T-DAY01-07)
     expect(html).not.toMatch(/blocker\(s\) — a recorded override of evidence sufficiency by [^<]* stands in for it/);
     expect(html).toContain("No accountable contributor is declared on this version; no override stands in for attribution.");
     // the button's condition has the attribution term, beside the terms the other UI tests pin

@@ -3,7 +3,7 @@
 // home and the coverage inventory it links to, and a member's home. S admits the person waiting, the last one in a fresh local
 // run: the admission list leaves the refreshed page with its button, and the result is still announced and focused (AC-45, M-1).
 import { randomUUID } from "node:crypto";
-import { test, expect, PEOPLE } from "./fixtures";
+import { test, expect, openTab, PEOPLE } from "./fixtures";
 import { E2E } from "./support/env";
 
 test("J-01 enter and administer", async ({ page, harness }) => {
@@ -44,13 +44,13 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await expect(page.getByRole("heading", { level: 1, name: /J-01 smoke project/ })).toBeVisible();
   // the summary line lists the members; the approver also sees them in the members panel (audit4-F053), both under People and
   // settings since T-UX01-05
-  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "People and settings" }).click();
+  await openTab(page, "Project", "People and settings");
   await expect(page.getByText(`Project approver: ${PEOPLE.approver.email} (you)`)).toContainText(`Members: ${PEOPLE.approver.email}, ${PEOPLE.reviewer.email}`);
   const membersPanel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Members and AI assistance" }) });
   await expect(membersPanel.getByRole("listitem").filter({ hasText: PEOPLE.reviewer.email })).toBeVisible();
   await harness.shot(page, "project-home");
 
-  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Coverage" }).click();   // a tab of the project (T-UX01-05)
+  await openTab(page, "Project", "Coverage");   // a tab of the project (T-UX01-05)
   await expect(page).toHaveURL(new RegExp(`/projects/${project}/coverage$`));
   await expect(page.getByRole("heading", { level: 1, name: /Coverage inventory/ })).toBeVisible();
   await harness.shot(page, "coverage-inventory");

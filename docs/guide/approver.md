@@ -32,3 +32,17 @@ Without one, the gate is refused: "No independent review of this exact subject i
 **Other decisions you hold**: project membership among admitted users, project settings and adapters, reconciling overlapping capabilities on the capabilities page (exact state fingerprint), pausing or resuming external work on a package ("Pause external work", "Resume external work" on its Work tab). People, AI profiles and toolkit adapters are on the project's People and settings tab.
 
 **Repository**: the first Gate 2 is recorded by hand in `sdd/records/decisions.md` with exact-subject evidence (tasks §15, T-BOOT-05), by an analyst session — never by the implementer. The format is `sdd/records/gate2-record-and-review.md` (T-EVID01-04): a delivery manifest whose SHA-256 is the delivery digest, the evidence reviewer's review record, the C-11 review when you contributed, then your verdict row with `gate:2 verdict:<accept|reject> subject:<delivered commit>`, the delivery digest, the scope and one sign-off line per role (C-34). Give the verdict only after the reviews cite the same digest. A rehearsal on SDD-GOD-01 is `sdd/records/gate2-dry-run.md` (marked dry run; it records what is still missing).
+
+## First day (SDD-DAY-01)
+
+- My work's **Your roles** panel names you "Project approver" on your projects, with who holds the other roles and your next step;
+  the frame's count and the tab's title say how many decisions and other items wait on you. A decision waiting is one click from My
+  work.
+- **More**: on a project, People and settings is up front for you; Capabilities and releases, Coverage and Records are behind "More";
+  on a package, History. On a one-person project the delivery shows the assessments first, and the independent-review form before
+  each gate stays up front.
+- During "Approved, being built" the stage line and My work's in-progress item say the latest handoff (when, by whom) and the latest
+  progress report, or "No handoff was exported yet."
+- From the first submission of a delivery until every criterion is assessed, the stage line says the delivery is in review and who
+  assesses: the evidence reviewer, or you on a project of one person.
+- Email notices, the count and Help work as in the member guide.

@@ -27,7 +27,7 @@ describe("organization administration screens (audit4-F053)", () => {
     as(U.stephen);
     const html = await admin();
     expect(html).toContain('id="admission"');
-    expect(html).toMatch(/pending@example\.test[\s\S]*?<button[^>]*>Admit<\/button>/);
+    expect(html).toMatch(/pending@example\.test[\s\S]*?<button[^>]*>Admit this person<\/button>/);   // T-DAY01-09 (DEC-314, Q5)
     expect(html).toMatch(/<form[^>]*aria-label="Create project"/);
     expect(html).toMatch(/aria-label="Approver of First project"/);
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
@@ -37,7 +37,7 @@ describe("organization administration screens (audit4-F053)", () => {
     as(U.stephen);
     const html = await admin();
     expect(html).toContain("Seed load (this product&#x27;s records, loaded once)");
-    expect(html).toContain("Not loaded. The seed is loaded once, by S, with the load script at handover");
+    expect(html).toContain("Not loaded. The seed is loaded once, by the organization owner, with the load script at handover");   // T-DAY01-09 (DEC-314, Q5)
   });
   it("S sees the AI profiles section; a fresh installation says AI is off (T-DIST01-07, REQ-DIST-08)", async () => {
     as(U.stephen);

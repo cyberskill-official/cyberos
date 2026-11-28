@@ -13,10 +13,10 @@ describe("org-admin guide describes the real controls (audit4-F054)", () => {
     expect(guide).not.toMatch(/Home → Admission\)/);
   });
   it("names the administration screen and each control on it, and each named control exists in the page code", () => {
-    expect(guide).toContain("Home > Organization administration (`/admin`)");
+    expect(guide).toContain("Home > Organization (`/admin`)");   // T-DAY01-09 (DEC-314, Q5)
     expect(existsSync(join(__dirname, "..", "src", "app", "admin", "page.tsx"))).toBe(true);
     const admin = src("admin/AdminActions.tsx") + src("admin/page.tsx");
-    for (const control of ["Admit", "Create project", "Appoint approver", "Designate evidence reviewer", "Grant override right", "Revoke override right", "Add member", "Remove", "Pause AI", "Resume AI", "Revoke attestation", "Hand over the organization owner role", "Cancel the owner recovery"]) {
+    for (const control of ["Admit this person", "Create project", "Appoint approver", "Designate evidence reviewer", "Grant override right", "Revoke override right", "Add member", "Remove", "Pause AI", "Resume AI", "Revoke attestation", "Hand over the organization owner role", "Cancel the owner recovery"]) {
       expect(guide, `guide names ${control}`).toContain(`"${control}"`);
       expect(admin, `page has ${control}`).toContain(control);
     }

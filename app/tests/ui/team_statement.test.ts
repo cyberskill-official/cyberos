@@ -30,10 +30,10 @@ describe("the statement per case, in team.ts's words", () => {
     expect(h).toContain(esc(STATEMENT_TEXT.one));
     expect(STATEMENT_TEXT.one).toMatch(/approve and accept your own work[^]*independent review[^]*no second person reviewed/);
   });
-  it("two people: who reviews and who assesses, the evidence reviewer named; with none designated, S designates one", () => {
+  it("two people: who reviews and who assesses, the evidence reviewer named; with none designated, the organization owner designates one", () => {
     expect(statementText(V({ counted: 2, case: "two", evidence_reviewer: "b@example.test" }))).toBe(STATEMENT_TEXT.two("a@example.test", "b@example.test"));
     expect(STATEMENT_TEXT.two("a@example.test", "b@example.test")).toMatch(/a@example\.test\)[^]*other person reviews[^]*b@example\.test\) records the assessments/);
-    expect(STATEMENT_TEXT.two("a@example.test", null)).toMatch(/S designates one/);
+    expect(STATEMENT_TEXT.two("a@example.test", null)).toMatch(/the organization owner designates one/);   // T-DAY01-10: the role in words (REQ-UI-05 (1)), found by the first-day walk
     expect(html(V({ counted: 2, case: "two" }))).toContain(esc(`${STATEMENT_TEXT.counted(2)}: ${CASE_TEXT.two}.`));
   });
   it("three or more: the separation of roles; the setting on: S requires full separation", () => {

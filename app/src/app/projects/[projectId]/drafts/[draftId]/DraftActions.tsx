@@ -9,10 +9,14 @@ const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-prima
 
 /** Whether the editor holds the screen's one primary act right now (an open save conflict, or the save that reconciles it), so
  *  "Make a package from this draft" yields it (REQ-UI-03 (3); F-UX-08). One state shared by the editor and the package control. */
-const EditorHolds = createContext<{ holds: boolean; setHolds: (v: boolean) => void }>({ holds: false, setHolds: () => {} });
+/** `saved`: a save with content succeeded in this view, so the draft has content now although the page was rendered before it
+ *  (T-DAY01-09, REQ-DAY-10: Save no longer stays primary after the first save). */
+const EditorHolds = createContext<{ holds: boolean; setHolds: (v: boolean) => void; saved: boolean; setSaved: (v: boolean) => void }>(
+  { holds: false, setHolds: () => {}, saved: false, setSaved: () => {} });
 export function DraftPrimary({ initial, children }: { initial: boolean; children: ReactNode }) {
   const [holds, setHolds] = useState(initial);
-  return <EditorHolds.Provider value={{ holds, setHolds }}>{children}</EditorHolds.Provider>;
+  const [saved, setSaved] = useState(false);
+  return <EditorHolds.Provider value={{ holds, setHolds, saved, setSaved }}>{children}</EditorHolds.Provider>;
 }
 export const useEditorHolds = () => useContext(EditorHolds);
 /** The one primary act of the Write tab: an open conflict's way on; else the save that reconciles it, or Save while the draft has
@@ -37,11 +41,11 @@ export function StartDiscovery({ projectId, draftId, primary = false }: { projec
 export function MakePackage({ projectId, draftId, primary = false }: { projectId: string; draftId: string; primary?: boolean }) {
   const router = useRouter(); const [title, setTitle] = useState("");
   const { run, busy, region } = useAction();
-  const { holds } = useEditorHolds();
+  const { holds, saved } = useEditorHolds();
   return (
     <div>
       <p><label>Package title <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New package title" /></label>{" "}
-        <button {...(primary && !holds ? PRIMARY : {})} disabled={busy || !title.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, body: { title } },
+        <button {...((primary || saved) && !holds ? PRIMARY : {})} disabled={busy || !title.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, body: { title } },
           `Package "${title}" created; its first revision is filled from this draft.`,
           { refresh: false, onOk: (r) => router.push(`/projects/${projectId}/packages/${r.data.package_id as string}?fromDraft=${draftId}#new-revision`) })}>Make a package from this draft</button></p>
       {region}

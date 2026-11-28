@@ -212,3 +212,10 @@ export const content = (title: string) => ({
   tasks: [{ id: "T-1", title: "Synthetic task", criteria: ["AC-1", "AC-2"] }],
   open_inputs: [], attachments: [],
 });
+
+/** A tab of a screen by its name, through "More" when the viewer's roles keep it there (REQ-DAY-02; T-DAY01-03): one click further. */
+export async function openTab(page: Page, nav: string, name: string) {
+  const n = page.getByRole("navigation", { name: nav }); const link = n.getByRole("link", { name, exact: true });
+  if (!(await link.isVisible())) await n.locator("details[data-more] > summary").click();
+  await link.click();
+}

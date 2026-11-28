@@ -58,7 +58,7 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
     for (const s of [named, "recovered.marker", "Operator Marker", "Reason Marker"]) expect(text).not.toContain(s);
   });
   it("refuses to print a configured secret or a credential shape", () => {
-    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [], owner_recovery: null }, { password: DB_PASSWORD }))
+    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [], owner_recovery: null, email_notices: null }, { password: DB_PASSWORD }))
       .toThrow(DiagnosticsError);
   });
 });
@@ -139,5 +139,27 @@ describe("diagnostics name provider keys that cannot be read", () => {
     const good = check(await readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
       values: { ...values(), FIRST_OWNER_EMAIL: OWNER, PROVIDER_KEY_ENCRYPTION_KEY_V3: Buffer.alloc(32, 3).toString("base64") } })));
     expect(good).toEqual({ name: "provider keys", ok: true, detail: "1 saved, every key-encryption key version configured" });
+  });
+});
+
+// T-DAY01-06 (ADR-012 point 5; AC-78 diagnostics part): diagnostics read the state the notice job recorded, never the configuration
+// file's mail values: not configured, verified at <time>, or changed since verification (seen <time>); never a setting or the digest.
+describe("email notices in diagnostics (T-DAY01-06)", () => {
+  const MAIL = { NOTICE_SMTP_HOST: "smtp.example.org", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: "sdd@example.org" };
+  const mailRun = async (db: Awaited<ReturnType<typeof installed>>, extra: Record<string, string> = {}) =>
+    readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: { ...values(), FIRST_OWNER_EMAIL: OWNER, ...extra } }));
+  it("not configured, verified at, changed since verification (seen), read from what the job recorded", async () => {
+    const db = await installed();
+    expect((await mailRun(db, MAIL)).email_notices).toBe("not configured");   // values in the file do not make it configured
+    await db.query(`select record_mail_verification('smtp.example.org', 587, 'resend', 'sdd@example.org', repeat('a', 64), repeat('b', 32), '{"N":1024,"r":8,"p":1,"keylen":32}')`);
+    const at = (await db.query<{ t: Date }>(`select mail_verified_at as t from installation_settings`)).rows[0].t;
+    expect((await mailRun(db)).email_notices).toBe(`verified at ${new Date(at).toISOString()}`);
+    await db.query(`select record_mail_state('verified', '2026-11-28T10:15:00Z')`);
+    expect((await mailRun(db)).email_notices).toBe(`verified at ${new Date(at).toISOString()}`);
+    await db.query(`select record_mail_state('changed_since_verification', '2026-11-28T10:30:00Z')`);
+    const d = await mailRun(db, MAIL);
+    expect(d.email_notices).toBe("changed since verification (seen 2026-11-28T10:30:00.000Z)");
+    const text = diagnosticsText(d, { NOTICE_SMTP_PASSWORD: MAIL.NOTICE_SMTP_PASSWORD });
+    for (const s of ["smtp.example.org", "resend", "sdd@example.org", "aaaa", "pppppppp"]) expect(text).not.toContain(s);
   });
 });
