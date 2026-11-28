@@ -1,6 +1,6 @@
 # CyberOS SDD — role guides
 
-Short guides for the people and agents who work in CyberOS's spec-driven development (PLAN-RW-001, RW-ENF-06; slide 12 of the SDD seminar: "README, user guide"). Each guide says what the role decides, where it does it in the app, and what it records in the repository.
+Short guides for the people and agents who work in CyberOS's spec-driven delivery (PLAN-RW-001, RW-ENF-06; slide 12 of the SDD seminar: "README, user guide"). Each guide says what the role decides, where it does it in the app, and what it records in the repository.
 
 | Role | Who now | Guide |
 |---|---|---|
