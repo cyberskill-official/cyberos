@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
 import { groupQueue, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
+import { TeamLabel } from "@/ui/TeamLabel";
 
 type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 // a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
@@ -50,7 +51,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // the person's projects: their project list, and any project the queue names that the list did not return (one read may fail)
   const listed = [...projects, ...resume.projects.filter((r) => !projects.some((p) => p.project_id === r.project_id))];
   const list = (items: GroupedItem[], primary = false) => <ul className="app-queue">{items.map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind];
-    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}
+    // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
+    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />
       {primary && i === 0 && href ? <> <Link href={href} className="cs-button" data-variant="primary" data-primary-action>{w.act}</Link></> : null}</li>; })}</ul>;
   return (<>{frame}
     <main>

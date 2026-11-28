@@ -30,6 +30,7 @@ describe("AC-02 attachment access is re-checked per retrieval", () => {
   });
   it("removed-member URL test: after removal the same member can no longer obtain a new URL", async () => {
     expect((await access(SHA, project, U.demo)).storage_path).toBeTruthy();
+    await db.query(`with u as (insert into users (id, email, admitted_at) values (gen_random_uuid(), 'extra.member@example.test', now()) returning id) insert into memberships (project_id, user_id, created_by) select $1, id, $2 from u`, [project, U.stephen]);   // a fourth current member: the removal below does not lower the case (REQ-TEAM-08)
     await rpc("remove_member", [project, U.demo, U.stephen, randomUUID()]);
     expect((await access(SHA, project, U.demo)).allowed).toBe(false);
     await rpc("add_member", [project, U.demo, U.stephen, randomUUID()]);   // restore for later tests

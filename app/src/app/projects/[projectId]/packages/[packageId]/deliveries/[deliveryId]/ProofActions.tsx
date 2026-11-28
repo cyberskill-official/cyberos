@@ -5,10 +5,13 @@ import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { intentRequest } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
+import type { UncountedProofReason } from "@/domain/team";
 /** A run this version names (delivery_view named_runs, 0107): its proof by the evidence reviewer of that time, and whether the
  *  signed-in member is offered the proof control (the current evidence reviewer, not the run's creator, while there is no such proof). */
 export type NamedRun = { id: string; kind: string; output_commit: string | null; recorded_by: string;
-  proof: { verdict: string; assessor: string; at: string } | null; can_prove: boolean };
+  proof: { verdict: string; assessor: string; at: string } | null; can_prove: boolean;
+  /** 0133 (review R2-M-1): full separation, the evidence reviewer's newest proof, recorded but not counted at Gate 2, and why */
+  uncounted_proof: { verdict: string; assessor: string; at: string; reason: UncountedProofReason | null } | null };
 
 /** The request the control sends: the existing proof route of that run (REQ-J05-08; who may record is record_proof's rule). */
 export const proofCall = (runId: string, verdict: string, notes: string, units: string[]) =>

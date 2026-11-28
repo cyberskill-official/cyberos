@@ -53,6 +53,7 @@ describe("F-088 remove_member serializes with appoint_approver", () => {
   });
   it("the current approver still cannot be removed; a member still can", async () => {
     await expect(rpc("remove_member", [project, U.stephen, U.stephen, randomUUID()])).rejects.toThrow(/current approver cannot be removed/);
+    await db.query(`with u as (insert into users (id, email, admitted_at) values (gen_random_uuid(), 'extra.member@example.test', now()) returning id) insert into memberships (project_id, user_id, created_by) select $1, id, $2 from u`, [project, U.stephen]);   // a fourth current member: the removal below does not lower the case (REQ-TEAM-08)
     expect((await rpc("remove_member", [project, U.pending, U.stephen, randomUUID()])).status).toBe("removed");
   });
 });

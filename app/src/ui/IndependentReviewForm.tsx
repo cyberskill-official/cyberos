@@ -1,0 +1,82 @@
+"use client";
+// The independent review (spec §23 REQ-TEAM-05, AC-81; ADR-013 point 5; migration 0123): every member sees the records on this exact
+// subject (kind, identity, what was examined, the report's SHA-256); the approver of a one-person package records one, the report
+// going through the existing stage → upload → bind of an attachment (spec section 7 steps 1-2), as on the delivery form. The checks
+// and their refusals are record_independent_review's; the screen shows the declared sentence of a team refusal (refusal.tsx).
+import { useState } from "react";
+import { api, rid } from "@/ui/api";
+import { useAction } from "@/ui/announce";
+import { sha } from "@/ui/Shell";
+import { when } from "@/ui/ItemList";
+import { refusal } from "@/ui/refusal";
+import { downloadZip } from "@/ui/zip";
+import { EXAMINED_MAX, IDENTITY_MAX, REVIEWER_KINDS, type IndependentReview, type SubjectKind } from "@/domain/independentReviews";
+
+/** The report as the form holds it: none, uploading, or bound (its upload id and SHA-256). */
+type Report = { state: "none" } | { state: "uploading" } | { state: "bound"; uploadId: string; sha256: string; size: number };
+
+export function IndependentReviewList({ reviews, subjectSha }: { reviews: IndependentReview[]; subjectSha: string }) {
+  if (reviews.length === 0) return <p>No independent review is recorded on this subject.</p>;
+  return <ul>{reviews.map((r) => <li key={r.id} data-independent-review={r.id}>
+    {r.kind === "agent" ? "Agent" : "Person"} <strong>{r.identity}</strong>: examined &quot;{r.examined}&quot; — report SHA-256 <code>{r.report_sha256}</code>{" "}
+    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? `, on a different subject ${r.subject_sha256.slice(0, 12)}…` : ""})</small></li>)}</ul>;
+}
+
+export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, reviews, canRecord }: {
+  projectId: string; kind: SubjectKind; subjectId: string; subjectSha: string; reviews: IndependentReview[]; canRecord: boolean;
+}) {
+  const act = useAction({ lead: "Not recorded: " }); const { busy, s: status } = act;
+  const [reviewerKind, setReviewerKind] = useState<(typeof REVIEWER_KINDS)[number]>("agent");
+  const [identity, setIdentity] = useState(""); const [examined, setExamined] = useState(""); const [report, setReport] = useState<Report>({ state: "none" });
+
+  // Stage → upload → bind, as SubmitForm attaches evidence: the digest computed here, the bytes put straight to the private bucket
+  // through the signed URL, the server verifying them before binding them to the project.
+  const attach = (file: File | undefined) => file && act.guard(async () => {
+    status.begin(); setReport({ state: "uploading" });
+    try {
+      const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const s = await api(`/api/v1/projects/${projectId}/attachments`, { sha256, size: file.size, mime: file.type || "application/octet-stream", requestId: rid() });
+      if (!s.ok) { setReport({ state: "none" }); status.fail(refusal(s, "Report not attached: ")); return; }
+      if (s.data.status !== "staged") {   // already bound in this project: stage_attachment makes no upload, so there is none to name
+        setReport({ state: "none" }); status.fail("Report not attached: this exact file is already in the project, so no new upload names it. Attach the report as a new file (for example with its date in it)."); return;
+      }
+      const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
+      if (!put.ok) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }
+      const b = await api(`/api/v1/attachments/${s.data.upload_id}/bind`, { requestId: rid() });
+      if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ")); return; }
+      setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
+      status.say(`Report attached and verified (SHA-256 ${sha256.slice(0, 12)}…).`);
+    } catch (e) { setReport({ state: "none" }); status.fail(`Report not attached: ${e instanceof Error ? e.message : "network error"}`); }
+  });
+  const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
+    "Independent review recorded.", { onOk: () => { setIdentity(""); setExamined(""); setReport({ state: "none" }); } });
+
+  // The review bundle (DEC-314, Q7; ADR-013 point 7): only this exact subject, its digest and the package's count, to hand the reviewer.
+  const download = () => act.guard(async () => {
+    status.begin();
+    const r = await api(`/api/v1/exports`, { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId }, requestId: rid() });
+    if (!r.ok) { status.fail(refusal(r, "Not exported: ")); return; }
+    downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say(`Review bundle of ${subjectSha.slice(0, 12)}… exported.`);
+  });
+
+  return (
+    <section><h3>Independent review</h3>
+      <p>One person is counted for this package, so an agent or a person other than the approver reviews exactly this content, and the approver records it with the report.</p>
+      <IndependentReviewList reviews={reviews} subjectSha={subjectSha} />
+      {canRecord && <div>
+        <p><button className="cs-button" disabled={busy} onClick={() => void download()}>Download for the independent reviewer</button>{" "}
+          <small>only this exact {kind === "revision" ? "revision" : "delivery version"} and its fingerprint</small></p>
+        <p><label>Reviewer{" "}<select value={reviewerKind} onChange={(e) => setReviewerKind(e.target.value as typeof reviewerKind)}>
+          <option value="agent">an agent</option><option value="person">a person</option></select></label>{" "}
+          <input aria-label="Reviewer identity" value={identity} onChange={(e) => setIdentity(e.target.value)} maxLength={IDENTITY_MAX} placeholder="Who reviewed (an agent's name and version, or a person's name)" className="app-w-md" /></p>
+        <p><label>What was examined<br /><textarea value={examined} onChange={(e) => setExamined(e.target.value)} maxLength={EXAMINED_MAX} rows={2} className="app-w-md" /></label></p>
+        <p><label>Report (uploaded and bound to this project){" "}<input type="file" disabled={busy} onChange={(e) => void attach(e.target.files?.[0])} /></label>{" "}
+          {report.state === "uploading" && <small>uploading…</small>}
+          {report.state === "bound" && <small>bound {sha(report.sha256)} ({report.size} bytes)</small>}</p>
+        <p><button className="cs-button" disabled={busy || report.state !== "bound" || !identity.trim() || !examined.trim()} onClick={() => void record()}>
+          Record the independent review of {subjectSha.slice(0, 12)}…</button></p>
+      </div>}
+      {act.region}
+    </section>
+  );
+}

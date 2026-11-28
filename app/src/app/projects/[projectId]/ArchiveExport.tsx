@@ -20,7 +20,7 @@ export function ArchiveExport({ projectId }: { projectId: string }) {
   return (
     <div>
       <p><button disabled={busy} onClick={() => void exportArchive()}>Export complete project archive</button></p>
-      <p><small>Scope: the whole project (revisions, decisions, reviews, draft versions and history). Bound attachments are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
+      <p><small>Scope: the whole project (revisions, decisions with their team-size labels, reviews, independent reviews, draft versions and history), with the count of one- and two-person verdicts first. Bound attachments and independent-review reports are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
       {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}
       {region}
     </div>
