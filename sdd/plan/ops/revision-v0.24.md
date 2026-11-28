@@ -2,7 +2,7 @@
 id: REV-SDD-024
 title: Revision v0.24 — change manifest (restating the spec debts of DEC-318, DEC-320, DEC-321, DEC-323, DEC-324 and DEC-325 and the text gaps of the five builds)
 date: 2026-11-28
-status: draft package for Gate 1 in one-person mode; not approved; the independent review answered (§7)
+status: package candidate 1 for Gate 1 in one-person mode; not approved; the independent review answered in two rounds (§7)
 derives_from: DEC-318, DEC-320, DEC-321, DEC-323, DEC-324, DEC-325; open items keys01-text-gaps (PRG-2277), apps01-files-gap (PRG-2280), apps01-nonadmitted (PRG-2281), team01-display-name-example and team01-report-already-bound (PRG-2326), team01-upgrade-test-column (PRG-2330), team01-trace-count (PRG-2334), team01-plan-rows-81-84 (PRG-2344), ver01-published-source (PRG-2359), ver01-refused-release-tag and ver01-shell-release-build (PRG-2360), day01-text-gaps (PRG-2395)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: rev/v0.24-2026-11-28 (local only)
@@ -26,7 +26,7 @@ and asks Stephen no new question: the two questions it needed are answered (DEC-
 | `sdd/specs/sdd-first-gui/spec.md` | version 0.16; the constitution line names v0.10 as adopted (DEC-316) and the custody line the tag `baseline-v0.5-accepted` as made. REQ-AI-07, AC-07, REQ-AI-13, AC-57, REQ-KEY-06: the reservation of a request the server sent on the organization's key. REQ-KEY-11, AC-75: the required cost estimate. REQ-KEY-08: `keys reset` is a guarded write. REQ-APP-03, AC-76: a signed-in account that is not admitted. REQ-DAY-10: one of the three held words was on no screen. REQ-VER-04: what published means, a shell's release, a refused release tag. REQ-TEAM-04: the proof that counts in full separation. REQ-TEAM-05: who is refused the review bundle and how; a report whose bytes the project already holds. REQ-TEAM-06: what the count counts | §2 |
 | `sdd/plan/plan.md` | version 0.21 (derives from spec v0.16; constitution v0.10 adopted). §6 rows 07, 57, 74, 75, 76, 81, 84, KEY-01, TEAM-05. §20 "Mechanism": published, a refused release tag, a shell's release. §21 R-35: the upgrade test's comparison | §2 |
 | `sdd/plan/adr/ADR-010-provider-keys.md` | status and derives_from lines; points 2, 4, 5 and 6, one clause or sentence each (the log and diagnostics, the sent request's reservation, the estimate, `keys reset`, the deny-list pattern) | DEC-318, DEC-323, DEC-324; keys01-text-gaps |
-| `sdd/plan/adr/ADR-011-application-shells.md` | status and derives_from lines; point 4, one sentence (the confirmation page's `form-action`); point 7, one clause (candidate tag, the shell's release) | apps01-files-gap; pull request #584 |
+| `sdd/plan/adr/ADR-011-application-shells.md` | status and derives_from lines; point 4, one sentence (`form-action` on `/auth/shell/finish`); point 7, one clause (candidate tag, the shell's release) | apps01-files-gap; pull request #584 |
 | `sdd/plan/adr/ADR-012-turn-notices.md` | status line; point 5: `nodemailer` is MIT-0, not MIT | day01-text-gaps |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status and derives_from lines; point 3, two sentences restated (the proof that counts in `full`); point 5, the display-name example and the already-bound report; point 7, who is refused the review bundle, which trace carries the count, and what the count counts | DEC-321; team01 items |
 | `sdd/tasks/tasks.md` | version 0.21 (derives from spec v0.16, plan v0.21). §1 row "v0.24 package". T-KEYS01-03 and T-APPS01-01 file lists; T-KEYS01-04, -05, -07; T-APPS01-01's check; T-STATE01-03; T-VER01-01; T-TEAM01-04 (work and check columns) | §2 |
@@ -39,7 +39,7 @@ mark "SPEC v0.16", "plan v0.21", "tasks v0.21" or "revision v0.24", so the diff 
 
 | Item | Decided or built | Spec | Plan / ADR | Tasks |
 |---|---|---|---|---|
-| spec-debt-DEC-318 | S adds a cloud profile with an estimated cost per request above zero; it is stored as paid with it; a profile without one cannot be used on the organization's key | REQ-KEY-11, AC-75 | row 75; ADR-010 point 5 | T-KEYS01-04 |
+| spec-debt-DEC-318 | S adds a cloud profile with an estimated cost per request above zero; it is stored as paid with it; a profile added before the rule takes one first (migration 0121 stops until each has one) | REQ-KEY-11, AC-75 | row 75; ADR-010 point 5 | T-KEYS01-04 |
 | spec-debt-DEC-323, spec-debt-DEC-324 | A request the server sent on the organization's key settles at its estimate when the provider answered or the outcome is not known; it is released when the provider refused it with an error or it never reached the provider (address not resolved, connection refused, TLS check failed); every other failed send counts; a request sent again reserves again. A cancellation and an end of admission while the server holds the request also settle (as built, migration 0134) | REQ-AI-07, AC-07, REQ-AI-13, AC-57, REQ-KEY-06 | rows 07, 57 and 74; ADR-010 point 4 | T-KEYS01-05, T-STATE01-03 |
 | spec-debt-DEC-321 | In full separation the proof that counts is chosen as before (the newest proof whose assessor passes the checks; that proof's verdict then decides), plus one check: not by the run's creator. The sentence that named "the newest by the evidence reviewer of its time" as the only one judged, and "the older is never counted", is removed | REQ-TEAM-04 | row TEAM-05; ADR-013 point 3 (two places) | T-TEAM01-04 (work and check columns) |
 | spec-debt-DEC-320 M-1, ver01-published-source | Published: for the SDD application and the kit, a tag whose release-workflow run ended in success, read from the run list; for the shells every `apps-v*` tag. No "release list" is read | REQ-VER-04 | §20 Mechanism | T-VER01-01 |
@@ -48,14 +48,14 @@ mark "SPEC v0.16", "plan v0.21", "tasks v0.21" or "revision v0.24", so the diff 
 | team01-plan-rows-81-84 | A member who is not the current approver is refused `ERR_FORBIDDEN`, the approver of a package in another case `not_one_person_case`, a person who is not a current member of the project (S and a GOD holder included) as not found; the same for the record and for the review bundle | REQ-TEAM-05 | rows 81 and 84; ADR-013 point 7 | — |
 | team01-display-name-example | The whole-word rule stands; the example that contradicted it is replaced | — | ADR-013 point 5 | — |
 | team01-report-already-bound | A report whose exact bytes the project already holds gets no new upload; the form refuses it and asks for a new file | REQ-TEAM-05 | ADR-013 point 5 | — |
-| team01-upgrade-test-column | The upgrade test compares a decision row by the installation's own columns (one existing expectation edited, outside row TEAM-03's list) | — | §21 R-35 | — |
+| team01-upgrade-test-column | The upgrade test compares each flag table's rows on the installation's own columns and checks that every earlier decision's `team_label` is null (one existing expectation edited, outside row TEAM-03's list) | — | §21 R-35 | — |
 | team01-trace-count | The count is of verdicts recorded with case one or two, shown or not; a manifest counts its export's scope, a trace the revision it traces; only `trace_revision` carries the count | REQ-TEAM-06 | ADR-013 point 7 | — |
 | keys01-text-gaps (1) | T-KEYS01-03 needed one migration for the screen's read function | — | — | T-KEYS01-03 files |
 | keys01-text-gaps (2) | A request cannot be refused `member_keys_not_allowed`: withdrawal deletes the member keys, so a request created afterwards takes the next source and one created before ends `key_unavailable` | — | row KEY-01 | — |
 | keys01-text-gaps (3) | A key that cannot be read is no journal entry: the server's log names the slot and key version, and the installer's diagnostics names the rows whose version its configuration lacks | — | ADR-010 point 2 | — |
 | keys01-text-gaps (4) | `keys reset` is a guarded write, refused while a recovery is in progress; it runs once the restore has ended and before the application serves | REQ-KEY-08 | ADR-010 point 6 | T-KEYS01-07 |
 | keys01-text-gaps (5) | The release deny-list refuses a set value of the key-encryption configuration names, not the bare name | — | ADR-010 point 6 | T-KEYS01-07 |
-| apps01-files-gap | Five files T-APPS01-01 needed and did not list; the confirmation page's `form-action` names the shell's callback scheme | — | ADR-011 point 4 | T-APPS01-01 files |
+| apps01-files-gap | Five files T-APPS01-01 needed and did not list; every answer of `/auth/shell/finish`, and no other page, names the shell's callback scheme in `form-action` | — | ADR-011 point 4 | T-APPS01-01 files |
 | apps01-nonadmitted | A signed-in account that is not admitted is handed over and exchanged as any other; admission and memberships unchanged, protected actions refused as in the browser | REQ-APP-03, AC-76 | row 76 | T-APPS01-01 check |
 | day01-text-gaps (a) | `nodemailer`'s licence is MIT-0 | — | ADR-012 point 5 | — |
 | day01-text-gaps (b) | "Organization administration" was on no screen; its exception is removed all the same | REQ-DAY-10 | — | — |
@@ -102,7 +102,7 @@ build is the only reading that the approved criteria, the tests and an independe
   archive, by package in the task and review bundles, by revision in `trace_revision`.
 - `app/supabase/migrations/0123_independent_review.sql`, `independent_review_names`: whole words, both sides reduced to
   runs of letters and digits; its own example is "Ann" against "Annabel's agent".
-- `app/src/ui/IndependentReviewForm.tsx` line 41: the refusal of a file already in the project.
+- `app/src/ui/IndependentReviewForm.tsx` line 40: the refusal of a file already in the project.
 - `app/supabase/migrations/0134_cloud_spend_if_charged.sql`: `cloud_result` settles before `cloud_job_refusal`;
   `cloud_fail` settles the charged reasons; a cancel and an admission end settle a job the server holds.
 - `app/src/domain/keys.ts` line 122: a key that cannot be read is written to the server's log by slot and version.
@@ -116,7 +116,9 @@ build is the only reading that the approved criteria, the tests and an independe
   `generation_proof_assessor_ok`; that proof's verdict then decides.
 - `trace_submission` adds each verdict's label and the independent-review records, and no count.
 - Migration 0121 adds the check that a cloud profile has an estimate and stops while one lacks it.
-- `app/src/security/headers.ts`: only the confirmation page adds the callback scheme to `form-action`.
+- `app/src/middleware.ts` line 29 chooses, and `app/src/security/headers.ts` writes, the callback scheme into `form-action`
+  for every answer of `/auth/shell/finish` and for no other page.
+- `app/installer/diagnostics.mjs` lines 31 to 46: the key check names rows only when the configuration names a version.
 
 ## 6. Path to governing (one-person mode, REV-SDD-018 §3)
 
@@ -151,3 +153,9 @@ against the code): 1 high, 7 medium, 12 low, 2 nits. All answered in this packag
 | L-11 the interval between the end of a recovery and `keys reset` | not restated: an open item for the runbook (§4) |
 | L-12 the constitution's custody line | noted in §4 |
 
+**Round 2** (the same reviewer, on draft d497f82b5): every round 1 finding closed except L-7, L-11 and L-12, kept as
+open items by agreement (§4); the reviewer withdrew the part of L-8 about T-TEAM01-06. New: 2 low, 2 nits, all answered
+in package candidate 1: R2-L-1, ADR-010 point 2 now says the diagnostics names rows only when its configuration names a
+key-encryption key version; R2-L-2, ADR-011 point 4 now says every answer of `/auth/shell/finish` and cites
+`middleware.ts`; the two §2 rows that lagged the text and two line references in §5 are corrected. The reviewer found no
+fix that goes beyond restating and none of the old phrases left in the subject.
