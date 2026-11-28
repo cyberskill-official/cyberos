@@ -23,9 +23,29 @@ export type StageFacts = {
   /** The latest delivery of the package, if any: the revision its latest version was submitted against; whether a criterion
    *  still waits for the evidence reviewer's assessment; whether a blocker only its submitter clears with a new version is open
    *  (no contributor declared, a criterion without evidence or without passing evidence); whether it is accepted. */
-  delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean } | null;
+  delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean;
+    /** T-DAY01-09: a criterion of the version is not yet assessed (the delivery is in review until every one is, REQ-DAY-10). */
+    criterionOpen?: boolean } | null;
+  /** Optional (REQ-DAY-03; T-DAY01-01): the package's latest handoff export and progress report, null when there is none. A screen
+   *  that gathers them gets the "being built" sentence on the stage "Approved, being built"; one that does not, none. */
+  handoff?: Building["handoff"];
+  progress?: Building["progress"];
+  /** Optional (T-DAY01-09, REQ-TEAM-04): the package's case, which says who assesses a delivery in review. */
+  teamCase?: TeamCase | null;
 };
-export type StageStatement = { stage: Stage; title: string; next: string; actor: Actor | null; action: string | null; target: Target | null };
+/** The latest handoff export and progress report of a package (resume_view's "deliver" item, package_handoffs, package_view). */
+export type Building = { handoff: { at: string; by: string | null } | null; progress: { status: string; at: string; by: string | null } | null };
+export type StageStatement = { stage: Stage; title: string; next: string; actor: Actor | null; action: string | null; target: Target | null;
+  /** During "Approved, being built", when the facts carry them: the latest handoff and progress report in one sentence (REQ-DAY-03). */
+  building?: string | null };
+
+/** The latest handoff (when, by whom) and progress report (status, by whom, when), or that no handoff was exported yet (REQ-DAY-03).
+ *  `at` formats a time; the screens pass the one they show times with. */
+export function buildingSentence(b: Building, at: (t: string) => string): string {
+  const h = b.handoff ? `Latest handoff exported ${at(b.handoff.at)}${b.handoff.by ? ` by ${b.handoff.by}` : ""}.` : "No handoff was exported yet.";
+  const p = b.progress ? ` Latest progress report: ${b.progress.status}${b.progress.by ? `, by ${b.progress.by}` : ""}, ${at(b.progress.at)}.` : " No progress report yet.";
+  return h + p;
+}
 
 /** The declared stages in their order, each with its title, its next step and who takes it (AC-69: none without a statement). */
 export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
@@ -40,9 +60,16 @@ export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
   accepted: { title: "Delivery accepted", next: "Nothing waits. A new revision starts the next change.", actor: null, action: null },
 };
 
+/** Who assesses a delivery in review in a one-person package (REQ-TEAM-04): the project approver, with no evidence reviewer. */
+export const REVIEW_ONE_PERSON = { next: "The project approver assesses the delivery against each criterion: on a one-person project there is no evidence reviewer.", actor: "project approver" } as const;
+
 /** The one function from a package's read view to its stage and next step (REQ-UI-03 (5)). A revision ready for plan approval
  *  comes first: a decision waits on it whatever else the package holds. */
-export function stageOf(f: StageFacts): StageStatement {
+export function stageOf(f: StageFacts, at: (t: string) => string = (t) => t): StageStatement {
+  const s = stageOnly(f);
+  return s.stage === "work" && f.handoff !== undefined ? { ...s, building: buildingSentence({ handoff: f.handoff, progress: f.progress ?? null }, at) } : s;
+}
+function stageOnly(f: StageFacts): StageStatement {
   const latest = [...f.revisions].filter((r) => r.status !== "superseded" && !r.out_of_date).sort((a, b) => b.rev - a.rev);
   const ready = latest.find((r) => r.status === "ready");
   const at = (stage: Stage, target: Target | null): StageStatement => ({ stage, ...STAGES[stage], target });
@@ -55,8 +82,12 @@ export function stageOf(f: StageFacts): StageStatement {
   const d = f.delivery && f.delivery.revisionId === f.currentApproved ? f.delivery : null;
   if (!d) return f.authorization === "paused" ? at("paused", { screen: "work" }) : at("work", { screen: "new-delivery" });
   if (d.accepted) return at("accepted", null);
+  // from the first submission until every criterion is assessed the delivery is in review, named by who assesses in the package's
+  // case (REQ-DAY-10, AC-83; T-DAY01-09); a new version is asked for once the assessments are recorded
+  const review = () => { const s = at("delivery-review", { screen: "delivery", id: d.id }); return f.teamCase === "one" ? { ...s, ...REVIEW_ONE_PERSON } : s; };
+  if (d.criterionOpen) return review();
   if (d.blockedOnSubmitter) return at("new-version", { screen: "delivery", id: d.id });
-  return d.assessmentOpen ? at("delivery-review", { screen: "delivery", id: d.id }) : at("delivery-acceptance", { screen: "delivery", id: d.id });
+  return d.assessmentOpen ? review() : at("delivery-acceptance", { screen: "delivery", id: d.id });
 }
 
 /** The address of a stage's target on the package's screens (the new-revision form and the work are parts of the package screen). */
@@ -107,8 +138,10 @@ export const queueSentence = (kind: QueueKind, x: { subject: string; project: st
 /** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
 export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
   team_case?: TeamCase | null };   // 0127: a decide or accept item's case, shown in the label's words (REQ-TEAM-06)
-export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: QueueItem[] }>; admission: QueueItem[] };
-export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string; team_case?: TeamCase | null };
+export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: Array<QueueItem & Partial<Building>> }>; admission: QueueItem[] };
+export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string; team_case?: TeamCase | null;
+  /** The item's subject, for the order of ties (T-DAY01-09); the "deliver" item's being-built sentence (REQ-DAY-03). */
+  subject?: string; building?: string };
 /** The three groups of My work (REQ-J01-06): your turn, the longest waiting first; in progress; for your information, newest first.
  *  A kind this file does not declare keeps the view's own label, under "for your information", so nothing the view returns is lost. */
 export function groupQueue(v: QueueView, since: (at?: string | null) => string): Record<QueueGroup, GroupedItem[]> {
@@ -116,16 +149,31 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
   const add = (w: QueueItem, project: string) => {
     const k = QUEUE_KINDS[w.kind as QueueKind];
     if (!k) { out["for your information"].push({ kind: w.kind, href: w.href, at: w.at, act: w.label, sentence: w.label }); return; }
-    out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: k.act,
+    const b = w as QueueItem & Partial<Building>;
+    out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: k.act, subject: w.subject ?? w.label,
       sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }),
-      ...(w.team_case ? { team_case: w.team_case } : {}) });
+      ...(w.team_case ? { team_case: w.team_case } : {}),
+      // the "deliver" item during "Approved, being built": the latest handoff and progress report (REQ-DAY-03; 0136)
+      ...(w.kind === "deliver" && b.handoff !== undefined ? { building: buildingSentence({ handoff: b.handoff ?? null, progress: b.progress ?? null }, since) } : {}) });
   };
   for (const p of v.projects) for (const w of [...p.waiting, ...(p.in_progress ?? [])]) add(w, p.name);
   for (const w of v.admission) add(w, "the organization");
   const t = (x: GroupedItem) => (x.at ? Date.parse(x.at) : 0);
-  out["your turn"].sort((a, b) => t(a) - t(b)); out["in progress"].sort((a, b) => t(a) - t(b)); out["for your information"].sort((a, b) => t(b) - t(a));
+  // items waiting since the same time: the declared order of the kinds, then the subject (REQ-DAY-10, AC-83; T-DAY01-09)
+  const order = Object.keys(QUEUE_KINDS); const k = (x: GroupedItem) => order.indexOf(x.kind);
+  out["your turn"].sort((a, b) => t(a) - t(b) || k(a) - k(b) || (a.subject ?? "").localeCompare(b.subject ?? "")); out["in progress"].sort((a, b) => t(a) - t(b)); out["for your information"].sort((a, b) => t(b) - t(a));
   return out;
 }
+
+/** The tab's title with the count first, zero included, "not known" when it cannot be read (REQ-DAY-04; review L-1); signed out
+ *  the product name alone (TITLE). The server
+ *  renders it with the screen (the root layout's metadata) and the frame's count part sets it again on each refresh. */
+export const TITLE = "CyberOS — SDD";
+export const titleFor = (n: number | null) => `(${n === null ? "not known" : n}) ${TITLE}`;
+
+/** The count of waiting items (REQ-DAY-04; ADR-012 point 1; DEC-248 clause 2): the length of My work's *your turn* group, from
+ *  groupQueue itself, so the frame, the count's route, the notice job and My work cannot differ. */
+export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your turn"].length;
 
 // ---- primary actions (REQ-UI-04) ----
 export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization";

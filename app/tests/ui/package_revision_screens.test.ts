@@ -19,7 +19,8 @@ const rid = () => randomUUID();
 const content = JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.4", adr_refs: ["ADR-007"],
   criteria: [{ id: "AC-1", text: "renders", check: "smoke" }], plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1"] }] });
 const primaries = (html: string) => [...html.matchAll(/<(?:button|a)[^>]*data-primary-action="true"[^>]*>([^<]*)</g)].map((m) => m[1]);
-const stageOf = (html: string) => /data-stage="([^"]+)"><strong>([^<]+)<\/strong> ([^<]+)/.exec(html)?.slice(1, 4).map((x) => x.trim());
+// the stage's title links to its stage in help's journey (T-DAY01-07): read without the link
+const stageOf = (html: string) => /data-stage="([^"]+)"><strong>([^<]+)<\/strong> ([^<]+)/.exec(html.replace(/<a href="\/help\?stage=[^"]*">([^<]*)<\/a>/g, "$1"))?.slice(1, 4).map((x) => x.trim());
 // the top-level sections, as the structure check counts them: headings folded in a <details> do not count
 const h2 = (html: string) => [...html.replace(/<details[\s\S]*?<\/details>/g, "").matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
 
@@ -70,7 +71,7 @@ describe("package and revision screens (PGlite)", () => {
     await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
     as(U.demo);
     const html = await revisionPage();
-    expect(stageOf(html)).toEqual(["work", "Approved, being built.", "A member hands the work off and submits a delivery."]);
+    expect(stageOf(html)).toEqual(["work", "Approved, being built.", "A member hands the work off and submits a delivery. No handoff was exported yet. No progress report yet."]);   // T-DAY01-09 (REQ-DAY-03)
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);
     expect(primaries(html)).toEqual(["Export the handoff"]);
     const pkgHtml = await packagePage();

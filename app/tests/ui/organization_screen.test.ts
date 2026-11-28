@@ -31,7 +31,7 @@ describe("the Organization screen (PGlite)", () => {
   it("admitting the first person waiting is the one primary action", async () => {
     const html = await page();
     expect(html).toContain("One person waits for admission.");
-    expect(primaries(html)).toEqual(["Admit"]);
+    expect(primaries(html)).toEqual(["Admit this person"]);   // T-DAY01-09 (DEC-314, Q5)
     expect(html).toMatch(/aria-label="Admit pending@example\.test" class="cs-button" data-variant="primary" data-primary-action="true"/);
   });
 

@@ -25,7 +25,7 @@ const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }
   // a manual proposal and an empty box: the row's last case, discard the first
   proposal: { row: ["discovery", "member", "no question is open, a proposal waits"], control: /^Discard this proposal$/ },
   blockers: { row: ["revision", "member", "draft, no contribution declared"], control: /^Declare the contribution$/ },
-  admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit$/ },
+  admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit this person$/ },   // T-DAY01-09 (DEC-314, Q5)
 };
 const rid = () => randomUUID();
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

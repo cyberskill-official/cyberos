@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "authorization-paused",
+  "screenshot": "04-authorization-paused.png",
+  "url": "http://127.0.0.1:3191/projects/15684338-db41-4078-98ae-5e7ec4a3a92a/packages/ad36da1a-e418-4b39-b7aa-0d438d826363?tab=work",
+  "at": "2026-11-28T11:57:09.622Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "pause authorization",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Resume external work",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Paused.",
+      "inLiveRegion": true
+    }
+  ]
+}

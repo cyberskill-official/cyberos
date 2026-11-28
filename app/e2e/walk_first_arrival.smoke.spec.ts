@@ -26,6 +26,13 @@ import { pageWording, wordingProblems } from "./support/wording";
 
 // the structure and wording checks on each state (F-UX-02, F-UX-04: the wording scan runs here too)
 const structure = async (p: Page, act: boolean, trail = false) => [...structureProblems(await pageStructure(p), act, { trail }), ...wordingProblems(await pageWording(p))];
+// My workstation is behind "More" in the frame until a workstation profile is selected in one of the person's projects (REQ-DAY-02;
+// T-DAY01-03): one click further
+const openWorkstation = async (p: Page) => {
+  const nav = p.getByRole("navigation", { name: "Main" }); const link = nav.getByRole("link", { name: "My workstation" });
+  if (!(await link.isVisible())) await nav.locator("details[data-more] > summary").click();
+  await link.click();
+};
 const stepStates = (p: Page) => p.locator("[data-step]").evaluateAll((els) => els.map((e) => e.getAttribute("data-state")));
 
 test("walk-first-arrival: sign-in, waiting for admission, My workstation in three steps", async ({ page, harness }) => {
@@ -49,7 +56,7 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
   await expect(page.getByRole("heading", { name: /Your projects/ })).toHaveCount(0);
   expect(await structure(page, false)).toEqual([]);
   await harness.shot(page, "waiting-for-admission");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "My workstation" }).click();
+  await openWorkstation(page);
   await expect(page.getByRole("heading", { level: 1, name: "My workstation" })).toBeVisible();
   expect(await stepStates(page)).toEqual(["waiting", "waiting", "waiting"]);
   expect(await structure(page, false)).toEqual([]);
@@ -64,7 +71,7 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
   await harness.shot(page, "admitted-my-work");
 
   // My workstation: three steps with their states
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "My workstation" }).click();
+  await openWorkstation(page);
   await expect(page.getByRole("heading", { level: 1, name: "My workstation" })).toBeVisible();
   expect(await stepStates(page)).toEqual(["to do", "to do", "to do"]);
   expect(await structure(page, true)).toEqual([]);

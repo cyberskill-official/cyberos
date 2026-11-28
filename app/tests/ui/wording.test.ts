@@ -9,8 +9,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { wordingProblems } from "../../e2e/support/wording";
-import { replacedTerms } from "@/ui/terms";
+import { NOT_A_USE, termLinkProblems, wordingProblems } from "../../e2e/support/wording";
+import { SHOWN_VALUE_ATTR, replacedTerms, termUses } from "@/ui/terms";
 
 const SRC = fileURLToPath(new URL("../../src", import.meta.url));
 function screenFiles(dir: string): string[] {
@@ -94,6 +94,32 @@ function sourceFindings(file: string, text: string): string[] {
   return [...new Set(out)];
 }
 
+/** The first use of each glossary term in one module's JSX text, in source order, that is not inside a <Term> for it (REQ-DAY-08;
+ *  T-DAY01-07): the rule of e2e/support/wording.ts (termUses, NOT_A_USE) on the source, where a <Term> renders the help link. Text
+ *  inside a <Link>, an element of NOT_A_USE, a value element or a <details> body is not a use, as on the page. */
+function sourceTermFindings(file: string, text: string): string[] {
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const seen = new Map<string, number | null>();   // term → the line of an unlinked first use, null when linked
+  const skip = new Set([...NOT_A_USE, "Link"]);
+  const visit = (n: ts.Node) => {
+    if (ts.isJsxText(n) && !insideDetails(n)) {
+      let term: string | null = null; let skipped = false;
+      for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+        const el = ts.isJsxElement(p) ? p.openingElement : null; const tag = el?.tagName.getText();
+        if (!el || !tag) continue;
+        if (tag === "Term") { term = attr(el, "term") ?? staticText(p); break; }
+        if (skip.has(tag) || el.attributes.properties.some((a) => ts.isJsxAttribute(a) && a.name.getText() === SHOWN_VALUE_ATTR)) { skipped = true; break; }
+      }
+      // a <Term> is a use of its term whatever words it shows ("plan approval" for "Plan approval (Gate 1)")
+      if (term && !seen.has(term)) seen.set(term, null);
+      if (!skipped) for (const t of termUses(n.text)) if (!seen.has(t)) seen.set(t, t === term ? null : sf.getLineAndCharacterOfPosition(n.getStart()).line + 1);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return [...seen].filter(([, line]) => line !== null).map(([t, line]) => `${relative(SRC, file)}:${line}: first use of "${t}" is not a <Term>`);
+}
+
 // the glossary itself names the replaced words
 const files = [...screenFiles(join(SRC, "app")), ...screenFiles(join(SRC, "ui"))].filter((f) => !f.endsWith(join("ui", "terms.ts")));
 
@@ -104,11 +130,8 @@ const counts = () => {
 };
 
 /** Findings per file (T-UX01-02 declared the screens' before counts; the screen tasks lowered them; T-UX01-09 leaves one, below). */
-const EXCEPTIONS: Record<string, number> = {
-  // tests/api/admin.test.ts reads "Not loaded. The seed is loaded once, by S, with the load script at handover" word for word, and
-  // AC-71 keeps that test unedited: the one exception left, recorded for the analyst (T-UX01-09)
-  "app/admin/page.tsx": 1,
-};
+// T-DAY01-09 (DEC-314, Q5; AC-83): the held words are replaced with the tests that pinned them; no exception is kept
+const EXCEPTIONS: Record<string, number> = {};
 
 describe("wording on the source (AC-70)", () => {
   it("scans the screen modules", () => expect(files.length).toBeGreaterThan(20));
@@ -144,5 +167,26 @@ describe("wording rules self-test (seeded)", () => {
       'heading of more than five words: "Gate 1 decision for this revision now"', 'replaced term: "Gate 1"',
       'heading with a parenthesis: "Authorization history (approver only)"', 'replaced term: "Authorization history"',
       'button named by one word: "Declare"', 'button named by one word: "Revoke"', 'replaced term: "digest"']);
+  });
+});
+
+describe("a term's first use links to help (REQ-DAY-08, plan §6 row DAY-02)", () => {
+  const screens = files.filter((f) => f.startsWith(join(SRC, "app")) && f.endsWith(".tsx"));
+  it("on every screen module of src/app, the first use of each glossary term is a <Term>", () => {
+    expect(screens.flatMap((f) => sourceTermFindings(f, readFileSync(f, "utf8")))).toEqual([]);
+  });
+  it("seeded: an unlinked first use is found; a linked one, a later use, a heading, a button, a link and a details body are not", () => {
+    const src = `const a = <><h1>Package</h1><p>A Package waits. <Link href="/x">Draft</Link></p><button>Revision</button>
+      <p>The <Term>Revision</Term> and its Revision.</p><details><summary>More</summary>Delivery</details>
+      <p>Organization owner and <Term term="Plan approval (Gate 1)">plan approval</Term> then Plan approval (Gate 1).</p></>;`;
+    expect(sourceTermFindings(join(SRC, "x.tsx"), src).map((x) => x.replace(/^x\.tsx:\d+: /, ""))).toEqual([
+      'first use of "Package" is not a <Term>', 'first use of "Organization owner" is not a <Term>']);
+  });
+  it("seeded: the page rule names an unlinked first use; termUses reads a longer term before a shorter one, as written", () => {
+    expect(wordingProblems({ headings: [], buttons: [], text: "", terms: [{ term: "Package", linked: true }, { term: "Draft", linked: false }] }))
+      .toEqual(['first use of "Draft" is not a link to its help entry']);
+    expect(termLinkProblems([{ term: "Package", linked: true }])).toEqual([]);
+    expect(termUses("The Organization owner admits; a package and a Delivery acceptance (Gate 2) wait.")).toEqual(["Delivery acceptance (Gate 2)", "Organization owner"]);
+    expect(termUses("My workstation and My work")).toEqual(["My workstation", "My work"]);
   });
 });

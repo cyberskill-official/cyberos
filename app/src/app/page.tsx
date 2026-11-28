@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
+import { resumeViewOf, workstationSelected } from "@/ui/load";
 export const dynamic = "force-dynamic";
 
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
-import { groupQueue, type GroupedItem } from "@/ui/steps";
+import { groupQueue, turnCount, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
 import { TeamLabel } from "@/ui/TeamLabel";
+import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
+import { NoticeSetting } from "@/ui/NoticeSetting";
 
-type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
+type Resume = { projects: Array<Omit<FirstRunProject, "recent"> & { is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 // a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
 const ACTIONS: Record<string, string> = {
   gate1_approve: "approved a plan", gate2_accept: "accepted a delivery", submit_delivery: "submitted a delivery", mark_ready: "marked a plan ready",
@@ -30,34 +33,50 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (meError) console.error("home: user read failed:", meError.message);   // unknown, not "not admitted" (as on devices; REC-AUDIT-005 ui-server-1#3)
   const { data: isS } = await db.rpc("is_org_admin", { p_user: actorId });
   const { data: keys } = await db.rpc("member_keys_offered", {});   // the frame's My AI keys link (REQ-UI-03 (1); T-KEYS01-03)
-  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} />;
+  const workstation = await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
+  const notAdmitted = !meError && !!me && !me.admitted_at;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
-  const { data: rv, error: rvError } = await db.rpc("resume_view", { p_actor: actorId });
+  const { data: rv, error: rvError } = await resumeViewOf(actorId);   // the one read, shared with the title (review M-3)
   if (rvError) console.error("home: resume_view failed:", rvError.message);
   const resume = (rv ?? { projects: [], admission: [] }) as Resume;
+  // the frame's count (REQ-DAY-04; T-DAY01-04): from this page's own read, no second call; 0 and no refresh for a person not yet
+  // admitted; "not known" when the queue could not be read
+  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation}
+    count={notAdmitted ? 0 : rvError ? null : turnCount(resume)} admitted={!notAdmitted} />;
   // signed in but not admitted (REQ-J01-07 (2)): one statement in place of the work queue, no project list; every refusal elsewhere
   // is unchanged. Unknown (a failed read) is not "not admitted": the queue is shown as before.
-  if (!meError && me && !me.admitted_at) return (<>{frame}
+  if (notAdmitted) return (<>{frame}
     <main>
       <h1>My work</h1>
-      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.</p>
+      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted. <Link href="/help">Help</Link> explains the terms, the journey and the roles.</p>
     </main></>
   );
   // My work (REQ-J01-06, T-UX01-04): every item of the home view in three groups, one sentence each (composed in @/ui/steps from the
   // view's values), each linking to its record; the first item of "your turn" is the primary action. Nothing here writes.
   const groups = groupQueue(resume, when);
+  // the first-run panel (REQ-DAY-01; T-DAY01-02): the owner's setup steps from org_admin_view, the rule-override right from the
+  // holders' record; a failed read is said in the panel, never shown as no role or no step
+  const setupRead = isS === true ? await db.rpc("org_admin_view", { p_actor: actorId }) : null;
+  if (setupRead?.error) console.error("home: org_admin_view failed:", setupRead.error.message);
+  const setup: SetupView | "failed" | null = setupRead ? (setupRead.error ? "failed" : setupRead.data as SetupView) : null;
+  const { data: god } = await db.rpc("is_current_god", { p_user: actorId });
+  // the person's own email notices (REQ-DAY-05, 0137); a failed read leaves the panel out
+  const notices = (await db.rpc("notice_setting_view", { p_actor: actorId })).data as { email_on: boolean; mail_verified: boolean } | null;
   const first = groups["your turn"][0];
   const recentOf = new Map(resume.projects.map((p) => [p.project_id, p.recent]));
   // the person's projects: their project list, and any project the queue names that the list did not return (one read may fail)
   const listed = [...projects, ...resume.projects.filter((r) => !projects.some((p) => p.project_id === r.project_id))];
   const list = (items: GroupedItem[], primary = false) => <ul className="app-queue">{items.map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind];
     // a decide or accept item shows the case its gate will apply, in the label's words (REQ-TEAM-06)
-    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />
+    return <li key={i}>{href ? <Link href={href}>{w.sentence}</Link> : w.sentence}<TeamLabel pending={w.team_case} />{w.building ? <> <small>{w.building}</small></> : null}
       {primary && i === 0 && href ? <> <Link href={href} className="cs-button" data-variant="primary" data-primary-action>{w.act}</Link></> : null}</li>; })}</ul>;
   return (<>{frame}
     <main>
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
+      <FirstRun projects={rvError ? null : resume.projects} setup={setup} god={god === true}>
+        {notices && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
+      </FirstRun>
       {rvError ? <p>Your work queue is unavailable right now{error ? "" : "; your projects are listed below"}.</p>
         : !first && groups["in progress"].length === 0 ? <p>Nothing waits on you and nothing is in progress. Your projects are listed below.</p>
         : <>

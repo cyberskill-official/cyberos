@@ -1,0 +1,96 @@
+{
+  "task": "T-QUAL01-04; accessibility reports T-QUAL01-06",
+  "commit": "74f0054e070b8bab113cc17b1073f07b38765595",
+  "dirty": [],
+  "mode": "local",
+  "target": "app production build (next build + next start) against the local Supabase stand-in on PGlite with the real migrations",
+  "browser": "chromium",
+  "started": "2026-11-28T11:56:23.546Z",
+  "finished": "2026-11-28T11:57:27.405Z",
+  "status": "passed",
+  "specs": [
+    {
+      "spec": "example.smoke.spec.ts",
+      "title": "example signed out, from the waiting statement, every stage for every role, GET only, nothing written",
+      "status": "passed",
+      "durationMs": 4890,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "help.smoke.spec.ts",
+      "title": "help signed out, from the waiting statement, on every screen, the stage line, nothing written",
+      "status": "passed",
+      "durationMs": 4706,
+      "csp": "enforced on every document",
+      "a11y": "2 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "j01.smoke.spec.ts",
+      "title": "J-01 enter and administer",
+      "status": "passed",
+      "durationMs": 6984,
+      "csp": "enforced on every document",
+      "a11y": "8 states scanned, 0 problem(s); focus 1/1; announced 1/1",
+      "error": null
+    },
+    {
+      "spec": "j02.smoke.spec.ts",
+      "title": "J-02 discover and write",
+      "status": "passed",
+      "durationMs": 5030,
+      "csp": "enforced on every document",
+      "a11y": "7 states scanned, 0 problem(s); focus 6/6; announced 6/6",
+      "error": null
+    },
+    {
+      "spec": "j03.smoke.spec.ts",
+      "title": "J-03 plan and review",
+      "status": "passed",
+      "durationMs": 5036,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 4/4; announced 4/4",
+      "error": null
+    },
+    {
+      "spec": "j04.smoke.spec.ts",
+      "title": "J-04 hand off and track",
+      "status": "passed",
+      "durationMs": 7060,
+      "csp": "enforced on every document",
+      "a11y": "6 states scanned, 0 problem(s); focus 8/8; announced 8/8",
+      "error": null
+    },
+    {
+      "spec": "j05.smoke.spec.ts",
+      "title": "J-05 submit and accept",
+      "status": "passed",
+      "durationMs": 5940,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 6/6; announced 6/6",
+      "error": null
+    },
+    {
+      "spec": "walk_first_day.smoke.spec.ts",
+      "title": "walk-first-day each role's first act from My work, no guide",
+      "status": "passed",
+      "durationMs": 9514,
+      "csp": "enforced on every document",
+      "a11y": "11 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    }
+  ],
+  "screenshots": 45,
+  "a11y": {
+    "reports": 45,
+    "violations": 0,
+    "unannounced": 0,
+    "focusChecks": 25,
+    "focusFailures": 0,
+    "announcements": 25,
+    "notAnnounced": 0
+  },
+  "sha256sums_sha256": "cffe9c03c1408f7de02970c656afd4b5c45bf495f3e00b1d49bd85c917d6cc53"
+}

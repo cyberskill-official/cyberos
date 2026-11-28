@@ -37,10 +37,10 @@ describe("the AI tab shows each cloud profile's key state from the server (REQ-K
     await q(`insert into provider_key_events (profile_id, owner_kind, actor_id, event, cause) values ($1, 'organization', $2, 'removed', 'removed_by_owner')`, [removed, U.stephen]);
     const html = await aiTab();
     const item = (name: string) => { const i = html.indexOf(`<strong>${name}</strong>`); return html.slice(i, html.indexOf("</li>", i)); };
-    expect(item("k-none")).toContain("Organization key: none saved");
-    expect(item("k-saved")).toMatch(/Organization key: saved, anthropic, saved /);
-    expect(item("k-invalid")).toMatch(/Organization key: not accepted by the provider \(invalid\): replace or remove it/);
-    expect(item("k-removed")).toMatch(/Organization key: removed .*, removed by its owner/);
+    expect(item("k-none")).toMatch(/href="\/help#term-organization">Organization<\/a> key: none saved/);   // the term's first use links to help (T-DAY01-07)
+    expect(item("k-saved")).toMatch(/Organization<\/a> key: saved, anthropic, saved /);
+    expect(item("k-invalid")).toMatch(/Organization<\/a> key: not accepted by the provider \(invalid\): replace or remove it/);
+    expect(item("k-removed")).toMatch(/Organization<\/a> key: removed .*, removed by its owner/);
     expect(html).not.toContain("k-local");
     expect(html).not.toMatch(/QQQQ|RRRR|ciphertext/);
     void none;

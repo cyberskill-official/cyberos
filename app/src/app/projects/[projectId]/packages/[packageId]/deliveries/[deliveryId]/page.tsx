@@ -1,5 +1,7 @@
+import { arrange } from "@/ui/roles";
 import Link from "next/link";
-import { loadView, trailNames, frameData } from "@/ui/load";
+import { Term } from "@/ui/Term";
+import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { StageLine } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { CriterionTable } from "./CriterionTable";
@@ -47,7 +49,7 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
           {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · <details className="app-inline-block"><summary>manifest and run</summary><code>manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</code></details></>}
           {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
-        : <p><em>Delivery acceptance (Gate 2) is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
+        : <p><em><Term>Delivery acceptance (Gate 2)</Term> is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
       {/* only a named run can be cited (DEC-133): a run that matches the output only by a short or full id is listed below but cannot be */}
@@ -98,7 +100,17 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   const needsReviewOf = (s: Sub) => v.team_case !== "one" && !s.review_condition_met && !v.is_approver && !s.decision;
   const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
+  // the assessments first for whoever records them in the package's case (REQ-DAY-02; T-DAY01-03); every part stays on the screen
+  const lay = await viewerRoles(projectId);
+  const assessFirst = arrange("delivery", lay.roles, {}, lay.one).upFront[0] === "Assessments";
+  const evidenceOf = (s: Sub) => <>
+          <h3>Evidence by criterion</h3>
+          <CriterionTable projectId={v.delivery.project_id} submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} evidence={s.evidence} assessments={s.assessments}
+            assessmentRefusal={s.assessment_refusal} primaryCriterion={primaryCriterion(s)}
+            provenance={Object.fromEntries([...s.evidence.filter((e) => provOf(e.id)).map((e) => [e.id, <Provenance p={provOf(e.id)} />]),
+              ...s.assessments.filter((a) => provOf(a.id)).map((a) => [a.id, <Provenance p={provOf(a.id)} />])])} /></>;
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
+          {assessFirst && evidenceOf(s)}
 
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
             <OverrideBadge decision="accepted" o={s.decision.override} /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
@@ -106,11 +118,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
-          <h3>Evidence by criterion</h3>
-          <CriterionTable projectId={v.delivery.project_id} submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} evidence={s.evidence} assessments={s.assessments}
-            assessmentRefusal={s.assessment_refusal} primaryCriterion={primaryCriterion(s)}
-            provenance={Object.fromEntries([...s.evidence.filter((e) => provOf(e.id)).map((e) => [e.id, <Provenance p={provOf(e.id)} />]),
-              ...s.assessments.filter((a) => provOf(a.id)).map((a) => [a.id, <Provenance p={provOf(a.id)} />])])} />
+          {!assessFirst && evidenceOf(s)}
           {s.findings.length > 0 && <><h3>Findings</h3><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
@@ -131,7 +139,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
           {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
-          {v.team_case === "one" && !s.decision && <p><strong>Independent review of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
+          {v.team_case === "one" && !s.decision && <p><strong><Term>Independent review</Term> of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
             : <em>required — {TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
           {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
@@ -162,7 +170,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {/* the latest version open, earlier versions folded with everything they hold (REQ-UI-04) */}
-      {latest && <Panel title={`Version ${latest.version}`}><p><strong>{title(latest)}</strong></p>{version(latest)}</Panel>}
+      {latest && <Panel title={`Version ${latest.version}`}><p><strong><Term>Version</Term>{title(latest).slice("Version".length)}</strong></p>{version(latest)}</Panel>}
       {earlier.length > 0 && <Panel title="Earlier versions">
         <p>Each earlier version keeps everything it held; nothing carries over to a later one.</p>
         {earlier.map((s) => <details key={s.id}><summary>{title(s)}</summary>{version(s)}</details>)}

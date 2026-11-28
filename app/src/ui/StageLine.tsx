@@ -9,7 +9,8 @@ export function StageLine({ stage, projectId, packageId, viewer, primary = false
   const you = takesNextStep(stage, viewer) && stage.target && stage.action;
   const href = stage.target ? targetHref(projectId, packageId, stage.target) : null;
   return (
-    <p className="app-stage" data-stage={stage.stage}><strong>{stage.title}.</strong><TeamLabel view={label} /> {stage.next}
+    <p className="app-stage" data-stage={stage.stage}><strong><Link href={`/help?stage=${stage.stage}#stage-${stage.stage}`}>{stage.title}</Link>.</strong><TeamLabel view={label} /> {stage.next}
+      {stage.building ? <> {stage.building}</> : null}
       {you && href ? <> <Link href={href} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>{stage.action}</Link></> : null}</p>
   );
 }

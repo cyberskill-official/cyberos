@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "../installer/cli.mjs";
 import { parseKeysArgs } from "../installer/keys.mjs";
+import { parseNoticesArgs } from "../installer/notices.mjs";
 import { FIELDS } from "../installer/config.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 
@@ -16,9 +17,12 @@ const literal = (name: string) => Function(`return ${new RegExp(`const ${name} =
 const MODE_OPTIONS = literal("MODE_OPTIONS");
 // the provider key commands (installer/keys.mjs, T-KEYS01-01): `keys rotate` and `keys reset --cause …`, read from its parser
 const keysSrc = readFileSync(join(APP, "installer", "keys.mjs"), "utf8");
-const MODES = [...Object.keys(MODE_OPTIONS), "keys"];
+// the mail verification (installer/notices.mjs, T-DAY01-06): `notices verify --to …`, read from its parser
+const noticesSrc = readFileSync(join(APP, "installer", "notices.mjs"), "utf8");
+const MODES = [...Object.keys(MODE_OPTIONS), "keys", "notices"];
 const OPTION_KEYS = Object.fromEntries([...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
-const OPTIONS = [...new Set([...Object.keys(OPTION_KEYS), ...[...keysSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1])])];
+const OPTIONS = [...new Set([...Object.keys(OPTION_KEYS), ...[...keysSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1]),
+  ...[...noticesSrc.matchAll(/"(--[a-z]+)": "\w+"/g)].map((m) => m[1])])];
 const ENV = [...readFileSync(join(APP, ".env.example"), "utf8").matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]);
 // the variables preflight refuses by exact name (installer/preflight.mjs ambientRefusals); PG* is refused by prefix
 const REFUSED = [...new Set([...readFileSync(join(APP, "installer", "preflight.mjs"), "utf8").matchAll(/name === "([A-Z_]+)"/g)].map((m) => m[1]))];
@@ -48,14 +52,14 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
       // the guide's placeholders, given sample values of their kind
       const filled = l.replaceAll("YEAR.MONTH.BUILD", "2027.1.1").replace(/\bHEX\b/, "0".repeat(64));
       const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
-      expect(argv[0] === "keys" ? parseKeysArgs(argv) : parseArgs(argv), l).not.toBeNull();
+      expect(argv[0] === "keys" ? parseKeysArgs(argv) : argv[0] === "notices" ? parseNoticesArgs(argv) : parseArgs(argv), l).not.toBeNull();
     }
   });
   it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {
     for (const t of TOOLS) expect(guide).toContain(`version ${t.version} (\`${t.name} --version\`)`);
     expect(guide).toContain(`Node.js ${NODE_MAJOR_MIN} or later`);
     expect(cli).toContain("`${opts.mode}-report.json`");   // the default report name, per mode
-    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys")) expect(guide).toContain(`\`${m}-report.json\``);
+    for (const m of MODES.filter((x) => x !== "diagnostics" && x !== "keys" && x !== "notices")) expect(guide).toContain(`\`${m}-report.json\``);
     const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons;
     expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
     expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
@@ -150,5 +154,24 @@ describe("the guides' team-size parts name what exists (T-TEAM01-09)", () => {
     quoted(g, STATEMENT_TEXT.reason(2, 0));
     for (const s of ["current or former", "member or not", "the independent reviewer", "never lowers the case"]) expect(g, s).toContain(s);
     expect(src("app/projects/[projectId]/page.tsx")).toContain("<TeamStatement");
+  });
+});
+
+// T-DAY01-13 (REQ-DAY-07, REQ-DIST-13 guide part): each role guide's "First day" section names only screens and words that exist:
+// every quoted phrase in it is shown by the application's source.
+import { readdirSync, statSync } from "node:fs";
+const srcText = (() => {
+  const out: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) out.push(readFileSync(p, "utf8")); } };
+  walk(join(APP, "src")); return out.join("\n");
+})();
+describe("the role guides' first-day sections name what exists (T-DAY01-13)", () => {
+  it.each(["member.md", "approver.md", "reviewer.md", "org-admin.md"])("%s", (file) => {
+    const text = readFileSync(join(APP, "..", "docs", "guide", file), "utf8");
+    const section = text.slice(text.indexOf("## First day (SDD-DAY-01)"));
+    expect(section.startsWith("## First day")).toBe(true);
+    const quoted = [...section.matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/\s+/g, " ")).filter((q) => /[A-Za-z]/.test(q));
+    expect(quoted.length).toBeGreaterThan(0);
+    expect(quoted.filter((q) => !srcText.includes(q))).toEqual([]);
   });
 });

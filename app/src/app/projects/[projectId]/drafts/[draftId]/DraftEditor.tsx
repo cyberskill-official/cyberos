@@ -1,4 +1,5 @@
 "use client";
+import { Term } from "@/ui/Term";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftContent, SaveResult } from "@/domain/drafts";
 import { api, rid } from "@/ui/api";
@@ -37,7 +38,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   // continuing from the current version leaves saving as the act until the save reconciles the conflict (review L3)
   const [continued, setContinued] = useState(false);
   // while a conflict is open or its reconciling save is still to make, the editor holds the one primary act (F-UX-08)
-  const { setHolds } = useEditorHolds();
+  const { setHolds, saved: savedHere, setSaved } = useEditorHolds();
   // before paint, so a conflict met while editing never shows beside a second primary (review L1)
   useLayoutEffect(() => { setHolds(!!conflict || continued); }, [conflict, continued, setHolds]);
   const s = useActionStatus();
@@ -68,6 +69,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       if (store.get(key) === sent) store.del(key);
       if (shown && typed.current === sent) put(JSON.stringify(content, null, 2));
       setVersion(o.version); setConflict(null); setContinued(false); s.say(`Saved as version ${o.version}`);
+      if (Object.keys(content).length > 0) setSaved(true);   // the draft has content now: making a package becomes the primary act
     } finally { setSaving(false); }
   }
   function keepMine(yours: DraftContent, base: number) {
@@ -80,14 +82,14 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
 
   return (
     <div>
-      <p>Draft version {version}</p>
+      <p><Term>Draft</Term> version {version}</p>
       {/* the notice in the status region, its buttons outside it, so they are not read out as part of it (PR #350 review N-6) */}
       <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.</p>}</div>
       {/* both buttons leave with the choice: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
       {recovered !== null && <p><button onClick={() => { s.begin(); put(recovered); setRecovered(null); s.say("Unsaved text restored."); }}>Restore it</button>{" "}
         <button onClick={() => { s.begin(); store.del(key); setRecovered(null); s.say("Unsaved text discarded."); }}>Discard it</button></p>}
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full app-mono" />
-      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(draftPrimary({ hasContent: !primary, conflict: !!conflict, continued }) === "save" ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Save</button></div>
+      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(draftPrimary({ hasContent: !primary || savedHere, conflict: !!conflict, continued }) === "save" ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Save</button></div>
       {s.region}
       {conflict && (
         <ConflictState conflict={conflict} busy={saving} primary
