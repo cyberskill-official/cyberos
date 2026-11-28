@@ -24,3 +24,15 @@ Held by Stephen Cheng (C-05, C-05a, DEC-062). Administrative status alone grants
 **GOD (C-32)** — a recorded, immutable override of a process rule on one exact subject, with rationale; never for C-08, C-14, C-17 or C-30, never content access without membership. No GOD grant or override is recorded before the GOD-role Gate 2 (DEC-051).
 
 **Changing the constitution** — you adopt changes (C-31); a change that alters governing scope revises the affected packages before they govern work.
+
+## First day (SDD-DAY-01)
+
+- **Setup steps** — My work's Your roles panel lists, for you, each setup step still open, read from the records: people waiting for
+  admission, no project yet, a project without a project approver, a project of two or more current members without an evidence
+  reviewer. Each links to Organization; "Every setup step is done." when none is open.
+- **More** on Organization: People and Projects are up front; AI and Maintenance are behind "More" until a profile or a maintenance
+  item (recovery in progress, a recovery import, a pending owner recovery) exists. An address of a tab behind it opens "More" on it.
+- **Admit** — each person waiting has an "Admit this person" button (its accessible name carries their address).
+- **Mail for email notices** — the operator configures and verifies the mail settings (operator guide, "Email notices"); until then
+  every person's My work says "Email is not set up for this organization." and nothing is sent.
+- Help, the example and the count work as in the member guide.

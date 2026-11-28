@@ -156,3 +156,22 @@ describe("the guides' team-size parts name what exists (T-TEAM01-09)", () => {
     expect(src("app/projects/[projectId]/page.tsx")).toContain("<TeamStatement");
   });
 });
+
+// T-DAY01-13 (REQ-DAY-07, REQ-DIST-13 guide part): each role guide's "First day" section names only screens and words that exist:
+// every quoted phrase in it is shown by the application's source.
+import { readdirSync, statSync } from "node:fs";
+const srcText = (() => {
+  const out: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) out.push(readFileSync(p, "utf8")); } };
+  walk(join(APP, "src")); return out.join("\n");
+})();
+describe("the role guides' first-day sections name what exists (T-DAY01-13)", () => {
+  it.each(["member.md", "approver.md", "reviewer.md", "org-admin.md"])("%s", (file) => {
+    const text = readFileSync(join(APP, "..", "docs", "guide", file), "utf8");
+    const section = text.slice(text.indexOf("## First day (SDD-DAY-01)"));
+    expect(section.startsWith("## First day")).toBe(true);
+    const quoted = [...section.matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/\s+/g, " ")).filter((q) => /[A-Za-z]/.test(q));
+    expect(quoted.length).toBeGreaterThan(0);
+    expect(quoted.filter((q) => !srcText.includes(q))).toEqual([]);
+  });
+});
