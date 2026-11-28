@@ -2,10 +2,12 @@
 -- SDD-TEAM-01 delivery at ec2f1fea5; AC-70, AC-83, the plain-words clause of AC-DAY-10 and REQ-TEAM-09). Each sentence now says
 -- "the organization owner", the glossary's words (app/src/ui/terms.ts replaces "S"). The functions are replaced in place from their
 -- current definitions (schema.snapshot.sql), with their signatures, so their grants stay as they were; nothing else changes.
+-- The full-separation sentences keep their wording verbatim (ADR-013 point 3, REQ-TEAM-11, AC-TEAM-03), the role letter in them
+-- included: assessment_refusal is not replaced here, and every sentence changed below is a one- or two-person sentence or a refusal
+-- this package added; the letter left in full-separation and other texts is tracked by an open item for Stephen's decision.
 -- app/src/domain/team.ts carries the same sentences, held equal by tests/team_declaration.test.ts.
 --
 -- acceptance_blockers_unscoped   no_evidence_reviewer's blocker: "The organization owner designates a current member …"
--- assessment_refusal             "… nobody can record assessments (the organization owner designates one)."
 -- gate1_approve, gate2_accept    other_person_not_member's not-admitted variant: "The organization owner admits them again first, …"
 -- record_independent_review      independent_review_subject: "… does not name this subject's current fingerprint." ("digest" is a
 --                                word the glossary replaces with "fingerprint")
@@ -70,26 +72,6 @@ begin
   end loop;
   return v_out;
 end $function$;
-
-CREATE OR REPLACE FUNCTION public.assessment_refusal(p_submission uuid, p_actor uuid)
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select case
-    -- 0126 (REQ-TEAM-04): one and two people, the code's sentence; full separation, as written
-    when tc.c <> 'full' then case team_actor_allowed(s.id, p_actor, 'assess', null)
-      when 'no_evidence_reviewer' then 'No evidence reviewer is designated for this project.'
-      when 'assessor_not_allowed' then 'The case of this package does not allow this person to record its assessments.' end
-    when evidence_reviewer_at(s.project_id, now()) is null then 'No evidence reviewer is designated for this project; nobody can record assessments (the organization owner designates one).'
-    when not is_current_evidence_reviewer(s.project_id, p_actor) then 'Only the project''s evidence reviewer records criterion assessments.'
-    when is_current_approver(s.project_id, p_actor) then 'The approver does not assess the evidence it accepts.'
-    when p_actor = s.submitter_id or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = p_actor)
-      then 'You are a declared contributor or the submitter of this delivery; the evidence reviewer assesses it.'
-    end
-  from submissions s cross join lateral (select team_case(s.package_id)->>'case' as c) tc where s.id = p_submission;
-$function$;
 
 CREATE OR REPLACE FUNCTION public.gate1_approve(p_revision uuid, p_subject_sha256 text, p_actor uuid, p_request_id uuid, p_override uuid DEFAULT NULL::uuid, p_rationale text DEFAULT NULL::text)
  RETURNS jsonb

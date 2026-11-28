@@ -21,6 +21,9 @@ const text = (t: string) => wordingProblems({ headings: [], buttons: [], text: t
 const visible = (html: string) => html.replace(new RegExp(`<(\\w+)[^>]*${SHOWN_VALUE_ATTR}="[^"]*"[^>]*>[\\s\\S]*?</\\1>`, "g"), " ")
   .replace(/<details(?![^>]*\sopen)[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ")
   .replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+/** Full-separation sentences kept verbatim by ADR-013 point 3 (REQ-TEAM-11, AC-TEAM-03), the role letter included; the letter in
+ *  them is tracked by the open item team01-owner-letter for Stephen's decision. Exact sentences, never a pattern. */
+const FULL_VERBATIM = ["No evidence reviewer is designated for this project; nobody can record assessments (S designates one)."];
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
 const NAMES = { [A]: "ann@example.test", [B]: "ben@example.test" };
 
@@ -44,7 +47,8 @@ describe("the team package's texts read as the walks read a screen", () => {
     const team = [...snap.matchAll(/\[team:[a-z_]+\] ((?:[^']|'')+)'/g)].map((m) => m[1].replace(/''/g, "'"));
     const blockers = [...snap.matchAll(/'(No evidence reviewer is designated for this project;(?:[^']|'')+)'/g)].map((m) => m[1].replace(/''/g, "'"));
     expect(team.length).toBeGreaterThan(10); expect(blockers.length).toBeGreaterThan(0);
-    expect([...new Set([...team, ...blockers])].flatMap((t) => text(t).map((p) => `${p} in "${t}"`))).toEqual([]);
+    expect(blockers).toEqual(expect.arrayContaining(FULL_VERBATIM));   // still verbatim
+    expect([...new Set([...team, ...blockers])].filter((t) => !FULL_VERBATIM.includes(t)).flatMap((t) => text(t).map((p) => `${p} in "${t}"`))).toEqual([]);
   });
 
   it("the trace with two-person labels names the people by name, never by id (EV1-01)", () => {

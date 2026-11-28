@@ -2404,7 +2404,7 @@ AS $function$
     when tc.c <> 'full' then case team_actor_allowed(s.id, p_actor, 'assess', null)
       when 'no_evidence_reviewer' then 'No evidence reviewer is designated for this project.'
       when 'assessor_not_allowed' then 'The case of this package does not allow this person to record its assessments.' end
-    when evidence_reviewer_at(s.project_id, now()) is null then 'No evidence reviewer is designated for this project; nobody can record assessments (the organization owner designates one).'
+    when evidence_reviewer_at(s.project_id, now()) is null then 'No evidence reviewer is designated for this project; nobody can record assessments (S designates one).'
     when not is_current_evidence_reviewer(s.project_id, p_actor) then 'Only the project''s evidence reviewer records criterion assessments.'
     when is_current_approver(s.project_id, p_actor) then 'The approver does not assess the evidence it accepts.'
     when p_actor = s.submitter_id or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = p_actor)
