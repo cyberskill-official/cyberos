@@ -23,7 +23,9 @@ export type StageFacts = {
   /** The latest delivery of the package, if any: the revision its latest version was submitted against; whether a criterion
    *  still waits for the evidence reviewer's assessment; whether a blocker only its submitter clears with a new version is open
    *  (no contributor declared, a criterion without evidence or without passing evidence); whether it is accepted. */
-  delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean } | null;
+  delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean;
+    /** T-DAY01-09: a criterion of the version is not yet assessed (the delivery is in review until every one is, REQ-DAY-10). */
+    criterionOpen?: boolean } | null;
   /** Optional (REQ-DAY-03; T-DAY01-01): the package's latest handoff export and progress report, null when there is none. A screen
    *  that gathers them gets the "being built" sentence on the stage "Approved, being built"; one that does not, none. */
   handoff?: Building["handoff"];
@@ -82,11 +84,10 @@ function stageOnly(f: StageFacts): StageStatement {
   if (d.accepted) return at("accepted", null);
   // from the first submission until every criterion is assessed the delivery is in review, named by who assesses in the package's
   // case (REQ-DAY-10, AC-83; T-DAY01-09); a new version is asked for once the assessments are recorded
-  if (d.assessmentOpen) {
-    const s = at("delivery-review", { screen: "delivery", id: d.id });
-    return f.teamCase === "one" ? { ...s, ...REVIEW_ONE_PERSON } : s;
-  }
-  return d.blockedOnSubmitter ? at("new-version", { screen: "delivery", id: d.id }) : at("delivery-acceptance", { screen: "delivery", id: d.id });
+  const review = () => { const s = at("delivery-review", { screen: "delivery", id: d.id }); return f.teamCase === "one" ? { ...s, ...REVIEW_ONE_PERSON } : s; };
+  if (d.criterionOpen) return review();
+  if (d.blockedOnSubmitter) return at("new-version", { screen: "delivery", id: d.id });
+  return d.assessmentOpen ? review() : at("delivery-acceptance", { screen: "delivery", id: d.id });
 }
 
 /** The address of a stage's target on the package's screens (the new-revision form and the work are parts of the package screen). */
@@ -164,10 +165,11 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
   return out;
 }
 
-/** The tab's title with the count first, zero included; without a known count the product name alone (REQ-DAY-04). The server
+/** The tab's title with the count first, zero included, "not known" when it cannot be read (REQ-DAY-04; review L-1); signed out
+ *  the product name alone (TITLE). The server
  *  renders it with the screen (the root layout's metadata) and the frame's count part sets it again on each refresh. */
 export const TITLE = "CyberOS — SDD";
-export const titleFor = (n: number | null) => (n === null ? TITLE : `(${n}) ${TITLE}`);
+export const titleFor = (n: number | null) => `(${n === null ? "not known" : n}) ${TITLE}`;
 
 /** The count of waiting items (REQ-DAY-04; ADR-012 point 1; DEC-248 clause 2): the length of My work's *your turn* group, from
  *  groupQueue itself, so the frame, the count's route, the notice job and My work cannot differ. */

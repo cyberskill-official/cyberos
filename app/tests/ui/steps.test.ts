@@ -19,8 +19,7 @@ const SAMPLES: Record<Stage, StageFacts> = {
   "plan-approval": { revisions: [rev(1, "approved"), rev(2, "ready")], currentApproved: "r1", authorization: "active", delivery: dl("r1") },
   paused: { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "paused", delivery: null },
   work: { revisions: [rev(1, "approved"), rev(2, "draft")], currentApproved: "r1", authorization: "active", delivery: null },
-  // T-DAY01-09 (AC-83): a new version is asked for once every criterion is assessed; while one is open the delivery is in review
-  "new-version": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true }) },
+  "new-version": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true, assessmentOpen: true }) },
   "delivery-review": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { assessmentOpen: true }) },
   "delivery-acceptance": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1") },
   accepted: { revisions: [rev(1, "superseded"), rev(2, "approved")], currentApproved: "r2", authorization: "active", delivery: dl("r2", { accepted: true }) },
@@ -163,7 +162,9 @@ describe("three lows (REQ-DAY-10, AC-83)", () => {
   });
   it("in review while a criterion is open, even with a blocker only the submitter clears; who assesses by case", () => {
     const d = (x: object) => ({ revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", x) });
-    expect(stageOf(d({ assessmentOpen: true, blockedOnSubmitter: true })).stage).toBe("delivery-review");
+    expect(stageOf(d({ assessmentOpen: true, criterionOpen: true, blockedOnSubmitter: true })).stage).toBe("delivery-review");
+    // every criterion assessed, one not satisfied, with a reviewer-side blocker too: a new version is asked for (review M-2)
+    expect(stageOf(d({ assessmentOpen: true, criterionOpen: false, blockedOnSubmitter: true })).stage).toBe("new-version");
     expect(stageOf(d({ assessmentOpen: true })).actor).toBe("evidence reviewer");
     const one = stageOf({ ...d({ assessmentOpen: true }), teamCase: "one" });
     expect(one).toMatchObject({ stage: "delivery-review", actor: "project approver", next: REVIEW_ONE_PERSON.next });

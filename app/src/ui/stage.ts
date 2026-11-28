@@ -28,7 +28,9 @@ export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["deliv
   const all = [...new Set([...(s.acceptance_blockers ?? []), ...own])];
   const submitter = all.filter((b) => bySubmitter(b, own));
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
-    blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length };
+    blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length,
+    // a criterion not yet assessed (acceptance_blockers' sentence): the delivery is in review until every one is (T-DAY01-09)
+    criterionOpen: all.some((b) => /^criterion \S+ not yet assessed$/.test(b)) };
 }
 
 /** The stage of one package and the viewer's roles, or null when a read failed (the screen then says so, never a guessed stage). */
