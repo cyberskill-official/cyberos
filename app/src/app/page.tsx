@@ -9,6 +9,7 @@ import { groupQueue, turnCount, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
 import { TeamLabel } from "@/ui/TeamLabel";
 import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
+import { NoticeSetting } from "@/ui/NoticeSetting";
 
 type Resume = { projects: Array<Omit<FirstRunProject, "recent"> & { is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 // a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
@@ -59,6 +60,8 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (setupRead?.error) console.error("home: org_admin_view failed:", setupRead.error.message);
   const setup: SetupView | "failed" | null = setupRead ? (setupRead.error ? "failed" : setupRead.data as SetupView) : null;
   const { data: god } = await db.rpc("is_current_god", { p_user: actorId });
+  // the person's own email notices (REQ-DAY-05, 0135); a failed read leaves the panel out
+  const notices = (await db.rpc("notice_setting_view", { p_actor: actorId })).data as { email_on: boolean; mail_verified: boolean } | null;
   const first = groups["your turn"][0];
   const recentOf = new Map(resume.projects.map((p) => [p.project_id, p.recent]));
   // the person's projects: their project list, and any project the queue names that the list did not return (one read may fail)
@@ -71,7 +74,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     <main>
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
-      <FirstRun projects={rvError ? null : resume.projects} setup={setup} god={god === true} />
+      <FirstRun projects={rvError ? null : resume.projects} setup={setup} god={god === true}>
+        {notices && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
+      </FirstRun>
       {rvError ? <p>Your work queue is unavailable right now{error ? "" : "; your projects are listed below"}.</p>
         : !first && groups["in progress"].length === 0 ? <p>Nothing waits on you and nothing is in progress. Your projects are listed below.</p>
         : <>

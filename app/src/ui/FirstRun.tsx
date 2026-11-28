@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
@@ -51,7 +52,7 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
 
 /** The panel. `projects` null: the read failed, said as such, never shown as no role. `setup` null for a person who is not the
  *  organization owner; "failed" when the owner's read failed. */
-export function FirstRun({ projects, setup, god }: { projects: FirstRunProject[] | null; setup: SetupView | "failed" | null; god: boolean }) {
+export function FirstRun({ projects, setup, god, children }: { projects: FirstRunProject[] | null; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode }) {
   const steps = setup && setup !== "failed" ? setupSteps(setup) : [];
   return (
     <section className="cs-card app-flat app-panel" aria-labelledby="first-run"><h2 id="first-run">Your roles</h2>
@@ -63,6 +64,7 @@ export function FirstRun({ projects, setup, god }: { projects: FirstRunProject[]
             <p>{roleSentence("organization-owner")}</p>
             {steps.length === 0 ? <p>Every setup step is done.</p> : <ul>{steps.map((s, i) => <li key={i}><Link href={s.href}>{s.text}</Link></li>)}</ul>}
           </details> : null}
+      {children}
       {god ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override")} Its control stays in the detail of a screen where a gate is blocked.</p> : null}
     </section>
   );

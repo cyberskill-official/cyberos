@@ -21,6 +21,7 @@ const ADDED_SINCE = [
   "POST /api/v1/revisions/:param/independent-reviews", "POST /api/v1/submissions/:param/independent-reviews",   // T-TEAM01-02 (REQ-TEAM-05)
   "DELETE /api/v1/admin/projects/:param/members/:param",   // T-TEAM01-05 (REQ-TEAM-08)
   "GET /api/v1/me/turn",   // T-DAY01-04 (REQ-DAY-04, the count's read; REQ-DAY-12)
+  "PUT /api/v1/me/notices",   // T-DAY01-05 (REQ-DAY-05)
 ];
 
 describe("action inventory (AC-71)", () => {

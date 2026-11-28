@@ -1,0 +1,230 @@
+// The notice job (T-DAY01-05; spec REQ-DAY-05, REQ-DAY-06, AC-DAY-04, AC-78; ADR-012 points 3 to 7; plan §6 rows DAY-04 and 78),
+// against PGlite with every migration and the in-process SMTP sink, on a fake clock. Synthetic, low-entropy values only.
+import { randomBytes, randomUUID } from "node:crypto";
+import net from "node:net";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mailDigest, noticeMessage, runNotices, sendNotice, type DigestParams, type NoticeDeps } from "@/domain/notices";
+import { alertText, type Alert } from "@/ops/alerts";
+import { open, seed, U, type Db } from "./db";
+import { startSink, type Sink, type SinkMessage } from "./support/smtp_sink";
+import { teamFixtures } from "./team-fixtures";
+
+const PARAMS: DigestParams = { N: 1024, r: 8, p: 1, keylen: 32 };
+const ENV = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: "pppppppp",
+  NOTICE_FROM: "sdd@example.test", ORGANIZATION_NAME: "Example Organization", APP_ORIGIN: "https://sdd.example.test" };
+const mail = (e: Record<string, string>) => ({ host: e.NOTICE_SMTP_HOST, port: e.NOTICE_SMTP_PORT, user: e.NOTICE_SMTP_USER, password: e.NOTICE_SMTP_PASSWORD, from: e.NOTICE_FROM });
+const at = (hms: string) => Date.parse(`2026-11-28T${hms}Z`);
+const EMAIL = { stephen: "approver.synthetic@example.test", demo: "reviewer.synthetic@example.test", outsider: "outsider@example.test" };
+
+let sink: Sink;
+const produced: SinkMessage[] = [];   // every message this file's runs produced, for the content scan
+beforeAll(async () => { sink = await startSink(); });
+afterAll(async () => { await sink.close(); });
+
+/** A fresh installation, verified (unless `verified` is false), with a job bound to the sink, a fake clock and a recording notifier. */
+async function world(o: { verified?: boolean; env?: Record<string, string> } = {}) {
+  const db: Db = await open(); await seed(db);
+  const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
+  let t = at("10:00:12"); let tick = 0;
+  const client = { rpc: async (fn: string, args: Record<string, unknown>) => {
+    if (fn === "resume_view") t += tick;   // each reached person takes `tick` ms of the run (the deadline cases)
+    const k = Object.keys(args);
+    try { return { data: (await q<{ r: unknown }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`, k.map((n) => args[n])))[0].r, error: null }; }
+    catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+  } } as unknown as SupabaseClient;
+  if (o.verified !== false) {
+    const salt = randomBytes(16).toString("hex");
+    await q(`select record_mail_verification($1, $2, $3, $4, $5, $6, $7)`, [ENV.NOTICE_SMTP_HOST, 587, ENV.NOTICE_SMTP_USER, ENV.NOTICE_FROM, mailDigest(mail(ENV), salt, PARAMS), salt, JSON.stringify(PARAMS)]);
+  }
+  const alerts: Alert[] = [];
+  const deps = (extra: Partial<NoticeDeps> = {}): NoticeDeps => ({ env: o.env ?? ENV, now: () => new Date(t), notifier: { notify: async (a) => { alerts.push(a); } },
+    send: async (m, s) => { const before = sink.messages.length; const r = await sendNotice(m, s, { port: sink.port, ca: sink.ca }); produced.push(...sink.messages.slice(before)); return r; }, ...extra });
+  const run = (extra: Partial<NoticeDeps> = {}) => runNotices(client, deps(extra));
+  const pending = async () => { await q(`insert into users (id, email, admitted_at) values ($1, $2, null)`, [randomUUID(), `waiting${randomUUID().slice(0, 4)}@example.test`]); };
+  const kept = async (user: string) => (await q<{ n: number }>(`select last_count as n from notice_observations where user_id = $1`, [user]))[0]?.n;
+  const rows = () => q<{ recipient: string; count: number; outcome: string; sent_at: Date }>(`select recipient, count, outcome, sent_at from sent_notices order by sent_at, recipient`);
+  const start = sink.messages.length;   // the sink is shared by the file: count this world's messages only
+  const to = (addr: string) => sink.messages.slice(start).filter((m) => m.to.includes(addr)).length;
+  return { db, q, client, alerts, run, pending, kept, rows, to, set: (hms: string) => { t = at(hms); }, setTick: (ms: number) => { tick = ms; } };
+}
+
+describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
+  it("the first run after verification sends one notice to each person with something waiting; a run with no growth sends none", async () => {
+    const w = await world();   // the seed's person waiting for admission: one item in the owner's (S's) turn; the others have none
+    const r = await w.run();
+    expect(r).toMatchObject({ state: "verified", reached: 3, sent: 1, complete: true });
+    expect(w.to(EMAIL.stephen)).toBe(1);
+    expect(await w.kept(U.stephen)).toBe(1);
+    w.set("10:15:12");
+    expect((await w.run()).sent).toBe(0);
+    expect(w.to(EMAIL.stephen)).toBe(1);
+  });
+  it("sent at 10:00:12, grown at 10:05: the next goes at the first run at or after 11:00:12, none earlier", async () => {
+    const w = await world();
+    await w.run();
+    expect(w.to(EMAIL.stephen)).toBe(1);
+    w.set("10:05:00"); await w.pending();
+    for (const hms of ["10:15:00", "10:30:00", "10:45:00", "11:00:00", "11:00:11"]) {
+      w.set(hms); await w.run();
+      expect(w.to(EMAIL.stephen), hms).toBe(1);
+      expect(await w.kept(U.stephen), hms).toBe(1);   // a suppressed notice keeps the growth
+    }
+    w.set("11:00:12"); await w.run();
+    expect(w.to(EMAIL.stephen)).toBe(2);
+    expect(await w.kept(U.stephen)).toBe(2);
+    expect(sink.messages.filter((m) => m.to.includes(EMAIL.stephen)).at(-1)!.data).toContain("Subject: 2 waiting for you in Example Organization");
+  });
+  it("a failed send keeps the count, records the failure and raises one alert; the next run that may send does", async () => {
+    const w = await world();
+    sink.refuse = true;
+    try { await w.run(); } finally { sink.refuse = false; }
+    expect((await w.rows()).map((r) => [r.recipient, r.count, r.outcome])).toEqual([[EMAIL.stephen, 1, "smtp_refused"]]);
+    expect(await w.kept(U.stephen)).toBe(0);
+    expect(w.alerts).toHaveLength(1);
+    expect(w.alerts[0]).toMatchObject({ source: "notice-sender", details: { codes: { smtp_refused: 1 }, failures: 1 } });
+    w.set("10:15:12"); await w.run();
+    expect(w.to(EMAIL.stephen)).toBe(1);
+    expect(await w.kept(U.stephen)).toBe(1);
+    expect(w.alerts).toHaveLength(1);
+  });
+  it("address_invalid advances the count and raises one alert; the next growth tries again", async () => {
+    const w = await world();
+    sink.invalid.add(EMAIL.stephen);
+    try {
+      await w.run();
+      expect((await w.rows()).map((r) => r.outcome)).toEqual(["address_invalid"]);
+      expect(await w.kept(U.stephen)).toBe(1);
+      expect(w.alerts.map((a) => a.details)).toEqual([{ codes: { address_invalid: 1 }, failures: 1 }]);
+      w.set("10:15:12"); await w.run();
+      expect(await w.rows()).toHaveLength(1);   // no growth: not tried again
+      w.set("10:30:12"); await w.pending(); await w.run();
+      expect((await w.rows()).map((r) => r.outcome)).toEqual(["address_invalid", "address_invalid"]);
+      expect(w.alerts).toHaveLength(2);
+    } finally { sink.invalid.delete(EMAIL.stephen); }
+  });
+  it("a person with email off gets none, and their count is kept", async () => {
+    const w = await world();
+    await w.q(`select set_notice_setting(false, $1, $2)`, [U.stephen, randomUUID()]);
+    await w.run();
+    expect(w.to(EMAIL.stephen)).toBe(0);
+    expect(await w.rows()).toEqual([]);
+    expect(await w.kept(U.stephen)).toBe(1);
+  });
+});
+
+describe("order, deadline and starvation", () => {
+  it("a run stopped at its deadline is continued by the next from the people not yet reached; a person who keeps failing keeps nobody waiting", async () => {
+    const w = await world();
+    w.setTick(60_000);   // each reached person takes a minute; a 90-second deadline reaches two
+    const observed = () => w.q<{ user_id: string }>(`select user_id from notice_observations order by observed_at, user_id`);
+    sink.refuse = true;   // the owner's notice fails every time
+    try {
+      const r1 = await w.run({ deadlineMs: 90_000 });
+      expect(r1).toMatchObject({ reached: 2, complete: false });
+      expect((await observed()).map((r) => r.user_id)).toEqual([U.stephen, U.demo]);
+      w.set("10:15:12");
+      const r2 = await w.run({ deadlineMs: 90_000 });
+      expect(r2).toMatchObject({ reached: 2, complete: false });
+      // the one never reached first, then the longest unreached: the failing owner did not hold the others back
+      expect((await observed()).map((r) => r.user_id)).toEqual([U.demo, U.outsider, U.stephen]);
+      w.set("10:30:12");
+      await w.run({ deadlineMs: 90_000 });
+      expect((await observed()).map((r) => r.user_id)).toEqual([U.stephen, U.demo, U.outsider]);
+    } finally { sink.refuse = false; }
+    expect(await w.kept(U.stephen)).toBe(0);
+  });
+});
+
+describe("hosts, content and record", () => {
+  it("the job's outbound connections go only to the configured mail host (AC-DIST-07's clause)", async () => {
+    const w = await world();
+    const hosts: string[] = [];
+    const real = net.Socket.prototype.connect;
+    const spy = vi.spyOn(net.Socket.prototype, "connect").mockImplementation(function (this: net.Socket, ...args: unknown[]) {
+      // net.connect hands the socket its normalized arguments ([options, callback]); a direct call passes options, or port and host
+      const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+      const o = typeof first === "object" && first !== null ? first as { host?: string; path?: string } : { host: typeof args[1] === "string" ? args[1] : "localhost" };
+      hosts.push(String(o.host ?? o.path ?? "localhost"));
+      return (real as (...x: unknown[]) => net.Socket).apply(this, args);
+    });
+    try { await w.run(); } finally { spy.mockRestore(); }
+    expect(w.to(EMAIL.stephen)).toBe(1);
+    expect(hosts.length).toBeGreaterThan(0);
+    expect([...new Set(hosts)]).toEqual([ENV.NOTICE_SMTP_HOST]);
+  });
+  it("with the sink refusing, a gate, a draft save and a submission succeed; the failure is recorded and one alert raised", async () => {
+    const w = await world();
+    const f = teamFixtures(() => w.db);
+    const approver = await f.person("Notice Approver"), member = await f.person("Notice Member");
+    const { project, pkg } = await f.project(approver, [member]);
+    const rev = await f.revision(pkg, member);
+    sink.refuse = true;
+    try {
+      await w.run();   // the approver has a plan to decide: refused
+      expect((await f.approve(rev, approver)).status).toBe("approved");
+      const draft = (await f.rpc("create_draft", [project, "Notice draft", member, randomUUID()])).draft_id;
+      expect((await f.rpc("save_draft", [project, draft, 0, JSON.stringify({ intent: "v1" }), member, randomUUID()])).status).toBe("saved");
+      const sub = await f.submit(pkg, rev, member);
+      expect(sub.id).toBeTruthy();
+    } finally { sink.refuse = false; }
+    expect((await w.rows()).filter((r) => r.outcome === "smtp_refused").length).toBeGreaterThan(0);
+    expect(w.alerts).toHaveLength(1);
+    w.set("11:30:00"); await w.run();   // the content scan below reads these messages too
+  });
+  it("no message names a seeded project, package, draft, delivery or person; the alert holds codes and a count, never an address", async () => {
+    expect(produced.length).toBeGreaterThan(0);
+    const names = ["First project", "Team package", "Notice draft", "Delivery ", "Notice Approver", "Notice Member", "Team", "revision", "pending", "synthetic"];
+    for (const m of produced) {
+      // every line but the envelope headers (To, From, Message-ID): no record name, and no address at all, so no person
+      const body = m.data.split("\r\n").filter((l) => !/^(To|From|Message-ID):/i.test(l)).join("\n");
+      for (const n of names) expect(body, `${n} in a notice`).not.toContain(n);
+      expect(body).not.toContain("@");
+      expect(m.to).toHaveLength(1);
+    }
+    const msg = noticeMessage("x@example.test", { organization: "Example Organization", count: 3, origin: "https://sdd.example.test" });
+    expect(Object.keys(msg)).toEqual(["to", "subject", "text"]);
+    expect(alertText({ source: "notice-sender", severity: "warning", summary: "2 notices not sent", details: { codes: { smtp_refused: 2 }, failures: 2 }, at: "2026-11-28T10:00:00Z" })).not.toMatch(/@/);
+  });
+  it("the sent-notice table has exactly recipient, time, count, outcome and its technical key; no client role holds a privilege on it", async () => {
+    const w = await world({ verified: false });
+    const cols = await w.q<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'sent_notices' order by ordinal_position`);
+    expect(cols.map((r) => r.c)).toEqual(["id", "recipient", "count", "outcome", "sent_at"]);
+    for (const role of ["anon", "authenticated"]) for (const p of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"])
+      expect((await w.q<{ ok: boolean }>(`select has_table_privilege($1, 'public.sent_notices', $2) as ok`, [role, p]))[0].ok, `${role} ${p}`).toBe(false);
+    // no archive, bundle, handoff or projection builder reads it: only the job's two functions name it
+    const readers = await w.q<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosrc ~ 'sent_notices' order by 1`);
+    expect(readers.map((r) => r.f)).toEqual(["notice_people", "record_notice_reach"]);
+    await w.q(`select record_notice_reach($1, 1, true, $2, 'sent')`, [U.stephen, EMAIL.stephen]);
+    await expect(w.q(`update sent_notices set count = 2`)).rejects.toThrow();
+    await expect(w.q(`delete from sent_notices`)).rejects.toThrow();
+  });
+});
+
+describe("configuration (AC-DAY-04, AC-78)", () => {
+  it("with no provider configured nothing is sent and nothing recorded", async () => {
+    const w = await world({ verified: false, env: { ORGANIZATION_NAME: "Example Organization", APP_ORIGIN: "https://sdd.example.test" } });
+    await w.pending();
+    const before = sink.messages.length;
+    expect(await w.run()).toMatchObject({ state: "not_configured", reached: 0, sent: 0 });
+    expect(sink.messages.length).toBe(before);
+    expect(await w.rows()).toEqual([]);
+    expect(await w.q(`select * from notice_observations`)).toEqual([]);
+    expect((await w.q<{ s: unknown }>(`select mail_status() as s`))[0].s).toEqual({ verified_at: null, state: null, state_at: null });
+  });
+  it("a value written differently (a port with spaces, a padded host) still matches; a changed password sends nothing and records changed_since_verification", async () => {
+    const ok = await world({ env: { ...ENV, NOTICE_SMTP_PORT: " 587 ", NOTICE_SMTP_HOST: " 127.0.0.1 " } });
+    await ok.pending();
+    expect((await ok.run()).state).toBe("verified");
+    const w = await world({ env: { ...ENV, NOTICE_SMTP_PASSWORD: "qqqqqqqq" } });
+    await w.pending();
+    const before = sink.messages.length;
+    expect(await w.run()).toMatchObject({ state: "changed_since_verification", reached: 0, sent: 0 });
+    expect(sink.messages.length).toBe(before);
+    expect(await w.rows()).toEqual([]);
+    const s = (await w.q<{ s: { state: string; state_at: string } }>(`select mail_status() as s`))[0].s;
+    expect(s.state).toBe("changed_since_verification");
+    expect(Date.parse(s.state_at)).toBe(at("10:00:12"));
+    expect((await w.q<{ v: { mail_verified: boolean } }>(`select notice_setting_view($1) as v`, [U.stephen]))[0].v.mail_verified).toBe(false);
+  });
+});

@@ -9,7 +9,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export type Alert = {
-  source: "health-probe" | "journal-check" | "mirror-sweeper" | "logical-export";
+  source: "health-probe" | "journal-check" | "mirror-sweeper" | "logical-export" | "notice-sender";   // notice-sender: failed notices, codes and a count only (ADR-012 point 6)
   severity: "critical" | "warning" | "info";
   summary: string;
   details: Record<string, unknown>;
