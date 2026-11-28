@@ -3,30 +3,33 @@ id: OPS-QUESTIONS-BATCH-2
 title: Questions for Stephen, batch 2 — what baseline v0.6 still needs before it can be merged and accepted
 date: 2026-11-29
 status: drafted by the analyst session that wrote the baseline draft; not asked yet. Answers are recorded as a decision row by the coordinating session, not here
-derives_from: DEC-329, DEC-333, DEC-334; docs/product/baseline-v0.6-draft.md (inputs U-44 to U-48); the auto-evolve strategy 1.4.0 (STRATEGY.md at tag v1.4.0, cited by section and line as in the draft)
+derives_from: DEC-329, DEC-333, DEC-334; docs/product/baseline-v0.6-draft.md (inputs U-44 to U-51); the auto-evolve strategy 1.4.0 (STRATEGY.md at tag v1.4.0, cited by section and line as in the draft)
 owner: Stephen Cheng (answers); Claude (analyst, questions and recommendations)
 ---
 
 # Batch 2
 
 Each question has options, the main trade-off and a recommendation (R). An answer of "as recommended" takes every R.
-The questions are in order of consequence. They are the points where DEC-329 to DEC-334 and the strategy are silent and
-the choice changes what a person can do. None of the answers authorizes building, spending or a rule change by itself.
+The questions are in order of consequence. They are the points where DEC-329 to DEC-334 and the strategy are silent, or
+say two things, and the choice changes what a person can do. None of the answers authorizes building, spending or a
+rule change by itself.
 
-Beside these, the draft asks Stephen to confirm five proposals at acceptance (its §9, point 2). They are not questions
-of this batch: each has one reading that the records already lean to, and accepting the merged text confirms them.
+Beside these, the draft asks Stephen to confirm six proposals at acceptance (its §9, point 2). They go beyond his
+recorded words but are readings of them; accepting the merged text confirms them, and he changes any of them by saying
+so before he accepts.
 
 **Q1 (U-44). Which parts of the strategy does the first release's tooling run?**
 DEC-329 names "the loop of audit, verification, fix, review and merge with its stop rule, kill switch, spending ceilings
 and circuit breakers". The strategy describes more: feature lanes (A3.7), a fitness loop (A6), fuzzing and corpus runs
 (A5), triage of issues and outside pull requests (A5), hotfixes and pulling a bad release (A4.4, A4.8).
 - A (R): the round and what guards it. Setup with bootstrap; rounds in focused and maintenance mode; batch pull
-  requests, with the test-erosion check on each batch (A9.2); the weekly digest; guardrails; circuit breakers; ceilings;
-  the kill switch; preparing a release. Where a project turns release authority on, the tooling tags the prepared
-  release and creates its entry on the code host, and nothing more. The other parts stay in the plan's text, and the
-  package marks each "not provided in this release", as the strategy allows for missing tooling (A11.3). Smallest build
-  that is the loop DEC-329 names. Findings then come only from audits and from what people write to the inbox, and
-  nothing reacts to a new issue by itself.
+  requests with their review and with the test-erosion check on each batch (A9.2); the scheduled check for red CI on
+  the main branch and for a large merged feature, which the stop rule needs (C6, L73); the weekly digest; guardrails;
+  circuit breakers; ceilings; the kill switch; preparing a release. Where a project turns release authority on, the
+  tooling tags the prepared release and creates its entry on the code host, and nothing more. The other parts stay in
+  the plan's text, and the package marks each "not provided in this release", as the strategy allows for missing
+  tooling (A11.3). Smallest build that is the loop DEC-329 names. Findings then come only from audits and from what
+  people write to the inbox, and nothing reacts to a new issue by itself.
 - B: everything the strategy describes. Complete as written. About twice the tooling and its tests, more scheduled jobs
   that spend, and a later release.
 - C: A plus triage of issues. One more source of findings; one more job that reads text from outside, which is the
@@ -38,13 +41,14 @@ L44); DEC-334 answer 4 says off starts no scheduled job and calls the kill switc
 question does not arise, because the tooling does neither.
 
 **Q2 (U-45). What must the two pilots show before the release?**
-No full round has run anywhere. Vietlott has the plan 1.3.0 committed and its setup pull request merged (2026-11-27);
-it has no integration branch, no lease and no scheduler, and its bootstrap has not started (its `.evolve/handoff.md`
-on `origin/main` at `9f84d16`, as the clone on this machine last fetched it).
+No full round of the plan has run in a project the records name. Vietlott has the plan 1.3.0 committed and its setup
+pull request merged (2026-11-27); it has no integration branch, no lease and no scheduler, and its bootstrap has not
+started (its `.evolve/handoff.md` on `origin/main` at `9f84d16`, as the clone on this machine last fetched it).
 - A (R): CyberOS: the tooling runs rounds on the release candidate until the stop rule (two clean audits in a row, each
-  with fewer than 5 low findings). Vietlott: installed by the pinned line in place of its committed copy, setup and
-  bootstrap complete, one full round closed and its batch merged. Rounds a person runs by hand count for neither. It
-  proves the whole loop once in a second repository without making the release wait for that repository to be clean.
+  with fewer than 5 low findings; this reading of "stop rule" is the draft's proposal 6, and answering A or B confirms
+  it). Vietlott: installed by the pinned line in place of its committed copy, setup and bootstrap complete, one full
+  round closed and its batch merged. Rounds a person runs by hand count for neither. It proves the whole loop once in
+  a second repository without making the release wait for that repository to be clean.
 - B: both repositories reach the stop rule. The strongest proof. The release then waits on vietlott's own defects and
   on its bootstrap, which has not started.
 - C: CyberOS to the stop rule; vietlott installed and set up only. The fastest. "Any repository" is then proven by an
@@ -52,32 +56,70 @@ on `origin/main` at `9f84d16`, as the clone on this machine last fetched it).
 
 **Q3 (U-46). In CyberOS, under which account does the loop work from CI, and who merges its batches?**
 C-37 says work reaches the working branch only through pull requests opened under your account, and that anyone else's
-pull request needs an approval by a listed approver. The strategy asks for a separate bot identity wherever the host
-allows it (A9.17, A10.1) and waits for any human approval the host requires (A8.2). The constitution revision needs
-this answer; it is asked now because that revision is the next thing track B waits on (DEC-332).
-- A (R): a dedicated bot account for the loop. Each batch pull request waits for your approval on its head commit, as
-  C-37 already asks of every author other than you; the independent agent review and its rule stay. No credential of
-  yours sits in CI. You approve one batch per ten rounds in focused mode and one a week in maintenance mode (C4, L63).
-  Unattended merging can be decided later, on the evidence of the first rounds.
+pull request needs an approval by a listed approver other than its author. The strategy asks for a separate bot identity
+wherever the host allows it (A9.17, A10.1) and waits for any human approval the host requires (A8.2). The constitution
+revision needs this answer, and that revision is the first step of track B after the baseline
+(`sdd/plan/ops/release-1-plan.md`, section 3); it is asked now so that the revision does not wait (DEC-332). Whatever
+the answer, C-39 changes, because a scheduled start has no person in the session.
+- A (R): a dedicated bot account opens each batch pull request. It waits for the approval of a listed approver other
+  than its author on its head commit (today that is you), as C-37 already asks; the loop merges it once that approval,
+  the required checks and the independent agent review hold. No credential of yours sits in CI. A batch opens every
+  ten rounds in focused mode, after each weekly round in maintenance mode, when the loop moves to maintenance and at
+  the start of a release (C4, L63), so that is how often you approve. Unattended merging can be decided later, on the
+  evidence of the first rounds.
 - B: the bot account, and the constitution lets its batch merge on the required checks and a clean independent agent
   review, with no approval. Fully unattended. Code that no person read reaches the working branch, and the approval
   check's rule that a bot is never exempt (`docs/guide/kit.md`, section 9) must change.
-- C: your own account from CI, as a session you direct works today (DEC-169). No rule changes. Your credential then
-  sits where agent-run code executes, which the strategy limits for good reason (A10.1).
+- C: your own account from CI, as a session you direct works today (DEC-169). C-37 does not change. Your credential
+  then sits where agent-run code executes, which the strategy limits for good reason (A10.1).
 
-**Q4 (U-47). Who connects a repository to an installation, and who sees its EVOLVE screens?**
+**Q4 (U-50). While a module is off, can its records still be read and exported?**
+DEC-304 says off "hides its screens and stops its jobs and deletes no record". It does not say whether a person can
+still read or export by address. It matters most for SDD, whose approvers have the complete project export (U-04 A).
+- A (R): no. Every operation of the module is refused, reads and exports included, with one code that names the module
+  and its state; the owner switches it on to read. Off is then one state that is simple to say and to test, and no
+  screen-less path stays open. Approvers lose their export for as long as SDD is off; the operator's backup still
+  covers everything.
+- B: yes. Screens are hidden and jobs and writes stop, as DEC-304 words it; a person who could read or export still
+  can, by address. Nobody loses access to records. "Off" then leaves a working read path that no screen shows.
+
+**Q5 (U-47). Who connects a repository to an installation, and who sees its EVOLVE screens?**
 DEC-334 says the organization owner uses the two switches. It does not say who connects a repository or who may look.
 The screens list open defects of a repository.
 - A (R): the organization owner connects and disconnects. The owner and the admitted people the owner names for that
   repository see its screens. Findings stay with people chosen for them; the owner keeps one more list.
 - B: the owner connects; every admitted person sees every connected repository. Nothing to keep. Open defects of every
   repository are visible to the whole organization.
+- C: the owner connects a repository to one SDD project, and that project's members see its screens. No new list.
+  EVOLVE's screens then need SDD on and a project, which the rule that each module is standalone speaks against.
 
-**Q5 (U-48). Which code host and which agent tool does the first release support?**
+**Q6 (U-51). A connected repository's runner cannot reach the installation, so it cannot read the two switches. Does the loop go on?**
+- A (R): no. It starts no new step and records why, until the installation answers or the repository is disconnected
+  in its rules file. A kill switch set in the application can then never fail silently. A connected loop depends on
+  the installation being reachable, which "standalone" (DEC-304) and "the files work without CyberOS" (DEC-334
+  answer 3) speak against; an idle loop harms nothing, and people can still fix by hand.
+- B: yes. It goes on and records that the switches could not be read; the repository's own kill switch and stop
+  instruction still work. EVOLVE stays independent of the installation. A kill switch set in the application does
+  nothing for as long as the installation is unreachable.
+- C: it goes on for a time the rules file sets (for example one day), then stops. Between the two; one more setting.
+
+**Q7 (U-49). DEC-304 says every module is switchable in a repository. What does that mean for SDD's repository part, the kit, in the first release?**
+DEC-334 answers the switch for the application and, through the stopped state, for EVOLVE in a repository. No row says
+what switching the kit off means.
+- A (R): nothing new in the first release. SDD is switched in the application; EVOLVE in a repository has the stop
+  instruction and the kill switch; the kit gets no off switch. The kit's checks are a project's required gate, and a
+  setting that turns a gate off needs its own design. DEC-304's sentence is then met for the kit only after the first
+  release.
+- B: a kit setting, changed by a reviewed pull request, that stops the kit's own scheduled job (the update check) and
+  nothing else; the checks keep running. Small; "off" then means little.
+- C: a kit setting that also makes the kit's checks pass without checking. A real off; it is also a way to switch a
+  project's gate off by one line.
+
+**Q8 (U-48). Which code host and which agent tool does the first release support?**
 DEC-329 says "any repository"; the kit works on GitHub only; both pilots are on GitHub and use Claude Code; DEC-334
 answer 9 keeps DEC-303's table, whose models are Claude's.
 - A (R): GitHub with GitHub Actions, and Claude Code as the agent tool. The records, the schema and the screens need
   neither. The runner keeps the agent tool behind one boundary, so that another can be added without changing the
-  loop, which is what the baseline's agent independence asks of a module (C-18, C-20).
+  loop, which is what the baseline asks of every module (its sections 6 and 8; constitution C-18 and C-20).
 - B: also a second agent tool or a second code host in the first release. A wider claim on the first day. Each one is a
   second set of workflows and tests, and no pilot would exercise it.
