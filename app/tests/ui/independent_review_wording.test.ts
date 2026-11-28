@@ -8,6 +8,7 @@ import { wordingProblems } from "../../e2e/support/wording";
 import { IndependentReviewForm, IndependentReviewList } from "@/ui/IndependentReviewForm";
 import { TraceView } from "@/ui/TraceView";
 import { SHOWN_VALUE_ATTR } from "@/ui/terms";
+import { overrideRecorded } from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -34,6 +35,11 @@ describe("independent review digests (AC-70)", () => {
     const trace = { criteria: [], tasks: [], deliveries: [], independent_reviews: [{ id: "i", reviewer_kind: "agent", identity: "Reviewer", subject_sha256: SUBJECT, report: { sha256: REPORT, present: false } }] };
     const html = renderToStaticMarkup(createElement(TraceView, { trace, projectId: "p" }));
     expect(html).toContain("Independent review by Reviewer");
+    expect(problems(html)).toEqual([]);
+  });
+  it("the revision screen's override result message: the subject's fingerprint only in detail", () => {
+    const html = renderToStaticMarkup(overrideRecorded("C-11", SUBJECT));
+    expect(html).toContain("recorded on content");
     expect(problems(html)).toEqual([]);
   });
   it("self-test: a digest outside detail is found", () => {
