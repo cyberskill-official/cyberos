@@ -1,4 +1,5 @@
-import { loadView, trailNames, frameData } from "@/ui/load";
+import { arrange } from "@/ui/roles";
+import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions } from "./CoverageActions";
@@ -21,7 +22,8 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: `/projects/${projectId}/coverage`, label: "Coverage inventory" }]}>
       <h1>Coverage inventory</h1>
-      <Tabs label="Project" tabs={projectTabs(projectId)} current={`/projects/${projectId}/coverage`} />
+      <Tabs label="Project" tabs={projectTabs(projectId)} current={`/projects/${projectId}/coverage`}
+        upFront={arrange("project", (await viewerRoles(projectId)).roles).upFront} />
       <p data-purpose>Which parts of the product the specification governs or generates, step by step: what governs, what is demonstrated generated, what is still hand-maintained, what is excluded — with rationale, provenance and the last proof. Limits are shown; history is never deleted.</p>
       <details><summary>Term</summary><small>Spec-as-Source, staged</small></details>
       {groups.map((g) => (

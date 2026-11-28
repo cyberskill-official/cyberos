@@ -1,5 +1,6 @@
+import { arrange } from "@/ui/roles";
 import Link from "next/link";
-import { loadView, frameData } from "@/ui/load";
+import { loadView, frameData, viewerRoles } from "@/ui/load";
 import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { ReconcileForm, ReleaseForm } from "./CapabilityActions";
@@ -36,7 +37,8 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: v.project.name }, { href: `/projects/${projectId}/capabilities`, label: "Capabilities and releases" }]}>
       <h1>Target, accepted and deployed</h1>
-      <Tabs label="Project" tabs={projectTabs(projectId)} current={`/projects/${projectId}/capabilities`} />
+      <Tabs label="Project" tabs={projectTabs(projectId)} current={`/projects/${projectId}/capabilities`}
+        upFront={arrange("project", (await viewerRoles(projectId)).roles).upFront} />
       <p data-purpose>Three separate facts. Approving intent at plan approval (Gate 1) accepts nothing; only the project approver's delivery acceptance (Gate 2) of an exact delivery does; a release records what was deployed and
         can include only accepted deliveries. A capability is an id a package revision lists under <code>capabilities</code>.</p>
       {v.capabilities.length === 0 && <p><em>No approved revision names a capability yet.</em></p>}

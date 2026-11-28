@@ -76,7 +76,7 @@ export const UNCOUNTED_PROOF_TEXT = {
 export type UncountedProofReason = keyof typeof UNCOUNTED_PROOF_TEXT.reasons;
 
 /** "Require full separation" (REQ-TEAM-07): what turning it on does, said beside the control. */
-export const SEPARATION_STATEMENT = "When on, every project uses the full-separation rules whatever its size: a gate needing one rule override passes with it, a project of fewer than three people cannot pass a gate that needs two, and a one-person project cannot pass Gate 2. It governs verdicts recorded after the change; a recorded verdict keeps its label.";
+export const SEPARATION_STATEMENT = "When on, every project uses the full-separation rules whatever its size: a gate needing one rule override passes with it, a project of fewer than three people cannot pass a gate that needs two, and a one-person project cannot pass delivery acceptance (Gate 2). It governs verdicts recorded after the change; a recorded verdict keeps its label.";
 
 export type SeparationView = { required: boolean; history: Array<{ required: boolean; effective_from: string; set_by: string }> };
 
@@ -99,7 +99,7 @@ export const STATEMENT_TEXT = {
   one: "You approve and accept your own work. Before each gate, attach an independent review of the exact revision or delivery version. Every verdict says that no second person reviewed.",
   two: (approver: string, reviewer: string | null) =>
     `When the approver (${approver}) contributed to a revision or a delivery version, the other person reviews it before the gate. `
-    + (reviewer ? `The evidence reviewer (${reviewer}) records the assessments and regeneration proofs, also of what they contributed, submitted or ran; ` : "No evidence reviewer is designated: S designates one, and until then Gate 2 is blocked; ")
+    + (reviewer ? `The evidence reviewer (${reviewer}) records the assessments and regeneration proofs, also of what they contributed, submitted or ran; ` : "No evidence reviewer is designated: the organization owner designates one, and until then delivery acceptance (Gate 2) is blocked; ")
     + "the approver never assesses.",
   full: "Roles are separated: the approver decides each gate; another member reviews work the approver contributed to; the evidence reviewer, never the approver, a declared contributor, the submitter or the run's creator, records the assessments and regeneration proofs.",
   required: "The organization owner (S) requires full separation: every project uses the full-separation rules whatever its size.",

@@ -2,7 +2,7 @@
 // tabs, reached with seeded synthetic records, has the frame, a trail by record names under a project, one title and one sentence
 // of purpose, at most one primary action with the primary look, at most five top-level sections, and no wording finding; each is
 // stored as a screenshot with its accessibility scan. The one declared wording exception: the Organization screen's seed-load
-// sentence, which tests/api/admin.test.ts reads word for word ("by S"), on the Maintenance tab. Each screen's `act` is whether its
+// sentence, which tests/api/admin.test.ts reads word for word ("by the organization owner", T-DAY01-09), on the Maintenance tab. Each screen's `act` is whether its
 // viewer has a declared act in PRIMARY_ACTIONS (src/ui/steps.ts) in that state, so a screen with one shows exactly one primary
 // action (F-UX-02); the capabilities (no overlap: the organization owner's release) and coverage screens name theirs. The approver
 // on capabilities with an open overlap: ui_states.smoke.spec.ts, state 9.

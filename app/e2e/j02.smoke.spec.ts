@@ -2,7 +2,7 @@
 // explicit AI-unavailable state, queue and answer one question, state and confirm an assumption, apply an edited
 // proposal to the draft, then save the draft in the editor. After each refreshing action focus is back on the control that
 // triggered it, or on the announced result when that control is gone or disabled (AC-45, DEC-146).
-import { test, expect } from "./fixtures";
+import { test, expect, openTab } from "./fixtures";
 
 test("J-02 discover and write", async ({ page, harness }) => {
   const project = await harness.project("J-02 smoke project");
@@ -14,7 +14,7 @@ test("J-02 discover and write", async ({ page, harness }) => {
   await page.getByPlaceholder("New draft title").fill("Smoke draft");
   await page.getByRole("button", { name: "Start a draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Smoke draft" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Draft" }).getByRole("link", { name: "Discover" }).click();
+  await openTab(page, "Draft", "Discover");
   await page.getByPlaceholder("Intent").fill("smoke intent");
   await page.getByRole("button", { name: "Start a discovery" }).click();
   await expect(page.getByText("this discovery: smoke intent")).toBeVisible();

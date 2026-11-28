@@ -16,6 +16,8 @@ export type Io = {
   /** In place of installer/signer.pub (tests): the file pinnedSigner reads when `signer` is not given. */
   signerFile?: string;
   nodeVersion?: string;
+  /** Tests only (notices verify): the SMTP sink's port and its CA, added to the trusted roots; certificate verification stays on. */
+  smtp?: { port?: number; ca?: string };
 };
 export declare const cliResult: (r: import("node:child_process").SpawnSyncReturns<string>) => import("./apply.mjs").CliResult;
 export declare function readAppliedMigrations(client: DbClient): Promise<Migration[]>;

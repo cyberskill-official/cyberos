@@ -71,7 +71,7 @@ describe("the screens show the labels (one person)", () => {
     expect(r.split(one).length - 1).toBeGreaterThanOrEqual(3);   // the stage line, the decision and the trace
     expect(r).toMatch(new RegExp(`class="app-stage"[^]*?${one.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
     const p = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: project, packageId: pkg }), searchParams: Promise.resolve({ tab: "history" }) }));
-    expect(p).toContain("Plan approval (Gate 1) of revision #1");
+    expect(p).toMatch(/href="\/help#term-plan-approval-gate-1">Plan approval \(Gate 1\)<\/a> of revision #1/);   // the term links to help (T-DAY01-07)
     expect(p.split(one).length - 1).toBe(3);   // the stage line, the Plan tab's revision row, the History tab's verdict
   });
   it("Gate 2: the accept item waits for the independent review of the exact version (not the own-work review), then the delivery screen shows the label", async () => {
@@ -119,7 +119,7 @@ describe("two people and full separation", () => {
     expect((await t.one<{ c: string }>(`select team_label->>'case' as c from decisions where revision_id = $1`, [rev.id])).c).toBe("full");
     as(A);
     const p = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: project, packageId: pkg }), searchParams: Promise.resolve({ tab: "history" }) }));
-    expect(p).toContain("Plan approval (Gate 1) of revision #1");
+    expect(p).toMatch(/href="\/help#term-plan-approval-gate-1">Plan approval \(Gate 1\)<\/a> of revision #1/);   // the term links to help (T-DAY01-07)
     expect(p).not.toContain("data-team-label");
   });
 });

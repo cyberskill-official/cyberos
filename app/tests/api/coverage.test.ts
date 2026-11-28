@@ -43,7 +43,8 @@ const renderPage = async (projectId: string) => renderToStaticMarkup(await Cover
 describe("T-EVID01-03 coverage page (AC-31): kept — the linked route serves members and denies non-members", () => {
   it("the project home links to /projects/:id/coverage and the route has a page", () => {
     const home = readFileSync(`${appDir}projects/[projectId]/page.tsx`, "utf8");
-    expect(home).toContain("href={`/projects/${projectId}/coverage`}");
+    // T-DAY01-03: the link is a tab of the Tabs component (possibly behind "More"), so its address is a prop value, not a JSX attribute
+    expect(home).toContain("href: `/projects/${projectId}/coverage`");
     expect(existsSync(`${appDir}projects/[projectId]/coverage/page.tsx`)).toBe(true);
   });
 

@@ -1,0 +1,140 @@
+{
+  "task": "T-DAY01-10",
+  "counts": {
+    "member": 2,
+    "reviewer": 1,
+    "approver": 1,
+    "ownerAdmit": 1,
+    "ownerSetup": 4
+  },
+  "changes": [
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f",
+      "to": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f/drafts/fbdd67b6-2d87-4a51-8e39-938568cc7907"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f/drafts/fbdd67b6-2d87-4a51-8e39-938568cc7907",
+      "to": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f?tab=records"
+    },
+    {
+      "who": "reviewer",
+      "from": "/",
+      "to": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f/packages/29791d61-a966-4047-9977-881fc1029410/deliveries/f5e9a0b9-312c-4384-8f60-cb7d4804612d"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/0999bab0-43fa-478a-b22d-b9527eb91f2f/packages/fc8de8c3-cb59-44d8-9366-e0fda47d886d/revisions/25f8a168-80aa-41a6-b191-e24238f5780c"
+    },
+    {
+      "who": "owner",
+      "from": "/",
+      "to": "/admin"
+    },
+    {
+      "who": "owner",
+      "from": "/admin",
+      "to": "/admin?tab=projects"
+    },
+    {
+      "who": "owner",
+      "from": "/admin?tab=projects",
+      "to": "/projects/6eace418-dbe6-4c83-b739-b48417f68ed0?tab=people"
+    },
+    {
+      "who": "owner",
+      "from": "/projects/6eace418-dbe6-4c83-b739-b48417f68ed0?tab=people",
+      "to": "/admin"
+    },
+    {
+      "who": "owner",
+      "from": "/admin",
+      "to": "/admin?tab=projects"
+    },
+    {
+      "who": "owner",
+      "from": "/admin?tab=projects",
+      "to": "/help"
+    },
+    {
+      "who": "owner",
+      "from": "/help",
+      "to": "/help/example"
+    }
+  ],
+  "problems": [
+    {
+      "who": "developer",
+      "state": "my-work",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "new-draft",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "more-open-by-address",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "reviewer",
+      "state": "my-work",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "reviewer",
+      "state": "delivery-to-assess",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "approver",
+      "state": "decision-waiting",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "owner",
+      "state": "admitted",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "owner",
+      "state": "project-set-up",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "owner",
+      "state": "help",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "owner",
+      "state": "example",
+      "structure": [],
+      "wording": []
+    }
+  ]
+}

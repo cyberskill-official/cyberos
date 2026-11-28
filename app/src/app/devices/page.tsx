@@ -48,7 +48,7 @@ export default async function DevicesPage() {
   // the device whose attestation is the next step: the first paired one without a current attestation
   const toConfirm = next === 3 ? active.find((d) => !current.has(d.id as string) && !unknown.has(d.id as string))?.id : undefined;
   return (
-    <Shell frame={frame}>
+    <Shell frame={{ ...frame, here: "/devices" }}>
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
       {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization owner to admit it.</strong></p>}

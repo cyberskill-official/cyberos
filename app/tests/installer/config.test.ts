@@ -11,6 +11,10 @@ import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, verif
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world } from "./_world";
 
+const REQUIRED = FIELDS.filter((f) => !f.optional);
+const NOTICE = ["NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"];
+const MAIL = { NOTICE_SMTP_HOST: "smtp.example.org", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "resend", NOTICE_SMTP_PASSWORD: "pppppppp", NOTICE_FROM: "sdd@example.org" };
+
 async function problems(p: Promise<unknown>): Promise<string[]> {
   try { await p; } catch (e) { if (e instanceof ConfigError) return e.message.split("; "); throw e; }
   return [];
@@ -21,20 +25,22 @@ describe("every value is required, with no default", () => {
     expect(FIELDS.map((f) => f.name)).toEqual([
       "APP_ORIGIN", "GOOGLE_WORKSPACE_DOMAIN", "ORGANIZATION_NAME", "FIRST_OWNER_EMAIL", "NEXT_PUBLIC_SUPABASE_URL",
       "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "SDD_DATABASE_CA_FILE",
-      "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"]);
-    expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual(SECRET_NAMES);
+      "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID",
+      "NOTICE_SMTP_HOST", "NOTICE_SMTP_PORT", "NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"]);
+    expect(FIELDS.filter((f) => f.optional).map((f) => f.name)).toEqual(NOTICE);
+    expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual([...SECRET_NAMES, "NOTICE_SMTP_PASSWORD"]);
   });
   it("accepts the full set", async () => {
     expect(await problems(loadConfig({ file: values() }))).toEqual([]);
   });
-  it.each(FIELDS.map((f) => f.name))("names %s when it is missing (and when it is blank)", async (name) => {
+  it.each(REQUIRED.map((f) => f.name))("names %s when it is missing (and when it is blank)", async (name) => {
     const v = values();
     delete v[name];
     expect((await problems(loadConfig({ file: v }))).some((p) => p.includes(`${name} is not set`))).toBe(true);
     expect((await problems(loadConfig({ file: { ...values(), [name]: "   " } }))).some((p) => p.includes(`${name} is not set`))).toBe(true);
   });
   it("names every missing value at once, not only the first", async () => {
-    expect(await problems(loadConfig({}))).toHaveLength(FIELDS.length);
+    expect(await problems(loadConfig({}))).toHaveLength(REQUIRED.length);
   });
   it("asks for a missing value when a terminal is there, and takes the answer", async () => {
     const v = values();
@@ -48,6 +54,31 @@ describe("every value is required, with no default", () => {
     expect(await problems(loadConfig({ env: values() }))).toEqual([]);
     const p = await problems(loadConfig({ file: values(), env: { APP_ORIGIN: "https://other.example.org" } }));
     expect(p).toEqual(["configuration: APP_ORIGIN is set in both the file and the environment, differently"]);
+  });
+});
+
+describe("the email-notice values (T-DAY01-06; REQ-DIST-05, ADR-012 point 5)", () => {
+  it("are optional: none, or all five; never asked for on a terminal", async () => {
+    const asked: string[] = [];
+    expect(await loadConfig({ file: values(), ask: async (f) => { asked.push(f.name); return ""; } })).not.toHaveProperty("NOTICE_SMTP_HOST");
+    expect(asked).toEqual([]);
+    expect(await loadConfig({ file: { ...values(), ...MAIL } })).toMatchObject(MAIL);
+  });
+  it("some without the others: each missing one is named", async () => {
+    const { NOTICE_SMTP_USER: _u, NOTICE_FROM: _f, ...three } = MAIL;
+    const p = await problems(loadConfig({ file: { ...values(), ...three } }));
+    expect(p.map((x) => x.replace(/^configuration: /, "").split(" ")[0])).toEqual(["NOTICE_SMTP_USER", "NOTICE_FROM"]);
+    expect(p.join("; ")).toMatch(/set together or not at all/);
+  });
+  it("host, port, user and sender are trimmed; the password is kept exactly as configured, and never printed in a problem", async () => {
+    const file = parseConfigFile(Object.entries({ ...values(), ...MAIL, NOTICE_SMTP_HOST: "  smtp.example.org ", NOTICE_SMTP_PORT: " 465 ", NOTICE_SMTP_PASSWORD: '"  pppppppp  "' })
+      .map(([k, v]) => `${k}=${v}`).join("\n"));
+    const got = await loadConfig({ file });
+    expect([got.NOTICE_SMTP_HOST, got.NOTICE_SMTP_PORT, got.NOTICE_SMTP_PASSWORD]).toEqual(["smtp.example.org", "465", "  pppppppp  "]);
+    expect(await loadConfig({ env: { ...values(), ...MAIL, NOTICE_SMTP_PASSWORD: " pppppppp " } })).toMatchObject({ NOTICE_SMTP_PASSWORD: " pppppppp " });
+    const bad = await problems(loadConfig({ file: { ...values(), ...MAIL, NOTICE_SMTP_PORT: "25", NOTICE_SMTP_PASSWORD: "pp\npp", NOTICE_FROM: "not-an-address" } }));
+    expect(bad.map((x) => x.replace(/^configuration: /, "").split(" ")[0])).toEqual(["NOTICE_SMTP_PORT", "NOTICE_SMTP_PASSWORD", "NOTICE_FROM"]);
+    expect(bad.join("; ")).not.toContain("pp\npp");
   });
 });
 

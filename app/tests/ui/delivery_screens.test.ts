@@ -48,7 +48,7 @@ describe("delivery and submit screens (PGlite)", () => {
     expect(html).toMatch(/<h2>Earlier versions<\/h2>[\s\S]*<details><summary>Version 1 — commit v1/);
     expect(html).toContain("<th>Criterion</th><th>Claim</th><th>Attachment</th><th>Assessment</th><th>Assess</th>");
     for (const c of ["AC-1", "AC-2"]) expect(html).toContain(`>Record the assessment of ${c}</button>`);
-    expect(html).toMatch(/data-stage="delivery-review"><strong>Delivery in review\.<\/strong>/);
+    expect(html).toMatch(/data-stage="delivery-review"><strong><a href="\/help\?stage=delivery-review#stage-delivery-review">Delivery in review<\/a>\.<\/strong>/);
   });
 
   it("the evidence reviewer's primary action is the next criterion to assess, and moves on as each is assessed", async () => {

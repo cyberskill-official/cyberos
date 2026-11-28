@@ -69,6 +69,7 @@ No GPL (strong copyleft) package was found among the production dependencies.
 | is-node-process | 1.2.0 | MIT | none in package (F-6) |
 | throttleit | 2.1.0 | MIT | Copyright (c) TJ Holowaychuk |
 | @vercel/oidc | 3.8.10 | Apache-2.0 | Copyright 2017 Vercel, Inc. |
+| nodemailer (email notices, T-DAY01-05; ADR-012; added 2026-11-28, no dependencies of its own) | 10.4.1 | MIT-0 | Copyright (c) 2011-2023 Andris Reinman |
 | scheduler | 0.28.0 | MIT | Copyright (c) Meta Platforms, Inc. and affiliates. |
 | @cyberskill/design (compiled CSS only) | 3.3.2 | UNLICENSED, CyberSkill's own (F-5) | not a third-party notice |
 

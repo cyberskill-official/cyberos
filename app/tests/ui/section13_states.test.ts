@@ -85,7 +85,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(conflict.status).toBe("conflict");
     const html = renderToStaticMarkup(createElement(ConflictState, { conflict, onRetryOnCurrent: () => undefined, onKeepMine: () => undefined }));
     expect(html).toContain("theirs-v1"); expect(html).toContain("mine-on-v0");
-    expect(html).toContain("<h3>Current version</h3><p>Version 1.</p>"); expect(html).toContain("<h3>Your text</h3><p>Written on version 0.</p>");
+    expect(html).toMatch(/<h3>Current version<\/h3><p><a [^>]*href="\/help#term-version">Version<\/a> 1\.<\/p>/); expect(html).toContain("<h3>Your text</h3><p>Written on version 0.</p>");
     expect(html).toContain("Nothing was lost.");
     expect(html).toMatch(/<button>Continue from current<\/button>.*<button>Re-apply mine on top of current<\/button>/);
   });
@@ -139,7 +139,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(before).not.toContain("Out of date");
     await approved(pkg, r1.revision_id, "v2");
     const after = await deliveryPage(pkg, s.delivery_id);
-    expect(after).toContain("Version 1 — commit on v1 — Out of date");
+    expect(after.replace(/<a [^>]*href="\/help#term-[^"]*">([^<]*)<\/a>/g, "$1")).toContain("Version 1 — commit on v1 — Out of date");   // a term's help link read as its words
     expect(after).toContain("superseded; reconcile and resubmit against the current approved revision");
     // the approver is not one of the delivery's owners, so the resubmission path is the owners' (DEC-137)
     expect(after).not.toMatch(/Submit a new version<\/a>/);

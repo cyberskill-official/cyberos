@@ -40,3 +40,10 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 - If something is wrong or unclear, choose "Request changes" and say what.
 
 **You do not**: approve gates, accept deliveries, edit approved files, or let anyone else write your review.
+
+## First day (SDD-DAY-01)
+
+- My work's **Your roles** panel names you "Evidence reviewer" (or "Reviewer of the approver's work" on a project of two or more
+  people), with one sentence each; the first open assessment is one click from My work, and on the delivery the assessments come
+  first for you.
+- The frame's count, "More", email notices and Help work as in the member guide.

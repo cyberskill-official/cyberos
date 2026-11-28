@@ -28,12 +28,12 @@ const GUARDED = `add_catalog_profile add_member admit_user answer_question apply
   create_revision declare_contribution deselect_context designate_evidence_reviewer discard_proposal end_admission expire_jobs
   export_project_archive export_review_bundle export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god import_project_archive
   log_and_return mark_provider_key_invalid mark_ready move_org_admin pair_device propose raise_finding reconcile_capability record_assessment
-  record_assumption record_attestation record_coverage_unit record_export_run record_handoff record_independent_review record_lesson record_migration_dry_run
-  record_mirror_parity record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
+  record_assumption record_attestation record_coverage_unit record_export_run record_handoff record_independent_review record_lesson record_mail_state record_mail_verification record_migration_dry_run
+  record_mirror_parity record_notice_reach record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
   record_submission_review recover_owner remove_member remove_member_by_owner remove_provider_key report_progress reserve_allowance resolve_finding
   resolve_review_finding revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key save_draft
   save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_assumption_status set_authorization
-  set_first_owner_email set_full_separation set_member_keys set_profile_enabled settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
+  set_first_owner_email set_full_separation set_member_keys set_notice_setting set_profile_enabled settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
   start_owner_recovery submit_delivery`.split(/\s+/);
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */

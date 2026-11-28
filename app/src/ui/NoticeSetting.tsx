@@ -1,0 +1,21 @@
+"use client";
+// A person's own email notices on My work (T-DAY01-05; spec REQ-DAY-05, AC-78; ADR-012 point 2): on by default, turned off or on for
+// oneself only (PUT /api/v1/me/notices, no person identifier), through the shared action hook. While the installation's mail settings
+// are not verified it says so: the setting is kept, and has no effect until they are.
+import { useAction } from "@/ui/announce";
+
+export function NoticeSetting({ on, verified }: { on: boolean; verified: boolean }) {
+  const { run, busy, region } = useAction({ lead: "Not saved: " });
+  return (
+    // inside the first-run panel, beside the roles (ADR-012 point 2), so My work keeps at most five sections (REQ-UI-03 (4))
+    <div data-notice-setting><h3>Email notices</h3>
+      {!verified && <p>Email is not set up for this organization.</p>}
+      <p>{on ? "Email notices are on: you get an email when more things wait for you, at most once an hour. It says only how many."
+        : "Email notices are off."}</p>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/me/notices", method: "PUT", body: { on: !on } }, on ? "Email notices are off." : "Email notices are on.")}>
+        {on ? "Turn email notices off" : "Turn email notices on"}
+      </button>
+      {region}
+    </div>
+  );
+}

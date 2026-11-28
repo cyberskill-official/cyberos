@@ -37,3 +37,22 @@ deletes it.
   (for example after a suspected compromise), or ends your admission; your history says which. A key never moves to another
   person or profile, and nobody can read it back.
 
+## First day (SDD-DAY-01)
+
+- **Your roles** — My work opens with this panel. For each of your projects it names your roles in words, each with one sentence, who
+  holds the other roles (the project approver and the evidence reviewer by name, or that none is designated, or that a project of one
+  person needs no evidence reviewer), and "Your next step": the first item of your turn there, or "Nothing waits on you in this
+  project." A project's part stays open until your first recorded action in it, then folds; it is never removed.
+- **The count** — the frame shows beside My work how many items wait in your turn, and the browser tab's title starts with the same
+  number, "(0)" included. It refreshes every minute while the page is visible; when it cannot be read it says "not known".
+- **More** — tabs your role does not use on day one sit behind one "More" on the same screen: on a project Capabilities and releases,
+  Coverage, People and settings and Records; on a package History; on a draft Discover while AI is off; in the frame My workstation
+  until a workstation profile is selected in one of your projects. A link to such a tab opens with "More" expanded on it. Nothing is
+  removed: every act is at most one click further.
+- **Email notices** — under Your roles: "Turn email notices off" (or on). On by default; at most one email an hour, only when more
+  things wait than at the last email, saying only how many. While the organization has no verified mail settings it says "Email is
+  not set up for this organization." and nothing is sent.
+- **Help** — the "Help" link in the frame opens one page: the glossary, the journey (the nine stages and who acts at each) and the
+  roles. The stage line on a package links to its stage there, and a screen's first use of a term links to the term. From the journey,
+  the example shows a sample package at each stage as each role would see it, marked "Example, not a record"; nothing on it sends a
+  request.

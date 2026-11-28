@@ -27,10 +27,21 @@ describe("the Write tab's one primary act through a save conflict (F-UX-08)", ()
   });
   it("the editor and the package control both read it, sharing whether the editor holds the act", () => {
     const editor = read("DraftEditor.tsx"); const actions = read("DraftActions.tsx"); const page = read("page.tsx");
-    expect(editor).toMatch(/draftPrimary\(\{ hasContent: !primary, conflict: !!conflict, continued \}\) === "save"/);
+    expect(editor).toMatch(/draftPrimary\(\{ hasContent: !primary \|\| savedHere, conflict: !!conflict, continued \}\) === "save"/);   // T-DAY01-09
     expect(editor).toMatch(/useLayoutEffect\(\(\) => \{ setHolds\(!!conflict \|\| continued\); \}/);   // before paint
     expect(editor).toMatch(/setConflict\(null\); setContinued\(false\); s\.say\(`Saved as version/);   // the save ends the hold
-    expect(actions).toMatch(/primary && !holds \? PRIMARY/);   // Make a package yields while the editor holds the act
+    expect(actions).toMatch(/\(primary \|\| saved\) && !holds \? PRIMARY/);   // T-DAY01-09: or a save with content made here   // Make a package yields while the editor holds the act
     expect(page).toMatch(/<DraftPrimary initial=\{!!draft\.conflict\}>[\s\S]*<DraftEditor[\s\S]*<MakePackage[\s\S]*<\/DraftPrimary>/);
+  });
+});
+
+// T-DAY01-09 (AC-83, low 1 of the UX walk): after the first save with content in this view, Save is no longer primary and making a
+// package is, without reloading: the editor and the package control share `saved`.
+describe("a draft with saved content marks Make a package primary (REQ-DAY-10)", () => {
+  it("the editor reads hasContent as the page's or a save made here; the package control is primary on either", () => {
+    expect(read("DraftEditor.tsx")).toContain("hasContent: !primary || savedHere");
+    expect(read("DraftEditor.tsx")).toMatch(/if \(Object\.keys\(content\)\.length > 0\) setSaved\(true\)/);
+    expect(read("DraftActions.tsx")).toContain("(primary || saved) && !holds ? PRIMARY");
+    expect(draftPrimary({ hasContent: true, conflict: false, continued: false })).toBe("package");
   });
 });
