@@ -14,7 +14,7 @@ The questions are in order of consequence. They are the points where DEC-329 to 
 say two things, and the choice changes what a person can do. None of the answers authorizes building, spending or a
 rule change by itself.
 
-Beside these, the draft asks Stephen to confirm six proposals at acceptance (its §9, point 2). They go beyond his
+Beside these, the draft asks Stephen to confirm seven proposals at acceptance (its §9, point 2). They go beyond his
 recorded words; accepting the merged text confirms them, and he changes any of them by saying so before he accepts.
 One of them settles a point where two of his batch-1 answers meet: beside SDD a decision row in SDD's records counts as
 his answer to the loop (answer 6), although the option he chose for answer 7 says approvals count where the code host
@@ -35,7 +35,9 @@ and circuit breakers". The strategy describes more: feature lanes (A3.7), a fitn
   issues and outside pull requests, hotfixes and pulling a release stay in the plan's text and are marked "not
   provided in this release" (the strategy lets a setup step be recorded as not applicable, A10, L503). Smallest build
   that is the loop DEC-329 names; findings come only from audits and from what people write to the inbox, and nothing
-  reacts to a new issue by itself.
+  reacts to a new issue by itself. A confirmed security finding that reproduces at the last release is taken out of
+  the round (A8.7, L458) and goes to the approver as a question in the private place; the loop prepares no hotfix for
+  it, and it counts as open for the stop rule until a person ships the fix.
 - B: everything the strategy describes. Complete as written; about twice the tooling and tests, more scheduled jobs
   that spend, and a later release.
 - C: A plus triage of issues. One more source of findings; one more job that reads text from outside, which needs the
@@ -50,13 +52,16 @@ question does not arise, because the tooling does neither.
 No full round of the plan has run in a project the records name. Vietlott has the plan 1.3.0 committed and its setup
 pull request merged (2026-11-27); it has no integration branch, no lease and no scheduler, and its bootstrap has not
 started (its `.evolve/handoff.md` on `origin/main` at `9f84d16`, as the clone on this machine last fetched it).
+Vietlott deploys on every merge to main (its `.evolve/rules.md`, line 143), so each of its batches after bootstrap is a
+release: it opens only when the release trigger holds, which needs a clean audit (A3.6, C8), and a person merges it.
 - A (R): CyberOS: the tooling runs rounds on the release candidate until the stop rule (two clean audits in a row, each
   with fewer than 5 low findings; this reading of "stop rule" is the draft's proposal 6, and answering A or B confirms
-  it). Vietlott: installed by the pinned line in place of its committed copy, setup and bootstrap complete, one full
-  round closed and its batch merged. Rounds a person runs by hand count for neither. It proves the whole loop once in
-  a second repository without making the release wait for that repository to be clean.
-- B: both repositories reach the stop rule. The strongest proof. The release then waits on vietlott's own defects and
-  on its bootstrap, which has not started.
+  it), with its batches merged. Vietlott: installed by the pinned line in place of its committed copy, setup and
+  bootstrap complete, one full round closed on its integration branch; its batch to main is not asked. Rounds a person
+  runs by hand count for neither. It proves audit, verification, fix, combine and close in a second repository without
+  waiting for that repository to be clean; the way from the integration branch to main is then proven in CyberOS only.
+- B: both repositories reach the stop rule, and vietlott's batch is merged by a person as a release. The strongest
+  proof. The release then waits on vietlott's own defects and on its bootstrap, which has not started.
 - C: CyberOS to the stop rule; vietlott installed and set up only. The fastest. "Any repository" is then proven by an
   install and not by a round.
 
@@ -65,9 +70,12 @@ C-37 says work reaches the working branch only through pull requests opened unde
 pull request needs an approval by a listed approver other than its author. The strategy asks for a separate bot identity
 wherever the host allows it (A9.17, A10.1) and waits for any human approval the host requires (A8.2). The constitution
 revision needs this answer. In every option your own account stays one that agent sessions use under C-37, so your
-answers to the loop and your raising of a ceiling need a form the strategy accepts for a shared account (a commit
-signed with a key no agent can read, a review approval, or a reply on a channel agents cannot post to as you; A10.1),
-and the kill switch must sit where that account's credentials cannot write it; the revision names both. That revision
+raising of a ceiling, and any approval the loop asks of you outside SDD's records, needs a form the strategy accepts
+for a shared account (a commit signed with a key no agent can read, a review approval, or a reply on a channel agents
+cannot post to as you; A10.1), and the kill switch must sit where that account's credentials cannot write it; the
+revision names both. Your answers to the loop's questions are decision rows, as today (the draft's proposal 25). If
+CyberOS's working branch comes to deploy on merge (open item `deploy-on-merge`, DEC-283), a batch merge there is a
+release and a person merges it, whatever the option. That revision
 is the first step of track B after the baseline
 (`sdd/plan/ops/release-1-plan.md`, section 3); it is asked now so that the revision does not wait (DEC-332). Whatever
 the answer, C-39 changes, because the scheduled start you chose in batch 1 (answer 1) has no person in the session;
