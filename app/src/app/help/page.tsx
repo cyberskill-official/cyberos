@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { currentUserId } from "@/db/server";
 import { frameData } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
@@ -49,7 +50,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
             <li key={id} id={`stage-${id}`} className="cs-stepper-step" data-status={id === current ? "current" : undefined} aria-current={id === current ? "step" : undefined}>
               <span className="cs-stepper-bar" aria-hidden="true" />
               <span className="cs-stepper-title">{s.title}</span>
-              <span className="cs-stepper-description">{s.next} {s.actor ? `Who acts: the ${s.actor}.` : "Nobody needs to act."}</span>
+              <span className="cs-stepper-description">{s.next} {s.actor ? `Who acts: the ${s.actor}.` : "Nobody needs to act."} <Link href={`/help/example?stage=${id}`}>See the example at this stage</Link></span>
             </li>))}
         </ol>
         <h3>What waits on My work</h3>
