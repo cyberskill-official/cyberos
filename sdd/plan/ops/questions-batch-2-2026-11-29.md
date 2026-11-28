@@ -22,18 +22,21 @@ so before he accepts.
 DEC-329 names "the loop of audit, verification, fix, review and merge with its stop rule, kill switch, spending ceilings
 and circuit breakers". The strategy describes more: feature lanes (A3.7), a fitness loop (A6), fuzzing and corpus runs
 (A5), triage of issues and outside pull requests (A5), hotfixes and pulling a bad release (A4.4, A4.8).
-- A (R): the round and what guards it. Setup with bootstrap; rounds in focused and maintenance mode; batch pull
-  requests with their review and with the test-erosion check on each batch (A9.2); the scheduled check for red CI on
-  the main branch and for a large merged feature, which the stop rule needs (C6, L73); the weekly digest; guardrails;
-  circuit breakers; ceilings; the kill switch; preparing a release. Where a project turns release authority on, the
-  tooling tags the prepared release and creates its entry on the code host, and nothing more. The other parts stay in
-  the plan's text, and the package marks each "not provided in this release", as the strategy allows for missing
-  tooling (A11.3). Smallest build that is the loop DEC-329 names. Findings then come only from audits and from what
-  people write to the inbox, and nothing reacts to a new issue by itself.
-- B: everything the strategy describes. Complete as written. About twice the tooling and its tests, more scheduled jobs
+- A (R): the round and what guards it: setup with bootstrap; rounds in both modes; batch pull requests with their
+  review and with the test-erosion check on each batch (A9.2); the scheduled check for red CI on the main branch and
+  for a large merged feature, which the stop rule needs (C6, L73); the weekly digest; guardrails; circuit breakers;
+  ceilings; the kill switch; preparing a release. Release authority can be turned on only in a project whose release
+  is a tag and a release entry on the code host (A11.4, L537): there the tooling tags the release pull request's head,
+  creates the entry, runs the smoke commands and merges the pull request (A4.5, L295); for a project that publishes to
+  a registry or deploys, on is not provided. Feature lanes, the fitness loop, fuzzing and corpus runs, triage of
+  issues and outside pull requests, hotfixes and pulling a release stay in the plan's text and are marked "not
+  provided in this release" (the strategy lets a setup step be recorded as not applicable, A10, L503). Smallest build
+  that is the loop DEC-329 names; findings come only from audits and from what people write to the inbox, and nothing
+  reacts to a new issue by itself.
+- B: everything the strategy describes. Complete as written; about twice the tooling and tests, more scheduled jobs
   that spend, and a later release.
-- C: A plus triage of issues. One more source of findings; one more job that reads text from outside, which is the
-  part that needs the most care (A9.5).
+- C: A plus triage of issues. One more source of findings; one more job that reads text from outside, which needs the
+  most care (A9.5).
 
 If the answer brings hotfixes or pulling a release into the first release (B), one more question follows: whether those
 two still run when the module is off or the kill switch is set. The strategy allows them in its stopped state (C3,
@@ -63,7 +66,8 @@ revision needs this answer, and that revision is the first step of track B after
 the answer, C-39 changes, because a scheduled start has no person in the session.
 - A (R): a dedicated bot account opens each batch pull request. It waits for the approval of a listed approver other
   than its author on its head commit (today that is you), as C-37 already asks; the loop merges it once that approval,
-  the required checks and the independent agent review hold. No credential of yours sits in CI. A batch opens every
+  the required checks and the independent agent review hold, which C-37 must newly allow a bot account to do. No
+  credential of yours sits in CI. A batch opens every
   ten rounds in focused mode, after each weekly round in maintenance mode, when the loop moves to maintenance and at
   the start of a release (C4, L63), so that is how often you approve. Unattended merging can be decided later, on the
   evidence of the first rounds.
@@ -71,15 +75,16 @@ the answer, C-39 changes, because a scheduled start has no person in the session
   review, with no approval. Fully unattended. Code that no person read reaches the working branch, and the approval
   check's rule that a bot is never exempt (`docs/guide/kit.md`, section 9) must change.
 - C: your own account from CI, as a session you direct works today (DEC-169). C-37 does not change. Your credential
-  then sits where agent-run code executes, which the strategy limits for good reason (A10.1).
+  then sits where agent-run code executes, and no check on that account can tell the loop from you, so your answers
+  and your raising of a ceiling need another form, such as a commit signed with a key no agent can read (A10.1).
 
 **Q4 (U-50). While a module is off, can its records still be read and exported?**
 DEC-304 says off "hides its screens and stops its jobs and deletes no record". It does not say whether a person can
 still read or export by address. It matters most for SDD, whose approvers have the complete project export (U-04 A).
 - A (R): no. Every operation of the module is refused, reads and exports included, with one code that names the module
-  and its state; the owner switches it on to read. Off is then one state that is simple to say and to test, and no
-  screen-less path stays open. Approvers lose their export for as long as SDD is off; the operator's backup still
-  covers everything.
+  and its state; the organization owner switches it on to read. Off is then one state that is simple to say and to
+  test, and no screen-less path stays open. Approvers lose their complete project export (U-04 A; constitution C-06)
+  for as long as SDD is off; the operator's backup still covers everything.
 - B: yes. Screens are hidden and jobs and writes stop, as DEC-304 words it; a person who could read or export still
   can, by address. Nobody loses access to records. "Off" then leaves a working read path that no screen shows.
 
