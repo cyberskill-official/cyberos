@@ -790,11 +790,6 @@ records do not lean to is not here: it is a question (U-44 to U-51).
 21. **EVOLVE's agents are outside the application's AI catalog and cap** (clause on D-019 and D-023). Alternative: S
     approves EVOLVE's models as profiles. Chosen because EVOLVE must work with no installation, so its key and
     ceilings are the repository's.
-30. **The switch's record and limits** (D-047): each change is recorded with actor and time and keeps a history;
-    what always stays is sign-in, admission, the roles S and GOD, the organization and administration screens, the
-    operator's work and the publication stream; switching on replays nothing. Alternative: none recorded, or jobs
-    catching up on what they missed. Chosen because every organization-level act of S is recorded already (D-031,
-    D-045's setting), and a job that replays a period of off would act for a time when the module was off.
 22. **Criteria are prefixed `AC-MOD-` and `AC-EVO-`**; work packages for EVOLVE take the prefix `EVO-` (§10).
 23. **Each batch pull request is reviewed by an agent that wrote none of its fixes; a high or medium finding holds the
     merge** (D-049). Alternative: read DEC-329's "review" as the checks at combine, and add no step. Chosen because
@@ -825,6 +820,11 @@ records do not lean to is not here: it is a question (U-44 to U-51).
     **Stephen to confirm at acceptance.** Alternative: leave the provider's terms to each project with no statement. Chosen because v0.5
     makes D-022 a check shown before a profile is enabled, and the strategy already asks for the answer on outside
     services before the first round (A8.8, L462).
+30. **The switch's record and limits** (D-047): each change is recorded with actor and time and keeps a history;
+    what always stays is sign-in, admission, the roles S and GOD, the organization and administration screens, the
+    operator's work and the publication stream; switching on replays nothing. Alternative: none recorded, or jobs
+    catching up on what they missed. Chosen because every organization-level act of S is recorded already (D-031,
+    D-045's setting), and a job that replays a period of off would act for a time when the module was off.
 
 ## 6. Criteria (§9): module and EVOLVE criteria — v0.6 (proposed, P)
 
