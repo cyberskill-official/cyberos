@@ -159,3 +159,22 @@ in package candidate 1: R2-L-1, ADR-010 point 2 now says the diagnostics names r
 key-encryption key version; R2-L-2, ADR-011 point 4 now says every answer of `/auth/shell/finish` and cites
 `middleware.ts`; the two §2 rows that lagged the text and two line references in §5 are corrected. The reviewer found no
 fix that goes beyond restating and none of the old phrases left in the subject.
+
+## 8. Package candidate 1 (2026-11-28)
+
+Commit `31bee1e35b46a5e9aa2281db6d7ab697b0ca8d06` on `rev/v0.24-2026-11-28` (local only), from
+`analyst/release-tag-2026-11-28` 09257379b, which carries `impl/first-wave` 79eea0605 with DEC-324 and DEC-325. Subject
+SHA-256 at that commit (`git show <commit>:<path> | shasum -a 256`):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` (v0.16) | `ae2621cb933cf748ed911f0298dd88e4e3959fa608f6bad2bcaaa946337f9ad5` |
+| `sdd/plan/plan.md` (v0.21) | `4130e32a43125447e0236050f252ddda7d38a6c0987ae9a242daffb25f62ba4f` |
+| `sdd/tasks/tasks.md` (v0.21) | `2bfb962ed225bb86fce6de7fc337f1d1c7c2a7c9fc71162170201aff869c623c` |
+| `sdd/plan/adr/ADR-010-provider-keys.md` | `a647835f1bf56e88468a8d39fc06319597a3db1aa040a0ab8f03c29e8029d6d6` |
+| `sdd/plan/adr/ADR-011-application-shells.md` | `e062b47c5f443a17c42a8b49ea3bb33e086210b63ea5cef3cec5c33d7d618824` |
+| `sdd/plan/adr/ADR-012-turn-notices.md` | `e2a2e2c985970403f67ac633d87f39f36921bb0e8c422c67ddff6e11284f7e28` |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | `e97b32cb08130237a67323daa604938c315cb323be1d2002dffb026f4017d196` |
+
+The diff Stephen reads: `git diff 09257379b 31bee1e35 -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks`. The
+application code, the tools and the constitution are unchanged by it.
