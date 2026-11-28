@@ -1,3 +1,4 @@
+import { sha } from "@/ui/Shell";
 import { EvidenceLink } from "@/ui/EvidenceLink";
 import { Term } from "@/ui/Term";
 import type { TeamLabel as Label } from "@/domain/team";
@@ -25,7 +26,7 @@ export function TraceView({ trace, projectId }: { trace: Trace; projectId: strin
   const tc = trace.team_size_verdicts;
   return <>{tc && <p data-team-size-verdicts>One-person verdicts: {tc.one}; two-person verdicts: {tc.two}.</p>}
     {(trace.decisions ?? []).filter((d) => d.gate === 1).map((d) => <p key={d.id}><Term>Plan approval (Gate 1)</Term>: {d.verdict}{label(d.team_label, 1)}</p>)}
-    {irs.length > 0 && <ul>{irs.map((x) => <li key={x.id} data-independent-review={x.id}>Independent review by {x.identity} ({x.reviewer_kind}) of {x.subject_sha256.slice(0, 12)}…: report {x.report.sha256.slice(0, 12)}…{x.report.present ? "" : " (listed, not included)"}</li>)}</ul>}
+    {irs.length > 0 && <ul>{irs.map((x) => <li key={x.id} data-independent-review={x.id}>Independent review by {x.identity} ({x.reviewer_kind}) of {sha(x.subject_sha256, "subject fingerprint")}: report {sha(x.report.sha256, "report fingerprint")}{x.report.present ? "" : " (listed, not included)"}</li>)}</ul>}
     <table><thead><tr><th>Criterion</th><th>Check</th><th>Tasks</th><th>Delivery</th><th>Evidence</th><th>Assessment</th><th>Verdict at delivery acceptance (Gate 2)</th></tr></thead><tbody>
     {subs.length === 0 && trace.criteria.map((c) => <tr key={c.id} data-criterion={c.id}><td>{c.id}</td><td>{c.check || <strong>missing</strong>}</td>
       <td>{tasksOf(c.id).join(", ") || <em>none</em>}</td><td colSpan={4}><em>no delivery yet</em></td></tr>)}

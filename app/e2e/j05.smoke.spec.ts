@@ -62,7 +62,7 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
   await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at delivery acceptance (Gate 2).");
   await page.reload();
-  await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
+  await expect(page.getByText(/Delivery acceptance \(Gate 2\): ACCEPTED/)).toBeVisible();
   await harness.shot(page, "accepted-gate2");
 
   for (const t of ["A", "B"]) await harness.approvedRevision(project, "developer", { ...content(`J-05 capability ${t}`), capabilities: ["smoke-capability"] });

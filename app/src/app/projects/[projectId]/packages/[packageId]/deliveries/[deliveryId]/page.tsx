@@ -82,7 +82,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const provOf = (id: string) => provs.get(id) ?? null;
   // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
   const decidableOf = (s: Sub) => s.is_latest && s.is_current_revision && !s.decision;
-  const title = (s: Sub) => `Version ${s.version} — ${s.output_ref}${s.decision ? " — Delivery acceptance: ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`;
+  const title = (s: Sub) => `Version ${s.version} — ${s.output_ref}${s.decision ? " — Delivery acceptance (Gate 2): ACCEPTED" : ""}${s.is_current_revision ? "" : " — Out of date"}`;
   const latest = v.submissions.find((s) => s.is_latest) ?? v.submissions.at(-1);
   const earlier = v.submissions.filter((s) => s !== latest).sort((a, b) => b.version - a.version);
   // the one primary action (REQ-UI-04): the evidence reviewer's next assessment, else the next proof; the approver's acceptance when
@@ -170,7 +170,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {/* the latest version open, earlier versions folded with everything they hold (REQ-UI-04) */}
-      {latest && <Panel title={`Version ${latest.version}`}><p><strong><Term>Version</Term>{title(latest).slice("Version".length)}</strong></p>{version(latest)}</Panel>}
+      {latest && <Panel title={`Version ${latest.version}`}><p><strong><Term>Version</Term> {latest.version} — {latest.output_ref}{latest.decision   // title(latest), its gate linked to help (REQ-DAY-08)
+        ? <> — <Term>Delivery acceptance (Gate 2)</Term>: ACCEPTED</> : null}{latest.is_current_revision ? "" : " — Out of date"}</strong></p>{version(latest)}</Panel>}
       {earlier.length > 0 && <Panel title="Earlier versions">
         <p>Each earlier version keeps everything it held; nothing carries over to a later one.</p>
         {earlier.map((s) => <details key={s.id}><summary>{title(s)}</summary>{version(s)}</details>)}

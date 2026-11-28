@@ -18,8 +18,8 @@ type Report = { state: "none" } | { state: "uploading" } | { state: "bound"; upl
 export function IndependentReviewList({ reviews, subjectSha }: { reviews: IndependentReview[]; subjectSha: string }) {
   if (reviews.length === 0) return <p>No independent review is recorded on this subject.</p>;
   return <ul>{reviews.map((r) => <li key={r.id} data-independent-review={r.id}>
-    {r.kind === "agent" ? "Agent" : "Person"} <strong>{r.identity}</strong>: examined &quot;{r.examined}&quot; — report SHA-256 <code>{r.report_sha256}</code>{" "}
-    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? `, on a different subject ${r.subject_sha256.slice(0, 12)}…` : ""})</small></li>)}</ul>;
+    {r.kind === "agent" ? "Agent" : "Person"} <strong>{r.identity}</strong>: examined &quot;{r.examined}&quot; — <details className="app-inline-block"><summary>report SHA-256</summary><code>{r.report_sha256}</code></details>{" "}
+    <small>(recorded by {r.recorded_by} at {when(r.recorded_at)}{r.subject_sha256 !== subjectSha ? <>, on a different subject {sha(r.subject_sha256, "subject fingerprint")}</> : ""})</small></li>)}</ul>;
 }
 
 export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, reviews, canRecord }: {
@@ -45,7 +45,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
       const b = await api(`/api/v1/attachments/${s.data.upload_id}/bind`, { requestId: rid() });
       if (!b.ok) { setReport({ state: "none" }); status.fail(refusal(b, "Report not attached: ")); return; }
       setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
-      status.say(`Report attached and verified (SHA-256 ${sha256.slice(0, 12)}…).`);
+      status.say("Report attached and verified.");   // its fingerprint is beside the field (AC-70)
     } catch (e) { setReport({ state: "none" }); status.fail(`Report not attached: ${e instanceof Error ? e.message : "network error"}`); }
   });
   const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
@@ -56,7 +56,7 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
     status.begin();
     const r = await api(`/api/v1/exports`, { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId }, requestId: rid() });
     if (!r.ok) { status.fail(refusal(r, "Not exported: ")); return; }
-    downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say(`Review bundle of ${subjectSha.slice(0, 12)}… exported.`);
+    downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say("Review bundle exported.");
   });
 
   return (
@@ -73,7 +73,8 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
         <p><label>Report (uploaded and bound to this project){" "}<input type="file" disabled={busy} onChange={(e) => void attach(e.target.files?.[0])} /></label>{" "}
           {report.state === "uploading" && <small>uploading…</small>}
           {report.state === "bound" && <small>bound {sha(report.sha256)} ({report.size} bytes)</small>}</p>
-        <p><button className="cs-button" disabled={busy || report.state !== "bound" || !identity.trim() || !examined.trim()} onClick={() => void record()}>
+        {/* the subject's fingerprint, compared with the review bundle's, is a shown value (REQ-UI-05 (4), AC-70) */}
+        <p><button className="cs-button" disabled={busy || report.state !== "bound" || !identity.trim() || !examined.trim()} data-shown-value="subject to review" onClick={() => void record()}>
           Record the independent review of {subjectSha.slice(0, 12)}…</button></p>
       </div>}
       {act.region}

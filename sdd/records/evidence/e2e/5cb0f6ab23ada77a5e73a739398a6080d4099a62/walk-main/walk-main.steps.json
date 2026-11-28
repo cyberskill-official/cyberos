@@ -1,0 +1,186 @@
+{
+  "task": "T-UX01-02 counter; T-UX01-09 decides",
+  "commit": "5cb0f6ab23ada77a5e73a739398a6080d4099a62",
+  "measured": "the screens at this commit (the before counts: evidence of 133e3772)",
+  "limits": {
+    "screenChanges": 12,
+    "packageOpenings": 2,
+    "gateFromQueue": 1,
+    "gateBrowsing": 3
+  },
+  "screenChanges": 11,
+  "packageOpenings": 2,
+  "gate1": {
+    "fromQueue": 1,
+    "browsing": 3
+  },
+  "gate2": {
+    "fromQueue": 1,
+    "browsing": 2
+  },
+  "changes": [
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0fe99884-1905-468a-81c2-9226634ad5db",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/drafts/01929ea3-5535-4885-be3a-dce9ae6c7df3"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/drafts/01929ea3-5535-4885-be3a-dce9ae6c7df3",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/revisions/9b62d248-20c9-404c-86cd-a0d9ccde4b08"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/revisions/9b62d248-20c9-404c-86cd-a0d9ccde4b08"
+    },
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0fe99884-1905-468a-81c2-9226634ad5db",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/new"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/new",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/9f019c50-7c2f-43b9-96f0-9b41dd2e4210"
+    },
+    {
+      "who": "reviewer",
+      "from": "/",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/9f019c50-7c2f-43b9-96f0-9b41dd2e4210"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/9f019c50-7c2f-43b9-96f0-9b41dd2e4210"
+    }
+  ],
+  "states": [
+    {
+      "who": "developer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "draft-saved",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/drafts/01929ea3-5535-4885-be3a-dce9ae6c7df3",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "package-without-revisions",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "revision-ready",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/revisions/9b62d248-20c9-404c-86cd-a0d9ccde4b08",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "approver",
+      "state": "gate1-approved",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/revisions/9b62d248-20c9-404c-86cd-a0d9ccde4b08",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "package-approved",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "submit-form-filled",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/new",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "delivery-submitted",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/9f019c50-7c2f-43b9-96f0-9b41dd2e4210",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "reviewer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "reviewer",
+      "state": "assessed",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/9f019c50-7c2f-43b9-96f0-9b41dd2e4210",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "approver",
+      "state": "accepted",
+      "screen": "/projects/0fe99884-1905-468a-81c2-9226634ad5db/packages/32c79e7d-9302-4b82-b921-eab69ce6e4f4/deliveries/9f019c50-7c2f-43b9-96f0-9b41dd2e4210",
+      "structure": [],
+      "wording": []
+    }
+  ],
+  "findings": {
+    "structure": 0,
+    "wording": 0
+  },
+  "inventory": {
+    "requests": 88,
+    "file": "before.inventory.txt"
+  }
+}
