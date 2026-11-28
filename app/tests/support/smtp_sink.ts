@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { TLSSocket } from "node:tls";
 
 export type SinkMessage = { from: string; to: string[]; data: string; user: string | null; pass: string | null; tls: boolean };
-export type Sink = { port: number; ca: string; messages: SinkMessage[]; refuse: boolean; invalid: Set<string>; close: () => Promise<void> };
+export type Sink = { port: number; ca: string; messages: SinkMessage[]; refuse: boolean | string; invalid: Set<string>; close: () => Promise<void> };
 
 let pair: { key: string; cert: string } | null = null;
 /** A self-signed certificate and key for 127.0.0.1, made once per test file. */
@@ -65,7 +65,7 @@ export async function startSink(o: { implicit?: boolean } = {}): Promise<Sink> {
           login = "user"; say("334 VXNlcm5hbWU6"); return;
         }
         case "MAIL":
-          if (sink.refuse) { say("554 5.7.1 refused by the sink"); return; }
+          if (sink.refuse) { say(typeof sink.refuse === "string" ? sink.refuse : "554 5.7.1 refused by the sink"); return; }   // a string: that reply
           msg = { ...msg, from: addr(arg), to: [], data: "" }; say("250 2.1.0 ok"); return;
         case "RCPT": {
           const to = addr(arg);

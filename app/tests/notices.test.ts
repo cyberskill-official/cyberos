@@ -46,7 +46,7 @@ async function world(o: { verified?: boolean; env?: Record<string, string> } = {
   const rows = () => q<{ recipient: string; count: number; outcome: string; sent_at: Date }>(`select recipient, count, outcome, sent_at from sent_notices order by sent_at, recipient`);
   const start = sink.messages.length;   // the sink is shared by the file: count this world's messages only
   const to = (addr: string) => sink.messages.slice(start).filter((m) => m.to.includes(addr)).length;
-  return { db, q, client, alerts, run, pending, kept, rows, to, set: (hms: string) => { t = at(hms); }, setTick: (ms: number) => { tick = ms; } };
+  return { db, q, client, alerts, run, deps, pending, kept, rows, to, set: (hms: string) => { t = at(hms); }, setTick: (ms: number) => { tick = ms; } };
 }
 
 describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
@@ -88,6 +88,33 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
     expect(await w.kept(U.stephen)).toBe(1);
     expect(w.alerts).toHaveLength(1);
   });
+  it("a sender refused with 550 (domain not verified) is no invalid address: the count stays and the next run tries again (review H-1)", async () => {
+    const w = await world();
+    sink.refuse = "550 5.7.1 sender domain not verified";
+    try { await w.run(); } finally { sink.refuse = false; }
+    expect((await w.rows()).map((r) => r.outcome)).toEqual(["smtp_refused"]);
+    expect(await w.kept(U.stephen)).toBe(0);
+    w.set("10:15:12"); await w.run();
+    expect(w.to(EMAIL.stephen)).toBe(1);
+  });
+  it("a read failing for one person ends neither the run nor its alert; that person still counts as reached (review M-1)", async () => {
+    const w = await world();
+    await w.q(`insert into memberships (project_id, user_id, created_by) select project_id, $1, $2 from memberships where user_id = $2 limit 1 on conflict do nothing`, [U.demo, U.stephen]).catch(() => undefined);
+    let failFor: string | null = U.stephen;
+    const flaky = { rpc: async (fn: string, args: Record<string, unknown>) => fn === "resume_view" && args.p_actor === failFor
+      ? { data: null, error: { message: "boom" } } : (w.client as unknown as { rpc: (f: string, a: Record<string, unknown>) => Promise<unknown> }).rpc(fn, args) } as unknown as SupabaseClient;
+    sink.refuse = true;   // the others' sends fail too, so the alert must carry them
+    let r;
+    try { r = await runNotices(flaky, w.deps()); } finally { sink.refuse = false; }
+    expect(r.complete).toBe(true);
+    expect(r.reached).toBeGreaterThan(1);   // the run went on past the failing person
+    expect(w.alerts).toHaveLength(1);
+    expect(w.alerts[0].details).toMatchObject({ errors: 1 });
+    const seen = await w.q<{ n: number }>(`select count(*)::int as n from notice_observations where user_id = $1`, [U.stephen]);
+    expect(seen[0].n).toBe(1);   // reached: their time advanced, their count kept
+    expect(await w.kept(U.stephen)).toBe(0);
+    failFor = null;
+  });
   it("address_invalid advances the count and raises one alert; the next growth tries again", async () => {
     const w = await world();
     sink.invalid.add(EMAIL.stephen);
@@ -127,10 +154,11 @@ describe("order, deadline and starvation", () => {
       const r2 = await w.run({ deadlineMs: 90_000 });
       expect(r2).toMatchObject({ reached: 2, complete: false });
       // the one never reached first, then the longest unreached: the failing owner did not hold the others back
-      expect((await observed()).map((r) => r.user_id)).toEqual([U.demo, U.outsider, U.stephen]);
+      // (the people one run reaches share its time, review L-2, so ties read by identifier)
+      expect((await observed()).map((r) => r.user_id)).toEqual([U.demo, U.stephen, U.outsider]);
       w.set("10:30:12");
       await w.run({ deadlineMs: 90_000 });
-      expect((await observed()).map((r) => r.user_id)).toEqual([U.stephen, U.demo, U.outsider]);
+      expect((await observed()).map((r) => r.user_id)).toEqual([U.outsider, U.stephen, U.demo]);   // the longest unreached went first
     } finally { sink.refuse = false; }
     expect(await w.kept(U.stephen)).toBe(0);
   });
@@ -226,5 +254,17 @@ describe("configuration (AC-DAY-04, AC-78)", () => {
     expect(s.state).toBe("changed_since_verification");
     expect(Date.parse(s.state_at)).toBe(at("10:00:12"));
     expect((await w.q<{ v: { mail_verified: boolean } }>(`select notice_setting_view($1) as v`, [U.stephen]))[0].v.mail_verified).toBe(false);
+  });
+});
+
+// review L-3 (DEC-248 clause 1): the outcome codes and the mail states are declared once; the database's check lists equal them
+import { readFileSync } from "node:fs";
+import { OUTCOMES } from "@/domain/notices";
+describe("the declared codes equal the database's lists (DEC-248)", () => {
+  it("sent_notices.outcome and installation_settings.mail_state", () => {
+    const sql = readFileSync(new URL("../supabase/migrations/0137_notices.sql", import.meta.url), "utf8");
+    const list = (re: RegExp) => [...re.exec(sql)![1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(list(/outcome\s+text not null check \(outcome in \(([^)]*)\)\)/)).toEqual([...OUTCOMES]);
+    expect(list(/mail_state is null or mail_state in \(([^)]*)\)/)).toEqual(["verified", "changed_since_verification"]);
   });
 });

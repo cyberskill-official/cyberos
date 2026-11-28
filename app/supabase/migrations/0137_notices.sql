@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 135: email notices (T-DAY01-05; spec v0.15 §21 REQ-DAY-05, REQ-DAY-06, AC-78, AC-DAY-04; ADR-012
+-- CyberOS SDD — schema v0, part 137: email notices (T-DAY01-05; spec v0.15 §21 REQ-DAY-05, REQ-DAY-06, AC-78, AC-DAY-04; ADR-012
 -- points 2, 3, 5 and 6; plan §19 "Notices" and §6 rows DAY-04 and 78; DEC-314).
 --
 -- person_notice_settings  one row per person who changed the default (no row means on): user, email_on, time, request id. RLS on, no

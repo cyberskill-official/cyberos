@@ -81,13 +81,14 @@ export const advances = (d: Decision, outcome: Outcome | null) => d === "no_grow
 type SmtpError = { code?: string; responseCode?: number; response?: string; command?: string };
 /** A provider's error as one outcome code. */
 export function outcomeOf(e: SmtpError): Outcome {
-  if (e.code === "EENVELOPE" && (e.responseCode === 550 || e.responseCode === 551 || e.responseCode === 553 || /\b5\.1\.[0-3]\b/.test(e.response ?? ""))) return "address_invalid";
+  // only the provider's refusal of the recipient (RCPT TO): a refused sender or message (MAIL FROM, DATA) is no invalid address (review H-1)
+  if (e.code === "EENVELOPE" && e.command === "RCPT TO" && (e.responseCode === 550 || e.responseCode === 551 || e.responseCode === 553 || /\b5\.1\.[0-3]\b/.test(e.response ?? ""))) return "address_invalid";
   if (e.code === "ETIMEDOUT") return "smtp_timeout";
   if (["ECONNECTION", "ESOCKET", "EDNS", "ETLS", "ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENOTFOUND"].includes(e.code ?? "")) return "smtp_unreachable";
   return "smtp_refused";
 }
 
-/** Test only: the sink's port and its self-signed CA, added to the trusted roots. Verification stays on. */
+/** Test only: the sink's port and its self-signed CA, which then is the only trusted root (Node's `ca` replaces the defaults). Verification stays on. */
 export type TestTransport = { port?: number; ca?: string };
 /** The one sending function (ADR-012 point 5): SMTP with TLS through nodemailer, 465 implicit TLS or 587 with STARTTLS required,
  *  certificates verified. Answers one outcome; it never throws for a provider's answer. */
@@ -141,7 +142,9 @@ type Stored = { digest: string; salt: string; params: DigestParams };
 export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<NoticeRun> {
   const env = d.env ?? process.env;
   const clock = d.now ?? (() => new Date());
-  const at = () => (d.now ? { p_now: d.now().toISOString() } : {});
+  // the run's own time, for every record it writes: the 60-minute check of the next run compares with it (review L-2)
+  const start = clock();
+  const at = () => ({ p_now: start.toISOString() });
   const run: NoticeRun = { state: "not_configured", reached: 0, sent: 0, failures: {}, complete: true, alerted: false };
   const stored = await call<Stored | null>(db, "notice_mail_settings");
   if (!stored) return run;   // never verified: nothing sent, nothing recorded
@@ -153,22 +156,39 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   const organization = organizationName(env), origin = appOrigin(env);
   const send = d.send ?? sendNotice;
   const deadline = clock().getTime() + (d.deadlineMs ?? NOTICE_DEADLINE_MS);
-  for (const p of await call<Person[]>(db, "notice_people", at())) {
-    if (clock().getTime() >= deadline) { run.complete = false; break; }
-    const count = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
-    const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently });
-    const outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count, origin }), settings) : null;
-    await call(db, "record_notice_reach", { p_user: p.user_id, p_count: count, p_advance: advances(decision, outcome),
-      p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });
-    run.reached++;
-    if (outcome === "sent") run.sent++;
-    else if (outcome) run.failures[outcome] = (run.failures[outcome] ?? 0) + 1;
-  }
-  const failed = Object.values(run.failures).reduce((n, x) => n + (x ?? 0), 0);
+  // a read or write that fails for one person is that person's failure, not the run's: their time still advances (when the database
+  // takes it), the others are still reached, and the alert below is raised whatever happened (review M-1)
+  let errors = 0;
+  try {
+    for (const p of await call<Person[]>(db, "notice_people", at())) {
+      if (clock().getTime() >= deadline) { run.complete = false; break; }
+      let outcome: Outcome | null = null;
+      try {
+        const count = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
+        const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently });
+        outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count, origin }), settings) : null;
+        await call(db, "record_notice_reach", { p_user: p.user_id, p_count: count, p_advance: advances(decision, outcome),
+          p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });
+      } catch (e) {
+        errors++; console.error("notice-sender: a person's run failed:", (e as Error).message);
+        if (outcome === null) await call(db, "record_notice_reach", { p_user: p.user_id, p_count: p.last_count, p_advance: false, p_recipient: null, p_outcome: null, ...at() })
+          .catch(() => undefined);   // the person still counts as reached when the database takes it
+      }
+      run.reached++;
+      if (outcome === "sent") run.sent++;
+      else if (outcome) run.failures[outcome] = (run.failures[outcome] ?? 0) + 1;
+    }
+  } catch (e) { errors++; run.complete = false; console.error("notice-sender: the run stopped:", (e as Error).message); }
+  finally { await alertFailures(run, errors, d.notifier, clock); }
+  return run;
+}
+
+/** The operators' alert of one run (REQ-DAY-06; ADR-012 point 6): the outcome codes and the number of failures, never an address. */
+async function alertFailures(run: NoticeRun, errors: number, notifier: Notifier, clock: () => Date) {
+  const failed = Object.values(run.failures).reduce((n, x) => n + (x ?? 0), 0) + errors;
   if (failed) {
     const alert: Alert = { source: "notice-sender", severity: "warning", summary: `${failed} notice${failed === 1 ? "" : "s"} not sent`,
-      details: { codes: run.failures, failures: failed }, at: clock().toISOString() };   // codes and a count, never an address
-    try { await d.notifier.notify(alert); run.alerted = true; } catch (e) { console.error("notice-sender: the alert failed:", (e as Error).message); }
+      details: { codes: run.failures, failures: failed, ...(errors ? { errors } : {}) }, at: clock().toISOString() };   // codes and counts, never an address
+    try { await notifier.notify(alert); run.alerted = true; } catch (e) { console.error("notice-sender: the alert failed:", (e as Error).message); }
   }
-  return run;
 }
