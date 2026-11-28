@@ -105,7 +105,22 @@ export const FIELDS = [
     check: (v) => (/^(team_)?[A-Za-z0-9]{10,}$/.test(v) ? v : null) },
   { name: "VERCEL_PROJECT_ID", expect: "the Vercel project id, prj_...",
     check: (v) => (/^prj_[A-Za-z0-9]{10,}$/.test(v) ? v : null) },
+  // email notices (T-DAY01-06; ADR-012 point 5; REQ-DIST-05): optional, all five or none, no default, never asked for on a terminal;
+  // the password is kept exactly as configured (untrimmed: it is sent as it is) and is a secret like the others
+  { name: "NOTICE_SMTP_HOST", optional: true, expect: "the SMTP server's host name for email notices (with the four other NOTICE_ values)",
+    check: (v) => (v.length <= 253 && /^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$/.test(v) && !v.startsWith(".") && !v.startsWith("-") ? v : null) },
+  { name: "NOTICE_SMTP_PORT", optional: true, expect: "465 (implicit TLS) or 587 (STARTTLS)", check: (v) => (v === "465" || v === "587" ? v : null) },
+  { name: "NOTICE_SMTP_USER", optional: true, expect: "the SMTP user name, one line of at most 320 characters",
+    // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
+    check: (v) => (v.length <= 320 && !/[\u0000-\u001f\u007f]/.test(v) ? v : null) },
+  { name: "NOTICE_SMTP_PASSWORD", optional: true, secret: true, untrimmed: true, expect: "the SMTP password (or sending key), one line of at most 1000 characters",
+    // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
+    check: (v) => (v.length <= 1000 && !/[\u0000-\u001f\u007f]/.test(v) ? v : null) },
+  { name: "NOTICE_FROM", optional: true, expect: "the sender address of email notices, name@domain on your verified sending domain",
+    check: (v) => (v.length <= 320 && /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(v) ? v : null) },
 ];
+/** The optional values, set together or not at all. */
+export const OPTIONAL_GROUP = FIELDS.filter((f) => f.optional).map((f) => f.name);
 const BY_NAME = new Map(FIELDS.map((f) => [f.name, f]));
 
 // Provider key-encryption keys (T-KEYS01-01; ADR-010 point 2): optional, never asked for on a terminal. When present each is checked
@@ -181,13 +196,19 @@ export function readConfigFile(path, platform = process.platform) {
 export async function loadConfig({ file = {}, env = {}, ask } = {}) {
   const raw = {}, problems = [];
   for (const f of FIELDS) {
-    const fromFile = file[f.name]?.trim(), fromEnv = env[f.name]?.trim();
+    // a value is set when it is not blank; an untrimmed one (the SMTP password) is kept exactly as configured
+    const keep = (x) => (x === undefined || x.trim() === "" ? undefined : f.untrimmed ? x : x.trim());
+    const fromFile = keep(file[f.name]), fromEnv = keep(env[f.name]);
     if (fromFile && fromEnv && fromFile !== fromEnv) { problems.push({ variable: f.name, reason: "is set in both the file and the environment, differently" }); continue; }
     let v = fromFile || fromEnv;
-    if (!v && ask) v = (await ask(f))?.trim();
-    if (!v) problems.push({ variable: f.name, reason: `is not set (${f.expect})` });
+    if (!v && ask && !f.optional) v = (await ask(f))?.trim();
+    if (!v) { if (!f.optional) problems.push({ variable: f.name, reason: `is not set (${f.expect})` }); }
     else raw[f.name] = v;
   }
+  const someOptional = OPTIONAL_GROUP.filter((n) => n in raw || problems.some((p) => p.variable === n));
+  if (someOptional.length && someOptional.length < OPTIONAL_GROUP.length)
+    for (const n of OPTIONAL_GROUP.filter((x) => !someOptional.includes(x)))
+      problems.push({ variable: n, reason: `is not set (the five NOTICE_ values are set together or not at all: ${BY_NAME.get(n).expect})` });
   const values = {};
   for (const f of FIELDS) {
     if (!(f.name in raw)) continue;

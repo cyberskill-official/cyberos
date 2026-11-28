@@ -122,6 +122,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
    | `PROVIDER_KEY_ENCRYPTION_KEY_V1` | optional, only when your organization will save AI provider keys: 32 random bytes in base64, the output of `openssl rand -base64 32` (Type Secret); never in the database, never pasted anywhere else (section 9) |
    | `PROVIDER_KEY_ENCRYPTION_KEY_CURRENT` | optional, with the one above: the version new keys are saved under, `1` at first; without both, every AI key action answers that keys are unavailable and nothing else changes |
+   | `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM` | optional, all five or none: your mail provider for email notices (section 13); `NOTICE_SMTP_PASSWORD` Type Secret |
 
    The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
 
@@ -156,6 +157,13 @@ not echoed).
 | `VERCEL_TOKEN` | the Vercel access token (*secret*) |
 | `VERCEL_ORG_ID` | the Vercel team or account ID that owns the project |
 | `VERCEL_PROJECT_ID` | the Vercel project ID, `prj_...` |
+| `NOTICE_SMTP_HOST` | optional, with the four below: your mail provider's SMTP server (section 13) |
+| `NOTICE_SMTP_PORT` | `465` (TLS from the start) or `587` (STARTTLS) |
+| `NOTICE_SMTP_USER` | the SMTP user name |
+| `NOTICE_SMTP_PASSWORD` | the SMTP password or sending key (*secret*), used exactly as written: quote it if it begins or ends with a space |
+| `NOTICE_FROM` | the sender address, on a domain your provider has verified |
+
+The five NOTICE_ values are set together or not at all, and the installer never asks for them in a terminal.
 
 Before it uses them, the installer checks every value against the world: the application origin answers over HTTPS with a
 verified certificate, the Supabase project accepts both keys and they belong to that project, the database accepts a TLS
@@ -420,7 +428,8 @@ node installer/cli.mjs diagnostics --archive sdd-X.Y.Z.tar.gz --signature sdd-X.
 
 It changes nothing and writes no file. It prints, as JSON: the release you named, the database's schema version, the verify
 checks (with the number of enabled AI profiles), the configuration digest and whether an owner recovery is pending (its
-time and method only). It never prints a record, an attachment, an
+time and method only) and the state of email notices that the notice job last recorded: "not configured", "verified at <time>"
+or "changed since verification (seen <time>)" (section 13). It never prints a record, an attachment, an
 email, a prompt or a configured value, and it is scanned for secrets before it is printed. The installation does not record
 which release is deployed, so name the release you believe is installed: the migrations check shows whether the database
 matches it. Exit code 0 means every check passed. You choose what to send; nothing is sent by the tool.
@@ -516,3 +525,37 @@ changes and security fixes. The latest two minor versions are supported. Critica
 and high ones within 30 days of being found; applying a fix in your installation is your upgrade (section 6), never automatic.
 An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7). Support
 works from the diagnostics of section 8, through the contact named in your licence grant.
+
+## 13. Email notices
+
+Email notices are off until you set them up. When they are on, the application emails a person when more things wait for them
+than when it last looked, at most once an hour per address. The email says only the organization's name, how many things wait
+and the link to My work; it names no project, package, draft, delivery or person. Each person can turn it off on My work. The
+notice job runs every 15 minutes (Vercel's scheduler, with `CRON_SECRET`).
+
+**What you need.** An account with a mail provider that offers SMTP with TLS, a sending domain verified there, and a sending-only
+password or key. The provider receives each recipient's address and the time of each notice, nothing else.
+
+**Set it up.**
+
+1. Put the five values in your configuration file (section 3): `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_USER`,
+   `NOTICE_SMTP_PASSWORD`, `NOTICE_FROM`.
+2. Send one test message to an address you can read:
+
+   ```sh
+   node installer/cli.mjs notices verify --to you@example.org --config install.env
+   ```
+
+   It checks the configuration as `install` does, then sends the test message. Only when the provider accepts it does it record
+   the host, port, user and sender, a salted digest of all five values (the password included) and the time in the database, and
+   print what it recorded. The password itself is never stored or printed. If the provider refuses, nothing is recorded.
+3. Set the same five values in Vercel (section 2 step 5; `NOTICE_SMTP_PASSWORD` as Type Secret) and redeploy.
+
+**Changing a value.** The application sends only while its five values give the recorded digest. A host, user or sender written
+with extra spaces, or a port written with spaces, still matches; a password with an extra space does not. If you change any value
+in Vercel, run `notices verify` again with the new values; until then nothing is sent, and diagnostics (section 8) say "changed
+since verification (seen <time>)". To turn email notices off for everyone, remove the five values from Vercel.
+
+**When a notice fails.** A failed notice blocks nothing anyone does. Each attempt is recorded with its address, time, count and
+outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_invalid`); a run with failures raises one alert
+(`ALERT_WEBHOOK_URL`) with the outcome codes and how many failed, never an address.

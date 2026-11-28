@@ -1,0 +1,129 @@
+// T-DAY01-06 deciding evidence, installer part (ADR-012 point 5; spec REQ-DAY-06, AC-DAY-04, AC-78; plan §6 rows DAY-04 and 78):
+// `cli.mjs notices verify --to ADDRESS` sends one test message through the configured provider (the in-process SMTP sink) and only when
+// it is accepted records the non-secret settings, a salted scrypt digest of the five values and the time; the stored row holds no
+// password and a new salt each time; the report carries no secret. The application compares its own values by the same canonical
+// form, salt and parameters: a value written in another form still matches, a wrong password or any changed value makes the job send
+// nothing and record changed_since_verification. PGlite with every migration applied stands in for the database.
+import { randomBytes } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { main } from "../../installer/cli.mjs";
+import { DIGEST_PARAMS, canonicalMail as installerCanonical, mailDigest as installerDigest, parseNoticesArgs } from "../../installer/notices.mjs";
+import { canonicalMail, mailDigest, runNotices, sendNotice, type NoticeDeps } from "@/domain/notices";
+import { seed } from "../db";
+import { startSink, type Sink } from "../support/smtp_sink";
+import { installed } from "./_installed";
+import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
+
+const PASSWORD = "pppppppp";
+const MAIL = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: PASSWORD, NOTICE_FROM: "sdd@example.org" };
+const TO = "operator@example.org";
+
+let sink: Sink;
+beforeAll(async () => { sink = await startSink(); });
+afterAll(async () => { await sink.close(); });
+
+async function pglite() {
+  const db = await installed();
+  await seed(db);
+  const w = world();
+  w.io.connect = () => {
+    w.calls.connect++;
+    return { connect: async () => {}, query: (sql: string, params?: unknown[]) => { w.calls.queries.push(sql); return db.query(sql, params) as never; }, end: async () => {} };
+  };
+  w.io.smtp = { port: sink.port, ca: sink.ca };   // tests only: the sink's port and its CA
+  const row = async () => (await db.query<Record<string, unknown>>(`select * from installation_settings where id = 1`)).rows[0];
+  const client = { rpc: async (fn: string, args: Record<string, unknown>) => {
+    const k = Object.keys(args);
+    try { return { data: (await db.query<{ r: unknown }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`, k.map((n) => args[n]))).rows[0].r, error: null }; }
+    catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+  } } as unknown as SupabaseClient;
+  /** One run of the application's notice job with these hosting values; the sink receives what it sends. */
+  const job = (env: Record<string, string>) => runNotices(client, { env: { ...env, ORGANIZATION_NAME: "Example Organization", APP_ORIGIN: "https://sdd.example.org" },
+    notifier: { notify: async () => {} }, send: (m, s) => sendNotice(m, s, { port: sink.port, ca: sink.ca }) } satisfies NoticeDeps);
+  const sent = async () => (await db.query(`select * from sent_notices`)).rows;
+  return { db, w, row, job, sent };
+}
+const verify = (w: ReturnType<typeof world>, extra: Record<string, string> = {}) =>
+  main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...MAIL, ...extra })], w.io);
+const secretsIn = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, PASSWORD].filter((s) => text.includes(s));
+
+describe("notices verify: the command line (exit 2)", () => {
+  it("takes verify --to ADDRESS and --config; nothing else", async () => {
+    expect(parseNoticesArgs(["notices", "verify", "--to", TO, "--config", "c.env"])).toEqual({ command: "verify", to: TO, config: "c.env" });
+    const w = world();
+    for (const argv of [["notices"], ["notices", "verify"], ["notices", "verify", "--to", "not-an-address"], ["notices", "send", "--to", TO], ["notices", "verify", "--to", TO, "--report", "r.json"]])
+      expect(await main(argv, w.io), argv.join(" ")).toBe(2);
+    expect(w.calls.connect).toBe(0);
+  });
+});
+
+describe("notices verify", () => {
+  it("records the settings only when the provider accepts the test message; the row holds no password; the report no secret", async () => {
+    const { w, row } = await pglite();
+    const before = sink.messages.length;
+    expect(await verify(w)).toBe(0);
+    expect(sink.messages.length).toBe(before + 1);
+    expect(sink.messages.at(-1)).toMatchObject({ to: [TO], user: "notices", pass: PASSWORD, tls: true });
+    const r = await row();
+    expect(r).toMatchObject({ mail_host: "127.0.0.1", mail_port: 587, mail_user: "notices", mail_sender: "sdd@example.org", mail_digest_params: DIGEST_PARAMS, mail_state: null });
+    expect(r.mail_verified_at).toBeTruthy();
+    expect(r.mail_digest).toBe(installerDigest({ host: "127.0.0.1", port: "587", user: "notices", password: PASSWORD, from: "sdd@example.org" }, r.mail_salt as string));
+    expect(JSON.stringify(r)).not.toContain(PASSWORD);
+    expect(w.output()).toMatch(/"notices": "verified"/);
+    expect(secretsIn(w.output())).toEqual([]);
+  });
+  it("refuses to record anything when the provider refuses the test message", async () => {
+    const { w, row } = await pglite();
+    sink.refuse = true;
+    try { expect(await verify(w)).toBe(1); } finally { sink.refuse = false; }
+    expect(w.output()).toMatch(/refused: the provider did not accept the test message .*nothing was recorded/);
+    expect((await row()).mail_verified_at).toBeNull();
+    expect(secretsIn(w.output())).toEqual([]);
+  });
+  it("a configuration without the five values is refused, and so is one with only some", async () => {
+    const { w } = await pglite();
+    expect(await main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), values())], w.io)).toBe(1);
+    expect(w.output()).toMatch(/NOTICE_SMTP_HOST, NOTICE_SMTP_PORT, .* are not set/);
+    const { NOTICE_FROM: _omitted, ...four } = MAIL;
+    expect(await main(["notices", "verify", "--to", TO, "--config", configFile(tmp(), { ...values(), ...four })], w.io)).toBe(1);
+    expect(w.output()).toMatch(/NOTICE_FROM is not set \(the five NOTICE_ values are set together or not at all/);
+  });
+  it("two verifications store two different salts (and digests)", async () => {
+    const { w, row } = await pglite();
+    await verify(w); const a = await row();
+    await verify(w); const b = await row();
+    expect(a.mail_salt).not.toBe(b.mail_salt);
+    expect(a.mail_digest).not.toBe(b.mail_digest);
+  });
+});
+
+describe("the application compares by the same form, salt and parameters", () => {
+  it("the canonical form and the digest are byte-identical between the installer and the application", () => {
+    const salt = randomBytes(16).toString("hex");
+    for (const v of [{ host: " smtp.example.org ", port: " 587 ", user: " resend ", password: "  p p  ", from: " sdd@example.org " },
+      { host: "h", port: 465, user: "u", password: "pppppppp", from: "f@example.org" }]) {
+      expect(installerCanonical(v)).toBe(canonicalMail(v));
+      expect(installerDigest(v, salt, DIGEST_PARAMS)).toBe(mailDigest(v, salt, DIGEST_PARAMS));
+    }
+  });
+  it("after verification the job sends; values written in another form still match", async () => {
+    const { w, job } = await pglite();
+    expect(await verify(w)).toBe(0);
+    expect((await job(MAIL)).state).toBe("verified");
+    expect((await job({ ...MAIL, NOTICE_SMTP_PORT: " 587 ", NOTICE_SMTP_HOST: " 127.0.0.1 ", NOTICE_SMTP_USER: " notices ", NOTICE_FROM: " sdd@example.org " })).state).toBe("verified");
+  });
+  it.each([
+    ["a wrong password", { NOTICE_SMTP_PASSWORD: "qqqqqqqq" }], ["the password with surrounding spaces", { NOTICE_SMTP_PASSWORD: ` ${PASSWORD} ` }],
+    ["another host", { NOTICE_SMTP_HOST: "127.0.0.2" }], ["another port", { NOTICE_SMTP_PORT: "465" }], ["another user", { NOTICE_SMTP_USER: "other" }],
+    ["another sender", { NOTICE_FROM: "other@example.org" }],
+  ])("%s: the job sends nothing, records no notice and records changed_since_verification", async (_name, change) => {
+    const { w, db, job, sent } = await pglite();
+    expect(await verify(w)).toBe(0);
+    const before = sink.messages.length;
+    expect(await job({ ...MAIL, ...change })).toMatchObject({ state: "changed_since_verification", reached: 0, sent: 0 });
+    expect(sink.messages.length).toBe(before);
+    expect(await sent()).toEqual([]);
+    expect((await db.query<{ s: { state: string; state_at: string } }>(`select mail_status() as s`)).rows[0].s.state).toBe("changed_since_verification");
+  });
+});

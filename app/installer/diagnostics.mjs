@@ -7,7 +7,11 @@
 // the text is secret-scanned before it is printed, as a report is. Nothing is sent anywhere: the operator chooses what to share.
 // A pending owner recovery (REQ-DIST-15, migration 0111) is shown by its time and method only, never its email
 // (owner_recovery_status); null on a database from before it.
+// Email notices (T-DAY01-06; ADR-012 point 5): the state the notice job recorded (mail_status, migration 0135), never computed from
+// this configuration file, which need not match hosting: "not configured", "verified at <time>" or "changed since verification (seen
+// <time>)"; null on a database from before it. Never a mail setting, the digest or an address.
 import { readAppliedMigrations } from "./apply.mjs";
+import { mailStatusText } from "./notices.mjs";
 import { configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
 
@@ -42,6 +46,8 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   }
   const hasRecovery = (await db.query(`select to_regprocedure('public.owner_recovery_status()') is not null as present`)).rows[0]?.present;
   const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
+  const hasMail = (await db.query(`select to_regprocedure('public.mail_status()') is not null as present`)).rows[0]?.present;
+  const emailNotices = hasMail ? mailStatusText((await db.query(`select public.mail_status() as s`)).rows[0]?.s) : null;
   return {
     format: DIAGNOSTICS_FORMAT,
     release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), ...(manifest.candidate ? { candidate_number: manifest.candidate_number } : {}), schema_version: manifest.schema_version },
@@ -50,6 +56,7 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     configuration_digest: configDigest(values),
     checks,
     owner_recovery: ownerRecovery,
+    email_notices: emailNotices,
   };
 }
 

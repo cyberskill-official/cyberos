@@ -16,14 +16,14 @@ const pkg = read("installer/package.json");
 const lock = read("installer/package-lock.json");
 
 describe("installer/package.json and its lockfile", () => {
-  it("depend on pg alone, at the exact version the application's lockfile holds", () => {
-    expect(pkg.dependencies).toEqual({ pg: appLock["node_modules/pg"].version });
+  it("depend on pg and nodemailer (email notices, T-DAY01-06), at the exact versions the application's lockfile holds", () => {
+    expect(pkg.dependencies).toEqual({ nodemailer: appLock["node_modules/nodemailer"].version, pg: appLock["node_modules/pg"].version });
     expect(lock.packages[""].dependencies).toEqual(pkg.dependencies);
     expect(lock.lockfileVersion).toBe(3);
   });
-  it("hold exactly pg's dependency tree, each entry equal to the application's", () => {
+  it("hold exactly the dependency trees of pg and nodemailer, each entry equal to the application's", () => {
     const want = new Set<string>();
-    const todo = ["pg"];
+    const todo = ["pg", "nodemailer"];
     while (todo.length) {
       const n = todo.shift()!;
       if (want.has(n)) continue;
