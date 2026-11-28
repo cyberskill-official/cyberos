@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-review-needed",
+  "screenshot": "08-lands-review-needed.png",
+  "url": "http://127.0.0.1:3191/projects/964d26cb-4333-453d-a206-f2a07fda0fa6/packages/e518dc9c-428e-4298-b2dc-b0591a1a4e28/revisions/cebe09a2-ec3b-425b-a177-7e75c6da6b49",
+  "at": "2026-11-28T19:20:50.313Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

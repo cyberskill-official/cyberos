@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "gate1-approved",
+  "screenshot": "05-gate1-approved.png",
+  "url": "http://127.0.0.1:3191/projects/8a524d75-1c50-40c2-a793-3f8eeadda1d6/packages/bddeda34-8198-468a-8683-56eee02ee3a2/revisions/14ebadbb-7b98-4745-b0cf-e55b208ce6aa",
+  "at": "2026-11-28T19:19:02.571Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "approve at Gate 1",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Plan approval (Gate 1): approved, on this exact content.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/Plan approval \\(Gate 1\\): approved, on this exact content\\./",
+      "inLiveRegion": true
+    }
+  ]
+}
