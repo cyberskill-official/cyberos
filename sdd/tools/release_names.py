@@ -37,7 +37,7 @@ the old form (X.Y.Z with X below FIRST_YEAR) are read and ignored for the counte
 counter reads published releases only, a refused tag uses up no BUILD number, and a refused candidate is retried as the
 next candidate number of the same build. Standard library only (Python 3.10+).
 """
-import argparse, re, sys
+import argparse, textwrap, re, sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -132,7 +132,9 @@ def read_lines(path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Check a release name YEAR.MONTH.BUILD and its tag message.")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    c = sub.add_parser("check")
+    # the help names the command that makes --published, as the docstring above gives it (EV1-06 of the SDD-VER-01 review)
+    c = sub.add_parser("check", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=textwrap.dedent(
+        __doc__[__doc__.index("      The published list"):__doc__.index("published.txt") + len("published.txt")]))
     c.add_argument("--module", required=True, choices=sorted(PREFIX))
     for k in ("--name", "--published", "--message"): c.add_argument(k, required=True)
     c.add_argument("--at", help="the build's clock, ISO 8601 with an offset (default: now)")
