@@ -1,6 +1,7 @@
 // T-TEAM01-08 (state audit of 992e423ba, M-1 and L-2; spec REQ-TEAM-04, REQ-TEAM-11; ADR-013 points 3 and 5; DEC-248 clauses 2 and
-// 3; migration 0130): who may record a proof of a run now is one rule, proof_write_rule, asked by record_proof, delivery_view
-// (can_prove) and resume_view (the proof item), so a screen offers the control exactly to whom the guard allows; on full separation
+// 3; migration 0130): who may record a proof of a run now is one rule, proof_write_rule, asked by record_proof and by proof_offered
+// (0141, T-TEAM01-12), which delivery_view (can_prove) and resume_view (the proof item) call, so a screen offers the control only to
+// whom the guard allows; on full separation
 // the guard and the screens answer as before (only the run's creator refused by the guard; the control offered to the current
 // evidence reviewer who did not create the run). record_independent_review takes the gates' project lock before its approver check.
 import { describe, it, expect, beforeAll } from "vitest";
