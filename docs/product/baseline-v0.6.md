@@ -6,8 +6,8 @@ owner: Stephen Cheng
 prepared: 2026-11-29
 derives_from: v0.5 (docs/product/baseline-v0.5.md, sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347, tag baseline-v0.5-accepted, DEC-313)
 revision_scope: DEC-329, DEC-302, DEC-304, DEC-330, DEC-331, DEC-336 — the module core, the EVOLVE module and a first release of two modules, D-046 to D-064 (docs/product/baseline-v0.6-draft.md; inputs U-31 to U-58 answered by Stephen 2026-11-29, DEC-334, DEC-335 and DEC-340)
-subject_sha256: a2019a2967d37532e3cec71125155a5e0dec14ff54f24f5aac53a67be099b4f1
-subject_bytes: 365454
+subject_sha256: 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d
+subject_bytes: 365458
 ---
 
 # Product Baseline v0.6 — merged text for acceptance
@@ -2033,7 +2033,7 @@ Other inputs remain at their original readiness points: Stephen supplies actual 
 | U-51 | A connected repository's runner cannot reach the installation. Does the loop go on? | **A**: no; it starts no new step and records why |
 | U-52 | Beside SDD, who does which of EVOLVE's human acts, and what proves it? | **A**: by kind of act under SDD's own rule: an answer to the loop and the release of a pause are a decision row the loop never writes; an approval follows the project's merge rule; the kill switch and stop instruction are any named approver's; ceilings and release authority are the owner's |
 | U-53 | Does an installation's stop still hold after the repository's owner disconnects it? | **A**: no; disconnecting takes the repository out of the installation, whose kill switch and module switch then no longer hold its loop |
-| U-54 | With vietlott out, is there a second pilot, and what must it show? | **C** in substance: vietlott, with what it shows named by follow-up **A** (DEC-340 records no letter; the analyst's reading). It is the second pilot again, which replaces DEC-335 answer 2. Follow-up A, in DEC-340's words: it runs the list of AC-EVO-19, its batches "merge into an integration branch and never into main, so nothing deploys" (the draft's target branch, proposal 38), and release authority stays off there. The follow-up's B (rounds to the stop rule only) and C (merges into main, release authority on) were not chosen |
+| U-54 | With vietlott out, is there a second pilot, and what must it show? | **C** in substance: vietlott, with what it shows named by follow-up **A** (DEC-340 records no letter; the analyst's reading). It is the second pilot again, which replaces DEC-335 answer 2. Follow-up A, in DEC-340's words: it runs the list of AC-EVO-19, its batches "merge into an integration branch and never into main, so nothing deploys" (this revision's target branch, proposal 38), and release authority stays off there. The follow-up's B (rounds to the stop rule only) and C (merges into main, release authority on) were not chosen |
 | U-55 | Do a hotfix and pulling a bad release still run when the loop is stopped? | **A**: no; nothing runs when stopped, and a person ships the fix or pulls the release by hand |
 | U-56 | Beside SDD, do feature lanes and the fitness loop run? | **A**: no; beside SDD the loop fixes defects and proposes, and features and fitness changes are SDD tasks; they still run where EVOLVE stands alone |
 | U-57 | Who may turn the kit off in a repository (D-064)? | **B**: as any change of `sdd/sdd.toml`, under the review rule as it stands, exempt authors included; where the owner is exempt, one person turns the gate off alone |
