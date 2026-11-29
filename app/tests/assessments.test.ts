@@ -147,8 +147,8 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     const s = await submitAs(U.demo, [U.demo]);
     // A who is not S: Demo is appointed approver for a moment
     await rpc("appoint_approver", [project, U.demo, U.stephen, randomUUID()]);
-    await expect(designate(R2, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: only S/);                                       // A
-    await expect(designate(R2, R)).rejects.toThrow(/ERR_FORBIDDEN: only S/);                                            // a member (even the current E)
+    await expect(designate(R2, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: only the organization owner/);                                       // A
+    await expect(designate(R2, R)).rejects.toThrow(/ERR_FORBIDDEN: only the organization owner/);                                            // a member (even the current E)
     await expect(designate(U.demo)).rejects.toThrow(/the approver cannot be the evidence reviewer/);
     await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
     await expect(designate(U.outsider)).rejects.toThrow(/current member/);

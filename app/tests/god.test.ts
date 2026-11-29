@@ -26,7 +26,7 @@ beforeAll(async () => {
 
 describe("REQ-ACC-05 grant and revoke by S only", () => {
   it("only S grants; a non-admitted user cannot hold; grant is idempotent", async () => {
-    await expect(grant(U.demo, U.demo)).rejects.toThrow(/only S grants GOD/);
+    await expect(grant(U.demo, U.demo)).rejects.toThrow(/only the organization owner grants GOD/);
     await expect(grant(U.pending)).rejects.toThrow(/admitted human/);
     expect((await grant(U.stephen)).status).toBe("granted");
     expect((await grant(U.stephen)).status).toBe("unchanged");
@@ -36,7 +36,7 @@ describe("REQ-ACC-05 grant and revoke by S only", () => {
   it("a holder cannot grant GOD to others (DEC-045)", async () => {
     // Stephen is S *and* GOD; Demo gets GOD from S, then tries to pass it on
     expect((await grant(U.demo)).status).toBe("granted");
-    await expect(grant(U.outsider, U.demo)).rejects.toThrow(/only S grants GOD/);
+    await expect(grant(U.outsider, U.demo)).rejects.toThrow(/only the organization owner grants GOD/);
     expect((await revoke(U.demo)).status).toBe("revoked");
     expect((await rpc("is_current_god", [U.demo]))).toBe(false);
   });
