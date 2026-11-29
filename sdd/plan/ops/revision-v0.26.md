@@ -411,17 +411,19 @@ fixed in package candidate 11:
 
 ## 8. Package candidates
 
-**Candidate 10** (current): package commit `e53c68641` on `rev/v0.26-2026-11-29` (signed), after review round 9. Subject
-SHA-256 at that commit (`git show e53c68641:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
+**Candidate 11** (current): package commit `bdaa5bc7d` on `rev/v0.26-2026-11-29` (signed), after review round 10. Subject
+SHA-256 at that commit (`git show bdaa5bc7d:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
 
 | File | SHA-256 |
 |---|---|
 | `sdd/constitution.md` (v0.11, proposed; SHA-256 of the whole file, as DEC-316 named v0.10's) | `9cc841cccbc06ab623eedc41dcd5117586f247957a62a05e7aa5838579a2aa80` |
-| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `8d7b7fab48c869786932125793de2c4ef213614e19c57c0356bd0d602d53980b` |
-| `sdd/plan/plan.md` (v0.23) | `e3b4efd53fb21822f8876d80bb58a1082754fa99c79f522a3b9a18a7b2555e86` |
-| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `306496ed55b8596f0362fcfa3a674eaae5e6a7f91f6a558a24e72d0ba532591b` |
+| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `5d870b5f2cae54dfbd832693cc68728dcce7101ab97351d0ea743c7d56f82c54` |
+| `sdd/plan/plan.md` (v0.23) | `5d0657704c25087a6adfbffadd417cda28c2db1db2fc7fe71bd817368133603d` |
+| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `935b4b6992d261af8d391b0d355b0b32e8e4806b4d667757eddf8e982ceb66d6` |
 | `sdd/plan/adr/ADR-015-module-publication.md` | `162a850c15a1b9727f1a577378e9942e67188d6e16b0760ab63418483155a11c` |
-| `sdd/tasks/tasks.md` (v0.23) | `9c7841ee554d87689ae0300b412390799a799a188522e90c6b4a14ad06034e5b` |
+| `sdd/tasks/tasks.md` (v0.23) | `39b8f618cdd96068c7e00a83a5412bf8b1cffb86dfcaac75c97cf22fc1fc01c0` |
+
+**Candidate 10** (superseded): package commit `e53c68641`, reviewed in round 10; constitution `9cc841cc…aa80`, spec `8d7b7fab…980b`, plan `e3b4efd5…5e86`, ADR-014 `306496ed…591b`, ADR-015 `162a850c…a11c`, tasks `9c7841ee…4e5b`.
 
 **Candidate 9** (superseded): package commit `110e98403`, reviewed in round 9; constitution `9cc841cc…aa80`, spec `d52bb764…ade1`, plan `a9171f95…2843`, ADR-014 `d944b1f3…8f0a`, ADR-015 `162a850c…a11c`, tasks `f9da2486…c884`.
 
