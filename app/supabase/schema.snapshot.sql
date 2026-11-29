@@ -6735,6 +6735,8 @@ begin
   if v_rule->>'case' <> 'full' then return true; end if;                          -- one and two people: whoever the case lets prove
   select project_id into v_project from run_manifests where id = p_run;
   return coalesce(is_current_evidence_reviewer(v_project, p_actor), false)
+     -- the latest undecided version (the one proof_write_rule names) has no proof that counts: a superseded version's row offers none
+     and (v_rule->>'submission' is null or counted_proof(p_run, (v_rule->>'submission')::uuid) is null)
      and not exists (select 1 from proofs pf where pf.run_manifest_id = p_run and pf.assessed_by = p_actor
                       and pf.assessed_by = evidence_reviewer_at(pf.project_id, pf.created_at));
 end $function$;

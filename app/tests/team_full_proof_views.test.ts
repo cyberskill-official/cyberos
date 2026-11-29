@@ -95,6 +95,26 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect(await both(project, sub.delivery, run, C)).toEqual([false, false]);   // no longer the evidence reviewer
   });
 
+  it("two versions: once the latest version has a proof that counts, the superseded version's row offers no control (review round 3 M-1)", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person(); const E = await t.person();
+    const { project, pkg } = await t.project(A, [B, C, D, E]);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);
+    const v1 = await t.submit(pkg, rev, C, { declared: [D], runs: [run] });
+    const v2 = await t.submit(pkg, rev, D, { declared: [D], runs: [run], delivery: v1.delivery });
+    await t.designate(project, C);
+    const p = await t.prove(run, C);                                   // counts for v2; not for v1, which C submitted
+    expect([await t.counted(run, v2), await t.counted(run, v1)]).toEqual([p.proof_id, null]);
+    await t.designate(project, B);
+    const rows = (await t.rpc("delivery_view", [v1.delivery, B])).submissions as Array<{ id: string; named_runs: NamedRun[] }>;
+    const row = (sub: { id: string }) => rows.find((s) => s.id === sub.id)!.named_runs.find((r) => r.id === run)!;
+    expect(row(v2)).toMatchObject({ proof: { verdict: "pass" }, can_prove: false });
+    expect(row(v1)).toMatchObject({ proof: null, can_prove: false });
+    expect([await offered(run, v1, B), await offered(run, v2, B), await proofItem(project, run, B)]).toEqual([false, false, false]);
+  });
+
   it("only the service role may ask proof_offered", async () => {
     const grants = await t.q<{ g: string }>(`select grantee as g from information_schema.routine_privileges where routine_name = 'proof_offered' order by grantee`);
     expect(grants.map((g) => g.g)).toContain("service_role");

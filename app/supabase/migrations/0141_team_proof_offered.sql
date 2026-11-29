@@ -7,9 +7,11 @@
 -- proof_offered   new: whether the proof control and the queue item are offered to this actor for this run and version, the one
 --                 function delivery_view's can_prove and resume_view's proof item call. Offered while counted_proof is null and
 --                 proof_write_rule (who may record, record_proof's rule) refuses nothing; in full separation also only to the current
---                 evidence reviewer, and not to one who recorded, as the evidence reviewer of its time, a proof of that run that does not
---                 count for that version (any such proof; baseline v0.5's three-or-more row asks of the reviewer), while a member who
---                 proved by direct request before being designated is offered them.
+--                 evidence reviewer, only while the latest undecided version (the one proof_write_rule names) has no proof that counts
+--                 either (review round 3 M-1: a superseded version's row offers nothing once the latest is proved), and not to one
+--                 who recorded, as the evidence reviewer of its time, a proof of that run that does not count for that version
+--                 (any such proof; baseline v0.5's three-or-more row asks of the reviewer), while a member who proved by direct
+--                 request before being designated is offered them.
 -- delivery_view   can_prove by proof_offered; the proof shown is still counted_proof's, and the uncounted proof shown with its reason
 --                 (0133) is still run_reviewer_proof's, which no longer decides the awaited proof or can_prove.
 -- resume_view     the proof item by proof_offered.
@@ -27,6 +29,8 @@ begin
   if v_rule->>'case' <> 'full' then return true; end if;                          -- one and two people: whoever the case lets prove
   select project_id into v_project from run_manifests where id = p_run;
   return coalesce(is_current_evidence_reviewer(v_project, p_actor), false)
+     -- the latest undecided version (the one proof_write_rule names) has no proof that counts: a superseded version's row offers none
+     and (v_rule->>'submission' is null or counted_proof(p_run, (v_rule->>'submission')::uuid) is null)
      and not exists (select 1 from proofs pf where pf.run_manifest_id = p_run and pf.assessed_by = p_actor
                       and pf.assessed_by = evidence_reviewer_at(pf.project_id, pf.created_at));
 end $$;
