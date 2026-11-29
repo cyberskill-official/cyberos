@@ -2,7 +2,7 @@
 id: REV-SDD-025
 title: Revision v0.25 — change manifest (DEC-334 answer 14, DEC-335 answers 11 and 12 and DEC-336 stated; two tasks added to SDD-TEAM-01, one to SDD-DAY-01)
 date: 2026-11-29
-status: draft 6, the independent review of rounds 1 to 4 answered, DEC-336 included (§7); not a package candidate; not approved
+status: package candidate 1, the independent review of rounds 1 to 5 answered, DEC-336 included (§7); not approved
 derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12), DEC-336 (Stephen's four-role walk; the walk by people new to SDD gates the release; recorded on branch analyst/release1-tracks-2026-11-29), open item day01-new-people-walk; open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md); finding EV1-07 of the SDD-TEAM-01 delivery review (sdd/records/evidence/team/gate2-review-ec2f1fea5-2026-11-29.md)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v025-2026-11-29 (local only)
@@ -30,7 +30,7 @@ open spec-debt item covers it (their rows name only REQ-VER-04, and REQ-TEAM-11,
 | File | Change | Source |
 |---|---|---|
 | `sdd/specs/sdd-first-gui/spec.md` | version 0.17. REQ-VER-04: a refused shell tag is deleted and pushed again, so only accepted `apps-v` tags count as published. REQ-TEAM-01: who counts among S and GOD holders. REQ-TEAM-04: the full-separation exceptions for the role letter and for which run awaits a proof. REQ-TEAM-11 and AC-TEAM-03: the same two exceptions. REQ-J05-08 and AC-61: "no proof by the evidence reviewer of that time" read as "no proof that counts". REQ-DAY-11 and AC-DAY-09: Stephen's four-role walk before SDD-DAY-01's Gate 2, the people walk before the candidate is frozen; §17's DEC-314 Q3 sentence. §16: the departures from baseline v0.5 AC-TEAM-03 and R-33 by DEC-335, and from U-27 A and AC-DAY-09 by DEC-336 | §2 |
-| `sdd/plan/plan.md` | version 0.22 (derives from spec v0.17). §6 rows 61, 70, TEAM-03, TEAM-05, VER-01 and DAY-09. §19 "Order": -11 and -14. §20 "Mechanism": the refused shell tag. §21: criteria, "Mechanism", "Order" and "Residual risks" | §2 |
+| `sdd/plan/plan.md` | version 0.22 (derives from spec v0.17). §1: the release bullet, the freeze after T-DAY01-14. §6 rows 61, 70, TEAM-03, TEAM-05, VER-01 and DAY-09. §19 "Order": -11 and -14. §20 "Mechanism": the refused shell tag. §21: criteria, "Mechanism", "Order" and "Residual risks" | §2 |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status and derives_from lines; point 3: the two exceptions to "verbatim" in full, what the views read, the reviewer condition and the one function the views call; "Consequences": the exceptions named | DEC-335 answers 11 and 12 |
 | `sdd/tasks/tasks.md` | version 0.22 (derives from spec v0.17, plan v0.22). §1 row "v0.25 package". §29: the authorization sentence, T-DAY01-11 restated, T-DAY01-14 added, the phase close. §30 intro: the authorization of T-VER01-04's restated part. T-VER01-04: the refused shell tag, AC-VER-01 for the shells, two files. §31: the intro and authorization sentence, T-TEAM01-08's file check qualified, T-TEAM01-11 (with the counting case of REQ-TEAM-01) and T-TEAM01-12 added, the phase close | §2 |
 
@@ -187,3 +187,5 @@ plan §6 row DAY-09 and §19 "Order"; REQ-DAY-11, AC-DAY-09 and §17's DEC-314 Q
 | L-R4-5 DEC-336's row was not on the package's line | analyst/release1-tracks-2026-11-29 (6adcefe82) merged with a signed merge commit, 4dbb06036 |
 | L-R4-6 the opening paragraph still said "no other task" | "no other task than T-TEAM01-11, -12 and T-DAY01-14" |
 | N the tour question in row DAY-09 and T-DAY01-11 | both keep it for both walks, so row and task agree; no change |
+
+**Round 5** (the same reviewer, confirmation on draft 6 990c75893): 0 medium, 2 low, 1 nit, all answered in package candidate 1 (manifest §1 and tasks §1 name plan §1; plan §19 says the people walk is on a fresh test installation built from the candidate). No finding of medium or higher is open.
