@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 4)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 5)
 date: 2026-11-29
-status: package candidate 4 for Gate 1 in one-person mode (review rounds 1 to 3 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 5 for Gate 1 in one-person mode (review rounds 1 to 4 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -74,7 +74,9 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   tables read under the person's session, so no single layer covers every path: a guard call in every `sdd` entry point
   (every `sdd` function granted to `service_role` except trigger functions, functions named in a policy expression and a
   declared list of internal helpers, so the core's recovery import and restores still write; round 2, M4; defined from
-  the SQL side because the application calls most functions through wrappers, round 3, M1), after recovery's, which stays first so that a
+  the SQL side because the application calls most functions through wrappers, round 3, M1; and every function reachable
+  in the call graph from a policy helper or a core function, `is_current_member`, `is_current_approver`, `replay` and
+  `log_and_return` among them, so policy reads and admission work while `sdd` is off, round 4, H1), after recovery's, which stays first so that a
   recovery is never reported as a module being off; one restrictive `SELECT` policy `(select module_on('sdd'))` on every
   `sdd` table granted to `authenticated`, `module_on` being `SECURITY DEFINER` and granted to `authenticated` as
   `is_member_here` is (round 2, M1); and the middleware answering the code by the route prefixes of the modules that have
@@ -85,8 +87,10 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   Revoking the table grants was weighed and left: right in the end, but it rewrites every direct read of SDD.
 - **The registry.** The database cannot read `app/src/modules.ts`, so a migration seeds `module_registry` with the same
   content (switch, parts, event kinds and their record operations, readers) and the coverage test fails on any difference
-  (review round 1, M4). `core` is a row with no switch, which the switch refuses (round 2, M7); only the table's owner writes it, the triggers exempting the owner so a release's migration and
-  the tests can (round 2, low 2; round 3, low 1).
+  (review round 1, M4). `core` is a row with no switch, which the switch refuses (round 2, M7); only the table's owner writes it, the triggers exempting the owner so a release's migration can, and
+  the schema test failing on a function body that writes it (round 2, low 2; round 3, low 1; round 4, low 1). Its three
+  seeded rows join `MIGRATION_SEEDED` in `restore-export.mjs`, and `module_events.seq` takes a sequence default as
+  `proofs.seq` does, so a backup taken after v0.26 restores (round 4, H2).
 - **Which jobs, views and tabs are SDD's.** Spec REQ-MOD-02 now says that the operator's work of REQ-MOD-05 is the core's
   even where it reads a module's records. So `cron/inference` and `cron/notices` are `sdd`'s, and `cron/export`,
   `cron/mirror`, `ops/health-check` and `ops/journal-check` (an integrity check) are the core's (review round 1, M1).
@@ -108,6 +112,9 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
 - **How proposal 33 is enforced.** C-37 says the setting is not used here, and `status.py --check` fails a `[kit] off`
   key in the kit's source repository (where `sdd/tools/kit_release.py` exists), with any value, so that the key cannot be
   added and flipped later without the check noticing.
+- **The key takes effect only with workflows of its release (round 4, M1).** An update rewrites only the pin and the
+  installer, so the kit refuses `off = true` while a workflow's stamp is older and in vendored mode, rather than
+  rewriting workflows on update, which the kit does not support (`docs/guide/kit.md` section 12).
 - **Proposal 36 in v0.27.** It is listed with D-064 in the outline, but it says what EVOLVE does while the kit is off;
   it is stated with EVOLVE.
 - **The agent account in C-37 takes effect at its read-back.** DEC-342 answer 3 A gives agent sessions their own
@@ -149,6 +156,13 @@ No other question: every other point is decided by DEC-341, DEC-342 or the analy
   `p_advance` is true (l.7430-7448); the failure path passes false (`notices.ts:176`). `canonical_sha256(jsonb)` exists
   (l.3018), and `export_archive_response`, `bootstrap_at` and `keep_archive_files` set `TimeZone` to UTC (l.4364, l.2556,
   l.5785). `maintenance_guard` takes ROW SHARE against `set_maintenance`'s EXCLUSIVE (l.5838, l.9058).
+- `app/installer/restore-export.mjs`: `MIGRATION_SEEDED = { org_policy: 1 }` (l.38), a target table holding more rows
+  refuses the restore (l.134-137), the load runs under `session_replication_role = replica` and inserts every column
+  plainly (l.156). `proofs.seq` is `bigint DEFAULT nextval('proofs_seq_seq')` (l.1472); no table uses an identity.
+  `is_member_here` calls `is_current_member` (l.5706); `end_admission` calls it (l.4203); `admit_user`, `first_owner`,
+  `grant_god`, `hand_over_org_admin` and `import_project_archive` call `replay` or `log_and_return`. Every kit workflow
+  starts with `# sdd-kit-scaffold: X.Y.Z`, and an update rewrites only `sdd/sdd.toml` and `sdd/kit.py`
+  (`docs/guide/kit.md` sections 10 and 12).
 - `app/src/app/page.tsx`: `/` shows the sign-in `Gate` signed out (l.27) and the waiting statement to a person not
   admitted (l.48); sign-in outcomes redirect to `/?signin=…`. `app/src/ui/load.ts` reads SDD tables through the service
   role (`transitionClient()`, `app/src/db/server.ts:80`), and `app/src/app/layout.tsx:13` reads the turn count for the
@@ -240,6 +254,22 @@ in package candidate 4:
 | L3 requests without a session | Not checked by the middleware; left to the page's sign-in, the function guard or the job's `skipped` |
 | L4 `module_states` immutability by privilege only | `forbid_change` and `forbid_truncate` triggers, as `decisions` has (ADR-014 point 2, plan §22, T-MOD01-02) |
 | L5 the baseline pass accepted by a row without its case | Moved to T-MOD01-03, whose row MOD-03 has the case |
+
+**Round 4** (independent agent, on 86758066b; package commit a8d12349e): high 2, medium 1, low 5; of round 3's findings 8
+fixed and M1 partly (its remainder counted as round 4's H1). Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round4-86758066b.md` (SHA256SUMS-round-4). All fixed
+in package candidate 5:
+
+| Finding | Answer |
+|---|---|
+| H1 the rule guards `is_current_member` and the shared helpers | Exempt every function reachable in the call graph from a policy helper or a core function; `is_current_member`, `is_current_approver`, `replay` and `log_and_return` named; the schema test computes the set and fails when an exempt function calls `module_guard` (ADR-014 point 4, plan §22, T-MOD01-03) |
+| H2 a backup after v0.26 cannot be restored | `module_events.seq` is `bigint default nextval(...)` as `proofs.seq`; `MIGRATION_SEEDED` gains `module_registry: 3`; `restore-export.mjs` in T-MOD01-01 and -04; row MOD-04 restores an export holding events (ADR-014 point 1, ADR-015 point 1) |
+| M1 the off logic lives in workflows an update never rewrites | The key takes effect only with workflows stamped from its release; `kit.py state` and `status.py --check` refuse it while a stamp is older and in vendored mode; REQ-KITOFF-01, plan §23, T-KITOFF01-01 and -03, row MOD-07 |
+| L1 the owner exemption covers `SECURITY DEFINER` functions | The schema test fails on any function body that writes `module_registry`; tests clean up under `session_replication_role = replica` |
+| L2 "last statement" against `log_and_return` | "The last statement before its `log_and_return`" |
+| L3 row MOD-05 wording | "also by the table's owner" |
+| L4 workflow protection while off rests on the ruleset | REQ-KITOFF-06, plan §23 and T-KITOFF01-03 (kit.md section 7) say so |
+| L5 push events have no base | On a push `kit.py state` reads the pushed commit (plan §23, T-KITOFF01-01 and -02) |
 
 ## 8. Package candidates
 
