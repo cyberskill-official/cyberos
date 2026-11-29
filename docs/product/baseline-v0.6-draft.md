@@ -22,7 +22,7 @@ he accepts it by a statement naming that SHA-256. Accepting v0.6 is not Gate 1, 
 and authorizes no implementation, provisioning, spending, release, push or deployment.
 
 **Reviews.** The independent reviews of rounds 1 to 8 are stored unchanged in
-`sdd/records/evidence/baseline/v06-draft-reviews-2026-11-29/`; the reports of rounds 9 to 25 are stored there by the
+`sdd/records/evidence/baseline/v06-draft-reviews-2026-11-29/`; the reports of rounds 9 to 26 are stored there by the
 main session.
 
 **Source labels.** **H** recorded decision (a DEC row). **U** input answered by Stephen. **S** carried from the
@@ -1209,8 +1209,8 @@ records do not lean to is not here: it is a question (U-44 to U-58).
     removes the committed 1.3.0 copy of the plan, its three templates, its state files and the old rules file, and each later package update reach main by
     a pull request a person merges by hand; these are not the loop's work under (c), (d), AC-EVO-19 and R-48, and they
     change no page of the site, though a merge to main still runs its deploy (the analyst's reading). Setup reads the
-    removed records (the answered decisions, the hand-over, the known gaps, the open strategy feedback, which stays in
-    the project's feedback file, proposal 17) as input and carries what still holds into the new rules file on the
+    removed records (the answered decisions, the hand-over, the known gaps, the open strategy feedback, which then stays in
+    the project's feedback file in the loop's state, proposal 17) as input and carries what still holds into the new rules file on the
     target and into the loop's state on the state branch (A7.5, L383); the removed files stay in the history.
     Everything else of the loop, apart from its state, which is on the state branch (D-062), goes to the target, its
     templates made by lessons included. How the target is cut and named, which
@@ -1263,7 +1263,7 @@ The criteria follow the answers of batches 2 and 3 (DEC-335, DEC-340). What Cybe
 
 Risk ids are stable: R-48 (vietlott as the second pilot) was retired by DEC-335 answer 2 and stays retired under DEC-340 on the condition its row names; R-52 is restated for U-54;
 R-49 keeps its subject (a security finding that reproduces at the last release), restated for U-44 B; R-51 was merged
-back into it; R-53 is new. The reports of rounds 9 to 25 cite R-48, R-49 and R-51 in the meanings of their own heads.
+back into it; R-53 is new. The reports of rounds 9 to 26 cite R-48, R-49 and R-51 in the meanings of their own heads.
 
 | ID | Risk | Mitigation | Residual |
 |---|---|---|---|
@@ -1317,7 +1317,7 @@ beyond what DEC-330 records, and nothing about the internal assistant beyond DEC
    setup starts only by a person's hand after that statement (proposal 32); the kit's off setting is not used in
    CyberOS (proposal 33); the owner alone names the installation and, standing alone, holds release authority (proposal 24, those parts); proof is rounds the tooling ran (proposal 26); hotfixes, release pulls, maintenance mode and the fitness loop are proven on fixtures (proposal 34; triage of a planted issue is decided by U-54 follow-up A); while
    the kit is off its configuration stays under the review rule, which under U-57 B binds exempt authors too, but protects nothing against an exempt owner, who can turn the kit on again and then change the configuration alone (proposal 35); while the kit is off EVOLVE keeps its
-   questions, lessons and hand-over in its own files and runs no feature or fitness lane (proposal 36); vietlott's loop works through its own account (proposal 37); vietlott runs the pilot on a target branch that takes its main branch one way by the orchestrator's pull request, nobody merges the loop's work into its main branch (for the target itself, the analyst's reading of "never into main"), such a merge brings a stop instruction that no approver withdraws before Stephen's decision row, Stephen is an approver there, its inputs are his, and the first batch takes bootstrap to the target with D-058's deploy paragraph not applying, and the install and each package update reach main by a person's merge, neither being the loop's work, since scheduled workflows run only from the default branch; the install removes vietlott's 1.3.0 files and setup carries what still holds of its records to the target, where setup's pull request goes (proposal 38). Proposal 25 (a decision row as an answer beside SDD) is decided by U-52 A.
+   questions, lessons and hand-over in its own files and runs no feature or fitness lane (proposal 36); vietlott's loop works through its own account (proposal 37); vietlott runs the pilot on a target branch that takes its main branch one way by the orchestrator's pull request, nobody merges the loop's work into its main branch (for the target itself, the analyst's reading of "never into main"), such a merge brings a stop instruction that no approver withdraws before Stephen's decision row, Stephen is an approver there, its inputs are his, and the first batch takes bootstrap to the target with D-058's deploy paragraph not applying, and the install and each package update reach main by a person's merge, neither being the loop's work, since scheduled workflows run only from the default branch; the install removes vietlott's 1.3.0 files and setup carries what still holds of its records into the new rules file on the target and into the loop's state on the state branch, and setup's pull request goes to the target (proposal 38). Proposal 25 (a decision row as an answer beside SDD) is decided by U-52 A.
    Proposal 6 stays to be confirmed: DEC-335 answered U-45 with none of its options.
 3. Offered in batches 1 to 3 and not chosen, so not in the first release: a switch per project (U-41 B); answers and
    starts from the application (U-37 B, U-42 B); a hosted runner (U-31 C); a second code host or agent tool (U-48 B);
