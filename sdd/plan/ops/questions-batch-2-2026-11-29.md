@@ -2,7 +2,7 @@
 id: OPS-QUESTIONS-BATCH-2
 title: Questions for Stephen, batch 2 — what baseline v0.6 still needs before it can be merged and accepted
 date: 2026-11-29
-status: drafted by the analyst session that wrote the baseline draft; not asked yet. Answers are recorded as a decision row by the coordinating session, not here
+status: asked in session on 2026-11-29; answered by DEC-335
 derives_from: DEC-329, DEC-333, DEC-334; docs/product/baseline-v0.6-draft.md (inputs U-44 to U-53); the auto-evolve strategy 1.4.0 (STRATEGY.md at tag v1.4.0, cited by section and line as in the draft)
 owner: Stephen Cheng (answers); Claude (analyst, questions and recommendations)
 ---
