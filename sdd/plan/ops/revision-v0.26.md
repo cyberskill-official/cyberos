@@ -379,17 +379,19 @@ package candidate 9, M2 asked as Q3:
 
 ## 8. Package candidates
 
-**Candidate 8** (current): package commit `6258e79ca` on `rev/v0.26-2026-11-29` (signed), after review round 7. Subject
-SHA-256 at that commit (`git show 6258e79ca:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
+**Candidate 9** (current): package commit `110e98403` on `rev/v0.26-2026-11-29` (signed), after review round 8. Subject
+SHA-256 at that commit (`git show 110e98403:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
 
 | File | SHA-256 |
 |---|---|
 | `sdd/constitution.md` (v0.11, proposed; SHA-256 of the whole file, as DEC-316 named v0.10's) | `9cc841cccbc06ab623eedc41dcd5117586f247957a62a05e7aa5838579a2aa80` |
-| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `1b99aa44cbac491d26ade1dd334ae2cae3d839d1fd316c761aebe08bc56c38b3` |
-| `sdd/plan/plan.md` (v0.23) | `a815563afa6b83bc5962881736d9586ccb61294fb84ce7fdb6f236d896fc8399` |
-| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `21628d93263a243188d8fc2c94c13af524dd08b60bf8e23c4435972b7d40d45b` |
+| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `d52bb76415d51017243ba472b6d901dff1a5ea32a1ad62e85d132c20ccadade1` |
+| `sdd/plan/plan.md` (v0.23) | `a9171f95e64953711843de826d1de8af1c79445a62ace32c4011030e28d92843` |
+| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `d944b1f3b14ededa778ebda829a02a0173ef85b203f297fd8d8bbfbc315a8f0a` |
 | `sdd/plan/adr/ADR-015-module-publication.md` | `162a850c15a1b9727f1a577378e9942e67188d6e16b0760ab63418483155a11c` |
 | `sdd/tasks/tasks.md` (v0.23) | `f9da248662c2be18f12fc19c1846dc8289c16d75f2a65044767ff120981cc884` |
+
+**Candidate 8** (superseded): package commit `6258e79ca`, reviewed in round 8; constitution `9cc841cc…aa80`, spec `1b99aa44…38b3`, plan `a815563a…8399`, ADR-014 `21628d93…d45b`, ADR-015 `162a850c…a11c`, tasks `f9da2486…c884`.
 
 **Candidate 7** (superseded): package commit `9da73ccdc`, reviewed in round 7; constitution `9cc841cc…aa80`, spec `5d04b6cd…e2ee`, plan `7748529a…5232`, ADR-014 `81671653…6495`, ADR-015 `ab6a71be…69f7`, tasks `a978e622…0012`.
 
