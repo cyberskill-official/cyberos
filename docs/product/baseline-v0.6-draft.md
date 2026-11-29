@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.6
-status: draft for Stephen's acceptance; not accepted. No merged text and no hash exist yet: `docs/product/baseline-v0.6.md` is made after his answers to U-44 to U-53
+status: draft for Stephen's acceptance; not accepted. Batch 2 is answered (DEC-335) and written in. No merged text and no hash exist yet: `docs/product/baseline-v0.6.md` is made after his answers to batch 3 (U-54 to U-58)
 derives_from: v0.5 accepted subject sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347 (docs/product/baseline-v0.5.md, DEC-313)
 revision_scope: DEC-329 — the first release holds two complete modules, SDD and EVOLVE; DEC-304 and DEC-334 — the module core (a switch for each module); DEC-302 and DEC-334 — the EVOLVE module; DEC-330 — the way a module publishes events and records; DEC-331 — SDD is read "Spec-Driven Delivery"
 open_item: baseline-v06-modules (DEC-329; owner Claude for the draft, Stephen for the answers and acceptance); sdd-name-delivery (DEC-331)
@@ -13,8 +13,9 @@ merged_text: not made yet
 # CyberOS Product Baseline v0.6 — module, module-core and EVOLVE deltas (draft)
 
 **What this is.** v0.6 = accepted v0.5 plus the additive deltas below, the same pattern as v0.3, v0.4 and v0.5. No
-sentence of v0.5 is removed. Stephen answered questions 1 to 13 of batch 1 (DEC-334); they are the inputs U-31 to U-43
-here. Ten inputs are open (U-44 to U-53; `sdd/plan/ops/questions-batch-2-2026-11-29.md`). After his answers the merged
+sentence of v0.5 is removed. Stephen answered questions 1 to 13 of batch 1 (DEC-334) and questions 1 to 10 of batch 2
+(DEC-335); they are the inputs U-31 to U-53 here. Five inputs are open (U-54 to U-58;
+`sdd/plan/ops/questions-batch-3-2026-11-29.md`). After his answers the merged
 full text is made in `docs/product/baseline-v0.6.md`, with the byte count and SHA-256 of its subject in its header, and
 he accepts it by a statement naming that SHA-256. Accepting v0.6 is not Gate 1, not adoption of a constitution revision,
 and authorizes no implementation, provisioning, spending, release, push or deployment.
@@ -52,6 +53,9 @@ is accepted (DEC-302 says EVOLVE is made from the strategy, and no row adopts it
 - **H — DEC-331 (2026-11-29):** SDD is read "Spec-Driven Delivery". The acronym, the package ids, the tags and the kit
   keep their names. A module's identifier is its name in lower case and never changes.
 - **H — DEC-334 (2026-11-29):** questions 1 to 13 of batch 1 answered as recommended (U-31 to U-43, §4).
+- **H — DEC-335 (2026-11-29):** batch 2 answered (U-44 to U-53, §4): the first release's tooling runs everything the
+  strategy describes (U-44 B); vietlott is no longer run and is not a pilot, which replaces U-43's answer (U-45); the
+  kit gets a setting that also makes its checks pass without checking (U-49 C, D-064); the other seven as recommended.
 - **v0.5 has one module and excludes others.** It calls SDD "its first module" and reads the name as "Spec-Driven
   Development" (§1). Its exclusions name "unspecified additional CyberOS modules" (§8). The non-goals of 1.0 list
   "Other CyberOS modules, and API, CLI or MCP distribution channels" (§6). D-028 says a release never contains "other
@@ -67,7 +71,7 @@ What exists today (read 2026-11-29; this branch is `claude/baseline-v06-draft-96
 | The plan lists what tooling must provide (parallel agents in separate working copies, structured results, resume, model choice per agent, starts on a schedule and on events, cost per agent and run) and provides none of it: "Where a capability is missing, write what replaces it in the rules file" | A2, L151-153 |
 | No installer, package, signature, runner, record schema or workflow for a project exists. The plan distributes itself as a copy committed from a git tag | A12, L544 |
 | No full round of this plan has run in any project the records name. The plan says it "was distilled from the umlimator project" (L5); no record of a round there was read for this draft | DEC-329; vietlott `.evolve/handoff.md`: "no session has taken the lease yet, and no lease file exists" |
-| vietlott (cyberskill-official/vietlott) holds a committed copy of the plan at version 1.3.0, a rules file, three templates (audit, fix and combine, checklist) and the empty state files. Its setup pull request merged on 2026-11-27. It has no integration branch, no lease and no scheduler; sessions are started by hand on one machine; its ceilings are counted in agent runs (60 per run, 250 per week). Its agents push, open pull requests and comment through the maintainer's account, and its rules file records that merging to main deploys, so there a batch merge is a release | the clone on this machine, `origin/main` at `9f84d16` as last fetched (this session fetched nothing): `.evolve/STRATEGY.md` line 3, `.evolve/handoff.md`, `.evolve/rules.md` lines 23, 24, 108-110, 143, 232, 256 |
+| vietlott (cyberskill-official/vietlott) holds a committed copy of the plan at version 1.3.0, a rules file, three templates (audit, fix and combine, checklist) and the empty state files. Its setup pull request merged on 2026-11-27. It has no integration branch, no lease and no scheduler; sessions are started by hand on one machine; its ceilings are counted in agent runs (60 per run, 250 per week). Its agents push, open pull requests and comment through the maintainer's account, and its rules file records that merging to main deploys, so there a batch merge is a release. Under DEC-335 answer 2 vietlott is no longer run and is not a pilot of the first release; this row records what was read, and nothing in v0.6 rests on it | the clone on this machine, `origin/main` at `9f84d16` as last fetched (this session fetched nothing): `.evolve/STRATEGY.md` line 3, `.evolve/handoff.md`, `.evolve/rules.md` lines 23, 24, 108-110, 143, 232, 256 |
 | The kit's distribution, which DEC-334 answer 2 takes as the model: a project commits its records, a pin (`package`, `version`, `sha256`, `signer`) and one installer file; the installer fetches the release from a private registry, checks the archive against the pinned SHA-256, the signature against the pinned signer and the version stamp against the tag, and unpacks it into a directory git ignores; a weekly workflow opens the update pull request and never merges it | `sdd/tools/kit.py` lines 4-21, 47-48; `docs/guide/kit.md` lines 7, 14, 179, 214 |
 | The kit's pin accepts three whole numbers with no leading zero, so it accepts a D-044 name such as `2027.1.1` | `sdd/tools/kit.py` line 61 |
 | This repository has no `evolve/` directory. The release tools know three modules (`sdd`, `kit`, `apps`). Work-package ids have one prefix, `SDD`. The governed paths do not name `evolve` | `sdd/tools/release_names.py` line 44; `sdd/sdd.toml` lines 89, 92 |
@@ -86,23 +90,24 @@ number (A9.19, L488), where answer 9 keeps DEC-303's table. §3 lists every such
 | ID | Recorded choice | Boundary or trade-off |
 |---|---|---|
 | D-046 | **Modules**: CyberOS is made of modules. Each module is standalone: it works without any other module. A person installs a module as one thing: its repository part always installs, and its application part connects when the organization has a CyberOS installation. A module's identifier is its name in lower case and never changes (`sdd`, `evolve`). SDD is read "Spec-Driven Delivery" (DEC-304, DEC-329, DEC-331) | The first release has two modules. BRAIN, OBSERVER and LUMI are working names of a recorded direction (DEC-330) and nothing in this baseline decides them. One module may read another's published records (D-048); it never needs the other to run |
-| D-047 | **The module switch**: in the application the organization owner (S) switches each module on or off for the installation, SDD included. Off hides the module's screens, stops its jobs and deletes no record; whether its records can still be read and exported while it is off is U-50 (open). Sign-in, admission, the organization and administration screens and the switch itself always stay (DEC-304; U-41; proposal 30 for what stays beyond U-41 A's two kinds of screen) | One switch per module per installation, not per project (U-41 A). Off is not removal: nothing is uninstalled and switching on continues from the stored state. The switch governs the application part. For a repository part: D-054 for EVOLVE; for SDD's kit it is U-49 (open) |
+| D-047 | **The module switch**: in the application the organization owner (S) switches each module on or off for the installation, SDD included. Off hides the module's screens, stops its jobs and deletes no record; while it is off every operation of it is refused, reads and exports included, with one code naming the module and its state (U-50 A). Sign-in, admission, the organization and administration screens and the switch itself always stay (DEC-304; U-41; proposal 30 for what stays beyond U-41 A's two kinds of screen) | One switch per module per installation, not per project (U-41 A). Off is not removal: nothing is uninstalled and switching on continues from the stored state. The switch governs the application part. For a repository part: D-054 for EVOLVE; D-064 for SDD's kit (U-49 C) |
 | D-048 | **Module publication**: each module declares, once, the kinds of events and records it publishes. The core keeps the published events in one ordered, append-only stream that a later module can read with permission, so that a later module attaches without a change to SDD or EVOLVE (DEC-330) | The first release has no reader besides the modules' own screens and a test reader. No permission is given to any later module, and no decision is made about what such a module does with what it reads |
-| D-049 | **EVOLVE, the loop**: EVOLVE runs rounds on a code repository. A round audits the whole repository, has each finding verified by a second agent that tries to refute it, fixes confirmed findings in separate lanes, combines the lanes under the project's full set of checks and closes only when its done conditions hold; fixes reach the main branch as batch pull requests, each reviewed by an agent that did not write it (proposal 23). The rounds, modes, severity rubric, guardrails and circuit breakers are those of the auto-evolve strategy 1.4.0, except where D-050 to D-062 say otherwise (DEC-302, DEC-329; S) | Every change is a pull request with its checks; every claim is checked by someone other than its author; a human sets direction and approves what users would notice (C1, L13-17). Which parts of the strategy beyond the round the first release's tooling runs is U-44 (open) |
+| D-049 | **EVOLVE, the loop**: EVOLVE runs rounds on a code repository. A round audits the whole repository, has each finding verified by a second agent that tries to refute it, fixes confirmed findings in separate lanes, combines the lanes under the project's full set of checks and closes only when its done conditions hold; fixes reach the main branch as batch pull requests, each reviewed by an agent that did not write it (proposal 23). The rounds, modes, severity rubric, guardrails and circuit breakers are those of the auto-evolve strategy 1.4.0, except where D-050 to D-062 say otherwise (DEC-302, DEC-329; S) | Every change is a pull request with its checks; every claim is checked by someone other than its author; a human sets direction and approves what users would notice (C1, L13-17). The first release's tooling runs everything the strategy describes (U-44 B): beside the round and what guards it, feature lanes (A3.7), the fitness loop (A6), fuzzing and corpus runs, triage of issues and outside pull requests (A5), the weekly check of dependencies and upstream formats and the bench on each push (A10, step 11), hotfixes (A4.4) and pulling a release (A4.8). Beside SDD, which of these lanes may change code is D-056 and U-56 |
 | D-050 | **What runs the loop**: scheduled jobs on the code host's CI start the agent: a weekly audit and an hourly watcher that may take the lease. A person may also start a session by hand; it follows the same start steps and takes the same lease. The package ships the workflow files (U-31) | The loop works in any repository with CI and needs no CyberOS installation. It needs an AI key as a CI secret, spending ceilings (D-055) and the rules file's record on outside services (D-022 clause), and no scheduled job starts an agent without all three. Setup, which writes the rules file, is started by a person (proposal 32). No runner service is hosted by CyberOS or CyberSkill |
 | D-051 | **The EVOLVE package**: one signed, versioned artifact holds the plan, the templates, the checklist, the runner, the checks and the workflow files. A repository installs it by one pinned line naming the package, the version, the SHA-256 and the signer; an installer verifies all of them before anything is used; an update arrives as a pull request. The project's own rules file, and any template the project changes, stay committed in the repository (U-32) | The kit's mechanism (DEC-105, DEC-107, DEC-108), in a file of EVOLVE's own so that it works without SDD. A change of version or of signer is a reviewed change of the pin. Nothing exists of this today (§1) |
 | D-052 | **EVOLVE's records**: files in the repository, with a fixed, versioned schema, written by the runner, hold the rounds, the findings with severity and status, the lanes, the costs, the state and the setup status. They are the truth and need no CyberOS installation. A connected installation receives a copy for its screens (U-33) | One source for each fact: a readable view is generated from these files, never written beside them (proposal 20). The copy is replaceable from the files and decides nothing |
 | D-053 | **The stop rule and the loop's states**: the loop is in focused mode, with rounds one after another, until two clean audits in a row each have fewer than 5 low findings; then it does maintenance only. A confirmed high or medium finding, red CI on the main branch or a large merged feature returns it to focused mode. The loop is running, paused or stopped; the pause triggers of C10 and a reached round ceiling pause it (a week's or month's ceiling holds new rounds until the period ends or the ceiling is raised), and only an approver's answer releases a pause (S: C6, L72-73; C10, L117-124) | "Stop rule" is DEC-329's word; the strategy has no rule of that name, and this row reads it as the switch out of focused mode (proposal 6, Stephen to confirm). The loop has no end state: maintenance continues until a person stops it |
 | D-054 | **Module off and the kill switch**: switching EVOLVE off puts every connected repository's loop into the stopped state and hides its screens: no new round and no scheduled job starts, a running round stops at its next step boundary (proposal 7), records stay, people can still fix by hand, and after switching on a loop that was running continues from the recorded step, and one that was paused stays paused with its cause (D-053). The kill switch is a separate, immediate stop: every job checks it before it starts anything and again before every push, merge and record write, and work in flight is abandoned (U-34; S: C3, L44; C9, L112) | A repository always has its own kill switch and stop instruction, with or without an installation. In the application S has both switches, and they only stop things. Either place stops the loop; it runs only when none is set |
 | D-055 | **Spending ceilings and secrets**: the rules file holds ceilings in US dollars for a round, a week and a month; every run records its cost in dollars with its token counts beside it. At the round ceiling the loop pauses, and at the week's or month's ceiling no new round starts; only the project's owner (the one approver the rules file names as owner, proposal 24) raises one, by a recorded decision. Secrets live only in the code host's secret store; the application stores none (U-35) | With no ceiling set, no round starts. Dollars are computed where the agent tool reports only tokens. The strategy's own triggers stay beside the ceilings (a week at more than twice the recent average pauses the loop; A8.4, L442) |
-| D-056 | **Alone and beside SDD**: standing alone, EVOLVE keeps its own decision queue, lessons and hand-over files and its own approvals. Where the repository has SDD, its questions, decisions, lessons and hand-overs go into SDD's records, its pull requests follow the project's merge rule, a defect against the approved specification may be fixed, and a specification that is wrong becomes a proposal for a revision. In CyberOS the merge rule is C-37 (U-36; DEC-302) | One behaviour per case and no second set of records beside SDD. Beside SDD the loop never edits approved text: where the specification is silent, the finding is also a proposal (proposal 12). EVOLVE's own fixed-schema records (D-052) are kept in both cases |
-| D-057 | **Approvals**: an answer or approval for EVOLVE counts where the strategy lets it count: from a named approver, in the forms the strategy lists (A10.10), under A10.1's limit on an account an agent also uses (from such an account only A10.1's three forms count). Beside SDD, an answer to a question of the loop is a decision row of SDD's records that names the project's designated approver as the one who answered and that the loop did not write (proposal 25; U-52), and an approval the project's merge rule asks of a person is given as that rule says. An answer given in the application does not count in the first release (U-37; S: A10.10, L515) | The application shows state and links to where an answer is given. Its two switches narrow what the loop does and never widen it, so they are not approvals. Silence is never approval (C9, L105) |
+| D-056 | **Alone and beside SDD**: standing alone, EVOLVE keeps its own decision queue, lessons and hand-over files and its own approvals. Where the repository has SDD, its questions, decisions, lessons and hand-overs go into SDD's records, its pull requests follow the project's merge rule, a defect against the approved specification may be fixed, and a specification that is wrong becomes a proposal for a revision. In CyberOS the merge rule is C-37 (U-36; DEC-302) | One behaviour per case and no second set of records beside SDD. Beside SDD the loop never edits approved text: where the specification is silent, the finding is also a proposal (proposal 12). Whether feature and fitness lanes run beside SDD is U-56 (open). EVOLVE's own fixed-schema records (D-052) are kept in both cases |
+| D-057 | **Approvals**: an answer or approval for EVOLVE counts where the strategy lets it count: from a named approver, in the forms the strategy lists (A10.10), under A10.1's limit on an account an agent also uses (from such an account only A10.1's three forms count). Beside SDD, an answer to a question of the loop is a decision row of SDD's records that names the project's designated approver as the one who answered and that the loop did not write (U-52 A; proposal 25), and an approval the project's merge rule asks of a person is given as that rule says. An answer given in the application does not count in the first release (U-37; S: A10.10, L515) | The application shows state and links to where an answer is given. Its two switches narrow what the loop does and never widen it, so they are not approvals. Silence is never approval (C9, L105) |
 | D-058 | **Release authority and names**: in every project EVOLVE prepares a release (the notes and a pull request) and neither tags nor publishes unless the project's rules file turns that on. In CyberOS it stays off. Release notes name the level of the release: fix, feature or breaking. The EVOLVE package itself is named `evolve-vYEAR.MONTH.BUILD` (U-38; DEC-302, DEC-305) | Off is the default, so the strategy's automatic patch release is an option a project chooses, not the rule. D-044 names say when and in which order, not the level, so the notes carry it. EVOLVE has its own build counter, as every module has (D-044) |
 | D-059 | **Models**: DEC-303's table of model and effort by kind of work is the default. The rules file names the exact model versions, and a finding is verified by a different model than the one that found it wherever two are available (U-39) | This replaces the strategy's rotation by audit number. A model change is a change of the rules file, never a silent default (A9.19, L488) |
 | D-060 | **Where EVOLVE's source lives**: in the CyberOS repository under `evolve/`, beside `sdd/`, released by its own workflow. The strategy's repository keeps its history and points there. One set of gates and reviews governs both modules (U-40) | The plan's text stops being a document of its own repository: a change to it is a change in CyberOS, made under SDD. Other projects' loops no longer send pull requests, or anything else, to the plan's source (proposal 17) |
-| D-061 | **EVOLVE in the application**: an organization connects a repository to its installation. For each connected repository the screens show the state (running, paused or stopped; that EVOLVE is off is shown with the module switch on the organization screen, since its own screens are hidden then), the rounds with their results, the findings by severity with links to their pull requests, the spending against each ceiling, the setup status and the two switches. Apart from the switches the screens are read-only. The application keeps the copy of the records, the connection, the history of the switches and, under U-47 A, the people S named for the repository, and nothing else (U-41, U-42; what it keeps is proposal 16) | No start of a round, no answer and no approval from the application in the first release. It holds no code, no credential of the code host or of an AI provider, and no detail of a security finding. Who connects a repository and who sees its screens is U-47 (open) |
-| D-062 | **Pilots and proof**: EVOLVE has two pilots before the first release: CyberOS itself, after its constitution revision is adopted, and vietlott (U-43; DEC-329). What each must show is U-45 (open). Where a round is asked as proof, it is a round the package's tooling ran, not one a person ran by hand (proposal 26) | DEC-329 asks for adoption in CyberOS and a second pilot and does not say what counts as proof; DEC-302's order, which asked for full rounds proven, is replaced. The round run by hand that DEC-329 asks for is there to shape the tooling |
-| D-063 | **The first release** holds two complete modules: SDD, and EVOLVE with its repository part and its application part, the module core included (DEC-329). It takes the name of the month its first candidate is built (D-044), and its notes name the version of each part it was tested with (proposal 31, carried from DEC-302's point 4) | The estimate recorded with DEC-329 is February or March 2027. Nothing here authorizes building. A third module is a later baseline |
+| D-061 | **EVOLVE in the application**: an organization connects a repository to its installation. For each connected repository the screens show the state (running, paused or stopped; that EVOLVE is off is shown with the module switch on the organization screen, since its own screens are hidden then), the rounds with their results, the findings by severity with links to their pull requests, the spending against each ceiling, the setup status and the two switches. Apart from the switches the screens are read-only. The application keeps the copy of the records, the connection, the history of the switches and the people S named for the repository, and nothing else (U-41, U-42, U-47 A; what it keeps is proposal 16) | No start of a round, no answer and no approval from the application in the first release. It holds no code, no credential of the code host or of an AI provider, and no detail of a security finding. S registers a repository and removes its registration; S and the admitted people S names for it see its screens (U-47 A) |
+| D-062 | **Pilots and proof**: EVOLVE's pilot before the first release is CyberOS itself, after its constitution revision is adopted: rounds until the stop rule (D-053), with its batches merged, and the release candidate built from the commit the last clean audit read (DEC-329; U-45 as DEC-335 answers it). Vietlott is no longer run and is not a pilot (U-45, which replaces U-43's answer). Whether another repository is a second pilot, and what it must show, is U-54 (open). Where a round is asked as proof, it is a round the package's tooling ran, not one a person ran by hand (proposal 26) | DEC-329 asks for adoption in CyberOS and a second pilot and does not say what counts as proof; DEC-302's order, which asked for full rounds proven, is replaced. Without a second pilot, EVOLVE standing alone (D-056) and the parts of the strategy that CyberOS does not run (U-58) are proven on fixtures only. The round run by hand that DEC-329 asks for is there to shape the tooling |
+| D-063 | **The first release** holds two complete modules: SDD, and EVOLVE with its repository part and its application part, the module core included (DEC-329). It takes the name of the month its first candidate is built (D-044), and its notes name the version of each part it was tested with (proposal 31, carried from DEC-302's point 4) | The estimate recorded with DEC-329 is February or March 2027; U-44 B (about twice the tooling) makes it a later month, redone with the revision. Nothing here authorizes building. A third module is a later baseline |
+| D-064 | **Switching the kit off in a repository**: the kit has one setting in the project's `sdd/sdd.toml` that turns it off. While it is off, the kit's required checks (`gate`, `review-evidence`) pass without checking and say on every run that the kit is off and since which commit, and its update job opens nothing; no record is changed or deleted, and the tools still run by hand. The setting is read from the base branch, as every other kit value is, so the pull request that turns the kit off is itself judged with the kit on, and the one that turns it on again is judged with it off; the first push after that runs every check in full (U-49 C, DEC-335). Who may turn it off is U-57 (open) | DEC-335 answer 9 chose this knowing it is a way to switch a project's gate off by one line. While off nothing is checked: rows written then are checked first when the kit is on again, and a failure then is the project's to repair. In CyberOS the setting is not used: SDD's checks here are required by the constitution (C-37), and turning them off would be a constitution change (proposal 33) |
 
 **Qualifying clauses appended (the v0.5 text stays):**
 
@@ -144,9 +149,8 @@ number (A9.19, L488), where answer 9 keeps DEC-303's table. §3 lists every such
   EVOLVE; it contains the kit and names the version of the EVOLVE package it was tested with (proposal 31). "Other modules" reads as modules other than these two, here
   and in §6's two sentences that repeat it (the customer never "receives CyberOS's records or other modules"; the
   release's exclusions). The other exclusions stand.
-- **U-04 A and D-014** (project approvers perform complete project exports): if U-50 is answered A, an approver's
-  export is refused while SDD is off and works again when S switches it on; if B, it is unchanged. The clause is
-  written with the answer.
+- **U-04 A and D-014** (project approvers perform complete project exports): an approver's export is refused while SDD
+  is off and works again when S switches it on (U-50 A).
 - **D-035 and D-044:** the EVOLVE package is a module with its own build counter, starting at 1, and the tag prefix
   `evolve-v` (D-058). Its tags are created only by the holder Stephen names (DEC-112).
 - **D-041 (in-app help):** the glossary and the role texts list the terms of the modules that are on; EVOLVE's screens
@@ -155,9 +159,11 @@ number (A9.19, L488), where answer 9 keeps DEC-303's table. §3 lists every such
   glossary" and "every declared stage" read as those of the modules that are on (D-041 clause).
 - **AC-DIST-06** ("The release contains no CyberOS records, other-module code or CyberSkill value"): "other-module
   code" reads as code of modules other than SDD and EVOLVE (D-028 clause).
-- **Non-goal "Any change to the gates, GOD integrity limits, Spec-as-Source staging or the kit-only path":** one more
-  part is lifted: the kit's records tool accepts EVOLVE's session kind and the rows the loop writes (D-056). The
-  kit-only path otherwise stays as it is.
+- **Non-goal "Any change to the gates, GOD integrity limits, Spec-as-Source staging or the kit-only path":** two more
+  parts are lifted: the kit's records tool accepts EVOLVE's session kind and the rows the loop writes (D-056), and the
+  kit has the setting that turns it off, under which its required checks pass without checking (D-064). The kit-only
+  path otherwise stays as it is; the gates themselves are not changed, but in a repository where the kit is off
+  nothing checks that they were held.
 - **Non-goal "Other CyberOS modules, and API, CLI or MCP distribution channels (DEC-101; later revisions)":** one part
   is lifted: EVOLVE and the module core are in the first release (DEC-329). Every other module, and the API, CLI and
   MCP channels, stay non-goals.
@@ -167,7 +173,7 @@ number (A9.19, L488), where answer 9 keeps DEC-303's table. §3 lists every such
   record: it is not SDD evidence, satisfies no criterion, and approves or accepts nothing. Nothing from Git or CI enters
   an SDD record by it.
 
-## 3. Subsections for the merged text: "Modules and the module core — v0.6 (D-046 to D-048)" and "The EVOLVE module and the first release — v0.6 (D-049 to D-063)", both at the end of §6, after "Release names and support — v0.5"
+## 3. Subsections for the merged text: "Modules and the module core — v0.6 (D-046 to D-048, D-064)" and "The EVOLVE module and the first release — v0.6 (D-049 to D-063)", both at the end of §6, after "Release names and support — v0.5"
 
 ### Modules (D-046)
 
@@ -204,10 +210,9 @@ release (D-060); for any other new module DEC-307 stands (own folders by the fir
   refused through the screen and through a direct request). Each change is recorded with actor and time and keeps a
   history (proposal 30).
 - **What off means.** The module's screens are not offered and their addresses answer with one refusal that names the
-  module and its state in a code (DEC-248). Every operation of the module that writes is refused the same way. The
-  module's scheduled jobs do not run. The module publishes nothing (D-048). No record of the module is changed or
-  deleted, and nothing is uninstalled. Whether its records can still be read and exported while it is off is U-50
-  (open); the criteria are written for its recommended answer, that they cannot.
+  module and its state in a code (DEC-248). Every operation of the module is refused the same way, reads and exports
+  included (U-50 A): S switches the module on to read. The module's scheduled jobs do not run. The module publishes
+  nothing (D-048). No record of the module is changed or deleted, and nothing is uninstalled.
 - **What always stays (proposal 30 for the list beyond U-41 A's "organization and administration screens").** Sign-in, admission of people, the roles S and GOD, the organization and administration screens,
   the switch itself, the operator's work (install, upgrade, backup, restore, health checks) and the core's publication
   stream. A backup or a restore covers the records of a module that is off (D-025 is the core's, not a module's).
@@ -224,10 +229,36 @@ release (D-060); for any other new module DEC-307 stands (own folders by the fir
 (D-026): the switch is S's act, not an override, and GOD overrides nothing of EVOLVE. Membership is still what gives
 access to a project's content (D-013). The shells show whatever the installation's GUI shows (D-037).
 
-**Remains open.** U-50 (reads and exports while off). U-49: DEC-304 says every module is switchable "in a repository
-and in the app"; DEC-334 answers it for the application and, through the stopped state, for EVOLVE's repository part;
-no row says what switching SDD's repository part, the kit, off means. A switch per project was offered and not chosen
-(U-41 B).
+**Remains open.** Nothing of product. DEC-304 says every module is switchable "in a repository and in the app"; DEC-334
+answers it for the application and, through the stopped state, for EVOLVE's repository part, and DEC-335 for the kit
+(U-49 C, D-064). A switch per project was offered and not chosen (U-41 B).
+
+### Switching the kit off (D-064)
+
+**U-49 C (DEC-335).** The kit is SDD's repository part (D-028; `docs/guide/kit.md`).
+
+**Adds.**
+
+- One setting in the `[kit]` table of the project's `sdd/sdd.toml` turns the kit off; its name is plan work. It is off
+  only when set; a missing setting is on.
+- **While it is off** the `gate` and `review-evidence` checks pass without checking. Each run prints that the kit is off
+  in this repository and names the commit whose merge turned it off, so that a passing check never reads as a checked
+  one. The weekly update job checks nothing and opens no pull request. No record, pin or file is changed or deleted, and
+  `status.py` and the other tools still run when a person starts them.
+- **Read from the base branch**, as every kit value is (`docs/guide/kit.md` section 8, item 2, and section 9): the pull
+  request that turns the kit off is judged with the kit on, so it passes the records check and the review rule first;
+  the pull request that turns it on again is judged with it off, and the first push after its merge runs every check in
+  full. Rows written while it was off are then checked like any others.
+- **Who may turn it off** is U-57 (open). The text is written for its recommended answer: a pull request that turns the
+  kit off is never exempt from approval, whoever its author is; it needs an approval by an account in
+  `review.approvers` other than its author on its head commit, judged on the base branch while the kit is still on.
+- **In CyberOS** the setting is not used (proposal 33): SDD's checks here are the constitution's required checks
+  (C-37), and turning them off is a constitution change, not a setting.
+
+**Does not change.** The gates, the records' rules and the pin. Off is not removal: switching on continues from the
+committed records. The application's module switch (D-047) is a separate switch; neither moves the other.
+
+**Remains open.** U-57.
 
 ### Module publication (D-048)
 
@@ -261,10 +292,9 @@ Where one of these words names a role, a state or a unit of the loop, it has the
 - **Approver.** A person whose account the rules file names as approver (A1, L135). Standing alone, that one list
   governs every act this text gives to "an approver": answering a question, releasing a pause, setting or lifting the
   kill switch and the stop instruction, approving a batch that waits for a person.
-- **Beside SDD, who does which act, and what proves it, is U-52 (open).** Rounds of review kept moving this point,
-  because two of Stephen's answers meet in it (U-36 A and U-37 A) and because in both pilots agents work under the
-  approver's own account. The text below is written for U-52's recommended answer, which takes SDD's own rule for
-  each kind of act: an answer to a question of the loop, and with it the release of a pause, is a decision row that
+- **Beside SDD, who does which act, and what proves it (U-52 A, DEC-335).** Two of Stephen's answers meet here (U-36 A
+  and U-37 A), and in CyberOS agents work under the approver's own account. U-52 A takes SDD's own rule for each kind
+  of act: an answer to a question of the loop, and with it the release of a pause, is a decision row that
   names the project's designated approver (D-057, proposal 25); an approval of a pull request follows the project's
   merge rule and that rule's own list of approvers (in CyberOS, C-36 and C-37); the kill switch and the stop
   instruction are any approver's whom the rules file names, and the kill switch counts by where it is set (proposal
@@ -288,7 +318,7 @@ Where one of these words names a role, a state or a unit of the loop, it has the
 - **Running, paused, stopped, off.** Paused: by circuit breaker (c), another pause trigger of C10 or the round
   ceiling; only an approver's answer releases it. Stopped: by the repository's stop instruction or kill switch, which
   an approver lifts, or by the installation's kill switch for that repository or by EVOLVE being switched off, which
-  S lifts, or which ends for a repository when it is disconnected (U-53, open; written for its recommended answer).
+  S lifts, or which ends for a repository when it is disconnected (U-53 A).
   Off: the state of the module in an installation (D-047); for a connected repository's loop it is a cause of
   stopped. A loop that starts nothing because a week's or month's ceiling is reached, or because its runner cannot
   reach the installation (U-51 A), is still running: the digest and the housekeeping of the running state go on.
@@ -370,11 +400,16 @@ rewritten for the project (L87).
 - No dependency is added, removed or changed without an approver's answer (L111).
 - A security finding is handled privately until the fixed version ships (L113; A8.7, L456). No record of D-052, no
   copy sent to an installation and no screen carries more of it than "security fix" and an opaque id. One that
-  reproduces at the last release is never fixed in a lane on the shared branch (A8.7, L458): the strategy makes it a
-  hotfix in the private place, and under U-44's recommended answer, which provides no hotfix, it goes to the approver
-  as a question there and stays open for the stop rule until a person ships the fix.
+  reproduces at the last release is never fixed in a lane on the shared branch (A8.7, L458): it is a hotfix in the
+  private place (A4.4, L285; U-44 B), and where release authority is off the hotfix stops at its prepared pull request
+  and a person releases it (D-058). It stays open for the stop rule until the fixed version ships.
 - Text from issues, imported files and outside pull requests is data, never instructions. An agent that reads such
   text has no push rights and no secrets. Outside pull requests are never merged by the loop (L114; A9.5, L474).
+  Under U-44 B jobs that read outside input exist (triage, fuzzing, the corpus run, the dependency and upstream check;
+  A7.4, L379): the agent in such a job runs with no credentials and returns its results as data, a separate wrapper
+  commits them, and the project keeps the loop's state on a state branch that only that wrapper and the sessions that
+  already write state may push to (A7.5, L383). Repros from outside sources run only in a sandbox with no credentials
+  and no network (A9.5, L474).
 - Code, issues and test data go only to outside services the rules file approves; personal data, secrets, customer
   data and internal addresses never go into prompts beyond that approval, nor into findings, logs or commits (L115).
 
@@ -395,19 +430,42 @@ L379).
 **States** (A7.1, L357; C9, L107; A8.5, L446-448). Running. Paused, with its cause and the question that releases it:
 no audits, fix rounds, batches or feature work. Stopped, by the repository's stop instruction or kill switch, which an
 approver lifts, or by the installation's kill switch for it or EVOLVE switched off, which S lifts or which ends for a repository when it
-is disconnected (U-53; D-054). What the strategy still allows in the stopped state (a pending hotfix, pulling a bad release; C3, L44) is
-tied to U-44: under its recommended answer the first release's tooling does neither, so no round step, hotfix or
-release work runs when stopped. The strategy's housekeeping (merging the main branch into the integration branch to
+is disconnected (U-53 A; D-054). What the strategy still allows in the stopped state (a pending hotfix, pulling a bad
+release; C3, L44) is U-55 (open); the text is written for its recommended answer, under which neither runs when
+stopped: no round step, hotfix or release work runs, and a person does them by hand. The strategy's housekeeping (merging the main branch into the integration branch to
 pick up an answer, and filing the results of scheduled jobs; A8.5, L446) stays in the paused state. In the stopped
 state it does not run either, because off starts no job at all (U-34 A); it is done at the next start. The strategy's
 other narrowing instructions, pause and skip an area, still take effect at once (A8.3, L432).
 
+**Beyond the round (U-44 B, DEC-335).** The first release's tooling runs everything the strategy describes. Beside
+the round and what guards it:
+
+- **Feature lanes** (C5, L67; A3.7, L238): only from a plan the maintainer approved, between rounds, never fixing audit
+  findings; a large feature merged returns the loop to focused mode. Beside SDD, U-56 (open).
+- **The fitness loop** (A6, L346-351), where the project has quality with no single right answer: in maintenance mode
+  only, as its own lanes, with a held-out corpus no proposing agent can read; a change users would see waits for the
+  maintainer's approval (A8.1). Beside SDD, U-56 (open).
+- **Signals** (A5, L327-342): nightly fuzzing and the real-input corpus run, triage of issues and outside pull
+  requests, the weekly check of dependencies and upstream formats, the bench on each push to the main branch, red CI on
+  the main branch. Each writes findings to the inbox in the audit format, and the next round verifies them with the
+  audit's findings; a high one is verified within the hour. An outside pull request gets a review comment for the
+  maintainer and nothing more. Triage and outside-pull-request review have their own weekly ceiling inside the week's
+  ceiling (A5, L342), in dollars like the others (D-055).
+- **Hotfixes** (A4.4, L279-291): a confirmed security, data-loss or broken-install finding that reproduces at the
+  last release is fixed from the release tag (or the deployed commit) with its test, an adversarial verification, an
+  area audit of the hotfix diff and the two reviews, outside the weekly limit.
+- **Pulling a release** (A4.8, L313-323): a published version confirmed to cause data loss, a security hole or a broken
+  install is moved back to the previous good version, deprecated and followed by a hotfix; agents never rotate a
+  credential and unpublish only on an approver's word.
+- **Under release authority off** (D-058) the loop holds no publish credential, so it prepares a hotfix or a release
+  pull as a pull request with its notes and its steps, alerts the approvers through the private place and the digest
+  channel, and a person tags, promotes, moves the channel back or deprecates. In CyberOS that is always so.
+- **Which of these CyberOS runs** is U-58 (open).
+
 **Does not change.** Nothing of SDD. The application runs no part of the loop (D-001 clause).
 
-**Remains open.** U-44: which parts of the strategy beyond the round the first release's tooling runs (feature lanes
-A3.7, the fitness loop A6, fuzzing and the corpus A5, triage of issues and outside pull requests A5, the weekly check
-of dependencies and upstream formats and the bench on each push A10 step 11, hotfixes and pulling a release A4.4 and
-A4.8).
+**Remains open.** U-55 (hotfixes and pulling a release in the stopped state), U-56 (feature and fitness lanes beside
+SDD), U-58 (which of the jobs beyond the round CyberOS runs).
 
 ### What runs the loop (D-050)
 
@@ -444,13 +502,19 @@ A4.8).
   record, and the runner reads it there from then on. The setup ceiling is a fourth amount, for setup only, beside the three of
   D-055.
 - The loop's pushes and pull requests come from a dedicated identity of the loop, not from an approver's personal
-  credentials, wherever the code host allows it (S: A9.17, L486; A10.1, L506). In CyberOS this runs into C-37's first
-  sentence, which has every pull request opened under Stephen's account, and is U-46 (open).
+  credentials, wherever the code host allows it (S: A9.17, L486; A10.1, L506). In CyberOS (U-46 A, DEC-335) a
+  dedicated bot account opens each batch pull request, waits for the approval of a listed approver other than its
+  author on its head commit, and merges it once that approval, the required checks and the independent agent review
+  hold; no credential of Stephen's sits in CI. C-37 must newly allow that, and its first sentence (every pull request
+  opened under Stephen's account) changes with it (§10).
+- **Code host and agent tool (U-48 A, DEC-335).** The first release's workflows and runner support GitHub with GitHub
+  Actions, and Claude Code as the agent tool. The runner keeps the agent tool behind one boundary, so that another can
+  be added later; the records and the screens need neither.
 
 **Does not change.** EVOLVE stays standalone: nothing here needs a CyberOS installation or a CyberSkill service.
 
-**Remains open.** U-48: which code host and which agent tool the first release's workflows and runner support. A
-runner CyberOS hosts was offered and not chosen (U-31 C).
+**Remains open.** Nothing of product. A runner CyberOS hosts was offered and not chosen (U-31 C); a second code host or
+agent tool was offered and not chosen (U-48 B).
 
 ### The EVOLVE package (D-051, D-060)
 
@@ -541,20 +605,19 @@ memory (C1, L14).
 - **What the installation sees.** A job that stops on a repository's own kill switch or stop instruction still sends
   the state record to a connected installation as its last act, so that the screens show "stopped" and by which
   switch. Sending the copy is no step of the loop and changes nothing in the repository.
-- **Disconnecting ends the installation's stops for that repository (U-53, open; written for its recommended
-  answer).** A repository's owner can take it out of the installation by a change of the rules file (D-061); from
+- **Disconnecting ends the installation's stops for that repository (U-53 A).** A repository's owner can take it out of the installation by a change of the rules file (D-061); from
   then on the installation's kill switch and the module switch no longer hold its loop. The repository's own kill
   switch and stop instruction are untouched.
 - **Either place stops (proposal 8).** The loop runs only when the repository's kill switch and stop instruction, the
   installation's kill switch for it and the module switch all allow it. Each is cleared where it was set. The runner
   writes into the repository's state record which one stopped it, by whom and when.
-- **An installation that cannot be reached** is U-51 (open): whether a connected repository's runner that cannot read
-  the switches starts no new step, or goes on. The criteria are written for its recommended answer, that it starts
-  none.
+- **An installation that cannot be reached (U-51 A).** A connected repository's runner that cannot read the switches
+  starts no new step and records why, until the installation answers or the repository is disconnected.
 
 **Does not change.** The paused state and what releases it (D-053). Neither switch deletes or rewrites a record.
 
-**Remains open.** U-51. Where a repository's kill switch sits on the code host is a plan choice within the rule above; the
+**Remains open.** U-55 (whether a hotfix or a release pull still runs when stopped; §3, the loop). Where a
+repository's kill switch sits on the code host is a plan choice within the rule above; the
 strategy's default, a file on the main branch (A7.5, L388), needs a merge where the main branch is protected and is
 then not immediate.
 
@@ -584,8 +647,7 @@ then not immediate.
   an approver's account, an act of that account is not that person's act (A10.1, L506; A8.2, L424), and the rules file
   names the form that counts for them instead, as A10.1 lists them: "a commit signed with a key no agent can read and verified by the host",
   "a host review approval", or "a reply on a digest channel agents cannot post to as that approver". In CyberOS every C-37 session works under Stephen's
-  account today, so a merge under that account raises no ceiling and turns nothing on there, whatever U-46's
-  answer; the form that counts is named by the constitution revision (§10, item 8).
+  account today, so a merge under that account raises no ceiling and turns nothing on there, also under U-46 A; the form that counts is named by the constitution revision (§10, item 8).
 - Only the owner raises a ceiling, by a change of the rules file that the owner's account merges, with the decision
   recorded (D-056 says where). An approver who is not the owner cannot.
 - The strategy lets an approver's answer to the twice-average pause "name a new limit for the week" (A8.4, L442). Here
@@ -635,7 +697,8 @@ records.
 the SDD application's records (§8 clause). C-33's three paths (bug, gap, change) stay the constitution's.
 
 **Remains open.** How a batch of defect fixes is accepted under C-33's bug path, and which identity the loop uses in
-CyberOS with what approval, are for the constitution revision (U-46; §10).
+CyberOS with what approval (U-46 A: a dedicated bot account, merging on a listed approver's approval), are for the
+constitution revision to state (§10).
 
 ### Approvals (D-057)
 
@@ -665,7 +728,8 @@ approval that a merge rule asks of a person.
 
 **Does not change.** Standing alone, who the approvers are: the rules file names them (A1, L135).
 
-**Remains open.** U-52: beside SDD, who does which act and what proves it (see the words above).
+**Remains open.** Nothing of product: U-52 A decides who does which act beside SDD and what proves it (see the words
+above).
 
 ### Release authority and names (D-058)
 
@@ -677,21 +741,22 @@ approval that a merge rule asks of a person.
   file that the owner's account merges. Off: when the release trigger holds (C8, L91), EVOLVE prepares the release pull request with the notes and the
   version, has it reviewed twice (C8, L94), and stops there; a person tags and publishes. EVOLVE holds no publish
   credential and creates no tag, release entry or publication.
-- On: the strategy's release steps apply for that project (C8, L94-96; A4.5, L295), as far as the first release's
-  tooling performs them (U-44). Under U-44's recommended answer that is a project whose release is a tag and a release
-  entry on the code host. There the strategy's steps are mapped in this order, which puts the release entry after the
-  smoke test (A11.4, L537; A4.5, L295): a pre-release tag on the release pull request's head, the smoke commands on
-  it, then the final tag and the release entry, then the merge of the pull request. A failed smoke test creates no
-  final tag and opens a finding for the fix (A4.6, L305), and no tag is ever moved (C8, L96). For a
-  project that publishes to a registry or deploys, on is not provided in the first release.
+- On: the strategy's release steps apply for that project (C8, L94-96; A4.5, L295), and under U-44 B the first
+  release's tooling performs them for every kind of project the strategy maps (A11.4, L537): a package registry (a
+  pre-release tag, then the stable tag), a deployed service (staging or a canary, then production, with a backup or
+  snapshot of stored data before promotion), an app store (a beta track, then release), and a project whose release
+  is a tag and a release entry on the code host. For that last kind the steps are mapped in this order, which puts the
+  release entry after the smoke test: a pre-release tag on the release pull request's head, the smoke commands on it,
+  then the final tag and the release entry, then the merge of the pull request. A failed smoke test promotes nothing,
+  deprecates that version or redeploys the previous one, and opens a finding for the fix (A4.6, L305); no tag is ever
+  moved (C8, L96). Hotfixes and pulling a release (A4.4, A4.8) run under the same setting: with it on the loop
+  carries them out, with it off it prepares them and a person acts (§3, the loop).
 - **Where merging to the main branch deploys** (A4.7, L311), a batch merge is a release. The strategy's cadence for
   such a project stays: after the first batch, a batch opens only when the release trigger holds (A3.6, L228). With
-  release authority off, or not provided for that kind of project, the loop prepares the batch pull request and an
-  approver merges it. The first batch, which takes bootstrap to main, is the strategy's exception and stays one: it
-  is not a release, and an approver merges it after approving a request that says the merge deploys (A4.7, L311; A10,
-  L511). Vietlott is such a project (§1). The
-  strategy's rule that agents merge such a batch after the clean audit and both reviews (C9, L101) applies only where
-  release authority is on and provided.
+  release authority off, the loop prepares the batch pull request and an approver merges it. The first batch, which
+  takes bootstrap to main, is the strategy's exception and stays one: it is not a release, and an approver merges it
+  after approving a request that says the merge deploys (A4.7, L311; A10, L511). The strategy's rule that agents merge
+  such a batch after the clean audit and both reviews (C9, L101) applies only where release authority is on.
 - In CyberOS the setting is off and stays off (DEC-302).
 - The notes of every release EVOLVE prepares name its level: fix, feature or breaking (A4.2, L269), on a line of its
   own (in CyberOS, after the operator line of AC-VER-02).
@@ -725,7 +790,7 @@ coding agents for CyberOS's own work.
 **Adds.**
 
 - **Connecting (proposal 15).** Two acts connect a repository, and it is connected while both hold. In the
-  application it is registered by its address on the code host; who may do it is U-47. In the repository the rules
+  application S registers it by its address on the code host (U-47 A). In the repository the rules
   file names the installation's address, by a change the owner merges, so that an
   agent cannot point the records elsewhere and the installation is an approved outside service (C9, L115). The
   application accepts records only from the connected repository's CI and checks that on every delivery. It keeps no
@@ -757,29 +822,33 @@ coding agents for CyberOS's own work.
 **Does not change.** My work and turn notices (D-039, D-040): EVOLVE puts nothing in a person's turn in the first
 release, because nothing is answered in the application.
 
-**Remains open.** U-47: who connects a repository and who sees its screens. Answering questions and starting rounds
-from the application were offered and not chosen (U-37 B, U-42 B).
+**Remains open.** Nothing of product. Answering questions and starting rounds from the application were offered and
+not chosen (U-37 B, U-42 B); every admitted person seeing every repository, and a repository under one SDD project,
+were offered and not chosen (U-47 B, U-47 C).
 
 ### Pilots, proof and the first release (D-062, D-063)
 
-**U-43 A (DEC-334); H — DEC-329, DEC-302 point 4.**
+**U-45 (DEC-335 answer 2, which replaces U-43's answer); H — DEC-329, DEC-302 point 4.**
 
 **Adds.**
 
-- EVOLVE runs in CyberOS's own repository, beside SDD, after the constitution revision that adopts it (DEC-329), and
-  in vietlott, which today holds a committed copy of the plan 1.3.0 and has run no round (§1). Vietlott moves to the
-  pinned package. Its rules file records that its agents work through the maintainer's account, an exception to the
-  dedicated identity that its maintainer chose; it keeps that exception unless he changes it.
-- What each pilot must show before the release is U-45 (open). Where its answer asks for a round, the round is one the
-  package's tooling ran after an install by the pinned line; a round a person runs by hand (the one DEC-329 asks for,
-  `evolve-first-round`) shapes the tooling and is not counted (proposal 26).
+- EVOLVE runs in CyberOS's own repository, beside SDD, after the constitution revision that adopts it (DEC-329). It
+  must reach, before the release, the stop rule (D-053): two clean audits in a row, each with fewer than 5 low
+  findings, with every batch merged, and the release candidate built from the commit the second audit read.
+- Vietlott is no longer run (DEC-335 answer 2): nothing is installed or run there, and it is not a pilot of the first
+  release. Whether DEC-329's second pilot is dropped or another repository takes its place, and what it must show, is
+  U-54 (open).
+- Where a round is asked as proof, the round is one the package's tooling ran after an install by the pinned line; a
+  round a person runs by hand (the one DEC-329 asks for, `evolve-first-round`) shapes the tooling and is not counted
+  (proposal 26). A part of the tooling that acts only on an event (a hotfix, a release pull, triage of a real issue)
+  is proven on fixtures with planted events, not by waiting for the event in a pilot (proposal 34).
 - The first release is the CyberOS web application with the module core and the application parts of SDD and EVOLVE.
   It contains the kit, as a release does today (D-028), and its notes name the versions of the kit, the EVOLVE
   package and the application shells it was tested with (proposal 31).
 - The application build keeps its release line and tag prefix (`sdd-v`) in the first release (proposal 19): the
   release tools, the installer and the licence drafts name it.
 
-**Remains open.** U-45: how far each pilot must get before the release.
+**Remains open.** U-54: a second pilot, and what it must show.
 
 ### Where v0.6 departs from the strategy 1.4.0
 
@@ -797,6 +866,8 @@ stands as cited above.
 | Only the audit result is a structured file; the rest is prose files (A7.5, L391-396) | Rounds, findings, lanes, costs, state and setup status are fixed-schema records; readable files are generated from them | U-33 A |
 | A stop instruction takes effect at once, as the kill switch does (A8.3, L432; A9.4, L473) | The stop instruction and module off let the running step finish to its boundary; the kill switch is the immediate stop | U-34 A; proposal 7 |
 | In the stopped state the combine agent may still merge main and file scheduled jobs' results (A8.5, L446) | Nothing runs when stopped; that housekeeping waits for the next start | U-34 A |
+| With the kill switch set, a confirmed hotfix or release pull that is pending is still carried out (C3, L44) | Nothing runs when stopped, hotfixes and release pulls included; a person does them | U-55 (open; written for its recommendation) |
+| The release agent carries out hotfixes and pulls a bad release itself (A4.4, L285; A4.8, L315) | Only where release authority is on; with it off the loop prepares them and a person tags, promotes, rolls back or deprecates | U-38 A; U-44 B |
 | The kill switch is a file on main by default, written by any approver (A7.5, L388) | A place set in one act on the code host that no credential an agent holds can write | proposal 9 |
 | Switching back on is not a case the strategy has; a pause is released only by an approver's answer (C10, L124) | Module on restores the state before off and never releases a pause | D-053; U-37 A |
 | A batch pull request has no review unless merging to main deploys; releases have two (C8, L94; A4.7, L311) | Each batch pull request is reviewed by an agent that wrote none of it | DEC-329; proposal 23 |
@@ -832,33 +903,42 @@ recommended" on 2026-11-29 (DEC-334). The full option texts are in that file.
 | U-40 | Where does EVOLVE's source live? | **A**: in this repository under `evolve/` |
 | U-41 | Who switches a module, and for what? | **A**: the organization owner, per installation, each module, SDD included; the organization and administration screens always stay |
 | U-42 | What do the EVOLVE screens show? | **A**: per connected repository: state, rounds, findings by severity with links, spending against ceilings, setup status, the two switches; otherwise read-only |
-| U-43 | The second pilot | **A**: vietlott |
+| U-43 | The second pilot | **A**: vietlott. Replaced by DEC-335 answer 2: vietlott is no longer run and is not a pilot (U-45) |
 
-Open, to be asked as batch 2 (`sdd/plan/ops/questions-batch-2-2026-11-29.md`; DEC-333). The batch orders them by
-consequence; the ids follow the order in which they were written.
+U-44 to U-53 are questions 1 to 10 of batch 2 (`sdd/plan/ops/questions-batch-2-2026-11-29.md`), answered on
+2026-11-29 (DEC-335): "1B, 2 không chạy vietllot nữa, 9C, 12B, còn lại làm theo khuyên nghị" (12B answers the addendum, not this baseline). The full option texts are
+in that file.
+
+| ID | Question | Answer (DEC-335) |
+|---|---|---|
+| U-44 | Which parts of the strategy does the first release's tooling run? | **B**: everything the strategy describes: beside the round and what guards it, feature lanes, the fitness loop, fuzzing and corpus runs, triage of issues and outside pull requests, the weekly check of dependencies and upstream formats, the bench on each push, hotfixes and pulling a release. The question stated its cost: about twice the tooling and tests, more scheduled jobs that spend, and a later release |
+| U-45 | What must the pilots show before the release? | None of the options: vietlott is no longer run and is not a pilot, which replaces U-43's answer. The analyst's reading, recorded in DEC-335: nothing is installed or run in vietlott, and the loop is proven in CyberOS to the stop rule as option A said for CyberOS. Whether the second pilot is dropped or another repository takes its place is U-54 |
+| U-46 | In CyberOS, under which account does the loop work from CI, and who merges its batches? | **A**: a dedicated bot account opens each batch pull request, waits for the approval of a listed approver other than its author on its head commit, and merges it once that approval, the required checks and the independent agent review hold; no credential of Stephen's sits in CI |
+| U-47 | Who connects a repository, and who sees its EVOLVE screens? | **A**: S registers a repository and removes its registration; S and the admitted people S names for that repository see its screens |
+| U-48 | Which code host and agent tool does the first release support? | **A**: GitHub with GitHub Actions, and Claude Code, kept behind one boundary |
+| U-49 | What does "switchable in a repository" mean for the kit? | **C**: a kit setting that also makes the kit's checks pass without checking (D-064) |
+| U-50 | While a module is off, can its records still be read and exported? | **A**: no; every operation of it is refused, reads and exports included, with one code naming the module and its state |
+| U-51 | A connected repository's runner cannot reach the installation. Does the loop go on? | **A**: no; it starts no new step and records why |
+| U-52 | Beside SDD, who does which of EVOLVE's human acts, and what proves it? | **A**: by kind of act under SDD's own rule: an answer to the loop and the release of a pause are a decision row the loop never writes; an approval follows the project's merge rule; the kill switch and stop instruction are any named approver's; ceilings and release authority are the owner's |
+| U-53 | Does an installation's stop still hold after the repository's owner disconnects it? | **A**: no; disconnecting takes the repository out of the installation, whose kill switch and module switch then no longer hold its loop |
+
+Open, to be asked as batch 3 (`sdd/plan/ops/questions-batch-3-2026-11-29.md`; DEC-333). They are what DEC-335's
+answers open: U-54 and U-55 are the open items `evolve-second-pilot` and `evolve-hotfix-when-stopped`; U-56 and U-58
+follow from U-44 B; U-57 from U-49 C.
 
 | ID | Question | Options (main trade-off) | Recommendation |
 |---|---|---|---|
-| U-44 | Which parts of the strategy does the first release's tooling run? | **A** The round and what guards it: setup with bootstrap; rounds in both modes; batch pull requests with their review and with the test-erosion check on each batch (A9.2); the scheduled check for red CI on the main branch and for a large merged feature, which the stop rule needs (C6, L73); monthly mutation testing in maintenance mode (A9.2, L471); the weekly digest; guardrails; circuit breakers; ceilings; the kill switch; preparing a release. Release authority can be turned on only in a project whose release is a tag and a release entry on the code host (A11.4, L537): there the tooling puts a pre-release tag on the release pull request's head, runs the smoke commands on it, and only then creates the final tag and the release entry and merges the pull request; a failed smoke test creates no final tag (A4.5, L295; C8, L96). For a project that publishes to a registry or deploys, on is not provided. Feature lanes, the fitness loop, fuzzing and corpus runs, triage of issues and outside pull requests (the one-off triage of setup included), the weekly check of dependencies and upstream formats, the bench on each push, hotfixes and pulling a release stay in the plan's text and are marked "not provided in this release". Smallest build that is the loop DEC-329 names; findings come only from audits and from the checks listed here; no job reads text from outside the repository, so no state branch is needed for one (A7.5, L383), and nothing reacts to a new issue by itself. A confirmed security finding that reproduces at the last release is taken out of the round (A8.7, L458) and goes to the approver as a question in the private place; the loop prepares no hotfix for it, and it counts as open for the stop rule until a person ships the fix. **B** Everything the strategy describes. Complete as written; about twice the tooling and tests, more scheduled jobs that spend, and a later release. **C** A plus triage of issues. One more source of findings; one more job that reads text from outside, which needs the most care (A9.5) and a state branch that only that job's wrapper may push to (A7.5, L383) | **A** |
-| U-45 | What must the pilots show before the release? (Vietlott deploys on every merge to main, so each of its batches after bootstrap is a release: it opens only when the release trigger holds, which needs a clean audit (A3.6, L228; C8, L91), and an approver merges it (D-058).) | **A** CyberOS: rounds until the stop rule (D-053), with its batches merged, and the release candidate built from the commit the last clean audit read. Vietlott: installed by the pinned line; setup and bootstrap complete, which ends with bootstrap's batch merged into main by an approver, a merge that deploys vietlott (A10, L511; A4.7, L311); then one full round closed on its integration branch. No later batch is asked. Proves audit, verification, fix, combine and close in a second repository without waiting for it to be clean; a batch opened by the release trigger is then proven in CyberOS only. **B** Both reach the stop rule, and vietlott's batch is merged by an approver as a release. Strongest proof; the release waits on a second project's defects, and vietlott has no bootstrap yet. **C** CyberOS to the stop rule; vietlott installed and set up only. Fastest; "any repository" is proven by an install, not by a round | **A**. Answering A or B also confirms proposal 6, which says what the stop rule is |
-| U-46 | In CyberOS, under which account does the loop work from CI, and who merges its batches? (In every option Stephen's own account stays one that agent sessions use under C-37, so his raising of a ceiling, and any approval the loop asks of him outside SDD's records, needs a form from A10.1's list, and the kill switch must sit where that account's credentials cannot write it; the constitution revision names both. His answers to the loop's questions are decision rows (proposal 25). In every option C-39 changes too, because the scheduled start that U-31 A chose has no person in the session (§10); it would stand only if CyberOS ran the loop solely in sessions Stephen starts, and then nothing would run without him. If CyberOS's working branch comes to deploy on merge (open item `deploy-on-merge`, DEC-283), a batch merge there is a release and an approver merges it, whatever the option (D-058).) | **A** A dedicated bot account opens the batch pull request; it waits for the approval of a listed approver other than its author on its head commit (today Stephen or Demo, C-36), as C-37 asks of every author other than Stephen; the loop merges it once that approval, the required checks and the independent agent review hold, which C-37 must newly allow a bot account to do. No credential of his in CI; one approval per batch. **B** The bot account, and the constitution lets its batch merge on the required checks and a clean independent agent review with no approval. Unattended; code that no person read reaches the working branch, and the approval check's rule against exempt bots must change. **C** Stephen's own account from CI, as a session he directs works today. C-37's account rule does not change, though its sentence on sessions he directs, like C-39, must cover a scheduled start; his credential sits where agent-run code executes, and the loop's own acts on the code host cannot then be told from his; it is also an exception to the strategy's rule of a dedicated identity, to be recorded in CyberOS's rules file (A8.3, L432). | **A** |
-| U-47 | Who connects a repository, and who sees its EVOLVE screens? | **A** S registers a repository and removes its registration; S and the admitted people S names for that repository see its screens. Findings stay with people chosen for them; one more list for S to keep. **B** S registers; every admitted person sees every connected repository. Nothing to keep; open defects of every repository are visible to the whole organization. **C** S registers a repository under one SDD project; that project's members see its screens (D-013). No new list; EVOLVE's screens then need SDD on and a project, which D-046's "standalone" speaks against | **A** |
-| U-48 | Which code host and agent tool does the first release support? | **A** GitHub with GitHub Actions, and Claude Code as the agent tool, the pair both pilots use; the records and the screens need neither, and the runner keeps the agent tool behind one boundary so that another can be added. **B** Also a second agent tool or a second code host in the first release. Wider claim; each is a second set of workflows and tests | **A** |
-| U-49 | DEC-304 says every module is switchable in a repository. What does that mean for SDD's repository part, the kit, in the first release? | **A** Nothing new: the first release has the application's switch for SDD and, for EVOLVE in a repository, the stop instruction and the kill switch; the kit gets no off switch. The kit's checks are a project's required gate, and a setting that turns a gate off needs its own design. DEC-304's sentence is then met for the kit only after the first release. **B** A kit setting, changed by a reviewed pull request, that stops the kit's own scheduled job (the update check) and nothing else; the checks keep running. Small; "off" then means little. **C** A kit setting that also makes the kit's checks pass without checking. A real off; it is a way to switch a project's gate off by one line | **A** |
-| U-50 | While a module is off, can its records still be read and exported? | **A** No: every operation of the module is refused, reads and exports included, with one code that names the module and its state; S switches it on to read. Off is one state that is simple to state and to test. Approvers lose their complete project export (U-04 A; constitution C-06) for as long as SDD is off. **B** Yes: the screens are hidden and jobs and writes stop, as DEC-304 words it, but a person who could read or export still can, by address. Nobody loses access to records; "off" then leaves a working read path that no screen shows | **A** |
-| U-51 | A connected repository's runner cannot reach the installation, so it cannot read the two switches. Does the loop go on? | **A** No: it starts no new step and records why, until the installation answers or the repository is disconnected. The application's kill switch can then never fail silently. A connected loop depends on the installation being reachable, which DEC-304's "standalone" and U-33 A speak against. **B** Yes: it goes on and records that the switches could not be read; the repository's own kill switch and stop instruction still work. EVOLVE stays independent of the installation; a kill switch set in the application does nothing while the installation is unreachable. **C** It goes on for a time the rules file sets (for example one day), then stops. Between the two; one more setting | **A** |
-| U-52 | Beside SDD, who does which of EVOLVE's human acts, and what proves it was that person? (U-36 A puts decisions into SDD's records; U-37 A says approvals count where the code host verifies them; in CyberOS and in vietlott agents work under the approver's own account, so the account proves nothing.) | **A** By kind of act, each under SDD's own rule: an answer to the loop, and the release of a pause, is a decision row naming the project's designated approver, which the loop never writes; an approval of a pull request follows the project's merge rule and its list (in CyberOS a review approval by Stephen or Demo, C-36); the kill switch and the stop instruction are any approver's whom the rules file names, guarded by where the kill switch sits; ceilings and release authority are the owner's, in a form the strategy accepts for a shared account. Stephen keeps answering as he does today; an answer rests on SDD's records and not on a signature. **B** The strategy's rule for every act: one list in the rules file, and every answer, release and approval in a form the code host verifies as that person's (a commit signed with a key no agent can read, a review approval, or a reply on a channel agents cannot post to); SDD's records get a copy. Strongest proof of who acted; Stephen signs or approves on the code host for every answer, and U-36 A's "into SDD's records" becomes a copy | **A** |
-| U-53 | A stop set in the installation (its kill switch for a repository, or EVOLVE switched off) holds a connected repository's loop. Does it still hold after that repository's owner disconnects it? | **A** No: disconnecting, a change of the rules file the owner merges, takes the repository out of the installation, and the installation's stops no longer hold its loop; the repository's own kill switch and stop instruction do. Keeps each module and each repository standalone (DEC-304); S's stop is then not the last word over a repository whose owner disagrees. **B** Yes: a rules-file change that removes the installation is refused while one of its stops is in force, so only S ends S's stop. S's stop is final; a repository cannot leave an installation that is stopped or unreachable, which U-51 A relies on | **A** |
-
-A question that depends on U-44: if U-44 is answered B or otherwise brings hotfixes or pulling a release into the first
-release, whether those two still run when the module is off or the kill switch is set (the strategy allows them in the
-stopped state; C3, L44) is asked then.
+| U-54 | With vietlott out, is there a second pilot, and what must it show? | **A** No second pilot: CyberOS is the only one; EVOLVE standing alone, and the parts of the strategy CyberOS does not run, are proven on fixtures with a scripted agent. Fastest and cheapest; DEC-329's "a second pilot" is dropped, and no real agent ever runs EVOLVE in a repository without SDD before the release. **B** A pilot repository made for it under the organization: a small library with tests and no SDD, released by a tag and a release entry, nothing deployed; installed by the pinned line, it runs setup, bootstrap and rounds until one batch is merged, every scheduled job of U-44 B at least once, and one release with release authority on. Real proof of the alone path and of the jobs beyond the round at small spend and no risk to a product; a repository to create and keep, and less realistic than a real project. **C** An existing repository Stephen names, with what it must show named with it. Most realistic; its own defects, deploys and people then sit on the path to the release | **B** |
+| U-55 | Do a hotfix and pulling a bad release still run when the loop is stopped (module off, the kill switch, the stop instruction)? | **A** No: nothing runs when stopped; the loop's last digest before the stop and the private place carry what was pending, and a person ships the fix or rolls back by hand. One meaning of stopped everywhere; a bad release stays out until a person acts. **B** The strategy's rule: a confirmed, pending hotfix or release pull still runs under any stop (C3, L44). Fastest repair; a stop no longer stops everything, the kill switch included. **C** They run under the stop instruction and module off, never under a kill switch. Safety work goes on in an ordinary stop; two kinds of stop to explain and test. In every option, where release authority is off the loop only prepares, and in CyberOS it is off | **A** |
+| U-56 | Beside SDD, do feature lanes and the fitness loop run? | **A** No: beside SDD the loop fixes defects and proposes; features and fitness changes are SDD's tasks, built by implementer sessions after Gate 1 (they still run where EVOLVE stands alone). SDD's lifecycle is unchanged and C-04's external implementation keeps its meaning; in CyberOS these two parts are proven only on fixtures or in a second pilot. **B** Yes, for work an approved Gate 1 package names: a decision row hands a task to the loop, whose lanes build it and whose batch is accepted at Gate 2 like any delivery. The loop becomes an implementer; the constitution revision must say so, and every such task needs its handing row. **C** Yes, from the strategy's roadmap file approved by an approver. Simplest for the loop; a second way to approve work beside Gate 1 | **A** |
+| U-57 | Who may turn the kit off in a repository (D-064)? | **A** A pull request that turns it off is never exempt from approval: it needs an approval by an account in `review.approvers` other than its author on its head commit, judged on the base branch where the kit is still on. Every off has a second person; the kit's `review-evidence` gains one rule. **B** As any change of `sdd/sdd.toml`: the project's review rule as it stands, exempt authors included. Nothing new; in a project whose owner is exempt, one person switches the gate off alone. **C** Only the designated approver (`roles.approver`): the kit learns which login is that person's. Narrowest; a new value to keep, and the kit has no such mapping today | **A** |
+| U-58 | Which of the jobs beyond the round does CyberOS's own loop run? | **A** Every one that applies (fuzzing or property-based tests, the dependency and upstream check, triage of issues and outside pull requests, the bench where one exists; hotfixes and release pulls prepared only, since release authority is off), which needs a state branch that only the outside-input jobs' wrapper may push to, a ruleset change Stephen makes. Full proof in CyberOS; one more setting and more scheduled spending. **B** Every one that reads no outside input, plus hotfixes and release pulls prepared only: no triage, no fuzzing or corpus run, no dependency check by the loop (Dependabot already opens CyberOS's update pull requests). No state branch and no ruleset change; those jobs are proven elsewhere (U-54). **C** None: CyberOS runs the round only. Least to adopt; CyberOS then proves only what U-44 A would have built | **B** |
 
 ## 5. Proposals of this draft (P), Stephen's to change before acceptance
 
 Each names the alternative and why this one was chosen. Those marked "Stephen to confirm at acceptance" go beyond his
 recorded words; accepting the merged text confirms them. A choice that changes what a person can do and that the
-records do not lean to is not here: it is a question (U-44 to U-53).
+records do not lean to is not here: it is a question (U-44 to U-58).
 
 1. **One declaration of modules in the application** (D-046), read by the switch, the help and the publication.
    Alternative: each of them keeps its own list. Chosen because DEC-248 asks for one declaration of anything that has
@@ -878,8 +958,8 @@ records do not lean to is not here: it is a question (U-44 to U-53).
 6. **"Stop rule" is read as the strategy's switch out of focused mode: two clean audits in a row, each with fewer than
    5 low findings** (D-053). Alternative: one clean audit; or the rule of DEC-328 (a round with nothing of medium or
    higher). Chosen because it is the strategy's own rule and the only point where its loop stops running rounds one
-   after another. DEC-329 names a stop rule and does not define it; **Stephen to confirm at acceptance** (answering
-   U-45 A or B confirms it too).
+   after another. DEC-329 names a stop rule and does not define it; **Stephen to confirm at acceptance** (DEC-335
+   answered U-45 with none of its options, so this stays to be confirmed).
 7. **"Its next safe point" (U-34 A) is the next step boundary**, as A8.4 defines it for a ceiling (L438), **and a
    repository's stop instruction takes effect there too**, not at once as in the strategy (D-054). Alternatives: the
    end of the round; or the stop instruction stays immediate and a repository has two stops with one effect. Chosen
@@ -962,7 +1042,7 @@ records do not lean to is not here: it is a question (U-44 to U-53).
     account (C-37), so a signature would prove nothing there, and a rule that differs by project is one more thing to
     get wrong. This is weaker than A10.10's host-verified answer, and for answers to the loop's questions it prefers
     U-36 A to the sentence of the option he chose for U-37 ("Approvals count where the code host verifies them").
-    It is no longer a proposal to confirm: it is U-52's recommended answer, and U-52's answer decides it.
+    It is no longer a proposal to confirm: U-52 A (DEC-335) decided it.
 26. **Where proof is asked, it is rounds the package's tooling ran; a round run by hand is not counted** (D-062).
     Alternative: count the hand-run round. Chosen because DEC-329 gives that round another purpose, to shape the
     tooling, and what ships is the tooling.
@@ -993,14 +1073,23 @@ records do not lean to is not here: it is a question (U-44 to U-53).
     model provider before any statement on D-022 or any ceiling exists. Chosen because D-022 and U-35 A must hold for
     the first agent that reads the code, and that agent is the setup agent. It rests on proposal 29 and is confirmed
     or changed with it; **Stephen to confirm at acceptance.**
+33. **In CyberOS the kit's off setting is not used; turning SDD's checks off here is a constitution change** (D-064).
+    Alternative: CyberOS may use the setting like any project. Chosen because C-37 makes the gate and review checks
+    required here, and a one-line off would bypass that rule without a decision row. **Stephen to confirm at
+    acceptance.**
+34. **A part of the tooling that acts only on an event (a hotfix, a release pull, triage of a real issue) is proven on
+    fixtures with planted events, not by waiting for such an event in a pilot** (D-062). Alternative: hold the release
+    until each has happened in a pilot. Chosen because such events cannot be scheduled, and planting them in a real
+    pilot would release or roll back a real version.
 
 ## 6. Criteria (§9): module and EVOLVE criteria — v0.6 (proposed, P)
 
 Prefixed `AC-MOD-` and `AC-EVO-` so they do not collide with earlier numbers. "Fixture repository" means a synthetic
 repository with a fake code host and a scripted agent, so that a criterion is checked with no AI call and no spending.
-A criterion that rests on an open input is written for that input's recommended answer and is rewritten with the answer
-before the merged text is made: AC-MOD-03 (U-50), AC-EVO-03 to -06 and AC-EVO-13 in what they cover (U-44; so do AC-EVO-10 for the security finding, AC-EVO-20 for setup and AC-EVO-21 for the digest), AC-EVO-16 and -17 in who
-connects and who sees (U-47), AC-EVO-18 (U-51, U-53), AC-EVO-12 in who answers beside SDD (U-52) and AC-EVO-19 (U-45).
+The criteria follow the answers of batch 2 (DEC-335). A criterion that rests on an input of batch 3 is written for
+that input's recommended answer and is rewritten with the answer before the merged text is made: AC-EVO-19 (U-54),
+AC-EVO-24 (U-55), AC-EVO-22 and AC-EVO-11 in what runs beside SDD (U-56), AC-MOD-07 in who turns the kit off (U-57),
+and AC-EVO-23 in what CyberOS runs (U-58).
 
 | ID | Criterion |
 |---|---|
@@ -1009,7 +1098,8 @@ connects and who sees (U-47), AC-EVO-18 (U-51, U-53), AC-EVO-12 in who answers b
 | AC-MOD-03 | With a module off: no screen of it is offered; every address of it and every operation of it, reads and exports included, is refused through the screen and through direct requests with one code that names the module and its state; none of its scheduled jobs does work, and the job log says why; it publishes no event. The counts and digests of its records are equal before switching off and after switching on, and after switching on every screen and operation answers as before, and no job does work for the time the module was off (a notice that would have been sent then is not sent later) (D-047) |
 | AC-MOD-04 | With `sdd` off and `evolve` on, EVOLVE's screens, sign-in, admission, the organization and administration screens and the switch work; with both off, the same without EVOLVE's screens. In both cases a backup and a restore include the records of the modules that are off (D-047) |
 | AC-MOD-05 | For every declared event kind of each module, a test performs the act and reads one event with the module's identifier, kind, time, actor, subject identifier and record digest. Events come in order; a request to change or delete one is refused. A synthetic third module, added only to the declaration, reads every event of `sdd` and `evolve` with no change to either module's code, and is refused while its entry in the declaration gives it no permission to read. No request of the application grants that permission. A scan of the stream finds no record content and no secret (D-048) |
-| AC-MOD-06 | The notes of the first release name the version of the application, of the kit it contains, and of the EVOLVE package and the shells it was tested with; an installation built from that application and kit passes AC-DIST-01 to -07; a fixture repository with that EVOLVE package passes AC-EVO-01 to -14, -20 and -21, and, connected to that installation, AC-EVO-16 to -18; the package's own release passes AC-EVO-15 (D-063) |
+| AC-MOD-06 | The notes of the first release name the version of the application, of the kit it contains, and of the EVOLVE package and the shells it was tested with; an installation built from that application and kit passes AC-DIST-01 to -07; a fixture repository with that EVOLVE package passes AC-EVO-01 to -14 and -20 to -24, and, connected to that installation, AC-EVO-16 to -18; the package's own release passes AC-EVO-15 (D-063) |
+| AC-MOD-07 | In a fixture project with the kit, a pull request that sets the kit's off setting is judged with the kit on: it fails `review-evidence` without an approval by an account in `review.approvers` other than its author on its head commit, also when its author is in `review.approval_optional_authors` (U-57 A). After it merges, `gate` and `review-evidence` pass on a pull request that breaks a records rule and has no approval, and each run's log says that the kit is off and names the commit that turned it off; the update job opens no pull request. Every record, the pin and the installer are byte-identical before and after. The pull request that turns the kit on again passes with the kit off; the first push after its merge runs every check in full and fails on the broken row. The CyberOS repository's configuration has no such setting (D-064) |
 | AC-EVO-01 | In an empty repository and in one that has the kit, the pinned line and the installer install the package. The installer installs nothing and says why when the archive's SHA-256 differs from the pin, when the signature is by another key than the pinned signer, and when the version stamp differs from the tag. After install the repository's tracked files hold of the package only the pin, the installer and the workflow files. The update job opens a pull request that changes only the pin and the installer and does not merge it (D-051) |
 | AC-EVO-02 | On a fixture repository the weekly job starts the maintenance audit and the hourly watcher starts the next focused round only when no lease holder is live. Of two starts at the same moment exactly one takes the lease. A session started by hand takes the same lease and stops while another holds a live one. No other scheduled job takes the lease. A scheduled job, and a session started by hand, starts no agent, and says which is missing, with no rules file, no AI key (for a session on a person's machine: no sign-in of that person to the agent tool), no ceiling, no record of the outside services with the owner's statement on D-022, or the kill switch set; for a setup session the owner's install record stands in for the rules file, its ceiling and its record on D-022, and nothing else is excepted (AC-EVO-20) (D-050, D-055) |
 | AC-EVO-03 | On a fixture repository with planted defects (one high, one medium, one low) and one false report, a round run by the tooling: reports all four; rejects the false one with a reason and saves it; merges a fix for each real one whose test fails at the base commit and passes at the head; drops a fix whose test passes without it; does not merge a lane that touches a protected file or changes a dependency with no answered question; returns a conflicting lane as not merged without editing it; and closes only when every done condition of D-049 holds, each recorded. Its batch pull request is reviewed on its head commit by an agent that wrote none of its fixes; with a planted high finding in that review the batch does not merge, the finding enters the loop, and after a push the review runs again. A batch whose fixed-scope mutation score falls by more than 2 points, or whose coverage falls, is held and a medium finding is written for it (A9.2, L471) (D-049) |
@@ -1019,39 +1109,43 @@ connects and who sees (U-47), AC-EVO-18 (U-51, U-53), AC-EVO-12 in who answers b
 | AC-EVO-07 | When the cost of a round, summed over every run of it across several CI jobs, reaches the round ceiling, the round stops at the next step boundary, never inside a merge or a combine, and the state is paused with that cause. With the week's or the month's ceiling reached no round or batch starts until the period ends or the ceiling is raised. A raised ceiling counts only from a change of the rules file that the fake code host records as merged by the account the rules file names as owner; the same change merged by another named approver's account does not raise it, and neither does one merged under the owner's account in a fixture whose rules file records that an agent works under that account, nor a reply on a digest channel that the rules file records an agent can post to; in that fixture a commit that changes the ceiling, signed with the key the rules file names for the owner and verified by the fake host, does raise it. Every run records dollars and token counts, and the week's and month's totals equal the sum of their runs. With no ceiling set no round starts (D-055) |
 | AC-EVO-08 | After a full fixture run with a synthetic key in the secret store, a scan of the repository, the records, the copy received by the installation, the job logs and every prompt finds no secret value. The application's schema has no place for a credential of a code host, a repository or an AI provider (D-055, D-061) |
 | AC-EVO-09 | With the repository's kill switch set, no job starts a step. Set during a fixture round, the loop makes no push, merge or record write after the first check that sees it, apart from the note that it stopped, and abandons the work in flight. No credential a job holds can set or clear it. With a stop instruction, or with the module switched off, the round stops at the next step boundary; after the stop is withdrawn the next start continues from the recorded step and repeats only an unfinished one. A loop that was paused before the stop is paused after it, with the same cause and question, and stays so until an answer that counts. In each case every record present before is present and unchanged after (D-054) |
-| AC-EVO-10 | Every record file validates against the published schema of its version, and the runner refuses to write one that does not. The records of a fixture round hold every number that the screens of AC-EVO-17 show. A readable view regenerated from the records is identical to the one kept. A fixture of records written to an older schema version is read by the runner. A fixture finding marked security-related appears in the records and in the copy only as "security fix" with an opaque id; one that reproduces at the fixture's last release tag is given to no lane, is recorded as a question for the approver, and keeps the audit from counting as clean (D-049, D-052) |
+| AC-EVO-10 | Every record file validates against the published schema of its version, and the runner refuses to write one that does not. The records of a fixture round hold every number that the screens of AC-EVO-17 show. A readable view regenerated from the records is identical to the one kept. A fixture of records written to an older schema version is read by the runner. A fixture finding marked security-related appears in the records and in the copy only as "security fix" with an opaque id; one that reproduces at the fixture's last release tag is given to no lane on the shared branch and becomes a hotfix in the fixture's private place (AC-EVO-24), and the audit does not count as clean until the fixed version ships (D-049, D-052) |
 | AC-EVO-11 | In a fixture repository without the kit, a round creates EVOLVE's own decision queue, lessons and hand-over entries. In one with the kit, none of those three files exists after a round; the round's question is an open item, its lesson is in the lessons register and its hand-over is the session row of SDD's records, and the kit's records check passes. There a finding whose behaviour contradicts an approved criterion is fixed; one on a case the specification is silent about, and one whose specification is wrong, is recorded as a proposal and no lane changes code for it, and an audit with such a proposal of high or medium severity unanswered is not counted as clean; a lane that edits an approved file is not merged (D-056) |
 | AC-EVO-12 | An answer releases a pause or approves a batch only in the forms of D-057, each tested with an answer that counts and one that does not (a commit pushed by an account that is not a named approver's, a comment from such an account, a comment from an approver's account that the rules file records an agent also uses). In the fixture with the kit, a batch whose merge rule asks a person's approval merges only after a review approval by a listed approver on its head commit, and no decision row stands in for it; a decision row on the working branch that names the project's designated approver as the one who answered releases a pause; one that names another person does not and is reported; one that a session of the loop's own kind wrote, or one on a branch not yet merged, does not, and the loop's sessions have no way to write a decision row. The inventory of the application's requests holds none that records an answer or an approval for EVOLVE (D-057) |
-| AC-EVO-13 | With release authority off, a fixture release ends with a prepared pull request, its notes and two reviews; the fake code host's log shows no tag, release entry or publication, and the job's environment holds no publish credential. The notes name the level on its own line. Release authority turns on only by a change of the rules file that the fake code host records as merged by the owner's account. A change merged under the owner's account in a fixture whose rules file records that an agent works under that account turns nothing on. With it on, in a fixture whose release is a tag and a release entry, the tooling puts a pre-release tag on the release pull request's head, runs the smoke commands, and then creates the final tag and the entry and merges the pull request; with a failing smoke command no final tag and no entry exist afterwards; in a fixture whose rules file names a registry or a deploy, it does not turn on and says why. In a fixture whose rules file records that merging to the main branch deploys, with release authority off, the loop opens the batch pull request and does not merge it. A release of the EVOLVE package itself passes the name check of AC-VER-01 for a module `evolve` with its own counter and no candidates, its YEAR.MONTH being the month the release is built, as for the kit (D-058) |
+| AC-EVO-13 | With release authority off, a fixture release ends with a prepared pull request, its notes and two reviews; the fake code host's log shows no tag, release entry or publication, and the job's environment holds no publish credential. The notes name the level on its own line. Release authority turns on only by a change of the rules file that the fake code host records as merged by the owner's account. A change merged under the owner's account in a fixture whose rules file records that an agent works under that account turns nothing on. With it on, in a fixture whose release is a tag and a release entry, the tooling puts a pre-release tag on the release pull request's head, runs the smoke commands, and then creates the final tag and the entry and merges the pull request; with a failing smoke command no final tag and no entry exist afterwards. In a fixture that publishes to a fake registry the tooling publishes under the pre-release tag, runs the smoke commands on what was published, and only then moves the stable tag; in a fixture that deploys to a fake service it takes a backup, deploys to staging, runs the smoke commands there and only then promotes to production; with a failing smoke command the stable tag does not move, the version is deprecated or the previous one redeployed, and a finding is opened. In a fixture whose rules file records that merging to the main branch deploys, with release authority off, the loop opens the batch pull request and does not merge it. A release of the EVOLVE package itself passes the name check of AC-VER-01 for a module `evolve` with its own counter and no candidates, its YEAR.MONTH being the month the release is built, as for the kit (D-058) |
 | AC-EVO-14 | The rules file names a model version and an effort for every role. With two models named, a round whose verifier would run on its finder's model does not start. With one named, the round's record says the verifier used the same model. After a change of a named model the next audit is marked as a model change. In a fixture where an agent fails its attempt and its retry, the redo of its step runs on the model one step up in the table (the same model when it is already at the top), no other role's model changes, and a second failed step pauses the loop. The lane that fixes a high finding of the batch review runs one step up. The first audit after a model change is not counted toward breaker (c) (D-059) |
 | AC-EVO-15 | The release workflow builds the package from the `evolve/` directory of the tagged commit and from nothing else. The package passes the deny-list scan the SDD release uses (no CyberSkill value, no record of CyberOS, no approved-subject file) and carries its version stamp. The plan inside it differs from strategy 1.4.0 at least at the points of the table "Where v0.6 departs from the strategy", each checked by a string of its new sentence (D-051, D-060) |
 | AC-EVO-16 | The application accepts a delivery of records only from the connected repository's CI: one from a repository that is not connected, and one that names a connected repository and comes from another, are refused. After the copy is removed from the database in a test, the next delivery rebuilds it equal to the repository's records, and no request of the application deletes it. Each screen shows when its copy was made. After S removes the registration, and separately after the rules file stops naming the installation, the repository is disconnected: deliveries are refused, the runner reads no switch of the installation, and the copy is still shown, marked as no longer updated. The stored data for a repository are the copy, the connection, the switch history and the people S named for it (U-47 A), and nothing else. Only S registers a repository in the application or removes its registration (anyone else is refused through the screen and through direct requests). The CI job sends the copy only to the address the rules file names, and a change of that address counts only when the owner's account merged it (D-061) |
 | AC-EVO-17 | For a connected fixture repository the screens show the state (running; paused with cause and link; stopped with the switch that stopped it), each round with its result, each finding by severity with its status and a link to its pull request, the spending for the round, the week and the month against each ceiling in dollars with token counts, each setup step's status and the two switches; every value equals the repository's records at the time of the copy. Walking every EVOLVE screen sends no request that writes, except the two switches. The structure and wording checks (AC-68, AC-70) pass on every screen and state, and the states come from one declaration. An admitted person whom S has not named for the repository is refused its screens through the screen and through direct requests (D-061) |
 | AC-EVO-18 | Only S uses the kill switch and the module switch (anyone else is refused through the screen and through direct requests). After S sets the kill switch for a repository, the runner's next check there stops the loop as in AC-EVO-09, and the repository's state record names the installation's switch, the actor and the time. After S switches `evolve` off, every connected fixture repository's loop is stopped at its next step boundary; after S switches it on, a loop that was running continues and one that was paused is still paused. S's switches clear neither a repository's own kill switch nor its stop instruction: with either set in the repository, the loop stays stopped whatever the application's switches say. A runner that cannot reach the installation starts no new step and records why. After the repository is disconnected, a stop that only the installation had set no longer holds its loop, and its own kill switch and stop instruction still do (U-53 A) (D-054, D-061) |
-| AC-EVO-19 | Before the first release the pilots have reached what U-45's answer names (under A: in CyberOS two clean audits in a row, each with fewer than 5 low findings, with every batch merged and the release candidate built from the commit the second audit read; in vietlott an install by the pinned line, setup and bootstrap done with bootstrap's batch merged into main by an approver, and one round closed on its integration branch), by rounds that the package's tooling ran after an install by the pinned line. For each such round the records, the costs and the pull requests are kept as evidence. A round run by hand is not counted (D-062) |
-| AC-EVO-20 | In a fixture repository with no rules file, no scheduled job starts an agent (AC-EVO-02). A setup session started by hand starts no agent, and says what is missing, without the owner's install record (the outside services, the statement on D-022, a setup ceiling); with it, the session opens the setup pull request, starts no round, stops at the setup ceiling and ends by naming that pull request and its open choices. No audit starts before the rules file is merged by the owner, the setup steps the strategy puts before the first audit (the CI gate, bootstrap) are recorded as done, and bootstrap's batch, which waits for an approver's approval, has merged (A10, L511). The one-off triage of setup's second step is recorded as not applicable (U-44 A). The setup status in the records names each step with its state (D-049, D-052) |
+| AC-EVO-19 | Before the first release CyberOS has reached the stop rule: two clean audits in a row, each with fewer than 5 low findings, with every batch merged, and the release candidate built from the commit the second audit read, by rounds that the package's tooling ran after an install by the pinned line. Under U-54 B a pilot repository made for it, with no SDD, has been installed by the pinned line, has run setup, bootstrap and rounds until one batch merged, has run every scheduled job of U-44 B at least once, and has made one release with release authority on. For each such round and release the records, the costs and the pull requests are kept as evidence. Nothing is installed or run in vietlott. A round run by hand is not counted (D-062) |
+| AC-EVO-20 | In a fixture repository with no rules file, no scheduled job starts an agent (AC-EVO-02). A setup session started by hand starts no agent, and says what is missing, without the owner's install record (the outside services, the statement on D-022, a setup ceiling); with it, the session opens the setup pull request, starts no round, stops at the setup ceiling and ends by naming that pull request and its open choices. No audit starts before the rules file is merged by the owner, the setup steps the strategy puts before the first audit (the CI gate, bootstrap) are recorded as done, and bootstrap's batch, which waits for an approver's approval, has merged (A10, L511). After the setup pull request merges, the one-off triage runs once over the fixture's open issues labelled as bugs, under the triage ceiling, and writes those that reproduce to the inbox; setup's second step is marked done only after it (A10, L507). The setup status in the records names each step with its state (D-049, D-052) |
 | AC-EVO-21 | Once a week the digest is delivered through the channel the rules file names and holds the rounds, the findings' trend, the costs against the ceilings, the open questions and a sample of three rejected findings from each round of the week, drawn with a recorded seed. None is delivered in the stopped state (D-049) |
+| AC-EVO-22 | In a fixture repository without the kit: a feature lane starts only for a plan the rules file's maintainer marked approved, runs after a round closes and before the next audit, fixes no audit finding, and its merged large feature returns the loop to focused mode. Where the rules file names a fitness score, fitness runs happen only in maintenance mode; a change is kept only when it improves the score on both corpora with no part worse than its tolerance; the proposing agents cannot read the held-out corpus, and the measuring job reports totals only; a change users would see waits for an approver's approval. In a fixture with the kit no feature or fitness lane starts (U-56 A) (D-049, D-056) |
+| AC-EVO-23 | On a fixture repository each scheduled job of U-44 B runs on its schedule and writes its results only as findings in the inbox format with its source linked: a planted crash found by fuzzing, shrunk to a small fixture; a corpus output that differs from its golden output; a planted issue that reproduces, whose finding carries a synthetic repro and no copied issue text; a new version of a listed dependency, low unless its changelog names a breaking change; a bench slowdown beyond the tolerance. An outside pull request gets one review comment and nothing else. A job that reads outside input runs its agent with no credential and no network beyond its source, and only its wrapper pushes, to the state branch; triage beyond its own weekly ceiling queues the items untriaged and lists them in the digest. A high inbox finding is verified within the hour. In the CyberOS repository's rules file only the jobs U-58's answer names are scheduled (U-58 B) (D-049) |
+| AC-EVO-24 | In a fixture whose last release reproduces a planted security finding: with release authority on, a hotfix is built from the release tag in the private place with its test, an adversarial verification, an area audit of its diff and two reviews, released as a patch and merged back; with it off, the hotfix ends as a prepared pull request in the private place and the fake host shows no tag, publication or deploy. In a fixture whose published version is confirmed to lose data: with release authority on, the stable channel moves back to the previous good version, the bad one is deprecated and never unpublished, its tag does not move, and a hotfix opens; with it off, the approvers are alerted through the private place and the digest channel and the fake host shows no change of channel. With the kill switch set, the stop instruction set, or the module off, neither a pending hotfix nor a pending release pull runs (U-55 A) (D-049, D-058) |
 
 ## 7. Risks (§11)
 
 | ID | Risk | Mitigation | Residual |
 |---|---|---|---|
-| R-34 | The loop merges a wrong fix with nobody looking | A second agent tries to refute every finding; every fix needs a test that fails without it; the full gate and a revert-first rule at combine; the project's merge rule on every batch (D-049, D-056); in CyberOS, C-37 and U-46 | A fix that passes its own test and the gate and is still wrong, as with any reviewed change |
+| R-34 | The loop merges a wrong fix with nobody looking | A second agent tries to refute every finding; every fix needs a test that fails without it; the full gate and a revert-first rule at combine; the project's merge rule on every batch (D-049, D-056); in CyberOS, C-37 and U-46 A | A fix that passes its own test and the gate and is still wrong, as with any reviewed change |
 | R-35 | Spending runs away | Ceilings for the round, the week and the month; no round without them; the twice-average trigger; circuit breakers; the kill switch (D-053 to D-055) | Cost is known when the provider reports it; a single step can overrun before its boundary |
 | R-36 | A secret in CI reaches an agent that reads hostile text | Agents that read outside text have no push right and no secret; least privilege per job; text from outside is data (D-049, D-055) | The agents that fix code run with the AI key in their job |
-| R-37 | The application's switches are trusted to stop at once and do not | They take effect at the runner's next read; the repository's own kill switch always exists; what an unreachable installation does is U-51 (D-054) | A step already running finishes or is abandoned at its next check, not at the click |
+| R-37 | The application's switches are trusted to stop at once and do not | They take effect at the runner's next read; the repository's own kill switch always exists; an unreachable installation stops new steps (U-51 A) (D-054) | A step already running finishes or is abandoned at its next check, not at the click |
 | R-38 | The copy in the application and the files in the repository disagree | The files are the truth; the copy is rebuilt from them and each screen says how old it is (D-052, D-061) | A screen can be behind by one delivery |
-| R-39 | EVOLVE is specified from a plan that has never run a round | The round run by hand before the revision is approved (DEC-329); proof as U-45's answer names, by rounds the tooling ran (D-062) | Rules of the plan that fail in practice change the package and, where they are baseline text, need a revision |
+| R-39 | EVOLVE is specified from a plan that has never run a round | The round run by hand before the revision is approved (DEC-329); proof by rounds the tooling ran (D-062) | Rules of the plan that fail in practice change the package and, where they are baseline text, need a revision |
 | R-40 | A module switched off hides records people need, SDD above all | Only S, recorded, nothing deleted, switching on restores every screen and operation (D-047) | Under U-50 A, while off nobody reads or exports that module's records through the application |
 | R-41 | The publication is designed with no real reader and fits later modules badly | Kept to one stream of pointers and the existing read operations; a synthetic reader in the tests (D-048) | BRAIN's needs are unknown until its own baseline; the stream may need a revision then. The stream keeps the actor of every event and never removes one, which the lawyer's reading on personal data (`brain-personal-data-law`, DEC-330) may bear on |
-| R-42 | The scope delays the first release | U-44 A keeps the tooling to the round and its guards; the application part is read-only apart from two switches (D-061) | Calendar risk, Stephen's; DEC-329 records February or March 2027 as the estimate |
+| R-42 | The scope delays the first release | U-44 B was chosen knowing its cost (about twice the tooling and tests); the application part stays read-only apart from two switches (D-061); event-only parts are proven on fixtures (proposal 34); the estimate is redone with the revision | Calendar risk, Stephen's: DEC-329's estimate of February or March 2027 was made for less tooling |
 | R-43 | The package's plan and this baseline say different things | The source is one place under SDD's gates (D-060); the departures are listed and checked (AC-EVO-15) | A reader of the old strategy repository sees rules that no longer apply |
 | R-44 | Findings, some of them security holes, are shown to people who should not see them | Security findings never leave the private place; the copy holds an opaque id only; who sees the screens is S's choice (D-049, D-061, U-47) | Ordinary open defects are visible to everyone S names |
 | R-45 | Beside SDD the loop produces more proposals than the approver answers | Proposals wait in the records and count as open; unanswered questions pause the loop (D-053, D-056) | The loop can stand paused on the approver, which is the intended failure |
-| R-46 | An agent that starts on a schedule, with no person in the session, breaks rules CyberOS has today (C-37, C-39) | The loop does not run in CyberOS before the constitution revision is adopted (DEC-329; §10) | Until then EVOLVE is proven on fixtures and in vietlott only |
+| R-46 | An agent that starts on a schedule, with no person in the session, breaks rules CyberOS has today (C-37, C-39) | The loop does not run in CyberOS before the constitution revision is adopted (DEC-329; §10) | Until then EVOLVE is proven on fixtures and, under U-54 B, in a pilot repository made for it |
 | R-47 | One signing key or channel now reaches every repository that runs EVOLVE as well as every installation | The kit's controls apply: the pinned signer, a reviewed change of the pin, tags only by the named holder (D-051) | The custody of the key is still an open item (`kit-key-custody`) |
-| R-48 | The second pilot is a repository where every merge to main deploys the live site and where agents work through the maintainer's account, so its batches are releases and the account proves nothing | A batch whose merge deploys is merged by an approver while release authority is off, and after the first batch one opens only when the release trigger holds (D-058); an act through a shared account counts only in the strategy's forms for it (D-055, U-52); U-45 A asks vietlott for one closed round, not for a batch after bootstrap | Bootstrap's own batch still deploys vietlott when an approver merges it; a pilot that runs under its maintainer's account does not exercise the dedicated identity |
-| R-49 | Under U-44 A a confirmed security finding that reproduces at the last release has no automatic fix path: the strategy makes it a hotfix, which the first release's tooling does not prepare | It is taken out of the round, goes to an approver as a question in the private place, and counts as open, so no audit is clean and the stop rule is not reached while it stands (D-049, AC-EVO-10) | The loop stays in focused mode, and the first release's proof in CyberOS (U-45) waits, until a person ships the fix |
+| R-48 | With vietlott out, EVOLVE standing alone is never run by a real agent before the release | U-54 B, a pilot repository made for it with no SDD; fixtures with a scripted agent for every criterion (D-062) | Under U-54 A the alone path and the jobs CyberOS does not run reach their first real repository after the release |
+| R-49 | The jobs that read outside input (triage, fuzzing, the corpus run, the dependency check; U-44 B) open the loop to hostile text | Their agents hold no credential and no push right; only a wrapper pushes, to a state branch protected for it; repros run in a sandbox with no network; outside text is data (A9.5, A7.5; AC-EVO-23) | A hostile input can still steer what such an agent reports; verification by a second agent is the check. In CyberOS, U-58 B schedules none of them |
+| R-50 | The kit's off setting switches a project's gate off by one line, and work merges unchecked (D-064) | The pull request that turns it off is judged with the kit on and needs a listed approver's approval (U-57 A); every check run while off says so and names the commit; the first push after it is on again checks everything; not used in CyberOS (proposal 33) | While off nothing is checked; a project whose only listed approvers act together can still turn it off |
 
 ## 8. Not changed
 
@@ -1063,31 +1157,34 @@ exclusions except "other modules" as qualified (D-028), install, upgrade and fir
 position and its open terms (D-032, U-11), "nothing to CyberSkill" (D-033), the security baseline (D-034). The
 application embeds no coding agent and runs no test (D-001, §8). Coding, generation and test execution stay outside the
 application. AI has no admission, permission, approval or acceptance authority in SDD and in the application (D-004,
-§3), as its clause in §2 says for EVOLVE. The non-goals of 1.0 except the parts that the two clauses on non-goals lift (EVOLVE and the module core; the kit's records tool accepting the loop's rows). Staged
+§3), as its clause in §2 says for EVOLVE. The non-goals of 1.0 except the parts that the two clauses on non-goals lift (EVOLVE and the module core; the kit's records tool accepting the loop's rows; the kit's off setting, D-064). Staged
 Spec-as-Source (U-05) and the optional toolkit adapters (U-01, U-02). Nothing is decided about BRAIN, OBSERVER or LUMI
 beyond what DEC-330 records, and nothing about the internal assistant beyond DEC-310.
 
 ## 9. Remains open, and after acceptance
 
-1. U-44 to U-53 are to be asked as batch 2. After Stephen's answers this draft is corrected (the departures table gains a
-   row for each part of the strategy that U-44's answer leaves out of the tooling), the merged text
-   `docs/product/baseline-v0.6.md` is made, and he accepts it by a statement naming its SHA-256.
-2. Stephen confirms at acceptance eight proposals that go beyond his recorded words: the stop rule is the switch out
+1. Batch 2 is answered (DEC-335) and written in. U-54 to U-58 are to be asked as batch 3
+   (`sdd/plan/ops/questions-batch-3-2026-11-29.md`). After Stephen's answers this draft is corrected where an answer
+   differs from the recommendation, the merged text `docs/product/baseline-v0.6.md` is made, and he accepts it by a
+   statement naming its SHA-256.
+2. Stephen confirms at acceptance nine proposals that go beyond his recorded words: the stop rule is the switch out
    of focused mode (proposal 6); a repository's stop instruction takes effect at the next step boundary (proposal 7);
    beside SDD a silent specification gives a proposal, not a fix (proposal 12); the copy of a disconnected repository
    stays in the application (proposal 16); the package is private and by grant (proposal 18); each batch pull request
    gets an agent review (proposal 23); no round starts without the owner's recorded statement on D-022 (proposal 29);
-   setup starts only by a person's hand after that statement (proposal 32). Proposal 25 (a decision row as an answer
-   beside SDD) is U-52's recommended answer and is decided by U-52.
-3. Offered in batch 1 and not chosen, so not in the first release: a switch per project (U-41 B); answers and starts
-   from the application (U-37 B, U-42 B); a hosted runner (U-31 C).
+   setup starts only by a person's hand after that statement (proposal 32); the kit's off setting is not used in
+   CyberOS (proposal 33). Proposal 25 (a decision row as an answer beside SDD) is decided by U-52 A.
+   Proposal 6 stays to be confirmed: DEC-335 answered U-45 with none of its options.
+3. Offered in batches 1 and 2 and not chosen, so not in the first release: a switch per project (U-41 B); answers and
+   starts from the application (U-37 B, U-42 B); a hosted runner (U-31 C); a second code host or agent tool (U-48 B);
+   reads and exports of a module that is off (U-50 B).
 4. Plan choices: how fine a step boundary is inside the fix step; how a repository's committed workflow files and changed templates follow a newer package (the kit stamps each workflow
    with the release it was written from and reports a mismatch, `docs/guide/kit.md` line 218); the record schema and
    file layout; the pin file and install directory; where a repository's kill
    switch sits; how a delivery from CI is proven to come from the connected repository; which of the application's
    jobs and organization tabs belong to which module; the release line of the application after the first release.
 5. Setup inputs: the ceilings of each project; the model versions; the private place for security findings; the
-   signing key of the package; the secrets of each repository's CI. For CyberOS and vietlott they are Stephen's.
+   signing key of the package; the secrets of each repository's CI. For CyberOS they are Stephen's, and the bot account of U-46 A is his to create.
 6. Licence: no term is stated for EVOLVE. Whether the terms being drafted for SDD (DEC-299) also cover the EVOLVE
    package is for Stephen and the lawyer (U-11, `kit-licence`).
 7. EVOLVE has run no round. `evolve-first-round` (DEC-329) is due before the EVOLVE revision is approved. If it runs
@@ -1103,8 +1200,8 @@ adoption of the constitution text (C-31) and Gate 1. This list is a starting poi
 
 **Constitution (`sdd/constitution.md`, v0.10 today).**
 
-0. **C-06** (the approver's complete project exports): if U-50 is answered A, the export is unavailable while S has
-   SDD off, and the clause says so.
+0. **C-06** (the approver's complete project exports): the export is unavailable while S has SDD off (U-50 A), and
+   the clause says so.
 1. **C-02**: "Spec-Driven Development" becomes "Spec-Driven Delivery" (DEC-331, `sdd-name-delivery`); the clause also
    says EVOLVE is the second module (D-046).
 2. **Header**: `derives_from` names baseline v0.6 for the clauses restated.
@@ -1118,7 +1215,7 @@ adoption of the constitution text (C-31) and Gate 1. This list is a starting poi
 5. **C-39**: a coding agent acts "only under a human's direction and session authorization". A scheduled start has no
    person in the session; the clause must say under whose standing authorization the loop runs and what stops it.
 6. **C-37**: its first sentence (pull requests "opened under Stephen's account") and its merge conditions against
-   U-46's answer, and, if the working branch comes to deploy on merge (open item `deploy-on-merge`, DEC-283), D-058's
+   U-46 A (a dedicated bot account opens and merges batch pull requests), and, if the working branch comes to deploy on merge (open item `deploy-on-merge`, DEC-283), D-058's
    rule that an approver merges a batch whose merge deploys. C-36's list of approvers names `zintaen` and
    `cyberskill-demo` (`sdd/sdd.toml`, `[review] approvers`), so under U-46 A either of them, when not the author,
    lets a loop batch merge; the revision says whether that is meant or whether loop batches need Stephen's. `evolve/` joins `app/`, `sdd/tools/` and `.github/` as a path whose pull requests need the
@@ -1137,7 +1234,7 @@ adoption of the constitution text (C-31) and Gate 1. This list is a starting poi
    today (C-37), so the kill switch's place must be one that those sessions' credentials cannot write, and the form
    in which Stephen's own acts count must be named (D-055).
 8a. **C-08** ("AI has no admission, permission, approval or acceptance authority"): the loop's agents merge a batch in
-   CyberOS only as U-46's answer allows; the clause says that this merge is no approval and that every approval C-37
+   CyberOS only as U-46 A allows; the clause says that this merge is no approval and that every approval C-37
    asks of a person stays a person's (the clause on §3 and D-004).
 8b. **C-21** (context, no provider training, retention of at most 30 days): it speaks of AI context for discovery. The
    loop sends CyberOS's code to the model provider, so the clause, or one beside it, states D-022 for the loop and
@@ -1151,7 +1248,7 @@ adoption of the constitution text (C-31) and Gate 1. This list is a starting poi
    lesson per round there (D-056); the clause says who gives a loop's lesson its control and owner.
 9. **C-38**: the loop's secrets in the CI secret store only, least privilege per job (D-055).
 10. **C-32, C-34**: say that no GOD override applies to EVOLVE's guardrails, and name the loop's identity in the role
-    register once U-46 is answered.
+    register (U-46 A).
 
 **Specification, plan, ADRs and tasks.**
 
@@ -1164,6 +1261,9 @@ adoption of the constitution text (C-31) and Gate 1. This list is a starting poi
     connection, a copy's age. Each is declared once and read back.
 13a. The kit's records tool (`status.py`) and its templates accept the loop's session kind and its rows in every
     project that has both modules, not only in CyberOS (D-056, AC-EVO-11).
+13b. The kit's off setting (D-064): its key in `[kit]`, `gate` and `review-evidence` passing with the notice while it
+    is off, the update job doing nothing, and under U-57 A the rule in `review-evidence` that a pull request turning
+    it off is never exempt from approval; the kit guide's sections 6, 8 and 9 say so.
 14. Work packages for EVOLVE under a prefix of their own, proposed `EVO-` (the release plan, §3). `ids.package_prefix`
     in `sdd/sdd.toml` holds one prefix today (line 92), so the records tool and its configuration change with it.
 15. `repository.governed` in `sdd/sdd.toml` (line 89) gains `evolve`, a `[gate-change]` change.
