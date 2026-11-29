@@ -2,7 +2,7 @@
 id: REV-SDD-025
 title: Revision v0.25 — change manifest (DEC-334 answer 14, DEC-335 answers 11 and 12 and DEC-336 stated; two tasks added to SDD-TEAM-01, one to SDD-DAY-01)
 date: 2026-11-29
-status: draft 5, the independent review of rounds 1 to 3 answered and DEC-336 added (§7); not a package candidate; not approved
+status: draft 6, the independent review of rounds 1 to 4 answered, DEC-336 included (§7); not a package candidate; not approved
 derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12), DEC-336 (Stephen's four-role walk; the walk by people new to SDD gates the release; recorded on branch analyst/release1-tracks-2026-11-29), open item day01-new-people-walk; open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md); finding EV1-07 of the SDD-TEAM-01 delivery review (sdd/records/evidence/team/gate2-review-ec2f1fea5-2026-11-29.md)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v025-2026-11-29 (local only)
@@ -19,7 +19,7 @@ Unlike revision v0.24 this revision is not restating only: DEC-335 answers 11 an
 and does, so SDD-TEAM-01 gains two tasks (T-TEAM01-11, T-TEAM01-12), and the full-separation promise of REQ-TEAM-11 and
 AC-TEAM-03 is restated first, as answer 12 asks. DEC-336 then moves the walk by people new to SDD out of SDD-DAY-01's
 Gate 2: T-DAY01-11 becomes Stephen's own four-role walk and T-DAY01-14 is added for the people walk, which gates the
-release. It adds no requirement or criterion, no other task, and no work package.
+release. It adds no requirement or criterion, no other task than T-TEAM01-11, -12 and T-DAY01-14, and no work package.
 
 What DEC-334 and DEC-335 decide for EVOLVE, the module core and baseline v0.6 (DEC-334 answers 1 to 13 and 15, DEC-335
 answers 1 to 10) is not spec debt of this specification: it waits for baseline v0.6 and the revision after it. Neither
@@ -82,8 +82,9 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
   and R-33's mitigation; spec §16 records the departure under DEC-335, and baseline v0.6 carries it into the baseline's
   own text.
 - **The baseline's U-27 A and AC-DAY-09.** Baseline v0.5 has people new to SDD walk before SDD-DAY-01's Gate 2 (U-27 A,
-  AC-DAY-09: "fixed and walked again before Gate 2"). DEC-336 moves that walk to before the candidate is frozen; spec §16
-  records the departure, and baseline v0.6 carries it.
+  AC-DAY-09: "fixed and walked again before Gate 2"), and its §4 collapse sentence ("checked by the first-session walk"),
+  R-25's mitigation and R-28's residual risk lean on that walk. DEC-336 moves it to before the candidate is frozen; spec
+  §16 records the departure from all five, and baseline v0.6 carries it.
 - **`keys-reset-serving-interval`** (PRG-2413): no decision; the 2026-12 monthly review.
 - **`ver01-shell-part`**: the shell part of T-VER01-04 is still decided with SDD-APPS-01's Gate 2; this revision only
   states what that part must do about a refused tag.
@@ -120,9 +121,11 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
    pull request and merges on the checks; Stephen tags `gate1-v025-<commit>`. Then `manifests-under-v025`: whether the
    recorded manifests of SDD-VER-01 and SDD-KEYS-01 still stand (neither package's delivered text changes here except
    T-VER01-04's shell part, which neither manifest offers). It also opens `pending:baseline-v06-team-exceptions` owner
-   analyst due baseline v0.6 acceptance: the baseline's AC-TEAM-03 and R-33 restated to the two exceptions, and U-27 A
-   and AC-DAY-09 to DEC-336 (spec §16). `day01-new-people-walk` (DEC-336, owner Stephen, due before the candidate is
-   frozen) is already open; T-DAY01-14 closes it.
+   analyst due baseline v0.6 acceptance: the baseline's AC-TEAM-03 and R-33 restated to the two exceptions, and U-27 A,
+   AC-DAY-09, the §4 collapse sentence, R-25's mitigation and R-28's residual risk to DEC-336 (spec §16).
+   `day01-new-people-walk` (DEC-336, owner Stephen, due before the candidate is frozen) is already open; T-DAY01-14
+   closes it. DEC-336's row (with PRG-2476) is on the package branch by the merge of analyst/release1-tracks-2026-11-29
+   (4dbb06036).
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited;
 that is expected for a package candidate.
@@ -172,3 +175,15 @@ walk on a fresh test installation (recording, SHA-256, fix and walk again kept);
 to SDD, after the release candidate, gating the release, not SDD-DAY-01; §29's authorization sentence and phase close;
 plan §6 row DAY-09 and §19 "Order"; REQ-DAY-11, AC-DAY-09 and §17's DEC-314 Q3 sentence; spec §16's second departure
 (baseline v0.5 U-27 A and AC-DAY-09); this manifest's §1, §2, §4 and §6.
+
+**Round 4** (the same reviewer, on draft 5 f2ac9fdd1): 0 medium, 6 low, 1 nit. All answered in draft 6:
+
+| Finding | Answer |
+|---|---|
+| L-R4-1 the departure left out baseline v0.5 §4's collapse sentence, R-25's mitigation and R-28's residual risk | spec §16, §4 above and §6 step 4 name all five |
+| L-R4-2 plan §19's environments and risks sentences still put the people walk before the Gate 2 | qualified "(T-DAY01-14, before the candidate is frozen; plan v0.22)"; R-28 adds Stephen's walk as the check before the Gate 2 |
+| L-R4-3 T-DAY01-14 depended on DEC-307 | "a release candidate built (DEC-305 naming), before the freeze" |
+| L-R4-4 nothing in the plan held the freeze to the walk | plan §1's release bullet: the 1.0.0 candidate is frozen only after T-DAY01-14 passed; T-DAY01-14 says so |
+| L-R4-5 DEC-336's row was not on the package's line | analyst/release1-tracks-2026-11-29 (6adcefe82) merged with a signed merge commit, 4dbb06036 |
+| L-R4-6 the opening paragraph still said "no other task" | "no other task than T-TEAM01-11, -12 and T-DAY01-14" |
+| N the tour question in row DAY-09 and T-DAY01-11 | both keep it for both walks, so row and task agree; no change |
