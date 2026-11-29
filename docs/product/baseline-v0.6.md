@@ -1,22 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.6
-status: draft — merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-11-29
+reviewed: 2026-11-29 (Stephen Cheng, the draft and its answers; independent agent review, draft rounds 9 to 27 and merged-text rounds 1 to 3, PRG-2480, PRG-2482, PRG-2483)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-11-29T09:53:49Z
 derives_from: v0.5 (docs/product/baseline-v0.5.md, sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347, tag baseline-v0.5-accepted, DEC-313)
 revision_scope: DEC-329, DEC-302, DEC-304, DEC-330, DEC-331, DEC-336 — the module core, the EVOLVE module and a first release of two modules, D-046 to D-064 (docs/product/baseline-v0.6-draft.md; inputs U-31 to U-58 answered by Stephen 2026-11-29, DEC-334, DEC-335 and DEC-340)
-subject_sha256: 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d
-subject_bytes: 365458
+accepted_subject_sha256: 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d
+accepted_subject_bytes: 365458
 ---
 
-# Product Baseline v0.6 — merged text for acceptance
+# Product Baseline v0.6 — acceptance record
 
-**Not accepted.** This file holds v0.5's frozen subject with the additive v0.6 deltas inserted and nothing removed; the
-readable list of the deltas is `docs/product/baseline-v0.6-draft.md`. Stephen accepts it by a statement naming the
-subject's SHA-256 above. Sixteen proposals in it are marked "Stephen to confirm at acceptance" (proposals 6, 7, 12, 16,
-18, 23, 24 in part, 26, 29, 32, 33, 34, 35, 36, 37 and 38). Acceptance is not Gate 1 and authorizes no implementation,
-provisioning, spending, release, push or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** — verdict as written: "ok làm theo đề xuất A" ("ok, go with option A"), answering the question whose option A named subject SHA-256 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d and the confirmation of all sixteen proposals (DEC-341). Recorded at 2026-11-29T09:53:49Z. This revision changes v0.5 only by the additive deltas of DEC-329, DEC-302, DEC-304, DEC-330 and DEC-331, with the inputs U-31 to U-58 as answered (DEC-334, DEC-335, DEC-340) and the departures of DEC-335 and DEC-336; no v0.5 sentence is removed. The readable list of the deltas is `docs/product/baseline-v0.6-draft.md`. The acceptance confirms proposals 6, 7, 12, 16, 18, 23, 24 in part, 26, 29, 32, 33, 34, 35, 36, 37 and 38, which went beyond his recorded words.
+
+Acceptance of v0.6 is not Gate 1, not adoption of a constitution revision, and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 
