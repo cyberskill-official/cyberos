@@ -2,8 +2,8 @@
 id: REV-SDD-025
 title: Revision v0.25 — change manifest (DEC-334 answer 14 and DEC-335 answers 11 and 12 stated; two tasks added to SDD-TEAM-01)
 date: 2026-11-29
-status: draft for the independent review; not a package candidate; not approved
-derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12); open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md)
+status: draft 2, the independent review of round 1 answered (§7); not a package candidate; not approved
+derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12); open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md); finding EV1-07 of the SDD-TEAM-01 delivery review (sdd/records/evidence/team/gate2-review-ec2f1fea5-2026-11-29.md)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v025-2026-11-29 (local only)
 ---
@@ -27,7 +27,7 @@ open spec-debt item covers it (their rows name only REQ-VER-04, and REQ-TEAM-11,
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.17. REQ-VER-04: a refused shell tag is deleted and pushed again, so only accepted `apps-v` tags count as published. REQ-TEAM-01: who counts among S and GOD holders. REQ-TEAM-04: the full-separation exceptions for the role letter and for which run awaits a proof. REQ-TEAM-11 and AC-TEAM-03: the same two exceptions. REQ-J05-08 and AC-61: "no proof by the evidence reviewer of that time" read as "no proof that counts" | §2 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.17. REQ-VER-04: a refused shell tag is deleted and pushed again, so only accepted `apps-v` tags count as published. REQ-TEAM-01: who counts among S and GOD holders. REQ-TEAM-04: the full-separation exceptions for the role letter and for which run awaits a proof. REQ-TEAM-11 and AC-TEAM-03: the same two exceptions. REQ-J05-08 and AC-61: "no proof by the evidence reviewer of that time" read as "no proof that counts". §16: the departure from baseline v0.5 AC-TEAM-03 and R-33 by DEC-335 | §2 |
 | `sdd/plan/plan.md` | version 0.22 (derives from spec v0.17). §6 rows 61, 70 and TEAM-03. §20 "Mechanism": the refused shell tag. §21: criteria, "Mechanism" and "Order" | §2 |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status and derives_from lines; point 3: the two exceptions to "verbatim" in full, and what the views read | DEC-335 answers 11 and 12 |
 | `sdd/tasks/tasks.md` | version 0.22 (derives from spec v0.17, plan v0.22). §1 row "v0.25 package". T-VER01-04: the refused shell tag, AC-VER-01 for the shells, two files. §31: the authorization sentence, T-TEAM01-11 and T-TEAM01-12 added, the phase close | §2 |
@@ -58,9 +58,15 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
 - **Row TEAM-03's "no edited line".** The words of answer 11 change sentences that `tests/assessments.test.ts` (a file of
   row TEAM-03) pins (`only S` of `designate_evidence_reviewer`), and answer 12 changes a full-separation outcome. The row
   now allows exactly those two kinds of edit, each listed with its line in the completion row, and no other.
-- **Which role words.** The glossary replaces only the letter S among the roles (`app/src/ui/terms.ts`, "Organization
-  owner"), so the new database check (row 70) looks for that letter only; "release authority", which the glossary also
-  replaces, is not a role letter, so DEC-335 answer 11 does not reach it and this revision does not ask it.
+- **Which role words.** The glossary's "Organization owner" entry replaces both the letter S and "release authority"
+  (`app/src/ui/terms.ts` line 28; plan §16), and `record_release` says "not the release authority (S)". Answer 11's
+  "the role letter is replaced by the glossary's words" therefore covers both words of that entry: T-TEAM01-11 replaces
+  both, and row 70's database check matches what that entry's `replacedTerms` matches (`tests/capabilities.test.ts`
+  line 82 is an expected pin change).
+- **The reviewer condition in full separation.** Offering the control to "the current evidence reviewer who did not
+  create the run" would offer it again to an evidence reviewer whose own proof does not count (for example because they
+  submitted the version). Baseline v0.5's three-or-more row keeps them from proving that version, so the control and the
+  item are not offered to them; row 61's test checks both sides.
 - **The resume view's mixed-case point** (EV1-07's low: who may prove from `proof_write_rule`'s case, whether the run is
   awaited from the version's) is not restated: with `counted_proof` read in every case it only matters for a run named
   by packages in different cases, and no decision covers it. It stays with `team01-wording-lows` for the 2026-12 review.
@@ -69,6 +75,9 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
 
 - **Baseline v0.6** (DEC-334 answers 1 to 13 and 15, DEC-335 answers 1 to 10): EVOLVE, the module core, the switches.
   They are baseline matters, then a revision of their own (sdd/plan/ops/release-1-plan.md, track B).
+- **The baseline's AC-TEAM-03 and R-33.** The two exceptions this revision makes depart from baseline v0.5 §9 AC-TEAM-03
+  and R-33's mitigation; spec §16 records the departure under DEC-335, and baseline v0.6 carries it into the baseline's
+  own text.
 - **`keys-reset-serving-interval`** (PRG-2413): no decision; the 2026-12 monthly review.
 - **`ver01-shell-part`**: the shell part of T-VER01-04 is still decided with SDD-APPS-01's Gate 2; this revision only
   states what that part must do about a refused tag.
@@ -111,4 +120,22 @@ that is expected for a package candidate.
 
 ## 7. Review history
 
-Not reviewed yet.
+**Round 1** (independent agent, high effort, on draft 7f0580563): 2 high, 3 medium, 7 low, 2 nits. All fixed in the next
+commit:
+
+| Finding | Answer |
+|---|---|
+| H1 the glossary entry replaces "release authority" too | T-TEAM01-11 replaces both; row 70 matches the entry's `replacedTerms`; §3 corrected; `capabilities.test.ts` pin listed |
+| H2 the control would be offered again to a reviewer whose own proof does not count | REQ-TEAM-04, AC-61, AC-TEAM-03, ADR-013 point 3 and T-TEAM01-12 exclude them; row 61's test checks both sides; `tests/ui/team_review_condition.test.ts` added to T-TEAM01-12's files |
+| M1 promises of unchanged outcomes and unedited suites left unqualified | tasks §31 intro, T-TEAM01-08, ADR-013 "Consequences", plan §21 residual risks now name the exceptions |
+| M2 the departure from baseline v0.5 AC-TEAM-03 and R-33 not recorded | spec §16 sentence; §4 line |
+| M3 the restated part of T-VER01-04 had no authorization sentence | tasks §30 intro |
+| L1 what `run_reviewer_proof` still does | ADR-013 point 3 and T-TEAM01-12 |
+| L2 `profile_catalog_default.test.ts` | added to T-TEAM01-11's files |
+| L3 what row 70's database check reads | named: `raise exception` messages and string literals returned into a view; `bootstrap_load` (command-line only) excluded, `bootstrap_load_view` checked |
+| L4 REQ-TEAM-04's exception list | "and which run awaits a proof" added |
+| L5 REQ-J05-08's first sentence | "without a proof that counts" |
+| L6 row VER-01 for the shells | the shell cases and `set_version.sh`'s refusal message |
+| L7 derives_from | the SDD-TEAM-01 delivery review added |
+| N-1 `team_counting.test.ts` comment and a declared non-member S | in T-TEAM01-11, with row TEAM-05 named |
+| N-2 the historical T-STATE01-06 note | left as it is, by the reviewer's own advice |
