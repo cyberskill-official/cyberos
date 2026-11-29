@@ -2,11 +2,10 @@
 // of the schema snapshot raises or returns for a screen holds a word the glossary's "Organization owner" entry replaces (the role
 // letter S and "release authority", app/src/ui/terms.ts), matched as replacedTerms matches them. The sentences read are the string
 // literals of each function body (the messages of `raise exception` and the literals a function returns into a view's answer are
-// among them), taken from the schema snapshot with comments left out; identifiers, and literals of one word (codes, keys,
-// catalog values such as relkind 'S'), are not sentences. bootstrap_load is not read:
-// only the command-line loader calls it (app/scripts/bootstrap-load.mjs); bootstrap_load_view, which the Organization screen
-// reads, is. Self-test: a seeded function with the letter in a message and in a returned sentence is found, and the same words in
-// a comment, an identifier or a one-word code are not.
+// among them), taken from the schema snapshot with comments left out; identifiers are not literals, and a catalog code compared
+// with relkind (relkind = 'S', a sequence) is not a sentence. bootstrap_load is not read: only the command-line loader calls it (app/scripts/bootstrap-load.mjs); bootstrap_load_view, which the Organization screen
+// reads, is. Self-test: a seeded function with the letter in a message, in a returned sentence and in a concatenated piece is
+// found, and the same words in a comment, an identifier or a relkind code are not.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,8 +15,8 @@ const OWNER = TERMS.filter((t) => t.term === "Organization owner");
 const NOT_READ = ["bootstrap_load"];
 
 /** Each function of a snapshot text with the string literals of its body, comments left out. */
-function literals(sql: string): Array<{ fn: string; text: string }> {
-  const out: Array<{ fn: string; text: string }> = [];
+function literals(sql: string): Array<{ fn: string; text: string; before: string }> {
+  const out: Array<{ fn: string; text: string; before: string }> = [];
   for (const m of sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$/g)) {
     const body = m[2];
     for (let i = 0; i < body.length; i++) {
@@ -30,13 +29,13 @@ function literals(sql: string): Array<{ fn: string; text: string }> {
         if (body[j] === "'") { if (body[j + 1] === "'") { s += "'"; j++; continue; } break; }
         s += body[j];
       }
-      out.push({ fn: m[1], text: s }); i = j;
+      out.push({ fn: m[1], text: s, before: body.slice(Math.max(0, i - 20), i) }); i = j;
     }
   }
   return out;
 }
-/** A literal without a space is a code, a key or a catalog value (`relkind = 'S'`), not a sentence. */
-const problems = (sql: string) => literals(sql).filter((l) => !NOT_READ.includes(l.fn) && /\s/.test(l.text))
+/** A literal compared with relkind is a catalog code (`relkind = 'S'`), not a sentence. */
+const problems = (sql: string) => literals(sql).filter((l) => !NOT_READ.includes(l.fn) && !/relkind\s*=\s*$/.test(l.before))
   .flatMap((l) => replacedTerms(l.text, OWNER).map((w) => `${l.fn}: "${w}" in '${l.text}'`));
 
 describe("the database's sentences name the organization owner in the glossary's words (plan §6 row 70; T-TEAM01-11)", () => {
@@ -56,14 +55,15 @@ describe("the database's sentences name the organization owner in the glossary's
     expect(texts.some((t) => t.includes("The system is read-only until the organization owner ends it."))).toBe(true);
   });
 
-  it("self-test: a seeded raised and returned sentence is found; a comment, an identifier, a one-word code and bootstrap_load are not read", () => {
+  it("self-test: a seeded raised and returned sentence is found; a comment, an identifier, a relkind code and bootstrap_load are not read", () => {
     const seeded = `CREATE OR REPLACE FUNCTION public.seeded(p_actor uuid)
  RETURNS jsonb
 AS $function$
 begin
   -- only S may call this (a comment)
   if p_actor is null then raise exception 'ERR_FORBIDDEN: only S does this' using errcode = 'P0001'; end if;
-  if p_kind = 'S' then return null; end if;
+  if c.relkind = 'S' then return null; end if;
+  if p_actor = p_actor then raise exception '%', 'only ' || 'S' || ' may'; end if;
   return jsonb_build_object("S", 1, 'reason', 'Ask the release authority, or S, about it''s state.');
 end $function$;
 CREATE OR REPLACE FUNCTION public.bootstrap_load(p_actor uuid)
@@ -71,9 +71,10 @@ CREATE OR REPLACE FUNCTION public.bootstrap_load(p_actor uuid)
 AS $function$ begin raise exception 'only S loads'; end $function$;`;
     expect(problems(seeded)).toEqual([
       `seeded: "S" in 'ERR_FORBIDDEN: only S does this'`,
+      `seeded: "S" in 'S'`,
       `seeded: "S" in 'Ask the release authority, or S, about it's state.'`,
       `seeded: "release authority" in 'Ask the release authority, or S, about it's state.'`,
     ]);
-    expect(problems(seeded.replace(/only S does this|Ask the release authority, or S, about it''s state\./g, "the organization owner"))).toEqual([]);
+    expect(problems(seeded.replace(/'S' \|\| /g, "").replace(/only S does this|Ask the release authority, or S, about it''s state\./g, "the organization owner"))).toEqual([]);
   });
 });
