@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 10)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 11)
 date: 2026-11-29
-status: package candidate 10 for Gate 1 in one-person mode (review rounds 1 to 9 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 11 for Gate 1 in one-person mode (review rounds 1 to 10 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -74,9 +74,12 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   `maintenance_windows`, `installation_decisions`, `installation_settings`, `export_runs`, `mirror_parity_runs`,
   `recovery_imports`, `recovery_claims`, `shell_handovers` (the shells' sign-in hand-over, round 9, H1) and the three
   module tables; every other table is SDD's. So the operator's jobs and the recovery import write SDD's tables only as
-  REQ-MOD-04's exceptions say; restore and the recovery import are the operator's work and read SDD's records only to
-  compare them (round 9, M1). An operation reads or writes what it touches itself or through the functions it calls, so
-  the connector's functions are SDD's guarded entry points (round 9, low 2).
+  REQ-MOD-04's exceptions say; restore and the recovery import are the operator's work: the recovery import reads SDD's
+  records only to compare them, and a restore loads them into an empty installation (round 9, M1; round 10, M2). An operation reads or writes what it touches itself or through the functions it calls, so
+  the connector's functions are SDD's guarded entry points (round 9, low 2). The rule leaves out `publish_event`'s
+  calls to record operations, and the module core's functions (`publish_event`, `set_module_state`, `module_guard`,
+  `module_on`, `module_state_public`, `module_state_view`, `read_module_events`) and `cron/mirror`'s (`mirror_objects`,
+  `record_object_mirror`) are named as the core's (round 10, M1 and low 3).
 - **What the core owns.** A function that reads or writes no table, itself or through the functions it calls, is the core's (spec REQ-MOD-02), so pure helpers such
   as `try_uuid`, `override_rules` and `cloud_adapter_host` carry no guard; two of them are called by CHECK constraints,
   which fire during a restore, and the schema test fails when such a function calls `module_guard` (round 6, H1).
@@ -389,9 +392,22 @@ in package candidate 10:
 | Finding | Answer |
 |---|---|
 | H1 shell sign-in falls to SDD | `shell_handovers` is the core's (ADR-014 point 1, plan §22, §3); `devices` described as the workstations' devices, which `end_admission` revokes; row MOD-04 tests a shell's sign-in hand-over while `sdd` is off |
-| M1 REQ-MOD-02 assigns the recovery import to SDD | REQ-MOD-02's operator work names "backup, restore and the recovery import, attachment parity, health and integrity checks", which read SDD's records only to compare them; ADR-014 point 1 and plan §22 say so |
+| M1 REQ-MOD-02 assigns the recovery import to SDD | REQ-MOD-02's operator work names "backup, restore and the recovery import, attachment parity, health and integrity checks", of which the recovery import reads SDD's records only to compare them and a restore loads them into an empty installation (corrected by round 10, M2); ADR-014 point 1 and plan §22 say so |
 | L1 Q3's mark not carried | "Stephen to confirm at Gate 1" at ADR-014 point 5, plan row MOD-03 and plan §22, and on REQ-MOD-02's sentence; Q3 says what changes under (B); "first exception" in row MOD-04 and T-MOD01-03 |
 | L2 whether callees count | REQ-MOD-02 and ADR-014 point 1: an operation reads or writes what it touches itself or through the functions it calls; `connector_result`, `connector_fail` and `connector_renew` are `sdd`'s guarded entry points |
+
+**Round 10** (independent agent, on e48be4d99; package commit e53c68641): high 0, medium 2, low 3; all four of round 9's
+findings fixed; the exempt list matches the recomputed assignment. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round10-e48be4d99.md` (SHA256SUMS-round-10). All
+fixed in package candidate 11:
+
+| Finding | Answer |
+|---|---|
+| M1 the transitive rule makes `publish_event` and `set_module_state` SDD's | The assignment rule leaves out `publish_event`'s calls to record operations, as the exempt-list check does, and names `publish_event`, `set_module_state`, `module_guard`, `module_on`, `module_state_public`, `module_state_view` and `read_module_events` as the core's (ADR-014 point 1, plan §22, T-MOD01-01) |
+| M2 restore does not only compare | REQ-MOD-02: the recovery import reads SDD's records only to compare them; a restore loads them into an empty installation (REQ-MOD-05); the bookkeeping's writes are REQ-MOD-04's second exception; §3 and the round 9 row corrected |
+| L1 connector functions and `devices` | "which read or write `devices` themselves" |
+| L2 the health path | `app/src/ops/health.ts:62` |
+| L3 `cron/mirror`'s functions | `mirror_objects` and `record_object_mirror` named as the core's beside `import_project_archive` and `recovery_imports_view` (ADR-014 point 4, plan §22) |
 
 ## 8. Package candidates
 
