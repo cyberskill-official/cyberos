@@ -216,17 +216,19 @@ in package candidate 3:
 
 ## 8. Package candidates
 
-**Candidate 2** (current): package commit `43813dcb6` on `rev/v0.26-2026-11-29` (signed), after review round 1. Subject
-SHA-256 at that commit (`git show 43813dcb6:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
+**Candidate 3** (current): package commit `897a6a9ec` on `rev/v0.26-2026-11-29` (signed), after review round 2. Subject
+SHA-256 at that commit (`git show 897a6a9ec:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
 
 | File | SHA-256 |
 |---|---|
 | `sdd/constitution.md` (v0.11, proposed; SHA-256 of the whole file, as DEC-316 named v0.10's) | `9cc841cccbc06ab623eedc41dcd5117586f247957a62a05e7aa5838579a2aa80` |
-| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `54b5e6971d5648fdb02c4414441f4cfdfae244ab526e2c5d24e0a239c0ccdb92` |
-| `sdd/plan/plan.md` (v0.23) | `6a894955fc5f498f0bf4f2239b37b4eea9b3576e61f2b2767dcd2be31329cb60` |
-| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `ec2e0f5eae76013f8230d069bd75589d76a386fc4e0fa8ffcbebda2c8643d173` |
-| `sdd/plan/adr/ADR-015-module-publication.md` | `08bd20739b3bcb93c3262db5a701860509f934370926b7dc6b90d658f0924bda` |
-| `sdd/tasks/tasks.md` (v0.23) | `775fc98a8426b17fe73298f16c2a76df25977f4f318b2d8529bfe99dd0413196` |
+| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `d0de1b36d2241dce7a6cd462c11050f89df1a8ef296ee2ecbfd6e775740d110e` |
+| `sdd/plan/plan.md` (v0.23) | `0e8a93fffc1c61f07df1c1dd8921afef25570f2718847374707b9ab78ab08a1e` |
+| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `02265e90fc5a3a6b9c1e93bdf71996d4e032b7ebb8a719350e1cfa1ac84bc2b6` |
+| `sdd/plan/adr/ADR-015-module-publication.md` | `096a6d79fceb372d32058f60b99d655d62fd2edfd6bfaeeb5ceea40e973a73e0` |
+| `sdd/tasks/tasks.md` (v0.23) | `48414f6c9bf3a44c68627e237df685d825f005c15db1f0f142293e1990ddb056` |
+
+**Candidate 2** (superseded): package commit `43813dcb6`, reviewed in round 2; constitution `9cc841cc…aa80`, spec `54b5e697…db92`, plan `6a894955…cb60`, ADR-014 `ec2e0f5e…d173`, ADR-015 `08bd2073…4bda`, tasks `775fc98a…3196`.
 
 **Candidate 1** (superseded): package commit `94f6ce8da`, reviewed in round 1; constitution `a8697006…c104`, spec
 `147e9dca…8dd1`, plan `3d7f3d1b…4adc`, ADR-014 `1611c14b…f7c8`, ADR-015 `e93f4756…5991`, tasks `564013b8…5315`.
