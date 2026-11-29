@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 3)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 4)
 date: 2026-11-29
-status: package candidate 3 for Gate 1 in one-person mode (review rounds 1 and 2 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 4 for Gate 1 in one-person mode (review rounds 1 to 3 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -72,29 +72,34 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
 - **Three guard layers (review rounds 1 and 2, H1).** SDD reads both through `service_role` functions and through 50
   tables read under the person's session, so no single layer covers every path: a guard call in every `sdd` entry point
-  (a function the application calls by `.rpc` or a job calls; not trigger functions, policy helpers or internal helpers,
-  so the core's recovery import and restores still write; round 2, M4), after recovery's, which stays first so that a
+  (every `sdd` function granted to `service_role` except trigger functions, functions named in a policy expression and a
+  declared list of internal helpers, so the core's recovery import and restores still write; round 2, M4; defined from
+  the SQL side because the application calls most functions through wrappers, round 3, M1), after recovery's, which stays first so that a
   recovery is never reported as a module being off; one restrictive `SELECT` policy `(select module_on('sdd'))` on every
   `sdd` table granted to `authenticated`, `module_on` being `SECURITY DEFINER` and granted to `authenticated` as
   `is_member_here` is (round 2, M1); and the middleware answering the code by the route prefixes of the modules that have
   a switch, `/` matched exactly and left to the page, so sign-in and the waiting statement stay (round 2, H1).
-  Service-role table reads, which policies do not bind, are caught by the coverage test's scan (round 2, M3). The database layers decide what is reachable; the middleware gives the person the code.
+  Service-role table reads, which policies do not bind, are caught by the coverage test's scan of every `.from` and
+  embedded `select` resource, whatever variable holds the client (round 2, M3; round 3, M2). Requests without a session
+  (signed out, connector, jobs) are left to the page's sign-in, the function guard or the job's `skipped` (round 3, low 3). The database layers decide what is reachable; the middleware gives the person the code.
   Revoking the table grants was weighed and left: right in the end, but it rewrites every direct read of SDD.
 - **The registry.** The database cannot read `app/src/modules.ts`, so a migration seeds `module_registry` with the same
   content (switch, parts, event kinds and their record operations, readers) and the coverage test fails on any difference
-  (review round 1, M4). `core` is a row with no switch, which the switch refuses (round 2, M7); only migrations write the
-  table (round 2, low 2).
+  (review round 1, M4). `core` is a row with no switch, which the switch refuses (round 2, M7); only the table's owner writes it, the triggers exempting the owner so a release's migration and
+  the tests can (round 2, low 2; round 3, low 1).
 - **Which jobs, views and tabs are SDD's.** Spec REQ-MOD-02 now says that the operator's work of REQ-MOD-05 is the core's
   even where it reads a module's records. So `cron/inference` and `cron/notices` are `sdd`'s, and `cron/export`,
   `cron/mirror`, `ops/health-check` and `ops/journal-check` (an integrity check) are the core's (review round 1, M1).
   `org_admin_view` is split into a core view and an `sdd` view; the frame reads the turn count only while `sdd` is on; with
   `sdd` off, `/` sends S to the Organization screen and shows anyone else a page saying SDD is off (M2).
 - **Notices after switching on.** The notices job keeps growth not yet notified across runs, so the baseline is taken at
-  the switch-on itself: the switch's route records each person's current count without sending before it answers, and
-  the job falls back to that only for a person whose pass failed (round 1, M3; round 2, M6).
+  the switch-on itself: the switch's route records each person's current count without sending before it answers
+  (`record_notice_reach` with `p_advance => true`, round 3, M4), and the job falls back to that only for a person whose
+  pass failed (round 1, M3; round 2, M6). The pass is built and accepted in T-MOD01-03 and row MOD-03 (round 3, low 5).
 - **What SDD publishes.** Three kinds (`sdd.decision`, `sdd.revision`, `sdd.delivery_version`) and the core's
   `core.module_switched`, each with a record operation keyed by the subject identifier that returns the canonical record,
-  over whose output the digest is computed (round 2, M5). The baseline leaves the kinds to the module; these are the acts a later module would need to
+  over whose output the digest is computed as `canonical_sha256`, the operation running with `TimeZone` set to UTC so
+  the bytes do not depend on the session (round 2, M5; round 3, M3). The baseline leaves the kinds to the module; these are the acts a later module would need to
   attach to SDD's work, and adding a kind is a release (proposal 27). Events are written by the act's function, not by
   triggers on record tables (ADR-015, Alternatives), under a transaction advisory lock so that `seq` follows commit order
   (review round 1, H2), taken as the act's last statement so it cannot deadlock (round 2, low 1); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
@@ -139,6 +144,11 @@ No other question: every other point is decided by DEC-341, DEC-342 or the analy
   delete (`forbid_change`), and `package_revision_guard` lets only `status`, `ready_at` and `ready_by` change;
   `fromPostgres` in `app/src/domain/errors.ts` maps `ERR_MAINTENANCE` to `UNAVAILABLE`.
 - `app/src/app/admin/page.tsx`: the Organization screen's four tabs People, Projects, AI and Maintenance.
+- `app/src/domain/packages.ts`, `deliveries.ts`, `connector.ts`, `notices.ts` and others call database functions through a
+  wrapper `call(db, fn, args)`; only 25 literal `.rpc("…")` calls exist. `record_notice_reach` sets `last_count` only when
+  `p_advance` is true (l.7430-7448); the failure path passes false (`notices.ts:176`). `canonical_sha256(jsonb)` exists
+  (l.3018), and `export_archive_response`, `bootstrap_at` and `keep_archive_files` set `TimeZone` to UTC (l.4364, l.2556,
+  l.5785). `maintenance_guard` takes ROW SHARE against `set_maintenance`'s EXCLUSIVE (l.5838, l.9058).
 - `app/src/app/page.tsx`: `/` shows the sign-in `Gate` signed out (l.27) and the waiting statement to a person not
   admitted (l.48); sign-in outcomes redirect to `/?signin=…`. `app/src/ui/load.ts` reads SDD tables through the service
   role (`transitionClient()`, `app/src/db/server.ts:80`), and `app/src/app/layout.tsx:13` reads the turn count for the
@@ -213,6 +223,23 @@ in package candidate 3:
 | L3 the empty-module rule unlabelled | REQ-MOD-03 labels it (P, the analyst's, until revision v0.27) and §16 lists it |
 | L4 `layout.tsx` reads the turn count | Added to T-MOD01-03; the title reads it only while `sdd` is on |
 | L5 signed download address after switch-off | Stated as residual (ADR-014 Consequences, plan §22 residual risks) |
+
+**Round 3** (independent agent, on bb66ce8e0; package commit 897a6a9ec): high 0, medium 4, low 5; of round 2's findings 9
+fixed and 4 partly (their remainder counted as round 3's mediums). Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round3-bb66ce8e0.md` (SHA256SUMS-round-3). All fixed
+in package candidate 4:
+
+| Finding | Answer |
+|---|---|
+| M1 the `.rpc("<name>")` rule misses wrapper calls | Entry points defined from the SQL side: every function of the module granted to `service_role`, except trigger functions, functions named in a policy expression and a declared list of internal helpers; the test fails when a listed name appears as a string literal in `app/src` (ADR-014 point 4, plan §22, T-MOD01-03) |
+| M2 the scan pattern matches no existing read | Any `.from("<t>")` and any embedded `t(` in a `.select`, whatever client or variable, of a module's table from a file neither under its prefixes nor on its list of direct readers (ADR-014 point 1, plan §22, T-MOD01-01) |
+| M3 the digest depends on the session's time zone | Each record operation is declared with `SET "TimeZone" TO 'UTC'`; the digest is `canonical_sha256` of its output; row MOD-05 reads from a session in another zone (ADR-015 point 3, plan §22, T-MOD01-04) |
+| M4 the baseline pass named the failure-path call | `record_notice_reach(p_user, p_count => <current count>, p_advance => true)`, no recipient or outcome, for the pass and for the job's fallback (ADR-014 point 5, plan §22, T-MOD01-03) |
+| L1 registry triggers against the owner | The triggers refuse insert, update, delete and truncate for every role but the table's owner, so a release's migration and the tests can write it |
+| L2 `module_guard`'s lock mode | VOLATILE, ROW SHARE as `maintenance_guard`; `set_module_state` takes EXCLUSIVE |
+| L3 requests without a session | Not checked by the middleware; left to the page's sign-in, the function guard or the job's `skipped` |
+| L4 `module_states` immutability by privilege only | `forbid_change` and `forbid_truncate` triggers, as `decisions` has (ADR-014 point 2, plan §22, T-MOD01-02) |
+| L5 the baseline pass accepted by a row without its case | Moved to T-MOD01-03, whose row MOD-03 has the case |
 
 ## 8. Package candidates
 
