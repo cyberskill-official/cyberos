@@ -115,6 +115,57 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect([await offered(run, v1, B), await offered(run, v2, B), await proofItem(project, run, B)]).toEqual([false, false, false]);
   });
 
+  /** Full separation: A approves; B, C, D, E are members; D created the run and contributed. */
+  async function fiveRun() {
+    const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person(); const E = await t.person();
+    const { project, pkg } = await t.project(A, [B, C, D, E]);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);
+    return { A, B, C, D, E, project, pkg, rev, k, run };
+  }
+  const rowOf = async (sub: { id: string; delivery: string }, run: string, actor: string) =>
+    ((await t.rpc("delivery_view", [sub.delivery, actor])).submissions as Array<{ id: string; named_runs: NamedRun[] }>)
+      .find((s) => s.id === sub.id)!.named_runs.find((r) => r.id === run)!;
+  const proofItems = async (project: string, actor: string) =>
+    ((await t.rpc("resume_view", [actor])).projects as Array<{ project_id: string; waiting: Array<{ kind: string; href: string }> }>)
+      .find((p) => p.project_id === project)?.waiting.filter((w) => w.kind === "proof").map((w) => w.href) ?? [];
+
+  it("a run named by two deliveries: the delivery whose version has no proof that counts still offers the control and the home item (review round 4 H-1)", async () => {
+    const { B, C, D, E, project, pkg, rev, run } = await fiveRun();
+    const x = await t.submit(pkg, rev, C, { declared: [D], runs: [run] });
+    const y = await t.submit(pkg, rev, E, { declared: [D], runs: [run] });
+    expect(x.delivery).not.toBe(y.delivery);
+    await t.designate(project, C);
+    const p = await t.prove(run, C);                                   // counts for Y; not for X, which C submitted
+    expect([await t.counted(run, y), await t.counted(run, x)]).toEqual([p.proof_id, null]);
+    await t.designate(project, B);
+    expect(await rowOf(y, run, B)).toMatchObject({ proof: { verdict: "pass" }, can_prove: false });
+    expect(await rowOf(x, run, B)).toMatchObject({ proof: null, can_prove: true });
+    const items = await proofItems(project, B);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toContain(`/deliveries/${x.delivery}`);
+    const q = await t.prove(run, B);
+    expect(await t.counted(run, x)).toBe(q.proof_id);                 // the run's newest proof by its evidence reviewer: Y counts it too
+    expect([(await rowOf(x, run, B)).can_prove, await proofItems(project, B)]).toEqual([false, []]);
+  });
+
+  it("the latest version accepted at Gate 2: the superseded version's row offers no control (review round 4 M-1)", async () => {
+    const { A, B, C, D, project, pkg, rev, k, run } = await fiveRun();
+    const v1 = await t.submit(pkg, rev, C, { declared: [D], runs: [run] });
+    const v2 = await t.submit(pkg, rev, D, { declared: [D], runs: [run], delivery: v1.delivery });
+    await t.designate(project, C);
+    const p = await t.prove(run, C);
+    await t.assess(v2, C);
+    expect(await t.accept(v2, A, { contract: k.contract_id, run })).toMatchObject({ status: "accepted" });
+    await t.designate(project, B);
+    expect(await rowOf(v1, run, B)).toMatchObject({ proof: null, can_prove: false });
+    expect(await rowOf(v2, run, B)).toMatchObject({ proof: { verdict: "pass" }, can_prove: false });
+    expect([await offered(run, v1, B), await proofItems(project, B)]).toEqual([false, []]);
+    expect(await t.counted(run, v2)).toBe(p.proof_id);
+  });
+
   it("only the service role may ask proof_offered", async () => {
     const grants = await t.q<{ g: string }>(`select grantee as g from information_schema.routine_privileges where routine_name = 'proof_offered' order by grantee`);
     expect(grants.map((g) => g.g)).toContain("service_role");

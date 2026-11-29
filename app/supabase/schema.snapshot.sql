@@ -6735,8 +6735,11 @@ begin
   if v_rule->>'case' <> 'full' then return true; end if;                          -- one and two people: whoever the case lets prove
   select project_id into v_project from run_manifests where id = p_run;
   return coalesce(is_current_evidence_reviewer(v_project, p_actor), false)
-     -- the latest undecided version (the one proof_write_rule names) has no proof that counts: a superseded version's row offers none
-     and (v_rule->>'submission' is null or counted_proof(p_run, (v_rule->>'submission')::uuid) is null)
+     -- the given version is the latest of its own delivery and has no Gate 2 decision: a superseded or decided version's row offers
+     -- none (review rounds 3 and 4), while another delivery naming the run does not hide this one's (round 4 H-1)
+     and exists (select 1 from submissions s where s.id = p_submission
+                   and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
+                   and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2))
      and not exists (select 1 from proofs pf where pf.run_manifest_id = p_run and pf.assessed_by = p_actor
                       and pf.assessed_by = evidence_reviewer_at(pf.project_id, pf.created_at));
 end $function$;
@@ -8208,13 +8211,15 @@ begin
                                where sr.run_manifest_id = rm.id
                                  and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
                                  and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
+                                 -- review round 4 H-1: the newest such version for which proof_offered offers the proof, so a run named
+                                 -- by two deliveries still yields the item of the one that awaits it
+                                 and proof_offered(rm.id, s.id, p_actor)
                                order by s.created_at desc limit 1) nd
          -- 0126 (REQ-J01-05, REQ-TEAM-04), 0130 (state audit M-1): who may prove is record_proof's rule (proof_write_rule), which
          -- proof_offered asks; the proof awaited, in every case, is the one counted_proof counts (0141)
          where rm.project_id = p.id
-           -- 0141 (T-TEAM01-12, DEC-335 answer 12): offered while that version has no proof that counts, by proof_offered, the function
-           -- delivery_view's can_prove calls
-           and proof_offered(rm.id, nd.submission_id, p_actor)
+           -- 0141 (T-TEAM01-12, DEC-335 answer 12): offered while that version has no proof that counts, by proof_offered (in nd), the
+           -- function delivery_view's can_prove calls
         union all
         -- submitter: the latest assessment of each criterion on the latest undecided version of their deliveries (0084, AC-47)
         select jsonb_build_object('kind', 'assessment', 'label', 'Assessment on ' || dl.title || ' — version ' || s.version || ', ' || a.criterion_id || ': '
