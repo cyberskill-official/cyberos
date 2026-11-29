@@ -2,7 +2,7 @@
 id: OPS-QUESTIONS-BATCH-3
 title: Questions for Stephen, batch 3 — what DEC-335's answers open before baseline v0.6 can be merged and accepted
 date: 2026-11-29
-status: drafted by the analyst; not asked yet. Answers are recorded as a decision row by an analyst session, not here
+status: answered by DEC-340 (2026-11-29): Q1 vietlott as the second pilot, with follow-up A; Q2 A, Q3 A, Q4 B, Q5 A. The answers are recorded in that decision row, not here
 derives_from: DEC-333, DEC-335 (its open items evolve-second-pilot and evolve-hotfix-when-stopped); docs/product/baseline-v0.6-draft.md (inputs U-54 to U-58); the auto-evolve strategy 1.4.0 (STRATEGY.md at tag v1.4.0, cited by section and line as in the draft)
 owner: Stephen Cheng (answers); Claude (analyst, questions and recommendations)
 ---
