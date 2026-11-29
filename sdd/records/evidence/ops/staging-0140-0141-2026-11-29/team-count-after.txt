@@ -1,0 +1,7 @@
+GUARD PASSED: HEAD 18d424b225637924dde81b18648d87d7f2ef47c3; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+bd2a39c89e3b4a602137dcfc704da57a2556ea1df7b32c7e77cfa79e3483da9e  0140_team_owner_words.sql
+37e618fd59967c43f7dfa95d699d91a3d08a022dc90b8aa50659a3e965e3b3d8  0141_team_proof_offered.sql
+read only: on; at 2026-11-29 16:33:43.134074+00
+TEAM COUNT by counted people: {"projects":{"one":0,"two":9,"three_or_more":3,"none":0,"total":12},"packages":{"one":0,"two":1,"three_or_more":0,"none":0,"total":1}}
+RESULT: counted, nothing written
