@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 7)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 8)
 date: 2026-11-29
-status: package candidate 7 for Gate 1 in one-person mode (review rounds 1 to 6 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 8 for Gate 1 in one-person mode (review rounds 1 to 7 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -70,7 +70,7 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   parts, so that an installation upgraded to v0.27 still has EVOLVE off until S switches the real module on (proposal 5;
   review round 1, M5). AC-MOD-04's case with `evolve` on waits for v0.27. The alternative, leaving `evolve` out until
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
-- **What the core owns.** A function that reads or writes no table is the core's (spec REQ-MOD-02), so pure helpers such
+- **What the core owns.** A function that reads or writes no table, itself or through the functions it calls, is the core's (spec REQ-MOD-02), so pure helpers such
   as `try_uuid`, `override_rules` and `cloud_adapter_host` carry no guard; two of them are called by CHECK constraints,
   which fire during a restore, and the schema test fails when such a function calls `module_guard` (round 6, H1).
   Functions granted to no role are assigned too, so `drop_provider_keys`, which `end_admission` calls, is on the exempt
@@ -100,7 +100,9 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   seeded rows join `MIGRATION_SEEDED` in `restore-export.mjs`, and `module_events.seq` takes a sequence default as
   `proofs.seq` does, so a backup taken after v0.26 restores (round 4, H2).
 - **Which jobs, views and tabs are SDD's.** Spec REQ-MOD-02 now says that the operator's work of REQ-MOD-05 is the core's
-  even where it reads a module's records. So `cron/inference` and `cron/notices` are `sdd`'s, and `cron/export`,
+  even where it reads or writes a module's records (round 7, M2: its bookkeeping, an object's mirror status and log and
+  the journal's appends, is REQ-MOD-04's second exception, the analyst's reading of D-047's "the operator's work stays").
+  So `cron/inference` and `cron/notices` are `sdd`'s, and `cron/export`,
   `cron/mirror`, `ops/health-check` and `ops/journal-check` (an integrity check) are the core's (review round 1, M1).
   `org_admin_view` is split into a core view and an `sdd` view; the frame reads the turn count only while `sdd` is on; with
   `sdd` off, `/` sends S to the Organization screen and shows anyone else a page saying SDD is off (M2).
@@ -149,7 +151,7 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
 
 **Q2. Ending an admission while SDD is off (review round 6, M2).** Spec REQ-MOD-04 says no record of an off module is
 changed or deleted, and REQ-MOD-05 keeps admission always on. Ending an admission today ends the person's memberships,
-settles and releases their allowance reservations, refuses their queued jobs and drops their keys (`end_admission`,
+settles or releases their allowance reservations, refuses their queued and claimed jobs and drops their keys (`end_admission`,
 schema snapshot l.4211-4229), all of them SDD's records; baseline v0.6 has the same tension between D-047 ("deletes no
 record") and AC-KEY-03 ("a member's key is removed when that member's admission ends").
 - (A, recommended, written into REQ-MOD-04 as an exception marked "Stephen to confirm at Gate 1") Ending an admission
@@ -325,6 +327,22 @@ package candidate 7, M2 written as the recommended option and asked as Q2:
 | M3 "granted to no role" not enforced | The migration revokes all on `module_events` and execute on `publish_event` from `service_role`; row MOD-05 tests both refused; `set_module_state` is `SECURITY DEFINER` (ADR-014 point 3, ADR-015 points 1 and 2, plan §22, T-MOD01-02 and -04) |
 | L1 AC-85's order untested | Row 85 also uses `off = "yes"` and checks the proposal 33 and C-37 message |
 | L2 two wrong copies in ADR-014 | "they run inside an entry point, a core act or a trigger and answer no record content"; `is_current_approver` "reached only from `sdd` functions (41 today)" |
+
+**Round 7** (independent agent, on 6ef1ca3a9; package commit 9da73ccdc): high 0, medium 2, low 6; of round 6's findings
+H1, M1, M3 and L1 fixed, L2 partly (low 4), M2 asked as Q2; the exempt list matches the call graph. Report stored
+unchanged: `sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round7-6ef1ca3a9.md`
+(SHA256SUMS-round-7). All fixed in package candidate 8:
+
+| Finding | Answer |
+|---|---|
+| M1 "reads or writes no table" ambiguous | "itself or through the functions it calls" in every copy (ADR-014 points 1 and 4, plan §22, T-MOD01-01 and -03, §3) |
+| M2 the operator's jobs write SDD records while off | REQ-MOD-02 says "reads or writes"; REQ-MOD-04 states the operator's bookkeeping (mirror status and log, journal appends) as a second exception, the analyst's reading of D-047, and REQ-MOD-06 names both; ADR-014 point 5; row MOD-03 leaves `objects.mirror_status`, `object_mirror_log` and `journal` out of its digest comparison and mirrors an object uploaded before the switch-off |
+| L1 `module_states` keeps `service_role`'s insert | Insert, update and delete revoked; only `set_module_state` writes it; row MOD-02 tests it (ADR-014 point 2, plan §22, T-MOD01-02) |
+| L2 the exception names fewer acts | "refuses their queued and claimed jobs, settles or releases their reservations" in REQ-MOD-04, row MOD-04, T-MOD01-03 and §4 Q2 |
+| L3 default-privilege line numbers | Tables l.9913, functions l.9912 (ADR-015, plan §22) |
+| L4 `bootstrap_load` not a direct caller | "41 direct callers …; `bootstrap_load` reaches it through `acceptance_blockers_unscoped`" |
+| L5 row MOD-03's schema test a subset | It adds the list-against-graph, CHECK/default/index and string-literal checks, each with a planted case |
+| L6 wording in T-MOD01-02 to -04 | Duplicates removed, grants stated per function, the exception in its own sentence |
 
 ## 8. Package candidates
 
