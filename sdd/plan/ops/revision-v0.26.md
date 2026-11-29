@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 11)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 12)
 date: 2026-11-29
-status: package candidate 11 for Gate 1 in one-person mode (review rounds 1 to 10 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 12 for Gate 1 in one-person mode (review rounds 1 to 11 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -172,7 +172,8 @@ record") and AC-KEY-03 ("a member's key is removed when that member's admission 
   memberships and keys remain until then, and something must run the rest at switch-on.
 
 Under (A), spec REQ-MOD-02 also says that ending an admission is the core's, marked "Stephen to confirm at Gate 1"
-(review round 8, M1).
+(review round 8, M1). Under (B) or (C), `end_admission` is `sdd`'s guarded entry point, `drop_provider_keys` leaves the
+exempt list, and REQ-MOD-02's sentence, ADR-014 point 4, plan §22, row MOD-04 and T-MOD01-03 change with it.
 
 **Q3. The operator's bookkeeping while SDD is off (review round 8, M2).** AC-MOD-03, the baseline's text, which governs,
 and D-047 say no record of an off module is changed. The core's operator jobs keep running while SDD is off (REQ-MOD-05),
@@ -408,6 +409,18 @@ fixed in package candidate 11:
 | L1 connector functions and `devices` | "which read or write `devices` themselves" |
 | L2 the health path | `app/src/ops/health.ts:62` |
 | L3 `cron/mirror`'s functions | `mirror_objects` and `record_object_mirror` named as the core's beside `import_project_archive` and `recovery_imports_view` (ADR-014 point 4, plan §22) |
+
+**Round 11** (independent agent, on 0d0487a44; package commit bdaa5bc7d): high 0, medium 0, low 4; all five of round 10's
+findings fixed; the assignment and the exempt list recomputed and exact. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round11-0d0487a44.md` (SHA256SUMS-round-11). All
+fixed in package candidate 12:
+
+| Finding | Answer |
+|---|---|
+| L1 the schema test narrower in plan and task | "an exempt function, a trigger function or a policy helper calls `module_guard`" at plan §22 (twice), row MOD-03 and T-MOD01-03 |
+| L2 spec §16 names one analyst rule | §16 adds REQ-MOD-04's two exceptions and REQ-MOD-02's matching sentences as the analyst's, Stephen to confirm at Gate 1 (§4 Q2, Q3) |
+| L3 Q2 not carried everywhere | "(Q2 (A), Stephen to confirm at Gate 1)" after `end_admission` in ADR-014 point 4 and plan §22; R-40's "nothing deleted except as REQ-MOD-04's first exception says"; §4 Q2 says what changes under (B) or (C) |
+| L4 `export_snapshot` not named the core's | Named with the four operator functions in ADR-014 point 4 and plan §22, as the backup |
 
 ## 8. Package candidates
 
