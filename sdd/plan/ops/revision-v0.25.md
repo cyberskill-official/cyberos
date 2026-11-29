@@ -2,7 +2,7 @@
 id: REV-SDD-025
 title: Revision v0.25 — change manifest (DEC-334 answer 14 and DEC-335 answers 11 and 12 stated; two tasks added to SDD-TEAM-01)
 date: 2026-11-29
-status: draft 2, the independent review of round 1 answered (§7); not a package candidate; not approved
+status: draft 3, the independent review of rounds 1 and 2 answered (§7); not a package candidate; not approved
 derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12); open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md); finding EV1-07 of the SDD-TEAM-01 delivery review (sdd/records/evidence/team/gate2-review-ec2f1fea5-2026-11-29.md)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v025-2026-11-29 (local only)
@@ -28,9 +28,9 @@ open spec-debt item covers it (their rows name only REQ-VER-04, and REQ-TEAM-11,
 | File | Change | Source |
 |---|---|---|
 | `sdd/specs/sdd-first-gui/spec.md` | version 0.17. REQ-VER-04: a refused shell tag is deleted and pushed again, so only accepted `apps-v` tags count as published. REQ-TEAM-01: who counts among S and GOD holders. REQ-TEAM-04: the full-separation exceptions for the role letter and for which run awaits a proof. REQ-TEAM-11 and AC-TEAM-03: the same two exceptions. REQ-J05-08 and AC-61: "no proof by the evidence reviewer of that time" read as "no proof that counts". §16: the departure from baseline v0.5 AC-TEAM-03 and R-33 by DEC-335 | §2 |
-| `sdd/plan/plan.md` | version 0.22 (derives from spec v0.17). §6 rows 61, 70 and TEAM-03. §20 "Mechanism": the refused shell tag. §21: criteria, "Mechanism" and "Order" | §2 |
-| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status and derives_from lines; point 3: the two exceptions to "verbatim" in full, and what the views read | DEC-335 answers 11 and 12 |
-| `sdd/tasks/tasks.md` | version 0.22 (derives from spec v0.17, plan v0.22). §1 row "v0.25 package". T-VER01-04: the refused shell tag, AC-VER-01 for the shells, two files. §31: the authorization sentence, T-TEAM01-11 and T-TEAM01-12 added, the phase close | §2 |
+| `sdd/plan/plan.md` | version 0.22 (derives from spec v0.17). §6 rows 61, 70, TEAM-03, TEAM-05 and VER-01. §20 "Mechanism": the refused shell tag. §21: criteria, "Mechanism", "Order" and "Residual risks" | §2 |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status and derives_from lines; point 3: the two exceptions to "verbatim" in full, what the views read, the reviewer condition and the one function the views call; "Consequences": the exceptions named | DEC-335 answers 11 and 12 |
+| `sdd/tasks/tasks.md` | version 0.22 (derives from spec v0.17, plan v0.22). §1 row "v0.25 package". §30 intro: the authorization of T-VER01-04's restated part. T-VER01-04: the refused shell tag, AC-VER-01 for the shells, two files. §31: the intro and authorization sentence, T-TEAM01-08's file check qualified, T-TEAM01-11 (with the counting case of REQ-TEAM-01) and T-TEAM01-12 added, the phase close | §2 |
 
 Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-012, the baselines, `docs/**`, `app/**`,
 `sdd/tools/**`, and every requirement, criterion, plan row and task not named above. Each changed passage carries the mark
@@ -44,7 +44,7 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
 | EV1-04 of the SDD-VER-01 review (low) | AC-VER-01 for the shells named in a deciding check | — | — | T-VER01-04 (deciding check) |
 | spec-debt-DEC-335 (answer 11), team01-owner-letter | The plain-words rule wins: every database sentence that reaches a screen names the organization owner in the glossary's words, the full-separation sentence included, in one migration; codes and outcomes unchanged | REQ-TEAM-04, REQ-TEAM-11, AC-TEAM-03 | rows 70 and TEAM-03; §21; ADR-013 point 3 | T-TEAM01-11 (new) |
 | spec-debt-DEC-335 (answer 12), team01-full-proof-views | In every case a run awaits a proof while the version naming it has no proof that counts (`counted_proof`), so in full separation a recorded proof that does not count no longer leaves the run with no control and no queue item: the current evidence reviewer who did not create the run, a newly designated one included, is offered both; Gate 2's choice of proof unchanged | REQ-J05-08, REQ-TEAM-04, REQ-TEAM-11, AC-61, AC-TEAM-03 | rows 61 and TEAM-03; §21; ADR-013 point 3 (its last sentence, which the build did not follow, now states what is to be built) | T-TEAM01-12 (new) |
-| team01-counts-spec | S and a GOD holder count as anyone else does: when they are or were members, or when they are declared on the package | REQ-TEAM-01 | — (ADR-013 point 1 already states the build) | — |
+| team01-counts-spec | S and a GOD holder count as anyone else does: when they are or were members, or when they are declared on the package | REQ-TEAM-01 | row TEAM-05 (ADR-013 point 1 already states the build) | T-TEAM01-11 (the test renamed, a declared non-member S case) |
 
 ## 3. Choices that are the analyst's
 
@@ -113,7 +113,8 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
    team01-owner-letter's text, team01-full-proof-views' text and team01-counts-spec), the agent pushes the branch, opens the
    pull request and merges on the checks; Stephen tags `gate1-v025-<commit>`. Then `manifests-under-v025`: whether the
    recorded manifests of SDD-VER-01 and SDD-KEYS-01 still stand (neither package's delivered text changes here except
-   T-VER01-04's shell part, which neither manifest offers).
+   T-VER01-04's shell part, which neither manifest offers). It also opens `pending:baseline-v06-team-exceptions` owner
+   analyst due baseline v0.6 acceptance: the baseline's AC-TEAM-03 and R-33 restated to the two exceptions (spec §16).
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited;
 that is expected for a package candidate.
@@ -139,3 +140,14 @@ commit:
 | L7 derives_from | the SDD-TEAM-01 delivery review added |
 | N-1 `team_counting.test.ts` comment and a declared non-member S | in T-TEAM01-11, with row TEAM-05 named |
 | N-2 the historical T-STATE01-06 note | left as it is, by the reviewer's own advice |
+
+**Round 2** (the same reviewer, on draft 2 f8934e938): 1 medium, 5 low. All fixed in draft 3:
+
+| Finding | Answer |
+|---|---|
+| M-R2-1 the reviewer condition worded five ways, and it would also refuse a member who proved by direct request before being designated | one wording in REQ-TEAM-04, AC-61, AC-TEAM-03, ADR-013 point 3 and T-TEAM01-12: "whose own proof of that run, recorded as the evidence reviewer of its time, does not count for that version" (the assessor of `run_reviewer_proof(run)`); row 61's test adds the earlier direct-request case |
+| L-R2-1 the views' rule not named as one function | T-TEAM01-12: one function gives "offered to this actor for this version", called by `can_prove` and `resume_view`'s proof item; `record_proof` still accepts that reviewer's direct request; `tests/team_proof_rule.test.ts` added with its line-3 claim corrected |
+| L-R2-2 row 61 named team_review_condition as new | "a new file tests/team_full_proof_views, and added cases in the existing tests/ui/team_review_condition (not a row TEAM-03 file)" |
+| L-R2-3 team_counting's test name and line-3 comment; row TEAM-05 | T-TEAM01-11 renames the test at line 106 and corrects line 3; row TEAM-05 gains the declared non-member S case |
+| L-R2-4 manifest §1 and §2 and tasks §1 behind the text | brought up to date |
+| L-R2-5 the baseline's AC-TEAM-03 and R-33 not tracked | §6 step 4 opens `baseline-v06-team-exceptions` |
