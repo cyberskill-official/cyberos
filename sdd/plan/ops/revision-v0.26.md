@@ -141,5 +141,17 @@ None yet.
 
 ## 8. Package candidate 1
 
-Subject SHA-256 at the package commit (`git show <commit>:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
-filled in the commit after the package commit.
+Package commit `94f6ce8da` on `rev/v0.26-2026-11-29` (signed), cut from `impl/first-wave` c5f2c1a94. Subject SHA-256 at
+that commit (`git show 94f6ce8da:<path> | shasum -a 256`), as revision v0.23 §11 lists them:
+
+| File | SHA-256 |
+|---|---|
+| `sdd/constitution.md` (v0.11, proposed; SHA-256 of the whole file, as DEC-316 named v0.10's) | `a8697006f7f22b4a3daa5fd3ae49e1ed3e2fdf20d41d0c285bac88334a14c104` |
+| `sdd/specs/sdd-first-gui/spec.md` (v0.18) | `147e9dcaec281316cc6481164bb5e887a7b7144c7e93ff9f9931cca7a0a38dd1` |
+| `sdd/plan/plan.md` (v0.23) | `3d7f3d1b0f56fa69685c50518eb0fa19294870a36aab40938cdab50d4cb24adc` |
+| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | `1611c14b34f6c87cf70703db3e683cd770e19c6acdb6bb771dede62beac2f7c8` |
+| `sdd/plan/adr/ADR-015-module-publication.md` | `e93f4756f04198e0c5d5a9f3589e51f1e6119c0c91c8035dd9b64231a8655991` |
+| `sdd/tasks/tasks.md` (v0.23) | `564013b845407bbe187ae5a0ee948e059c415f82415c9fdf8544b146689a5315` |
+
+The other approved files are unchanged from c5f2c1a94. A fix after review makes a new candidate with its own commit and
+table; Gate 1 names the commit of the candidate it approves.
