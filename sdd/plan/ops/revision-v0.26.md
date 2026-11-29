@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 2)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 3)
 date: 2026-11-29
-status: package candidate 2 for Gate 1 in one-person mode (review round 1 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 3 for Gate 1 in one-person mode (review rounds 1 and 2 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -70,27 +70,34 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   parts, so that an installation upgraded to v0.27 still has EVOLVE off until S switches the real module on (proposal 5;
   review round 1, M5). AC-MOD-04's case with `evolve` on waits for v0.27. The alternative, leaving `evolve` out until
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
-- **Three guard layers (review round 1, H1).** SDD reads both through `service_role` functions and through 54 tables read
-  under the person's session, so no single layer covers every path: a guard call in every `sdd` function (after
-  recovery's, which stays first so that a recovery is never reported as a module being off), one restrictive `SELECT`
-  policy `module_on('sdd')` on every `sdd` table granted to `authenticated`, and the middleware answering the code by the
-  declaration's route prefixes. The database layers decide what is reachable; the middleware gives the person the code.
+- **Three guard layers (review rounds 1 and 2, H1).** SDD reads both through `service_role` functions and through 50
+  tables read under the person's session, so no single layer covers every path: a guard call in every `sdd` entry point
+  (a function the application calls by `.rpc` or a job calls; not trigger functions, policy helpers or internal helpers,
+  so the core's recovery import and restores still write; round 2, M4), after recovery's, which stays first so that a
+  recovery is never reported as a module being off; one restrictive `SELECT` policy `(select module_on('sdd'))` on every
+  `sdd` table granted to `authenticated`, `module_on` being `SECURITY DEFINER` and granted to `authenticated` as
+  `is_member_here` is (round 2, M1); and the middleware answering the code by the route prefixes of the modules that have
+  a switch, `/` matched exactly and left to the page, so sign-in and the waiting statement stay (round 2, H1).
+  Service-role table reads, which policies do not bind, are caught by the coverage test's scan (round 2, M3). The database layers decide what is reachable; the middleware gives the person the code.
   Revoking the table grants was weighed and left: right in the end, but it rewrites every direct read of SDD.
 - **The registry.** The database cannot read `app/src/modules.ts`, so a migration seeds `module_registry` with the same
-  content (parts, event kinds and their read operations, readers) and the coverage test fails on any difference (review
-  round 1, M4).
+  content (switch, parts, event kinds and their record operations, readers) and the coverage test fails on any difference
+  (review round 1, M4). `core` is a row with no switch, which the switch refuses (round 2, M7); only migrations write the
+  table (round 2, low 2).
 - **Which jobs, views and tabs are SDD's.** Spec REQ-MOD-02 now says that the operator's work of REQ-MOD-05 is the core's
   even where it reads a module's records. So `cron/inference` and `cron/notices` are `sdd`'s, and `cron/export`,
   `cron/mirror`, `ops/health-check` and `ops/journal-check` (an integrity check) are the core's (review round 1, M1).
   `org_admin_view` is split into a core view and an `sdd` view; the frame reads the turn count only while `sdd` is on; with
   `sdd` off, `/` sends S to the Organization screen and shows anyone else a page saying SDD is off (M2).
-- **Notices after switching on.** The notices job keeps growth not yet notified across runs, so it treats a person last
-  reached before the newest switch-on of `sdd` as new and sends nothing for growth from before (M3).
+- **Notices after switching on.** The notices job keeps growth not yet notified across runs, so the baseline is taken at
+  the switch-on itself: the switch's route records each person's current count without sending before it answers, and
+  the job falls back to that only for a person whose pass failed (round 1, M3; round 2, M6).
 - **What SDD publishes.** Three kinds (`sdd.decision`, `sdd.revision`, `sdd.delivery_version`) and the core's
-  `core.module_switched`. The baseline leaves the kinds to the module; these are the acts a later module would need to
+  `core.module_switched`, each with a record operation keyed by the subject identifier that returns the canonical record,
+  over whose output the digest is computed (round 2, M5). The baseline leaves the kinds to the module; these are the acts a later module would need to
   attach to SDD's work, and adding a kind is a release (proposal 27). Events are written by the act's function, not by
   triggers on record tables (ADR-015, Alternatives), under a transaction advisory lock so that `seq` follows commit order
-  (review round 1, H2); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
+  (review round 1, H2), taken as the act's last statement so it cannot deadlock (round 2, low 1); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
 - **The key `off = true` in `[kit]`, and "since which commit".** The baseline leaves the name to the plan. The commit is
   the newest first-parent commit of the base branch that set the key, found from git history, so no extra state is kept.
 - **How proposal 33 is enforced.** C-37 says the setting is not used here, and `status.py --check` fails a `[kit] off`
@@ -126,9 +133,16 @@ No other question: every other point is decided by DEC-341, DEC-342 or the analy
   `maintenance_windows` and is called in 114 function bodies (`perform maintenance_guard()`); 284 `GRANT EXECUTE … TO
   service_role` lines, one of them the `ALTER DEFAULT PRIVILEGES` line, so 283 functions; 54 tables granted `SELECT` to
   `authenticated` under row policies, read directly under the person's session (for example `readDraft` in
-  `app/src/domain/drafts.ts`);
+  `app/src/domain/drafts.ts`), of which `users`, `org_admins`, `god_holders` and `devices` are the core's and 50 SDD's;
+  `is_member_here` is `SECURITY DEFINER` and granted to `authenticated` (l.5709-5715); 13 trigger functions; the
+  default privileges grant `service_role` DML on new tables (l.9913); `decisions` and `submissions` refuse update and
+  delete (`forbid_change`), and `package_revision_guard` lets only `status`, `ready_at` and `ready_by` change;
   `fromPostgres` in `app/src/domain/errors.ts` maps `ERR_MAINTENANCE` to `UNAVAILABLE`.
 - `app/src/app/admin/page.tsx`: the Organization screen's four tabs People, Projects, AI and Maintenance.
+- `app/src/app/page.tsx`: `/` shows the sign-in `Gate` signed out (l.27) and the waiting statement to a person not
+  admitted (l.48); sign-in outcomes redirect to `/?signin=…`. `app/src/ui/load.ts` reads SDD tables through the service
+  role (`transitionClient()`, `app/src/db/server.ts:80`), and `app/src/app/layout.tsx:13` reads the turn count for the
+  title. An attachment's signed download address lives 60 seconds (`app/src/domain/readpaths.ts:6`).
 - The spec spells out no "Spec-Driven Development"; constitution C-02 did.
 - `docs/guide/kit.md` sections 8 and 9: the gate and review evidence read the base branch's `sdd/kit.py`, `[kit]` pin and
   `[review]`. This repository's `sdd/sdd.toml` has no `[kit]` table.
@@ -178,6 +192,27 @@ in package candidate 2:
 | L7 `<agent-account>` and "anyone else" | C-37 says `<agent-account>` is not "anyone else" there |
 | L8 readers sentence read as a requirement | REQ-MOD-07 uses D-048's "no reader besides" |
 | L9 the §8 clause "nothing checks that they were held" | Appended to REQ-KITOFF-06 |
+
+**Round 2** (independent agent, on 95d193bb2; package commit 43813dcb6): high 1, medium 7, low 5; of round 1's findings 13
+fixed, 4 partly (their remainder counted as round 2's findings), low 4 open as intended. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round2-95d193bb2.md` (SHA256SUMS-round-2). All fixed
+in package candidate 3:
+
+| Finding | Answer |
+|---|---|
+| H1 `/` refused while `sdd` is off breaks sign-in and admission | `/` is the core's exact path, matched exactly and left to the page; it keeps the sign-in `Gate` and the waiting statement whatever the states; only a signed-in, admitted person gets My work or, with `sdd` off, the redirect for S and the SDD-is-off page for others; ADR-014 points 4 and 6, plan §22, T-MOD01-03, row MOD-04 tests sign-in through the callback |
+| M1 `module_on` not callable inside the policy | `module_on(text)` is `STABLE SECURITY DEFINER`, fixed search path, granted to `authenticated` and `service_role`, used as `(select module_on('sdd'))`; `privilege-catalog.ts` in T-MOD01-03; row MOD-03 checks the selects still return rows while on |
+| M2 "54" counts core tables | 50 `sdd` tables; the core's `users`, `org_admins`, `god_holders`, `devices` named and untouched |
+| M3 service-role table reads bypass the table layer | The coverage test scans `app/src` for `.from` on `transitionClient()` and fails on a module's table read from a file not listed as that module's direct reader; the frame reads SDD's tables only while `sdd` is on; ADR-014 says so; row MOD-03 plants one |
+| M4 the guard would catch triggers and policy helpers | The guard goes into entry points only (`.rpc` from `app/src` or a job); trigger functions, policy helpers and internal helpers are declared but unguarded, and the schema test checks both; `import_project_archive` and `recovery_imports_view` are the core's; row MOD-03 runs the recovery import while off |
+| M5 the read operations cannot return the record | One record operation per kind keyed by the subject identifier (`decision_record`, `revision_record`, `submission_record`, `module_switch_record`) returns the subject row as `jsonb` without columns that may change; the digest is over its output; ADR-015 point 3, plan §22, T-MOD01-04, row MOD-05 |
+| M6 the notices reset drops notices after the switch-on | The baseline is taken at the switch-on by the switch's route before it answers; the job's no-send fallback only for a person whose pass failed; row MOD-03 tests growth after the switch-on; T-MOD01-02 |
+| M7 `core` could be switched off | `core` is a registry row with no switch; `set_module_state` refuses it and the middleware checks only switchable modules; row MOD-04 |
+| L1 lock position | `publish_event` is the act's last statement, so the global lock is taken after the act's own locks |
+| L2 the registry writable at run time | No DML for `service_role` or a client role, default privileges revoked, triggers refusing update, delete and truncate; row MOD-05 tests a refused insert |
+| L3 the empty-module rule unlabelled | REQ-MOD-03 labels it (P, the analyst's, until revision v0.27) and §16 lists it |
+| L4 `layout.tsx` reads the turn count | Added to T-MOD01-03; the title reads it only while `sdd` is on |
+| L5 signed download address after switch-off | Stated as residual (ADR-014 Consequences, plan §22 residual risks) |
 
 ## 8. Package candidates
 
