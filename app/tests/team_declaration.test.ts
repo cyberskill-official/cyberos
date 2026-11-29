@@ -52,12 +52,12 @@ describe("the declaration equals the database (AC-80, declaration part)", () => 
     const { sentence, clears, clearsNotAdmitted } = TEAM_CODES.other_person_not_member;
     expect(new Set(opn)).toEqual(new Set([`${sentence} ${clears}`, `${sentence} ${clearsNotAdmitted}`]));
   });
-  it("other_person_not_member on the screen: S first when the database names S first, the approver otherwise (M-3)", () => {
+  it("other_person_not_member on the screen: the organization owner first when the database names them first, the approver otherwise (M-3)", () => {
     const { sentence, clears, clearsNotAdmitted } = TEAM_CODES.other_person_not_member;
     const shown = (tail: string) => refusalSentence({ ok: false, status: 422, data: { error: "UNPROCESSABLE", reason: "other_person_not_member",
       message: `[team:other_person_not_member] ${sentence} ${tail}` } });
     expect(shown(clearsNotAdmitted)).toBe(`${sentence} ${clearsNotAdmitted}`);
-    expect(shown(clearsNotAdmitted)).toMatch(/^The other counted person .* The organization owner \(S\) admits them again first/);
+    expect(shown(clearsNotAdmitted)).toMatch(/^The other counted person .* The organization owner admits them again first/);
     expect(shown(clears)).toBe(`${sentence} ${clears}`);
     expect(clears).toMatch(/^The approver /);
     expect(teamClears("other_person_not_member")).toBe(clears);

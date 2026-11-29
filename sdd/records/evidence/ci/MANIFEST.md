@@ -73,6 +73,8 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | `b1712ddb5b63736da98bc8cab2a460c110b3cea1` | yes | 2026-11-20T13:46:16Z | 44745673644 | 14633098054 | `849208cf943081032d345f3052407922699cc6e13da9ea894bb6d399bbfadcc2` | 1764 | 1750 | 0 | True |
 | `560d987c64cb6f2e1382f1f944129bc045dbbb7b` | yes | 2026-11-26T13:29:06Z | 45827860009 | 15121466805 | `74ef83b2299c512445504fb7404aef31e87302ed7042b46fa7ad3f325d9d3617` | 1767 | 1753 | 0 | True |
 | `58129c9a5e931f03f97f106e46171734b6261d71` | yes | 2026-11-28T14:55:06Z | 46155988166 | 15267773629 | `11f1cdc90a3f903337118e1f8d9c1f145343656a834533d642f1639c06372b2b` | 2325 | 2297 | 0 | True |
+| `ec2f1fea5e4b4131f8bf27531706c5a31a548642` | yes | 2026-11-28T19:04:56Z | 46178406897 | 15277200410 | `d7071106dfe5aee37c47728dab09a1b44ac45cb74b7d21ba407826b8ee18e7fe` | 2330 | 2302 | 0 | True |
+| `e4a95c5b5392e7afa49475de389540deda1b5a01` | yes | 2026-11-28T22:51:14Z | 46197919650 | 15284418645 | `7f6aed5bff3ca7de5730784d20e9062368dd044a90520eae53aa6d8ccf7161a4` | 2335 | 2307 | 0 | True |
 
 ## Staging-branch runs (remote mode, run on Stephen's machine)
 
@@ -105,6 +107,8 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | 2026-11-28 10:40-11:07 +07, remote suite on staging at 0121 from b4c28f0e (guard-suite.py) | `b4c28f0ec83864555971ee600a2d7a58eebd11d6` | `../staging/b4c28f0ec83864555971ee600a2d7a58eebd11d6/vitest.json` | `ef97db8063f528a01a34964988d1aa75d77cc8ea10764712c893eb8171a1c03f` | 1983 | 1968 | 0 | PRG-2351 |
 | 2026-11-28 18:43-19:11 +07, remote suite on staging at 0135 from 7809e8dd0 (guard.py suite) | `7809e8dd016d7dd1ca4e0728d5f9caeef2323159` | `../staging/7809e8dd016d7dd1ca4e0728d5f9caeef2323159/vitest.json` | `5ae3fb032b2f41e574b3236cfb09d95b862b3a19e98e2fbd4464c79c764e7121` | 2185 | 2170 | 0 | PRG-2403 |
 | 2026-11-28 21:42-22:11 +07, remote suite on staging at 0138 from c06111f1f (guard.py suite) | `c06111f1f4cbd7c6880a99185dc67e3e6627f572` | `../staging/c06111f1f4cbd7c6880a99185dc67e3e6627f572/vitest.json` | `e1ef8fa210c136fb3e0dcd382225499b7c56262f62b3327d8a6d214d602b069b` | 2325 | 2310 | 0 | PRG-2417 |
+| guard.py suite 2026-11-29 02:51-03:23 +07 | `ec2f1fea5e4b4131f8bf27531706c5a31a548642` | `../staging/ec2f1fea5e4b4131f8bf27531706c5a31a548642/vitest.json` | `bd8e736ece94ac594fe0ad870155b8e0adc100a22f26b92f2c1d55a63e61cb22` | 2330 | 2315 | 0 | PRG-2451 |
+| guard.py suite 2026-11-29 07:44-08:15 +07 after the push of 0139 | `e4a95c5b5392e7afa49475de389540deda1b5a01` | `../staging/e4a95c5b5392e7afa49475de389540deda1b5a01/vitest.json` | `07a6499e20da54cfcd8c50ae1e6fef3d5c724cb036d7667776e64b3d9a4a6cd9` | 2335 | 2320 | 0 | PRG-2468 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 

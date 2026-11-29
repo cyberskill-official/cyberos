@@ -1,0 +1,3 @@
+GUARD PASSED: HEAD 899855b7e85cc0065ce2ee50391fd4f27c46b6f8; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+b0622c1437ffffb3766c36b2a7da7732a63df888cf605b372c4d1370f16057ba  0139_team_plain_owner.sql

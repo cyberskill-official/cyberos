@@ -33,6 +33,7 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
   const firstOverlap = v.is_approver ? v.capabilities.find((c) => c.overlap_open)?.capability_id ?? null : null;
   const revIds = [...new Set(v.capabilities.flatMap((c) => [...c.target.map((t) => t.revision_id), ...c.accepted.map((a) => a.revision_id)]))];
   const traces = new Map(await Promise.all(revIds.map(async (id) => [id, await loadView<Trace>("trace_revision", { p_revision: id })] as const)));
+  const traceNames = new Map(await Promise.all(revIds.map(async (id) => [id, await loadView<Record<string, string>>("trace_label_names", { p_revision: id })] as const)));
   const accLink = (a: Acc) => <Link href={`${pk(a.package_id)}/deliveries/${a.delivery_id}`}>{a.delivery_title} v{a.version}</Link>;
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: v.project.name }, { href: `/projects/${projectId}/capabilities`, label: "Capabilities and releases" }]}>
@@ -66,7 +67,7 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
               : <p><em>{c.overlap_packages} packages change this capability. Awaiting the designated approver's reconciliation.</em></p>)}
             {[...new Map([...c.target, ...c.accepted].map((r) => [r.revision_id, r])).values()].map((r) => {
               const t = traces.get(r.revision_id);
-              return t && "data" in t && <details key={r.revision_id} open><summary>Trace of {r.package_title} #{r.rev}</summary><TraceView trace={t.data} projectId={projectId} /></details>;
+              return t && "data" in t && <details key={r.revision_id} open><summary>Trace of {r.package_title} #{r.rev}</summary><TraceView trace={t.data} projectId={projectId} names={(() => { const n = traceNames.get(r.revision_id); return n && "data" in n ? n.data : {}; })()} /></details>;
             })}
           </Panel>);
       })}

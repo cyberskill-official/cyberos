@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "export-summary",
+  "screenshot": "01-export-summary.png",
+  "url": "http://127.0.0.1:3191/projects/b0f3b1cd-41f7-4de5-8760-e1d344a4f86a?tab=records",
+  "at": "2026-11-28T20:24:58.637Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

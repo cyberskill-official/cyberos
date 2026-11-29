@@ -32,7 +32,7 @@ export const LABEL_TEXT = {
 export const TEAM_CODES = {
   independent_review_missing: { sentence: "No independent review of this exact subject is recorded.",
     clears: "The approver records an independent review of it, or a rule-override holder records an override of the review by another member on it." },
-  independent_review_subject: { sentence: "The independent review does not name this subject's current digest.",
+  independent_review_subject: { sentence: "The independent review does not name this subject's current fingerprint.",
     clears: "The approver records an independent review of the subject as it is now." },
   independent_review_incomplete: { sentence: "Every field of an independent review must be filled, with its report uploaded and verified for this project.",
     clears: "The approver fills every field and attaches the verified report." },
@@ -42,18 +42,18 @@ export const TEAM_CODES = {
     clears: "Nobody: the package's case follows the people counted for it, and its usual review rules apply." },
   other_person_not_member: { sentence: "The other counted person must review this subject, and they are not a current member.",
     clears: "The approver adds them as a member again, or a rule-override holder records an override of the review by another member.",
-    // the variant the database writes when the person's admission was ended: S acts first (REQ-TEAM-03, DEC-314 Q6)
-    clearsNotAdmitted: "The organization owner (S) admits them again first, then the approver adds them as a member, or a rule-override holder records an override of the review by another member." },
+    // the variant the database writes when the person's admission was ended: the organization owner acts first (REQ-TEAM-03, DEC-314 Q6)
+    clearsNotAdmitted: "The organization owner admits them again first, then the approver adds them as a member, or a rule-override holder records an override of the review by another member." },
   no_evidence_reviewer: { sentence: "No evidence reviewer is designated for this project.",
-    clears: "S designates a current member other than the approver as the evidence reviewer." },
+    clears: "The organization owner designates a current member other than the approver as the evidence reviewer." },
   assessor_not_allowed: { sentence: "The case of this package does not allow this person to record its assessments.",
     clears: "The person the case names records the assessment: the approver for one person, the evidence reviewer otherwise." },
   proof_not_allowed: { sentence: "The case of this package does not allow this person to record the regeneration proof.",
     clears: "The person the case names records the proof: the approver for one person, the evidence reviewer otherwise." },
   removal_lowers_case: { sentence: "This removal would lower the case the project's current members make.",
-    clears: "S removes the member from the Organization screen." },
-  not_owner: { sentence: "Only the organization owner (S) may do this: turn \"Require full separation\" on or off, or remove a member from the Organization screen.",
-    clears: "S, on the Organization screen." },
+    clears: "The organization owner removes the member from the Organization screen." },
+  not_owner: { sentence: "Only the organization owner may do this: turn \"Require full separation\" on or off, or remove a member from the Organization screen.",
+    clears: "The organization owner, on the Organization screen." },
 } as const satisfies Record<string, { sentence: string; clears: string; clearsNotAdmitted?: string }>;
 export type TeamCode = keyof typeof TEAM_CODES;
 export const isTeamCode = (c: unknown): c is TeamCode => typeof c === "string" && Object.hasOwn(TEAM_CODES, c);
@@ -80,7 +80,7 @@ export const SEPARATION_STATEMENT = "When on, every project uses the full-separa
 
 export type SeparationView = { required: boolean; history: Array<{ required: boolean; effective_from: string; set_by: string }> };
 
-/** S turns the setting on or off (set_full_separation, migration 0122; the authority is there, this module carries none). */
+/** The organization owner turns the setting on or off (set_full_separation, migration 0122; the authority is there, this module carries none). */
 export async function setFullSeparation(db: SupabaseClient, a: { required: unknown; actorId: string; requestId: string }) {
   if (typeof a.required !== "boolean") throw new DomainError("UNPROCESSABLE", "required must be a boolean");
   const { data, error } = await db.rpc("set_full_separation", { p_required: a.required, p_actor: a.actorId, p_request_id: a.requestId });
@@ -102,7 +102,7 @@ export const STATEMENT_TEXT = {
     + (reviewer ? `The evidence reviewer (${reviewer}) records the assessments and regeneration proofs, also of what they contributed, submitted or ran; ` : "No evidence reviewer is designated: the organization owner designates one, and until then delivery acceptance (Gate 2) is blocked; ")
     + "the approver never assesses.",
   full: "Roles are separated: the approver decides each gate; another member reviews work the approver contributed to; the evidence reviewer, never the approver, a declared contributor, the submitter or the run's creator, records the assessments and regeneration proofs.",
-  required: "The organization owner (S) requires full separation: every project uses the full-separation rules whatever its size.",
+  required: "The organization owner requires full separation: every project uses the full-separation rules whatever its size.",
   higherIntro: "These packages keep a higher case, because people who left or people declared on them still count for them:",
   reason: (former: number, declared: number) => [former ? `${former} former member${former === 1 ? "" : "s"}` : "", declared ? `${declared} declared non-member${declared === 1 ? "" : "s"}` : ""]
     .filter(Boolean).join(" and ") + (former + declared === 1 ? " still counts" : " still count"),

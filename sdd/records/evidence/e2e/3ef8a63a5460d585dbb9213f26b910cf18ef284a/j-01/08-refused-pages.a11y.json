@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "refused-pages",
+  "screenshot": "08-refused-pages.png",
+  "url": "http://127.0.0.1:3191/projects/dcec323e-9db3-4076-b81a-c05f8fe9da8b",
+  "at": "2026-11-28T20:23:51.671Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
