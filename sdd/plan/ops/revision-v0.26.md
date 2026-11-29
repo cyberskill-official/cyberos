@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 1)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 2)
 date: 2026-11-29
-status: package candidate 1 for Gate 1 in one-person mode; not reviewed, not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 2 for Gate 1 in one-person mode (review round 1 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -31,7 +31,7 @@ the round run by hand (DEC-342 answer 1 B; `rev-v027-evolve`, `evolve-first-roun
 | `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | new, proposed: one declaration with a coverage test, the append-only state, the act, the database guard after recovery's, jobs, the frame and help | D-046, D-047; U-41 A, U-50 A; proposals 1, 2, 5, 30 |
 | `sdd/plan/adr/ADR-015-module-publication.md` | new, proposed: the event table, who writes (the act's function, in its transaction), what SDD publishes, who reads | D-048; proposals 3, 4, 27 |
 | `sdd/tasks/tasks.md` | version 0.23 (derives from spec v0.18, plan v0.23, baseline v0.6). §1 row "v0.26 package". New §32 SDD-MOD-01 (T-MOD01-01 to -06) and §33 SDD-KITOFF-01 (T-KITOFF01-01 to -03) | D-046 to D-048, D-064; DEC-342 answer 2 A |
-| `sdd/constitution.md` | version 0.11, derives from baseline v0.6 for the restated clauses; custody tag baseline-v0.6-accepted. C-02 in place: "Spec-Driven Delivery", EVOLVE the second module, the switch; C-06 one sentence (the export while SDD is off); C-18 one sentence (the declaration and the stream); C-37 two sentences (the kit's off setting is not used here; the agent account, effective from its read-back); traceability rows. **Adopted only by Stephen's decision (C-31)** | §1 clauses, D-014 and U-04 clauses, D-046 to D-048, D-064, proposal 33; DEC-331; DEC-342 answer 3 A |
+| `sdd/constitution.md` | version 0.11, derives from baseline v0.6 for the restated clauses; custody tag baseline-v0.6-accepted. C-02 in place: "Spec-Driven Delivery", EVOLVE the second module, the switch; C-06 one sentence (the export while SDD is off); C-18 one sentence (the declaration and the stream); C-37 one sentence on the kit's off setting (not used here) and an agent-account passage of four sentences, effective from the account's read-back; traceability rows. **Adopted only by Stephen's decision (C-31)** | §1 clauses, D-014 and U-04 clauses, D-046 to D-048, D-064, proposal 33; DEC-331; DEC-342 answer 3 A |
 
 Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `docs/**`, `app/**`, `sdd/tools/**`,
 `sdd/sdd.toml`, and every requirement, criterion, plan row and task not named above. Each changed passage carries the mark
@@ -64,23 +64,33 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
 
 ## 3. Choices that are the analyst's (open to review)
 
-- **`evolve` declared empty.** AC-MOD-01 names the identifiers `sdd` and `evolve`, and the switch must list both. EVOLVE's
-  screens, operations, jobs and kinds come with revision v0.27, so here `evolve` has an identifier, a name and its default
-  (off) and nothing else. The parts of AC-MOD-01, -03 and -04 that name EVOLVE's terms or screens are checked on that
-  empty declaration now and again by v0.27's packages. The alternative, leaving `evolve` out until v0.27, would make
-  AC-MOD-02's default check and the switch list untestable here.
-- **The guard in the database, after recovery's.** Every protected function is reached only through the application's
-  routes with `service_role`, so a route-level guard would also work; the database guard is chosen because it is where
-  every path meets (DEC-248 clause 3) and because `maintenance_guard` already proves the pattern. Recovery's refusal stays
-  first so that a recovery is never reported as a module being off.
-- **Which jobs and tabs are SDD's.** By spec REQ-MOD-02's rule, `cron/inference`, `cron/notices` and `ops/journal-check`
-  are `sdd`'s; `cron/export`, `cron/mirror` and `ops/health-check` are the core's, because they are the operator's backup,
-  parity and health work, which baseline v0.6 keeps for every module. The journal check reads SDD's decisions, so it is
-  `sdd`'s; while SDD is off no decision is written, and the first run after it is on checks the whole chain.
+- **`evolve` declared empty, and not switchable on.** AC-MOD-01 names the identifiers `sdd` and `evolve`, and the switch
+  must list both. EVOLVE's screens, operations, jobs and kinds come with revision v0.27, so here `evolve` has an
+  identifier, a name and its default (off) and nothing else, and `set_module_state` refuses to switch on a module with no
+  parts, so that an installation upgraded to v0.27 still has EVOLVE off until S switches the real module on (proposal 5;
+  review round 1, M5). AC-MOD-04's case with `evolve` on waits for v0.27. The alternative, leaving `evolve` out until
+  v0.27, would make AC-MOD-02's default check and the switch list untestable here.
+- **Three guard layers (review round 1, H1).** SDD reads both through `service_role` functions and through 54 tables read
+  under the person's session, so no single layer covers every path: a guard call in every `sdd` function (after
+  recovery's, which stays first so that a recovery is never reported as a module being off), one restrictive `SELECT`
+  policy `module_on('sdd')` on every `sdd` table granted to `authenticated`, and the middleware answering the code by the
+  declaration's route prefixes. The database layers decide what is reachable; the middleware gives the person the code.
+  Revoking the table grants was weighed and left: right in the end, but it rewrites every direct read of SDD.
+- **The registry.** The database cannot read `app/src/modules.ts`, so a migration seeds `module_registry` with the same
+  content (parts, event kinds and their read operations, readers) and the coverage test fails on any difference (review
+  round 1, M4).
+- **Which jobs, views and tabs are SDD's.** Spec REQ-MOD-02 now says that the operator's work of REQ-MOD-05 is the core's
+  even where it reads a module's records. So `cron/inference` and `cron/notices` are `sdd`'s, and `cron/export`,
+  `cron/mirror`, `ops/health-check` and `ops/journal-check` (an integrity check) are the core's (review round 1, M1).
+  `org_admin_view` is split into a core view and an `sdd` view; the frame reads the turn count only while `sdd` is on; with
+  `sdd` off, `/` sends S to the Organization screen and shows anyone else a page saying SDD is off (M2).
+- **Notices after switching on.** The notices job keeps growth not yet notified across runs, so it treats a person last
+  reached before the newest switch-on of `sdd` as new and sends nothing for growth from before (M3).
 - **What SDD publishes.** Three kinds (`sdd.decision`, `sdd.revision`, `sdd.delivery_version`) and the core's
   `core.module_switched`. The baseline leaves the kinds to the module; these are the acts a later module would need to
   attach to SDD's work, and adding a kind is a release (proposal 27). Events are written by the act's function, not by
-  triggers on record tables (ADR-015, Alternatives).
+  triggers on record tables (ADR-015, Alternatives), under a transaction advisory lock so that `seq` follows commit order
+  (review round 1, H2); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
 - **The key `off = true` in `[kit]`, and "since which commit".** The baseline leaves the name to the plan. The commit is
   the newest first-parent commit of the base branch that set the key, found from git history, so no extra state is kept.
 - **How proposal 33 is enforced.** C-37 says the setting is not used here, and `status.py --check` fails a `[kit] off`
@@ -99,7 +109,7 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
 
 **Q1. The agent sessions' account (DEC-342 answer 3 A).** Constitution v0.11's C-37 names it `<agent-account>`.
 - (a) Its GitHub login: Stephen creates the account (`agent-github-account`) and names it; the placeholder is filled with
-  that login before adoption.
+  that login before the last review round (§6).
 - (b) Whether its pull requests merge as the agent's do today, with the required checks and the independent agent review
   and no human approval (the clause as drafted; the login is then added to `review.approval_optional_authors` in
   `sdd/sdd.toml`, a `[gate-change]`), or need Stephen's approval on each head commit (more control; every agent pull
@@ -113,7 +123,10 @@ No other question: every other point is decided by DEC-341, DEC-342 or the analy
 - `app/vercel.json` schedules six jobs: `cron/export` (every 30 minutes), `cron/mirror` (hourly), `cron/inference`
   (every minute), `cron/notices` (every 15 minutes), `ops/health-check` (every 15 minutes), `ops/journal-check` (nightly).
 - `app/supabase/schema.snapshot.sql`: `maintenance_guard()` raises `ERR_MAINTENANCE` under a row-share lock on
-  `maintenance_windows` and is called in 116 function bodies; 284 `GRANT EXECUTE … TO service_role` lines;
+  `maintenance_windows` and is called in 114 function bodies (`perform maintenance_guard()`); 284 `GRANT EXECUTE … TO
+  service_role` lines, one of them the `ALTER DEFAULT PRIVILEGES` line, so 283 functions; 54 tables granted `SELECT` to
+  `authenticated` under row policies, read directly under the person's session (for example `readDraft` in
+  `app/src/domain/drafts.ts`);
   `fromPostgres` in `app/src/domain/errors.ts` maps `ERR_MAINTENANCE` to `UNAVAILABLE`.
 - `app/src/app/admin/page.tsx`: the Organization screen's four tabs People, Projects, AI and Maintenance.
 - The spec spells out no "Spec-Driven Development"; constitution C-02 did.
@@ -122,14 +135,19 @@ No other question: every other point is decided by DEC-341, DEC-342 or the analy
 
 ## 6. Path to governing (one-person mode, REV-SDD-018 §3)
 
-1. Independent agent reviews of this package against baseline v0.6, DEC-341, DEC-342 and the code, until a round finds
-   nothing of medium or higher; their reports stored with SHA256SUMS and answered in §7.
-2. Stephen answers Q1; the analyst fills the placeholder.
+1. Stephen answers Q1; the analyst fills the `<agent-account>` placeholder of C-37 **before the last review round**, so
+   the constitution text adopted is the text reviewed. If the login only arrives after a clean round, one more round
+   reads the package with a diff showing that only the placeholder changed.
+2. Independent agent reviews of this package against baseline v0.6, DEC-341, DEC-342 and the code, until a round finds
+   nothing of medium or higher; their reports stored unchanged with SHA256SUMS in
+   `sdd/records/evidence/revision/v026-reviews-2026-11-29/` and answered in §7.
 3. Stephen reads this annex and the diff: `git diff c5f2c1a94 <package commit> -- sdd/constitution.md sdd/specs sdd/plan sdd/tasks`.
 4. Stephen adopts constitution v0.11 by a decision row whose subject cell begins `CONSTITUTION v0.11 — ADOPTED`, naming
    its SHA-256, and gives Gate 1 naming the package commit, scope SDD-MOD-01 and SDD-KITOFF-01, in one-person mode with
    his override of C-11; his words are recorded.
-5. The analyst records the package (`resolves:` rev-v026-baseline-v06; sdd-name-delivery once C-02 is adopted), the agent
+5. The analyst records the package (`resolves:` rev-v026-baseline-v06; sdd-name-delivery once C-02 is adopted) and opens
+   `pending:kit-name-delivery` as a register row if it is still only in the progress log (review round 1, low 4: the kit's
+   templates still say "Spec-Driven Development"); the agent
    pushes, opens the pull request and merges on the checks; Stephen tags `gate1-v026-<commit>`.
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited;
@@ -137,7 +155,29 @@ that is expected for a package candidate.
 
 ## 7. Review history
 
-None yet.
+**Round 1** (independent agent, on 486340400; package commit 94f6ce8da): high 2, medium 6, low 9. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round1-486340400.md` (SHA256SUMS-round-1). All fixed
+in package candidate 2:
+
+| Finding | Answer |
+|---|---|
+| H1 reads of an off module not refused (54 tables read under the session) | Three layers: the function guard, a restrictive `SELECT` policy `module_on('sdd')` on every `sdd` table granted to `authenticated`, and the middleware answering `MODULE_OFF` by the declaration's route prefixes; ADR-014 Context corrected; the coverage and schema tests cover tables; row MOD-03 reads a table and the drafts route directly |
+| H2 `seq` not in commit order | `publish_event` takes a transaction advisory lock before its insert, so `seq` follows commit order; the cost stated (plan R-55); row MOD-05 tests reversed commits |
+| M1 the job split against REQ-MOD-02 | REQ-MOD-02 says the operator's work is the core's even where it reads a module's records; `ops/journal-check` moved to the core |
+| M2 shared views and the frame | `org_admin_view` split into `org_core_view` and `org_projects_view`; the turn count only while `sdd` is on; `/` with `sdd` off named for S and for others |
+| M3 notices after switching on | The notices job treats a person last reached before the newest switch-on as new and sends nothing; tested in row MOD-03 |
+| M4 the database cannot read the declaration | `module_registry` seeded by migration and checked against `modules.ts`; `module_states` references it; tests add synthetic entries by registry rows; a read operation named per kind; `bootstrap_load` and `import_project_archive` publish nothing |
+| M5 the empty `evolve` can be switched on | `set_module_state` refuses `ERR_MODULE_EMPTY` for a module with no parts; REQ-MOD-03, ADR-014, row MOD-02; AC-MOD-04's `evolve` on case waits for v0.27 |
+| M6 D-046 not in full | REQ-MOD-01 gains the two parts, installing as one thing, and standalone for SDD; EVOLVE's halves to v0.27 |
+| L1 tasks §1 row one cell | Source and Evidence cells filled |
+| L2 counts | 114 calls of `maintenance_guard`, 283 functions |
+| L3 C-37 sentence count | §1 says one sentence and a four-sentence passage |
+| L4 `kit-name-delivery` has no pending row | No records row on this branch (coordinator's instruction); §6 step 5 has the analyst open it when the package is recorded |
+| L5 placeholder filled after review | §6 step 1: filled before the last round, or one more round with a diff showing only the placeholder changed |
+| L6 no truncate refusal | Triggers refuse update, delete and truncate (ADR-015 point 1, plan §22, T-MOD01-04, row MOD-05) |
+| L7 `<agent-account>` and "anyone else" | C-37 says `<agent-account>` is not "anyone else" there |
+| L8 readers sentence read as a requirement | REQ-MOD-07 uses D-048's "no reader besides" |
+| L9 the §8 clause "nothing checks that they were held" | Appended to REQ-KITOFF-06 |
 
 ## 8. Package candidate 1
 
