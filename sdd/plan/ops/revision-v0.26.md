@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 9)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 10)
 date: 2026-11-29
-status: package candidate 9 for Gate 1 in one-person mode (review rounds 1 to 8 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 10 for Gate 1 in one-person mode (review rounds 1 to 9 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -72,8 +72,11 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
 - **The core's tables (round 8, M3).** `users`, `org_admins`, `god_holders`, `devices`, `request_log`,
   `maintenance_windows`, `installation_decisions`, `installation_settings`, `export_runs`, `mirror_parity_runs`,
-  `recovery_imports`, `recovery_claims` and the three module tables; every other table is SDD's. So the operator's jobs and
-  the recovery import write SDD's tables only as REQ-MOD-04's exceptions say.
+  `recovery_imports`, `recovery_claims`, `shell_handovers` (the shells' sign-in hand-over, round 9, H1) and the three
+  module tables; every other table is SDD's. So the operator's jobs and the recovery import write SDD's tables only as
+  REQ-MOD-04's exceptions say; restore and the recovery import are the operator's work and read SDD's records only to
+  compare them (round 9, M1). An operation reads or writes what it touches itself or through the functions it calls, so
+  the connector's functions are SDD's guarded entry points (round 9, low 2).
 - **What the core owns.** A function that reads or writes no table, itself or through the functions it calls, is the core's (spec REQ-MOD-02), so pure helpers such
   as `try_uuid`, `override_rules` and `cloud_adapter_host` carry no guard; two of them are called by CHECK constraints,
   which fire during a restore, and the schema test fails when such a function calls `module_guard` (round 6, H1).
@@ -178,7 +181,8 @@ yet journaled.
   `object_mirror_log` and `journal` out of its digest comparison. Backups stay complete while SDD is off.
 - (B) While SDD is off, `cron/mirror` and `ops/journal-check` skip SDD's objects and journal, and catch up after it is on
   again. No SDD record changes while off, but an object uploaded just before the switch-off has no second copy, and a
-  decision recorded just before it is not journaled, until SDD is on.
+  decision recorded just before it is not journaled, until SDD is on. Under (B), REQ-MOD-02's "or writes" and plan §22's
+  sentence on the operator's work change with it.
 
 No other question: every other point is decided by DEC-341, DEC-342 or the analyst's choices above.
 
@@ -376,6 +380,18 @@ package candidate 9, M2 asked as Q3:
 | L1 ADR-014 on restores | "a restore" dropped from the trigger clause |
 | L2 plan §22's "those" | "the exempt functions are declared to their module but carry no guard" |
 | L3 REQ-MOD-02's carve-out marked (B) | Marked (P) |
+
+**Round 9** (independent agent, on fbe697dd3; package commit 110e98403): high 1, medium 1, low 2; all six of round 8's
+findings fixed. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round9-fbe697dd3.md` (SHA256SUMS-round-9). All fixed
+in package candidate 10:
+
+| Finding | Answer |
+|---|---|
+| H1 shell sign-in falls to SDD | `shell_handovers` is the core's (ADR-014 point 1, plan §22, §3); `devices` described as the workstations' devices, which `end_admission` revokes; row MOD-04 tests a shell's sign-in hand-over while `sdd` is off |
+| M1 REQ-MOD-02 assigns the recovery import to SDD | REQ-MOD-02's operator work names "backup, restore and the recovery import, attachment parity, health and integrity checks", which read SDD's records only to compare them; ADR-014 point 1 and plan §22 say so |
+| L1 Q3's mark not carried | "Stephen to confirm at Gate 1" at ADR-014 point 5, plan row MOD-03 and plan §22, and on REQ-MOD-02's sentence; Q3 says what changes under (B); "first exception" in row MOD-04 and T-MOD01-03 |
+| L2 whether callees count | REQ-MOD-02 and ADR-014 point 1: an operation reads or writes what it touches itself or through the functions it calls; `connector_result`, `connector_fail` and `connector_renew` are `sdd`'s guarded entry points |
 
 ## 8. Package candidates
 
