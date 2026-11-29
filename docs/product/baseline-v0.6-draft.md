@@ -1,13 +1,13 @@
 ---
 id: BASELINE-SDD-001
 version: 0.6
-status: draft for Stephen's acceptance; not accepted. Batches 2 and 3 are answered (DEC-335, DEC-340) and written in. No merged text and no hash exist yet: `docs/product/baseline-v0.6.md` is made from this draft
+status: accepted as merged in baseline-v0.6.md (DEC-341); this file stays as the readable list of the deltas
 derives_from: v0.5 accepted subject sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347 (docs/product/baseline-v0.5.md, DEC-313)
 revision_scope: DEC-329 — the first release holds two complete modules, SDD and EVOLVE; DEC-304 and DEC-334 — the module core (a switch for each module); DEC-302 and DEC-334 — the EVOLVE module; DEC-330 — the way a module publishes events and records; DEC-331 — SDD is read "Spec-Driven Delivery"; DEC-335 answers 11 and 12 — the role letter and the full-separation evidence reviewer (SDD-TEAM-01); DEC-336 — the first-session walk by people new to SDD moves to before the candidate is frozen (DEC-337 approved revision v0.25 with these three departures)
 open_item: baseline-v06-modules (DEC-329; owner Claude for the draft, Stephen for the answers and acceptance); sdd-name-delivery (DEC-331); baseline-v06-team-exceptions (PRG-2480; the clauses on AC-TEAM-03, R-33, U-27 A, AC-DAY-09 and their neighbours); baseline-v06-batch3-written (DEC-340)
 owner: Stephen Cheng
 prepared: 2026-11-29 (Claude, analyst)
-merged_text: not made yet
+merged_text: docs/product/baseline-v0.6.md (accepted, DEC-341)
 ---
 
 # CyberOS Product Baseline v0.6 — module, module-core and EVOLVE deltas (draft)
