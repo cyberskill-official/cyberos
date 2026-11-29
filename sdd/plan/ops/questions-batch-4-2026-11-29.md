@@ -2,7 +2,7 @@
 id: OPS-QUESTIONS-BATCH-4
 title: Questions for Stephen, batch 4 — what the revision after baseline v0.6 needs before it is drafted
 date: 2026-11-29
-status: open; asked 2026-11-29, not answered
+status: answered 2026-11-29, all ten as recommended (DEC-342)
 derives_from: DEC-333, DEC-341 (baseline v0.6 accepted); docs/product/baseline-v0.6-draft.md §9 point 4 and §10 (what the later revision must change); sdd/plan/ops/release-1-plan.md §3; sdd/plan/ops/revision-v0.26-outline.md
 owner: Stephen Cheng (answers); Claude (analyst, questions and recommendations)
 ---
