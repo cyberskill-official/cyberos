@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 8)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 9)
 date: 2026-11-29
-status: package candidate 8 for Gate 1 in one-person mode (review rounds 1 to 7 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 9 for Gate 1 in one-person mode (review rounds 1 to 8 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -70,6 +70,10 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   parts, so that an installation upgraded to v0.27 still has EVOLVE off until S switches the real module on (proposal 5;
   review round 1, M5). AC-MOD-04's case with `evolve` on waits for v0.27. The alternative, leaving `evolve` out until
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
+- **The core's tables (round 8, M3).** `users`, `org_admins`, `god_holders`, `devices`, `request_log`,
+  `maintenance_windows`, `installation_decisions`, `installation_settings`, `export_runs`, `mirror_parity_runs`,
+  `recovery_imports`, `recovery_claims` and the three module tables; every other table is SDD's. So the operator's jobs and
+  the recovery import write SDD's tables only as REQ-MOD-04's exceptions say.
 - **What the core owns.** A function that reads or writes no table, itself or through the functions it calls, is the core's (spec REQ-MOD-02), so pure helpers such
   as `try_uuid`, `override_rules` and `cloud_adapter_host` carry no guard; two of them are called by CHECK constraints,
   which fire during a restore, and the schema test fails when such a function calls `module_guard` (round 6, H1).
@@ -160,6 +164,21 @@ record") and AC-KEY-03 ("a member's key is removed when that member's admission 
   person who must lose access keeps it, and their keys stay, until S switches SDD on.
 - (C) It ends the admission only and leaves the SDD part until SDD is on again. The person cannot sign in, but their
   memberships and keys remain until then, and something must run the rest at switch-on.
+
+Under (A), spec REQ-MOD-02 also says that ending an admission is the core's, marked "Stephen to confirm at Gate 1"
+(review round 8, M1).
+
+**Q3. The operator's bookkeeping while SDD is off (review round 8, M2).** AC-MOD-03, the baseline's text, which governs,
+and D-047 say no record of an off module is changed. The core's operator jobs keep running while SDD is off (REQ-MOD-05),
+and two of them write on SDD's tables: `cron/mirror` sets an object's mirror status and writes its mirror log
+(`record_object_mirror`, schema snapshot l.7468-7469), and `ops/journal-check` appends journal entries for decisions not
+yet journaled.
+- (A, recommended, written into REQ-MOD-04 as its second exception, the analyst's reading of D-047's "the operator's work
+  stays", marked "Stephen to confirm at Gate 1") They keep writing; row MOD-03 leaves `objects.mirror_status`,
+  `object_mirror_log` and `journal` out of its digest comparison. Backups stay complete while SDD is off.
+- (B) While SDD is off, `cron/mirror` and `ops/journal-check` skip SDD's objects and journal, and catch up after it is on
+  again. No SDD record changes while off, but an object uploaded just before the switch-off has no second copy, and a
+  decision recorded just before it is not journaled, until SDD is on.
 
 No other question: every other point is decided by DEC-341, DEC-342 or the analyst's choices above.
 
@@ -343,6 +362,20 @@ unchanged: `sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v02
 | L4 `bootstrap_load` not a direct caller | "41 direct callers …; `bootstrap_load` reaches it through `acceptance_blockers_unscoped`" |
 | L5 row MOD-03's schema test a subset | It adds the list-against-graph, CHECK/default/index and string-literal checks, each with a planted case |
 | L6 wording in T-MOD01-02 to -04 | Duplicates removed, grants stated per function, the exception in its own sentence |
+
+**Round 8** (independent agent, on 7bb949e72; package commit 6258e79ca): high 0, medium 3, low 3; all of round 7's
+findings fixed, M2's fix incomplete (round 8's M2 and M3). Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round8-7bb949e72.md` (SHA256SUMS-round-8). Fixed in
+package candidate 9, M2 asked as Q3:
+
+| Finding | Answer |
+|---|---|
+| M1 REQ-MOD-02 makes `end_admission` SDD's | REQ-MOD-02: "Ending an admission is the core's (REQ-MOD-04's first exception)", marked "Stephen to confirm at Gate 1"; §4 Q2 says so |
+| M2 the second exception not asked | §4 Q3 with options A (as written, recommended) and B (the jobs skip SDD's objects and journal while off); REQ-MOD-04's second exception marked "Stephen to confirm at Gate 1" |
+| M3 which module owns the operator's other tables | The core's tables named in ADR-014 point 1 and plan §22; every other table is SDD's; the two recovery-import phrases now name what the exemption protects: every act's `request_log` insert and `end_admission` |
+| L1 ADR-014 on restores | "a restore" dropped from the trigger clause |
+| L2 plan §22's "those" | "the exempt functions are declared to their module but carry no guard" |
+| L3 REQ-MOD-02's carve-out marked (B) | Marked (P) |
 
 ## 8. Package candidates
 
