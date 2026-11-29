@@ -22,7 +22,7 @@ he accepts it by a statement naming that SHA-256. Accepting v0.6 is not Gate 1, 
 and authorizes no implementation, provisioning, spending, release, push or deployment.
 
 **Reviews.** The independent reviews of rounds 1 to 8 are stored unchanged in
-`sdd/records/evidence/baseline/v06-draft-reviews-2026-11-29/`; the reports of rounds 9 to 22 are stored there by the
+`sdd/records/evidence/baseline/v06-draft-reviews-2026-11-29/`; the reports of rounds 9 to 23 are stored there by the
 main session.
 
 **Source labels.** **H** recorded decision (a DEC row). **U** input answered by Stephen. **S** carried from the
@@ -82,7 +82,7 @@ What exists today (read 2026-11-29; this branch is `claude/baseline-v06-draft-96
 | The plan lists what tooling must provide (parallel agents in separate working copies, structured results, resume, model choice per agent, starts on a schedule and on events, cost per agent and run) and provides none of it: "Where a capability is missing, write what replaces it in the rules file" | A2, L151-153 |
 | No installer, package, signature, runner, record schema or workflow for a project exists. The plan distributes itself as a copy committed from a git tag | A12, L544 |
 | No full round of this plan has run in any project the records name. The plan says it "was distilled from the umlimator project" (L5); no record of a round there was read for this draft | DEC-329; vietlott `.evolve/handoff.md`: "no session has taken the lease yet, and no lease file exists" |
-| vietlott (cyberskill-official/vietlott) holds a committed copy of the plan at version 1.3.0, a rules file, three templates (audit, fix and combine, checklist) and the empty state files. Its setup pull request merged on 2026-11-27. It has no integration branch, no lease and no scheduler; sessions are started by hand on one machine; its ceilings are counted in agent runs (60 per run, 250 per week). Its agents push, open pull requests and comment through the maintainer's account, and its rules file records that merging to main deploys, so there a batch merge is a release. DEC-335 answer 2 took vietlott out; DEC-340 makes it the second pilot again (U-54), and D-062 says what changes there first: a target branch that deploys nothing (proposal 38) takes the batches, so no batch reaches main (DEC-340), and (proposal 37) the loop's own account instead of the maintainer's | the clone on this machine, `origin/main` at `9f84d16` as last fetched (this session fetched nothing): `.evolve/STRATEGY.md` line 3, `.evolve/handoff.md`, `.evolve/rules.md` lines 23, 24, 108-110, 143, 232, 256 |
+| vietlott (cyberskill-official/vietlott) holds a committed copy of the plan at version 1.3.0, a rules file, three templates (audit, fix and combine, checklist) and the state files (the decision queue with D1-D17 answered, a hand-over, strategy feedback and known gaps; the rest empty). Its setup pull request merged on 2026-11-27. It has no integration branch, no lease and no scheduler; sessions are started by hand on one machine; its ceilings are counted in agent runs (60 per run, 250 per week). Its agents push, open pull requests and comment through the maintainer's account, and its rules file records that merging to main deploys, so there a batch merge is a release. DEC-335 answer 2 took vietlott out; DEC-340 makes it the second pilot again (U-54), and D-062 says what changes there first: a target branch that deploys nothing (proposal 38) takes the batches, so no batch reaches main (DEC-340), and (proposal 37) the loop's own account instead of the maintainer's | the clone on this machine, `origin/main` at `9f84d16` as last fetched (this session fetched nothing): `.evolve/STRATEGY.md` line 3, `.evolve/handoff.md`, `.evolve/rules.md` lines 23, 24, 108-110, 143, 232, 256 |
 | The kit's distribution, which DEC-334 answer 2 takes as the model: a project commits its records, a pin (`package`, `version`, `sha256`, `signer`) and one installer file; the installer fetches the release from a private registry, checks the archive against the pinned SHA-256, the signature against the pinned signer and the version stamp against the tag, and unpacks it into a directory git ignores; a weekly workflow opens the update pull request and never merges it | `sdd/tools/kit.py` lines 4-21, 47-48; `docs/guide/kit.md` lines 7, 14, 179, 214 |
 | The kit's pin accepts three whole numbers with no leading zero, so it accepts a D-044 name such as `2027.1.1` | `sdd/tools/kit.py` line 61 |
 | This repository has no `evolve/` directory. The release tools know three modules (`sdd`, `kit`, `apps`). Work-package ids have one prefix, `SDD`. The governed paths do not name `evolve` | `sdd/tools/release_names.py` line 44; `sdd/sdd.toml` lines 89, 92 |
@@ -1208,7 +1208,10 @@ records do not lean to is not here: it is a question (U-44 to U-58).
     documentation, "Events that trigger workflows", `schedule`: "Scheduled workflows will only run on the default branch", read 2026-11-29), the package's install, which also
     removes the committed 1.3.0 copy of the plan, its three templates, its state files and the old rules file, and each later package update reach main by
     a pull request a person merges by hand; these are not the loop's work under (c), (d), AC-EVO-19 and R-48, and they
-    change no page of the site. Everything else of the loop goes to the target. How the target is cut and named, which
+    change no page of the site, though a merge to main still runs its deploy (the analyst's reading). Setup reads the
+    removed records (the answered decisions, the hand-over, the known gaps) as input and carries what still holds into
+    the new files on the target; the removed files stay in the history. Everything else of the loop, its templates
+    made by lessons included, goes to the target. How the target is cut and named, which
     pin a job installs from, and how changed workflow files follow are plan choices (§9 point 4). Alternative: DEC-340's integration branch is the loop's own, and batches stay there unmerged. Chosen because a
     batch is a merge the loop makes, which needs a branch that stands in for main, and a pilot that drifts from what
     deploys proves less. **Stephen to confirm at acceptance.**
@@ -1258,7 +1261,7 @@ The criteria follow the answers of batches 2 and 3 (DEC-335, DEC-340). What Cybe
 
 Risk ids are stable: R-48 (vietlott as the second pilot) was retired by DEC-335 answer 2 and stays retired under DEC-340 on the condition its row names; R-52 is restated for U-54;
 R-49 keeps its subject (a security finding that reproduces at the last release), restated for U-44 B; R-51 was merged
-back into it; R-53 is new. The reports of rounds 9 to 22 cite R-48, R-49 and R-51 in the meanings of their own heads.
+back into it; R-53 is new. The reports of rounds 9 to 23 cite R-48, R-49 and R-51 in the meanings of their own heads.
 
 | ID | Risk | Mitigation | Residual |
 |---|---|---|---|
@@ -1322,7 +1325,7 @@ beyond what DEC-330 records, and nothing about the internal assistant beyond DEC
    C); fewer jobs in CyberOS's loop (U-58 B, C); no second pilot, or a pilot repository made for it (U-54 A, B); vietlott on rounds only, or merging into its main
    branch with release authority on (U-54 follow-up B, C).
 4. Plan choices: in vietlott, how the target is cut and named and which pin a job installs from (proposal 38 (h)); how fine a step boundary is inside the fix step; where the proxy that holds the AI key runs, so that
-   the agent's job cannot read the key; how a repository's committed workflow files and changed templates follow a newer package (in vietlott, to main, proposal 38 (h)) (the kit stamps each workflow
+   the agent's job cannot read the key; how a repository's committed workflow files and changed templates follow a newer package (in vietlott, workflow files to main and templates to the target, proposal 38 (h)) (the kit stamps each workflow
    with the release it was written from and reports a mismatch, `docs/guide/kit.md` line 218); the record schema and
    file layout; the pin file and install directory; where a repository's kill
    switch sits; how a delivery from CI is proven to come from the connected repository; which of the application's
