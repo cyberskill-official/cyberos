@@ -202,7 +202,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const w = await res(packagesPost(req("POST", { title: "during recovery", requestId: rid() }), ctx({ projectId: state.project })));
     expect(w.status).toBe(503);
     expect(w.body).toMatchObject({ error: "UNAVAILABLE" });
-    expect(w.body.message).toMatch(/^Recovery in progress since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. The system is read-only until S ends it\.$/);   // the reason is in the banner, for admitted users (0061)
+    expect(w.body.message).toMatch(/^Recovery in progress since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. The system is read-only until the organization owner ends it\.$/);   // the reason is in the banner, for admitted users (0061)
     expect((await res(maintenancePost(req("POST", { active: false, requestId: rid() })))).status).toBe(403);   // only S ends it
     as(U.stephen);
     const admin1 = await page(AdminPage());

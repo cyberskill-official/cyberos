@@ -62,7 +62,7 @@ describe("the approver selects a project's profiles and its default", () => {
     await withRollback(db, async () => {
       const { project } = await seed(db);
       const a = (await add("eval-f")).profile_id as string; const b = (await add("eval-g")).profile_id as string;
-      await refused(() => select(project, a, true, true), /only a profile S has enabled/);
+      await refused(() => select(project, a, true, true), /only a profile the organization owner has enabled/);
       await enable(a); await enable(b);
       await refused(() => select(project, a, true, true, U.demo), /ERR_FORBIDDEN/);
       await refused(() => select(project, a, false, true), /only a selected profile can be the default/);

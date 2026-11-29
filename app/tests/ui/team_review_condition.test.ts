@@ -2,7 +2,8 @@
 // show the own-contribution review condition the gate applies by the case (review_condition_met, one function for the gates and the
 // views): on a one-person package the independent review of the exact subject meets it, with no override (H-1, M-1); a draft with a
 // C-10 readiness override and a recorded independent review needs one override, not two (M-1). In full separation the proof shown
-// beside a run is the proof Gate 2 counts, counted_proof (M-2). S's separation view asks S's test as the writer does (L-2).
+// beside a run is the proof Gate 2 counts, counted_proof (M-2); the proof control is offered while there is none (T-TEAM01-12, 0141).
+// S's separation view asks S's test as the writer does (L-2).
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
@@ -91,7 +92,7 @@ describe("full separation: the proof shown is the proof Gate 2 counts (M-2)", ()
     expect(await t.counted(run, sub)).toBe(older.proof_id);
     const shown = (await t.rpc("delivery_view", [sub.delivery, C])).submissions[0].named_runs[0];
     expect(shown.proof).toMatchObject({ verdict: "fail" });
-    expect(shown.can_prove).toBe(false);                                // AC-61: the run has a proof by the evidence reviewer of its time
+    expect(shown.can_prove).toBe(false);                                // AC-61: the run has a proof that counts
   });
 });
 
@@ -126,6 +127,37 @@ describe("full separation: a recorded proof that does not count is said, not \"n
     const sub = await t.submit(pkg, rev, D, { runs: [run] });
     await t.prove(run, B);
     expect((await t.rpc("delivery_view", [sub.delivery, B])).submissions[0].named_runs[0]).toMatchObject({ proof: { verdict: "pass" }, uncounted_proof: null });
+  });
+});
+
+describe("full separation: the proof control follows the proof that counts (plan §6 row 61, T-TEAM01-12; migration 0141)", () => {
+  it("the evidence reviewer who submitted and proved: the page says the proof does not count and offers them no control; the newly designated member gets it", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person();
+    const { project, pkg } = await t.project(A, [B, C, D]);
+    await t.designate(project, B);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);
+    const sub = await t.submit(pkg, rev, B, { declared: [D], runs: [run] });
+    await t.prove(run, B);                                               // the submitter's proof: it does not count
+    const control = `<button aria-label="Record proof for run ${run.slice(0, 8)}"`;
+    as(B);
+    let html = await deliveryPage(project, pkg, sub.delivery);
+    expect(html).toContain(`${UNCOUNTED_PROOF_TEXT.lead}: ${UNCOUNTED_PROOF_TEXT.reasons.submitter}.`);
+    expect(html).not.toContain(control);
+    await t.designate(project, C);
+    as(C);
+    html = await deliveryPage(project, pkg, sub.delivery);
+    expect(html).toContain(`${UNCOUNTED_PROOF_TEXT.lead}: ${UNCOUNTED_PROOF_TEXT.reasons.submitter}.`);
+    expect(html).toContain(control);
+    as(B);
+    expect(await deliveryPage(project, pkg, sub.delivery)).not.toContain(control);
+    await t.prove(run, C);
+    as(C);
+    html = await deliveryPage(project, pkg, sub.delivery);
+    expect(html).not.toContain(control);
+    expect(html).not.toContain(UNCOUNTED_PROOF_TEXT.lead);
   });
 });
 

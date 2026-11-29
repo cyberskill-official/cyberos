@@ -79,7 +79,7 @@ describe("a team refusal keeps its code (REQ-TEAM-10)", () => {
     const e = fromPostgres({ message: "ERR_UNPROCESSABLE: [team:assessor_not_allowed] The case of this package does not allow this person." }) as DomainError;
     expect([e.code, e.reason, e.message]).toEqual(["UNPROCESSABLE", "assessor_not_allowed", "[team:assessor_not_allowed] The case of this package does not allow this person."]);
     expect((fromPostgres({ message: "ERR_FORBIDDEN: [team:not_owner] Only S." }) as DomainError).reason).toBe("not_owner");
-    expect((fromPostgres({ message: "ERR_FORBIDDEN: only S (organization admin) designates the evidence reviewer (DEC-073)" }) as DomainError).reason).toBeUndefined();
+    expect((fromPostgres({ message: "ERR_FORBIDDEN: only the organization owner designates the evidence reviewer (DEC-073)" }) as DomainError).reason).toBeUndefined();
     expect((fromPostgres({ message: "ERR_UNPROCESSABLE: see [team:not_owner] later" }) as DomainError).reason).toBeUndefined();
     expect((fromPostgres({ message: "ERR_NOT_FOUND" }) as DomainError).reason).toBeUndefined();
   });
@@ -87,7 +87,7 @@ describe("a team refusal keeps its code (REQ-TEAM-10)", () => {
     const r = { ok: false, status: 403, data: { error: "FORBIDDEN", reason: "not_owner", message: "[team:not_owner] Only the organization owner (S) turns \"Require full separation\" on or off." } };
     expect(refusalSentence(r)).toBe(`${TEAM_CODES.not_owner.sentence} ${TEAM_CODES.not_owner.clears}`);
     expect(refusalDetail(r)).toContain("[team:not_owner]");
-    const plain = { ok: false, status: 403, data: { error: "FORBIDDEN", message: "only S (organization admin) designates the evidence reviewer" } };
+    const plain = { ok: false, status: 403, data: { error: "FORBIDDEN", message: "only the organization owner designates the evidence reviewer" } };
     expect(refusalSentence(plain)).not.toContain(TEAM_CODES.not_owner.clears);
   });
 });

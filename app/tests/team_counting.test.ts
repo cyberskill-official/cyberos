@@ -1,14 +1,14 @@
 // T-TEAM01-01 deciding evidence, plan §6 row TEAM-05's first part (spec REQ-TEAM-01, AC-TEAM-05; ADR-013 point 1; migration 0122):
 // team_case counts, for a package, every membership of its project whose end is unset or later than the package's creation, every
-// human declared on its revisions and every human declared on its delivery versions; agents never; S and a GOD holder only when they
-// are members. One, two or three and more people give one, two or full; the setting on gives full. project_team_case counts the
+// human declared on its revisions and every human declared on its delivery versions; agents never; S and a GOD holder like anyone
+// else, when they are or were members or are declared (REQ-TEAM-01 as restated by SPEC v0.17). One, two or three and more people give one, two or full; the setting on gives full. project_team_case counts the
 // current members only. Fixtures are raw rows (synthetic), so each membership's times are exact.
 // T-TEAM01-04 deciding evidence, plan §6 row TEAM-05, Gate 2 part (REQ-TEAM-02, REQ-TEAM-04, AC-TEAM-05; ADR-013 point 3; migration
 // 0126): a person who joins raises the case at the next gate, and an assessment the higher case does not allow then blocks
 // assessor_not_allowed until the right person records it; an evidence reviewer's proof of a run they created, stored under the
 // two-person fallback, is not counted when the run's package is full separation; of two proofs by the evidence reviewer of their
 // time, neither the creator's, where the newer fails today's checks, the older counts and the version is accepted, as today
-// (migration 0131, state audit H-1 option A; pending item team01-proof-selection-text: the approved text says the older never counts).
+// (migration 0131, state audit H-1 option A; the approved text says so since SPEC v0.16, DEC-321).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
@@ -103,7 +103,7 @@ describe("team_case: who counts for a package (REQ-TEAM-01, AC-TEAM-05)", () => 
     await declare(f.project, f.pkg, [{ u: a, role: "operator", agent: "Claude Code" }]);
     expect(await teamCase(f.pkg)).toEqual({ case: "one", counted: [a], full_separation_required: false });
   });
-  it("S and a GOD holder count only when they are members", async () => {
+  it("S and a GOD holder count like anyone else: as members", async () => {
     const [a, g] = [await person(), await person()];
     await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [g, U.stephen]);
     const f = await fixture([{ u: a }]);
@@ -112,6 +112,14 @@ describe("team_case: who counts for a package (REQ-TEAM-01, AC-TEAM-05)", () => 
     expect(await teamCase(f.pkg)).toMatchObject({ case: "two", counted: sorted([a, U.stephen]) });
     await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [f.project, g, U.stephen]);
     expect(await teamCase(f.pkg)).toMatchObject({ case: "full", counted: sorted([a, U.stephen, g]) });
+  });
+  it("S, never a member, declared on a revision of the package, counts", async () => {
+    const a = await person();
+    const f = await fixture([{ u: a }]);
+    expect(await teamCase(f.pkg)).toMatchObject({ case: "one", counted: [a] });   // S (U.stephen) created it and is no member
+    await contribute(f.project, f.pkg, U.stephen);
+    expect(await teamCase(f.pkg)).toMatchObject({ case: "two", counted: sorted([a, U.stephen]) });
+    expect(await one(`select count(*)::int as n from memberships where project_id = $1 and user_id = $2`, [f.project, U.stephen])).toEqual({ n: 0 });
   });
   it("an unknown package is not found", async () => {
     await expect(teamCase(randomUUID())).rejects.toThrow(/ERR_NOT_FOUND/);
@@ -202,8 +210,8 @@ describe("Gate 2 counting (AC-TEAM-05, REQ-TEAM-02)", () => {
     const view = (await t.rpc("delivery_view", [sub.delivery, C])).submissions[0].named_runs[0];
     expect(view).toMatchObject({ proof: null, can_prove: false });        // C is not the evidence reviewer
   });
-  // pending item team01-proof-selection-text (H-1, option A, migration 0131): full separation keeps today's choice, the newest proof
-  // that passes today's checks, plus the creator check; the approved text's "the older never counts" awaits its ruling
+  // H-1, option A, migration 0131: full separation keeps today's choice, the newest proof that passes today's checks, plus the
+  // creator check, as the approved text says since SPEC v0.16 (DEC-321) and plan row TEAM-05 restates
   it("two proofs by the evidence reviewer of their time, neither the creator's, the newer failing today's checks: the older counts, as today, and the version is accepted", async () => {
     const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person();
     const { project, pkg } = await t.project(A, [B, C, D]);

@@ -21,9 +21,9 @@ const text = (t: string) => wordingProblems({ headings: [], buttons: [], text: t
 const visible = (html: string) => html.replace(new RegExp(`<(\\w+)[^>]*${SHOWN_VALUE_ATTR}="[^"]*"[^>]*>[\\s\\S]*?</\\1>`, "g"), " ")
   .replace(/<details(?![^>]*\sopen)[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ")
   .replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
-/** Full-separation sentences kept verbatim by ADR-013 point 3 (REQ-TEAM-11, AC-TEAM-03), the role letter included; the letter in
- *  them is tracked by the open item team01-owner-letter for Stephen's decision. Exact sentences, never a pattern. */
-const FULL_VERBATIM = ["No evidence reviewer is designated for this project; nobody can record assessments (S designates one)."];
+/** Full-separation sentences kept verbatim by ADR-013 point 3 (REQ-TEAM-11, AC-TEAM-03), except that the role letter is now the
+ *  glossary's words (DEC-335 answer 11, T-TEAM01-11, migration 0140). Exact sentences, never a pattern. */
+const FULL_VERBATIM = ["No evidence reviewer is designated for this project; nobody can record assessments (the organization owner designates one)."];
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
 const NAMES = { [A]: "ann@example.test", [B]: "ben@example.test" };
 

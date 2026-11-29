@@ -79,7 +79,7 @@ describe("AC-30: intent and archive cannot manufacture accepted capability; the 
 
 describe("Releases: recorded by S as a member; only accepted submissions; never a decision", () => {
   it("refuses a non-S actor, S without membership, bad digest, unknown or other-project ids, duplicates", async () => {
-    await expect(release([a1.submission_id], { actor: U.demo })).rejects.toThrow(/not the release authority/);
+    await expect(release([a1.submission_id], { actor: U.demo })).rejects.toThrow(/not the organization owner/);
     // one current S at a time (0110 org_admins_one_current): the outsider takes the role for this check, then Stephen again
     await db.query(`update org_admins set effective_to = now() where effective_to is null`);
     await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [U.outsider]);
