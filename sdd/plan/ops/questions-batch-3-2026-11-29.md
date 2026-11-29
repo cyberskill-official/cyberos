@@ -16,7 +16,7 @@ The draft is written for every recommendation, so "as recommended" only removes 
 point 1, lists what another answer rewrites.
 
 Beside these, the draft asks Stephen to confirm fourteen proposals at acceptance (its §9, point 2): the eight of batch
-2 and proposals 24 (naming the installation), 26, 33, 34, 35 and 36.
+2 and proposals 24 (naming the installation, and release authority for a project standing alone), 26, 33, 34, 35 and 36.
 
 **Q1 (U-54, `evolve-second-pilot`). With vietlott out, is there a second pilot, and what must it show?**
 DEC-329 asks for "a second pilot"; DEC-335 answer 2 took vietlott out and said nothing of a replacement. CyberOS is the
