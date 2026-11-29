@@ -6,8 +6,8 @@ owner: Stephen Cheng
 prepared: 2026-11-29
 derives_from: v0.5 (docs/product/baseline-v0.5.md, sha256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347, tag baseline-v0.5-accepted, DEC-313)
 revision_scope: DEC-329, DEC-302, DEC-304, DEC-330, DEC-331, DEC-336 — the module core, the EVOLVE module and a first release of two modules, D-046 to D-064 (docs/product/baseline-v0.6-draft.md; inputs U-31 to U-58 answered by Stephen 2026-11-29, DEC-334, DEC-335 and DEC-340)
-subject_sha256: 8e06a10d4b8d32cb245d8fc6d2043073f077e6327249b8e50bbdf751556c0da1
-subject_bytes: 365379
+subject_sha256: a2019a2967d37532e3cec71125155a5e0dec14ff54f24f5aac53a67be099b4f1
+subject_bytes: 365454
 ---
 
 # Product Baseline v0.6 — merged text for acceptance
@@ -43,7 +43,7 @@ task: TASK-SDD-001
 
 **Revision v0.5 (2026-11-27).** Identical to accepted v0.4 except the additive deltas drafted in `docs/product/baseline-v0.5-draft.md` under DEC-301, DEC-305 and DEC-308, with Stephen's answers of 2026-11-27 to its inputs (DEC-308, DEC-309): new decisions D-038 to D-045 (§2); qualifying clauses appended to D-006, D-013, D-014, D-018, D-029, D-030, D-033, D-035, D-037 and U-06 (§2), J-01, J-05 and the people and U-04 paragraphs (§3), the Gate 1, Gate 2 and generated-scope paragraphs (§4), the §6 paragraphs on D-027's unchanged rules, upgrade support and the licence, one non-goal of 1.0, the exclusions of §8, AC-03, AC-10, AC-DIST-04 and AC-DIST-07 (§9), U-13 and the U-06 paragraph (§10) and R-14 (§11); new subsections at the end of §3, §4 and §6; criteria AC-DAY-01 to AC-DAY-10, AC-TEAM-01 to AC-TEAM-06, AC-VER-01 and AC-VER-02 (§9); inputs U-23 to U-30 with their answers (§10); risks R-22 to R-33 (§11). Four proposals go beyond Stephen's recorded words and are marked "Stephen to confirm at acceptance" (proposals 12, 14, 18 and 23). Accepting this text confirms them; to change one, Stephen says so before accepting, and the text is changed and re-hashed. The constitution rules C-11, C-12, C-32, C-34, C-35, C-36 and C-40 are restated by the revision that states D-045 (C-31). No sentence of v0.4 is removed.
 
-**Revision v0.6 (2026-11-29).** Identical to accepted v0.5 except the additive deltas drafted in `docs/product/baseline-v0.6-draft.md` under DEC-329, DEC-302, DEC-304, DEC-330 and DEC-331, with Stephen's answers of 2026-11-29 to its inputs (DEC-334, DEC-335, DEC-340): new decisions D-046 to D-064 (§2); qualifying clauses appended to the first paragraph of §1, D-001, D-004, D-014, D-019, D-022, D-023, D-027, D-028, D-033, D-035, D-038, D-041, D-044, U-03 and U-04 (§2), the people paragraph (§3), the collapse sentence of the first-day subsection (§3), the "Does not change" paragraph of the team-size subsection (§4), the agent-independence paragraph and two non-goals (§6), the exclusions of §8, AC-DAY-02, AC-DAY-09, AC-DIST-06 and AC-TEAM-03 (§9), and R-25, R-28 and R-33 (§11); two new subsections at the end of §6 with proposals 1 to 38; criteria AC-MOD-01 to AC-MOD-07 and AC-EVO-01 to AC-EVO-24 (§9); a clause appended to U-27 and inputs U-31 to U-58 with their answers (§10); risks R-34 to R-53 (§11). Sixteen proposals go beyond Stephen's recorded words and are marked "Stephen to confirm at acceptance" (proposals 6, 7, 12, 16, 18, 23, 24 in part, 26, 29, 32, 33, 34, 35, 36, 37 and 38). Three clauses depart from v0.5 as revision v0.25 already states (DEC-335 answers 11 and 12, DEC-336). Accepting this text confirms them; to change one, Stephen says so before accepting, and the text is changed and re-hashed. No sentence of v0.5 is removed.
+**Revision v0.6 (2026-11-29).** Identical to accepted v0.5 except the additive deltas drafted in `docs/product/baseline-v0.6-draft.md` under DEC-329, DEC-302, DEC-304, DEC-330 and DEC-331, with Stephen's answers of 2026-11-29 to its inputs (DEC-334, DEC-335, DEC-340): new decisions D-046 to D-064 (§2); qualifying clauses appended to the first paragraph of §1, D-001, D-004, D-014, D-019, D-022, D-023, D-027, D-028, D-033, D-035, D-038, D-041, D-044, U-03 and U-04 (§2), the people paragraph (§3), the collapse sentence of the first-day subsection (§3), the "Does not change" paragraph of the team-size subsection (§4), the agent-independence paragraph and two non-goals (§6), the exclusions of §8, AC-DAY-02, AC-DAY-09, AC-DIST-06 and AC-TEAM-03 (§9), and R-25, R-28 and R-33 (§11); two new subsections at the end of §6 with proposals 1 to 38; criteria AC-MOD-01 to AC-MOD-07 and AC-EVO-01 to AC-EVO-24 (§9); a clause appended to U-27 and inputs U-31 to U-58 with their answers (§10); risks R-34 to R-53 (§11). Sixteen proposals go beyond Stephen's recorded words and are marked "Stephen to confirm at acceptance" (proposals 6, 7, 12, 16, 18, 23, 24 in part, 26, 29, 32, 33, 34, 35, 36, 37 and 38). Accepting this text confirms them; to change one, Stephen says so before accepting, and the text is changed and re-hashed. Three clauses depart from v0.5 as specification revision v0.25 already states (DEC-337; DEC-335 answers 11 and 12, DEC-336). No sentence of v0.5 is removed.
 
 **Pending approval.** This is the single working proposal for CyberOS and its first module, SDD. It combines the seed specification, lifecycle, delivery scope, decisions, architecture contracts and critical review. Individual user choices are recorded below; they do not accept the entire baseline or authorize implementation, spending, provisioning, push, merge or deployment.
 
@@ -546,7 +546,7 @@ Labels as in §1: **H** recorded decision (DEC row), **U** input answered by Ste
 
 | Party | Runs / holds | Never |
 |---|---|---|
-| Customer organization | Its own database and auth project, its own web hosting, its own Google sign-in client, its own AI provider accounts or workstation runtimes, its own secrets, backups and operators | Receives CyberOS's records or other modules. |
+| Customer organization | Its own database and auth project, its own web hosting, its own Google sign-in client, its own AI provider accounts or workstation runtimes, its own secrets, backups and operators | Receives CyberOS's records or other modules |
 | Customer's S (first owner) | Admission, approvers, organization policy, GOD grants, AI catalog and budget, upgrade decisions | Is created by SQL (D-031) |
 | CyberSkill | Builds, signs and publishes releases. Grants channel access. Publishes release notes and security advisories. Answers support as the licence terms provide (U-11) | Holds credentials, an account, a role or a data path in the installation (D-033) |
 | CyberSkill's own CyberOS | One installation among others, upgraded from the same releases (D-035) | Is a special build |
@@ -855,7 +855,7 @@ stream and the read operations is decided with that module's baseline.
 
 ### The EVOLVE module and the first release — v0.6 (D-049 to D-063)
 
-**How the strategy is cited.** "L" is a line of `STRATEGY.md` in the repository zintaen/auto-evolve-strategy at tag `v1.4.0` (commit `fedfda8`; 550 lines; file SHA-256 `d4e33165ce4d017a1fc985ccf7f28a162fed3de571bc8b046da829f6258155fe`, read 2026-11-29 from the clone on this machine). "C4" or "A3.4" is its section. Where this revision and DEC-334 differ from the strategy, DEC-334 governs, and the table "Where v0.6 departs from the strategy" (§6, at the end of this subsection) says what changes in the strategy's text. The digest `sdd/plan/ops/evolve-digest-2026-11-29.md` is a helper's reading and is cited nowhere as a source.
+**How the strategy is cited.** "L" is a line of `STRATEGY.md` in the repository zintaen/auto-evolve-strategy at tag `v1.4.0` (commit `fedfda8`; 550 lines; file SHA-256 `d4e33165ce4d017a1fc985ccf7f28a162fed3de571bc8b046da829f6258155fe`, read 2026-11-29 from the clone on this machine). "C4" or "A3.4" is its section. Where this revision and DEC-334 differ from the strategy, DEC-334 governs, and the table "Where v0.6 departs from the strategy" (§6, "Where v0.6 departs from the strategy 1.4.0") says what changes in the strategy's text. The digest `sdd/plan/ops/evolve-digest-2026-11-29.md` is a helper's reading and is cited nowhere as a source.
 
 #### Words used for EVOLVE (D-049 to D-062)
 
@@ -1239,7 +1239,7 @@ then not immediate.
   an approver's account, an act of that account is not that person's act (A10.1, L506; A8.2, L424), and the rules file
   names the form that counts for them instead, as A10.1 lists them: "a commit signed with a key no agent can read and verified by the host",
   "a host review approval", or "a reply on a digest channel agents cannot post to as that approver". In CyberOS every C-37 session works under Stephen's
-  account today, so a merge under that account raises no ceiling and turns nothing on there, also under U-46 A; the form that counts is named by the constitution revision (§10, item 8).
+  account today, so a merge under that account raises no ceiling and turns nothing on there, also under U-46 A; the form that counts is named by the constitution revision (`docs/product/baseline-v0.6-draft.md` §10, item 8).
 - Only the owner raises a ceiling, by a change of the rules file that the owner's account merges, with the decision
   recorded (D-056 says where). An approver who is not the owner cannot.
 - The strategy lets an approver's answer to the twice-average pause "name a new limit for the week" (A8.4, L442). Here
