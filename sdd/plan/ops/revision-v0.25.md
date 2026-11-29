@@ -1,0 +1,114 @@
+---
+id: REV-SDD-025
+title: Revision v0.25 — change manifest (DEC-334 answer 14 and DEC-335 answers 11 and 12 stated; two tasks added to SDD-TEAM-01)
+date: 2026-11-29
+status: draft for the independent review; not a package candidate; not approved
+derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12); open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md)
+owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
+branch: analyst/revision-v025-2026-11-29 (local only)
+---
+
+# Revision v0.25 — what DEC-334 and DEC-335 settle for SDD
+
+Two spec debts are open (`spec-debt-DEC-334`, `spec-debt-DEC-335`), and while spec debt is open no gate verdict row can
+be recorded (REC-AUDIT-002 F-07; PRG-2473). This revision states them, so that the Gate 2 verdicts of SDD-VER-01 and
+SDD-KEYS-01 can follow its Gate 1, and so that SDD-TEAM-01 can be finished and offered to its Gate 2 (DEC-335 answer 12:
+"a revision, its Gate 1 and a build precede the Gate 2 of SDD-TEAM-01").
+
+Unlike revision v0.24 this revision is not restating only: DEC-335 answers 11 and 12 change what full separation shows
+and does, so SDD-TEAM-01 gains two tasks (T-TEAM01-11, T-TEAM01-12), and the full-separation promise of REQ-TEAM-11 and
+AC-TEAM-03 is restated first, as answer 12 asks. It adds no requirement or criterion, no other task, and no work package.
+
+What DEC-334 and DEC-335 decide for EVOLVE, the module core and baseline v0.6 (DEC-334 answers 1 to 13 and 15, DEC-335
+answers 1 to 10) is not spec debt of this specification: it waits for baseline v0.6 and the revision after it. Neither
+open spec-debt item covers it (their rows name only REQ-VER-04, and REQ-TEAM-11, AC-TEAM-03 and ADR-013 point 3).
+
+## 1. Changes to the approved subject
+
+| File | Change | Source |
+|---|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.17. REQ-VER-04: a refused shell tag is deleted and pushed again, so only accepted `apps-v` tags count as published. REQ-TEAM-01: who counts among S and GOD holders. REQ-TEAM-04: the full-separation exceptions for the role letter and for which run awaits a proof. REQ-TEAM-11 and AC-TEAM-03: the same two exceptions. REQ-J05-08 and AC-61: "no proof by the evidence reviewer of that time" read as "no proof that counts" | §2 |
+| `sdd/plan/plan.md` | version 0.22 (derives from spec v0.17). §6 rows 61, 70 and TEAM-03. §20 "Mechanism": the refused shell tag. §21: criteria, "Mechanism" and "Order" | §2 |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status and derives_from lines; point 3: the two exceptions to "verbatim" in full, and what the views read | DEC-335 answers 11 and 12 |
+| `sdd/tasks/tasks.md` | version 0.22 (derives from spec v0.17, plan v0.22). §1 row "v0.25 package". T-VER01-04: the refused shell tag, AC-VER-01 for the shells, two files. §31: the authorization sentence, T-TEAM01-11 and T-TEAM01-12 added, the phase close | §2 |
+
+Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-012, the baselines, `docs/**`, `app/**`,
+`sdd/tools/**`, and every requirement, criterion, plan row and task not named above. Each changed passage carries the mark
+"SPEC v0.17", "plan v0.22", "tasks v0.22" or "revision v0.25".
+
+## 2. Each item, what the text now says, and where
+
+| Item | Decided | Spec | Plan / ADR | Tasks |
+|---|---|---|---|---|
+| spec-debt-DEC-334 (answer 14; EV1-03 of the SDD-VER-01 review) | A shell tag the name check refused, a candidate tag included, is deleted by the repository owner and pushed again as a refused release tag is (DEC-325), each deletion recorded; so the `apps-v*` tags in git, which are the shells' published list, hold only accepted tags and a refused candidate never fixes a build's name | REQ-VER-04 | §20 Mechanism | T-VER01-04 (work, files) |
+| EV1-04 of the SDD-VER-01 review (low) | AC-VER-01 for the shells named in a deciding check | — | — | T-VER01-04 (deciding check) |
+| spec-debt-DEC-335 (answer 11), team01-owner-letter | The plain-words rule wins: every database sentence that reaches a screen names the organization owner in the glossary's words, the full-separation sentence included, in one migration; codes and outcomes unchanged | REQ-TEAM-04, REQ-TEAM-11, AC-TEAM-03 | rows 70 and TEAM-03; §21; ADR-013 point 3 | T-TEAM01-11 (new) |
+| spec-debt-DEC-335 (answer 12), team01-full-proof-views | In every case a run awaits a proof while the version naming it has no proof that counts (`counted_proof`), so in full separation a recorded proof that does not count no longer leaves the run with no control and no queue item: the current evidence reviewer who did not create the run, a newly designated one included, is offered both; Gate 2's choice of proof unchanged | REQ-J05-08, REQ-TEAM-04, REQ-TEAM-11, AC-61, AC-TEAM-03 | rows 61 and TEAM-03; §21; ADR-013 point 3 (its last sentence, which the build did not follow, now states what is to be built) | T-TEAM01-12 (new) |
+| team01-counts-spec | S and a GOD holder count as anyone else does: when they are or were members, or when they are declared on the package | REQ-TEAM-01 | — (ADR-013 point 1 already states the build) | — |
+
+## 3. Choices that are the analyst's
+
+- **team01-counts-spec.** REQ-TEAM-01's clause "S and a GOD holder count only when they are or were members" contradicted
+  its own sentence before it (a declared human counts, member or not). Baseline v0.5 §4 says "like anyone else", and
+  `team_case` counts every declared human; `docs/guide/member.md` already says so. The clause is restated to the baseline
+  and the build. The alternative, excluding a declared S who was never a member, would make a package look smaller than
+  the people who worked on it, which D-045 counts.
+- **Two tasks, not one.** DEC-335 answer 11 asks for "one migration" for the words; answer 12 is a separate behaviour. They
+  are two tasks with a migration each, so each commit carries one task (REC-AUDIT-002) and each can be reviewed alone.
+- **Row TEAM-03's "no edited line".** The words of answer 11 change sentences that `tests/assessments.test.ts` (a file of
+  row TEAM-03) pins (`only S` of `designate_evidence_reviewer`), and answer 12 changes a full-separation outcome. The row
+  now allows exactly those two kinds of edit, each listed with its line in the completion row, and no other.
+- **Which role words.** The glossary replaces only the letter S among the roles (`app/src/ui/terms.ts`, "Organization
+  owner"), so the new database check (row 70) looks for that letter only; "release authority", which the glossary also
+  replaces, is not a role letter, so DEC-335 answer 11 does not reach it and this revision does not ask it.
+- **The resume view's mixed-case point** (EV1-07's low: who may prove from `proof_write_rule`'s case, whether the run is
+  awaited from the version's) is not restated: with `counted_proof` read in every case it only matters for a run named
+  by packages in different cases, and no decision covers it. It stays with `team01-wording-lows` for the 2026-12 review.
+
+## 4. Not taken into this revision
+
+- **Baseline v0.6** (DEC-334 answers 1 to 13 and 15, DEC-335 answers 1 to 10): EVOLVE, the module core, the switches.
+  They are baseline matters, then a revision of their own (sdd/plan/ops/release-1-plan.md, track B).
+- **`keys-reset-serving-interval`** (PRG-2413): no decision; the 2026-12 monthly review.
+- **`ver01-shell-part`**: the shell part of T-VER01-04 is still decided with SDD-APPS-01's Gate 2; this revision only
+  states what that part must do about a refused tag.
+- **`constitution-c21-c23-cloud`**, the constitution's custody line: a constitution revision, as REV-SDD-024 §4 says.
+- **Review lows** of the five packages: the 2026-12 monthly review.
+
+## 5. Facts checked (2026-11-29, on `impl/first-wave` ecd6c8be4)
+
+- `sdd/tools/release_names.py` lines 23 to 29: for apps, published is every `apps-v*` tag in git;
+  `app/apple/scripts/set_version.sh` line 29 reads `git tag -l 'apps-v*'` (EV1-03 of the SDD-VER-01 review).
+- `app/supabase/schema.snapshot.sql`: `assessment_refusal`'s full branch "nobody can record assessments (S designates
+  one)."; `designate_evidence_reviewer` "only S (organization admin) designates the evidence reviewer (DEC-073)"; the
+  other sentences with the letter S in the functions PRG-2466 lists.
+- `app/tests/assessments.test.ts` lines 150 and 151 match `/ERR_FORBIDDEN: only S/`; `app/tests/ui/team_wording.test.ts`
+  line 26 holds the full-branch sentence in `FULL_VERBATIM`.
+- `delivery_view` takes the awaited proof from `run_reviewer_proof` in `full` (snapshot comment "0132 … the proof awaited
+  as before"); `resume_view`'s proof item likewise; `can_prove` is `awaited is null` and the write rule; `counted_proof`
+  in `full` takes the newest proof that `generation_proof_assessor_ok` accepts.
+- `record_proof` in `full` refuses only the run's creator (through `proof_write_rule`), so a newly designated evidence
+  reviewer can record a second proof of the same run, which `counted_proof` then counts.
+- `team_case` counts every `contributions.human_id` and `submission_declarations.human_id` (ADR-013 point 1).
+- Baseline v0.5 (`docs/product/baseline-v0.5.md`, "Who counts"): "S and a GOD holder count only when they are or were
+  members, once each, like anyone else; or are declared on any revision or delivery of the package".
+
+## 6. Path to governing (one-person mode, REV-SDD-018 §3)
+
+1. An independent agent reviews this package against DEC-334, DEC-335, the baseline and the code (C-37's reviewer, high
+   effort); its findings are answered in §7 before Stephen is asked.
+2. Stephen reads this annex and the diff: `git diff ecd6c8be4 <package commit> -- sdd/specs sdd/plan sdd/tasks`.
+3. Gate 1 names the package commit, scope SDD-TEAM-01 (widened by T-TEAM01-11 and -12) and SDD-VER-01 (T-VER01-04
+   restated), in one-person mode with Stephen's override of C-11; his words are recorded.
+4. The analyst records that the package states the debts (`resolves:` for spec-debt-DEC-334, spec-debt-DEC-335,
+   team01-owner-letter's text, team01-full-proof-views' text and team01-counts-spec), the agent pushes the branch, opens the
+   pull request and merges on the checks; Stephen tags `gate1-v025-<commit>`. Then `manifests-under-v025`: whether the
+   recorded manifests of SDD-VER-01 and SDD-KEYS-01 still stand (neither package's delivered text changes here except
+   T-VER01-04's shell part, which neither manifest offers).
+
+Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited;
+that is expected for a package candidate.
+
+## 7. Review history
+
+Not reviewed yet.
