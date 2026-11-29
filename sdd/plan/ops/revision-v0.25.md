@@ -2,7 +2,7 @@
 id: REV-SDD-025
 title: Revision v0.25 — change manifest (DEC-334 answer 14 and DEC-335 answers 11 and 12 stated; two tasks added to SDD-TEAM-01)
 date: 2026-11-29
-status: draft 3, the independent review of rounds 1 and 2 answered (§7); not a package candidate; not approved
+status: draft 4, the independent review of rounds 1 to 3 answered (§7); not a package candidate; not approved
 derives_from: DEC-334 (answer 14), DEC-335 (answers 11 and 12); open items spec-debt-DEC-334, spec-debt-DEC-335 (PRG rows of DEC-334 and DEC-335), team01-owner-letter (PRG-2465, list in PRG-2466), team01-full-proof-views (PRG-2413), team01-counts-spec (PRG-2463); review finding EV1-04 of the SDD-VER-01 delivery review (sdd/records/evidence/ver/gate2-review-delivery-1-2026-11-28.md); finding EV1-07 of the SDD-TEAM-01 delivery review (sdd/records/evidence/team/gate2-review-ec2f1fea5-2026-11-29.md)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v025-2026-11-29 (local only)
@@ -151,3 +151,10 @@ commit:
 | L-R2-3 team_counting's test name and line-3 comment; row TEAM-05 | T-TEAM01-11 renames the test at line 106 and corrects line 3; row TEAM-05 gains the declared non-member S case |
 | L-R2-4 manifest §1 and §2 and tasks §1 behind the text | brought up to date |
 | L-R2-5 the baseline's AC-TEAM-03 and R-33 not tracked | §6 step 4 opens `baseline-v06-team-exceptions` |
+
+**Round 3** (the same reviewer, on draft 3 11135d44a): 0 medium, 2 low. Both fixed in draft 4:
+
+| Finding | Answer |
+|---|---|
+| L-R3-1 the condition named only the newest such proof (`run_reviewer_proof`) | the general rule in the same words in all five places: "not to an evidence reviewer who recorded, as the evidence reviewer of its time, a proof of that run that does not count for that version (any such proof)"; the single function checks every such proof |
+| L-R3-2 ADR-013 point 3 said who may record in full was the current evidence reviewer | "(in full, any current member but the run's creator; the views offer the control only to the current evidence reviewer)" |
