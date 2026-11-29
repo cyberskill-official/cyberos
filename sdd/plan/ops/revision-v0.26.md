@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 6)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 7)
 date: 2026-11-29
-status: package candidate 6 for Gate 1 in one-person mode (review rounds 1 to 5 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 7 for Gate 1 in one-person mode (review rounds 1 to 6 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -70,6 +70,11 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   parts, so that an installation upgraded to v0.27 still has EVOLVE off until S switches the real module on (proposal 5;
   review round 1, M5). AC-MOD-04's case with `evolve` on waits for v0.27. The alternative, leaving `evolve` out until
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
+- **What the core owns.** A function that reads or writes no table is the core's (spec REQ-MOD-02), so pure helpers such
+  as `try_uuid`, `override_rules` and `cloud_adapter_host` carry no guard; two of them are called by CHECK constraints,
+  which fire during a restore, and the schema test fails when such a function calls `module_guard` (round 6, H1).
+  Functions granted to no role are assigned too, so `drop_provider_keys`, which `end_admission` calls, is on the exempt
+  list (round 6, M1).
 - **Three guard layers (review rounds 1 and 2, H1).** SDD reads both through `service_role` functions and through 50
   tables read under the person's session, so no single layer covers every path: a guard call in every `sdd` entry point
   (every `sdd` function granted to `service_role` except trigger functions, functions named in a policy expression and
@@ -110,7 +115,9 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   attach to SDD's work, and adding a kind is a release (proposal 27). Events are written by the act's function, not by
   triggers on record tables (ADR-015, Alternatives), under a transaction advisory lock so that `seq` follows commit order
   (review round 1, H2), taken as the act's last statement before its `log_and_return` so it cannot deadlock (round 2,
-  low 1; round 4, low 2; round 5, low 4); `publish_event` is granted to no role (round 5, low 5); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
+  low 1; round 4, low 2; round 5, low 4); `publish_event` is granted to no role and `module_events` gives `service_role` no privilege, both revoked
+  explicitly from the default privileges and tested, and `set_module_state` is `SECURITY DEFINER` (round 5, low 5;
+  round 6, M3); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
 - **The key `off = true` in `[kit]`, and "since which commit".** The baseline leaves the name to the plan. The commit is
   the newest first-parent commit of the base branch that set the key, found from git history, so no extra state is kept.
 - **How proposal 33 is enforced.** C-37 says the setting is not used here, and `status.py --check` fails a `[kit] off`
@@ -139,6 +146,18 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   `sdd/sdd.toml`, a `[gate-change]`), or need Stephen's approval on each head commit (more control; every agent pull
   request waits for him). **Recommendation: as drafted**, so speed stays as DEC-332 asks and Stephen's approvals stay for
   what the rules name his.
+
+**Q2. Ending an admission while SDD is off (review round 6, M2).** Spec REQ-MOD-04 says no record of an off module is
+changed or deleted, and REQ-MOD-05 keeps admission always on. Ending an admission today ends the person's memberships,
+settles and releases their allowance reservations, refuses their queued jobs and drops their keys (`end_admission`,
+schema snapshot l.4211-4229), all of them SDD's records; baseline v0.6 has the same tension between D-047 ("deletes no
+record") and AC-KEY-03 ("a member's key is removed when that member's admission ends").
+- (A, recommended, written into REQ-MOD-04 as an exception marked "Stephen to confirm at Gate 1") Ending an admission
+  while SDD is off still does all four, because they protect access and keys; row MOD-04 tests it.
+- (B) Ending an admission is refused while SDD is off: S switches SDD on first. No SDD record changes while off, but a
+  person who must lose access keeps it, and their keys stay, until S switches SDD on.
+- (C) It ends the admission only and leaves the SDD part until SDD is on again. The person cannot sign in, but their
+  memberships and keys remain until then, and something must run the rest at switch-on.
 
 No other question: every other point is decided by DEC-341, DEC-342 or the analyst's choices above.
 
@@ -292,6 +311,20 @@ in package candidate 6:
 | L3 a missing stamp | "a missing or older stamp" in plan §23, spec REQ-KITOFF-01, T-KITOFF01-01, row MOD-07 |
 | L4 stale "last statement" in §3 | "the last statement before its `log_and_return`" |
 | L5 `publish_event` granted to `service_role` | Granted to no role; the coverage test fails if `app/src` names it (ADR-015 points 1 and 2, plan §22, T-MOD01-04) |
+
+**Round 6** (independent agent, on f409e2eaf; package commit 2772ff39d): high 1, medium 3, low 2; all 9 of round 5's
+findings fixed. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round6-f409e2eaf.md` (SHA256SUMS-round-6). Fixed in
+package candidate 7, M2 written as the recommended option and asked as Q2:
+
+| Finding | Answer |
+|---|---|
+| H1 pure helpers declared `sdd`'s; two are called by CHECK constraints | A function that reads or writes no table is the core's; `try_uuid`, `task_scope_ok`, `trim_commit`, `printable_ascii`, `override_rules` and `cloud_adapter_host` are the core's and off the list; the schema test fails when a function named in a CHECK constraint, a column default or an index expression calls `module_guard` (ADR-014 point 4, plan §22, T-MOD01-03) |
+| M1 `drop_provider_keys` missing; which functions are assigned | Functions granted to `service_role` or to no role are assigned (ADR-014 point 1, plan §22 and row MOD-01, T-MOD01-01); `drop_provider_keys` on the exempt list |
+| M2 ending an admission while `sdd` is off | REQ-MOD-04 states the recommended exception, marked "Stephen to confirm at Gate 1"; §4 Q2; row MOD-04 ends an admission while `sdd` is off and checks memberships and keys |
+| M3 "granted to no role" not enforced | The migration revokes all on `module_events` and execute on `publish_event` from `service_role`; row MOD-05 tests both refused; `set_module_state` is `SECURITY DEFINER` (ADR-014 point 3, ADR-015 points 1 and 2, plan §22, T-MOD01-02 and -04) |
+| L1 AC-85's order untested | Row 85 also uses `off = "yes"` and checks the proposal 33 and C-37 message |
+| L2 two wrong copies in ADR-014 | "they run inside an entry point, a core act or a trigger and answer no record content"; `is_current_approver` "reached only from `sdd` functions (41 today)" |
 
 ## 8. Package candidates
 
