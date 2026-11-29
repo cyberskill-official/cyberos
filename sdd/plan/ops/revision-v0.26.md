@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-026
-title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 5)
+title: Revision v0.26 — change manifest (the module core, the kit's off setting, "Spec-Driven Delivery"; baseline v0.6 group 1; package candidate 6)
 date: 2026-11-29
-status: package candidate 5 for Gate 1 in one-person mode (review rounds 1 to 4 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
+status: package candidate 6 for Gate 1 in one-person mode (review rounds 1 to 5 answered, §7); not approved; constitution v0.11 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-341 (baseline v0.6 accepted, subject 422033b3…553d, tag baseline-v0.6-accepted), DEC-342 (batch 4: answer 1 B, two revisions; answer 2 A, package ids; answer 3 A, the agent sessions' own account); DEC-304, DEC-329, DEC-330, DEC-331; open items rev-v026-baseline-v06, sdd-name-delivery; sdd/plan/ops/revision-v0.26-outline.md group 1
 owner: Stephen Cheng (constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.26-2026-11-29
@@ -72,11 +72,14 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   v0.27, would make AC-MOD-02's default check and the switch list untestable here.
 - **Three guard layers (review rounds 1 and 2, H1).** SDD reads both through `service_role` functions and through 50
   tables read under the person's session, so no single layer covers every path: a guard call in every `sdd` entry point
-  (every `sdd` function granted to `service_role` except trigger functions, functions named in a policy expression and a
-  declared list of internal helpers, so the core's recovery import and restores still write; round 2, M4; defined from
-  the SQL side because the application calls most functions through wrappers, round 3, M1; and every function reachable
-  in the call graph from a policy helper or a core function, `is_current_member`, `is_current_approver`, `replay` and
-  `log_and_return` among them, so policy reads and admission work while `sdd` is off, round 4, H1), after recovery's, which stays first so that a
+  (every `sdd` function granted to `service_role` except trigger functions, functions named in a policy expression and
+  the functions on a declared exempt list, so the core's recovery import, restores, policy reads and admission still work
+  while `sdd` is off; round 2, M4; round 4, H1. Entry points are defined from the SQL side because the application calls
+  most functions through wrappers, round 3, M1. The call graph checks the list and never decides it: the schema test
+  fails when a function of a module reachable from a core function, a policy helper or a trigger function, leaving out
+  `publish_event`'s calls to record operations, is not on the list, so a new core caller is a reviewed change; record
+  operations, `bootstrap_load` and `is_current_approver` are guarded entry points, `replay` and `log_and_return` the
+  core's; round 5, H1, M1 to M3), after recovery's, which stays first so that a
   recovery is never reported as a module being off; one restrictive `SELECT` policy `(select module_on('sdd'))` on every
   `sdd` table granted to `authenticated`, `module_on` being `SECURITY DEFINER` and granted to `authenticated` as
   `is_member_here` is (round 2, M1); and the middleware answering the code by the route prefixes of the modules that have
@@ -106,15 +109,17 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
   the bytes do not depend on the session (round 2, M5; round 3, M3). The baseline leaves the kinds to the module; these are the acts a later module would need to
   attach to SDD's work, and adding a kind is a release (proposal 27). Events are written by the act's function, not by
   triggers on record tables (ADR-015, Alternatives), under a transaction advisory lock so that `seq` follows commit order
-  (review round 1, H2), taken as the act's last statement so it cannot deadlock (round 2, low 1); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
+  (review round 1, H2), taken as the act's last statement before its `log_and_return` so it cannot deadlock (round 2,
+  low 1; round 4, low 2; round 5, low 4); `publish_event` is granted to no role (round 5, low 5); rows written by `bootstrap_load`, `import_project_archive` or a restore publish nothing.
 - **The key `off = true` in `[kit]`, and "since which commit".** The baseline leaves the name to the plan. The commit is
   the newest first-parent commit of the base branch that set the key, found from git history, so no extra state is kept.
 - **How proposal 33 is enforced.** C-37 says the setting is not used here, and `status.py --check` fails a `[kit] off`
   key in the kit's source repository (where `sdd/tools/kit_release.py` exists), with any value, so that the key cannot be
   added and flipped later without the check noticing.
 - **The key takes effect only with workflows of its release (round 4, M1).** An update rewrites only the pin and the
-  installer, so the kit refuses `off = true` while a workflow's stamp is older and in vendored mode, rather than
-  rewriting workflows on update, which the kit does not support (`docs/guide/kit.md` section 12).
+  installer, so the kit refuses `off = true` while a workflow's stamp is missing or older and in vendored mode, rather
+  than rewriting workflows on update, which the kit does not support (`docs/guide/kit.md` section 12). In this
+  repository the check of AC-85 runs first, so the key fails with any value (round 5, lows 2 and 3).
 - **Proposal 36 in v0.27.** It is listed with D-064 in the outline, but it says what EVOLVE does while the kit is off;
   it is stated with EVOLVE.
 - **The agent account in C-37 takes effect at its read-back.** DEC-342 answer 3 A gives agent sessions their own
@@ -270,6 +275,23 @@ in package candidate 5:
 | L3 row MOD-05 wording | "also by the table's owner" |
 | L4 workflow protection while off rests on the ruleset | REQ-KITOFF-06, plan §23 and T-KITOFF01-03 (kit.md section 7) say so |
 | L5 push events have no base | On a push `kit.py state` reads the pushed commit (plan §23, T-KITOFF01-01 and -02) |
+
+**Round 5** (independent agent, on 7358289e9; package commit 35c9c212e): high 1, medium 3, low 5; all 8 of round 4's
+findings fixed, H1's fix opening round 5's H1, M1 and M2. Report stored unchanged:
+`sdd/records/evidence/revision/v026-reviews-2026-11-29/review-rev-v026-round5-7358289e9.md` (SHA256SUMS-round-5). All fixed
+in package candidate 6:
+
+| Finding | Answer |
+|---|---|
+| H1 the reachable set exempts the record operations | Record operations are entry points with the guard; the graph leaves out `publish_event`'s calls to them; row MOD-03 refuses `decision_record` while `sdd` is off (ADR-014 point 4, plan §22, T-MOD01-03) |
+| M1 `is_current_approver` named but not reached; `bootstrap_load` unassigned | `bootstrap_load` is `sdd`'s; `is_current_approver` is a guarded entry point (only `sdd` functions and `sdd` pages reach it) |
+| M2 nothing limits the reachable set | A declared exempt list that the call graph only checks: the schema test fails when a reachable function of a module is not on it (ADR-014 point 4, plan §22, T-MOD01-03) |
+| M3 trigger functions as roots in some copies only | Trigger functions are roots in every copy; the list holds `request_log_project`, `try_uuid` and `run_manifest_shape`'s helpers |
+| L1 the sequence is not owned | Created `owned by module_events.seq`, as migration 0049; row MOD-04 publishes after the restore |
+| L2 this repository is in vendored mode | The AC-85 check runs before the boolean validation and the vendored-mode refusal |
+| L3 a missing stamp | "a missing or older stamp" in plan §23, spec REQ-KITOFF-01, T-KITOFF01-01, row MOD-07 |
+| L4 stale "last statement" in §3 | "the last statement before its `log_and_return`" |
+| L5 `publish_event` granted to `service_role` | Granted to no role; the coverage test fails if `app/src` names it (ADR-015 points 1 and 2, plan §22, T-MOD01-04) |
 
 ## 8. Package candidates
 
