@@ -3,7 +3,8 @@
 // (0141, T-TEAM01-12), which delivery_view (can_prove) and resume_view (the proof item) call, so a screen offers the control only to
 // whom the guard allows; on full separation
 // the guard and the screens answer as before (only the run's creator refused by the guard; the control offered to the current
-// evidence reviewer who did not create the run). record_independent_review takes the gates' project lock before its approver check.
+// evidence reviewer who did not create the run and has no uncounted proof of it recorded as the evidence reviewer of its time,
+// proof_offered, 0141). record_independent_review takes the gates' project lock before its approver check.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

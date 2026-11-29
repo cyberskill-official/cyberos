@@ -4050,14 +4050,13 @@ begin
         'acceptance_blockers', acceptance_blockers_unscoped(s.id) || sb.blockers,   -- 0081: scope_blockers once per version
         'scope_blockers', sb.blockers,
         'runs', coalesce((select jsonb_agg(sr.run_manifest_id order by sr.run_manifest_id) from submission_runs sr where sr.submission_id = s.id), '[]'::jsonb),
-        -- 0107 (REQ-J05-08, AC-61): each run this version names, its proof by the evidence reviewer of that time, and whether this actor
-        -- is offered the proof control (the current evidence reviewer, not the run's creator, while the run awaits a proof)
+        -- 0107 (REQ-J05-08, AC-61): each run this version names, the proof that counts for it, and whether this actor is offered the
+        -- proof control (0141: proof_offered, while the version has no proof that counts)
         'named_runs', coalesce((select jsonb_agg(jsonb_build_object('id', rm.id, 'kind', rm.kind, 'output_commit', rm.output_commit,
                           'recorded_by', (select email from users where id = rm.created_by),
                           'proof', (select jsonb_build_object('verdict', pf.verdict, 'assessor', (select email from users where id = pf.assessed_by), 'at', pf.created_at)
                                     from proofs pf where pf.id = rp.proof_id),
-                          -- 0130 (state audit M-1): offered as record_proof allows, by proof_write_rule; full separation as written (the current
-                          -- evidence reviewer, not the run's creator)
+                          -- 0130 (state audit M-1): who may record is record_proof's rule (proof_write_rule), which proof_offered asks
                           -- 0133 (review R2-M-1): full separation, the evidence reviewer's newest proof when it is recorded but does not
                           -- count at Gate 2, with the reason generation_proof_assessor_ok refuses it where one of its checks names it
                           'uncounted_proof', case when rp.proof_id is null and rp.uncounted is not null then
@@ -8208,9 +8207,8 @@ begin
                                  and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
                                  and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
                                order by s.created_at desc limit 1) nd
-         -- 0126 (REQ-J01-05, REQ-TEAM-04): full separation as written; one and two people, whoever the case lets prove, until the proof
-         -- counted_proof counts exists. 0130 (state audit M-1): who may prove is record_proof's rule (proof_write_rule); full separation
-         -- as written (the current evidence reviewer, not the run's creator); the proof awaited by the version's case, as before
+         -- 0126 (REQ-J01-05, REQ-TEAM-04), 0130 (state audit M-1): who may prove is record_proof's rule (proof_write_rule), which
+         -- proof_offered asks; the proof awaited, in every case, is the one counted_proof counts (0141)
          where rm.project_id = p.id
            -- 0141 (T-TEAM01-12, DEC-335 answer 12): offered while that version has no proof that counts, by proof_offered, the function
            -- delivery_view's can_prove calls

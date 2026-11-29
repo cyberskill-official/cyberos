@@ -52,7 +52,9 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect(await named(sub.delivery, run, B)).toMatchObject({ proof: null, uncounted_proof: { verdict: "pass", reason: "submitter" }, can_prove: false });
     for (const x of [A, B, C, D]) expect(await both(project, sub.delivery, run, x)).toEqual([false, false]);
     expect(await offered(run, sub, B)).toBe(false);
-    await expect(t.accept(sub, A, { contract: k.contract_id, run })).rejects.toThrow(/ERR_/);
+    // refused as before: the proof part of the refusal, beside the assessment nobody could record (B submitted, A approves)
+    await expect(t.accept(sub, A, { contract: k.contract_id, run })).rejects.toThrow(
+      /^ERR_UNPROCESSABLE: not acceptable: criterion AC-1 not yet assessed; generated scope \(AC-42\): the regeneration checks lack an independent assessment \(by the project's evidence reviewer, who is neither a declared contributor nor the submitter\)$/);
     // record_proof unchanged: B's direct request is still stored, and still does not count
     expect((await t.prove(run, B)).status).toBe("pass");
     expect(await t.counted(run, sub)).toBeNull();
