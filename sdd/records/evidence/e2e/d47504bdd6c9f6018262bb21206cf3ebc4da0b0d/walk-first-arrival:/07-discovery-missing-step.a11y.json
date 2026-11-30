@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "discovery-missing-step",
+  "screenshot": "07-discovery-missing-step.png",
+  "url": "http://127.0.0.1:3100/projects/f0cf958d-87c0-40df-9735-a173d351f970/discovery/9bd59268-fc54-48fd-bcae-726a41b6763c",
+  "at": "2026-11-30T05:25:12.314Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

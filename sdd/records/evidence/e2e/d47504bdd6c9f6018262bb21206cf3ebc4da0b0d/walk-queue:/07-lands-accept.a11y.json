@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-accept",
+  "screenshot": "07-lands-accept.png",
+  "url": "http://127.0.0.1:3100/projects/c9c04405-b0f9-4080-8b87-9a64fa5a8912/packages/d01fb0c7-d9bc-4d34-8b2d-186980ef906b/deliveries/4dece716-ffaf-4c52-b9d0-dab53ce33996",
+  "at": "2026-11-30T05:27:26.985Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
