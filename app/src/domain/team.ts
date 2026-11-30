@@ -97,6 +97,8 @@ export type TeamStatementView = { counted: number; case: TeamCase; full_separati
 export const STATEMENT_TEXT = {
   counted: (n: number) => `${n} ${n === 1 ? "person counts" : "people count"} on this project now`,
   one: "You approve and accept your own work. Before each gate, attach an independent review of the exact revision or delivery version. Every verdict says that no second person reviewed.",
+  // the same rule said to a viewer who is not the approver, such as the organization owner on the Organization screen (W1R-F1)
+  oneOther: (approver: string) => `${approver} approves and accepts their own work. Before each gate they attach an independent review of the exact revision or delivery version. Every verdict says that no second person reviewed.`,
   two: (approver: string, reviewer: string | null) =>
     `When the approver (${approver}) contributed to a revision or a delivery version, the other person reviews it before the gate. `
     + (reviewer ? `The evidence reviewer (${reviewer}) records the assessments and regeneration proofs, also of what they contributed, submitted or ran; ` : "No evidence reviewer is designated: the organization owner designates one, and until then delivery acceptance (Gate 2) is blocked; ")

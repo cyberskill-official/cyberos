@@ -168,7 +168,7 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   const viewerApproves = !!viewerId && viewerId === approverId;
   const addHow = (what: string) => viewerApproves
     ? <a href={`/projects/${projectId}?tab=people`}>{what} on the project page</a>
-    : <>The approver ({approver ?? "none"}) adds members on the project&apos;s People and settings tab; a person is admitted first (People tab).</>;
+    : <>The approver ({approver ?? "none"}) adds members on the project&apos;s People and settings tab; a person is admitted first, on this screen&apos;s People tab.</>;
   // a removal's statement takes focus once, when it opens: never the destructive button (round 5 L2)
   const removing = typeof open === "object" && open !== null ? open.remove : null;
   useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);

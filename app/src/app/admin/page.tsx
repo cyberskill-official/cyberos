@@ -127,7 +127,8 @@ export default async function AdminPage(props?: AdminProps) {
             <h3>{p.name}</h3>
             <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
               users={v.users} members={p.members} team={p.team} viewerId={l.actorId} />
-            <TeamStatement view={{ ...p.team, approver: p.approver?.email ?? null, evidence_reviewer: p.evidence_reviewer?.email ?? null }} name={p.name} />
+            <TeamStatement view={{ ...p.team, approver: p.approver?.email ?? null, evidence_reviewer: p.evidence_reviewer?.email ?? null }} name={p.name}
+              viewerApproves={!!p.approver && p.approver.user_id === l.actorId} />
           </section>))}
       </Panel>
       </>)}

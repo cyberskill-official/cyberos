@@ -107,7 +107,7 @@ describe("Project roles: the one-person case is stated, with the way to a second
   it("to an owner who is not the approver: names the approver as the one who assesses and who adds members, no link", () => {
     const html = render("u2", "", only, one, "u1");
     expect(html).toContain("person2@example.test assesses deliveries, and each gate needs an");
-    expect(html).toContain("The approver (person2@example.test) adds members on the project&#x27;s People and settings tab; a person is admitted first (People tab).");
+    expect(html).toContain("The approver (person2@example.test) adds members on the project&#x27;s People and settings tab; a person is admitted first, on this screen&#x27;s People tab.");
     expect(html).not.toContain('href="/projects/p1?tab=people"');
   });
   it("with full separation required: the reviewer is missing, not unneeded, and delivery acceptance stays blocked", () => {
@@ -124,6 +124,11 @@ describe("Project roles: the one-person case is stated, with the way to a second
   it("with the approver and the evidence reviewer as the only members: the disabled change says why and leads to adding a member", () => {
     const html = render("u2", "u3", undefined, { counted: 2, case: "two", full_separation_required: false, packages: [] }, "u2");
     expect(html).toMatch(/>Change evidence reviewer<\/button> No other member can be evidence reviewer\. <a href="\/projects\/p1\?tab=people">Add a member on the project page<\/a>/);
+  });
+  it("the Organization page passes the server's statement and the viewer, and the statement below names the approver (round 2 M1, L3)", () => {
+    const page = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "page.tsx"), "utf8");
+    expect(page).toContain("team={p.team} viewerId={l.actorId}");
+    expect(page).toContain("viewerApproves={!!p.approver && p.approver.user_id === l.actorId}");
   });
   it("reads the case from the server's statement, never from the member count (DEC-248 clause 2)", () => {
     expect(roles).toContain('team?.case === "one"');
