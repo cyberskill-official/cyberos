@@ -1,0 +1,59 @@
+diff --git a/app/tests/api/gate2.test.ts b/app/tests/api/gate2.test.ts
+index adf6495d9..f4a9e54c4 100644
+--- a/app/tests/api/gate2.test.ts
++++ b/app/tests/api/gate2.test.ts
+@@ -91,6 +91,6 @@ describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () =
+     const ok = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: v, contractId: k.contract_id, runManifestId: run.run_manifest_id }, s2);
+     expect(ok.status).toBe(200); expect(ok.body.generated_scope).toMatchObject({ applies: true, condition: "proof", coverage_version: v, run_manifest_id: run.run_manifest_id });
+     const after = await page();
+-    expect(after).toContain("applicable — proved"); expect(after).toContain("ACCEPTED (Gate 2)");
++    expect(after).toContain("applicable — proved"); expect(after).toContain("Delivery acceptance (Gate 2)</a>: ACCEPTED");
+   });
+ });
+diff --git a/app/tests/assessments.test.ts b/app/tests/assessments.test.ts
+index f206b920c..cf57122a2 100644
+--- a/app/tests/assessments.test.ts
++++ b/app/tests/assessments.test.ts
+@@ -147,8 +147,8 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
+     const s = await submitAs(U.demo, [U.demo]);
+     // A who is not S: Demo is appointed approver for a moment
+     await rpc("appoint_approver", [project, U.demo, U.stephen, randomUUID()]);
+-    await expect(designate(R2, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: only S/);                                       // A
+-    await expect(designate(R2, R)).rejects.toThrow(/ERR_FORBIDDEN: only S/);                                            // a member (even the current E)
++    await expect(designate(R2, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: only the organization owner/);                                       // A
++    await expect(designate(R2, R)).rejects.toThrow(/ERR_FORBIDDEN: only the organization owner/);                                            // a member (even the current E)
+     await expect(designate(U.demo)).rejects.toThrow(/the approver cannot be the evidence reviewer/);
+     await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
+     await expect(designate(U.outsider)).rejects.toThrow(/current member/);
+diff --git a/app/tests/ui/delivery_gate2_states.test.ts b/app/tests/ui/delivery_gate2_states.test.ts
+index 66faa3cf6..3c3865f66 100644
+--- a/app/tests/ui/delivery_gate2_states.test.ts
++++ b/app/tests/ui/delivery_gate2_states.test.ts
+@@ -35,7 +35,8 @@ const satisfied = (s: Sub) => q("record_assessment", [s.submission_id, s.content
+ const deliveryPage = async (pkg: string, delivery: string) =>
+   renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
+ /** The markup of one version's panel (newest version first on the page). */
+-const panel = (html: string, version: number) => { const start = html.indexOf(`Version ${version} — `); return html.slice(start, html.indexOf("</section>", start)); };
++// a term's help link (T-DAY01-07) is read as its words
++const panel = (h: string, version: number) => { const html = h.replace(/<a [^>]*href="\/help#term-[^"]*">([^<]*)<\/a>/g, "$1"); const start = html.indexOf(`Version ${version} — `); return html.slice(start, html.indexOf("</section>", start)); };
+ 
+ beforeAll(async () => {
+   await boot();
+@@ -70,7 +71,7 @@ describe("acceptance blockers are shown as such only on a version Gate 2 can sti
+     expect(await deliveryPage(pkg, s.delivery_id)).toContain("<strong>Accepted at delivery acceptance (Gate 2)</strong>");
+     await approved(pkg, r1.revision_id, "v2");
+     const html = await deliveryPage(pkg, s.delivery_id);
+-    expect(html).toContain("ACCEPTED (Gate 2)");
++    expect(html).toContain("Delivery acceptance (Gate 2)</a>: ACCEPTED");
+     expect(html).not.toContain("Would block acceptance at Gate 2");
+     expect(html).not.toContain("No acceptance blockers.");
+     expect(html).toMatch(/Open issues on this version[^<]*<\/strong><\/p><ul><li>out of date/);
+@@ -91,7 +92,7 @@ describe("Gate 2 never offers an override for missing attribution, and names wha
+     await expect(q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
+       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })])).rejects.toThrow(/no accountable contributor/);
+     const html = await deliveryPage(pkg, s.delivery_id);
+-    expect(html).toContain("<strong>Delivery acceptance (Gate 2)</strong>");
++    expect(html).toMatch(/<strong><a [^>]*href="\/help#term-delivery-acceptance-gate-2">Delivery acceptance \(Gate 2\)<\/a><\/strong>/);   // the term's first use links to help (T-DAY01-07)
+     expect(html).not.toMatch(/blocker\(s\) — a recorded override of evidence sufficiency by [^<]* stands in for it/);
+     expect(html).toContain("No accountable contributor is declared on this version; no override stands in for attribution.");
+     // the button's condition has the attribution term, beside the terms the other UI tests pin

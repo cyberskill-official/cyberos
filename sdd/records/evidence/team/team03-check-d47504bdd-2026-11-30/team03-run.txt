@@ -1,0 +1,34 @@
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'vitest' run --reporter=default --reporter=json --outputFile=../sdd/records/evidence/team/team03-check-d47504bdd-2026-11-30/team03-vitest.json tests/gate1.test.ts tests/gate2.test.ts tests/gate_overrides.test.ts tests/gate2_overrides.test.ts tests/assessments.test.ts tests/audit4_gates.test.ts tests/audit4_immutability.test.ts tests/audit4_out_of_date.test.ts tests/audit4_evidence_reviewer.test.ts tests/complete_queues.test.ts tests/value_sets.test.ts tests/api/assessments.test.ts tests/api/gate2.test.ts tests/api/gate2_overrides.test.ts tests/ui/delivery_proof.test.ts tests/ui/home_queues.test.ts tests/ui/override_rules.test.ts tests/ui/gate2_stale.test.ts tests/ui/delivery_gate2_states.test.ts
+
+ RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/phase-close-d47504bdd/app
+
+ ✓ tests/gate1.test.ts (12 tests) 919ms
+ ✓ tests/assessments.test.ts (11 tests) 1058ms
+ ✓ tests/audit4_out_of_date.test.ts (5 tests) 962ms
+ ✓ tests/gate2_overrides.test.ts (13 tests) 1132ms
+ ✓ tests/complete_queues.test.ts (7 tests) 1176ms
+ ✓ tests/api/assessments.test.ts (3 tests) 1070ms
+     ✓ the evidence reviewer gets the Assess control; the approver, the contributor/submitter and other members see why they may not  387ms
+ ✓ tests/api/gate2.test.ts (2 tests) 1123ms
+     ✓ 422 silent · 422 malformed · 422 no inventory version · 412 inventory changed · 422 contradicts the inventory · 422 in scope without proof · 200 with proof, recorded  453ms
+ ✓ tests/gate_overrides.test.ts (8 tests) 779ms
+ ✓ tests/api/gate2_overrides.test.ts (1 test) 676ms
+ ✓ tests/audit4_gates.test.ts (3 tests) 804ms
+ ✓ tests/gate2.test.ts (24 tests) 2430ms
+ ✓ tests/ui/override_rules.test.ts (13 tests) 936ms
+ ✓ tests/ui/delivery_gate2_states.test.ts (7 tests) 1920ms
+     ✓ after the reviewer is appointed approver, the page says the review is required and offers it to another member  307ms
+ ✓ tests/audit4_immutability.test.ts (14 tests) 548ms
+ ✓ tests/ui/gate2_stale.test.ts (4 tests) 518ms
+ ✓ tests/ui/delivery_proof.test.ts (5 tests) 1028ms
+ ✓ tests/ui/home_queues.test.ts (2 tests) 8ms
+ ✓ tests/value_sets.test.ts (22 tests) 385ms
+ ✓ tests/audit4_evidence_reviewer.test.ts (2 tests) 321ms
+
+ Test Files  19 passed (19)
+      Tests  158 passed (158)
+   Start at  11:43:20
+   Duration  3.11s (transform 1.82s, setup 0ms, import 3.84s, tests 17.79s, environment 2ms)
+
+JSON report written to /Users/anhtrinh/Projects/cyberos/.claude/worktrees/phase-close-d47504bdd/sdd/records/evidence/team/team03-check-d47504bdd-2026-11-30/team03-vitest.json
