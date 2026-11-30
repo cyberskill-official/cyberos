@@ -1,0 +1,31 @@
+GUARD PASSED: HEAD d47504bdd6c9f6018262bb21206cf3ebc4da0b0d; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+f2f39da4960aab3550b9356571b5372a5afa420cb299724e7767291a69cfc543  0142_team_proof_offered_case.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 142, latest 0142
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 82 tables, non-empty only):
+  approver_assignments: 1
+  devices: 1
+  memberships: 3
+  org_admins: 1
+  org_policy: 1
+  pairing_codes: 1
+  pairing_failures: 1
+  projects: 1
+  request_log: 1
+  users: 4
+  total rows: 15
+project names: "First project"
+
+RESULT: privileges and RLS as expected
