@@ -6,7 +6,7 @@ import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
-import { SEPARATION_STATEMENT } from "@/domain/team";
+import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -163,8 +163,9 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   const valid = open === "approver" ? approverChoices.some((u) => u.user_id === pick) : open === "reviewer" ? reviewerChoices.some((m) => m.user_id === pick) : false;
   const pickNow = valid ? pick : ""; const chosen = pickNow ? emailOf(pickNow) : null;
   // W1R-F1 (DEC-349, review round 1): the case as the server states it; a package that still counts more people is not one person
-  const alone = !reviewer && team?.counted === 1;
-  const onePerson = alone && team?.case === "one" && (team?.packages?.length ?? 0) === 0;
+  const need = reviewerNeed(team, !!reviewer);
+  const onePerson = need === "not-needed";
+  const alone = need === "second-person" && !!team?.full_separation_required;
   const viewerApproves = !!viewerId && viewerId === approverId;
   const addHow = (what: string) => viewerApproves
     ? <a href={`/projects/${projectId}?tab=people`}>{what} on the project page</a>

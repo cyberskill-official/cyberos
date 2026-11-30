@@ -131,7 +131,27 @@ describe("Project roles: the one-person case is stated, with the way to a second
     expect(page).toContain("viewerApproves={!!p.approver && p.approver.user_id === l.actorId}");
   });
   it("reads the case from the server's statement, never from the member count (DEC-248 clause 2)", () => {
-    expect(roles).toContain('team?.case === "one"');
+    expect(roles).toContain("const need = reviewerNeed(team, !!reviewer);");
     expect(roles).not.toMatch(/members\.length === 1/);
   });
 });
+
+// W1R-F1 review round 3 M1: one function decides whether a project needs an evidence reviewer (DEC-248 clause 2)
+import { reviewerNeed } from "@/domain/team";
+describe("reviewerNeed: the one function for whether an evidence reviewer is needed", () => {
+  const t = (counted: number, extra: Partial<{ case: string; full_separation_required: boolean; packages: unknown[] }> = {}) =>
+    ({ counted, case: counted === 1 ? "one" : "two", full_separation_required: false, packages: [] as unknown[], ...extra });
+  it("designated, not needed, second person, designate", () => {
+    expect(reviewerNeed(t(2), true)).toBe("designated");
+    expect(reviewerNeed(t(1), false)).toBe("not-needed");
+    expect(reviewerNeed(t(1, { case: "full", full_separation_required: true }), false)).toBe("second-person");
+    expect(reviewerNeed(t(1, { packages: [{}] }), false)).toBe("second-person");
+    expect(reviewerNeed(t(2), false)).toBe("designate");
+    expect(reviewerNeed(null, false)).toBe("designate");
+  });
+  it("Project roles and the owner's setup steps both call it", () => {
+    expect(roles).toContain("reviewerNeed(team, !!reviewer)");
+    expect(readFileSync(join(__dirname, "..", "..", "src", "ui", "FirstRun.tsx"), "utf8")).toContain("reviewerNeed(p.team, !!p.evidence_reviewer)");
+  });
+});
+

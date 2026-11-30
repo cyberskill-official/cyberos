@@ -4,6 +4,7 @@ import { ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
+import { reviewerNeed } from "@/domain/team";
 
 // The first-run panel of My work (spec REQ-DAY-01; plan §19; T-DAY01-02): per project, the person's roles in words with the
 // glossary's sentence, who holds the other roles, and the next step or that nothing waits; for the organization owner the setup
@@ -16,7 +17,7 @@ export type FirstRunProject = { project_id: string; name: string; is_approver?: 
   evidence_reviewer?: string | null; project_team_case?: string | null; waiting: QueueItem[]; in_progress?: QueueItem[]; recent?: unknown[] };
 /** org_admin_view's parts the setup steps read. */
 export type SetupView = { pending: unknown[]; projects: Array<{ project_id: string; name: string; approver: unknown | null; evidence_reviewer: unknown | null;
-  members?: unknown[]; team?: { counted: number } | null }> };
+  members?: unknown[]; team?: { counted: number; case: string; full_separation_required: boolean; packages?: unknown[] } | null }> };
 
 /** The open setup steps of the organization, each from records (REQ-DAY-01): people waiting, no project, a project without an
  *  approver, a project of two or more current members without an evidence reviewer. */
@@ -26,8 +27,10 @@ export function setupSteps(v: SetupView): Array<{ text: string; href: string }> 
   if (v.projects.length === 0) out.push({ text: "There is no project yet: create the first one.", href: "/admin?tab=projects" });
   for (const p of v.projects) {
     if (!p.approver) out.push({ text: `${p.name} has no project approver.`, href: "/admin?tab=projects" });
-    const counted = p.team?.counted ?? p.members?.length ?? 0;
-    if (counted >= 2 && !p.evidence_reviewer) out.push({ text: `${p.name} has ${counted} current members and no evidence reviewer.`, href: "/admin?tab=projects" });
+    // the one function for whether an evidence reviewer is needed (DEC-248 clause 2; W1R-F1, DEC-349)
+    const need = reviewerNeed(p.team, !!p.evidence_reviewer);
+    if (need === "designate") out.push({ text: `${p.name} has ${p.team?.counted ?? p.members?.length ?? 0} current members and no evidence reviewer.`, href: "/admin?tab=projects" });
+    if (need === "second-person") out.push({ text: `${p.name} needs a second person before an evidence reviewer can be designated.`, href: "/admin?tab=projects" });
   }
   return out;
 }
@@ -43,7 +46,7 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
       <summary>{p.name}: you are {roles.map((r) => words(r).toLowerCase()).join(", ")}</summary>
       <ul>{roles.map((r) => <li key={r}><strong><Term term={ROLES.find((x) => x.id === r)!.term}>{words(r)}</Term>.</strong> {roleSentence(r)}</li>)}</ul>
       <p>{p.is_approver ? "You are the project approver." : p.approver ? <><Term>Project approver</Term>: {p.approver}.</> : "No project approver is designated yet."}{" "}
-        {one ? "No evidence reviewer is needed on a project of one person." : p.is_evidence_reviewer ? "You are the evidence reviewer."
+        {one ? "While one person counts, no evidence reviewer is needed, except for a package that still counts more people." : p.is_evidence_reviewer ? "You are the evidence reviewer."
           : p.evidence_reviewer ? <><Term>Evidence reviewer</Term>: {p.evidence_reviewer}.</> : "No evidence reviewer is designated yet."}</p>
       <p>{first ? <>Your next step: {first.href ?? ADMIN_HREF[first.kind] ? <Link href={(first.href ?? ADMIN_HREF[first.kind])!}>{first.sentence}</Link> : first.sentence}</>
         : "Nothing waits on you in this project."}</p>

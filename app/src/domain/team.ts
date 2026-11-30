@@ -93,6 +93,19 @@ export type HigherPackage = { package_id: string; title?: string; case: TeamCase
 export type TeamStatementView = { counted: number; case: TeamCase; full_separation_required: boolean; approver?: string | null;
   evidence_reviewer?: string | null; packages: HigherPackage[] };
 
+/** Whether a project needs an evidence reviewer, from the server's statement of who counts (org_admin_view's team): the one function
+ *  every view calls (DEC-248 clause 2; W1R-F1, DEC-349). "not-needed": one person counts, the case is one and no package counts more
+ *  (the approver assesses, an independent review before each gate); "second-person": one person counts but full separation is
+ *  required or a package still counts more, and a reviewer must be a current member other than the approver; "designate": two or
+ *  more count and none is designated; "designated": one is. */
+export type ReviewerNeed = "designated" | "not-needed" | "second-person" | "designate";
+export function reviewerNeed(t: { counted: number; case: string; full_separation_required: boolean; packages?: unknown[] } | null | undefined,
+  hasReviewer: boolean): ReviewerNeed {
+  if (hasReviewer) return "designated";
+  if (!t || t.counted >= 2) return "designate";
+  return t.case === "one" && !t.full_separation_required && (t.packages?.length ?? 0) === 0 ? "not-needed" : "second-person";
+}
+
 /** Its words: how many count, the case, what each gate needs and from whom (REQ-TEAM-09), and why a package's case is higher. */
 export const STATEMENT_TEXT = {
   counted: (n: number) => `${n} ${n === 1 ? "person counts" : "people count"} on this project now`,
