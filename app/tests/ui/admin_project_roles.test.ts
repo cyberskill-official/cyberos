@@ -46,8 +46,6 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
   it("states what ends with a removal: the membership, and the evidence reviewer's role when it is theirs", () => {
     expect(removalText("b@example.test", "Alpha", false)).toBe("b@example.test stops being a member of Alpha.");
     expect(removalText("b@example.test", "Alpha", true)).toBe("b@example.test stops being a member of Alpha. Their role as evidence reviewer ends too.");
-    expect(removalText("b@example.test", "Alpha", false, 3)).toBe("b@example.test stops being a member of Alpha. The project's current members drop from 3 to 2, which lowers its case.");
-    expect(removalText("b@example.test", "Alpha", false, 4)).toBe("b@example.test stops being a member of Alpha.");
   });
   it("each trigger stays in place with aria-expanded; each role's form opens on its own, focus into it, back on Cancel", () => {
     const html = render("u2", "u3");
@@ -82,7 +80,8 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).toContain('aria-describedby={`removal-${projectId}-${m.user_id}`}');
   });
   it("a member's removal is stated and confirmed before it is sent", () => {
-    expect(roles).toContain("removalText(m.email, name, m.user_id === reviewerId, members.length)");
+    expect(roles).toContain("removalText(m.email, name, m.user_id === reviewerId)");
+    expect(roles).toContain("aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`}");
     expect(roles).toContain(">Remove {m.email}</button>");
   });
 });

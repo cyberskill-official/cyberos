@@ -129,11 +129,10 @@ export function roleChangeText(role: "approver" | "evidence reviewer", project: 
 
 /** The words of a member's removal, shown before it is sent: what ends with it (remove_member_by_owner also ends an evidence
  *  reviewer's designation). Exported for the test. */
-export function removalText(member: string, project: string, isReviewer: boolean, currentMembers = 0): string {
-  // REQ-TEAM-08: from three or more to two, or from two to one, lowers the case the project's current members make
-  const lowers = currentMembers === 2 || currentMembers === 3;
-  return `${member} stops being a member of ${project}.${isReviewer ? " Their role as evidence reviewer ends too." : ""}` +
-    (lowers ? ` The project's current members drop from ${currentMembers} to ${currentMembers - 1}, which lowers its case.` : "");
+export function removalText(member: string, project: string, isReviewer: boolean): string {
+  // Whether the removal lowers the case is the server's rule alone (remove_member, project_team_case, the setting): its refusal says
+  // so where it applies; the client does not derive it a second time (DEC-248 clause 2; review round 4).
+  return `${member} stops being a member of ${project}.${isReviewer ? " Their role as evidence reviewer ends too." : ""}`;
 }
 
 /** One project's roles (W1-F1, audit item 1): each role is a read-only line with its own action; that action opens only its role's
@@ -194,8 +193,8 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         return <li key={m.user_id}>{m.email}{" "}
           <button ref={(el) => { triggers.current[key] = el; }} aria-label={`Remove from project: ${m.email} (${name})`} aria-expanded={asking} disabled={busy}
             onClick={() => setOpen(asking ? null : { remove: m.user_id })}>Remove from project</button>
-          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`}>{removalText(m.email, name, m.user_id === reviewerId, members.length)}</span>{" "}
-            <button autoFocus aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`}>{removalText(m.email, name, m.user_id === reviewerId)}</span>{" "}
+            <button autoFocus aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
               `${m.email} removed from ${name}.`).then(done)}>Remove {m.email}</button>{" "}
             <button disabled={busy} onClick={() => cancel(key)}>Cancel</button></>}</li>;
       })}</ul>
