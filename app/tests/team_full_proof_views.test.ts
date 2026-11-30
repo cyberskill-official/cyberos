@@ -8,8 +8,8 @@
 // designated. proof_offered is the one function delivery_view's can_prove and resume_view's proof item call; record_proof still
 // accepts the former evidence reviewer's direct request.
 import { describe, it, expect, beforeAll } from "vitest";
-import { open, seed, type Db } from "./db";
-import { teamFixtures } from "./team-fixtures";
+import { open, seed, U, type Db } from "./db";
+import { teamFixtures, rid } from "./team-fixtures";
 
 let db: Db;
 const t = teamFixtures(() => db);
@@ -164,6 +164,22 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect(await rowOf(v2, run, B)).toMatchObject({ proof: { verdict: "pass" }, can_prove: false });
     expect([await offered(run, v1, B), await proofItems(project, B)]).toEqual([false, []]);
     expect(await t.counted(run, v2)).toBe(p.proof_id);
+  });
+
+  it("the owner removes members so the project's case drops to two: the full package's superseded row still offers no control (state audit M-1, 0142)", async () => {
+    const { A, B, C, D, E, project, pkg, rev, k, run } = await fiveRun();
+    const v1 = await t.submit(pkg, rev, C, { declared: [D], runs: [run] });
+    const v2 = await t.submit(pkg, rev, D, { declared: [D], runs: [run], delivery: v1.delivery });
+    await t.designate(project, C);
+    await t.prove(run, C);                                             // counts for v2; not for v1, which C submitted
+    await t.assess(v2, C);
+    expect(await t.accept(v2, A, { contract: k.contract_id, run })).toMatchObject({ status: "accepted" });
+    await t.designate(project, B);
+    for (const x of [C, D, E]) await t.rpc("remove_member_by_owner", [project, x, U.stephen, rid()]);
+    expect(await t.one(`select team_case($1)->>'case' as pkg, project_team_case($2)->>'case' as proj, proof_write_rule($3, $4)->>'case' as rule`,
+      [pkg, project, run, B])).toEqual({ pkg: "full", proj: "two", rule: "two" });
+    expect(await rowOf(v1, run, B)).toMatchObject({ proof: null, can_prove: false });
+    expect([await offered(run, v1, B), await offered(run, v2, B), await proofItems(project, B)]).toEqual([false, false, []]);
   });
 
   it("only the service role may ask proof_offered", async () => {
