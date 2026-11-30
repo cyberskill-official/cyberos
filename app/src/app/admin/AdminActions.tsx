@@ -153,35 +153,38 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   const toggle = (key: "approver" | "reviewer") => { setOpen(open === key ? null : key); setPick(""); };
   const cancel = (key: string) => { setOpen(null); setPick(""); triggers.current[key]?.focus(); };
   const done = (r: { ok?: boolean } | null | undefined) => { if (r?.ok) { setOpen(null); setPick(""); } };
-  const chosen = pick ? emailOf(pick) : null;
+  // one value for what is shown, stated and sent: a choice no longer offered after a refresh counts as none (L1, round 2)
+  const valid = open === "approver" ? approverChoices.some((u) => u.user_id === pick) : open === "reviewer" ? reviewerChoices.some((m) => m.user_id === pick) : false;
+  const pickNow = valid ? pick : ""; const chosen = pickNow ? emailOf(pickNow) : null;
   const isMember = (id: string) => members.some((m) => m.user_id === id);
   return (
     <div>
       <p>Approver: <strong>{approver ?? "none"}</strong>{" "}
-        <button ref={(el) => { triggers.current.approver = el; }} aria-expanded={open === "approver"} aria-controls={`approver-form-${projectId}`}
+        <button ref={(el) => { triggers.current.approver = el; }} aria-label={`${approver ? "Change approver" : "Choose an approver"} for ${name}`} aria-expanded={open === "approver"} aria-controls={`approver-form-${projectId}`}
           disabled={busy || approverChoices.length === 0} onClick={() => toggle("approver")}>{approver ? "Change approver" : "Choose an approver"}</button>
         {approverChoices.length === 0 && <> No other admitted person can be approver.</>}</p>
-      {open === "approver" && <div id={`approver-form-${projectId}`} role="group" aria-label={`Change the approver of ${name}`}>
-        <label>Approver of {name} <select autoFocus value={pick} onChange={(e) => setPick(e.target.value)}>
+      {open === "approver" && <div id={`approver-form-${projectId}`} role="group" aria-label={`New approver for ${name}`}>
+        <label>Approver of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose a person)</option>{approverChoices.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>
-        {chosen && <p>{roleChangeText("approver", name, chosen, approver, !isMember(pick))}</p>}
-        <button disabled={busy || !pick} onClick={() => void run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pick } }, `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
+        {chosen && <p>{roleChangeText("approver", name, chosen, approver, !isMember(pickNow))}</p>}
+        <button disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pickNow } }, `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
       <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
-        <button ref={(el) => { triggers.current.reviewer = el; }} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
+        <button ref={(el) => { triggers.current.reviewer = el; }} aria-label={`${reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"} for ${name}`} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
           disabled={busy || reviewerChoices.length === 0} onClick={() => toggle("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>
         {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}</>}</p>
-      {open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`Change the evidence reviewer of ${name}`}>
-        <label>Evidence reviewer of {name} <select autoFocus value={pick} onChange={(e) => setPick(e.target.value)}>
+      {open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`New evidence reviewer for ${name}`}>
+        <label>Evidence reviewer of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose a member)</option>{reviewerChoices.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>
         {chosen && <p>{roleChangeText("evidence reviewer", name, chosen, reviewer)}</p>}
-        <button disabled={busy || !pick} onClick={() => void run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pick } }, `Evidence reviewer of ${name} designated.`).then(done)}>Designate evidence reviewer</button>{" "}
+        <button disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pickNow } }, `Evidence reviewer of ${name} designated.`).then(done)}>Designate evidence reviewer</button>{" "}
         <button disabled={busy} onClick={() => cancel("reviewer")}>Cancel</button>
       </div>}
       {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
           current approver, who has no control here (a replacement is appointed first). The removal is stated before it is sent. */}
       <h4>Members</h4>
+      {members.every((m) => m.user_id === approverId) && <p>No member other than the approver.</p>}
       <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => {
         const asking = typeof open === "object" && open !== null && open.remove === m.user_id;
         const key = `remove-${m.user_id}`;

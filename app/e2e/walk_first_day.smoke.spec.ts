@@ -112,9 +112,10 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
   // W1-F1 (DEC-346, DEC-347): the role's own action opens its form; the change is stated, then sent
   const card = page.locator("section:has(> h3)").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
   await card.getByRole("button", { name: "Choose an evidence reviewer" }).click();
-  await page.getByLabel(`Evidence reviewer of ${name}`).selectOption({ label: PEOPLE.firstday.email });
-  await expect(card.getByText(`${PEOPLE.firstday.email} becomes evidence reviewer of ${name}.`)).toBeVisible();
-  await card.getByRole("group", { name: `Change the evidence reviewer of ${name}` }).getByRole("button", { name: "Designate evidence reviewer" }).click();
+  const form = card.getByRole("group", { name: `New evidence reviewer for ${name}` });
+  await form.getByRole("combobox").selectOption({ label: PEOPLE.firstday.email });
+  await expect(form.getByText(`${PEOPLE.firstday.email} becomes evidence reviewer of ${name}.`)).toBeVisible();
+  await form.getByRole("button", { name: "Designate evidence reviewer" }).click();
   await expect.poll(async () => (await harness.rpc<{ projects: Array<{ name: string; evidence_reviewer: unknown }> }>("org_admin_view", { p_actor: harness.id("approver") }))
     .projects.find((p) => p.name === name)?.evidence_reviewer ?? null).not.toBeNull();
   const setup = steps("owner") - admitted;
