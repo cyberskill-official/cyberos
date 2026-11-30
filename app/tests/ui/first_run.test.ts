@@ -61,8 +61,10 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(html).toContain("You are the evidence reviewer.");
     expect(html).toContain(">Reviewer of the approver&#x27;s work</a>.</strong>");
   });
-  it("a project of one person says no evidence reviewer is needed; none designated is said", async () => {
-    expect(part(await render([project({ is_approver: true, project_team_case: "one", evidence_reviewer: null })]), "p1")).toContain("No evidence reviewer is needed on a project of one person.");
+  it("a project of one person says no evidence reviewer is needed, with its exception; none designated is said", async () => {
+    // W1R-F1 (DEC-349): the resume view knows the case, not the packages that count more, so the rule is said with its exception
+    expect(part(await render([project({ is_approver: true, project_team_case: "one", evidence_reviewer: null })]), "p1"))
+      .toContain("While one person counts, no evidence reviewer is needed, except for a package that still counts more people.");
     const html = part(await render([project({ approver: null, evidence_reviewer: null, project_team_case: "full" })]), "p1");
     expect(html).toContain("No project approver is designated yet."); expect(html).toContain("No evidence reviewer is designated yet.");
   });
@@ -81,13 +83,20 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
 });
 
 describe("the owner's setup steps: each open step and no other (plan row DAY-01)", () => {
-  it("no approver; two or more members without an evidence reviewer; never for a project of one current member", () => {
+  it("no approver; two or more members without an evidence reviewer; never for a project of one person, whatever else it needs (REQ-DAY-01's list)", () => {
+    const t = (counted: number, extra: Partial<{ case: string; full_separation_required: boolean; packages: unknown[] }> = {}) =>
+      ({ counted, case: counted === 1 ? "one" : counted === 2 ? "two" : "full", full_separation_required: false, packages: [] as unknown[], ...extra });
     expect(setupSteps({ pending: [], projects: [] }).map((s) => s.text)).toEqual(["There is no project yet: create the first one."]);
     expect(setupSteps({ pending: [], projects: [
-      { project_id: "a", name: "A", approver: null, evidence_reviewer: null, team: { counted: 1 } },
-      { project_id: "b", name: "B", approver: {}, evidence_reviewer: null, team: { counted: 2 } },
-      { project_id: "c", name: "C", approver: {}, evidence_reviewer: {}, team: { counted: 3 } }] }).map((s) => s.text))
+      { project_id: "a", name: "A", approver: null, evidence_reviewer: null, team: t(1) },
+      { project_id: "b", name: "B", approver: {}, evidence_reviewer: null, team: t(2) },
+      { project_id: "c", name: "C", approver: {}, evidence_reviewer: {}, team: t(3) },
+      { project_id: "d", name: "D", approver: {}, evidence_reviewer: null, team: t(1, { case: "full", full_separation_required: true }) },
+      { project_id: "e", name: "E", approver: {}, evidence_reviewer: null, team: t(1, { packages: [{ package_id: "k" }] }) }] }).map((s) => s.text))
       .toEqual(["A has no project approver.", "B has 2 current members and no evidence reviewer."]);
+    // no statement read: the member count as before, never a claim from missing data
+    expect(setupSteps({ pending: [], projects: [{ project_id: "f", name: "F", approver: {}, evidence_reviewer: null, members: [{}, {}], team: null }] }).map((s) => s.text))
+      .toEqual(["F has 2 current members and no evidence reviewer."]);
   });
   it("a failed read of the owner's view is said", async () => {
     expect(await render([], { owner: true, adminError: true })).toContain("The organization&#x27;s setup steps could not be read just now.");

@@ -100,3 +100,13 @@ describe("each team refusal shows its rule and who clears it (REQ-TEAM-09, REQ-U
     expect(refusalSentence(r)).toContain(TEAM_CODES.no_evidence_reviewer.sentence);
   });
 });
+
+// W1R-F1 review round 2 M1 (DEC-349): on the Organization screen the viewer is the organization owner, who may not be the approver;
+// the one-person rule then names the approver instead of addressing "you".
+describe("the one-person statement names the approver to a viewer who is not the approver", () => {
+  const v: TeamStatementView = { counted: 1, case: "one", full_separation_required: false, approver: "a@example.test", evidence_reviewer: null, packages: [] };
+  it("says 'you' to the approver (the default) and names the approver to anyone else", () => {
+    expect(statementText(v)).toBe(STATEMENT_TEXT.one);
+    expect(statementText(v, false)).toBe("a@example.test approves and accepts their own work. Before each gate they attach an independent review of the exact revision or delivery version. Every verdict says that no second person reviewed.");
+  });
+});

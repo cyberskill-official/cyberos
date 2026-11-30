@@ -15,8 +15,9 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
 const roles = src.slice(src.indexOf("export function ProjectRoles"), src.indexOf("/** S starts or ends recovery"));
 const users: AdminUser[] = [1, 2, 3].map((n) => ({ user_id: `u${n}`, email: `person${n}@example.test`, admitted_at: "2026-11-01T00:00:00Z", is_god: false, is_org_admin: n === 1 }));
-const render = (approverId: string, reviewerId: string, members = [{ user_id: "u2", email: "person2@example.test" }, { user_id: "u3", email: "person3@example.test" }]) =>
-  renderToStaticMarkup(createElement(ProjectRoles, { projectId: "p1", name: "Alpha", approverId, reviewerId, users, members }));
+const render = (approverId: string, reviewerId: string, members = [{ user_id: "u2", email: "person2@example.test" }, { user_id: "u3", email: "person3@example.test" }],
+  team?: { counted: number; case: string; full_separation_required: boolean; packages: unknown[] }, viewerId = "") =>
+  renderToStaticMarkup(createElement(ProjectRoles, { projectId: "p1", name: "Alpha", approverId, reviewerId, users, members, team, viewerId }));
 
 describe("Project roles: each role a line with its own action (W1-F1)", () => {
   it("shows who holds each role and offers no person to choose until a role's action is pressed", () => {
@@ -89,3 +90,77 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).not.toMatch(/<button autoFocus aria-label=\{`Remove /);
   });
 });
+
+// W1R-F1 of walk 1 again (DEC-349) and its review round 1: a project where one person counts needs no evidence reviewer; the screen
+// says so from the server's statement of who counts (its case, the setting, packages that count more), names who assesses, and
+// shows the way to a second person: a link for the approver, who alone adds members on the project page, the rule for anyone else.
+describe("Project roles: the one-person case is stated, with the way to a second person (W1R-F1)", () => {
+  const only = [{ user_id: "u2", email: "person2@example.test" }];
+  const one = { counted: 1, case: "one", full_separation_required: false, packages: [] as unknown[] };
+  it("to the approver: no evidence reviewer needed, you assess with an independent review per gate, a link to add a second person", () => {
+    const html = render("u2", "", only, one, "u2");
+    expect(html).toMatch(/Evidence reviewer<\/a>: <strong>not needed while one person counts on this project<\/strong>\./);
+    expect(html).toMatch(/You assess deliveries, and each gate needs an <a[^>]*href="\/help#term-independent-review"[^>]*>independent review<\/a>\./);
+    expect(html).toContain('<a href="/projects/p1?tab=people">Add a second person on the project page</a>');
+    expect(html).not.toMatch(/>Choose an evidence reviewer</);
+  });
+  it("to an owner who is not the approver: names the approver as the one who assesses and who adds members, no link", () => {
+    const html = render("u2", "", only, one, "u1");
+    expect(html).toContain("person2@example.test assesses deliveries, and each gate needs an");
+    expect(html).toContain("The approver (person2@example.test) adds members on the project&#x27;s People and settings tab; a person is admitted first, on this screen&#x27;s People tab.");
+    expect(html).not.toContain('href="/projects/p1?tab=people"');
+  });
+  it("with full separation required: the reviewer is missing, not unneeded, and delivery acceptance stays blocked", () => {
+    const html = render("u2", "", only, { ...one, case: "full", full_separation_required: true }, "u2");
+    expect(html).toMatch(/Evidence reviewer<\/a>: <strong>none: a second person is needed<\/strong>\./);
+    expect(html).toContain("delivery acceptance (Gate 2) stays blocked until a second person joins and is designated.");
+    expect(html).not.toContain("not needed");
+  });
+  it("a package that still counts more people is not one person: no 'not needed' line", () => {
+    const html = render("u2", "", only, { ...one, packages: [{ package_id: "k1" }] }, "u2");
+    expect(html).not.toContain("not needed");
+    expect(html).toMatch(/>Choose an evidence reviewer<\/button> No member other than the approver yet\./);
+  });
+  it("with the approver and the evidence reviewer as the only members: the disabled change says why and leads to adding a member", () => {
+    const html = render("u2", "u3", undefined, { counted: 2, case: "two", full_separation_required: false, packages: [] }, "u2");
+    expect(html).toMatch(/>Change evidence reviewer<\/button> No other member can be evidence reviewer\. <a href="\/projects\/p1\?tab=people">Add a member on the project page<\/a>/);
+  });
+  it("the Organization page passes the server's statement and the viewer, and the statement below names the approver (round 2 M1, L3)", () => {
+    const page = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "page.tsx"), "utf8");
+    expect(page).toContain("team={p.team} viewerId={l.actorId}");
+    expect(page).toContain("viewerApproves={!!p.approver && p.approver.user_id === l.actorId}");
+  });
+  it("reads the case from the server's statement, never from the member count (DEC-248 clause 2)", () => {
+    expect(roles).toContain("const need = reviewerNeed(team, !!reviewer);");
+    expect(roles).not.toMatch(/members\.length === 1/);
+  });
+});
+
+// W1R-F1 review round 3 M1: one function decides whether a project needs an evidence reviewer (DEC-248 clause 2)
+import { reviewerNeed } from "@/domain/team";
+describe("reviewerNeed: the one function for whether an evidence reviewer is needed", () => {
+  const t = (counted: number, extra: Partial<{ case: string; full_separation_required: boolean; packages: unknown[] }> = {}) =>
+    ({ counted, case: counted === 1 ? "one" : "two", full_separation_required: false, packages: [] as unknown[], ...extra });
+  it("designated, not needed, second person, designate", () => {
+    expect(reviewerNeed(t(2), true)).toBe("designated");
+    expect(reviewerNeed(t(1), false)).toBe("not-needed");
+    expect(reviewerNeed(t(1, { case: "full", full_separation_required: true }), false)).toBe("second-person");
+    expect(reviewerNeed(t(1, { packages: [{}] }), false)).toBe("second-person");
+    expect(reviewerNeed(t(2), false)).toBe("designate");
+    expect(reviewerNeed(null, false)).toBe("unknown");
+  });
+  it("full separation to a viewer who is not the approver: the rule in words, no link; a package that counts more leads to adding a member", () => {
+    const only = [{ user_id: "u2", email: "person2@example.test" }];
+    const full = render("u2", "", only, { counted: 1, case: "full", full_separation_required: true, packages: [] }, "u1");
+    expect(full).toContain("none: a second person is needed");
+    expect(full).toContain("The approver (person2@example.test) adds members");
+    expect(full).not.toContain('href="/projects/p1?tab=people"');
+    const higher = render("u2", "", only, { counted: 1, case: "one", full_separation_required: false, packages: [{}] }, "u2");
+    expect(higher).toContain('<a href="/projects/p1?tab=people">Add a member on the project page</a>');
+  });
+  it("Project roles and the owner's setup steps both call it", () => {
+    expect(roles).toContain("reviewerNeed(team, !!reviewer)");
+    expect(readFileSync(join(__dirname, "..", "..", "src", "ui", "FirstRun.tsx"), "utf8")).toContain("reviewerNeed(p.team, !!p.evidence_reviewer)");
+  });
+});
+
