@@ -130,8 +130,8 @@ export function roleChangeText(role: "approver" | "evidence reviewer", project: 
 /** The words of a member's removal, shown before it is sent: what ends with it (remove_member_by_owner also ends an evidence
  *  reviewer's designation). Exported for the test. */
 export function removalText(member: string, project: string, isReviewer: boolean): string {
-  // Whether the removal lowers the case is the server's rule alone (remove_member, project_team_case, the setting): its refusal says
-  // so where it applies; the client does not derive it a second time (DEC-248 clause 2; review round 4).
+  // Whether a removal lowers the case is the server's rule alone (project_team_case with the setting); the owner's removal is never
+  // refused for it, and the case after it shows in the project's team statement. The client does not derive it again (DEC-248 clause 2).
   return `${member} stops being a member of ${project}.${isReviewer ? " Their role as evidence reviewer ends too." : ""}`;
 }
 
@@ -186,15 +186,15 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
       {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
           current approver, who has no control here (a replacement is appointed first). The removal is stated before it is sent. */}
       <h4>Members</h4>
-      {members.every((m) => m.user_id === approverId) && <p>No member other than the approver.</p>}
+      {members.length > 0 && members.every((m) => m.user_id === approverId) && <p>No member other than the approver.</p>}
       <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => {
         const asking = typeof open === "object" && open !== null && open.remove === m.user_id;
         const key = `remove-${m.user_id}`;
         return <li key={m.user_id}>{m.email}{" "}
           <button ref={(el) => { triggers.current[key] = el; }} aria-label={`Remove from project: ${m.email} (${name})`} aria-expanded={asking} disabled={busy}
             onClick={() => setOpen(asking ? null : { remove: m.user_id })}>Remove from project</button>
-          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`}>{removalText(m.email, name, m.user_id === reviewerId)}</span>{" "}
-            <button autoFocus aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1} ref={(el) => { el?.focus(); }}>{removalText(m.email, name, m.user_id === reviewerId)}</span>{" "}
+            <button aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
               `${m.email} removed from ${name}.`).then(done)}>Remove {m.email}</button>{" "}
             <button disabled={busy} onClick={() => cancel(key)}>Cancel</button></>}</li>;
       })}</ul>
