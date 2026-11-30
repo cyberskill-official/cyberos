@@ -83,7 +83,7 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
 });
 
 describe("the owner's setup steps: each open step and no other (plan row DAY-01)", () => {
-  it("no approver; two or more members without an evidence reviewer; never for a project of one person; a second person when one is needed", () => {
+  it("no approver; two or more members without an evidence reviewer; never for a project of one person, whatever else it needs (REQ-DAY-01's list)", () => {
     const t = (counted: number, extra: Partial<{ case: string; full_separation_required: boolean; packages: unknown[] }> = {}) =>
       ({ counted, case: counted === 1 ? "one" : counted === 2 ? "two" : "full", full_separation_required: false, packages: [] as unknown[], ...extra });
     expect(setupSteps({ pending: [], projects: [] }).map((s) => s.text)).toEqual(["There is no project yet: create the first one."]);
@@ -93,8 +93,10 @@ describe("the owner's setup steps: each open step and no other (plan row DAY-01)
       { project_id: "c", name: "C", approver: {}, evidence_reviewer: {}, team: t(3) },
       { project_id: "d", name: "D", approver: {}, evidence_reviewer: null, team: t(1, { case: "full", full_separation_required: true }) },
       { project_id: "e", name: "E", approver: {}, evidence_reviewer: null, team: t(1, { packages: [{ package_id: "k" }] }) }] }).map((s) => s.text))
-      .toEqual(["A has no project approver.", "B has 2 current members and no evidence reviewer.",
-        "D needs a second person before an evidence reviewer can be designated.", "E needs a second person before an evidence reviewer can be designated."]);
+      .toEqual(["A has no project approver.", "B has 2 current members and no evidence reviewer."]);
+    // no statement read: the member count as before, never a claim from missing data
+    expect(setupSteps({ pending: [], projects: [{ project_id: "f", name: "F", approver: {}, evidence_reviewer: null, members: [{}, {}], team: null }] }).map((s) => s.text))
+      .toEqual(["F has 2 current members and no evidence reviewer."]);
   });
   it("a failed read of the owner's view is said", async () => {
     expect(await render([], { owner: true, adminError: true })).toContain("The organization&#x27;s setup steps could not be read just now.");

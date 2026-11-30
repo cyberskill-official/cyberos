@@ -99,7 +99,7 @@ describe("Project roles: the one-person case is stated, with the way to a second
   const one = { counted: 1, case: "one", full_separation_required: false, packages: [] as unknown[] };
   it("to the approver: no evidence reviewer needed, you assess with an independent review per gate, a link to add a second person", () => {
     const html = render("u2", "", only, one, "u2");
-    expect(html).toMatch(/Evidence reviewer<\/a>: <strong>not needed while one person works here<\/strong>\./);
+    expect(html).toMatch(/Evidence reviewer<\/a>: <strong>not needed while one person counts on this project<\/strong>\./);
     expect(html).toMatch(/You assess deliveries, and each gate needs an <a[^>]*href="\/help#term-independent-review"[^>]*>independent review<\/a>\./);
     expect(html).toContain('<a href="/projects/p1?tab=people">Add a second person on the project page</a>');
     expect(html).not.toMatch(/>Choose an evidence reviewer</);
@@ -147,7 +147,16 @@ describe("reviewerNeed: the one function for whether an evidence reviewer is nee
     expect(reviewerNeed(t(1, { case: "full", full_separation_required: true }), false)).toBe("second-person");
     expect(reviewerNeed(t(1, { packages: [{}] }), false)).toBe("second-person");
     expect(reviewerNeed(t(2), false)).toBe("designate");
-    expect(reviewerNeed(null, false)).toBe("designate");
+    expect(reviewerNeed(null, false)).toBe("unknown");
+  });
+  it("full separation to a viewer who is not the approver: the rule in words, no link; a package that counts more leads to adding a member", () => {
+    const only = [{ user_id: "u2", email: "person2@example.test" }];
+    const full = render("u2", "", only, { counted: 1, case: "full", full_separation_required: true, packages: [] }, "u1");
+    expect(full).toContain("none: a second person is needed");
+    expect(full).toContain("The approver (person2@example.test) adds members");
+    expect(full).not.toContain('href="/projects/p1?tab=people"');
+    const higher = render("u2", "", only, { counted: 1, case: "one", full_separation_required: false, packages: [{}] }, "u2");
+    expect(higher).toContain('<a href="/projects/p1?tab=people">Add a member on the project page</a>');
   });
   it("Project roles and the owner's setup steps both call it", () => {
     expect(roles).toContain("reviewerNeed(team, !!reviewer)");

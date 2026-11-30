@@ -188,10 +188,10 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
       {/* W1R-F1 (DEC-349): one person needs no evidence reviewer; say so, and how a second person is added (project page) */}
-      {alone && team?.full_separation_required ? <p><Term>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
+      {alone ? <p><Term>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
         The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins and is designated.{" "}
         {addHow("Add a second person")}</p>
-      : onePerson ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person works here</strong>.{" "}
+      : onePerson ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person counts on this project</strong>.{" "}
         {viewerApproves ? "You assess" : `${approver ?? "The approver"} assesses`} deliveries, and each gate needs an <Term term="Independent review">independent review</Term>.{" "}
         {addHow("Add a second person")}</p>
       : <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
