@@ -1,0 +1,21 @@
+GUARD PASSED: trees app/supabase 0f22f836b54eb7aea7d4da227645ce18f0abc207, app/src 90b8c7f1e2a235a5eca965b6adc77bbd69146be3; daywalk ybxksutdsfffcmvcksii
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+database: project ref ybxksutdsfffcmvcksii (from DAYWALK_DATABASE_URL)
+migrations applied: 142, latest 0142
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 82 tables, non-empty only):
+  org_policy: 1
+  total rows: 1
+project names: none
+
+RESULT: privileges and RLS as expected
