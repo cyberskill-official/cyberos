@@ -29,8 +29,10 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(html).toContain('id="admission"');
     expect(html).toMatch(/pending@example\.test[\s\S]*?<button[^>]*>Admit this person<\/button>/);   // T-DAY01-09 (DEC-314, Q5)
     expect(html).toMatch(/<form[^>]*aria-label="Create project"/);
-    expect(html).toMatch(/aria-label="Approver of First project"/);
-    expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
+    // W1-F1 (DEC-346, DEC-347): each role is a read-only line with its own action; the choice opens only on that action
+    expect(html).toMatch(/Approver: <strong>[^<]+<\/strong> <button[^>]*>(Change approver|Choose an approver)<\/button>/);
+    expect(html).toMatch(/Evidence reviewer<\/a>: <strong>[^<]+<\/strong>/);
+    expect(html).not.toMatch(/aria-label="Approver of First project"/);
     expect(html).toMatch(/reviewer\.synthetic@example\.test[\s\S]*?<button[^>]*>Grant override right<\/button>/);
   });
   it("S sees the seed load panel; before the handover load it says not loaded (AC-19, 0098)", async () => {

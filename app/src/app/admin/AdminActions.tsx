@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { Term } from "@/ui/Term";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
@@ -118,23 +119,63 @@ export function SeparationControl({ required }: { required: boolean }) {
   );
 }
 
+/** The words of a role change, shown before it is sent (W1-F1, DEC-346, DEC-347): who takes the role, who it replaces, and that the
+ *  person replaced stays a member. Exported for the test. */
+export function roleChangeText(role: "approver" | "evidence reviewer", project: string, next: string, current: string | null): string {
+  return current
+    ? `${next} replaces ${current} as ${role} of ${project}. ${current} stays a member.`
+    : `${next} becomes ${role} of ${project}.`;
+}
+
+/** One project's roles (W1-F1, audit item 1): each role is a read-only line with its own action; choosing a person opens only that
+ *  role's form, which states the change before it is sent, so the approver and the evidence reviewer can no longer be confused
+ *  side by side. Removing a member asks too. Every request goes through the shared action hook (one request id per intent). */
 export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
 }) {
-  const { run, region, busy } = useAdminAction(); const [approver, setApprover] = useState(approverId); const [reviewer, setReviewer] = useState(reviewerId);
+  const { run, region, busy } = useAdminAction();
+  const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(null);
+  const [pick, setPick] = useState("");
+  const emailOf = (id: string) => users.find((u) => u.user_id === id)?.email ?? members.find((m) => m.user_id === id)?.email ?? null;
+  const approver = approverId ? emailOf(approverId) : null; const reviewer = reviewerId ? emailOf(reviewerId) : null;
+  const approverChoices = users.filter((u) => u.user_id !== approverId);
+  const reviewerChoices = members.filter((m) => m.user_id !== approverId && m.user_id !== reviewerId);
+  const start = (which: "approver" | "reviewer") => { setOpen(which); setPick(""); };
+  const done = (r: { ok?: boolean } | null | undefined) => { if (r?.ok) { setOpen(null); setPick(""); } };
+  const chosen = pick ? emailOf(pick) : null;
   return (
     <div>
-      <label>Approver <select aria-label={`Approver of ${name}`} value={approver} onChange={(e) => setApprover(e.target.value)}>
-        {!approverId && <option value="">(none)</option>}{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
-      <button disabled={busy || !approver || approver === approverId} onClick={() => void run(api(`/api/v1/projects/${projectId}/approver`, { userId: approver, requestId: rid() }), `Approver of ${name} appointed.`)}>Appoint approver</button>{" · "}
-      <label>Evidence reviewer <select aria-label={`Evidence reviewer of ${name}`} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
-        {!reviewerId && <option value="">(none designated)</option>}{members.filter((m) => m.user_id !== approverId).map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>{" "}
-      <button disabled={busy || !reviewer || reviewer === reviewerId} onClick={() => void run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: reviewer, requestId: rid() }), `Evidence reviewer of ${name} designated.`)}>Designate evidence reviewer</button>
+      <p>Approver: <strong>{approver ?? "none"}</strong>{" "}
+        {open !== "approver" && <button disabled={busy || approverChoices.length === 0} onClick={() => start("approver")}>{approver ? "Change approver" : "Choose an approver"}</button>}</p>
+      {open === "approver" && <div role="group" aria-label={`Change the approver of ${name}`}>
+        <label>New approver <select aria-label={`Approver of ${name}`} value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">(choose a person)</option>{approverChoices.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>
+        {chosen && <p>{roleChangeText("approver", name, chosen, approver)}</p>}
+        <button disabled={busy || !pick} onClick={() => void run(api(`/api/v1/projects/${projectId}/approver`, { userId: pick, requestId: rid() }), `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
+        <button disabled={busy} onClick={() => setOpen(null)}>Cancel</button>
+      </div>}
+      <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
+        {open !== "reviewer" && <button disabled={busy || reviewerChoices.length === 0} onClick={() => start("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>}
+        {reviewerChoices.length === 0 && !reviewer && <> No member other than the approver yet.</>}</p>
+      {open === "reviewer" && <div role="group" aria-label={`Change the evidence reviewer of ${name}`}>
+        <label>New evidence reviewer <select aria-label={`Evidence reviewer of ${name}`} value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">(choose a member)</option>{reviewerChoices.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>
+        {chosen && <p>{roleChangeText("evidence reviewer", name, chosen, reviewer)}</p>}
+        <button disabled={busy || !pick} onClick={() => void run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: pick, requestId: rid() }), `Evidence reviewer of ${name} designated.`).then(done)}>Designate evidence reviewer</button>{" "}
+        <button disabled={busy} onClick={() => setOpen(null)}>Cancel</button>
+      </div>}
       {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
-          current approver, who has no control here (a replacement is appointed first) */}
-      <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => <li key={m.user_id}>{m.email}{" "}
-        <button aria-label={`Remove ${m.email} from ${name}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
-          `${m.email} removed from ${name}.`)}>Remove from project</button></li>)}</ul>
+          current approver, who has no control here (a replacement is appointed first). The removal is stated before it is sent. */}
+      <h4>Members</h4>
+      <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => {
+        const asking = typeof open === "object" && open !== null && open.remove === m.user_id;
+        return <li key={m.user_id}>{m.email}{" "}
+          {!asking ? <button aria-label={`Remove ${m.email} from ${name}`} disabled={busy} onClick={() => setOpen({ remove: m.user_id })}>Remove from project</button>
+            : <>{`${m.email} stops being a member of ${name}.`}{" "}
+              <button disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+                `${m.email} removed from ${name}.`).then(done)}>Remove {m.email}</button>{" "}
+              <button disabled={busy} onClick={() => setOpen(null)}>Cancel</button></>}</li>;
+      })}</ul>
       {region}
     </div>
   );
