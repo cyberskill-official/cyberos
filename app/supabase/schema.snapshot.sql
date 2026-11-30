@@ -6727,7 +6727,7 @@ CREATE OR REPLACE FUNCTION public.proof_offered(p_run uuid, p_submission uuid, p
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_rule jsonb; v_project uuid;
+declare v_rule jsonb; v_project uuid; v_creator uuid;
 begin
   if counted_proof(p_run, p_submission) is not null then return false; end if;   -- not awaited: this version has a proof that counts
   v_rule := proof_write_rule(p_run, p_actor);
@@ -6736,8 +6736,9 @@ begin
   -- case can be the project's current-members case, lower than the package's)
   if v_rule->>'case' <> 'full'
      and (select team_case(s.package_id)->>'case' from submissions s where s.id = p_submission) <> 'full' then return true; end if;
-  select project_id into v_project from run_manifests where id = p_run;
-  return coalesce(is_current_evidence_reviewer(v_project, p_actor), false)
+  select project_id, created_by into v_project, v_creator from run_manifests where id = p_run;
+  return p_actor is distinct from v_creator                                       -- never the run's creator (row 61)
+     and coalesce(is_current_evidence_reviewer(v_project, p_actor), false)
      -- the given version is the latest of its own delivery and has no Gate 2 decision: a superseded or decided version's row offers
      -- none (review rounds 3 and 4), while another delivery naming the run does not hide this one's (round 4 H-1)
      and exists (select 1 from submissions s where s.id = p_submission

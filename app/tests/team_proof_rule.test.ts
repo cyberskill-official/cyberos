@@ -47,8 +47,9 @@ describe("one rule for who may prove a run now (M-1)", () => {
     expect(await t.one(`select team_case($1)->>'case' as c`, [pkg2])).toEqual({ c: "full" });
     expect(await rule(run, B)).toEqual({ case: "two", submission: null, refusal: null });
     expect(await rule(run, A)).toMatchObject({ case: "two", refusal: "proof_not_allowed" });
-    // the full package's screen offered B nothing (its own case: the creator) while the guard allowed B; now both allow B, refuse A
-    expect([await canProve(sub2.delivery, run, B), await canProve(sub2.delivery, run, A)]).toEqual([true, false]);
+    // the guard allows B; the full package's row offers B nothing, since B created the run (plan §6 row 61, never to the run's creator;
+    // 0142, PR #617 review M-1), while B's home item stays, from the two-person package's row; A is refused by both
+    expect([await canProve(sub2.delivery, run, B), await canProve(sub2.delivery, run, A)]).toEqual([false, false]);
     expect([await proofItem(project, run, B), await proofItem(project, run, A)]).toEqual([true, false]);
     await expect(t.prove(run, A)).rejects.toThrow(/\[team:proof_not_allowed\]/);
     expect((await t.prove(run, B)).status).toBe("pass");

@@ -182,6 +182,32 @@ describe("full separation: the run awaits the proof that counts (row 61's dead e
     expect([await offered(run, v1, B), await offered(run, v2, B), await proofItems(project, B)]).toEqual([false, false, []]);
   });
 
+  it("one run named by a full and a two-person package: the full package's row offers the run's creator nothing, the two-person row offers the control and the item (PR #617 review M-1, 0142)", async () => {
+    const A = await t.person(); const B = await t.person(); const D = await t.person(); const E = await t.person();
+    const { project, pkg } = await t.project(A, [B, D, E]);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);                                 // D created the run
+    const vFull = await t.submit(pkg, rev, B, { declared: [D], runs: [run] });
+    for (const x of [B, E]) await t.rpc("remove_member_by_owner", [project, x, U.stephen, rid()]);
+    const pkg2 = (await t.rpc("create_package", [project, "Second", A, rid()])).package_id as string;
+    const rev2 = await t.revision(pkg2, D);
+    await t.approve(rev2, A);
+    const vTwo = await t.submit(pkg2, rev2, D, { declared: [D], runs: [run] });
+    await t.designate(project, D);
+    expect(await t.one(`select team_case($1)->>'case' as p1, team_case($2)->>'case' as p2, proof_write_rule($3, $4)->>'case' as rule`,
+      [pkg, pkg2, run, D])).toEqual({ p1: "full", p2: "two", rule: "two" });
+    expect([(await rowOf(vFull, run, D)).can_prove, await offered(run, vFull, D)]).toEqual([false, false]);
+    expect([(await rowOf(vTwo, run, D)).can_prove, await offered(run, vTwo, D)]).toEqual([true, true]);
+    const items = await proofItems(project, D);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toContain(`/deliveries/${vTwo.delivery}`);
+    const p = await t.prove(run, D);
+    expect([await t.counted(run, vTwo), await t.counted(run, vFull)]).toEqual([p.proof_id, null]);
+    expect([await offered(run, vFull, D), await offered(run, vTwo, D), await proofItems(project, D)]).toEqual([false, false, []]);   // review L-2
+  });
+
   it("only the service role may ask proof_offered", async () => {
     const grants = await t.q<{ g: string }>(`select grantee as g from information_schema.routine_privileges where routine_name = 'proof_offered' order by grantee`);
     expect(grants.map((g) => g.g)).toContain("service_role");

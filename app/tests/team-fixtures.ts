@@ -58,7 +58,12 @@ export function teamFixtures(getDb: () => Db) {
 
     // ---- Gate 2 (T-TEAM01-04) ----
     /** S designates the evidence reviewer. */
-    designate: (project: string, user: string) => rpc("designate_evidence_reviewer", [project, user, U.stephen, rid()]),
+    designate: async (project: string, user: string) => {
+      // PGlite's clock ticks in milliseconds and the designation intervals are [from, to): without the wait, a proof recorded in the
+      // same millisecond would be attributed to the incoming evidence reviewer (PR #617 review L-1, team-proof-views-flake)
+      await new Promise((r) => setTimeout(r, 2));
+      return rpc("designate_evidence_reviewer", [project, user, U.stephen, rid()]);
+    },
     /** A delivery version of the package's current approved revision, submitted by `submitter`, `declared` its contributors (members),
      *  naming `runs`; `delivery` adds a version. One criterion, AC-1, with passing evidence. */
     async submit(pkg: string, rev: { id: string; sha: string }, submitter: string, o: { declared?: string[]; runs?: string[]; output?: string; delivery?: string } = {}) {
