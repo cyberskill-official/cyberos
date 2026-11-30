@@ -129,8 +129,11 @@ export function roleChangeText(role: "approver" | "evidence reviewer", project: 
 
 /** The words of a member's removal, shown before it is sent: what ends with it (remove_member_by_owner also ends an evidence
  *  reviewer's designation). Exported for the test. */
-export function removalText(member: string, project: string, isReviewer: boolean): string {
-  return `${member} stops being a member of ${project}.${isReviewer ? " Their role as evidence reviewer ends too." : ""}`;
+export function removalText(member: string, project: string, isReviewer: boolean, currentMembers = 0): string {
+  // REQ-TEAM-08: from three or more to two, or from two to one, lowers the case the project's current members make
+  const lowers = currentMembers === 2 || currentMembers === 3;
+  return `${member} stops being a member of ${project}.${isReviewer ? " Their role as evidence reviewer ends too." : ""}` +
+    (lowers ? ` The project's current members drop from ${currentMembers} to ${currentMembers - 1}, which lowers its case.` : "");
 }
 
 /** One project's roles (W1-F1, audit item 1): each role is a read-only line with its own action; that action opens only its role's
@@ -166,8 +169,8 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
       {open === "approver" && <div id={`approver-form-${projectId}`} role="group" aria-label={`New approver for ${name}`}>
         <label>Approver of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose a person)</option>{approverChoices.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>
-        {chosen && <p>{roleChangeText("approver", name, chosen, approver, !isMember(pickNow))}</p>}
-        <button disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pickNow } }, `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
+        {chosen && <p id={`approver-change-${projectId}`}>{roleChangeText("approver", name, chosen, approver, !isMember(pickNow))}</p>}
+        <button aria-describedby={chosen ? `approver-change-${projectId}` : undefined} disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pickNow } }, `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
       <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
@@ -177,8 +180,8 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
       {open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`New evidence reviewer for ${name}`}>
         <label>Evidence reviewer of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose a member)</option>{reviewerChoices.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>
-        {chosen && <p>{roleChangeText("evidence reviewer", name, chosen, reviewer)}</p>}
-        <button disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pickNow } }, `Evidence reviewer of ${name} designated.`).then(done)}>Designate evidence reviewer</button>{" "}
+        {chosen && <p id={`reviewer-change-${projectId}`}>{roleChangeText("evidence reviewer", name, chosen, reviewer)}</p>}
+        <button aria-describedby={chosen ? `reviewer-change-${projectId}` : undefined} disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pickNow } }, `Evidence reviewer of ${name} designated.`).then(done)}>Designate evidence reviewer</button>{" "}
         <button disabled={busy} onClick={() => cancel("reviewer")}>Cancel</button>
       </div>}
       {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
@@ -189,10 +192,10 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         const asking = typeof open === "object" && open !== null && open.remove === m.user_id;
         const key = `remove-${m.user_id}`;
         return <li key={m.user_id}>{m.email}{" "}
-          <button ref={(el) => { triggers.current[key] = el; }} aria-label={`Remove ${m.email} from ${name}`} aria-expanded={asking} disabled={busy}
+          <button ref={(el) => { triggers.current[key] = el; }} aria-label={`Remove from project: ${m.email} (${name})`} aria-expanded={asking} disabled={busy}
             onClick={() => setOpen(asking ? null : { remove: m.user_id })}>Remove from project</button>
-          {asking && <>{" "}{removalText(m.email, name, m.user_id === reviewerId)}{" "}
-            <button autoFocus disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`}>{removalText(m.email, name, m.user_id === reviewerId, members.length)}</span>{" "}
+            <button autoFocus aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
               `${m.email} removed from ${name}.`).then(done)}>Remove {m.email}</button>{" "}
             <button disabled={busy} onClick={() => cancel(key)}>Cancel</button></>}</li>;
       })}</ul>

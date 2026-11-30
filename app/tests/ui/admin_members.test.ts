@@ -20,8 +20,8 @@ describe("S's removal control on the Organization screen (AC-82)", () => {
   const html = renderToStaticMarkup(createElement(ProjectRoles, { projectId: "p1", name: "Alpha", approverId: "u2", reviewerId: "", users,
     members: [{ user_id: "u2", email: "person2@example.test" }, { user_id: "u3", email: "person3@example.test" }] }));
   it("renders a named Remove control for each member but the current approver", () => {
-    expect(html).toContain('<ul aria-label="Members of Alpha"><li>person3@example.test <button aria-label="Remove person3@example.test from Alpha" aria-expanded="false">Remove from project</button></li></ul>');
-    expect(html).not.toContain("Remove person2@example.test");
+    expect(html).toContain('<ul aria-label="Members of Alpha"><li>person3@example.test <button aria-label="Remove from project: person3@example.test (Alpha)" aria-expanded="false">Remove from project</button></li></ul>');
+    expect(html).not.toContain("person2@example.test (Alpha)");
     expect(html).toMatch(/<div role="status"[^>]*><\/div><div role="alert"/);   // the result's live regions
   });
   it("sends through the shared action hook to S's route, with the hook's intent id (no rid() per click)", () => {

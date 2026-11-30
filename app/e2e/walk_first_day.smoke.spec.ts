@@ -111,11 +111,20 @@ test("walk-first-day each role's first act from My work, no guide", async ({ pag
   await page.getByRole("navigation", { name: "Organization" }).getByRole("link", { name: "Projects" }).click();
   // W1-F1 (DEC-346, DEC-347): the role's own action opens its form; the change is stated, then sent
   const card = page.locator("section:has(> h3)").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+  // the approver's own form states a replacement and is cancelled: no request, no screen change (W1-F1)
+  const approverTrigger = card.getByRole("button", { name: `Change approver for ${name}` });
+  await approverTrigger.click();
+  const approverForm = card.getByRole("group", { name: `New approver for ${name}` });
+  await approverForm.getByRole("combobox").selectOption({ label: PEOPLE.firstday.email });
+  await expect(approverForm.getByText(/ replaces .+ as approver of .+ stays a member\./)).toBeVisible();
+  await approverForm.getByRole("button", { name: "Cancel" }).click();
+  await expect(approverTrigger).toHaveAttribute("aria-expanded", "false");
+  await expect(approverTrigger).toBeFocused();
+  const reviewerForm = card.getByRole("group", { name: `New evidence reviewer for ${name}` });
   await card.getByRole("button", { name: "Choose an evidence reviewer" }).click();
-  const form = card.getByRole("group", { name: `New evidence reviewer for ${name}` });
-  await form.getByRole("combobox").selectOption({ label: PEOPLE.firstday.email });
-  await expect(form.getByText(`${PEOPLE.firstday.email} becomes evidence reviewer of ${name}.`)).toBeVisible();
-  await form.getByRole("button", { name: "Designate evidence reviewer" }).click();
+  await reviewerForm.getByRole("combobox").selectOption({ label: PEOPLE.firstday.email });
+  await expect(reviewerForm.getByText(`${PEOPLE.firstday.email} becomes evidence reviewer of ${name}.`)).toBeVisible();
+  await reviewerForm.getByRole("button", { name: "Designate evidence reviewer" }).click();
   await expect.poll(async () => (await harness.rpc<{ projects: Array<{ name: string; evidence_reviewer: unknown }> }>("org_admin_view", { p_actor: harness.id("approver") }))
     .projects.find((p) => p.name === name)?.evidence_reviewer ?? null).not.toBeNull();
   const setup = steps("owner") - admitted;

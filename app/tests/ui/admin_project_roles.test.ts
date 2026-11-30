@@ -46,12 +46,14 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
   it("states what ends with a removal: the membership, and the evidence reviewer's role when it is theirs", () => {
     expect(removalText("b@example.test", "Alpha", false)).toBe("b@example.test stops being a member of Alpha.");
     expect(removalText("b@example.test", "Alpha", true)).toBe("b@example.test stops being a member of Alpha. Their role as evidence reviewer ends too.");
+    expect(removalText("b@example.test", "Alpha", false, 3)).toBe("b@example.test stops being a member of Alpha. The project's current members drop from 3 to 2, which lowers its case.");
+    expect(removalText("b@example.test", "Alpha", false, 4)).toBe("b@example.test stops being a member of Alpha.");
   });
   it("each trigger stays in place with aria-expanded; each role's form opens on its own, focus into it, back on Cancel", () => {
     const html = render("u2", "u3");
     expect(html).toMatch(/<button aria-label="Change approver for Alpha" aria-expanded="false" aria-controls="approver-form-p1">Change approver<\/button>/);
     expect(html).toMatch(/<button aria-label="Change evidence reviewer for Alpha" aria-expanded="false" aria-controls="reviewer-form-p1" disabled="">Change evidence reviewer<\/button> No other member can be evidence reviewer\./);
-    expect(html).toMatch(/aria-label="Remove person3@example.test from Alpha" aria-expanded="false">Remove from project<\/button>/);
+    expect(html).toMatch(/aria-label="Remove from project: person3@example.test \(Alpha\)" aria-expanded="false">Remove from project<\/button>/);
     expect(roles).toContain('{open === "approver" && <div id={`approver-form-${projectId}`} role="group" aria-label={`New approver for ${name}`}>');
     expect(roles).toContain('{open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`New evidence reviewer for ${name}`}>');
     expect(roles.indexOf("<label>Approver of {name} <select autoFocus")).toBeGreaterThan(roles.indexOf('{open === "approver"'));
@@ -72,8 +74,15 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).toContain("const pickNow = valid ? pick : \"\"; const chosen = pickNow ? emailOf(pickNow) : null;");
     expect(render("u2", "", [{ user_id: "u2", email: "person2@example.test" }])).toContain("<h4>Members</h4><p>No member other than the approver.</p>");
   });
+  it("each statement describes its send button, so it is read before the change is sent (round 3 M1)", () => {
+    expect(roles).toContain('<p id={`approver-change-${projectId}`}>');
+    expect(roles).toContain('aria-describedby={chosen ? `approver-change-${projectId}` : undefined}');
+    expect(roles).toContain('<p id={`reviewer-change-${projectId}`}>');
+    expect(roles).toContain('aria-describedby={chosen ? `reviewer-change-${projectId}` : undefined}');
+    expect(roles).toContain('aria-describedby={`removal-${projectId}-${m.user_id}`}');
+  });
   it("a member's removal is stated and confirmed before it is sent", () => {
-    expect(roles).toContain("removalText(m.email, name, m.user_id === reviewerId)");
+    expect(roles).toContain("removalText(m.email, name, m.user_id === reviewerId, members.length)");
     expect(roles).toContain(">Remove {m.email}</button>");
   });
 });
