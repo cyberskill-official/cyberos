@@ -62,6 +62,14 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
 | Tag ruleset | `protect-sdd-release-tags` (id 26925953) on `refs/tags/sdd-v*`: creation, update, deletion restricted; bypass team `sdd-release` only |
 
+## Daywalk environment (temporary, DEC-345; removed after T-DAY01-11's walk, open item daywalk-env)
+
+| Item | Value | Source / date |
+|---|---|---|
+| Supabase branch | `daywalk`, ref `ybxksutdsfffcmvcksii`, parent `prkbpllelbuiuqntyelk`, persistent, no data copied, created 2026-11-30 11:01:34Z (18:01 +07) by Stephen; no migration pushed yet | `supabase branches list` 2026-11-30 18:02 +07 |
+| Vercel project | `cyberos-daywalk`, `prj_6cCA5ZE7UtIYOvYoVmmDZFvBJIKo`, team `cyberskill-world`, created 18:03:53 +07 by Stephen with `vercel project add`; Node.js 26.x and no region at creation, to be set to 24.x and `sin1` | `vercel project inspect` 2026-11-30 18:04 +07 |
+| To remove afterwards | branch `daywalk`, the Vercel project and its Blob store, the OAuth redirect added for the branch, any token and keychain item made for read-backs | DEC-345 |
+
 ## Drill environment (temporary, DEC-210; removed after the drill, open item drill-env)
 
 **Removed 2026-11-13 01:26 to 01:35 +07 after the drill (PRG-2020):** restore project `cyberos-drill-restore` (`fscrwdiciqhufufoyghv`), branch `drill`, Blob store `cyberos-drill-blob` (emptied first: 1,198 blobs), Vercel project `cyberos-drill`, the three drill callbacks of the OAuth client, Vercel token `cyberos-drill`, keychain items `vercel-cyberos-drill` and `blob-cyberos-drill`, the two `DRILL…` lines of `app/.env.local`. The table below is kept as the record of what existed.
