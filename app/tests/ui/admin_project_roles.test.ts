@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
-import { ProjectRoles, roleChangeText, type AdminUser } from "@/app/admin/AdminActions";
+import { ProjectRoles, roleChangeText, removalText, type AdminUser } from "@/app/admin/AdminActions";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
@@ -36,25 +36,39 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
   });
   it("says why no evidence reviewer can be chosen when the approver is the only member", () => {
     const html = render("u2", "", [{ user_id: "u2", email: "person2@example.test" }]);
-    expect(html).toMatch(/<button disabled=""[^>]*>Choose an evidence reviewer<\/button> No member other than the approver yet\./);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Choose an evidence reviewer<\/button> No member other than the approver yet\./);
   });
-  it("states a role change before it is sent: who replaces whom, and that the person replaced stays a member", () => {
+  it("states a role change before it is sent, as the server does it: who replaces whom, the person replaced stays a member, a non-member joins", () => {
     expect(roleChangeText("approver", "Alpha", "b@example.test", "a@example.test")).toBe("b@example.test replaces a@example.test as approver of Alpha. a@example.test stays a member.");
     expect(roleChangeText("evidence reviewer", "Alpha", "b@example.test", null)).toBe("b@example.test becomes evidence reviewer of Alpha.");
+    expect(roleChangeText("approver", "Alpha", "c@example.test", "a@example.test", true)).toBe("c@example.test replaces a@example.test as approver of Alpha. a@example.test stays a member. c@example.test also becomes a member.");
   });
-  it("opens each role's form on its own, so the two roles' controls are never side by side", () => {
-    expect(roles).toContain('{open === "approver" && <div role="group" aria-label={`Change the approver of ${name}`}>');
-    expect(roles).toContain('{open === "reviewer" && <div role="group" aria-label={`Change the evidence reviewer of ${name}`}>');
-    expect(roles.indexOf('aria-label={`Approver of ${name}`}')).toBeGreaterThan(roles.indexOf('{open === "approver"'));
-    expect(roles.indexOf('aria-label={`Evidence reviewer of ${name}`}')).toBeGreaterThan(roles.indexOf('{open === "reviewer"'));
+  it("states what ends with a removal: the membership, and the evidence reviewer's role when it is theirs", () => {
+    expect(removalText("b@example.test", "Alpha", false)).toBe("b@example.test stops being a member of Alpha.");
+    expect(removalText("b@example.test", "Alpha", true)).toBe("b@example.test stops being a member of Alpha. Their role as evidence reviewer ends too.");
   });
-  it("the evidence reviewer is chosen among members other than the approver and the current reviewer; sends through the shared hook", () => {
+  it("each trigger stays in place with aria-expanded; each role's form opens on its own, focus into it, back on Cancel", () => {
+    const html = render("u2", "u3");
+    expect(html).toMatch(/<button aria-expanded="false" aria-controls="approver-form-p1">Change approver<\/button>/);
+    expect(html).toMatch(/<button aria-expanded="false" aria-controls="reviewer-form-p1" disabled="">Change evidence reviewer<\/button> No other member can be evidence reviewer\./);
+    expect(html).toMatch(/aria-label="Remove person3@example.test from Alpha" aria-expanded="false">Remove from project<\/button>/);
+    expect(roles).toContain('{open === "approver" && <div id={`approver-form-${projectId}`} role="group" aria-label={`Change the approver of ${name}`}>');
+    expect(roles).toContain('{open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`Change the evidence reviewer of ${name}`}>');
+    expect(roles.indexOf("<label>Approver of {name} <select autoFocus")).toBeGreaterThan(roles.indexOf('{open === "approver"'));
+    expect(roles.indexOf("<label>Evidence reviewer of {name} <select autoFocus")).toBeGreaterThan(roles.indexOf('{open === "reviewer"'));
+    expect(roles).toContain('const cancel = (key: string) => { setOpen(null); setPick(""); triggers.current[key]?.focus(); };');
+  });
+  it("offers as approver no one the server refuses (the current approver and the current evidence reviewer)", () => {
+    expect(roles).toContain("users.filter((u) => u.user_id !== approverId && u.user_id !== reviewerId)");
     expect(roles).toContain("members.filter((m) => m.user_id !== approverId && m.user_id !== reviewerId)");
-    expect(roles).toContain("run(api(`/api/v1/projects/${projectId}/approver`, { userId: pick, requestId: rid() })");
-    expect(roles).toContain("run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: pick, requestId: rid() })");
+  });
+  it("sends through the shared action hook's { url, body } form, so one request id per intent (DEC-248 clause 5; no rid() per click)", () => {
+    expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pick } }");
+    expect(roles).toContain("run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pick } }");
+    expect(roles).not.toContain("rid()");
   });
   it("a member's removal is stated and confirmed before it is sent", () => {
-    expect(roles).toContain("`${m.email} stops being a member of ${name}.`");
+    expect(roles).toContain("removalText(m.email, name, m.user_id === reviewerId)");
     expect(roles).toContain(">Remove {m.email}</button>");
   });
 });
