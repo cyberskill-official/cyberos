@@ -140,10 +140,12 @@ export function removalText(member: string, project: string, isReviewer: boolean
  *  side. A removal is stated and confirmed too. Each trigger stays where it is (aria-expanded), focus moves into the form when it
  *  opens and back to the trigger on Cancel (DEC-146). Every request goes through the shared action hook with the { url, body }
  *  form, so one request id per intent (DEC-248 clause 5). */
-export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team }: {
+export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team, viewerId = "" }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
   /** the server's statement of who counts (project_team_case, 0129): read, never derived here (DEC-248 clause 2) */
-  team?: { counted: number; full_separation_required: boolean };
+  team?: { counted: number; case: string; full_separation_required: boolean; packages: unknown[] };
+  /** who is looking: only the project's approver adds members on its page, so only they get the link there */
+  viewerId?: string;
 }) {
   const { run, region, busy } = useAdminAction();
   const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(null);
@@ -160,6 +162,13 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   // one value for what is shown, stated and sent: a choice no longer offered after a refresh counts as none (L1, round 2)
   const valid = open === "approver" ? approverChoices.some((u) => u.user_id === pick) : open === "reviewer" ? reviewerChoices.some((m) => m.user_id === pick) : false;
   const pickNow = valid ? pick : ""; const chosen = pickNow ? emailOf(pickNow) : null;
+  // W1R-F1 (DEC-349, review round 1): the case as the server states it; a package that still counts more people is not one person
+  const alone = !reviewer && team?.counted === 1;
+  const onePerson = alone && team?.case === "one" && (team?.packages?.length ?? 0) === 0;
+  const viewerApproves = !!viewerId && viewerId === approverId;
+  const addHow = (what: string) => viewerApproves
+    ? <a href={`/projects/${projectId}?tab=people`}>{what} on the project page</a>
+    : <>The approver ({approver ?? "none"}) adds members on the project&apos;s People and settings tab; a person is admitted first (People tab).</>;
   // a removal's statement takes focus once, when it opens: never the destructive button (round 5 L2)
   const removing = typeof open === "object" && open !== null ? open.remove : null;
   useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);
@@ -178,16 +187,17 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
       {/* W1R-F1 (DEC-349): one person needs no evidence reviewer; say so, and how a second person is added (project page) */}
-      {!reviewer && team?.counted === 1 ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person works here</strong>.{" "}
-        {team.full_separation_required
-          ? "The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins."
-          : <>You assess deliveries yourself, and each gate needs an <Term term="Independent review">independent review</Term>.</>}{" "}
-        <a href={`/projects/${projectId}?tab=people`}>Add a second person on the project page</a></p>
+      {alone && team?.full_separation_required ? <p><Term>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
+        The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins and is designated.{" "}
+        {addHow("Add a second person")}</p>
+      : onePerson ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person works here</strong>.{" "}
+        {viewerApproves ? "You assess" : `${approver ?? "The approver"} assesses`} deliveries, and each gate needs an <Term term="Independent review">independent review</Term>.{" "}
+        {addHow("Add a second person")}</p>
       : <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
         <button ref={(el) => { triggers.current.reviewer = el; }} aria-label={`${reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"} for ${name}`} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
           disabled={busy || reviewerChoices.length === 0} onClick={() => toggle("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>
         {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}{" "}
-          <a href={`/projects/${projectId}?tab=people`}>Add a member on the project page</a></>}</p>}
+          {addHow("Add a member")}</>}</p>}
       {open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`New evidence reviewer for ${name}`}>
         <label>Evidence reviewer of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose a member)</option>{reviewerChoices.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>
