@@ -1,0 +1,27 @@
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'vitest' run --reporter=default --reporter=json --outputFile=../sdd/records/evidence/team/team03-check-d47504bdd-2026-11-30/team-suites-vitest.json tests/team_counting.test.ts tests/team_declaration.test.ts tests/team_full_proof_views.test.ts tests/team_label.test.ts tests/team_one_person.test.ts tests/team_proof_rule.test.ts tests/team_separation.test.ts tests/team_two_people.test.ts tests/team_wording_db.test.ts tests/ui/team_label.test.ts tests/ui/team_review_condition.test.ts tests/ui/team_statement.test.ts tests/ui/team_wording.test.ts tests/db/resume_view.test.ts
+
+ RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/phase-close-d47504bdd/app
+
+ ✓ tests/team_proof_rule.test.ts (4 tests) 1016ms
+ ✓ tests/team_label.test.ts (7 tests) 1002ms
+ ✓ tests/team_separation.test.ts (5 tests) 878ms
+ ✓ tests/team_counting.test.ts (17 tests) 975ms
+ ✓ tests/db/resume_view.test.ts (4 tests) 955ms
+ ✓ tests/team_two_people.test.ts (13 tests) 1098ms
+ ✓ tests/team_wording_db.test.ts (3 tests) 52ms
+ ✓ tests/ui/team_wording.test.ts (5 tests) 22ms
+ ✓ tests/ui/team_label.test.ts (8 tests) 1022ms
+ ✓ tests/team_declaration.test.ts (9 tests) 447ms
+ ✓ tests/team_one_person.test.ts (14 tests) 1204ms
+ ✓ tests/team_full_proof_views.test.ts (10 tests) 1817ms
+     ✓ the evidence reviewer's uncounted proof: Gate 2 refused as before, the proof shown as not counted, that reviewer offered nothing  369ms
+ ✓ tests/ui/team_statement.test.ts (18 tests) 442ms
+ ✓ tests/ui/team_review_condition.test.ts (8 tests) 869ms
+
+ Test Files  14 passed (14)
+      Tests  125 passed (125)
+   Start at  11:43:29
+   Duration  2.53s (transform 1.64s, setup 0ms, import 3.14s, tests 11.80s, environment 1ms)
+
+JSON report written to /Users/anhtrinh/Projects/cyberos/.claude/worktrees/phase-close-d47504bdd/sdd/records/evidence/team/team03-check-d47504bdd-2026-11-30/team-suites-vitest.json
