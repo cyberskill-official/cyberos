@@ -1,0 +1,328 @@
+GUARD PASSED: trees app/supabase 0f22f836b54eb7aea7d4da227645ce18f0abc207, app/src 90b8c7f1e2a235a5eca965b6adc77bbd69146be3; daywalk ybxksutdsfffcmvcksii
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+Connecting to remote database...
+
+  
+   Local  | Remote | Time (UTC) 
+  --------|--------|------------
+   `0001` | `0001` | `0001`     
+   `0002` | `0002` | `0002`     
+   `0003` | `0003` | `0003`     
+   `0004` | `0004` | `0004`     
+   `0005` | `0005` | `0005`     
+   `0006` | `0006` | `0006`     
+   `0007` | `0007` | `0007`     
+   `0008` | `0008` | `0008`     
+   `0009` | `0009` | `0009`     
+   `0010` | `0010` | `0010`     
+   `0011` | `0011` | `0011`     
+   `0012` | `0012` | `0012`     
+   `0013` | `0013` | `0013`     
+   `0014` | `0014` | `0014`     
+   `0015` | `0015` | `0015`     
+   `0016` | `0016` | `0016`     
+   `0017` | `0017` | `0017`     
+   `0018` | `0018` | `0018`     
+   `0019` | `0019` | `0019`     
+   `0020` | `0020` | `0020`     
+   `0021` | `0021` | `0021`     
+   `0022` | `0022` | `0022`     
+   `0023` | `0023` | `0023`     
+   `0024` | `0024` | `0024`     
+   `0025` | `0025` | `0025`     
+   `0026` | `0026` | `0026`     
+   `0027` | `0027` | `0027`     
+   `0028` | `0028` | `0028`     
+   `0029` | `0029` | `0029`     
+   `0030` | `0030` | `0030`     
+   `0031` | `0031` | `0031`     
+   `0032` | `0032` | `0032`     
+   `0033` | `0033` | `0033`     
+   `0034` | `0034` | `0034`     
+   `0035` | `0035` | `0035`     
+   `0036` | `0036` | `0036`     
+   `0037` | `0037` | `0037`     
+   `0038` | `0038` | `0038`     
+   `0039` | `0039` | `0039`     
+   `0040` | `0040` | `0040`     
+   `0041` | `0041` | `0041`     
+   `0042` | `0042` | `0042`     
+   `0043` | `0043` | `0043`     
+   `0044` | `0044` | `0044`     
+   `0045` | `0045` | `0045`     
+   `0046` | `0046` | `0046`     
+   `0047` | `0047` | `0047`     
+   `0048` | `0048` | `0048`     
+   `0049` | `0049` | `0049`     
+   `0050` | `0050` | `0050`     
+   `0051` | `0051` | `0051`     
+   `0052` | `0052` | `0052`     
+   `0053` | `0053` | `0053`     
+   `0054` | `0054` | `0054`     
+   `0055` | `0055` | `0055`     
+   `0056` | `0056` | `0056`     
+   `0057` | `0057` | `0057`     
+   `0058` | `0058` | `0058`     
+   `0059` | `0059` | `0059`     
+   `0060` | `0060` | `0060`     
+   `0061` | `0061` | `0061`     
+   `0062` | `0062` | `0062`     
+   `0063` | `0063` | `0063`     
+   `0064` | `0064` | `0064`     
+   `0065` | `0065` | `0065`     
+   `0066` | `0066` | `0066`     
+   `0067` | `0067` | `0067`     
+   `0068` | `0068` | `0068`     
+   `0069` | `0069` | `0069`     
+   `0070` | `0070` | `0070`     
+   `0071` | `0071` | `0071`     
+   `0072` | `0072` | `0072`     
+   `0073` | `0073` | `0073`     
+   `0074` | `0074` | `0074`     
+   `0075` | `0075` | `0075`     
+   `0076` | `0076` | `0076`     
+   `0077` | `0077` | `0077`     
+   `0078` | `0078` | `0078`     
+   `0079` | `0079` | `0079`     
+   `0080` | `0080` | `0080`     
+   `0081` | `0081` | `0081`     
+   `0082` | `0082` | `0082`     
+   `0083` | `0083` | `0083`     
+   `0084` | `0084` | `0084`     
+   `0085` | `0085` | `0085`     
+   `0086` | `0086` | `0086`     
+   `0087` | `0087` | `0087`     
+   `0088` | `0088` | `0088`     
+   `0089` | ` `    | `0089`     
+   `0090` | ` `    | `0090`     
+   `0091` | ` `    | `0091`     
+   `0092` | ` `    | `0092`     
+   `0093` | ` `    | `0093`     
+   `0094` | ` `    | `0094`     
+   `0095` | ` `    | `0095`     
+   `0096` | ` `    | `0096`     
+   `0097` | ` `    | `0097`     
+   `0098` | ` `    | `0098`     
+   `0099` | ` `    | `0099`     
+   `0100` | ` `    | `0100`     
+   `0101` | ` `    | `0101`     
+   `0102` | ` `    | `0102`     
+   `0103` | ` `    | `0103`     
+   `0104` | ` `    | `0104`     
+   `0105` | ` `    | `0105`     
+   `0106` | ` `    | `0106`     
+   `0107` | ` `    | `0107`     
+   `0108` | ` `    | `0108`     
+   `0109` | ` `    | `0109`     
+   `0110` | ` `    | `0110`     
+   `0111` | ` `    | `0111`     
+   `0112` | ` `    | `0112`     
+   `0113` | ` `    | `0113`     
+   `0114` | ` `    | `0114`     
+   `0115` | ` `    | `0115`     
+   `0116` | ` `    | `0116`     
+   `0117` | ` `    | `0117`     
+   `0118` | ` `    | `0118`     
+   `0119` | ` `    | `0119`     
+   `0120` | ` `    | `0120`     
+   `0121` | ` `    | `0121`     
+   `0122` | ` `    | `0122`     
+   `0123` | ` `    | `0123`     
+   `0124` | ` `    | `0124`     
+   `0125` | ` `    | `0125`     
+   `0126` | ` `    | `0126`     
+   `0127` | ` `    | `0127`     
+   `0128` | ` `    | `0128`     
+   `0129` | ` `    | `0129`     
+   `0130` | ` `    | `0130`     
+   `0131` | ` `    | `0131`     
+   `0132` | ` `    | `0132`     
+   `0133` | ` `    | `0133`     
+   `0134` | ` `    | `0134`     
+   `0135` | ` `    | `0135`     
+   `0136` | ` `    | `0136`     
+   `0137` | ` `    | `0137`     
+   `0138` | ` `    | `0138`     
+   `0139` | ` `    | `0139`     
+   `0140` | ` `    | `0140`     
+   `0141` | ` `    | `0141`     
+   `0142` | ` `    | `0142`     
+
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+AT 0088: pending 0089 to 0142
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0089_object_mirror.sql
+ • 0090_decision_journal.sql
+ • 0091_logical_export.sql
+ • 0092_export_runs.sql
+ • 0093_recovery_import.sql
+ • 0094_first_owner.sql
+ • 0095_profile_enablement.sql
+ • 0096_profile_enable_guard.sql
+ • 0097_journey_lows.sql
+ • 0098_bootstrap_loader.sql
+ • 0099_bootstrap_loader_review.sql
+ • 0100_profile_catalog_default.sql
+ • 0101_unit_path_loader_lows.sql
+ • 0102_state_audit_highs.sql
+ • 0103_generated_scope_approver.sql
+ • 0104_contract_approver.sql
+ • 0105_pause_reaches_requests.sql
+ • 0106_discard_proposal.sql
+ • 0107_proof_on_delivery_page.sql
+ • 0108_attestation_listing.sql
+ • 0109_state_audit_mediums.sql
+ • 0110_owner_handover.sql
+ • 0111_owner_recovery.sql
+ • 0112_home_queue_values.sql
+ • 0113_provider_keys.sql
+ • 0114_cloud_profiles.sql
+ • 0115_member_keys_permission.sql
+ • 0116_admission_end.sql
+ • 0117_key_source.sql
+ • 0118_export_excludes_keys.sql
+ • 0119_keys_review_fixes.sql
+ • 0120_shell_handover.sql
+ • 0121_cloud_profile_estimate.sql
+ • 0122_team_case.sql
+ • 0123_independent_review.sql
+ • 0124_team_removal.sql
+ • 0125_team_gate1_label.sql
+ • 0126_team_gate2.sql
+ • 0127_team_label_shown.sql
+ • 0128_review_bundle.sql
+ • 0129_team_statement.sql
+ • 0130_team_state_audit.sql
+ • 0131_team_full_proof_selection.sql
+ • 0132_team_review_r1.sql
+ • 0133_team_review_r2.sql
+ • 0134_cloud_spend_if_charged.sql
+ • 0135_admission_grant_locks.sql
+ • 0136_first_day_read_model.sql
+ • 0137_notices.sql
+ • 0138_cloud_not_sent_released.sql
+ • 0139_team_plain_owner.sql
+ • 0140_team_owner_words.sql
+ • 0141_team_proof_offered.sql
+ • 0142_team_proof_offered_case.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 54 pinned files
+Connecting to remote database...
+Do you want to push these migrations to the remote database?
+ • 0089_object_mirror.sql
+ • 0090_decision_journal.sql
+ • 0091_logical_export.sql
+ • 0092_export_runs.sql
+ • 0093_recovery_import.sql
+ • 0094_first_owner.sql
+ • 0095_profile_enablement.sql
+ • 0096_profile_enable_guard.sql
+ • 0097_journey_lows.sql
+ • 0098_bootstrap_loader.sql
+ • 0099_bootstrap_loader_review.sql
+ • 0100_profile_catalog_default.sql
+ • 0101_unit_path_loader_lows.sql
+ • 0102_state_audit_highs.sql
+ • 0103_generated_scope_approver.sql
+ • 0104_contract_approver.sql
+ • 0105_pause_reaches_requests.sql
+ • 0106_discard_proposal.sql
+ • 0107_proof_on_delivery_page.sql
+ • 0108_attestation_listing.sql
+ • 0109_state_audit_mediums.sql
+ • 0110_owner_handover.sql
+ • 0111_owner_recovery.sql
+ • 0112_home_queue_values.sql
+ • 0113_provider_keys.sql
+ • 0114_cloud_profiles.sql
+ • 0115_member_keys_permission.sql
+ • 0116_admission_end.sql
+ • 0117_key_source.sql
+ • 0118_export_excludes_keys.sql
+ • 0119_keys_review_fixes.sql
+ • 0120_shell_handover.sql
+ • 0121_cloud_profile_estimate.sql
+ • 0122_team_case.sql
+ • 0123_independent_review.sql
+ • 0124_team_removal.sql
+ • 0125_team_gate1_label.sql
+ • 0126_team_gate2.sql
+ • 0127_team_label_shown.sql
+ • 0128_review_bundle.sql
+ • 0129_team_statement.sql
+ • 0130_team_state_audit.sql
+ • 0131_team_full_proof_selection.sql
+ • 0132_team_review_r1.sql
+ • 0133_team_review_r2.sql
+ • 0134_cloud_spend_if_charged.sql
+ • 0135_admission_grant_locks.sql
+ • 0136_first_day_read_model.sql
+ • 0137_notices.sql
+ • 0138_cloud_not_sent_released.sql
+ • 0139_team_plain_owner.sql
+ • 0140_team_owner_words.sql
+ • 0141_team_proof_offered.sql
+ • 0142_team_proof_offered_case.sql
+ [Y/n] y
+Applying migration 0089_object_mirror.sql...
+Applying migration 0090_decision_journal.sql...
+Applying migration 0091_logical_export.sql...
+Applying migration 0092_export_runs.sql...
+Applying migration 0093_recovery_import.sql...
+Applying migration 0094_first_owner.sql...
+Applying migration 0095_profile_enablement.sql...
+Applying migration 0096_profile_enable_guard.sql...
+Applying migration 0097_journey_lows.sql...
+Applying migration 0098_bootstrap_loader.sql...
+Applying migration 0099_bootstrap_loader_review.sql...
+Applying migration 0100_profile_catalog_default.sql...
+Applying migration 0101_unit_path_loader_lows.sql...
+Applying migration 0102_state_audit_highs.sql...
+Applying migration 0103_generated_scope_approver.sql...
+Applying migration 0104_contract_approver.sql...
+Applying migration 0105_pause_reaches_requests.sql...
+Applying migration 0106_discard_proposal.sql...
+Applying migration 0107_proof_on_delivery_page.sql...
+Applying migration 0108_attestation_listing.sql...
+Applying migration 0109_state_audit_mediums.sql...
+Applying migration 0110_owner_handover.sql...
+Applying migration 0111_owner_recovery.sql...
+Applying migration 0112_home_queue_values.sql...
+Applying migration 0113_provider_keys.sql...
+Applying migration 0114_cloud_profiles.sql...
+Applying migration 0115_member_keys_permission.sql...
+Applying migration 0116_admission_end.sql...
+Applying migration 0117_key_source.sql...
+Applying migration 0118_export_excludes_keys.sql...
+Applying migration 0119_keys_review_fixes.sql...
+Applying migration 0120_shell_handover.sql...
+Applying migration 0121_cloud_profile_estimate.sql...
+Applying migration 0122_team_case.sql...
+Applying migration 0123_independent_review.sql...
+Applying migration 0124_team_removal.sql...
+Applying migration 0125_team_gate1_label.sql...
+Applying migration 0126_team_gate2.sql...
+Applying migration 0127_team_label_shown.sql...
+Applying migration 0128_review_bundle.sql...
+Applying migration 0129_team_statement.sql...
+Applying migration 0130_team_state_audit.sql...
+Applying migration 0131_team_full_proof_selection.sql...
+Applying migration 0132_team_review_r1.sql...
+Applying migration 0133_team_review_r2.sql...
+Applying migration 0134_cloud_spend_if_charged.sql...
+Applying migration 0135_admission_grant_locks.sql...
+Applying migration 0136_first_day_read_model.sql...
+Applying migration 0137_notices.sql...
+Applying migration 0138_cloud_not_sent_released.sql...
+Applying migration 0139_team_plain_owner.sql...
+Applying migration 0140_team_owner_words.sql...
+Applying migration 0141_team_proof_offered.sql...
+Applying migration 0142_team_proof_offered_case.sql...
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.4.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli

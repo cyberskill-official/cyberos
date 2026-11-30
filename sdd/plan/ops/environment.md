@@ -62,6 +62,20 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
 | Tag ruleset | `protect-sdd-release-tags` (id 26925953) on `refs/tags/sdd-v*`: creation, update, deletion restricted; bypass team `sdd-release` only |
 
+## Daywalk environment (temporary, DEC-345; removed after T-DAY01-11's walk, open item daywalk-env)
+
+| Item | Value | Source / date |
+|---|---|---|
+| Supabase branch | `daywalk`, ref `ybxksutdsfffcmvcksii`, parent `prkbpllelbuiuqntyelk`, persistent, no data copied, created 2026-11-30 11:01:34Z (18:01 +07) by Stephen; no migration pushed yet | `supabase branches list` 2026-11-30 18:02 +07 |
+| Vercel project | `cyberos-daywalk`, `prj_6cCA5ZE7UtIYOvYoVmmDZFvBJIKo`, team `cyberskill-world`, created 18:03:53 +07 by Stephen with `vercel project add`; Node.js 26.x and no region at creation, to be set to 24.x and `sin1` | `vercel project inspect` 2026-11-30 18:04 +07 |
+| Project settings | Node.js 24.x, function region `sin1` (set by Stephen 18:10 +07) | Vercel API 2026-11-30 |
+| Blob store | `cyberos-daywalk-blob`, `store_VjPpaREQTWfJlzlq`, private, `sin1`, connected to `cyberos-daywalk` | Vercel API 2026-11-30 |
+| Variables (Production, names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (sensitive), `APP_ORIGIN`, `GOOGLE_WORKSPACE_DOMAIN`, `ORGANIZATION_NAME`, `FIRST_OWNER_EMAIL`, `CRON_SECRET` (sensitive), and the three Blob variables (Production and Preview); values not read | Vercel API 2026-11-30 |
+| Branch sign-in | Google only, sign-up on (`auth/v1/settings`); Site URL `https://cyberos-daywalk.vercel.app`, redirect `/auth/callback`, OAuth client callback `https://ybxksutdsfffcmvcksii.supabase.co/auth/v1/callback` as Stephen reported, unverified until the first sign-in | 2026-11-30 |
+| Schema | 0001 to 0142 (0089 to 0142 pushed by Stephen through the daywalk guard, 2026-11-30); one row, org_policy | guard list and readonly checks |
+| Local access | `DAYWALK_DATABASE_URL` in `app/.env.local` (session pooler, host `aws-1-ap-southeast-1`); removed at teardown | shape checked, value not read |
+| To remove afterwards | branch `daywalk`, the Vercel project and its Blob store, the OAuth redirect added for the branch, the `DAYWALK_DATABASE_URL` line, any token and keychain item made for read-backs | DEC-345 |
+
 ## Drill environment (temporary, DEC-210; removed after the drill, open item drill-env)
 
 **Removed 2026-11-13 01:26 to 01:35 +07 after the drill (PRG-2020):** restore project `cyberos-drill-restore` (`fscrwdiciqhufufoyghv`), branch `drill`, Blob store `cyberos-drill-blob` (emptied first: 1,198 blobs), Vercel project `cyberos-drill`, the three drill callbacks of the OAuth client, Vercel token `cyberos-drill`, keychain items `vercel-cyberos-drill` and `blob-cyberos-drill`, the two `DRILL…` lines of `app/.env.local`. The table below is kept as the record of what existed.
