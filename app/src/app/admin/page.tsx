@@ -122,11 +122,9 @@ export default async function AdminPage(props?: AdminProps) {
         </Panel>
       </section>
       <Panel title="Project roles">
-        <p>Each project&apos;s approver and evidence reviewer.</p>
-        {v.projects.length === 0 ? <p>No projects yet.</p> : v.projects.map((p) => (
+        {v.projects.length === 0 ? <p>No projects yet.</p> : [...v.projects].sort((a, b) => Number(!!(a.approver && a.evidence_reviewer)) - Number(!!(b.approver && b.evidence_reviewer))).map((p) => (
           <section key={p.project_id}>
             <h3>{p.name}</h3>
-            <p><small>Members: {p.members.map((m) => m.email).join(", ") || "none"}. Members are added and removed by the project&apos;s approver on the project page; you may also remove a member here, and a removal that would lower the case the project&apos;s current members make is yours alone.</small></p>
             <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
               users={v.users} members={p.members} />
             <TeamStatement view={{ ...p.team, approver: p.approver?.email ?? null, evidence_reviewer: p.evidence_reviewer?.email ?? null }} name={p.name} />

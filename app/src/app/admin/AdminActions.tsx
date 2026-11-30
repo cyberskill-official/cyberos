@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Term } from "@/ui/Term";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
@@ -118,23 +119,88 @@ export function SeparationControl({ required }: { required: boolean }) {
   );
 }
 
+/** The words of a role change, shown before it is sent (W1-F1, DEC-346, DEC-347), as the server does it (appoint_approver,
+ *  designate_evidence_reviewer): who takes the role, who it replaces, that the person replaced stays a member, and that a chosen
+ *  approver who is not a member becomes one. Exported for the test. */
+export function roleChangeText(role: "approver" | "evidence reviewer", project: string, next: string, current: string | null, joins = false): string {
+  const head = current ? `${next} replaces ${current} as ${role} of ${project}. ${current} stays a member.` : `${next} becomes ${role} of ${project}.`;
+  return joins ? `${head} ${next} also becomes a member.` : head;
+}
+
+/** The words of a member's removal, shown before it is sent: what ends with it (remove_member_by_owner also ends an evidence
+ *  reviewer's designation). Exported for the test. */
+export function removalText(member: string, project: string, isReviewer: boolean): string {
+  // Whether a removal lowers the case is the server's rule alone (project_team_case with the setting); the owner's removal is never
+  // refused for it, and the case after it shows in the project's team statement. The client does not derive it again (DEC-248 clause 2).
+  return `${member} stops being a member of ${project}.${isReviewer ? " Their role as evidence reviewer ends too." : ""}`;
+}
+
+/** One project's roles (W1-F1, audit item 1): each role is a read-only line with its own action; that action opens only its role's
+ *  form, which states the change before it is sent, so the approver and the evidence reviewer can no longer be confused side by
+ *  side. A removal is stated and confirmed too. Each trigger stays where it is (aria-expanded), focus moves into the form when it
+ *  opens and back to the trigger on Cancel (DEC-146). Every request goes through the shared action hook with the { url, body }
+ *  form, so one request id per intent (DEC-248 clause 5). */
 export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
 }) {
-  const { run, region, busy } = useAdminAction(); const [approver, setApprover] = useState(approverId); const [reviewer, setReviewer] = useState(reviewerId);
+  const { run, region, busy } = useAdminAction();
+  const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(null);
+  const [pick, setPick] = useState("");
+  const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
+  const emailOf = (id: string) => users.find((u) => u.user_id === id)?.email ?? members.find((m) => m.user_id === id)?.email ?? null;
+  const approver = approverId ? emailOf(approverId) : null; const reviewer = reviewerId ? emailOf(reviewerId) : null;
+  // the server refuses the current evidence reviewer as approver (appoint_approver: "the evidence reviewer cannot be the approver")
+  const approverChoices = users.filter((u) => u.user_id !== approverId && u.user_id !== reviewerId);
+  const reviewerChoices = members.filter((m) => m.user_id !== approverId && m.user_id !== reviewerId);
+  const toggle = (key: "approver" | "reviewer") => { setOpen(open === key ? null : key); setPick(""); };
+  const cancel = (key: string) => { setOpen(null); setPick(""); triggers.current[key]?.focus(); };
+  const done = (r: { ok?: boolean } | null | undefined) => { if (r?.ok) { setOpen(null); setPick(""); } };
+  // one value for what is shown, stated and sent: a choice no longer offered after a refresh counts as none (L1, round 2)
+  const valid = open === "approver" ? approverChoices.some((u) => u.user_id === pick) : open === "reviewer" ? reviewerChoices.some((m) => m.user_id === pick) : false;
+  const pickNow = valid ? pick : ""; const chosen = pickNow ? emailOf(pickNow) : null;
+  // a removal's statement takes focus once, when it opens: never the destructive button (round 5 L2)
+  const removing = typeof open === "object" && open !== null ? open.remove : null;
+  useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);
+  const isMember = (id: string) => members.some((m) => m.user_id === id);
   return (
     <div>
-      <label>Approver <select aria-label={`Approver of ${name}`} value={approver} onChange={(e) => setApprover(e.target.value)}>
-        {!approverId && <option value="">(none)</option>}{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
-      <button disabled={busy || !approver || approver === approverId} onClick={() => void run(api(`/api/v1/projects/${projectId}/approver`, { userId: approver, requestId: rid() }), `Approver of ${name} appointed.`)}>Appoint approver</button>{" · "}
-      <label>Evidence reviewer <select aria-label={`Evidence reviewer of ${name}`} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
-        {!reviewerId && <option value="">(none designated)</option>}{members.filter((m) => m.user_id !== approverId).map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>{" "}
-      <button disabled={busy || !reviewer || reviewer === reviewerId} onClick={() => void run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: reviewer, requestId: rid() }), `Evidence reviewer of ${name} designated.`)}>Designate evidence reviewer</button>
+      <p>Approver: <strong>{approver ?? "none"}</strong>{" "}
+        <button ref={(el) => { triggers.current.approver = el; }} aria-label={`${approver ? "Change approver" : "Choose an approver"} for ${name}`} aria-expanded={open === "approver"} aria-controls={`approver-form-${projectId}`}
+          disabled={busy || approverChoices.length === 0} onClick={() => toggle("approver")}>{approver ? "Change approver" : "Choose an approver"}</button>
+        {approverChoices.length === 0 && <> No other admitted person can be approver.</>}</p>
+      {open === "approver" && <div id={`approver-form-${projectId}`} role="group" aria-label={`New approver for ${name}`}>
+        <label>Approver of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
+          <option value="">(choose a person)</option>{approverChoices.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>
+        {chosen && <p id={`approver-change-${projectId}`}>{roleChangeText("approver", name, chosen, approver, !isMember(pickNow))}</p>}
+        <button aria-describedby={chosen ? `approver-change-${projectId}` : undefined} disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pickNow } }, `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
+        <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
+      </div>}
+      <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
+        <button ref={(el) => { triggers.current.reviewer = el; }} aria-label={`${reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"} for ${name}`} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
+          disabled={busy || reviewerChoices.length === 0} onClick={() => toggle("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>
+        {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}</>}</p>
+      {open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`New evidence reviewer for ${name}`}>
+        <label>Evidence reviewer of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
+          <option value="">(choose a member)</option>{reviewerChoices.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>
+        {chosen && <p id={`reviewer-change-${projectId}`}>{roleChangeText("evidence reviewer", name, chosen, reviewer)}</p>}
+        <button aria-describedby={chosen ? `reviewer-change-${projectId}` : undefined} disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/evidence-reviewer`, body: { userId: pickNow } }, `Evidence reviewer of ${name} designated.`).then(done)}>Designate evidence reviewer</button>{" "}
+        <button disabled={busy} onClick={() => cancel("reviewer")}>Cancel</button>
+      </div>}
       {/* S removes a member on the project identifier, a removal that lowers the case included (REQ-TEAM-08, AC-82); never the
-          current approver, who has no control here (a replacement is appointed first) */}
-      <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => <li key={m.user_id}>{m.email}{" "}
-        <button aria-label={`Remove ${m.email} from ${name}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
-          `${m.email} removed from ${name}.`)}>Remove from project</button></li>)}</ul>
+          current approver, who has no control here (a replacement is appointed first). The removal is stated before it is sent. */}
+      <h4>Members</h4>
+      {members.length > 0 && members.every((m) => m.user_id === approverId) && <p>No member other than the approver.</p>}
+      <ul aria-label={`Members of ${name}`}>{members.filter((m) => m.user_id !== approverId).map((m) => {
+        const asking = typeof open === "object" && open !== null && open.remove === m.user_id;
+        const key = `remove-${m.user_id}`;
+        return <li key={m.user_id}>{m.email}{" "}
+          <button ref={(el) => { triggers.current[key] = el; }} aria-label={`Remove from project: ${m.email} (${name})`} aria-expanded={asking} disabled={busy}
+            onClick={() => setOpen(asking ? null : { remove: m.user_id })}>Remove from project</button>
+          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1}>{removalText(m.email, name, m.user_id === reviewerId)}</span>{" "}
+            <button aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
+              `${m.email} removed from ${name}.`).then(done)}>Remove {m.email}</button>{" "}
+            <button disabled={busy} onClick={() => cancel(key)}>Cancel</button></>}</li>;
+      })}</ul>
       {region}
     </div>
   );
