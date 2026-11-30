@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Term } from "@/ui/Term";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
@@ -158,6 +158,9 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   // one value for what is shown, stated and sent: a choice no longer offered after a refresh counts as none (L1, round 2)
   const valid = open === "approver" ? approverChoices.some((u) => u.user_id === pick) : open === "reviewer" ? reviewerChoices.some((m) => m.user_id === pick) : false;
   const pickNow = valid ? pick : ""; const chosen = pickNow ? emailOf(pickNow) : null;
+  // a removal's statement takes focus once, when it opens: never the destructive button (round 5 L2)
+  const removing = typeof open === "object" && open !== null ? open.remove : null;
+  useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);
   const isMember = (id: string) => members.some((m) => m.user_id === id);
   return (
     <div>
@@ -193,7 +196,7 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         return <li key={m.user_id}>{m.email}{" "}
           <button ref={(el) => { triggers.current[key] = el; }} aria-label={`Remove from project: ${m.email} (${name})`} aria-expanded={asking} disabled={busy}
             onClick={() => setOpen(asking ? null : { remove: m.user_id })}>Remove from project</button>
-          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1} ref={(el) => { el?.focus(); }}>{removalText(m.email, name, m.user_id === reviewerId)}</span>{" "}
+          {asking && <>{" "}<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1}>{removalText(m.email, name, m.user_id === reviewerId)}</span>{" "}
             <button aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`} disabled={busy} onClick={() => void run({ url: `/api/v1/admin/projects/${projectId}/members/${m.user_id}`, body: {}, method: "DELETE" },
               `${m.email} removed from ${name}.`).then(done)}>Remove {m.email}</button>{" "}
             <button disabled={busy} onClick={() => cancel(key)}>Cancel</button></>}</li>;

@@ -84,7 +84,8 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).toContain("aria-label={`Remove ${m.email} from ${name}`} aria-describedby={`removal-${projectId}-${m.user_id}`}");
     expect(roles).toContain(">Remove {m.email}</button>");
     // focus lands on the statement, never on the destructive button (round 5 L2)
-    expect(roles).toContain("<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1} ref={(el) => { el?.focus(); }}>");
+    expect(roles).toContain("<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1}>");
+    expect(roles).toContain("useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);");
     expect(roles).not.toMatch(/<button autoFocus aria-label=\{`Remove /);
   });
 });
