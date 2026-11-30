@@ -140,8 +140,10 @@ export function removalText(member: string, project: string, isReviewer: boolean
  *  side. A removal is stated and confirmed too. Each trigger stays where it is (aria-expanded), focus moves into the form when it
  *  opens and back to the trigger on Cancel (DEC-146). Every request goes through the shared action hook with the { url, body }
  *  form, so one request id per intent (DEC-248 clause 5). */
-export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members }: {
+export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members, team }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
+  /** the server's statement of who counts (project_team_case, 0129): read, never derived here (DEC-248 clause 2) */
+  team?: { counted: number; full_separation_required: boolean };
 }) {
   const { run, region, busy } = useAdminAction();
   const [open, setOpen] = useState<null | "approver" | "reviewer" | { remove: string }>(null);
@@ -175,10 +177,17 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         <button aria-describedby={chosen ? `approver-change-${projectId}` : undefined} disabled={busy || !pickNow} onClick={() => void run({ url: `/api/v1/projects/${projectId}/approver`, body: { userId: pickNow } }, `Approver of ${name} appointed.`).then(done)}>Appoint approver</button>{" "}
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
-      <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
+      {/* W1R-F1 (DEC-349): one person needs no evidence reviewer; say so, and how a second person is added (project page) */}
+      {!reviewer && team?.counted === 1 ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person works here</strong>.{" "}
+        {team.full_separation_required
+          ? "The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins."
+          : <>You assess deliveries yourself, and each gate needs an <Term term="Independent review">independent review</Term>.</>}{" "}
+        <a href={`/projects/${projectId}?tab=people`}>Add a second person on the project page</a></p>
+      : <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
         <button ref={(el) => { triggers.current.reviewer = el; }} aria-label={`${reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"} for ${name}`} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
           disabled={busy || reviewerChoices.length === 0} onClick={() => toggle("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>
-        {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}</>}</p>
+        {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}{" "}
+          <a href={`/projects/${projectId}?tab=people`}>Add a member on the project page</a></>}</p>}
       {open === "reviewer" && <div id={`reviewer-form-${projectId}`} role="group" aria-label={`New evidence reviewer for ${name}`}>
         <label>Evidence reviewer of {name} <select autoFocus value={pickNow} onChange={(e) => setPick(e.target.value)}>
           <option value="">(choose a member)</option>{reviewerChoices.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>

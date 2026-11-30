@@ -15,8 +15,9 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
 const roles = src.slice(src.indexOf("export function ProjectRoles"), src.indexOf("/** S starts or ends recovery"));
 const users: AdminUser[] = [1, 2, 3].map((n) => ({ user_id: `u${n}`, email: `person${n}@example.test`, admitted_at: "2026-11-01T00:00:00Z", is_god: false, is_org_admin: n === 1 }));
-const render = (approverId: string, reviewerId: string, members = [{ user_id: "u2", email: "person2@example.test" }, { user_id: "u3", email: "person3@example.test" }]) =>
-  renderToStaticMarkup(createElement(ProjectRoles, { projectId: "p1", name: "Alpha", approverId, reviewerId, users, members }));
+const render = (approverId: string, reviewerId: string, members = [{ user_id: "u2", email: "person2@example.test" }, { user_id: "u3", email: "person3@example.test" }],
+  team?: { counted: number; full_separation_required: boolean }) =>
+  renderToStaticMarkup(createElement(ProjectRoles, { projectId: "p1", name: "Alpha", approverId, reviewerId, users, members, team }));
 
 describe("Project roles: each role a line with its own action (W1-F1)", () => {
   it("shows who holds each role and offers no person to choose until a role's action is pressed", () => {
@@ -87,5 +88,31 @@ describe("Project roles: each role a line with its own action (W1-F1)", () => {
     expect(roles).toContain("<span id={`removal-${projectId}-${m.user_id}`} tabIndex={-1}>");
     expect(roles).toContain("useEffect(() => { if (removing) document.getElementById(`removal-${projectId}-${removing}`)?.focus(); }, [removing, projectId]);");
     expect(roles).not.toMatch(/<button autoFocus aria-label=\{`Remove /);
+  });
+});
+
+// W1R-F1 of walk 1 again (DEC-349): a project where one person counts needs no evidence reviewer; the screen says so from the
+// server's statement of who counts, and leads to the project page to add a second person, instead of a disabled action alone.
+describe("Project roles: the one-person case is stated, with the way to a second person (W1R-F1)", () => {
+  const only = [{ user_id: "u2", email: "person2@example.test" }];
+  it("says no evidence reviewer is needed, why, and links to adding a second person on the project page", () => {
+    const html = render("u2", "", only, { counted: 1, full_separation_required: false });
+    expect(html).toMatch(/Evidence reviewer<\/a>: <strong>not needed while one person works here<\/strong>\./);
+    expect(html).toMatch(/You assess deliveries yourself, and each gate needs an <a[^>]*href="\/help#term-independent-review"[^>]*>independent review<\/a>\./);
+    expect(html).toContain('<a href="/projects/p1?tab=people">Add a second person on the project page</a>');
+    expect(html).not.toMatch(/>Choose an evidence reviewer</);
+  });
+  it("with full separation required, says delivery acceptance stays blocked until a second person joins", () => {
+    const html = render("u2", "", only, { counted: 1, full_separation_required: true });
+    expect(html).toContain("The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins.");
+    expect(html).toContain('<a href="/projects/p1?tab=people">Add a second person on the project page</a>');
+  });
+  it("when more people count but no other current member is eligible, the disabled action says why and links to adding a member", () => {
+    const html = render("u2", "", only, { counted: 2, full_separation_required: false });
+    expect(html).toMatch(/>Choose an evidence reviewer<\/button> No member other than the approver yet\. <a href="\/projects\/p1\?tab=people">Add a member on the project page<\/a>/);
+  });
+  it("reads the case from the server's statement, never from the member count (DEC-248 clause 2)", () => {
+    expect(roles).toContain("team?.counted === 1");
+    expect(roles).not.toMatch(/members\.length === 1/);
   });
 });
