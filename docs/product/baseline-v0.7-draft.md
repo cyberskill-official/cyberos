@@ -3,7 +3,7 @@ id: BASELINE-SDD-001
 version: 0.7
 status: draft - the readable list of the v0.7 deltas; the merged full text is docs/product/baseline-v0.7.md; not accepted
 derives_from: v0.6 accepted subject sha256 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d (docs/product/baseline-v0.6.md, DEC-341)
-revision_scope: DEC-350, DEC-352, DEC-357 - DEC-350: GOD becomes a role with authority over every rule, held by the organization owner and granted by them to a person or, on their own responsibility, an agent; the risks are stated before each act and responsibility rests with the approver and the holder; DEC-352 - the record of GOD acts is append-only, for GOD too
+revision_scope: DEC-350 - GOD becomes a role with authority over every rule, held by the organization owner and granted by them to a person or, on their own responsibility, an agent; the risks are stated before each act and responsibility rests with the approver and the holder; DEC-352 - the record of GOD acts is append-only, for GOD too; DEC-357 - U-59 A and U-60 A, the standing statement for unattended acts and only S granting and revoking
 open_item: god-unrestricted (DEC-350; owner analyst for the draft, Stephen for acceptance); inputs U-59 and U-60 answered A and A (DEC-357)
 owner: Stephen Cheng
 prepared: 2026-12-03 (Claude, analyst)
@@ -32,7 +32,7 @@ v0.6 states the opposite in several places: D-026 lists the rules GOD may bypass
 
 ## 3. Qualifying clauses appended to v0.6 sentences
 
-Each clause is appended to the end of the named sentence or row cell in the merged text; nothing is removed.
+Each clause is appended to the end of the named sentence or row cell in the merged text or, where the row names a phrase, after that phrase; nothing is removed.
 
 | Where | Clause appended |
 |---|---|
@@ -40,6 +40,7 @@ Each clause is appended to the end of the named sentence or row cell in the merg
 | D-026, consequence cell | Under v0.7 D-065 replaces this row's limits: no rule is excluded other than D-066 and DEC-350's own terms as U-60 A states them (only S grants and revokes the role; no act skips the statement of the risks), the role may be granted to an agent or service identity, and S holds it while S; "visible decisions, never silent" and "revocable without rewriting history" stand, now held by the GOD record (D-066); no CyberSkill person holds GOD in a customer installation unless that installation's S grants it (D-065). |
 | §3, the people paragraph ("Stephen admits pilot users ...") | Under v0.7 an AI, agent or service identity that S has granted GOD holds that role's authority, on S's responsibility (D-065). |
 | §3, "Record human actor/time, immutable decision subject and qualifying review; retries must not invent extra decisions." | Under v0.7 a GOD act may set this aside (D-065); its entry in the GOD record names the holder, an agent included, and the approver (D-066). |
+| §3, the U-04 paragraph, "Membership remains necessary for project content access/export, including for Stephen; administrative status does not override project privacy." | Under v0.7 a GOD act may set this aside (D-065), as the GOD paragraph (§3) says. |
 | §3, the GOD paragraph | Under v0.7 (D-065, D-066) the limits of this paragraph are lifted: S holds GOD while S and grants it to a person or, on S's responsibility, an agent or service identity; a GOD act may set aside any rule, an integrity rule included, and may change or delete data, once the risks are stated to the person who approves it; the only rules it cannot set aside are that the GOD record is append-only and DEC-350's own terms as U-60 A states them (only S grants and revokes the role; no act skips the statement of the risks): a holder who is not S still cannot grant or revoke the role. Membership stays necessary for a holder to read a project's content only until a GOD act sets that aside, which the record then shows. |
 | §3, the self-hosted paragraph | Under v0.7 the installation's S holds GOD and grants it as D-065 says, to whomever that S chooses, a CyberSkill person included; no CyberSkill person holds it there unless that S grants it. |
 | §3 first-day subsection, "The GOD integrity limits (D-026)." | Under v0.7 there are none beyond the append-only GOD record (D-065, D-066) and DEC-350's own terms as U-60 A states them (DEC-357). |
@@ -50,7 +51,7 @@ Each clause is appended to the end of the named sentence or row cell in the merg
 | §4 team-size subsection, the organization's setting, "No second override is added." | Under v0.7 a GOD act may set aside this one-override limit too (D-065), each act with its statement of the risks and its entry in the GOD record (D-066). |
 | §9, AC-TEAM-06, criterion cell | Under v0.7 a further GOD act may set aside the refusal of a one-person project's Gate 2 (D-065), with its statement of the risks and its own entry in the GOD record (D-066). |
 | §6 self-hosted subsection, the first "Does not change" paragraph | Under v0.7 a GOD act may set aside an integrity rule in an installation as anywhere else (D-065), save the append-only GOD record (D-066) and DEC-350's own terms as U-60 A states them (DEC-357). |
-| §6 key-source subsection, "AI has no authority (D-004)." | Under v0.7 save an agent or service identity holding GOD (D-065). |
+| §6 key-source subsection, "AI has no authority (D-004)." | Under v0.7 an agent or service identity holding GOD has that role's authority (D-065). |
 | §6 module-core subsection, module publication (D-048), the event stream's "an event is never changed or removed." | Under v0.7 a GOD act may change or remove one (D-065), and the GOD record keeps the act (D-066). |
 | §6 module-core subsection, the module switch (D-047), "GOD overrides nothing of EVOLVE." | Under v0.7 the role and its list change (D-065), and a GOD act may set aside EVOLVE's rules and guardrails too (D-065), with the risks stated first and the act in the GOD record; S's switching of a module on or off is not a GOD act; a holder who is not S switches one only by a GOD act (D-065). |
 
