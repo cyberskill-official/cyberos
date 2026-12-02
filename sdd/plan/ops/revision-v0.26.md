@@ -2,7 +2,7 @@
 id: REV-SDD-026
 title: Revision v0.26 - change manifest (the module core, the kit's off setting, GOD over every rule; baselines v0.6 and v0.7 stated)
 date: 2026-12-03
-status: package candidate 3, independent review rounds 1 and 2 answered (§9), Gate 1 questions Q-a to Q-c drafted with their recommended answers (§10); not approved
+status: package candidate 4, independent review rounds 1 to 3 answered (§9), Gate 1 questions Q-a to Q-c drafted with their recommended answers (§10); not approved
 derives_from: DEC-341 (baseline v0.6 accepted, D-046 to D-048, D-064), DEC-342 (batch 4: v0.26 holds the module core and the kit's off setting, v0.27 EVOLVE; package ids SDD-MOD-01, SDD-KITOFF-01), DEC-343 (team03-third-kind), DEC-350, DEC-352, DEC-357 and DEC-358 (GOD over every rule, the append-only GOD record, U-59 A, U-60 A, baseline v0.7 accepted), DEC-359 (SDD first, ordered lists, no dates); open items rev-v026-baseline-v06, sdd-name-delivery, god-unrestricted, team03-third-kind, agent-github-account; sdd/plan/ops/revision-v0.26-outline.md; review round 1 (sdd/records/evidence/revision/v026-reviews-2026-12-03/round-1.md)
 owner: Stephen Cheng (Gate 1, adoption of constitution v0.11); Claude (analyst, draft)
 branch: analyst/revision-v026-2026-12-03 (local only)
@@ -150,6 +150,15 @@ Until the verdict names the package commit, `status.py --check` on this branch r
 | N7 "applied" in REQ-GOD-11 | Now "applying in the current transaction" |
 | N8 the key names a row not yet written | Set in the adoption's own change, to the adoption's row. §7 step 4, ADR-016 point 7, plan §24, T-GOD02-07 |
 | N9 a route-level check without a declared code | `_lib.ts` passes an identity's actor to the database function and makes no admission or membership check of its own for it. ADR-016 point 1, plan §24, T-GOD02-02 |
+
+**Round 3** (the same reviewer, confirmation, on 13940fabe; sdd/records/evidence/revision/v026-reviews-2026-12-03/round-3.md): all nine round-2 findings confirmed fixed; 1 new medium and 3 new low, all answered in the next draft:
+
+| Finding | Answer |
+|---|---|
+| P1 a forged `restore` entry reopens removal of the newest entries | A `restore` entry is the anchor only when the backup manifest it cites exists outside the database with the same head; after a newer backup, that backup's head is the anchor. REQ-GOD-07, ADR-016 point 5, plan §24, T-GOD02-06, row GOD-03 (forged-restore case) |
+| P2 "newer" undefined | The `restore` entry wins only when it is later in time than the newest backup. Same places |
+| P3 how the `god_acts` trigger knows its caller | A transaction-scoped flag `cyberos.god_act_fn` only the act functions set, as ADR-014 point 4. ADR-016 point 3, plan §24, T-GOD02-03 |
+| P4 an off module's core-writer change never published | Stated in REQ-MOD-07 and plan §22's residual risks (R-41) |
 
 ## 10. Questions with Gate 1
 
