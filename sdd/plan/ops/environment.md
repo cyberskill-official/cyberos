@@ -62,7 +62,9 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
 | Tag ruleset | `protect-sdd-release-tags` (id 26925953) on `refs/tags/sdd-v*`: creation, update, deletion restricted; bypass team `sdd-release` only |
 
-## Daywalk environment (temporary, DEC-345; removed after T-DAY01-11's walk, open item daywalk-env)
+## Daywalk environment (temporary, DEC-345; removed 2026-12-02 after SDD-DAY-01's Gate 2, DEC-356, PRG-2619)
+
+Removed 2026-12-02 with Stephen's authorization: Blob store cyberos-daywalk-blob (deleted by Stephen in the dashboard, 4,020 blobs), Vercel project cyberos-daywalk, Supabase branch daywalk (switched to non-persistent, then deleted), the `DAYWALK_DATABASE_URL` line of `app/.env.local`, the worktree daywalk-deploy3, and the branch's Google OAuth redirect (removed by Stephen). No token or keychain item was made for read-backs. The table below is kept as the record of what existed.
 
 | Item | Value | Source / date |
 |---|---|---|
