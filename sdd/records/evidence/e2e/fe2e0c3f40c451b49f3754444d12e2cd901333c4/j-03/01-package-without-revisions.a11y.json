@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "package-without-revisions",
+  "screenshot": "01-package-without-revisions.png",
+  "url": "http://127.0.0.1:3100/projects/8874ed8c-e7d6-4d35-944f-2df624e3ac18/packages/8e32acf2-5c38-4e13-b4ca-01110c7ee0db",
+  "at": "2026-12-02T14:39:35.082Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

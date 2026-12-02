@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-question",
+  "screenshot": "10-lands-question.png",
+  "url": "http://127.0.0.1:3100/projects/955976a6-9de2-43df-925e-5a15c47346bc/discovery/f20e2ad3-b976-4367-8f34-8aef3aa226ce",
+  "at": "2026-12-02T14:41:27.008Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

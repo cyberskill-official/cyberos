@@ -5,7 +5,7 @@ You are an admitted user assigned to a project. You see and edit only projects y
 **Where you work in the app**
 - **My work** (`/`) — what waits on you (*your turn*), approved work to hand off or deliver (*in progress*), and what others recorded on your work (*for your information*), one sentence per item; the first item of your turn is the main button. Below, your projects with your last actions.
 - **Project** — five tabs: **Work** (drafts and packages, each package with its stage and next step; "Start a draft"), **Capabilities and releases**, **Coverage**, **People and settings**, **Records**.
-- **Draft** — two tabs under the draft's name: **Write** and **Discover**. On Write, "Save" the text, and once it has content, "Make a package from this draft" (the package's first revision opens filled from the draft for you to review and create); when someone saved a newer version while you edited, the conflict view keeps both versions: re-apply yours on top of the current one, or continue from the current one.
+- **Draft** — two tabs under the draft's name: **Write** and **Discover**. On Write, "Save" the text; "Make a package from this draft" takes a package title and becomes the main button once the draft has content (the package's first revision opens filled from the draft for you to review and create); when someone saved a newer version while you edited, the conflict view keeps both versions: re-apply yours on top of the current one, or continue from the current one.
 - **Discover** — "Start a discovery", then guided questions one at a time, with visible assumptions you confirm or retract. Apply a proposal to the draft only after reading it; AI never changes an approval (C-08). "Selected context" shows exactly what is sent to an AI profile.
 - **Package** — the stage line says what happens next and who does it; four tabs: **Plan** (revisions, "Write a new revision"), **Work** (handoff for a coding agent, progress, external work), **Deliveries**, **History**.
 - **Revision** — "Before approval": declare who contributed ("Declare the contribution"), then "Mark ready for plan approval (Gate 1)" when the criteria have deciding checks. The project approver decides at plan approval (Gate 1).
@@ -50,7 +50,7 @@ deletes it.
   until a workstation profile is selected in one of your projects. A link to such a tab opens with "More" expanded on it. Nothing is
   removed: every act is at most one click further.
 - **Email notices** — under Your roles: "Turn email notices off" (or on). On by default; at most one email an hour, only when more
-  things wait than at the last email, saying only how many. While the organization has no verified mail settings it says "Email is
+  things wait than at the count it kept (a notice held back by the hourly limit does not change that count), saying only how many. While the organization has no verified mail settings it says "Email is
   not set up for this organization." and nothing is sent.
 - **Help** — the "Help" link in the frame opens one page: the glossary, the journey (the nine stages and who acts at each) and the
   roles. The stage line on a package links to its stage there, and a screen's first use of a term links to the term. From the journey,
