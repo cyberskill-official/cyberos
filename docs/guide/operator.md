@@ -117,7 +117,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, e.g. `example.org` |
    | `ORGANIZATION_NAME` | your organization's name as people should see it |
    | `FIRST_OWNER_EMAIL` | the work email of the person who becomes the organization's first owner (section 5) |
-   | `CRON_SECRET` | a random value of at least 16 characters, for example the output of `openssl rand -hex 32` (Type Secret); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, health check, nightly journal check) |
+   | `CRON_SECRET` | a random value of at least 16 characters, for example the output of `openssl rand -hex 32` (Type Secret); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, AI requests, email notices, health check, nightly journal check) |
    | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
    | `PROVIDER_KEY_ENCRYPTION_KEY_V1` | optional, only when your organization will save AI provider keys: 32 random bytes in base64, the output of `openssl rand -base64 32` (Type Secret); never in the database, never pasted anywhere else (section 9) |
