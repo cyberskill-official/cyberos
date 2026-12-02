@@ -45,10 +45,12 @@ Each clause is appended to the end of the named sentence or row cell in the merg
 | §6 non-goals of 1.0, the "GOD integrity limits" item | Under v0.7 the GOD integrity limits are lifted (D-065), save the append-only GOD record (D-066) and DEC-350's own terms as U-60 A states them (DEC-357); the rest of this non-goal stands. |
 | D-027, decision cell, "holds no role in it (DEC-157 A)" | Under v0.7 the installation's S may grant GOD to a CyberSkill person (D-065), who then holds that role there and no other. |
 | §4 team-size subsection, "the GOD role and its limits (D-026)," | (under v0.7, D-065 and D-066 replace those limits) |
+| §4 team-size subsection, the organization's setting, "No second override is added." | Under v0.7 a GOD act may set aside this one-override limit too (D-065), each act with its statement of the risks and its entry in the GOD record (D-066). |
+| §9, AC-TEAM-06, criterion cell | Under v0.7 a further GOD act may set aside the refusal of a one-person project's Gate 2 (D-065), with its statement of the risks and its own entry in the GOD record (D-066). |
 | §6 self-hosted subsection, the first "Does not change" paragraph | Under v0.7 a GOD act may set aside an integrity rule in an installation as anywhere else (D-065), save the append-only GOD record (D-066) and DEC-350's own terms as U-60 A states them (DEC-357). |
 | §6 key-source subsection, "AI has no authority (D-004)." | Under v0.7 save an agent or service identity holding GOD (D-065). |
-| §6 module-core subsection, the event stream's "an event is never changed or removed." | Under v0.7 a GOD act may change or remove one (D-065), and the GOD record keeps the act (D-066). |
-| §6 module-core subsection, "GOD overrides nothing of EVOLVE." | Under v0.7 the role and its list change (D-065), and a GOD act may set aside EVOLVE's rules and guardrails too (D-065), with the risks stated first and the act in the GOD record; S's switching of a module on or off is not a GOD act; a holder who is not S switches one only by a GOD act (D-065). |
+| §6 module-core subsection, module publication (D-048), the event stream's "an event is never changed or removed." | Under v0.7 a GOD act may change or remove one (D-065), and the GOD record keeps the act (D-066). |
+| §6 module-core subsection, the module switch (D-047), "GOD overrides nothing of EVOLVE." | Under v0.7 the role and its list change (D-065), and a GOD act may set aside EVOLVE's rules and guardrails too (D-065), with the risks stated first and the act in the GOD record; S's switching of a module on or off is not a GOD act; a holder who is not S switches one only by a GOD act (D-065). |
 
 ## 4. New subsection at the end of §3: GOD over every rule - v0.7 (D-065, D-066)
 
