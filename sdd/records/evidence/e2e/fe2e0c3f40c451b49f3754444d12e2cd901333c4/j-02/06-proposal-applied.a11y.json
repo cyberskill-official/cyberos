@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "proposal-applied",
+  "screenshot": "06-proposal-applied.png",
+  "url": "http://127.0.0.1:3100/projects/94035dd0-ff5c-442e-a8a9-b9d31f4e5e02/discovery/7889cb1a-f405-4ad1-a575-641e1024150c",
+  "at": "2026-12-02T14:39:32.248Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "apply to draft",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Apply to draft",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/Applied to the draft as version \\d+/",
+      "inLiveRegion": true
+    }
+  ]
+}
