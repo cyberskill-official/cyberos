@@ -535,7 +535,7 @@ works from the diagnostics of section 8, through the contact named in your licen
 ## 13. Email notices
 
 Email notices are off until you set them up. When they are on, the application emails a person when more things wait for them
-than when it last looked, at most once an hour per address. The email says only the organization's name, how many things wait
+than at the count it kept, at most once an hour per address (a notice held back by that limit does not change the count). The email says only the organization's name, how many things wait
 and the link to My work; it names no project, package, draft, delivery or person. Each person can turn it off on My work. The
 notice job runs every 15 minutes (Vercel's scheduler, with `CRON_SECRET`).
 

@@ -50,7 +50,7 @@ deletes it.
   until a workstation profile is selected in one of your projects. A link to such a tab opens with "More" expanded on it. Nothing is
   removed: every act is at most one click further.
 - **Email notices** — under Your roles: "Turn email notices off" (or on). On by default; at most one email an hour, only when more
-  things wait than when it last looked, saying only how many. While the organization has no verified mail settings it says "Email is
+  things wait than at the count it kept (a notice held back by the hourly limit does not change that count), saying only how many. While the organization has no verified mail settings it says "Email is
   not set up for this organization." and nothing is sent.
 - **Help** — the "Help" link in the frame opens one page: the glossary, the journey (the nine stages and who acts at each) and the
   roles. The stage line on a package links to its stage there, and a screen's first use of a term links to the term. From the journey,
