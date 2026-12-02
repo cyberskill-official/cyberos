@@ -1,18 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.7
-status: draft - merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-03
+reviewed: 2026-12-03 (Stephen Cheng, the draft and its answers U-59 and U-60, DEC-357; independent agent review, rounds 1 to 8, sdd/records/evidence/baseline/v07-draft-reviews-2026-12-03, PRG-2623 to PRG-2630)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-12-02T18:24:39Z
 derives_from: v0.6 (docs/product/baseline-v0.6.md, sha256 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d, tag baseline-v0.6-accepted, DEC-341)
 revision_scope: DEC-350, DEC-352, DEC-357 - GOD over every rule and the append-only GOD record, D-065 and D-066 (docs/product/baseline-v0.7-draft.md)
-subject_sha256: dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e
-subject_bytes: 382764
+accepted_subject_sha256: dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e
+accepted_subject_bytes: 382764
 ---
 
-# Product Baseline v0.7 - merged text for acceptance
+# Product Baseline v0.7 - acceptance record
 
-**Not accepted.** This file holds v0.6's frozen subject with the additive v0.7 deltas inserted and nothing removed; the readable list of the deltas is `docs/product/baseline-v0.7-draft.md`. Stephen accepts it by a statement naming the subject's SHA-256 above. Six proposals in it are marked "Stephen to confirm at acceptance" (proposals 1 to 6 of the new §3 subsection), and two inputs, U-59 and U-60, were answered A and A before acceptance (DEC-357). Acceptance is not Gate 1, not adoption of constitution v0.11, and authorizes no implementation, provisioning, spending, release, push or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** - verdict as written: "Q1 A", answering the question whose option A named subject SHA-256 dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e and the confirmation of proposals 1 to 6 of the new §3 subsection (DEC-358). Recorded at 2026-12-02T18:24:39Z. This revision changes v0.6 only by the additive deltas of DEC-350 and DEC-352, with inputs U-59 and U-60 as answered (DEC-357); no v0.6 sentence is removed. The readable list of the deltas is `docs/product/baseline-v0.7-draft.md`; the script that merged them, with its check that removing them gives v0.6 back byte for byte, is stored beside the review reports.
+
+Acceptance of v0.7 is not Gate 1, not adoption of constitution v0.11, and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 
