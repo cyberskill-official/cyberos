@@ -146,6 +146,7 @@ authorized-packages: SDD-UX-01 — DEC-291
 - **W1R-F1 fixed without a rule change** (Project roles states the one-person case and links to adding a second person), then walk 1 again - DEC-349.
 - **Walk 1 not walked again**: SDD-DAY-01's Gate 2 verdict carries a C-32 override of C-12 for AC-DAY-09 (walk 1 after W1R-F1); T-DAY01-14 still gates the release - DEC-353.
 - **PR #627 merged past the failing dependency audit** by Stephen's authorization for that merge alone, recorded as his act; cross-spawn and minimatch fixed next in their own pull request (deps-advisories-2026-12) - DEC-354.
+- **SDD-DAY-01's Gate 2 held at fe2e0c3f4**, the head after the dependency fix; manifest sdd/records/gate2-day01-delivery.md - DEC-355.
 - **DEC-346 corrected**: replacing an approver keeps the former approver a member; walk 1's membership ended by a separate removal - DEC-348.
 - **T-DAY01-11 walked on daywalk**: four walks completed within AC-DAY-08's counts (PRG-2555); finding W1-F1 (silent approver replacement) fixed before SDD-DAY-01's Gate 2 and walk 1 walked again - DEC-346.
 - **T-DAY01-11 walk environment daywalk** (temporary, drill-style: branch daywalk, Vercel project cyberos-daywalk, private Blob store; built from impl/first-wave, not a release; removed afterwards) - DEC-345; open item daywalk-env.
