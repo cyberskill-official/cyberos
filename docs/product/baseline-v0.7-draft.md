@@ -3,7 +3,7 @@ id: BASELINE-SDD-001
 version: 0.7
 status: draft - the readable list of the v0.7 deltas; the merged full text is docs/product/baseline-v0.7.md; not accepted
 derives_from: v0.6 accepted subject sha256 422033b3491710fbf618f19f18f8d2037c27861cd74db91a99d0bac7ec7e553d (docs/product/baseline-v0.6.md, DEC-341)
-revision_scope: DEC-350 - GOD becomes a role with authority over every rule, held by the organization owner and granted by them to a person or, on their own responsibility, an agent; the risks are stated before each act and responsibility rests with the approver and the holder; DEC-352 - the record of GOD acts is append-only, for GOD too; DEC-357 - U-59 A and U-60 A, the standing statement for unattended acts and only S granting and revoking
+revision_scope: DEC-350 - GOD becomes a role with authority over every rule, held by the organization owner and granted by them to a person or, on their own responsibility, an agent; the risks are stated before each act and responsibility rests with the approver and the holder; DEC-352 - the record of GOD acts is append-only, for GOD too; DEC-357 - U-59 A and U-60 A, the standing statement for unattended acts, only S granting and revoking, and no act skipping the statement of the risks
 open_item: god-unrestricted (DEC-350; owner analyst for the draft, Stephen for acceptance); inputs U-59 and U-60 answered A and A (DEC-357)
 owner: Stephen Cheng
 prepared: 2026-12-03 (Claude, analyst)
