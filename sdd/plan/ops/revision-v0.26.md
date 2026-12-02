@@ -2,7 +2,7 @@
 id: REV-SDD-026
 title: Revision v0.26 - change manifest (the module core, the kit's off setting, GOD over every rule; baselines v0.6 and v0.7 stated)
 date: 2026-12-03
-status: package candidate 2, independent review round 1 answered (§9), Gate 1 questions Q-a to Q-c drafted with their recommended answers (§10); not approved
+status: package candidate 3, independent review rounds 1 and 2 answered (§9), Gate 1 questions Q-a to Q-c drafted with their recommended answers (§10); not approved
 derives_from: DEC-341 (baseline v0.6 accepted, D-046 to D-048, D-064), DEC-342 (batch 4: v0.26 holds the module core and the kit's off setting, v0.27 EVOLVE; package ids SDD-MOD-01, SDD-KITOFF-01), DEC-343 (team03-third-kind), DEC-350, DEC-352, DEC-357 and DEC-358 (GOD over every rule, the append-only GOD record, U-59 A, U-60 A, baseline v0.7 accepted), DEC-359 (SDD first, ordered lists, no dates); open items rev-v026-baseline-v06, sdd-name-delivery, god-unrestricted, team03-third-kind, agent-github-account; sdd/plan/ops/revision-v0.26-outline.md; review round 1 (sdd/records/evidence/revision/v026-reviews-2026-12-03/round-1.md)
 owner: Stephen Cheng (Gate 1, adoption of constitution v0.11); Claude (analyst, draft)
 branch: analyst/revision-v026-2026-12-03 (local only)
@@ -52,7 +52,7 @@ Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-013, the baselines, `doc
 - **The statement's text kept in the entry** with its digest, so a reader sees what the approver confirmed.
 - **The `/god` screen** for S and holders, plus the entries on a project for its members (REQ-GOD-08).
 - **AC-MOD-06** is restated in the spec, and its check of the first release's notes belongs to revision v0.27 (D-063). T-MOD01-07 checks only the SDD release's part (plan §6 row MOD-06).
-- **`agent_account` is checked by T-GOD02-07 and set before adoption.** The tool support is a task in SDD-GOD-02, because it is code with tests. DEC-342 makes the account due before constitution v0.11 is adopted, so creating it and setting `agent_account`, `approval_optional_authors` and `enforcement.god_risks_from_dec` in `sdd/sdd.toml` is a setup step after T-GOD02-07 merges and before adoption (§7), and C-37 stays bound to the `agent_account` key.
+- **`agent_account` is checked by T-GOD02-07 and set before adoption.** The tool support is a task in SDD-GOD-02, because it is code with tests. DEC-342 makes the account due before constitution v0.11 is adopted, so creating it and setting `agent_account` and `approval_optional_authors` in `sdd/sdd.toml` is a setup step after T-GOD02-07 merges and before adoption, and `enforcement.god_risks_from_dec` is set in the adoption's own change (§7), and C-37 stays bound to the `agent_account` key.
 - **Planned migration numbers** 0143 to 0145 (SDD-MOD-01: the switch, the guards, the stream) and 0146 to 0150 (SDD-GOD-02) assume this merge order. Each task takes the next free number at merge, as the plan already says for every package. SDD-KITOFF-01 has no migration.
 
 ## 4. Not taken into this revision
@@ -69,7 +69,7 @@ These are not part of this package's approved subject. They are made after Steph
 1. `AGENTS.md` lines 95 and 96 say a GOD override is a human action only and agents never invoke it. They are reworded to match C-32 v0.11, where an agent may hold GOD by S's grant and act under it, a directed session being a fact the agent cannot set.
 2. `docs/guide/agent.md`, this repository's guide for agent sessions, says the same (review round 1, L10).
 
-The `sdd/sdd.toml` values (`agent_account`, `approval_optional_authors`, `enforcement.god_risks_from_dec`) are not here: they precede adoption (§7).
+The `sdd/sdd.toml` values are not here: `agent_account` and `approval_optional_authors` precede adoption, and `enforcement.god_risks_from_dec` is set in the adoption's own change (§7).
 
 ## 6. Facts checked (2026-12-03, on `analyst/revision-v026-2026-12-03` at 1334cc171)
 
@@ -87,7 +87,7 @@ The `sdd/sdd.toml` values (`agent_account`, `approval_optional_authors`, `enforc
 1. An independent agent reviews this package and constitution v0.11 against the baselines, DEC-341 to DEC-359 and the code (C-37's reviewer, high effort). Round 1's findings are answered in §9; later rounds follow until no finding of medium or higher is open.
 2. Stephen reads this manifest and the diff of `sdd/specs`, `sdd/plan`, `sdd/tasks` and `sdd/constitution.md`, and answers Q-a to Q-c (§10) in one batch with his Gate 1 (DEC-333).
 3. Gate 1 names the package commit with scope SDD-MOD-01, SDD-KITOFF-01 and SDD-GOD-02, in one-person mode; his words are recorded. An answer other than a recommendation is stated in the text by the analyst before any task it touches starts.
-4. Preconditions of adopting constitution v0.11 (DEC-342; review round 1, M13): T-GOD02-07 has merged; the agent sessions' GitHub account exists (open item `agent-github-account`); one reviewed change sets `[roles] agent_account` to its login, adds that login to `[review] approval_optional_authors`, and sets `enforcement.god_risks_from_dec` to the decision row that will record the adoption. Then Stephen adopts v0.11 (C-31). Until then C-37 v0.10 governs.
+4. Preconditions of adopting constitution v0.11 (DEC-342; review round 1, M13): T-GOD02-07 has merged; the agent sessions' GitHub account exists (open item `agent-github-account`); one reviewed change sets `[roles] agent_account` to its login and adds that login to `[review] approval_optional_authors`. Then Stephen adopts v0.11 (C-31), and the change that records the adoption also sets `enforcement.god_risks_from_dec` to the adoption's own row, so the key never names a row that does not exist (review round 2, N8). Until then C-37 v0.10 governs.
 5. The analyst records that the package resolves `rev-v026-baseline-v06`, `sdd-name-delivery` (spec part), `god-unrestricted` (text part) and `team03-third-kind`. The changes of §5 follow adoption.
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited. That is expected for a package candidate.
@@ -136,6 +136,20 @@ Until the verdict names the package commit, `status.py --check` on this branch r
 | L8 full history; older `kit.py` | REQ-KITOFF-02, plan §23, T-KITOFF01-02, T-KITOFF01-05 |
 | L9 "the only GOD holder" | Qualified in the §2 matrix row |
 | L10 `agent.md` | Out of T-GOD02-08; changed after adoption (§5) |
+
+**Round 2** (the same reviewer, confirmation, on cd9d74f6f; sdd/records/evidence/revision/v026-reviews-2026-12-03/round-2.md): all 31 round-1 findings confirmed fixed; 4 new medium and 5 new low, all answered in the next draft:
+
+| Finding | Answer |
+|---|---|
+| N1 core writers publish SDD events while SDD is off | The publishing trigger publishes nothing while the kind's module is off. ADR-015 point 4, REQ-MOD-04, row MOD-03, T-MOD01-05 (with a test) |
+| N2 a restore breaks the anchor check | A restore appends a `restore` entry citing the backup and its head, which later checks use as anchor. REQ-GOD-06, REQ-GOD-07, ADR-016 point 5, row GOD-03, T-GOD02-06 (`app/installer/restore-export.mjs`) |
+| N3 `god_act_results` keeps content | Removed: a GOD read's result is only in the response to the holder and approver; nothing is kept. REQ-GOD-05, ADR-016 point 4, plan §24, T-GOD02-05, row GOD-02 |
+| N4 rotation written as a revocation | A separate entry kind `credential`; revocation only when the holding ends. REQ-GOD-01, REQ-GOD-02, REQ-GOD-06, ADR-016 points 2 and 5, plan §24, T-GOD02-02, row GOD-01 |
+| N5 token bound to the session in one text only | The token covers one session id in REQ-GOD-09, ADR-016 point 3, T-GOD02-03 and row GOD-04 |
+| N6 direct writes of `god_acts.state` | A trigger on `god_acts` allows only the declared state changes, made by the act functions. ADR-016 point 3, REQ-GOD-11, plan §24, T-GOD02-03, row GOD-02 |
+| N7 "applied" in REQ-GOD-11 | Now "applying in the current transaction" |
+| N8 the key names a row not yet written | Set in the adoption's own change, to the adoption's row. §7 step 4, ADR-016 point 7, plan §24, T-GOD02-07 |
+| N9 a route-level check without a declared code | `_lib.ts` passes an identity's actor to the database function and makes no admission or membership check of its own for it. ADR-016 point 1, plan §24, T-GOD02-02 |
 
 ## 10. Questions with Gate 1
 
