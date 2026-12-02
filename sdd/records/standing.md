@@ -147,10 +147,10 @@ authorized-packages: SDD-UX-01 — DEC-291
 - **Walk 1 not walked again**: SDD-DAY-01's Gate 2 verdict carries a C-32 override of C-12 for AC-DAY-09 (walk 1 after W1R-F1); T-DAY01-14 still gates the release - DEC-353.
 - **PR #627 merged past the failing dependency audit** by Stephen's authorization for that merge alone, recorded as his act; cross-spawn and minimatch fixed next in their own pull request (deps-advisories-2026-12) - DEC-354.
 - **SDD-DAY-01's Gate 2 held at fe2e0c3f4**, the head after the dependency fix; manifest sdd/records/gate2-day01-delivery.md - DEC-355.
-- **SDD-DAY-01 Gate 2 ACCEPTED** by Stephen in one-person mode on impl/first-wave at fe2e0c3f4, delivery 0ba45a74 (T-DAY01-01 to -11 and -13; C-12 override for AC-DAY-09, DEC-353; guides at cdcd669dd) - DEC-356; not a release, T-DAY01-14 gates the release, migrations 0136 and 0137 on staging and daywalk, pilot and main not pushed; daywalk teardown next (daywalk-env).
+- **SDD-DAY-01 Gate 2 ACCEPTED** by Stephen in one-person mode on impl/first-wave at fe2e0c3f4, delivery 0ba45a74 (T-DAY01-01 to -11 and -13; C-12 override for AC-DAY-09, DEC-353; guides at cdcd669dd) - DEC-356; not a release, T-DAY01-14 gates the release, migrations 0136 and 0137 on staging and daywalk, pilot and main not pushed.
 - **DEC-346 corrected**: replacing an approver keeps the former approver a member; walk 1's membership ended by a separate removal - DEC-348.
 - **T-DAY01-11 walked on daywalk**: four walks completed within AC-DAY-08's counts (PRG-2555); finding W1-F1 (silent approver replacement) fixed before SDD-DAY-01's Gate 2 and walk 1 walked again (W1R-F1's walk replaced by DEC-353) - DEC-346.
-- **T-DAY01-11 walk environment daywalk** (temporary, drill-style: branch daywalk, Vercel project cyberos-daywalk, private Blob store; built from impl/first-wave, not a release; removed afterwards) - DEC-345; open item daywalk-env.
+- **T-DAY01-11 walk environment daywalk** (temporary, drill-style: branch daywalk, Vercel project cyberos-daywalk, private Blob store; built from impl/first-wave, not a release; removed afterwards) - DEC-345; removed 2026-12-02 (PRG-2619; daywalk-env resolved).
 - **SDD-TEAM-01 Gate 2 ACCEPTED** by Stephen in one-person mode on impl/first-wave at d47504bd, delivery c0ca4cf0 (T-TEAM01-01 to -12; deviations (1) to (5), guides at 0d3995fe9, (4) to be stated by the next revision) - DEC-344; not a release, migrations 0122 to 0142 on staging, pilot and main not pushed.
 - **SDD-UX-01 Gate 2 ACCEPTED** by Stephen on impl/first-wave at 560d987c, delivery 6d188b60 (T-UX01-01 to -09, the UX round; Demo's evidence approved after F-UX-01 to F-UX-08, PRG-2228; walk-through on the preview, PRG-2227) - DEC-298; not a release, migration 0112 on staging and pilot, main not pushed; lows to the 2026-12 review.
 - **T-PORT01-03 Gate 2 evidence and C-11 review** by Demo on digest c2177c51: findings none, blocking 0 - DEC-278.
@@ -280,7 +280,7 @@ authorized-packages: SDD-UX-01 — DEC-291
 | paid-ai-cap | CyberSkill's paid-AI cap for the organization's key; USD 0 today (DEC-021) | PRG-2133 |
 | deploy-on-merge | The standing GOD authorization (C-26) naming which environments deploy on merge, and whether migrations go with it (DEC-283) | PRG-2129 |
 | post-1-0-roadmap | After sdd-v1.0.0: the baseline revision that names 1.1 BYOK AI profiles, 1.2 the module core with API and MCP channels, 1.3 the macOS and iOS applications (DEC-281) | PRG-2125 |
-| mig-0136-0137-push | Authorize migrations 0136 and 0137 (SDD-DAY-01) for pilot and main (DEC-066); staging has them (PRG-2416) and daywalk (DEC-345) | PRG-2394 |
+| mig-0136-0137-push | Authorize migrations 0136 and 0137 (SDD-DAY-01) for pilot and main (DEC-066); staging has them (PRG-2416) | PRG-2394 |
 | day01-new-people-walk | Name the four people new to SDD for T-DAY01-14's walk, before the release candidate is frozen (DEC-336) | DEC-336 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)

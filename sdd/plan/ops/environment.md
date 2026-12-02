@@ -62,7 +62,9 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
 | Tag ruleset | `protect-sdd-release-tags` (id 26925953) on `refs/tags/sdd-v*`: creation, update, deletion restricted; bypass team `sdd-release` only |
 
-## Daywalk environment (temporary, DEC-345; removed after T-DAY01-11's walk, open item daywalk-env)
+## Daywalk environment (temporary, DEC-345; removed 2026-12-02 after SDD-DAY-01's Gate 2, DEC-356, PRG-2619)
+
+Removed 2026-12-02 with Stephen's authorization: Blob store cyberos-daywalk-blob (deleted by Stephen in the dashboard, 4,020 blobs), Vercel project cyberos-daywalk, Supabase branch daywalk (switched to non-persistent, then deleted), the `DAYWALK_DATABASE_URL` line of `app/.env.local`, the worktree daywalk-deploy3, and the branch's Google OAuth redirect (removed by Stephen). No token or keychain item was made for read-backs. The table below is kept as the record of what existed.
 
 | Item | Value | Source / date |
 |---|---|---|
@@ -108,3 +110,5 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-11-10 | GitHub release signing set by Stephen as DEC-242 names it; read back by gh api (PRG-1776) | Claude, from API read-back |
 | 2026-11-12 | Drill environment section added: branch `drill`, Vercel project `cyberos-drill`, its Blob store and variables (DEC-210, PRG-2003) | Claude, from CLI and API read-backs and Stephen's reports |
 | 2026-11-13 | Drill environment removed after the drill (teardown read back, PRG-2020) | Claude (analyst), from Stephen's actions |
+| 2026-11-30 | Daywalk environment section added: branch `daywalk`, Vercel project `cyberos-daywalk`, its Blob store (DEC-345, PRG-2549) | Claude, from CLI and API read-backs and Stephen's reports |
+| 2026-12-02 | Daywalk environment removed after SDD-DAY-01's Gate 2 (teardown read back, PRG-2619) | Claude (analyst), from its own and Stephen's actions |
