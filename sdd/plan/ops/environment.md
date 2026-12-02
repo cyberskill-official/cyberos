@@ -110,3 +110,5 @@ Removed 2026-12-02 with Stephen's authorization: Blob store cyberos-daywalk-blob
 | 2026-11-10 | GitHub release signing set by Stephen as DEC-242 names it; read back by gh api (PRG-1776) | Claude, from API read-back |
 | 2026-11-12 | Drill environment section added: branch `drill`, Vercel project `cyberos-drill`, its Blob store and variables (DEC-210, PRG-2003) | Claude, from CLI and API read-backs and Stephen's reports |
 | 2026-11-13 | Drill environment removed after the drill (teardown read back, PRG-2020) | Claude (analyst), from Stephen's actions |
+| 2026-11-30 | Daywalk environment section added: branch `daywalk`, Vercel project `cyberos-daywalk`, its Blob store (DEC-345, PRG-2549) | Claude, from CLI and API read-backs and Stephen's reports |
+| 2026-12-02 | Daywalk environment removed after SDD-DAY-01's Gate 2 (teardown read back, PRG-2619) | Claude (analyst), from its own and Stephen's actions |
