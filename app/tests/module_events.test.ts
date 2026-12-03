@@ -13,7 +13,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { asRole, open, openLocalAt, seed, U, withRollback, withSessions, type Db } from "./db";
 import { teamFixtures } from "./team-fixtures";
 import { MODULES, type EventSource } from "@/domain/modules";
 
@@ -171,11 +171,29 @@ describe("each declared act yields exactly one event; any other change none (REQ
     const ev2 = await act(async () => { rel = await rpc("record_release", [project, "v1.0.0", "dpl_events", "0145", "c".repeat(64), JSON.stringify([sub.id]), SECRET, U.stephen, rid()]); });
     await expectEvents(ev2, [{ kind: "release_recorded", actor: U.stephen, subject: rel.release_id, sha: rel.content_sha256 }]);
   });
-  it("a member removed ends the membership (no actor: the row does not record one) and the designation it held", async () => {
+  it("the owner removes a member: membership_ended names the owner (ended_by), and the designation it held ends too", async () => {
     const m = await membership(R);
     const d = await idOf(`select id from evidence_reviewer_designations where project_id = $1 and user_id = $2`, [project, R]);
     await expectEvents(await act(() => rpc("remove_member_by_owner", [project, R, U.stephen, rid()])),
-      [{ kind: "membership_ended", actor: null, subject: m }, { kind: "evidence_reviewer_ended", actor: U.stephen, subject: d }]);
+      [{ kind: "membership_ended", actor: U.stephen, subject: m }, { kind: "evidence_reviewer_ended", actor: U.stephen, subject: d }]);
+    expect(await one(`select ended_by from memberships where id = $1`, [m])).toEqual({ ended_by: U.stephen });
+  });
+  it("the approver removes a member: membership_ended names the approver", async () => {
+    const [a, b, c, d, e] = [await f.person(), await f.person(), await f.person(), await f.person(), await f.person()];
+    const p = await f.project(a, [b, c, d, e]);   // five current members: the removal does not lower the case (REQ-TEAM-08)
+    const m = await idOf(`select id from memberships where project_id = $1 and user_id = $2 and effective_to is null`, [p.project, e]);
+    await expectEvents(await act(() => rpc("remove_member", [p.project, e, a, rid()])), [{ kind: "membership_ended", actor: a, subject: m }]);
+    expect(await one(`select ended_by from memberships where id = $1`, [m])).toEqual({ ended_by: a });
+  });
+  it("the owner ends an admission: membership_ended names the owner for each membership it ends", async () => {
+    const x = await f.person();
+    const p = await f.project(await f.person());
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3), ($4, $2, $3)`, [project, x, U.stephen, p.project]);
+    const ms = (await q<{ id: string }>(`select id from memberships where user_id = $1 order by project_id = $2 desc`, [x, project])).map((r) => r.id);
+    const ev = await act(() => rpc("end_admission", [x, "left the organization", U.stephen, rid()]));
+    await expectEvents([...ev].sort((u, v) => ms.indexOf(u.subject_id) - ms.indexOf(v.subject_id)),
+      ms.map((m) => ({ kind: "membership_ended", actor: U.stephen, subject: m })));
+    expect(await q(`select ended_by from memberships where user_id = $1`, [x])).toEqual([{ ended_by: U.stephen }, { ended_by: U.stephen }]);
   });
   it("an approver change publishes approver_assigned once: the previous assignment's end is not a declared change", async () => {
     const ev = await act(() => rpc("appoint_approver", [project, U.demo, U.stephen, rid()]));
@@ -294,7 +312,7 @@ describe("a module that is off publishes nothing; switching on replays nothing (
     try {
       const ended = await act(() => rpc("end_admission", [L, "left the organization", U.stephen, rid()]));
       expect(ended).toEqual([]);
-      expect(await one(`select count(*)::int as n from memberships where user_id = $1 and effective_to is not null`, [L])).toEqual({ n: 1 });
+      expect(await one(`select count(*)::int as n from memberships where user_id = $1 and effective_to is not null and ended_by = $2`, [L, U.stephen])).toEqual({ n: 1 });
       // a direct call publishes nothing either, and a transaction a core writer marked writes but publishes nothing
       expect(await one(`select publish_event('sdd', 'membership_started', $1, gen_random_uuid(), $2) as s`, [U.stephen, "0".repeat(64)])).toEqual({ s: null });
       await withRollback(db, async () => {
@@ -307,6 +325,45 @@ describe("a module that is off publishes nothing; switching on replays nothing (
       const on = await act(() => rpc("set_module_state", ["sdd", "on", U.stephen, rid()]));
       expect(on.map((e) => [e.module, e.kind])).toEqual([["core", "module_switched"]]);   // nothing replayed
     }
+  });
+});
+
+describe("memberships.ended_by: who ended a membership (T-MOD01-05)", () => {
+  it("is nullable with no default and a foreign key to users; a membership ended before 0145 keeps it null", async () => {
+    const old = await openLocalAt("0144");
+    try {
+      const { project: p } = await seed(old);
+      const x = "00000000-0000-4000-8000-0000000000e3";
+      await old.query(`insert into users (id, email, admitted_at) values ($1, 'events.old.synthetic@example.test', now())`, [x]);
+      await old.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, x, U.stephen]);
+      await old.query(`select remove_member_by_owner($1, $2, $3, $4)`, [p, x, U.stephen, rid()]);   // 0139's definition: effective_to only
+      await old.exec(readFileSync(join(APP, "supabase/migrations/0145_module_events.sql"), "utf8"));
+      const col = (await old.query<{ nullable: string; dflt: string | null }>(`select is_nullable as nullable, column_default as dflt
+          from information_schema.columns where table_schema = 'public' and table_name = 'memberships' and column_name = 'ended_by'`)).rows;
+      expect(col).toEqual([{ nullable: "YES", dflt: null }]);
+      expect((await old.query<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint
+          where conrelid = 'public.memberships'::regclass and contype = 'f' and pg_get_constraintdef(oid) like '%(ended_by)%'`)).rows)
+        .toEqual([{ d: "FOREIGN KEY (ended_by) REFERENCES users(id)" }]);
+      expect((await old.query(`select effective_to is not null as ended, ended_by from memberships where user_id = $1`, [x])).rows)
+        .toEqual([{ ended: true, ended_by: null }]);
+      expect((await old.query<{ n: number }>(`select count(*)::int as n from memberships where ended_by is not null`)).rows[0].n).toBe(0);
+    } finally { await old.close(); }
+  });
+  it("only the three writers set effective_to, and each sets ended_by to the acting user with it", () => {
+    const writers = [...functionBodies].filter(([, b]) => /update\s+memberships\s+set\b[^;]*\beffective_to\b/i.test(b)).map(([n]) => n).sort();
+    expect(writers).toEqual(["end_admission", "remove_member", "remove_member_by_owner"]);
+    for (const w of writers) expect(functionBodies.get(w), w).toMatch(/update memberships set effective_to = now\(\), ended_by = p_actor where/);
+  });
+  it("the range guard lets ended_by change once, from null, and no other way", async () => {
+    await withRollback(db, async () => {
+      const x = (await one<{ id: string }>(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) returning id`, [project, R, U.stephen])).id;
+      await q(`update memberships set effective_to = now(), ended_by = $2 where id = $1`, [x, U.stephen]);
+      await expect(q(`update memberships set ended_by = $2 where id = $1`, [x, U.demo])).rejects.toThrow(/a range is only ever ended, once \(ended_by refused\)/);
+    });
+    await withRollback(db, async () => {
+      const x = (await one<{ id: string }>(`select id from memberships where ended_by is not null limit 1`)).id;
+      await expect(q(`update memberships set ended_by = null where id = $1`, [x])).rejects.toThrow(/ended_by refused/);
+    });
   });
 });
 

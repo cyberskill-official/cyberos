@@ -48,12 +48,12 @@ export function moduleOffIn(message: string | undefined, modules: readonly Modul
  *  function itself, which names the actor, the subject and the digest (`set_module_state` for `module_switched`). For a record
  *  kind the event's subject is the row's `id`, its actor the row's `actor` column, and its digest the row's stored digest column
  *  (`digest`) where the declaration names one, otherwise the SHA-256 of the row's canonical form (migration 0145,
- *  module_record_sha256). `actor: null` marks a kind whose row does not record who made the change (membership_ended). */
+ *  module_record_sha256). */
 export type EventSource =
   | {
       recordKind: string;
       on: { insert: true; where?: Record<string, string | number> } | { column: string; to: string } | { column: string; set: true };
-      actor: string | null;
+      actor: string;
       digest?: string;
     }
   | { fn: string };
@@ -174,9 +174,8 @@ const SDD: ModuleEntry = {
     { kind: "review_finding_resolved", source: { recordKind: "review_finding_resolutions", on: { insert: true }, actor: "actor_id" } },
     { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true }, actor: "actor_id", digest: "content_sha256" } },
     { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true }, actor: "created_by" } },
-    // a membership's row does not record who ended it (remove_member, remove_member_by_owner and end_admission set effective_to
-    // only): published with no actor until a revision says where the ender is kept (T-MOD01-05, reported as a gap)
-    { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: null } },
+    // ended_by (0145) is set with effective_to by its three writers: remove_member, remove_member_by_owner and end_admission
+    { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: "ended_by" } },
     // an approver change is a new assignment: appoint_approver, the only writer that ends one, assigns the next in the same
     // transaction, so approver_assigned is the change; T-MOD01-01's approver_ended, whose row names no actor either, is not declared
     { kind: "approver_assigned", source: { recordKind: "approver_assignments", on: { insert: true }, actor: "created_by" } },

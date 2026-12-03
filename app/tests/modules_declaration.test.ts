@@ -125,7 +125,7 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
       for (const c of cols) expect(body, `${e.kind}: ${c}`).toMatch(new RegExp(`^  ${c} `, "m"));
       // the subject is the row's id; the actor a user column; a stored digest a text column (ADR-015 point 2)
       expect(body, `${e.kind}: id`).toMatch(/^ {2}id uuid /m);
-      if (e.source.actor !== null) expect(body, `${e.kind}: ${e.source.actor}`).toMatch(new RegExp(`^  ${e.source.actor} uuid`, "m"));
+      expect(body, `${e.kind}: ${e.source.actor}`).toMatch(new RegExp(`^  ${e.source.actor} uuid`, "m"));
       if (e.source.digest) expect(body, `${e.kind}: ${e.source.digest}`).toMatch(new RegExp(`^  ${e.source.digest} text NOT NULL`, "m"));
     }
   });

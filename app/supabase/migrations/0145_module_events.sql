@@ -6,8 +6,7 @@
 --                        column that holds content. Immutable (forbid_change, forbid_truncate; SDD-GOD-02 adds its one case to
 --                        forbid_change, ADR-016). Row-level security on with no policy and no privilege for any client role or
 --                        the service role: publish_event is its one writer and read_module_events its one reader. No foreign
---                        key: an event points to a record and stays when a GOD act removes it (ADR-016). The actor is null only
---                        for a kind whose record does not say who changed it (membership_ended; app/src/domain/modules.ts).
+--                        key: an event points to a record and stays when a GOD act removes it (ADR-016).
 -- module_event_kinds()   the declaration's event kinds in the database (modules.ts, eventKinds of every entry): the module, the
 --                        kind and its source as the file writes it (the record kind, the insert or change of state that
 --                        publishes, the actor column and the stored digest column; or the function that publishes). Tested
@@ -43,6 +42,11 @@
 --                        reads the stream or grants a reader (REQ-MOD-07).
 -- set_module_state       0143's definition with one addition: a change publishes `module_switched` (the core's, never off) with
 --                        S as actor, the history row as subject and its canonical digest; an unchanged answer publishes nothing.
+-- memberships.ended_by   who ended a membership, so membership_ended names its actor: a nullable column (no default; a foreign
+--                        key to users as created_by has), which the range guard lets change once, from null, with effective_to.
+--                        end_admission (0144's definition), remove_member and remove_member_by_owner (0139's) set it to the
+--                        acting user where they set effective_to; each is otherwise unchanged, and no other function ends a
+--                        membership. A row ended before 0145 keeps ended_by null.
 --
 -- The restore path (installer/restore-export.mjs) loads with session_replication_role = replica, under which the publishing
 -- trigger does not fire: a restore publishes nothing and the restored stream is the backup's (REQ-MOD-06: nothing is replayed).
@@ -79,7 +83,7 @@ language sql immutable set search_path = public as $$
     ('sdd', 'review_finding_resolved', '{"recordKind": "review_finding_resolutions", "on": {"insert": true}, "actor": "actor_id"}'::jsonb),
     ('sdd', 'release_recorded', '{"recordKind": "releases", "on": {"insert": true}, "actor": "actor_id", "digest": "content_sha256"}'::jsonb),
     ('sdd', 'membership_started', '{"recordKind": "memberships", "on": {"insert": true}, "actor": "created_by"}'::jsonb),
-    ('sdd', 'membership_ended', '{"recordKind": "memberships", "on": {"column": "effective_to", "set": true}, "actor": null}'::jsonb),
+    ('sdd', 'membership_ended', '{"recordKind": "memberships", "on": {"column": "effective_to", "set": true}, "actor": "ended_by"}'::jsonb),
     ('sdd', 'approver_assigned', '{"recordKind": "approver_assignments", "on": {"insert": true}, "actor": "created_by"}'::jsonb),
     ('sdd', 'evidence_reviewer_designated', '{"recordKind": "evidence_reviewer_designations", "on": {"insert": true}, "actor": "designated_by"}'::jsonb),
     ('sdd', 'evidence_reviewer_ended', '{"recordKind": "evidence_reviewer_designations", "on": {"column": "effective_to", "set": true}, "actor": "ended_by"}'::jsonb)
@@ -199,3 +203,117 @@ begin
   return log_and_return(p_request_id, 'set_module_state', p_actor,
     jsonb_build_object('status', 'set', 'module', s.module, 'state', s.state, 'set_at', s.set_at));
 end $$;
+
+-- memberships.ended_by: who ended the membership, set with effective_to by its three writers below (null on a row ended before
+-- 0145, and on a current row); the range guard lets it change once, from null, as it does effective_to
+alter table memberships add column ended_by uuid references users(id);
+drop trigger memberships_guard on memberships;
+create trigger memberships_guard before update or delete on memberships for each row execute function range_end_guard('effective_to', 'ended_by');
+
+-- end_admission (0116, 0144): ended_by set with effective_to; otherwise unchanged
+create or replace function end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb; v_email text; v_admitted timestamptz; v_refusal text; v_decision uuid;
+        v_members integer; v_god integer; v_devices integer; v_jobs integer; v_keys integer;
+begin
+  perform maintenance_guard();
+  perform set_config('cyberos.core_write', 'end_admission', true);   -- a declared core writer (0144, ADR-014 point 4)
+  v_resp := replay(p_request_id, 'end_admission', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
+  if p_reason is null or btrim(p_reason) = '' or length(p_reason) > 1000 then
+    raise exception 'ERR_UNPROCESSABLE: give the reason for ending this admission (1 to 1000 characters)' using errcode = 'P0001';
+  end if;
+  perform 1 from org_admins where effective_to is null for update;   -- serializes with the owner moves (0110)
+  select email, admitted_at into v_email, v_admitted from users where id = p_user for update;
+  if not found then raise exception 'ERR_NOT_FOUND: no such person' using errcode = 'P0001'; end if;
+  v_refusal := case
+    when v_admitted is null then 'not-admitted'
+    when is_org_admin(p_user) then 'owner'
+    when exists (select 1 from approver_assignments a where a.user_id = p_user and a.effective_to is null and is_current_member(a.project_id, p_user)) then 'approver'
+    when exists (select 1 from evidence_reviewer_designations e where e.user_id = p_user and e.effective_to is null) then 'evidence-reviewer'
+    when is_current_god(p_user) and not exists (select 1 from god_holders g where g.effective_to is null and g.user_id <> p_user) then 'only-god-holder'
+  end;
+  if v_refusal is not null then return jsonb_build_object('status', 'refused', 'reason', v_refusal); end if;
+
+  insert into installation_decisions (method, actor_id, email, request_id, reason, subject_user)
+    values ('admission-ended', p_actor, v_email, p_request_id, btrim(p_reason), p_user) returning id into v_decision;
+  update users set admitted_at = null, admitted_by = null where id = p_user;
+  update memberships set effective_to = now(), ended_by = p_actor where user_id = p_user and effective_to is null;
+  get diagnostics v_members = row_count;
+  update god_holders set effective_to = now(), revoked_by = p_actor where user_id = p_user and effective_to is null;
+  get diagnostics v_god = row_count;
+  update devices set revoked_at = now() where user_id = p_user and revoked_at is null;
+  get diagnostics v_devices = row_count;
+  perform 1 from inference_jobs where created_by = p_user and status in ('queued', 'claimed') order by id for update;   -- job rows first, as cloud_fail
+  update allowance_reservations r set status = 'settled'   -- DEC-323: the server's sends in flight may be at the provider
+    from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'claimed' and j.device_id is null
+     and r.status = 'reserved' and r.amount_usd > 0;
+  update inference_jobs set status = 'refused', refusal_reason = 'requester_not_member', expires_at = null, lease_until = null, claim_id = null, completed_at = now()
+   where created_by = p_user and status in ('queued', 'claimed');
+  get diagnostics v_jobs = row_count;
+  update allowance_reservations r set status = 'released', amount_usd = 0
+    from inference_jobs j where r.job_id = j.id and j.created_by = p_user and j.status = 'refused' and r.status = 'reserved';
+  v_keys := drop_provider_keys(array(select id from provider_keys where owner_kind = 'member' and owner_user = p_user order by id for update),
+                               'admission_ended', p_actor, p_request_id);
+  v_resp := jsonb_build_object('status', 'ended', 'user_id', p_user, 'decision_id', v_decision, 'memberships_ended', v_members, 'god_revoked', v_god > 0,
+                               'devices_revoked', v_devices, 'requests_ended', v_jobs, 'keys_removed', v_keys);
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'end_admission', p_actor, v_resp);
+  return v_resp;
+end $$;
+
+-- remove_member (0124, 0130, 0139): ended_by set with effective_to; otherwise unchanged
+CREATE OR REPLACE FUNCTION public.remove_member(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_n integer; v_current jsonb;
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'remove_member', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_current_member(p_project, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  perform 1 from projects where id = p_project for update;                       -- serializes with appoint_approver and add_member (F-088)
+  if not is_current_approver(p_project, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;   -- under the lock (review4)
+  if exists (select 1 from approver_assignments where project_id = p_project and user_id = p_user and effective_to is null) then
+    raise exception 'ERR_UNPROCESSABLE: the current approver cannot be removed; appoint a replacement first' using errcode = 'P0001';
+  end if;
+  v_current := project_team_case(p_project)->'counted';                         -- the current members, under the lock (REQ-TEAM-08)
+  if v_current ? p_user::text and jsonb_array_length(v_current) in (2, 3) then
+    raise exception 'ERR_UNPROCESSABLE: [team:removal_lowers_case] This removal would lower the case the project''s current members make. Only the organization owner makes it, from the Organization screen.' using errcode = 'P0001';
+  end if;
+  update memberships set effective_to = now(), ended_by = p_actor where project_id = p_project and user_id = p_user and effective_to is null;
+  get diagnostics v_n = row_count;
+  update evidence_reviewer_designations set effective_to = now(), ended_by = p_actor   -- a designation never outlives membership (F-047)
+   where project_id = p_project and user_id = p_user and effective_to is null;
+  v_resp := jsonb_build_object('status', case when v_n > 0 then 'removed' else 'unchanged' end, 'project_id', p_project, 'user_id', p_user);
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'remove_member', p_actor, v_resp);
+  return v_resp;
+end $function$;
+
+-- remove_member_by_owner (0124, 0130, 0139): ended_by set with effective_to; otherwise unchanged
+CREATE OR REPLACE FUNCTION public.remove_member_by_owner(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_n integer;
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'remove_member_by_owner', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [team:not_owner] Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from the Organization screen.' using errcode = 'P0001';
+  end if;
+  perform 1 from projects where id = p_project for update;                       -- the lock remove_member takes (ADR-013 point 1)
+  if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  if exists (select 1 from approver_assignments where project_id = p_project and user_id = p_user and effective_to is null) then
+    raise exception 'ERR_UNPROCESSABLE: the current approver cannot be removed; appoint a replacement first' using errcode = 'P0001';
+  end if;
+  update memberships set effective_to = now(), ended_by = p_actor where project_id = p_project and user_id = p_user and effective_to is null;
+  get diagnostics v_n = row_count;
+  update evidence_reviewer_designations set effective_to = now(), ended_by = p_actor   -- a designation never outlives membership (F-047)
+   where project_id = p_project and user_id = p_user and effective_to is null;
+  return log_and_return(p_request_id, 'remove_member_by_owner', p_actor,
+    jsonb_build_object('status', case when v_n > 0 then 'removed' else 'unchanged' end, 'project_id', p_project, 'user_id', p_user));
+end $function$;
