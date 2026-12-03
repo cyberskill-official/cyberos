@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review_evidence.verdict, decide and review_config (DEC-070, DEC-077, DEC-086, DEC-099)."""
-import re, sys, unittest
+import re, sys, unittest, unittest.mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contextlib, io
@@ -214,6 +214,215 @@ class Workflows(unittest.TestCase):
             text = (self.ROOT / p).read_text(encoding="utf-8")
             self.assertFalse(any(l.lstrip().startswith("concurrency:") for l in text.splitlines()), p)   # job level too
             self.assertIn("edited]", text)
+
+
+IDENTITY = ["-c", "user.name=kit-test", "-c", "user.email=kit@test.invalid", "-c", "commit.gpgsign=false"]
+OFF = "off = true\n"   # appended to the fixture's configuration, which ends with its [kit] table
+
+
+class KitOff(unittest.TestCase):
+    """While the base branch sets [kit] off = true, review-evidence and status.py --check say "kit off since <commit>"
+    and pass; review-evidence still applies the review rule, no author exempt, to a change of sdd/sdd.toml other than
+    the off setting alone and to a change of sdd/kit.py or one of the three workflow files (proposal 35)."""
+
+    def setUp(self):
+        import tempfile, shutil
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-kitoff-rev-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / "p"
+        (self.root / "sdd").mkdir(parents=True)
+        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + '\n[kit]\npackage = ""\n'   # no pin, as in the kit's repository
+        self.git("init", "-q", "-b", "main")
+        self.write("sdd/sdd.toml", self.base_toml)
+        self.write("sdd/kit.py", "# installer\n")
+        for wf in ("sdd-gate.yml", "review-evidence.yml", "review-evidence-rerun.yml", "kit-update.yml"):
+            self.write(f".github/workflows/{wf}", f"name: {wf}\n")
+        self.write("README.md", "readme\n")
+        self.commit("base")
+
+    def git(self, *args):
+        import subprocess
+        return subprocess.run(["git", *IDENTITY, *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+
+    def write(self, rel, text):
+        (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / rel).write_text(text, encoding="utf-8")
+
+    def commit(self, msg):
+        self.git("add", "-A"); self.git("commit", "-q", "-m", msg)
+        return self.git("rev-parse", "HEAD")
+
+    def turn_off(self):   # a pull request merged into main: the merge commit turned the kit off
+        self.git("checkout", "-q", "-b", "turn-off")
+        self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("kit: off")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge turn-off", "turn-off")
+        return self.git("rev-parse", "HEAD")
+
+    def branch(self, name, edits):   # a pull request's head: edits {path: text or None (delete)}
+        self.git("checkout", "-q", "-b", name, "main")
+        for rel, text in edits.items():
+            if text is None: (self.root / rel).unlink()
+            else: self.write(rel, text)
+        head = self.commit(name)
+        self.git("checkout", "-q", "main")
+        return head
+
+    def state(self, ref="main"):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.kit_state(ref, self.root)
+
+    def test_state_is_read_from_the_base_and_names_the_merge(self):
+        self.assertEqual(self.state(), (None, []))
+        merge = self.turn_off()
+        self.assertEqual(self.state(), (merge, []))
+        # the pull request that turns it on again is judged with the base's state (REQ-KITOFF-04)
+        head = self.branch("turn-on", {"sdd/sdd.toml": self.base_toml})
+        self.assertEqual(self.state("main"), (merge, []))
+        self.assertEqual(self.state(head), (None, []))
+        import subprocess, os
+        r = subprocess.run([sys.executable, "-B", str(Path(review_evidence.__file__)), "--kit-state", "--ref", "main"],
+                           env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, f"off since {merge}"), r.stderr)
+
+    def test_any_doubt_is_on(self):
+        self.write("sdd/sdd.toml", self.base_toml + "off = false\n"); self.commit("off = false")
+        self.assertEqual(self.state()[0], None)   # a refused value was never set
+        self.write("sdd/sdd.toml", self.base_toml.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "x"') + OFF)
+        self.commit("off with a configuration problem")
+        since, notes = self.state()
+        self.assertIsNone(since); self.assertIn("has a problem", notes[0])
+        self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("off")
+        self.assertIsNotNone(self.state()[0])
+        for bad in ("--output=x", "", "no-such-ref"):   # never an option, never an unreadable revision
+            self.assertIsNone(self.state(bad)[0], bad)
+        shallow = self.tmp / "shallow"   # a shallow clone hides the commit that set it: on
+        import subprocess
+        subprocess.run(["git", "clone", "-q", "--depth=1", self.root.as_uri(), str(shallow)], check=True, capture_output=True)
+        since, notes = review_evidence.kit_state("HEAD", shallow)
+        self.assertIsNone(since); self.assertIn("shallow", notes[0])
+        with unittest.mock.patch.dict(sys.modules, {"kit": None}):   # kit.py not beside the tool (a vendored copy)
+            since, notes = self.state()
+        self.assertIsNone(since); self.assertIn("was not found", notes[0])
+
+    def test_guarded_changes(self):
+        self.turn_off()
+        cases = {
+            "readme": ({"README.md": "x\n"}, []),
+            "only off removed": ({"sdd/sdd.toml": self.base_toml}, []),
+            "comment only": ({"sdd/sdd.toml": self.base_toml.replace("[review]", "[review]\n# note", 1) + OFF}, ["sdd/sdd.toml"]),
+            "review value": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["someone"]') + OFF}, ["sdd/sdd.toml"]),
+            "enforcement value": ({"sdd/sdd.toml": self.base_toml.replace("live_session_hours = 6", "live_session_hours = 9", 1) + OFF}, ["sdd/sdd.toml"]),
+            "roles value": ({"sdd/sdd.toml": self.base_toml.replace('approver = "Stephen Cheng"', 'approver = "Someone Else"', 1) + OFF}, ["sdd/sdd.toml"]),
+            "pin key": ({"sdd/sdd.toml": self.base_toml.replace('package = ""', 'package = "ghcr.io/o/sdd-kit"', 1) + OFF}, ["sdd/sdd.toml"]),
+            "off and a key": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["someone"]')}, ["sdd/sdd.toml"]),
+            "deleted config": ({"sdd/sdd.toml": None}, ["sdd/sdd.toml"]),
+            "installer": ({"sdd/kit.py": "# changed\n"}, ["sdd/kit.py"]),
+            "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
+            "review workflow deleted": ({".github/workflows/review-evidence.yml": None}, [".github/workflows/review-evidence.yml"]),
+            "update workflow": ({".github/workflows/kit-update.yml": "x\n"}, [".github/workflows/kit-update.yml"]),
+            "rerun workflow": ({".github/workflows/review-evidence-rerun.yml": "x\n"}, []),   # not one of the three
+        }
+        for name, (edits, want) in cases.items():
+            with self.subTest(name):
+                head = self.branch(name.replace(" ", "-"), edits)
+                self.assertEqual(review_evidence.guarded_changes("main", head, self.root), want)
+        self.assertIsNone(review_evidence.guarded_changes("main", "f" * 40, self.root))   # an unknown head: cannot tell
+        self.assertIsNone(review_evidence.guarded_changes("main", "--output=x", self.root))
+
+    def test_only_off_changed(self):
+        import os
+        base = '[project]\nname = "x"\n\n[kit]\npackage = ""\n'
+        for force in ("0", "1"):
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                only = review_evidence.only_off_changed
+                self.assertTrue(only(base + "off = true\n", base))
+                self.assertTrue(only(base, base + "off = true   # off\n"))
+                self.assertFalse(only(base + "off = true\n", base.replace('"x"', '"y"')))
+                self.assertFalse(only(base, base + "# a comment\n"))
+                self.assertFalse(only(base, None))
+                self.assertFalse(only(base, base + "off = [\n"))   # unreadable
+                # [project] off is no [kit] setting
+                self.assertFalse(only(base, base.replace('name = "x"\n', 'name = "x"\noff = true\n')))
+        # a line that only looks like the setting, inside a multi-line string of another table, is a change
+        a = '[kit]\npackage = ""\n[docs]\nnote = """\n[kit]\noff = 1\n"""\n'
+        self.assertFalse(review_evidence.only_off_changed(a, a.replace("off = 1\n", "")))
+
+    def test_judge_while_off(self):
+        since = "c" * 40
+        approve = [rv("cyberskill-demo", "APPROVED")]
+        LIST = ["zintaen", "cyberskill-demo"]
+        def no_reviews(): raise AssertionError("reviews asked while nothing guarded changed")
+        passed, lines = review_evidence.judge(since, "someone", H, ["zintaen"], LIST, no_reviews, lambda: [])
+        self.assertTrue(passed); self.assertIn(f"kit off since {since}", lines[-1])
+        for author in ("zintaen", "someone"):   # an exempt and a non-exempt author
+            for guarded in (lambda: ["sdd/sdd.toml"], lambda: None):
+                with self.subTest(author=author, guarded=guarded()):
+                    passed, lines = review_evidence.judge(since, author, H, ["zintaen"], LIST, lambda: [], guarded)
+                    self.assertFalse(passed); self.assertIn("no author exempt", lines[0]); self.assertIn(f"kit off since {since}", lines[0])
+                    passed, _ = review_evidence.judge(since, author, H, ["zintaen"], LIST, lambda: approve, guarded)
+                    self.assertTrue(passed)
+        # on: the rule as it stands, exemptions included
+        self.assertTrue(review_evidence.judge(None, "zintaen", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
+        self.assertFalse(review_evidence.judge(None, "someone", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
+
+    def test_main_reads_the_base_checkout(self):
+        import os
+        merge = self.turn_off()
+        heads = {"readme": self.branch("pr-readme", {"README.md": "x\n"}),
+                 "installer": self.branch("pr-kit", {"sdd/kit.py": "# changed\n"})}
+        env = {"REPO": "o/r", "PR": "1", "AUTHOR": "zintaen"}
+        for name, want in (("readme", 0), ("installer", 1)):
+            with self.subTest(name), unittest.mock.patch.dict(os.environ, {**env, "HEAD": heads[name]}), \
+                    unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[]), \
+                    unittest.mock.patch.object(review_evidence, "review_config", return_value=(["zintaen"], [])), \
+                    unittest.mock.patch("sdd_config.ROOT", self.root):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out): code = review_evidence.main([])
+                self.assertEqual(code, want, out.getvalue()); self.assertIn(f"kit off since {merge}", out.getvalue())
+
+    def test_status_check_passes_while_off(self):
+        import os, subprocess
+        status = Path(review_evidence.__file__).with_name("status.py")
+        env = {**os.environ, "SDD_ROOT": str(self.root)}
+        for k in ("SDD_KIT_REF", "GITHUB_BASE_REF"): env.pop(k, None)
+        r = subprocess.run([sys.executable, "-B", str(status), "--check"], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 1, r.stdout[-2000:])   # on: the fixture has no records, the check fails
+        merge = self.turn_off()
+        r = subprocess.run([sys.executable, "-B", str(status), "--check"], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        self.assertIn(f"kit off since {merge}", r.stdout)
+        head = self.branch("turn-on", {"sdd/sdd.toml": self.base_toml})   # checked out, judged with the base's state
+        self.git("checkout", "-q", head)
+        self.git("update-ref", "refs/remotes/origin/main", "main")   # a pull-request run's remote base branch
+        for ref_env, want in (({"SDD_KIT_REF": "main"}, 0), ({"GITHUB_BASE_REF": "main"}, 0), ({}, 1)):
+            with self.subTest(ref_env):   # HEAD (the turning-on head) is on; the base is off
+                r = subprocess.run([sys.executable, "-B", str(status), "--check"], env={**env, **ref_env},
+                                   capture_output=True, text=True, timeout=300)
+                self.assertEqual(r.returncode, want, r.stdout[-2000:])
+                self.assertEqual(f"kit off since {merge}" in r.stdout, want == 0)
+
+
+class KitOffWorkflows(unittest.TestCase):
+    """The three workflow templates read the kit's state from the base branch with its whole history."""
+    T = Path(__file__).resolve().parent / "templates"
+
+    def test_templates(self):
+        gate = (self.T / "sdd-gate.yml").read_text(encoding="utf-8")
+        self.assertIn("review_evidence.py --kit-state --ref \"$SDD_KIT_REF\"", gate)
+        self.assertEqual(gate.count("SDD_KIT_REF: ${{ github.event.pull_request.base.sha || github.sha }}"), 2)
+        self.assertIn("fetch-depth: 0", gate)
+        self.assertIn("if: steps.kit.outputs.off != 'true'\n        run: python3 @@TOOLS@@/sdd_docs.py --check", gate)
+        # the installed form drops the tool tests with this pattern (sdd_init.py): name and run stay adjacent
+        self.assertRegex(gate, r"      - name: Tool tests[^\n]*\n        run: test \"\$\{\{ steps.kit.outputs.off \}\}\" = true \|\| ")
+        rev = (self.T / "review-evidence-installed.yml").read_text(encoding="utf-8")
+        self.assertIn("fetch-depth: 0", rev); self.assertNotIn("--depth=1", rev)
+        self.assertLess(rev.index('git fetch --no-tags -q origin "$HEAD"'), rev.index("run: python3 .sdd/kit/sdd/tools/review_evidence.py"))
+        upd = (self.T / "kit-update.yml").read_text(encoding="utf-8")
+        check = upd.split("\n  propose:\n")[0]
+        self.assertIn("fetch-depth: 0", check); self.assertIn("sdd/kit.py state --root . --ref HEAD", check)
+        self.assertLess(check.index("id: kit"), check.index("id: up"))
+        self.assertIn("id: up\n        if: steps.kit.outputs.off != 'true'", check)
 
 
 if __name__ == "__main__":

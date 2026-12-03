@@ -21,14 +21,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
-          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit
+          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; the kit's state names the
+                                # commit that turned it off, which needs the base branch's whole history
           fetch-tags: true      # custody tags
-@@KIT_STEP@@      - name: Records check
+@@KIT_STEP@@      - name: Kit state ([kit] off in sdd/sdd.toml as on the base branch; on a push, as pushed)
+        id: kit
+        env:
+          SDD_KIT_REF: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          state=$(python3 @@TOOLS@@/review_evidence.py --kit-state --ref "$SDD_KIT_REF") || state=on
+          echo "kit: $state"
+          case "$state" in
+            "off since "*) echo "::notice::kit $state: the kit is off in this repository, the gate passes without checking"
+                           echo "off=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "off=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Records check
+        env:   # while the kit is off it says "kit off since <commit>" and passes
+          SDD_KIT_REF: ${{ github.event.pull_request.base.sha || github.sha }}
         run: python3 @@TOOLS@@/status.py --check
       - name: Generated status blocks are current
+        if: steps.kit.outputs.off != 'true'
         run: python3 @@TOOLS@@/sdd_docs.py --check
       - name: Tool tests (seeded faults must fail)
-        run: python3 -m unittest discover -s @@TOOLS@@ -p 'test_*.py'
+        run: test "${{ steps.kit.outputs.off }}" = true || python3 -m unittest discover -s @@TOOLS@@ -p 'test_*.py'
       - name: Read-only view of the records (sdd_view.py)
         if: always()
         run: python3 @@TOOLS@@/sdd_view.py --out sdd-view/index.html

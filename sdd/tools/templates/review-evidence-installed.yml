@@ -12,6 +12,9 @@
 # changed base is judged again. Before an approval it fails on purpose ("waiting for ..."); each edit adds one more run
 # on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
+# While the base branch sets [kit] off = true in sdd/sdd.toml, the check says "kit off since <commit>" and passes,
+# except for a pull request that changes sdd/sdd.toml in anything but the off setting, sdd/kit.py, sdd-gate.yml,
+# review-evidence.yml or kit-update.yml: that one needs the approval above, whoever its author is.
 # It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
 # not needed when the package is public).
 # Make both `gate` and `review-evidence` required status checks of the working branch (`gate` is sdd-gate.yml).
@@ -39,10 +42,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0   # while the kit is off, the commit that turned it off is found in the base branch's whole history
           sparse-checkout: |
             /sdd/kit.py
             /sdd/sdd.toml
           sparse-checkout-cone-mode: false
+      - name: The pull request's head commit (while the kit is off, what it changes decides whether an approval is needed)
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: while the kit is off, the review rule then applies with no author exempt"
       - name: The pull request that adopts the kit brings the installer its base lacks
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -50,7 +58,7 @@ jobs:
           set -euo pipefail
           if [ -f sdd/kit.py ]; then exit 0; fi   # every later pull request: the base branch's pin and installer
           echo "::notice::the base branch has no sdd/kit.py: this pull request adopts the SDD kit, so its own sdd/kit.py and sdd/sdd.toml install the kit that judges it"
-          git fetch --no-tags --depth=1 origin "$HEAD"
+          git fetch --no-tags origin "$HEAD"   # no --depth: a shallow clone would hide the kit's state
           mkdir -p sdd
           git show "$HEAD:sdd/kit.py" > sdd/kit.py
           git show "$HEAD:sdd/sdd.toml" > sdd/sdd.toml
@@ -59,7 +67,7 @@ jobs:
           SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I sdd/kit.py install --root .
-      - name: Approval on the head commit, unless the author's approval is optional
+      - name: Approval on the head commit, unless the author's approval is optional (or the kit is off)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

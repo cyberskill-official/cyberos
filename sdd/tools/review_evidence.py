@@ -11,10 +11,18 @@ with a space, such as `<paste my actual output>`) does not count (PRG-239) — a
 .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a pull request cannot change the
 rule that judges it. Standard library only.
 
+While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
+says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
+anything but the off setting alone, or sdd/kit.py, or one of the three workflow files the kit writes: then the rule
+above applies with no author exempt (proposal 35, REQ-KITOFF-03). kit_state() is the one function that decides the
+state for this check, for status.py --check and for the gate workflow (`--kit-state`); any doubt leaves the kit on.
+
   REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 <tools>/review_evidence.py
+  python3 <tools>/review_evidence.py --kit-state [--ref REF]   print "on" or "off since <commit>" (REF default HEAD)
   (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository)
+The check needs the base branch's whole history and the pull request's head commit; the workflow fetches both.
 """
-import json, os, re, subprocess, sys
+import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -98,13 +106,152 @@ def optional_authors(path=None):
     return review_config(path)[0]
 
 
-def main():
-    repo, pr, author, head = (os.environ[k] for k in ("REPO", "PR", "AUTHOR", "HEAD"))
+# --- the kit's off setting (plan §23; REQ-KITOFF-02 to REQ-KITOFF-04) ----------------------------------------------
+CONFIG_REL = "sdd/sdd.toml"
+# what the review rule still covers while the kit is off, beside sdd/sdd.toml (proposal 35, REQ-KITOFF-03): the
+# installer and the three workflow files an installed kit writes under .github/workflows/
+KIT_GUARDED = ("sdd/kit.py", ".github/workflows/sdd-gate.yml", ".github/workflows/review-evidence.yml",
+               ".github/workflows/kit-update.yml")
+OFF_SINCE = re.compile(r"off since ([0-9a-f]{40}|[0-9a-f]{64})")
+
+
+def _git(root, *args):
+    """stdout of one git command in `root`, or None when it fails."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def _is_rev(rev):   # a revision git cannot read as an option
+    return isinstance(rev, str) and bool(rev) and not rev.startswith("-") and not any(c.isspace() or c == "\0" for c in rev)
+
+
+def kit_state(ref="HEAD", root=None):
+    """(commit, notes): the commit that turned the kit off when it is off on `ref`, else None (the kit is on); notes
+    explain an "on" that a problem decided. Off needs all three: the configuration as committed at `ref` loads with no
+    problem, sdd_config.kit_off() reads it as off, and kit.py's state() finds the commit that set it on `ref`'s
+    first-parent history (it needs the whole history). Anything else is on, so the checks run in full."""
+    import sdd_config
+    root = Path(root) if root else sdd_config.ROOT
+    if not _is_rev(ref):
+        return None, [f"kit: {ref!r} is not a revision: the kit is on"]
+    text = _git(root, "show", f"{ref}:{CONFIG_REL}")
+    if text is None:
+        return None, []   # no configuration there (the pull request that adopts the kit): on
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "sdd.toml"
+        path.write_text(text, encoding="utf-8")
+        cfg, problems = sdd_config.load(path)
+    if not sdd_config.kit_off(cfg):
+        return None, []
+    problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
+    if problems:
+        return None, [f"kit: [kit] off = true on {ref}, but the configuration there has a problem ({problems[0]}): "
+                      "the kit is on"]
+    try:
+        import kit   # beside this file in the kit's own repository and in an installed release
+        state = kit.state(root, root / CONFIG_REL, ref)
+    except Exception as e:   # kit.py missing, a shallow clone, an unreadable history: on
+        return None, [f"kit: [kit] off = true on {ref}, but the commit that set it was not found ({e}): the kit is on"]
+    m = OFF_SINCE.fullmatch(state.strip())
+    if not m:
+        return None, [f"kit: sdd_config reads [kit] off = true on {ref}, kit.py reads {state.strip()!r}: the kit is on"]
+    return m.group(1), []
+
+
+_TABLE = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
+_OFF_LINE = re.compile(r"\s*off\s*=")
+
+
+def _without_off_lines(text):
+    out, table = [], None
+    for line in text.splitlines(keepends=True):
+        m = _TABLE.match(line)
+        if m:
+            table = m.group(1)
+        elif table == "kit" and _OFF_LINE.match(line):
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def only_off_changed(before, after):
+    """True when two texts of sdd/sdd.toml differ in nothing but the [kit] off setting: equal once every off line of
+    [kit] is dropped, and equal as parsed once kit.off is dropped (so a line that only looks like the setting, inside a
+    multi-line string, still counts as a change). A missing or unreadable text is a change."""
+    import sdd_config
+    if before is None or after is None or _without_off_lines(before) != _without_off_lines(after):
+        return False
+    loads = sdd_config._toml_reader()[0]
+    try:
+        a, b = loads(before), loads(after)
+    except Exception:
+        return False
+    for data in (a, b):
+        if isinstance(data.get("kit"), dict):
+            data["kit"].pop("off", None)
+    return a == b
+
+
+def guarded_changes(base, head, root=None):
+    """The paths the review rule still covers while the kit is off that the pull request changes (head against its
+    merge base with `base`, as the pull request shows them), sorted; None when git cannot tell."""
+    import sdd_config
+    root = Path(root) if root else sdd_config.ROOT
+    if not (_is_rev(base) and _is_rev(head)):
+        return None
+    mb = _git(root, "merge-base", base, head)
+    mb = mb.strip() if mb else None
+    names = _git(root, "diff", "--name-only", "--no-renames", "-z", mb, head, "--") if mb else None
+    if names is None:
+        return None
+    changed = {n for n in names.split("\0") if n}
+    out = [p for p in KIT_GUARDED if p in changed]
+    if CONFIG_REL in changed and not only_off_changed(_git(root, "show", f"{mb}:{CONFIG_REL}"),
+                                                       _git(root, "show", f"{head}:{CONFIG_REL}")):
+        out.append(CONFIG_REL)
+    return sorted(out)
+
+
+def judge(since, author, head, exempt, approvers, reviews, guarded):
+    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews` and `guarded` are
+    callables, asked only when the answer needs them."""
+    if since is None:
+        return decide(reviews(), author, head, exempt, approvers)
+    g = guarded()
+    if g == []:
+        return True, [f"kit off since {since}: the kit is off in this repository, and this pull request changes nothing "
+                      "the review rule still covers while it is off",
+                      f"review-evidence: passed — kit off since {since}"]
+    what = "git cannot tell what this pull request changes" if g is None else f"this pull request changes {', '.join(g)}"
+    passed, lines = decide(reviews(), author, head, [], approvers)
+    return passed, [f"kit off since {since}, but {what}: the project's review rule applies, with no author exempt"] + lines
+
+
+def fetch_reviews(repo, pr):
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews", "--jq", ".[]"],
                          capture_output=True, text=True, check=True).stdout
-    reviews = [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["--kit-state"]:
+        if not (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--ref")):
+            print("usage: review_evidence.py --kit-state [--ref REF]", file=sys.stderr)
+            return 2
+        since, notes = kit_state(argv[2] if len(argv) == 3 else "HEAD")
+        for n in notes: print(n, file=sys.stderr)
+        print(f"off since {since}" if since else "on")
+        return 0
+    repo, pr, author, head = (os.environ[k] for k in ("REPO", "PR", "AUTHOR", "HEAD"))
+    since, notes = kit_state("HEAD")   # the workflow checks out the base branch: its configuration and history
+    for n in notes: print(n)
     exempt, approvers = review_config()
-    passed, lines = decide(reviews, author, head, exempt, approvers)
+    passed, lines = judge(since, author, head, exempt, approvers, lambda: fetch_reviews(repo, pr),
+                          lambda: guarded_changes("HEAD", head))
     for line in lines: print(line)
     return 0 if passed else 1
 
