@@ -56,7 +56,7 @@ const STATEMENT = "Acting where no person directs the session, this identity may
 const MATERIAL = sha("the material's exact JSON text, by fixture");
 
 let identity: string; let credential: string; let device: string; let draft: string;
-let local: string; let attested: string; let cloud: string; let withdrawn: string;
+let local: string; let attested: string; let cloud: string; let disabled: string;
 /** A device owned by the identity, inserted by direct SQL (no route pairs one: pair_person_only), with its token. */
 let agentDevice: string; let agentDeviceId: string;
 /** Every console line of the suite, read by the last check: the credential appears in none (row GOD-01). */
@@ -81,6 +81,11 @@ const cancel = (id: string) => rpc("cancel_inference_job", { p_job: id, p_actor:
 const end = (id: string) => q(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null where id = $1`, [id]);
 
 beforeAll(async () => {
+  // every console line from the first, before boot() and the identity's registration (review round 2, B-L2)
+  for (const m of ["log", "info", "warn", "error", "debug"] as const) {
+    const orig = console[m] as (...a: unknown[]) => void; consoleOriginals.set(m, orig);
+    console[m] = (...a: unknown[]) => { lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : typeof x === "string" ? x : JSON.stringify(x))).join(" ")); };
+  }
   PATHS.set(claim, () => "/api/v1/connector/claim");
   for (const [h, x] of [[renew, "renew"], [result, "result"], [fail, "fail"]] as const) PATHS.set(h, (p) => `/api/v1/connector/jobs/${p.jobId}/${x}`);
   PATHS.set(codes, () => "/api/v1/devices/pairing-codes");
@@ -93,22 +98,18 @@ beforeAll(async () => {
   await rpc("save_draft", { p_project: state.project, p_draft: draft, p_expected_version: 0, p_content: JSON.stringify({ intent: "v1" }), p_actor: U.demo, p_request_id: rid() });
   const profile = async (name: string, tier: string) => (await q<{ id: string }>(
     `insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, $2) returning id`, [name, tier])).rows[0].id;
-  local = await profile("local-t1", "T1"); attested = await profile("local-t2", "T2"); withdrawn = await profile("local-t1-withdrawn", "T1");
+  local = await profile("local-t1", "T1"); attested = await profile("local-t2", "T2"); disabled = await profile("local-t1-disabled", "T1");
   cloud = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd)
     values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`)).rows[0].id;
   await q(`update org_policy set cap_usd = 1000 where id = 1`);
   await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [cloud, U.stephen]);
-  for (const p of [local, attested, cloud, withdrawn]) await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, p, U.stephen]);
+  for (const p of [local, attested, cloud, disabled]) await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, p, U.stephen]);
   as(U.demo);
   const code = (await res(codes(req("POST", { requestId: rid() })))).body.code;
   device = (await res(pair(req("POST", { code, deviceName: "demo's workstation" })))).body.device_token;
   as(U.stephen);
   agentDevice = newToken();
   agentDeviceId = (await q<{ id: string }>(`insert into devices (user_id, name, token_hash) values ($1, 'agent device by fixture', $2) returning id`, [identity, hashToken(agentDevice)])).rows[0].id;
-  for (const m of ["log", "info", "warn", "error", "debug"] as const) {
-    const orig = console[m] as (...a: unknown[]) => void; consoleOriginals.set(m, orig);
-    console[m] = (...a: unknown[]) => { lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : typeof x === "string" ? x : JSON.stringify(x))).join(" ")); };
-  }
 });
 /** A job held by the identity's own device, set by fixture: no claim of that device ever takes the identity's job. */
 async function heldByAgentDevice(id: string): Promise<string> {
@@ -225,10 +226,19 @@ describe("a device owned by an identity never takes the identity's job (ADR-016 
 
 describe("the identity's overloads make a device's other checks too (review round 1, L6)", () => {
   it("REQ-AI-13: a job whose profile is no longer enabled for the project is not handed out; it ends refused", async () => {
-    const id = await identityJob(withdrawn);
-    await q(`update profiles set enabled = false where id = $1`, [withdrawn]);
+    const id = await identityJob(disabled);
+    await q(`update profiles set enabled = false where id = $1`, [disabled]);
     expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
     expect(await job(id)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable", identity_id: null });
+  });
+  it("REQ-AI-13: a job of a project whose AI is paused is not handed out; it ends refused paused (review round 2, B-L3)", async () => {
+    const id = await identityJob();
+    await q(`insert into project_settings (project_id, ai_paused, paused_reason) values ($1, true, 'paused for the test')
+      on conflict (project_id) do update set ai_paused = true, paused_reason = excluded.paused_reason`, [state.project]);
+    try {
+      expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
+      expect(await job(id)).toMatchObject({ status: "refused", refusal_reason: "paused", identity_id: null, claim_id: null });
+    } finally { await q(`update project_settings set ai_paused = false, paused_reason = null where project_id = $1`, [state.project]); }
   });
   it("an expired queued job is not handed out; it ends expired, the event saying the identity did not claim it", async () => {
     const id = await identityJob();
@@ -341,11 +351,15 @@ describe("once it no longer holds GOD, each call is refused `not_god_holder` (AD
     expect(await job(held)).toMatchObject({ status: "claimed", result_proposal_id: null });
     expect(await rpc("cloud_claim", { p_job: sent })).toMatchObject({ status: "refused", job_id: sent, reason: "requester_not_member" });
     expect((await job(sent)).status).toBe("refused");
-    // the identity's own device: its claim and renew no longer pass inference_admitted (review round 1, M1)
+    // the identity's own device: its claim and renew no longer pass inference_admitted (review round 1, M1). The refusal is that
+    // check's plain ERR_FORBIDDEN, so it alone decides: job_renew's membership check after it would name not_god_holder (round 2, B-L1)
     const boxJob = await identityJob();
-    expect((await call(agentDevice, claim)).status).toBe(403);
+    const plain = { status: 403, body: { error: "FORBIDDEN", message: "FORBIDDEN" } };
+    const boxClaim = await call(agentDevice, claim);
+    expect(boxClaim).toMatchObject(plain); expect(boxClaim.body.reason).toBeUndefined();
     const claimId = await heldByAgentDevice(boxJob);
-    expect((await call(agentDevice, renew, { claimId }, { jobId: boxJob })).status).toBe(403);
+    const boxRenew = await call(agentDevice, renew, { claimId }, { jobId: boxJob });
+    expect(boxRenew).toMatchObject(plain); expect(boxRenew.body.reason).toBeUndefined();
     expect(await job(boxJob)).toMatchObject({ status: "claimed", device_id: agentDeviceId, claim_id: claimId });
   });
 });
