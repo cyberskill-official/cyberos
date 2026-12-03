@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { resolveFinding } from "@/domain/deliveries";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ findingId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ findingId: string }> }) => handle(req, async () => {
   const { findingId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await resolveFinding(transitionClient(), findingId, await json(req), actorId), { status: 201 });
 });

@@ -8,6 +8,7 @@ import { STAGES, primaryAction, stageOf, type Stage } from "@/ui/steps";
 import { ROLES, type RoleId } from "@/ui/roles";
 import { EXAMPLE, EXAMPLE_ACTORS, EXAMPLE_MARK } from "@/ui/example";
 import { ExampleDelivery, ExamplePackage, ExampleRevision, ExampleStage, exampleWords } from "@/ui/ExampleView";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 // The example (T-DAY01-08; REQ-DAY-09, AC-DAY-06, AC-77 example part; plan §19 "Help and example"): `/help/example?stage=&role=`
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 // sign-in screen. No form, no request route, no hook: the only links are to other stages and roles of the example and to help.
 
 export default async function Example({ searchParams }: { searchParams?: Promise<{ stage?: string | string[]; role?: string | string[]; signin?: string | string[] }> }) {
+  const moduleOff = await offScreen("/help/example"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const actorId = await currentUserId();
   const q = (await searchParams) ?? {};
   if (!actorId) return <Gate state="signed-out" signin={typeof q.signin === "string" ? q.signin : undefined} />;

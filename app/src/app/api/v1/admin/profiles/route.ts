@@ -11,7 +11,7 @@ import { requireUuid } from "@/domain/membership";
 import { addCatalogProfile } from "@/domain/inference";
 import { actor, handle, json } from "../../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await addCatalogProfile(transitionClient(), b, actorId, requireUuid(b.requestId, "requestId")), { status: 201 });
 });

@@ -8,7 +8,7 @@ import { recordAttestation } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
 import { requireText, requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ deviceId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ deviceId: string }> }) => handle(req, async () => {
   const { deviceId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   if (!b.statements || typeof b.statements !== "object" || Array.isArray(b.statements)) throw new DomainError("UNPROCESSABLE", "statements must be an object");
   const expiresAt = b.expiresAt == null ? null : requireText(b.expiresAt, "expiresAt", 40);

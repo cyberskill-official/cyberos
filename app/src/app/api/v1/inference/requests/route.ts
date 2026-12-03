@@ -12,7 +12,7 @@ import { actor, handle, json } from "../../../_lib";
 
 export const maxDuration = 300;   // SEND_ROUTE_MAX_DURATION_S (src/domain/providers): the send after the answer runs within it (ADR-010 point 5)
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   const r = await createInferenceRequest(transitionClient(), {
     conversationId: requireUuid(b.conversationId, "conversationId"),

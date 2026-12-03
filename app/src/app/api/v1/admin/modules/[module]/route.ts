@@ -8,7 +8,7 @@ import { requireUuid } from "@/domain/membership";
 import { setModuleState } from "@/domain/modules";
 import { actor, handle, json } from "../../../../_lib";
 
-export const PUT = (req: Request, ctx: { params: Promise<{ module: string }> }) => handle(async () => {
+export const PUT = (req: Request, ctx: { params: Promise<{ module: string }> }) => handle(req, async () => {
   const { module } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await setModuleState(transitionClient(), { module, state: b.state, actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });

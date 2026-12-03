@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
-import { MODULES, moduleStates, switchableIds } from "@/domain/modules";
+import { MODULES, moduleStates, offeredIn, switchableIds } from "@/domain/modules";
 import { helpTerms } from "@/ui/help";
 import { frameData } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
@@ -8,6 +8,7 @@ import { TERMS, termId } from "@/ui/terms";
 import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
 // a role's sentence is its glossary term's (as roleSentence; tests/ui/roles holds every role's term in the glossary)
 import { ROLES, ROLE_LAYOUT, type LayoutScreen } from "@/ui/roles";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 // Help (T-DAY01-07; REQ-DAY-07, REQ-DAY-08; plan §19 "Help and example"): one page in three parts, each generated from the
@@ -30,10 +31,13 @@ const LAYOUT: Record<LayoutScreen, string> = {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default async function Help({ searchParams }: { searchParams?: Promise<{ stage?: string | string[]; signin?: string | string[] }> }) {
+  const moduleOff = await offScreen("/help"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const actorId = await currentUserId();
   const q = (await searchParams) ?? {};
   if (!actorId) return <Gate state="signed-out" signin={typeof q.signin === "string" ? q.signin : undefined} />;
-  const [frame, states] = await Promise.all([frameData(), moduleStates(transitionClient(), switchableIds(MODULES))]);
+  // the states read once (DEC-248 clause 2): help's terms, its example links and the frame's entries all use this read
+  const states = await moduleStates(transitionClient(), switchableIds(MODULES));
+  const frame = await frameData(states);
   const terms = helpTerms(states);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
   return (
@@ -55,7 +59,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
             <li key={id} id={`stage-${id}`} className="cs-stepper-step" data-status={id === current ? "current" : undefined} aria-current={id === current ? "step" : undefined}>
               <span className="cs-stepper-bar" aria-hidden="true" />
               <span className="cs-stepper-title">{s.title}</span>
-              <span className="cs-stepper-description">{s.next} {s.actor ? `Who acts: the ${s.actor}.` : "Nobody needs to act."} <Link href={`/help/example?stage=${id}`}>See the example at this stage</Link></span>
+              <span className="cs-stepper-description">{s.next} {s.actor ? `Who acts: the ${s.actor}.` : "Nobody needs to act."} {offeredIn(states, `/help/example?stage=${id}`) && <Link href={`/help/example?stage=${id}`}>See the example at this stage</Link>}</span>
             </li>))}
         </ol>
         <h3>What waits on My work</h3>

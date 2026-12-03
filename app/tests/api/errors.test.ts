@@ -25,7 +25,7 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
   });
   it("a route answering an untagged error returns 500 INTERNAL and does not echo the database text", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const r = await res(handle(async () => { throw fromPostgres({ message: 'column "secret_col" of relation "users" does not exist' }); }));
+    const r = await res(handle(req("GET"), async () => { throw fromPostgres({ message: 'column "secret_col" of relation "users" does not exist' }); }));
     expect(r.status).toBe(500); expect(r.body).toEqual({ error: "INTERNAL" });
     expect(JSON.stringify(r.body)).not.toContain("secret_col");
     expect(spy).toHaveBeenCalled(); spy.mockRestore();

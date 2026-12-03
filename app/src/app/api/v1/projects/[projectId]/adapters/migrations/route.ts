@@ -8,7 +8,7 @@ import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
 import { applyMigration, dryRunMigration, rollbackMigration } from "@/domain/adapterMigration";
 import { actor, handle, json } from "../../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(req, async () => {
   const { projectId } = await ctx.params; const actorId = await actor(); const b = await json(req); const p = requireUuid(projectId, "projectId");
   const run = b.action === "dry_run" ? dryRunMigration : b.action === "apply" ? applyMigration : b.action === "rollback" ? rollbackMigration : null;
   if (!run) throw new DomainError("UNPROCESSABLE", "action must be dry_run, apply or rollback");

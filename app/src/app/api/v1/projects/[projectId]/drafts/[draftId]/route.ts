@@ -1,38 +1,23 @@
 // PUT /api/v1/projects/:projectId/drafts/:draftId  (architecture §3 "Save draft")
 // 200 saved · 409 conflict (returns both versions) · 401 · 404 not a member or unknown draft · 422 bad body
+// Both methods pass the shared route wrapper and its module guard (T-MOD01-03), which answers errors as this route did.
 import { NextResponse } from "next/server";
-import { currentUserId, sessionClient, transitionClient } from "@/db/server";
-import { DomainError } from "@/domain/errors";
+import { sessionClient, transitionClient } from "@/db/server";
 import { readDraft, saveDraft, validateSaveBody } from "@/domain/drafts";
+import { actor, handle } from "../../../../../_lib";
 
 type Ctx = { params: Promise<{ projectId: string; draftId: string }> };
 
-export async function PUT(req: Request, ctx: Ctx) {
+export const PUT = (req: Request, ctx: Ctx) => handle(req, async () => {
   const { projectId, draftId } = await ctx.params;
-  try {
-    const actorId = await currentUserId();
-    if (!actorId) throw new DomainError("UNAUTHENTICATED");
-    const body = validateSaveBody(await req.json().catch(() => null));
-    const result = await saveDraft(transitionClient(), { projectId, draftId, actorId, ...body });
-    return NextResponse.json(result, { status: result.status === "conflict" ? 409 : 200 });
-  } catch (e) {
-    return errorResponse(e);
-  }
-}
+  const actorId = await actor();
+  const body = validateSaveBody(await req.json().catch(() => null));
+  const result = await saveDraft(transitionClient(), { projectId, draftId, actorId, ...body });
+  return NextResponse.json(result, { status: result.status === "conflict" ? 409 : 200 });
+});
 
-export async function GET(_req: Request, ctx: Ctx) {
+export const GET = (req: Request, ctx: Ctx) => handle(req, async () => {
   const { projectId, draftId } = await ctx.params;
-  try {
-    const actorId = await currentUserId();
-    if (!actorId) throw new DomainError("UNAUTHENTICATED");
-    return NextResponse.json(await readDraft(await sessionClient(), projectId, draftId, actorId));
-  } catch (e) {
-    return errorResponse(e);
-  }
-}
-
-function errorResponse(e: unknown) {
-  if (e instanceof DomainError) return NextResponse.json({ error: e.code, message: e.message }, { status: e.status });
-  console.error(e);
-  return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
-}
+  const actorId = await actor();
+  return NextResponse.json(await readDraft(await sessionClient(), projectId, draftId, actorId));
+});

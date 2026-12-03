@@ -9,7 +9,7 @@ import { requireUuid } from "@/domain/membership";
 import { importProjectArchive, readArchive, requireIdentityMap, requireOrigin } from "@/domain/recovery";
 import { actor, handle, json } from "../../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   const projectId = requireUuid(b.projectId, "projectId"); const requestId = requireUuid(b.requestId, "requestId");
   if (typeof b.archive !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.archive)) throw new DomainError("UNPROCESSABLE", "archive is the zip file, base64");

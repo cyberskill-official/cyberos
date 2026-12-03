@@ -56,13 +56,15 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   );
 }
 
-/** The panel. `projects` null: the read failed, said as such, never shown as no role. `setup` null for a person who is not the
- *  organization owner; "failed" when the owner's read failed. */
-export function FirstRun({ projects, setup, god, children }: { projects: FirstRunProject[] | null; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode }) {
-  const steps = setup && setup !== "failed" ? setupSteps(setup) : [];
+/** The panel. `projects` null: the read failed, said as such, never shown as no role; undefined: the projects' module is off, so
+ *  their part is left out (T-MOD01-03). `setup` null for a person who is not the organization owner; "failed" when the owner's read
+ *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out. */
+export function FirstRun({ projects, setup, god, children, offered = () => true }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
+  offered?: (href: string) => boolean }) {
+  const steps = setup && setup !== "failed" ? setupSteps(setup).filter((s) => offered(s.href)) : [];
   return (
     <section className="cs-card app-flat app-panel" aria-labelledby="first-run"><h2 id="first-run">Your roles</h2>
-      {projects === null ? <p>Your roles could not be read just now; try again shortly. This does not mean you hold no role.</p>
+      {projects === undefined ? null : projects === null ? <p>Your roles could not be read just now; try again shortly. This does not mean you hold no role.</p>
         : projects.length === 0 ? <p>You are in no project yet. The organization owner assigns you to one.</p>
         : projects.map((p) => <ProjectPart key={p.project_id} p={p} />)}
       {setup === "failed" ? <p>The organization&apos;s setup steps could not be read just now.</p>

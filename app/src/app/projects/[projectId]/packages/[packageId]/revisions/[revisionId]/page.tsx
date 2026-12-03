@@ -7,9 +7,11 @@ import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]/revisions/[revisionId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId, revisionId } = await params;
   const l = await loadView<RevisionView>("revision_view", { p_revision: revisionId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;

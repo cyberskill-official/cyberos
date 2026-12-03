@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { createHandoff } from "@/domain/handoffs";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(req, async () => {
   const { revisionId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await createHandoff(transitionClient(), revisionId, await json(req), actorId, new URL(req.url).origin), { status: 201 });
 });

@@ -5,7 +5,7 @@ import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
 import { setAuthorization } from "@/domain/packages";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(req, async () => {
   const { packageId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   if (b.state !== "active" && b.state !== "paused") throw new DomainError("UNPROCESSABLE", "state must be active or paused");
   return NextResponse.json(await setAuthorization(transitionClient(), { packageId, state: b.state, reason: typeof b.reason === "string" ? b.reason : null, actorId, requestId: requireUuid(b.requestId, "requestId") }));

@@ -6,7 +6,7 @@ import { transitionClient } from "@/db/server";
 import { reconcileCapability } from "@/domain/capabilities";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ projectId: string; capabilityId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ projectId: string; capabilityId: string }> }) => handle(req, async () => {
   const { projectId, capabilityId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await reconcileCapability(transitionClient(), requireUuid(projectId, "projectId"), decodeURIComponent(capabilityId), await json(req), actorId), { status: 201 });
 });

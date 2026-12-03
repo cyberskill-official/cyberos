@@ -6,6 +6,7 @@ import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { ReconcileForm, ReleaseForm } from "./CapabilityActions";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { when } from "@/ui/ItemList";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type Target = { package_id: string; package_title: string; revision_id: string; rev: number; revision_sha256: string };
 type Acc = { submission_id: string; delivery_id: string; delivery_title: string; version: number; package_id: string; package_title: string; revision_id: string; rev: number;
@@ -21,6 +22,7 @@ type View = { project: { id: string; name: string }; is_approver: boolean; is_re
 
 // Target vs accepted vs deployed (T-GUI04-04; spec §13; AC-30; C-15): three separate facts per capability, none derived from another.
 export default async function CapabilitiesPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/capabilities"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId } = await params;
   const l = await loadView<View>("capability_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;

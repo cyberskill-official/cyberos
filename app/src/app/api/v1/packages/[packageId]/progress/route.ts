@@ -6,7 +6,7 @@ import { requireUuid } from "@/domain/membership";
 import { PROGRESS_STATUSES, reportProgress } from "@/domain/packages";
 import { actor, handle, json } from "../../../../_lib";
 const STATUSES: readonly string[] = PROGRESS_STATUSES;
-export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(req, async () => {
   const { packageId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   if (typeof b.status !== "string" || !STATUSES.includes(b.status)) throw new DomainError("UNPROCESSABLE", `status must be one of ${STATUSES.join(", ")}`);
   return NextResponse.json(await reportProgress(transitionClient(), { packageId, revisionId: b.revisionId == null ? null : requireUuid(b.revisionId, "revisionId"), taskRef: typeof b.taskRef === "string" ? b.taskRef : null, status: b.status, note: typeof b.note === "string" ? b.note : null, actorId, requestId: requireUuid(b.requestId, "requestId") }), { status: 201 });

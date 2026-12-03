@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { recordSubmissionReview } from "@/domain/deliveries";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ submissionId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ submissionId: string }> }) => handle(req, async () => {
   const { submissionId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await recordSubmissionReview(transitionClient(), submissionId, await json(req), actorId), { status: 201 });
 });
