@@ -112,19 +112,25 @@ def _opens_triple(line: str) -> bool:
     return False
 
 
-_NOT_TOML_NEWLINES = "\v\f\x1c\x1d\x1e\x85\u2028\u2029"   # str.splitlines breaks on these; TOML does not
-_BARE_CR = re.compile(r"\r(?!\n)")                             # nor is a carriage return outside "\r\n" a newline
-
-
-def _toml_lines(text: str, where) -> list[str]:
-    """The lines of an sdd.toml where TOML has them: split on "\n" alone, one trailing "\r" dropped. A character
-    str.splitlines (or another reader) might break a line on, but TOML does not, is refused, so every line reader here
-    and in sdd_config (_kit_off_problems, loads_subset; test_sdd_config.py holds them equal) sees the same lines."""
-    odd = sorted({c for c in text if c in _NOT_TOML_NEWLINES} | ({"\r"} if _BARE_CR.search(text) else set()))
-    if odd:
-        raise KitError(f"{where}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character outside a \"\\r\\n\" line end "
-                       "is not taken in sdd.toml")
+def _toml_lines(text: str) -> list[str]:
+    """The lines of an sdd.toml where TOML has them: split on "\n" alone, one trailing "\r" dropped. Every line reader
+    here, in sdd_config (_kit_off_problems) and in review_evidence (_without_off_lines) splits the same way, so none
+    sees a line boundary, or a comment's end, that tomllib does not (str.splitlines also breaks on U+2028 and others)."""
     return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
+# Without tomllib (Python 3.10) nothing checks the characters TOML refuses, and str.splitlines-style breaks are not
+# TOML's: the fallback refuses a control character other than tab and a "\r\n" line end (a NUL, a DEL, a lone "\r"),
+# a byte order mark, and the line separators U+0085, U+2028 and U+2029, anywhere in the file. With tomllib, tomllib
+# judges the characters (sdd_config.loads_subset refuses the same set).
+_FALLBACK_REFUSED = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029\ufeff]|\r(?!\n)")
+
+
+def _fallback_refusals(text: str, where) -> None:
+    odd = sorted({m.group(0) for m in _FALLBACK_REFUSED.finditer(text)})
+    if odd:
+        raise KitError(f"{where}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character (outside a \"\\r\\n\" line end) "
+                       "is not taken in sdd.toml without tomllib (Python 3.10)")
 
 
 _KIT_HEADER_LIKE = re.compile(r"""\s*\[\[?\s*["']?kit["']?\s*(?:[.\]])""")
@@ -137,11 +143,11 @@ def _read_kit_table(text: str, where: str) -> dict | None:
     # or an off line inside a multi-line string as the real thing, so once a line's code (not its comment, not a
     # one-line string) opens one, any later [kit] header or off key is refused. A multi-line string inside [kit]
     # itself is refused below as a line that is not `key = "string"`.
-    # Lines are what TOML calls lines (_toml_lines), so this reader never sees a line boundary, or a comment's end,
-    # that tomllib does not.
+    # Lines are what TOML calls lines (_toml_lines), and _parse_kit has refused the characters tomllib would
+    # (_fallback_refusals), so this reader never sees a line boundary, or a comment's end, that tomllib does not.
     opened = False
     table, inside = None, False
-    for n, line in enumerate(_toml_lines(text, where), 1):
+    for n, line in enumerate(_toml_lines(text), 1):
         s = line.strip()
         if opened and (_KIT_HEADER_LIKE.match(line) or _OFF_KEY_LIKE.match(line)):
             raise KitError(f"{where}:{n}: a [kit] header or an off key after a multi-line string is outside what this "
@@ -189,7 +195,7 @@ def _off_lines(text: str, where) -> int:
     """How many bare `off = true` lines stand directly under a [kit] header; any other way of writing the setting
     (a quoted key, a dotted key, an inline table) is refused."""
     bare, table = 0, None
-    for n, line in enumerate(_toml_lines(text, where), 1):
+    for n, line in enumerate(_toml_lines(text), 1):
         s = line.strip()
         if s.startswith("["):
             m = _HEADER.match(line)
@@ -204,13 +210,15 @@ def _off_lines(text: str, where) -> int:
 
 def _parse_kit(text: str, where) -> dict | None:
     """The [kit] table of an sdd.toml's text (None when it has none), its keys and its off value checked."""
-    bare = _off_lines(text, where)
     tomllib = None
     if os.environ.get("SDD_FORCE_TOML_FALLBACK") != "1":
         try:
             import tomllib   # 3.11+; imported here so the module loads on 3.10
         except ImportError:
             pass
+    if tomllib is None:
+        _fallback_refusals(text, where)
+    bare = _off_lines(text, where)
     if tomllib is not None:
         try:
             table = tomllib.loads(text).get("kit")
@@ -268,12 +276,13 @@ def read_pin(path) -> dict:
 
 
 def rewrite_pin(raw: bytes, version: str, sha256: str) -> bytes:
-    """Replace only the version and sha256 values inside [kit]; every other byte is kept."""
-    lines = raw.decode("utf-8").splitlines(keepends=True)
+    """Replace only the version and sha256 values inside [kit]; every other byte is kept. Lines are TOML's (split on
+    "\n" alone, as _toml_lines), so a U+2028 in a comment or a string is no line break here either."""
+    lines = [line for line in re.split(r"(?<=\n)", raw.decode("utf-8")) if line]
     inside, hits = False, {"version": 0, "sha256": 0}
     for i, line in enumerate(lines):
         if line.lstrip().startswith("["):
-            m = _HEADER.match(line.rstrip("\r\n"))
+            m = _HEADER.match(_toml_lines(line)[0])
             inside = bool(m) and m.group(1) == "kit" and not line.lstrip().startswith("[[")
             continue
         if not inside:
@@ -1017,11 +1026,28 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
 
 def _git(root: Path, *args: str) -> str | None:
     """stdout of one git command in `root`, or None when it fails or git is missing."""
+    out = _git_bytes(root, *args)
+    return None if out is None else out.decode("utf-8", "replace")
+
+
+def _git_bytes(root: Path, *args: str) -> bytes | None:
     try:
         r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _committed_text(root: Path, rev: str, rel: str) -> str | None:
+    """The file `rel` as committed in `rev`, decoded as install reads a file (_read_text: strict UTF-8, no newline
+    translation); None when the revision has no such file. KitError when it is not UTF-8."""
+    raw = _git_bytes(root, "cat-file", "blob", f"{rev}:{rel}")
+    if raw is None:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise KitError(f"{rev}:{rel} is not UTF-8: {e}") from None
 
 
 def _repo_rel(root: Path, config: Path) -> str:
@@ -1037,11 +1063,11 @@ def _repo_rel(root: Path, config: Path) -> str:
 
 def _off_at(root: Path, commit: str, rel: str) -> bool:
     """Whether the file `rel` as committed in `commit` sets [kit] off = true. A revision without the file, or whose
-    [kit] table is refused, was not off."""
-    text = _git(root, "show", f"{commit}:{rel}")
-    if text is None:
-        return False
+    [kit] table (or text: not UTF-8) is refused, was not off."""
     try:
+        text = _committed_text(root, commit, rel)
+        if text is None:
+            return False
         table = _parse_kit(text, f"{commit[:12]}:{rel}")
     except KitError:
         return False
@@ -1089,7 +1115,7 @@ def state(root: Path, config: Path, ref: str | None = None) -> str:
     else:
         _check_ref(ref)
         rel = _repo_rel(root, config)
-        text = _git(root, "show", f"{ref}:{rel}")
+        text = _committed_text(root, ref, rel)   # strict, as install reads it: invalid UTF-8 is refused, never "off"
         if text is None:
             raise KitError(f"cannot read {rel} at {ref}")
         table = _parse_kit(text, f"{ref}:{rel}")

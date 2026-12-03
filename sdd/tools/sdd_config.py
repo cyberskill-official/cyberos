@@ -266,22 +266,19 @@ class _Subset:
                 cur[k] = self.value(); self.eol()
 
 
-# str.splitlines breaks lines on these, and a carriage return outside "\r\n" is no TOML newline: refused by the subset
-# parser and by _kit_off_problems, as kit.py's _toml_lines refuses them (test_sdd_config.py holds the two equal)
-NOT_TOML_NEWLINES = "\v\f\x1c\x1d\x1e\x85\u2028\u2029"
-_BARE_CR = re.compile(r"\r(?!\n)")
-
-
-def _odd_line_breaks(text):
-    return sorted({c for c in text if c in NOT_TOML_NEWLINES} | ({"\r"} if _BARE_CR.search(text) else set()))
+# Without tomllib nothing checks the characters TOML refuses, and the subset parser must see TOML's lines and no other:
+# it refuses a control character other than tab and a "\r\n" line end (a NUL, a DEL, a lone "\r"), a byte order mark,
+# and the line separators U+0085, U+2028 and U+2029, anywhere in the file, as kit.py's _fallback_refusals does
+# (test_kit.py holds the two sets equal). With tomllib, tomllib judges the characters.
+FALLBACK_REFUSED = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029\ufeff]|\r(?!\n)")
 
 
 def loads_subset(text):
     """Parse the kit's TOML subset (see the module docstring); raises TomlSubsetError outside it."""
-    odd = _odd_line_breaks(text)
+    odd = sorted({m.group(0) for m in FALLBACK_REFUSED.finditer(text)})
     if odd:
-        raise TomlSubsetError(f"a {', '.join(f'U+{ord(c):04X}' for c in odd)} character outside a \"\\r\\n\" line end is outside "
-                              "the supported TOML subset")
+        raise TomlSubsetError(f"a {', '.join(f'U+{ord(c):04X}' for c in odd)} character (outside a \"\\r\\n\" line end) is "
+                              "outside the supported TOML subset")
     return _Subset(text).parse()
 
 
@@ -464,10 +461,8 @@ def _kit_off_problems(data, path, text=""):
     """[kit] off is true or absent; `off = false` (or any other value) is refused, and so is any way of writing it but
     one bare `off = true` line under [kit] in a file with no multi-line string; the kit then stays on (REQ-KITOFF-01)."""
     kit = data.get("kit") if isinstance(data.get("kit"), dict) else {}
-    odd = _odd_line_breaks(text)
-    if odd:   # lines as TOML has them, or none: no reader may see a line boundary another does not
-        return [f"{path.name}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character outside a \"\\r\\n\" line end is not taken in sdd.toml"]
     bare, table, other = 0, None, False
+    # lines as TOML has them, as kit.py's _toml_lines splits them: on "\n" alone, one trailing "\r" dropped
     for line in (l[:-1] if l.endswith("\r") else l for l in text.split("\n")):
         s = line.strip()
         if s.startswith("["):
