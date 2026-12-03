@@ -657,7 +657,8 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     it; this repository's .github/workflows/sdd-gate.yml lacks both today, an open item that needs a code owner's
 #     review (review round 8, M-2).
 # (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") is not
-#     read as one path: its digest cites the part after that character, or nothing (review round 8, L-3).
+#     read as one path: its digest cites the part after that character, or nothing; a path followed by a colon and then
+#     a digest (`see x.md: <hex>`) reads as a statement (review round 8, L-3).
 SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
@@ -868,10 +869,9 @@ def god_base():
         if set_in:
             (fail if CI_EVENT in ("pull_request", "push") else warn)(
                 f"{where} holds no readable {CONFIG_REL}, but commit {set_in[1][:12]} since it sets"
-                f" enforcement.god_risks_from_dec = {set_in[0]}: the working branch and the key, which GOD rows are judged by,"
-                f" are read from the base's {CONFIG_REL}, never from the change's own, so this run cannot judge them. Such a"
-                " change cannot pass its own check: it is merged by an owner bypass and recorded by a decision row in an"
-                " analyst session (review rounds 6 and 7, H-1)")
+                f" enforcement.god_risks_from_dec = {set_in[0]}: the working branch {WK or '(none)'} and the key, which GOD rows"
+                f" are judged by, are this change's own here ({source}), so a gate run cannot judge them; adopt with 0 and set"
+                " the key in a later pull request (review rounds 6, 7 and 8, H-1, M-1)")
         else:
             warn(f"{where} holds no readable {CONFIG_REL}: the working branch {WK or '(none)'} is taken from this change's own"
                  f" configuration ({source}), and no commit since the base sets enforcement.god_risks_from_dec above 0 (the"

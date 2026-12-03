@@ -1985,7 +1985,8 @@ class StatusCheck(unittest.TestCase):
                             code, out = run(self.root, env)
                             self.assertEqual(code, 1, out[-3000:])
                             self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
-                            changed = rf"FAIL — configuration: implementation\.branch names {re.escape(named or '')} here but impl/first-wave as committed at"
+                            changed = (rf"FAIL — configuration: implementation\.branch names {re.escape(named or '')} here but impl/first-wave as committed at"
+                                       r" .* merged by an owner bypass and recorded by a decision row in an analyst session")   # round 8: this path keeps its advice
                             (self.assertRegex if named else self.assertNotRegex)(out, changed)
                         self.set_enforcement(god_risks_from_dec=0)   # the change switches the key off: the base's floor holds
                         for env in (None, self.gate()):
@@ -2195,8 +2196,9 @@ class StatusCheck(unittest.TestCase):
         cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_bytes()
         nobase = r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml"
         keyset = (r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml, but commit ([0-9a-f]{12}) since it sets"
-                  r" enforcement\.god_risks_from_dec = 7: .* merged by an owner bypass and recorded by a decision row in an"
-                  r" analyst session")
+                  r" enforcement\.god_risks_from_dec = 7: the working branch old-fixture and the key, which GOD rows are judged"
+                  r" by, are this change's own here \(implementation\.branch in this change's own sdd/sdd\.toml\), so a gate run"
+                  r" cannot judge them; adopt with 0 and set the key in a later pull request")
         adopted = (r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch old-fixture is taken"
                    r" from this change's own configuration \(implementation\.branch in this change's own sdd/sdd\.toml\), and"
                    r" no commit since the base sets enforcement\.god_risks_from_dec above 0")
@@ -2220,6 +2222,7 @@ class StatusCheck(unittest.TestCase):
                     code, out = run(self.root, self.gate(base_ref="old-fixture"))
                     self.assertEqual(code, 1, out[-3000:])
                     m = re.search(keyset, out); self.assertIsNotNone(m, out[-3000:]); self.assertEqual(m[1], k[:12])
+                    self.assertNotRegex(out, r"holds no readable sdd/sdd\.toml, but .*owner bypass")   # round 8: no bypass advice there
                     code, out = run(self.root)   # a local run of the same merge warns
                     self.assertNotRegex(out, nobase); self.assertRegex(out, keyset.replace("FAIL —", "WARNING:"))
             finally:

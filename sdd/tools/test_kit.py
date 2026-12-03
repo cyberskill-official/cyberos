@@ -813,7 +813,9 @@ class Kit(unittest.TestCase):
         code, out, (bad, _) = self.adopting_merge("adopting-unparseable", (broken, fixed))
         self.assertEqual(code, 1, out[-3000:])
         self.assertRegex(out, rf"FAIL — the base [0-9a-f]{{12}} holds no readable sdd/sdd\.toml, but commit {bad[:12]} since it sets"
-                              r" enforcement\.god_risks_from_dec = 7")
+                              r" enforcement\.god_risks_from_dec = 7: the working branch main and the key, which GOD rows are judged by,"
+                              r" are this change's own here .*; adopt with 0 and set the key in a later pull request")
+        self.assertNotIn("owner bypass", out)
 
     def test_the_whole_repository_may_be_the_implementation(self):   # DEC-115: gam's implementation is its root
         self.assertEqual(sdd_init.parse("dir_root", "."), "."); self.assertEqual(sdd_init.parse("dir_root", "./"), ".")
