@@ -172,7 +172,8 @@ def _git_bytes(root, *args):
 
 
 class BlobUnreadable(ConfigUnreadable):
-    """`rev` is readable and names the file, but git cannot read its object (a failed lazy fetch in a partial clone)."""
+    """`rev` is readable and names the file, but git cannot read its object (a failed lazy fetch in a partial clone),
+    or git cannot list its tree entry in a revision it reads (review round 7, L1)."""
 
 
 def _blob(root, rev, rel):
@@ -312,16 +313,18 @@ class ReviewRefused(ConfigRefused):
 
 class NotRegular(ConfigRefused):
     """The pull request would merge something at sdd/sdd.toml that is not a regular file: a symlink (mode 120000, a blob
-    to git holding its target string), a directory or a submodule (review round 6, H1, L1). review-evidence and the
-    gate on a pull request read the file's blob with git show, so a symlink whose target is the file's own text reads
-    as that text there; what reads the checkout does not: the gate on a push, the weekly kit-update job and local
-    tools. For a directory or a submodule git show fails too. So it is refused whatever the approvals, as
-    governed_paths.py refuses one (review round 7, L2)."""
+    to git holding its target string), a directory or a submodule (review round 6, H1, L1). git show reads a symlink as
+    its target string and the checkout reads the file it points to, so the two disagree: a symlink whose target is the
+    file's text breaks what reads the checkout (the gate on a push, the weekly kit-update job, local tools), and one
+    that points at a copy breaks what reads with git show (review-evidence, the gate's install on a pull request)
+    (review round 8, L1). For a directory or a submodule git show fails too. So it is refused whatever the approvals,
+    as governed_paths.py refuses one (review round 7, L2)."""
 
 
 class ConfigUnfetched(ConfigRefused):
-    """sdd/sdd.toml is among the changed paths but git cannot read its object (review round 5, M1): neither refusal
-    nor the off-line test can be judged, so the check fails and asks for a re-run; an approval does not change it."""
+    """sdd/sdd.toml is among the changed paths but git cannot read its object (review round 5, M1), or git cannot list
+    its tree entry in a revision it reads (review round 7, L1): neither refusal nor the off-line test can be judged, so
+    the check fails and asks for a re-run; an approval does not change it."""
 
 
 def pin_refusal(before, after):
@@ -425,7 +428,7 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
             before, after = read(before_rev, before_entry), read(after_rev, after_entry)
             base = before if base_same else read(base_rev, base_entry)
         except BlobUnreadable as e:
-            raise ConfigUnfetched(f"cannot read {CONFIG_REL} as this pull request would merge it: {e}; re-run") from None
+            raise ConfigUnfetched(f"cannot read {CONFIG_REL} to judge this pull request: {e}; re-run") from None
         refusal = pin_refusal(base, after)
         if refusal:
             raise ConfigRefused(refusal)
@@ -497,10 +500,12 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
     except NotRegular as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",
-                       "review-evidence: failed — the gate on a push, the weekly kit-update job and local tools read "
-                       "sdd/sdd.toml from the checkout, where a symlink is not the file, and git show cannot read a "
-                       "directory or a submodule there either; make it a regular file in this pull request (an approval "
-                       "does not change this)"]
+                       "review-evidence: failed — git show reads a symlink as its target string and the checkout reads "
+                       "the file it points to, so the two disagree: a symlink whose target is the file's text breaks what "
+                       "reads the checkout (the gate on a push, the weekly kit-update job, local tools), and one that "
+                       "points at a copy breaks what reads with git show (review-evidence, the gate's install on a pull "
+                       "request); git show cannot read a directory or a submodule at all; make it a regular file in this "
+                       "pull request (an approval does not change this)"]
     except ReviewRefused as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",
