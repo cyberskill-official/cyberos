@@ -65,7 +65,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
         enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
-import datetime, hashlib, html, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
+import collections, datetime, difflib, hashlib, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -597,102 +597,130 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # 8c. GOD rows of this repository (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off. From the decision row
 # enforcement.god_risks_from_dec names on, a decision row carrying override: (as 8b reads it), a one-person-mode gate
 # verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it.
-# Every maximal run of exactly 64 hex digits in the risks text is a citation, bound to the nearest word before it with
-# only non-word characters on the same line and an optional SHA-256 label (sha[- ]?256, any case, then any non-word
-# characters) between them; the bound word must name a regular file (mode 100644 or 100755, never a symlink) committed
-# there whose SHA-256 is that run, else the row fails, naming the word, or the run when no word precedes it. A hex run
-# shorter than 64 is no citation, one of 128 (a SHA-512) is part of the statement, and any other run longer than 64
-# fails; a file committed there that the text names, at the root or without an extension too, fails without its SHA-256
-# (review round 9, M-1). Review round 10, M-1: every word holding a "/" that is a citation (it holds "://" or "](",
-# its last segment holds a ".", or its first segment names a top-level entry of the tree; review round 11, L-5 a) must
-# be bound so, a SHA-256 label ("digest", "hash" or "checksum" directly after it part of it, L-5 c) whose next word is
-# made wholly of hex digits or non-ASCII characters (L-5 b) must be followed, with only non-word characters between, by
-# a run of exactly 64 hex digits, and a risks text holding a Unicode Cf character fails; so a statement names a file
-# without its directory. Every risks: of a row is
-# judged (L-2), and a placeholder ("none", "(n/a)", "TBD yet") is no statement (L-1). From the cut-over a decision row
-# that a reader's view reveals more override: tokens in than its text shows fails (review round 11, M-1, M-2: see
-# revealed()), and so does every non-blank line from the cut-over line on that is not exactly "| DEC-<ASCII digits> |"
-# at its start, any other line holding "override" and DEC numbers that do not rise strictly or carry stray leading zeros
-# (review rounds 10 and 11, H-1); a risks text is printable ASCII only, without a backslash or "%2F" (review round 11,
-# M-3); the log is read as bytes, so a CR not followed by LF is seen (L-5; review round 11, L-4). A cited path is normalised as git names it (./, repeated slashes and an inner
-# .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file of a row the base
-# holds is read as committed where the row first appeared on the base's first-parent line (for a merged row, its merge
-# commit, with merge or squash merging; with rebase merging, commit the risks file with or before the row, L-7), so a later edit of the file does not break it (review round 4, M-2); a cited file of any other row is read at
-# HEAD, which in the gate's pull-request run is the merge commit the row will first appear in, so a row that would fail
-# once merged fails before (review round 5, H-2). A row that lacks the risks is corrected by a later decision row carrying
-# `risks-of:DEC-<n>` and the risks (AC-87: a correction is a new row). A row that ever carried override: or risks-of:
-# tokens is never edited or removed, also on a branch not yet merged (DEC-178's correction does not apply): its text is
-# compared with its first appearance. That is read against the base (review round 4, H-1, H-2, M-1), every ref fully
-# qualified (refs/remotes/origin/<b>, refs/heads/<b>), so a tag of the same short name never stands in:
+#
+# The diff bound (review round 12, R1). The line rules below judge only the lines a change adds relative to its base
+# (see god_base() below): the merge ref's first parent in the gate's pull-request run, HEAD in its push run, otherwise
+# the merge-base with the working branch. When no ref of the working branch shares a commit with HEAD there is no base:
+# the whole decision log from the cut-over line counts as added, and the progress rows dated at or after the cut-over
+# row's time, or whose time cell does not parse, are judged (the rows before it are history). The cut-over line is the
+# first decision row numbered the cut-over or later, past the last row when none is (the cut-over row not written yet).
+# - Once the base holds the key, every line of the decision log the base holds stays byte for byte, and every added line
+#   is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered the cut-over or later, above every row before
+#   it in the file, its number in the form DEC-{n:03d}. While the base does not hold the key (the adopting change) the
+#   same holds for the added lines from the cut-over line on.
+# - Every judged line (an added decision line from the cut-over, a judged progress line) holds no HTML ("<" followed by a
+#   letter, "/", "!" or "?"; "&" followed by "#" or a letter and ending with ";"), no Markdown link or image ("](", "!["),
+#   no backslash other than the "\|" cell escape, and shows no override: token a reader sees that is not written as one
+#   (R2): its token view (the line without "*", "_", "`" and "~", Markdown links reduced to their text) is searched with a
+#   pattern in which each letter of "override" is that ASCII letter in any case or any non-ASCII character, any run of
+#   non-ASCII characters may stand between them, then an optional run of non-word ASCII characters, then ":" or a
+#   non-ASCII character. Every match is ASCII "override:" followed by a rule id; the rule ids (printable ASCII up to the
+#   next space) and the subject: tokens (printable ASCII up to the next space) of the matches equal those of the line as
+#   written. Non-ASCII text is allowed elsewhere (a quoted answer in Vietnamese, a section sign, an em dash).
+# - A progress row the base does not hold carrying override: fails, whatever its time cell says (R3): the decision log is
+#   the GOD record; a progress row the base holds fails from the cut-over row's time on; an added line of the progress
+#   log that is no row fails when its token view holds "override".
+# - A row the base holds that ever carried override: or risks-of: is never edited or removed: its text is compared with
+#   its first appearance on the base's first-parent line (each commit, merges as their first-parent diff). A row the base
+#   does not hold yet is corrected freely before it is merged (AC-87, DEC-178); after the merge only a new row corrects it.
+#
+# The risks text (R4, rounds 9 to 12) is printable ASCII only, without a backslash or "%2F". Every maximal run of exactly
+# 64 hex digits in it is a citation, bound to the nearest word before it with only non-word characters on the same line
+# and an optional SHA-256 label (sha[- ]?256, any case, "digest", "hash" or "checksum" directly after it part of it)
+# between them; the bound word must name a regular file (mode 100644 or 100755, never a symlink) committed there whose
+# SHA-256 is that run, else the row fails, naming the word, or the run when no word precedes it. A hex run shorter than
+# 64 is no citation, one of 128 (a SHA-512) is part of the statement, and any other run longer than 64 fails. A file
+# committed there that the text names, at the root or without an extension too, fails without its SHA-256. "](", "href="
+# or "src=" is a citation and fails. A word holding a "/" is a statement word only when it has at most three segments,
+# each made only of ASCII letters or digits ("and/or", "24/7", "2026/12/04"); any other is a citation bound to its file's
+# SHA-256. After a SHA-256 label, the first later word holding a decimal digit is the 64-hex run. A placeholder ("none",
+# "(n/a)", "TBD yet") is no statement, and a statement that cites no file holds at least five words of three or more
+# letters that are not placeholder or filler words (R5, L-3). Every risks: of a row is judged. A cited path is
+# normalised as git names it (./, repeated slashes and an inner .. resolved; one leading out of the repository names no
+# file). A cited file of a row the base holds is read as committed where the row first appeared on the base's
+# first-parent line (for a merged row, its merge commit, with merge or squash merging; with rebase merging, commit the
+# risks file with or before the row), so a later edit of the file does not break it; a cited file of any other row is
+# read at HEAD, which in the gate's pull-request run is the merge commit the row will first appear in. A row that lacks
+# the risks is corrected by a later decision row carrying `risks-of:DEC-<n>` and the risks (AC-87: a correction is a new
+# row).
+#
+# The base and the key's floor, every ref fully qualified (refs/remotes/origin/<b>, refs/heads/<b>), so a tag of the same
+# short name never stands in:
 # - in the gate's pull-request run (GITHUB_ACTIONS on its own checkout, at GITHUB_WORKSPACE or inside it, GITHUB_EVENT_NAME
 #   pull_request) the first parent of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its
-#   first-parent line, and GITHUB_BASE_REF must be the working branch the base's sdd.toml names (review round 5, H-1),
-#   an unknown working branch failing too (review round 6, H-1);
+#   first-parent line, and GITHUB_BASE_REF must be the working branch the base's sdd.toml names, an unknown working
+#   branch failing too;
 # - in the gate's push run, HEAD;
 # - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
-#   change whose sdd.toml names another branch fails (it cannot pass its own check: it is merged by an owner bypass and
-#   recorded by a decision row in an analyst session), and the base is found again from the base's value;
+#   change whose sdd.toml names another branch fails (it is merged by an owner bypass and recorded by a decision row in an
+#   analyst session), and the base is found again from the base's value;
 # - when the base holds no readable sdd.toml, the working branch and the key are the change's own; a gate run fails when
-#   any commit base..HEAD sets god_risks_from_dec above 0 (a change from a line that set it, or an adoption that sets it:
-#   adopt with 0 and set the key in a later pull request); otherwise it warns, so the adopting pull request (key 0 by
-#   default) passes; a local run warns (review rounds 6, 7 and 8, H-1, M-1);
+#   any commit base..HEAD sets god_risks_from_dec above 0 (adopt with 0 and set the key in a later pull request);
+#   otherwise it warns, so the adopting pull request (key 0 by default) passes; a local run warns;
 # - in every case the base lies on the first-parent line of refs/remotes/origin/<working> when that ref exists (the gate
-#   fails when it does not). When no ref of the working branch shares a commit with HEAD, the base is HEAD itself and a
-#   local run warns of it (the branch's own history before HEAD is then not told from its base); the gate fails.
-# For a row id the base holds, only the base's first-parent history
-# counts, each commit with merges as their first-parent diff, so a line forked before the row was merged cannot plant an
-# earlier text (review round 3, H-1). For an id the base never held, the commits base..HEAD (oldest first, parents before
-# children), the working tree and, locally, the commits the branch's upstream holds and HEAD lacks (an amend or rebase
-# after a push) count; when the base is HEAD for want of a working branch, those upstream commits count for every id. A
-# renumber (AGENTS.md: the later of two colliding rows is renumbered) is one change that removes a
-# row under one id and adds its text under another, the id cell alone changed; it moves the row's history to the new id,
-# unless the row stood under the old id in the base, where only a new row corrects it; the base's own first-parent
-# history renumbers nothing, so an id collision that reached the base (two rows merged under one id) is resolved by
-# renumbering the later-merged row; renumbering the earlier one reads as an edit of it (review round 4, L-2). Override tokens on a progress row from the cut-over row's time on fail: the decision log is
-# the GOD record. The key's floor is read from the base's first-parent history as well: the earliest of its commits that
-# sets god_risks_from_dec above 0 fixes it, and a later 0, a higher value or another paths.decisions fails, so one edit of
-# sdd.toml cannot switch the check off; a branch sets the key only while its base has none (the adoption itself), and then
-# its own value counts (review round 3, H-2). Known limits:
-# (1) a commit rewritten before it reached any ref this checkout reads leaves no first appearance to compare. In the
-#     enforcing gate (the pull request's merge ref, which has no upstream) an amend plus force push of a GOD row the
-#     branch itself added passes; only a local run that still has the old upstream sees it. C-37's "never force-pushes"
-#     is the guard. In the same way a side line of the branch's own commits can shape which of its texts reads as first
-#     (they are read in topo order), no more than rewriting those commits could.
-# (2) a collision resolved by deleting one row instead of renumbering it: for an id the base holds, deleting the base's
-#     row reads as an edit (the merged row stands); for an id only the branch holds, which of the two rows reads as first
-#     depends on the order git lists the branch's commits (topo order), not on which row was written first.
-# (3) on a branch that diverged from its upstream, rows pushed from elsewhere and not yet merged read as removed.
-# (4) the gate trusts the base branch's own history: a base branch made by a plain push outside the working branch (a
-#     push to another branch runs no check of its history) is not checked, so a pull request into it is judged against
-#     whatever working branch and key floor its tip's sdd.toml and first-parent line give (review round 7, H-2); when that
-#     tip holds no sdd.toml the change names the working branch, and a commit setting the key reachable only through the
-#     base's non-first parents is not read (review round 8, L-1). The kit's own gate template (sdd/tools/templates/
-#     sdd-gate.yml) closes this with a base-branch check and pull_request types including edited, so a retarget re-runs
-#     it (a vendored copy restricts pull_request to the working branch instead of the check step); this repository's
-#     .github/workflows/sdd-gate.yml lacks both today, an open item that needs a code owner's review (review rounds 8
-#     and 9, M-2, L-4).
-# (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") together
+#   fails when it does not). When no ref of the working branch shares a commit with HEAD there is no base (above); a
+#   local run warns and the gate fails, and the key's floor is read from HEAD's own first-parent history.
+# The key's floor is read from the base's first-parent history: the earliest of its commits that sets god_risks_from_dec
+# above 0 fixes it, and a later 0, a higher value or another paths.decisions fails, so one edit of sdd.toml cannot switch
+# the check off; a branch sets the key only while its base has none (the adoption itself), and then its own value counts.
+# Known limits:
+# (1) the adopting change (the base does not hold the key yet) may still edit lines before the cut-over line: it is the
+#     change a code owner reviews (pending:sdd-gate-base-check).
+# (2) the gate trusts the base branch's own history: a base branch made by a plain push outside the working branch is not
+#     checked, so a pull request into it is judged against whatever working branch and key floor its tip's sdd.toml and
+#     first-parent line give; when that tip holds no sdd.toml the change names the working branch, and a commit setting
+#     the key reachable only through the base's non-first parents is not read. The kit's own gate template (sdd/tools/
+#     templates/sdd-gate.yml) closes this with a base-branch check and pull_request types including edited, so a
+#     retarget re-runs it; this repository's .github/workflows/sdd-gate.yml lacks both today, an open item that needs a
+#     code owner's review.
+# (3) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") together
 #     with a "/" fails as a citation, since the whole word is the citation and only its part after that character is
 #     bound to the digest; a digest written directly after a word ending in a hex digit (`x.md<hex>`) makes a longer hex
-#     run, which fails (review rounds 8, 9 and 11, L-3, M-1, L-1).
+#     run, which fails.
 DEC_START = re.compile(r"\| DEC-([0-9]+) \|")   # a decision row's start, exactly, ASCII digits only (review rounds 10 and 11, H-1)
-ROW_LIKE = re.compile(r"\s*\|\s*[^\W\d_]+-(\d+)")   # a line that begins like a row: a pipe, then an id (any letters)
-SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review round 11, L-4)
-def revealed(text):
-    """`text` as a reader sees it (review round 11, M-1): Unicode Cf characters removed, NFKC, HTML entities unescaped,
-    HTML comments and tags removed, and the characters \\ * _ ` ~ removed, repeated until nothing changes (so a doubly
-    escaped entity is undone too)."""
-    for _ in range(10):
-        t = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
-        t = html.unescape(unicodedata.normalize("NFKC", t))
-        t = re.sub(r"[\\*_`~]", "", re.sub(r"<[^>]*>", "", re.sub(r"<!--.*?-->", "", t, flags=re.S)))
-        if t == text: break
-        text = t
-    return text
-def hides_override(line):
-    """True when `line` as a reader sees it holds more override: tokens (casefolded) than its text holds (M-1, M-2)."""
-    return revealed(line).casefold().count("override:") > len(OVERRIDE.findall(line))
+PRG_START = re.compile(r"\| PRG-[0-9]+ \|")
+SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85  ])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review round 11, L-4)
+# R2 (review round 12): the alphabet is free; the token detection is bounded, every non-ASCII character a wildcard
+NON_ASCII_ = r"[^\x00-\x7f]"
+OVERRIDE_SEEN = re.compile("".join(f"(?:{c}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid") + f"(?:e|{NON_ASCII_})"
+                           + r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]*?" + f"(?::|{NON_ASCII_})", re.I)
+MD_LINK = re.compile(r"!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)|!?\[([^\]]*)\]\[[^\]]*\]")
+HTML_MARK = re.compile(r"<[A-Za-z/!?]|&[#A-Za-z][^\s&;]*;")
+SUBJECT_TOKEN = re.compile(r"subject:(\S*)")
+NEXT_WORD = re.compile(r"\S*")
+PRINTABLE = re.compile(r"[\x21-\x7e]*")
+def token_view(line):
+    """The line as a reader takes its tokens (R2 c): "*", "_", "`" and "~" removed, Markdown links reduced to their text."""
+    return MD_LINK.sub(lambda m: (m.group(1) or "") + (m.group(2) or ""), re.sub(r"[*_`~]", "", line))
+def line_problem(line):
+    """None when a judged line of the GOD record shows every override: token as it is written, else the reason (R2)."""
+    if m := HTML_MARK.search(line):
+        return f"holds HTML ({m.group(0)!r}...): a tag, comment or entity can hide an override: token"
+    if "](" in line or "![" in line:
+        return "holds a Markdown link or image (\"](\" or \"![\"), which can hide an override: token"
+    if "\\" in line.replace("\\|", ""):
+        return "holds a backslash other than the \\| cell escape"
+    subjects = SUBJECT_TOKEN.findall(line)
+    if bad := next((s for s in subjects if not PRINTABLE.fullmatch(s)), None):
+        return f"holds subject:{bad} that is not printable ASCII"
+    written = []
+    for m in OVERRIDE.finditer(line):
+        rule = NEXT_WORD.match(line, m.end()).group(0)
+        if not rule or not PRINTABLE.fullmatch(rule):
+            return f"holds override: without a rule id of printable ASCII directly after it ({short(rule, 20)!r})"
+        written.append(rule)
+    view = token_view(line)
+    seen = []
+    for m in OVERRIDE_SEEN.finditer(view):
+        if m.group(0).casefold() != "override:":
+            return f"holds {m.group(0)!r}, which a reader takes for override: (other characters, a space or emphasis inside it)"
+        seen.append(NEXT_WORD.match(view, m.end()).group(0))
+    sv = tuple(sorted(SUBJECT_TOKEN.findall(view))); sw = tuple(sorted(subjects))
+    if collections.Counter((r, sw) for r in written) != collections.Counter((r, sv) for r in seen):
+        return ("shows a reader other override: tokens than it holds as written (Markdown emphasis or code in a token, its"
+                f" rule id or its subject): written {written or 'none'}, seen {seen or 'none'}")
+    return None
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
     first-parent diff; binary attributes and textconv ignored (--text). `revs` lists the commits: ("--first-parent",
@@ -730,12 +758,11 @@ RISK_RUN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])")   # 64
 LABEL_ = r"sha[- ]?256(?:[^\w\n]*(?:digest|hash|checksum)(?!\w))?"
 RISK_BIND = re.compile(r"(?<![\w./-])" + WORD_ + r"[^\w\n]*(?:" + LABEL_ + r"[^\w\n]*)?$", re.I)
 RISK_LABEL_TAIL = re.compile(LABEL_ + r"[^\w\n]*$", re.I)   # a label bound alone names no file: the run is named instead
-# a SHA-256 label whose next word is made wholly of hex digits or non-ASCII characters is followed, with only non-word
-# characters between, by a run of exactly 64 hex digits (review round 10, M-1 b; round 11, L-5 b): a short, long,
-# grouped, full-width or look-alike digest after a label fails, "SHA-256 hashes" or "sha256sum" is a statement
+# after a SHA-256 label the first later word holding a decimal digit is the run of exactly 64 hex digits (review round 12,
+# R4): a short, long, grouped or prefixed digest after a label fails, "SHA-256 hashes" or "sha256sum" is a statement
 RISK_LABEL = re.compile(LABEL_, re.I)
-RISK_NEXT_WORD = re.compile(r"[^\w]*(\w+)")
-RISK_LABELLED = re.compile(r"[^\w]*(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+RISK_DIGIT_WORD = re.compile(r"[0-9A-Za-z_]*[0-9][0-9A-Za-z_]*")
+RISK_LINK = re.compile(r"\]\(|href=|src=", re.I)   # a link is a citation (review round 12, R4)
 RISK_SLASH = re.compile(r"\S*/\S*")   # a word holding a "/": a citation or a statement word (review rounds 10 and 11, M-1 a, L-5 a)
 RISK_PLACEHOLDER = {"none", "n/a", "na", "n.a", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026", "no",
                     "nothing", "not", "zero", "0", "see", "as"}   # review round 11, L-3 ("0", "see above", "as above" too)
@@ -744,20 +771,14 @@ RISK_PLACEHOLDER = {"none", "n/a", "na", "n.a", "nil", "null", "tbd", "todo", "t
 RISK_FILLER = RISK_PLACEHOLDER | {"yet", "so", "far", "for", "now", "known", "identified", "found", "noted", "stated",
                                   "given", "here", "at", "this", "time", "applicable", "risk", "risks", "to", "report",
                                   "any", "whatsoever", "later", "above", "below"}
-_top = {}
-def top_level(at):
-    """The names of the entries at the top of the tree of commit `at`, casefolded (read once per commit and run)."""
-    if at not in _top:
-        out = git("ls-tree", "-z", "--name-only", "--full-tree", at, raw=True)
-        _top[at] = {e.casefold() for e in out.decode("utf-8", "surrogateescape").split("\0") if e} if out is not None else set()
-    return _top[at]
-def slash_citation(token, word, at="HEAD"):
-    """True when a word holding a "/" is a citation (review round 11, L-5 a): it holds "://" (a URL) or "](" (a Markdown
-    link), its last segment holds a ".", or its first segment names a top-level entry of the tree at `at`; otherwise it
-    is a statement word ("and/or", "24/7", "2026/12/04")."""
-    if "://" in token or "](" in token: return True
-    segs = [x for x in word.split("/") if x not in ("", ".", "..")]
-    return bool(segs) and ("." in segs[-1] or segs[0].casefold() in top_level(at))
+def slash_citation(word):
+    """True when a word holding a "/" is a citation (review round 12, R4): it is a statement word ("and/or", "24/7",
+    "2026/12/04") only when it has at most three segments, each made only of ASCII letters or digits."""
+    segs = word.split("/")
+    return not (len(segs) <= 3 and all(re.fullmatch(r"[A-Za-z0-9]+", x) for x in segs))
+def statement_words(text):
+    """The words of a statement that count for its length (R5, L-3): three or more ASCII letters, no filler word."""
+    return [w for w in re.findall(r"[A-Za-z]{3,}", text) if w.casefold() not in RISK_FILLER]
 def risk_placeholder(text):
     """True when `text`, its quotes and brackets taken off, is a placeholder word followed only by more of them (L-1)."""
     words = [w.strip(".;,:!?*_") or w for w in re.sub(r"[\"'`()\[\]{}<>\u2018\u2019\u201c\u201d\u00ab\u00bb]", " ", text).casefold().split()]
@@ -792,6 +813,9 @@ def risks_text_problem(text, at="HEAD"):
                 " so no look-alike character hides a path or a digest")
     if "\\" in text or "%2f" in text.casefold():   # a path separator in disguise (M-3)
         return "holds a backslash or \"%2F\" under risks:: a path is written with \"/\", and a risks text holds neither"
+    if lk := RISK_LINK.search(text):   # a link is a citation (review round 12, R4); the line rules refuse it as well
+        return (f"holds a link ({lk.group(0)!r}) under risks:, which is a citation: name the file and its SHA-256, without"
+                " link syntax")
     # One rule for the file form and a statement alike (review round 9, M-1): every maximal run of exactly 64 hex digits
     # is a citation, bound to the nearest word before it with only non-word characters on the same line and an optional
     # SHA-256 label between them; the bound word must name a file committed at `at` whose SHA-256 is that run, so a
@@ -811,22 +835,25 @@ def risks_text_problem(text, at="HEAD"):
         why = risk_file_problem(w.group(1), r.group(0), at)
         if why: return why
         bound.add((w.start(1), w.group(1)))
-    for lb in RISK_LABEL.finditer(text):   # M-1 b (review round 10); L-5 b (round 11): only before a hex-like word
-        nw = RISK_NEXT_WORD.match(text, lb.end())
-        if not nw or not all(ch in "0123456789abcdefABCDEF" or ord(ch) > 127 for ch in nw[1]): continue
-        if not RISK_LABELLED.match(text, lb.end()):
-            return (f"has the label {lb.group(0)!r} under risks: without a run of exactly 64 hex digits after it (only non-word"
-                    " characters between)")
-    for t in RISK_SLASH.finditer(text):   # M-1 a (round 10), L-5 a (round 11): a citing word names a file, with its SHA-256
+    for lb in RISK_LABEL.finditer(text):   # review round 12, R4: the first later word holding a digit is the digest
+        nw = RISK_DIGIT_WORD.search(text, lb.end())
+        if nw and not re.fullmatch(r"[0-9a-fA-F]{64}", nw.group(0)):
+            return (f"has the label {lb.group(0)!r} under risks: and the first later word holding a digit ({short(nw.group(0), 20)!r})"
+                    " is not a run of exactly 64 hex digits")
+    for t in RISK_SLASH.finditer(text):   # a citing word names a file, with its SHA-256 (review rounds 10 to 12)
         lead = re.match(r"[^\w./-]*", t.group(0)).end()
         word = re.sub(r"[^\w/]+$", "", t.group(0)[lead:])   # a trailing "/" stays: a directory names no file
-        if (t.start() + lead, word) not in bound and slash_citation(t.group(0), word, at):
+        if (t.start() + lead, word) not in bound and slash_citation(word):
             if word and not word.endswith("/") and tracked(word, at): return f"cites {word} under risks: without the file's SHA-256 directly after it"
-            return (f"cites {word or t.group(0)} under risks: (a word holding a \"/\" is a citation) without binding it to the"
-                    " SHA-256 of a file committed there; name a file without its directory in a statement")
+            return (f"cites {word or t.group(0)} under risks: (a word holding a \"/\" is a citation unless it has at most three"
+                    " segments of ASCII letters and digits) without binding it to the SHA-256 of a file committed there; name a"
+                    " file without its directory in a statement")
     for p in RISK_WORD.finditer(text):
         if p.start(1) not in {b for b, _ in bound} and tracked(p.group(1), at):
             return f"cites {p.group(1)} under risks: without the file's SHA-256 directly after it"
+    if not bound and len(statement_words(text)) < 5:   # review round 12, R5 (L-3)
+        return (f"has risks: with no statement after it ({short(text, 40)!r}): a statement that cites no file holds at least"
+                " five words of three or more letters other than placeholder and filler words")
     return None
 CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
 def working_name(v): return v or (default.split("/", 1)[1] if default and "/" in default else "")   # implementation.branch, else origin's default
@@ -988,9 +1015,11 @@ def god_base():
              " request into the working branch (C-32 v0.11)")
     if not base:
         if wk:
-            (fail if IN_CI else warn)(f"neither refs/remotes/origin/{wk} nor refs/heads/{wk} shares a commit with HEAD: GOD rows"
-                                      " and enforcement.god_risks_from_dec are judged against HEAD itself, so a branch's own"
-                                      " history before HEAD is not told from its base (fetch the working branch; C-32 v0.11)")
+            (fail if IN_CI else warn)(f"neither refs/remotes/origin/{wk} nor refs/heads/{wk} shares a commit with HEAD: there is"
+                                      " no base, so the whole decision log from the cut-over line and the progress rows dated"
+                                      " at or after the cut-over row's time are judged as added, and the floor of"
+                                      " enforcement.god_risks_from_dec is read from HEAD's history (fetch the working branch;"
+                                      " C-32 v0.11)")
         return head, False, wk
     if wk:
         ok = on_first_parent(base, f"refs/remotes/origin/{wk}")
@@ -1022,22 +1051,10 @@ if was_set:
 def special(line): return bool(OVERRIDE.search(line) or RISKS_OF.search(line))   # a GOD row, or the correction of one
 def row_id(line): return sdd_config.raw_cells(line)[0]
 def body(line): return line.split("|", 2)[2] if line.count("|") >= 2 else line   # the row without its id cell
-def replay(changes, seen, base_lines, moves=True):
-    """Fold changes [(commit, removed lines, added lines)] into seen {id: [(line, commit)]}, the texts each row from the
-    cut-over on had, first appearance first. A renumber moves the row's texts to the new id (see the comment above),
-    except on the base's own first-parent line (moves=False), where every row stood on the working branch."""
-    for commit_, rem, add in changes:
-        gone = {}
-        if not moves: rem = ()
-        for ln in rem: gone.setdefault(body(ln), []).append(ln)
-        for ln in add:
-            for old in gone.get(body(ln), []):
-                oid, nid = row_id(old), row_id(ln)
-                if oid == nid or old in base_lines: continue
-                moved = [e for e in seen.get(oid, []) if body(e[0]) == body(old)]
-                if moved:
-                    seen[oid] = [e for e in seen[oid] if body(e[0]) != body(old)]
-                    seen[nid] = [(ln, c) for _, c in moved[:1]] + [e for e in seen.get(nid, []) if body(e[0]) != body(old)]
+def replay(changes, seen):
+    """Fold the base's own first-parent changes [(commit, removed lines, added lines)] into seen {id: [(line, commit)]},
+    the texts each row from the cut-over on had there, first appearance first."""
+    for commit_, _, add in changes:
         for ln in add:
             id_ = row_id(ln)
             if num(id_) >= GOD_RISKS and all(e[0] != ln for e in seen.get(id_, [])): seen.setdefault(id_, []).append((ln, commit_))
@@ -1050,8 +1067,17 @@ def changes_of(hist):
         elif cur and ln.startswith("-| DEC-"): cur[1].append(ln[1:])
         elif cur and ln.startswith("+| DEC-"): cur[2].append(ln[1:])
     return out
+def added_lines(base_lines, lines):
+    """(the indices of `lines` a change adds to `base_lines`, [(base index, base line)] it changes or removes); every
+    index when there is no base (None)."""
+    if base_lines is None: return list(range(len(lines))), []
+    add, gone = [], []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base_lines, lines, autojunk=False).get_opcodes():
+        if op in ("replace", "insert"): add += range(j1, j2)
+        if op in ("replace", "delete"): gone += [(k, base_lines[k]) for k in range(i1, i2)]
+    return add, gone
 if GOD_RISKS:
-    h(f"GOD rows (from DEC-{GOD_RISKS:03d}: risks stated, never edited)")
+    h(f"GOD rows (from DEC-{GOD_RISKS:03d}: risks stated, added lines plain, never edited once on the base)")
     rel_dec = DECISIONS.relative_to(ROOT).as_posix()
     if git("rev-parse", "--is-shallow-repository") == "true":
         warn(f"shallow clone: the first appearance of a GOD row is read only from the commits fetched (fetch the full history)")
@@ -1062,102 +1088,118 @@ if GOD_RISKS:
         fail(f"{rel_dec} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
              " rows are compared as git splits them, so remove it")
     all_lines = lf(raw).split("\n")
-    # H-1 (review rounds 10 and 11): a line that is not a decision row escapes every check below. From the cut-over line
-    # (the first row numbered the cut-over or later; past the last row when none is) every non-blank line is exactly
-    # "| DEC-<ASCII digits> |" at its start; anywhere, any other line holding "override" as a reader sees it fails, and a
-    # line before the cut-over that begins like a row (a pipe, then an id) numbered the cut-over or later fails
     rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
+    # the cut-over line: the first row numbered the cut-over or later; past the last row when none is (review round 12, R3)
     cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
-    for n, ln in enumerate(all_lines):
-        if DEC_START.match(ln): continue
-        if n >= cut_line and ln.strip():
-            fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): from DEC-{GOD_RISKS:03d}'s line on every non-blank"
-                 " line of the log begins exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
-        elif "override" in revealed(ln).casefold():
-            fail(f"{rel_dec}:{n + 1} holds \"override\" but is not a decision row ({short(ln, 30)!r}): a line that does not begin"
-                 " exactly \"| DEC-<digits> |\" holds no override, so none escapes the GOD checks (C-32 v0.11)")
-        elif (lk := ROW_LIKE.match(ln)) and int(lk[1]) >= GOD_RISKS:
-            fail(f"{rel_dec}:{n + 1} begins like a decision row but not with \"| DEC-<digits> |\" ({short(ln, 30)!r}): such a row"
-                 " escapes the GOD checks, so write its id cell exactly so (C-32 v0.11)")
-    prev = None   # DEC numbers rise strictly through the whole log, and a leading zero is only the three-digit form's
-    for n, v, d in rows_at:
-        if d.startswith("0") and len(d) > 1 and d != f"{v:03d}":
-            fail(f"{rel_dec}:{n + 1}: DEC-{d} is written with leading zeros other than DEC-{v:03d}'s (C-32 v0.11)")
-        if prev is not None and v <= prev:
-            fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{prev:03d}: decision row numbers rise strictly through the log,"
-                 " so no row is slipped in among earlier ones (C-32 v0.11)")
-        prev = v if prev is None else max(prev, v)
+    base_c = GOD_BASE if GOD_BASE_FOUND else None   # no base: nothing is held (review round 12, R1)
+    key_on_base = bool(base_c and was_set)
+    def base_blob(rel_):
+        """The text of `rel_` as the base holds it ("" when it holds none), None when there is no base."""
+        return lf(git("cat-file", "blob", f"{base_c}:{rel_}") or "") if base_c else None
+    base_dec = base_blob(rel_dec)
+    base_dec_lines = base_dec.split("\n") if base_dec is not None else None
+    add, gone = added_lines(base_dec_lines, all_lines)
+    if key_on_base:   # R1: once the base holds the key, every line it holds stays byte for byte
+        for k, ln in gone:
+            fail(f"{rel_dec}: line {k + 1} of the base {base_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
+                 " holds enforcement.god_risks_from_dec every line it holds stays as written; a row is corrected by a new row"
+                 " (C-32 v0.11, AC-87)")
+    before = []   # the highest row number before each line
+    top = None
+    for ln in all_lines:
+        before.append(top)
+        if m := DEC_START.match(ln): top = int(m[1]) if top is None else max(top, int(m[1]))
+    for n in add:   # R1, R2: the added lines from the cut-over on (every added line once the base holds the key)
+        ln = all_lines[n]
+        if not (key_on_base or n >= cut_line) or not ln.strip(): continue
+        m = DEC_START.match(ln)
+        if not m:
+            fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
+                 " exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
+            continue
+        v, d = int(m[1]), m[1]
+        if v < GOD_RISKS:
+            fail(f"{rel_dec}:{n + 1}: DEC-{d} is added below the cut-over DEC-{GOD_RISKS:03d}: a row added from the cut-over on"
+                 " is numbered the cut-over or later (C-32 v0.11)")
+        if d != f"{v:03d}":
+            fail(f"{rel_dec}:{n + 1}: DEC-{d} is not written DEC-{v:03d}: an added row's number has three digits at least and"
+                 " no other leading zero (C-32 v0.11)")
+        if before[n] is not None and v <= before[n]:
+            fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{before[n]:03d}: an added row is numbered above every row before"
+                 " it, so no row is slipped in among earlier ones (C-32 v0.11)")
+        if why := line_problem(ln):
+            fail(f"{rel_dec}:{n + 1} DEC-{d} {why} (C-32 v0.11)")
     lines_now = [ln for ln in all_lines if DEC_START.match(ln)]
-    for n, v, _ in rows_at:   # M-1, M-2 (review round 11): no override: token hides from the text as written
-        if (n >= cut_line or v >= GOD_RISKS) and hides_override(all_lines[n]):
-            fail(f"{row_id(all_lines[n])} holds an override: token that only a reader sees (an invisible or compatibility"
-                 " character, an HTML entity, comment or tag, or Markdown emphasis inside it): from"
-                 f" DEC-{GOD_RISKS:03d} on write the token in plain form (C-32 v0.11)")
     current = {}   # id -> its line, split on "\n" only, as git splits the history
     for ln in lines_now: current.setdefault(row_id(ln), ln)
-    base_c = GOD_BASE
-    base_lines = set(lf(git("cat-file", "blob", f"{base_c}:{rel_dec}") or "").split("\n")) if base_c else set()
-    seen_base, seen, seen_up = {}, {}, {}
-    h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else None   # the base's own line (H-1)
-    hist = text_log(rel_dec, f"{base_c}..HEAD") if base_c else None   # the branch's commits past it
-    if h_base is None or hist is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
-    replay(changes_of(h_base or ""), seen_base, base_lines, moves=False)
-    held = set(seen_base) | {row_id(ln) for ln in base_lines if ln.startswith("| DEC-")}   # the ids the base holds
-    head_lines = lf(git("cat-file", "blob", f"HEAD:{rel_dec}") or "").split("\n")
-    work = [("the working tree", [ln for ln in head_lines if ln.startswith("| DEC-") and ln not in set(lines_now)],
-             [ln for ln in lines_now if ln not in set(head_lines)])]
-    replay(changes_of(hist or "") + work, seen, base_lines)
-    if up and git("rev-parse", "--verify", "-q", UP_REF) is not None and git("merge-base", "--is-ancestor", "HEAD", UP_REF) is None:
-        h_up = text_log(rel_dec, f"HEAD..{UP_REF}")   # HEAD left its upstream's line: an amend or rebase after a push
-        if h_up is None: fail(f"the history of {rel_dec} on {up} could not be read: GOD rows cannot be checked for edits")
-        replay(changes_of(h_up or ""), seen_up, base_lines)
-        where = {}   # a text renumbered by the rewrite: under another id now
-        for ln in lines_now: where.setdefault(body(ln), set()).add(row_id(ln))
-        for i in list(seen_up):
-            seen_up[i] = [e for e in seen_up[i] if not (where.get(body(e[0]), set()) - {i}) or e[0] in base_lines]
-    # an id the base holds: its first appearance comes from the base's first-parent history (H-1). Without a working
-    # branch to merge-base with, the base is HEAD itself, so the upstream's commits HEAD lacks still count for every id:
-    # they can only add a text to compare with, never take one away
-    for s in ((seen, seen_up) if GOD_BASE_FOUND else (seen,)):
-        for i in held & set(s): del s[i]
-    def sources(i):
-        if i not in held: return (("", seen), (f" on {up}", seen_up))
-        return (("", seen_base),) + (() if GOD_BASE_FOUND else ((f" on {up}", seen_up),))
+    base_rows = {}
+    for ln in base_dec_lines or []:
+        if ln.startswith("| DEC-"): base_rows.setdefault(row_id(ln), ln)
+    seen_base = {}
+    h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else ""   # the base's own line (review round 3, H-1)
+    if GOD_BASE is None or h_base is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
+    replay(changes_of(h_base or ""), seen_base)
+    held = set(seen_base) | set(base_rows)   # the ids the base holds; any other row is corrected freely before its merge
     def first_at(i):
         """The commit a row's cited files are read at: for an id the base holds, where it first appeared on the base's
         first-parent line (review round 4, M-2); for any other, HEAD, which in the gate's pull-request run is the merge
         commit the row will first appear in on the working branch (review round 5, H-2)."""
         if i not in held: return "HEAD"
         es = seen_base.get(i)
-        return es[0][1] if es and es[0][1] != "the working tree" else (GOD_BASE or "HEAD")
-    protected = {i for s in (seen_base, seen, seen_up) for i, es in s.items() if any(special(e[0]) for e in es)}
+        return es[0][1] if es else base_c
+    protected = {i for i, es in seen_base.items() if any(special(e[0]) for e in es)}
     protected |= {i for i, line in current.items() if num(i) >= GOD_RISKS and special(line)}
     for i in sorted(protected, key=num):
-        if i not in current:
-            src = next(((f"commit {e[1][:12]}" if e[1] != "the working tree" else e[1]) for _, s in sources(i) for e in s.get(i, [])
-                        if special(e[0])), "its history")
-            fail(f"{i} is a GOD row (or the correction of one) first recorded in {src} and is no longer in {rel_dec}: such a row is never removed (C-32 v0.11)")
+        if i not in current:   # only a row the base holds is in seen_base
+            src = next((f"commit {e[1][:12]}" for e in seen_base.get(i, []) if special(e[0])), "the base")
+            fail(f"{i} is a GOD row (or the correction of one) first recorded in {src} on the base and is no longer in {rel_dec}:"
+                 " such a row is never removed (C-32 v0.11)")
             continue
         line = current[i]
-        for on, s in sources(i):
-            es = s.get(i)
-            if es and es[0][0] != line:
-                at_ = "in the working tree" if es[0][1] == "the working tree" else f"in commit {es[0][1][:12]}"
-                fail(f"{i} is a GOD row (or the correction of one) and its text differs from its first appearance{on} {at_}: such a row is never"
-                     f" edited, also on a branch not yet merged (C-32 v0.11; DEC-178 does not apply); restore it and correct it by a new row citing {i}")
+        if i in held:   # R1: a row the base holds never changes
+            es = seen_base.get(i)
+            first, at_ = (es[0][0], f"in commit {es[0][1][:12]}") if es else (base_rows.get(i), f"in the base {base_c[:12]}")
+            if first is not None and first != line:
+                fail(f"{i} is a GOD row (or the correction of one) and its text differs from its first appearance {at_} on the"
+                     f" base: a row the base holds is never edited (C-32 v0.11; DEC-178 does not apply); restore it and correct it"
+                     f" by a new row citing {i}")
         why = risks_problem(line, first_at(i)) if OVERRIDE.search(line) else None
         if why:
             fix = next((j for j, l2 in current.items() if num(j) > num(i) and i in RISKS_OF.findall(l2) and not risks_problem(l2, first_at(j))), None)
             if not fix:
                 fail(f"{i} carries override: tokens but {why}, and no later decision row carrying risks-of:{i} states them (constitution v0.11 C-32, AC-87)")
-    cut = next((when(c[1]) for i, c, _ in decs if num(i) == GOD_RISKS), None)
-    for i, c, line in prg:   # the GOD record is the decision log
+    # R3 (review round 12): the GOD record is the decision log. The cut-over time is the time of the first row numbered
+    # the cut-over or later, as cut_line reads it; a progress row the base does not hold is judged whatever its time cell
+    # says; without a base, the rows dated at or after the cut-over time and those whose time does not parse are
+    cut = next((when(all_lines[n].split("|")[2].strip()) for n, v, _ in rows_at if v >= GOD_RISKS and all_lines[n].count("|") > 2), None)
+    rel_prg = PROGRESS.relative_to(ROOT).as_posix()
+    held_prg = None   # the progress lines the base holds, its archive included
+    if base_c:
+        held_prg = set((base_blob(rel_prg) or "").split("\n"))
+        rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
+        for f_ in (git("ls-tree", "-r", "--name-only", base_c, "--", rel_arch + "/") or "").split("\n"):
+            if f_.endswith(".md"): held_prg |= set(lf(git("cat-file", "blob", f"{base_c}:{f_}") or "").split("\n"))
+    for i, c, line in prg:
         t = when(c[1])
-        if cut and t and t >= cut and OVERRIDE.search(line):
-            fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
-        elif cut and t and t >= cut and hides_override(line):   # review round 11, M-1
-            fail(f"{i} is a progress row holding an override: token that only a reader sees, at or after DEC-{GOD_RISKS:03d}'s"
-                 " time: a GOD act is a decision row (C-32 v0.11)")
+        if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
+            if cut and t and t >= cut and OVERRIDE.search(line):
+                fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
+            continue
+        if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
+        if OVERRIDE.search(line):
+            fail(f"{i} is a progress row carrying override: tokens that the base does not hold: a GOD act is a decision row (C-32 v0.11)")
+        elif why := line_problem(line):
+            fail(f"{i} is a progress row that {why} (C-32 v0.11)")
+    if held_prg is not None and PROGRESS.is_file():   # R3: an added line of the progress log that is no row
+        p_lines = lf(PROGRESS.read_bytes().decode("utf-8")).split("\n")
+        p_add, _ = added_lines((base_blob(rel_prg) or "").split("\n"), p_lines)
+        for n in p_add:
+            ln = p_lines[n]
+            if PRG_START.match(ln) or not ln.strip(): continue
+            if "override" in token_view(ln).casefold():
+                fail(f"{rel_prg}:{n + 1} holds \"override\" but is not a progress row ({short(ln, 30)!r}): a GOD act is a decision row (C-32 v0.11)")
+            elif why := line_problem(ln):
+                fail(f"{rel_prg}:{n + 1} {why} (C-32 v0.11)")
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 
