@@ -16,10 +16,13 @@ import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
-import { TERMS, explainOf } from "@/ui/terms";
+import { TERMS } from "@/ui/terms";
 export const dynamic = "force-dynamic";
 
 const ORGANIZATION = TERMS.find((t) => t.term === "Organization")!;
+/** The purpose line's core-only sentence, while the Projects tab (SDD's) is not offered: the glossary's Organization entry is SDD's
+ *  and names projects, so this screen keeps its own sentence (spec §13; review round 3, L-A; review round 4, M-1). */
+const PURPOSE_ALONE = "The organization owner's administration: people, AI, maintenance and modules.";
 
 type View = {
   pending: Array<{ user_id: string; email: string; created_at: string }>;
@@ -96,8 +99,8 @@ export default async function AdminPage(props?: AdminProps) {
   return (
     <Shell frame={frame}>
       <h1>Organization</h1>
-      {/* the glossary's sentence, its core-only form while the Projects tab is not offered (review round 3, L-A) */}
-      <p data-purpose>{`${explainOf(ORGANIZATION, ok)} It shows no project content: names, roles and members only.`}</p>
+      {/* the glossary's sentence while the Projects tab is offered, the screen's own core-only one otherwise (review round 3, L-A) */}
+      <p data-purpose>{`${ok(tabHref("projects")) ? ORGANIZATION.explain : PURPOSE_ALONE} It shows no project content: names, roles and members only.`}</p>
       <Tabs label="Organization" tabs={TABS.filter(([k]) => ok(tabHref(k))).map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
         upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
           maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }, false, ok).upFront} />
@@ -171,7 +174,7 @@ export default async function AdminPage(props?: AdminProps) {
           {!keys ? <p>The AI keys are unavailable right now.</p> : keys.profiles.length === 0 ? <p>No cloud profile is in the catalog, so no key can be saved.</p> :
             <ul>{keys.profiles.map((p) => (
               <li key={p.profile_id}><strong>{p.name}</strong> ({p.provider}{p.enabled ? "" : ", not enabled"})
-                <p><Term offered={ok}>Organization</Term> key: {slotText(p.organization_key)}</p>
+                <p><Term states={states}>Organization</Term> key: {slotText(p.organization_key)}</p>
                 <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
                 <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
                 <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />

@@ -130,8 +130,21 @@ describe("while SDD is off (REQ-MOD-04, AC-MOD-03, AC-85)", () => {
     expect(journey).not.toContain("What waits on My work"); expect(journey).not.toContain("Main action per screen");
     const roles = html.split('id="help-roles"')[1];
     for (const r of ROLES) expect(roles.includes(`id="role-${r.id}"`), r.id).toBe(r.id === "organization-owner");
-    expect(html).toContain('id="term-organization-owner"');
+    expect(html).not.toContain('id="term-');   // the owner's term is SDD's; its role is the core's (review round 4, M-1)
     expect(roles).not.toContain("No role is described while the modules that give the roles are off.");
+    // the purpose line names only what the page shows: no word and no stage while SDD is off (review round 4, L-3)
+    expect(/<p data-purpose(?:="[^"]*")?>(.*?)<\/p>/.exec(html)?.[1]).toBe("What each role does.");
+  });
+  it("help lists no term, and no core screen links a term to an entry help does not list (REQ-MOD-02, AC-MOD-01; review round 4, M-1)", async () => {
+    const x = await help();
+    const glossary = x.split('id="help-glossary"')[1].split('aria-labelledby="help-journey"')[0];
+    expect(glossary).not.toContain("<dt>");
+    expect(glossary).toContain("<p>No term is listed while the modules that give the terms are off.</p>");
+    for (const [name, html] of [["help", x], ["My work", await home()], ...await Promise.all(["people", "ai", "maintenance", "modules"]
+      .map(async (t) => [`Organization ${t}`, await admin(t === "people" ? undefined : t)] as const))]) {
+      expect(html, name).not.toMatch(/href="\/help#term-/);
+      expect(html, name).not.toMatch(/title="The organization owner&#x27;s administration/);
+    }
   });
 });
 
@@ -159,6 +172,7 @@ describe("while SDD is on the same screens offer it (the checks above are not em
     for (const r of ROLES) expect(x, r.id).toContain(`id="role-${r.id}"`);
     expect(x.split('id="role-organization-owner"').length - 1).toBe(1);   // the core's role, listed once with SDD on
     expect(x.split('id="term-organization-owner"').length - 1).toBe(1);
+    expect(/<p data-purpose(?:="[^"]*")?>(.*?)<\/p>/.exec(x)?.[1]).toBe("The words the screens use, the stages a package goes through with who acts at each, and what each role does.");
     expect(x).not.toContain('data-module-off="sdd"');
   });
 });

@@ -29,7 +29,9 @@ export const TERMS: Term[] = [
   { term: "Project approver", explain: "The person who approves a project's plans and accepts its deliveries." },
   { term: "Evidence reviewer", explain: "The person who assesses a delivery's evidence before it can be accepted." },
   { term: "Organization owner", explain: "The person who admits people, creates projects and names their approvers.", replaces: ["S", "release authority"],
-    // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1)
+    // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1): the term is SDD's and
+    // listed in help only while SDD is on, but the organization owner's role stays in help's roles part, which is the core's, and in
+    // My work's setup part, both of which take the role's sentence from here (roleSentence; review round 4, M-1)
     alone: { explain: "The person who admits people to the organization and ends their admission, keeps its settings and switches its modules on or off.",
       unless: "/admin?tab=projects" } },
   { term: "Rule override", explain: "A recorded decision to set one rule aside, shown wherever it applies and never silent." },
@@ -53,9 +55,7 @@ export const TERMS: Term[] = [
   { term: "Toolkit export", explain: "A revision written out in the files a coding toolkit reads.", replaces: ["Toolkit projection"] },
   { term: "My workstation", explain: "Connecting your own computer so AI work can run on it.", replaces: ["Workstation connections"] },
   { term: "My AI keys", explain: "Your own provider keys for the AI profiles where the organization owner allows them; they are never shown again once saved." },
-  { term: "Organization", explain: "The organization owner's administration: people, projects, AI, maintenance and modules.", replaces: ["Organization administration"],
-    // the core's term with its core-only form, while the Projects tab (SDD's) is not offered (spec §13; review round 3, L-B)
-    alone: { explain: "The organization owner's administration: people, AI, maintenance and modules.", unless: "/admin?tab=projects" } },
+  { term: "Organization", explain: "The organization owner's administration: people, projects, AI, maintenance and modules.", replaces: ["Organization administration"] },
 ];
 
 /** The sentence a screen shows for a term: its core-only form while the address that form names is not offered (`offered`, the page
