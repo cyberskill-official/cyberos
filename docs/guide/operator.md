@@ -319,7 +319,7 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
 `upgrade-report.json`). The order is fixed:
 
 1. preflight and configuration as for install; the database must already hold an earlier release's migrations;
-2. a **backup** of every table into the backup directory, read back and verified;
+2. a **backup** of every table except the AI key table (section 7) into the backup directory, read back and verified;
 3. the **recovery flag** on: the application turns read-only for everyone, with a banner;
 4. a check that nothing was written between the backup and the flag, then every attachment file downloaded into the backup
    directory's `objects/` (still read-only: a large attachment store keeps the application read-only longer);
@@ -346,7 +346,7 @@ again with a new `--backup` directory.
 Your recovery targets (how much data you may lose, how long you may be down) are yours to set; the tools below are what you
 meet them with.
 
-**Exports.** The application exports every table every 30 minutes into your Blob store, under `exports/`, each export a
+**Exports.** The application exports every table except the AI key table (section 7, "What a restore brings back") every 30 minutes into your Blob store, under `exports/`, each export a
 directory with a `manifest.json` and one file per table. It needs `CRON_SECRET` and `BLOB_READ_WRITE_TOKEN` (section 2). A run
 that fails sends an alert to `ALERT_WEBHOOK_URL`. Keep copies outside Vercel as your own policy requires; the export format is
 also your exit path if you leave SDD.
