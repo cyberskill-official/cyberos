@@ -10,8 +10,8 @@ import type { ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
 import { setupSteps } from "@/ui/FirstRun";
 
-type S = { view: unknown; viewError: boolean; owner: boolean; god: boolean; admin: unknown; adminError: boolean; writes: string[] };
-const st = vi.hoisted(() => ({ view: null, viewError: false, owner: false, god: false, admin: null, adminError: false, writes: [] as string[] }) as S);
+type S = { view: unknown; viewError: boolean; owner: boolean; god: boolean; admin: unknown; adminError: boolean; writes: string[]; sdd: string };
+const st = vi.hoisted(() => ({ view: null, viewError: false, owner: false, god: false, admin: null, adminError: false, writes: [] as string[], sdd: "on" }) as S);
 vi.mock("@/db/server", () => {
   const client = {
     rpc: async (fn: string) => {
@@ -20,7 +20,7 @@ vi.mock("@/db/server", () => {
       if (fn === "my_projects") return { data: [], error: null };
       if (fn === "is_org_admin") return { data: st.owner, error: null };
       if (fn === "is_current_god") return { data: st.god, error: null };
-      if (fn === "module_state") return { data: "on", error: null };   // every module on: a state the mock did not answer reads as off
+      if (fn === "module_state") return { data: st.sdd, error: null };   // every module on unless a test says: a state the mock did not answer reads as off
       return { data: false, error: null };
     },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "p@example.test", admitted_at: "2026-11-01T00:00:00Z" }, error: null }) }) }),
@@ -35,7 +35,7 @@ const decide = { kind: "decide", label: "x", href: "/projects/p1/packages/k/revi
 const project = (o: Record<string, unknown> = {}) => ({ project_id: "p1", name: "Pilot", is_approver: false, is_evidence_reviewer: false, approver: "Ann", evidence_reviewer: "Rae",
   project_team_case: "two", waiting: [], in_progress: [], recent: [], ...o });
 const render = async (projects: unknown[], o: Partial<S> = {}) => {
-  Object.assign(st, { viewError: false, owner: false, god: false, admin: null, adminError: false, ...o, view: { projects, admission: [] } });
+  Object.assign(st, { viewError: false, owner: false, god: false, admin: null, adminError: false, sdd: "on", ...o, view: { projects, admission: [] } });
   return renderToStaticMarkup(await Home({}));
 };
 const esc = (s: string) => s.replace(/'/g, "&#x27;");
@@ -76,6 +76,14 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
     expect(html).toContain('data-first-run="rule-override"');
     expect(html).toContain("Its control stays in the detail of a screen where a gate is blocked.");
+  });
+  it("with SDD off, the owner's setup part gives the core-only sentence and no project step (review round 2, L1)", async () => {
+    const off = (h: string) => h !== "/admin?tab=projects";
+    const html = await render([], { owner: true, admin: { pending: [{}], projects: [] }, sdd: "off" });
+    expect(part(html, "organization")).toContain(roleSentence("organization-owner", off));
+    expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner"));
+    expect(part(html, "organization")).not.toMatch(/project/i);
+    expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner"));
   });
   it("neither owner nor holder: no setup part, no right said", async () => {
     const html = await render([project()]);

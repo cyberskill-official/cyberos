@@ -96,7 +96,7 @@ export default async function AdminPage(props?: AdminProps) {
       <p data-purpose>The organization owner&apos;s administration: people, projects, AI, maintenance and modules. It shows no project content: names, roles and members only.</p>
       <Tabs label="Organization" tabs={TABS.filter(([k]) => ok(tabHref(k))).map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
         upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
-          maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }).upFront} />
+          maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }, false, ok).upFront} />
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">

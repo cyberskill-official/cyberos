@@ -29,6 +29,7 @@ import Help from "@/app/help/page";
 import { MODULES } from "@/domain/modules";
 import { TERMS, termId } from "@/ui/terms";
 import { helpTerms } from "@/ui/help";
+import { ROLES } from "@/ui/roles";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = async () => renderToStaticMarkup(await Help({ searchParams: Promise.resolve({}) }));
 const listed = (h: string) => [...h.matchAll(/<div id="term-([^"]+)"><dt>/g)].map((m) => m[1]);
@@ -66,9 +67,28 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
       state.states = { sdd, evolve: "off", rehearsal: "off" };
       const h = await html();
       expect(listed(h).filter((id) => id === coreIds[0]), sdd).toEqual(coreIds);
-      expect(h, sdd).toContain(CORE_TERM.explain);
+      expect(h, sdd).toContain(sdd === "on" ? CORE_TERM.explain : CORE_TERM.alone!.explain);
       expect(listed(h).some((id) => sddIds.includes(id)), sdd).toBe(sdd === "on");
     }
+  });
+  it("with SDD off, the organization owner's sentence, what the role does and its layout name no project; with SDD on, the full forms (review round 2, L1)", async () => {
+    const owner = ROLES.find((r) => r.id === "organization-owner")!;
+    const role = (h: string) => h.slice(h.indexOf('id="role-organization-owner"')).split("</dd>")[0];
+    state.states = { sdd: "off", evolve: "off", rehearsal: "off" };
+    let h = await html();
+    expect(h).toContain(`<dd>${CORE_TERM.alone!.explain}</dd>`);
+    expect(h).not.toContain(CORE_TERM.explain);
+    expect(role(h)).toContain(`${CORE_TERM.alone!.explain} ${owner.alone!.does}`);
+    expect(role(h)).toContain("Shown first: The frame: My work; Organization: People, Modules.");
+    expect(role(h)).not.toMatch(/project/i);
+    state.states = { sdd: "on", evolve: "off", rehearsal: "off" };
+    h = await html();
+    expect(h).toContain(`<dd>${CORE_TERM.explain}</dd>`);
+    expect(role(h)).toContain(`${CORE_TERM.explain} ${owner.does}`);
+    expect(role(h)).toContain("Organization: People, Projects.");
+    // an unread SDD state shows the core-only forms (shownState: unread is shown as off)
+    state.states = { sdd: null, evolve: "off", rehearsal: "off" };
+    expect(role(await html())).toContain(owner.alone!.does);
   });
   it("evolve declares no term, so switching it on or off changes nothing help lists", async () => {
     const off = listed(await html());

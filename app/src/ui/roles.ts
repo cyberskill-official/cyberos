@@ -1,7 +1,7 @@
 // The roles and what each sees up front (spec REQ-DAY-01, REQ-DAY-02; plan §19 "Declared once"; DEC-248: declared once, beside the
 // glossary). The first-run panel, help's roles part, the example and the collapse by role read this file only; tests/ui/roles
 // compares each screen's up-front tabs with ROLE_LAYOUT. Nothing here reads or writes a record.
-import { TERMS } from "@/ui/terms";
+import { TERMS, explainOf } from "@/ui/terms";
 
 export type RoleId = "member" | "project-approver" | "evidence-reviewer" | "approver-work-reviewer" | "organization-owner" | "rule-override";
 /** A screen or the frame whose entries (tabs, sections, links) the collapse arranges. */
@@ -15,6 +15,9 @@ export type Role = {
   term: string;
   /** What the role does and on which screens, for help's roles part (REQ-DAY-07). */
   does: string;
+  /** The role while what `does` names is not offered (review round 2, L1): `does` and the up-front layout of ROLE_LAYOUT hold while
+   *  the address `unless` is offered, these otherwise. Chosen from the server's module states by the caller, never by the role. */
+  alone?: { does: string; layout: Partial<Record<LayoutScreen, string[]>>; unless: string };
 };
 
 export const ROLES: Role[] = [
@@ -22,17 +25,29 @@ export const ROLES: Role[] = [
   { id: "project-approver", words: "Project approver", term: "Project approver", does: "Decides on plans on the revision and on deliveries on the delivery, and keeps the project's People and settings." },
   { id: "evidence-reviewer", words: "Evidence reviewer", term: "Evidence reviewer", does: "Assesses each delivery's evidence on the delivery, criterion by criterion, before it can be accepted." },
   { id: "approver-work-reviewer", words: "Reviewer of the approver's work", term: "Reviewer of the approver's work", does: "Reviews, on the revision or the delivery, what the project approver contributed, before the approver may decide on it." },
-  { id: "organization-owner", words: "Organization owner", term: "Organization owner", does: "Admits people, creates projects and names their approvers and evidence reviewers on Organization." },
+  { id: "organization-owner", words: "Organization owner", term: "Organization owner", does: "Admits people, creates projects and names their approvers and evidence reviewers on Organization.",
+    // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1)
+    alone: { does: "Admits people and ends their admission, keeps the AI and maintenance settings, and switches modules on or off, on Organization.",
+      layout: { frame: ["My work"], organization: ["People", "Modules"] }, unless: "/admin?tab=projects" } },
   { id: "rule-override", words: "Holder of the rule-override right", term: "Rule override", does: "May record a rule override; its control stays in the detail of a screen where a gate is blocked." },
 ];
 
+/** `offered` below is the page loader's (read from the server's module states, REQ-MOD-09); left out, everything is offered. */
+type Offered = (href: string) => boolean;
+const all: Offered = () => true;
+const alone = (r: Role, offered: Offered) => r.alone && !offered(r.alone.unless) ? r.alone : null;
+const role = (id: RoleId) => ROLES.find((x) => x.id === id)!;
+
 /** The sentence of a role, taken from the glossary (throws when the glossary lacks the term: a test holds them together). */
-export function roleSentence(id: RoleId): string {
-  const r = ROLES.find((x) => x.id === id)!;
+export function roleSentence(id: RoleId, offered: Offered = all): string {
+  const r = role(id);
   const t = TERMS.find((x) => x.term === r.term);
   if (!t) throw new Error(`role ${id}: no glossary term ${r.term}`);
-  return t.explain;
+  return explainOf(t, offered);
 }
+/** What a role does, for help's roles part: its core-only form while what the full one names is not offered. It takes the role
+ *  itself, so a role added to the declaration needs no other edit. */
+export const roleDoes = (r: Role, offered: Offered = all): string => alone(r, offered)?.does ?? r.does;
 
 /** The entries of each screen, in the screen's own order (each a tab or a section the screen shows). */
 export const LAYOUT_ENTRIES: Record<LayoutScreen, string[]> = {
@@ -79,24 +94,27 @@ export const ROLE_LAYOUT: Record<RoleId, Partial<Record<LayoutScreen, string[]>>
   // unchanged: the override control stays where it is today, in the detail where a gate is blocked
   "rule-override": {},
 };
+/** A role's row of ROLE_LAYOUT (none for a role the table does not list), or its core-only layout while what the full one names is
+ *  not offered. */
+export const layoutOf = (r: Role, offered: Offered = all): Partial<Record<LayoutScreen, string[]>> => alone(r, offered)?.layout ?? ROLE_LAYOUT[r.id] ?? {};
 /** The approver of a one-person project (REQ-TEAM-01) also sees the assessments first on a delivery; the independent-review form
  *  before each gate is already up front on the revision and the delivery while the case is one person. */
 export const ONE_PERSON_APPROVER: Partial<Record<LayoutScreen, string[]>> = { delivery: ["Assessments", "Delivery"] };
 
 /** What a viewer holding these roles sees up front on a screen, in the order given (a role listing an entry first puts it first),
  *  and what is behind "More": the union of the roles' up-front entries, plus the conditional entries whose fact holds. */
-export function arrange(screen: LayoutScreen, roles: RoleId[], facts: LayoutFacts = {}, oneProjectApprover = false): { upFront: string[]; more: string[] } {
-  const all = LAYOUT_ENTRIES[screen];
-  const lists = roles.map((r) => ROLE_LAYOUT[r][screen]).filter((x): x is string[] => !!x);
+export function arrange(screen: LayoutScreen, roles: RoleId[], facts: LayoutFacts = {}, oneProjectApprover = false, offered: Offered = all): { upFront: string[]; more: string[] } {
+  const entries = LAYOUT_ENTRIES[screen];
+  const lists = roles.map((r) => layoutOf(role(r), offered)[screen]).filter((x): x is string[] => !!x);
   if (oneProjectApprover && ONE_PERSON_APPROVER[screen]) lists.unshift(ONE_PERSON_APPROVER[screen]!);
-  if (lists.length === 0) return { upFront: [...all], more: [] };
+  if (lists.length === 0) return { upFront: [...entries], more: [] };
   const up: string[] = [];
   for (const l of lists) for (const e of l) if (!up.includes(e)) up.push(e);
   for (const [entry, fact] of Object.entries(CONDITIONAL[screen] ?? {})) if (facts[fact] && !up.includes(entry)) up.push(entry);
   // an entry a role lists first, ahead of the screen's own first entry, leads (the assessments first); the rest keep the screen's order
-  const leads = [...new Set(lists.map((l) => l[0]).filter((e) => e !== all[0]))];
-  const ordered = [...leads, ...all.filter((e) => up.includes(e) && !leads.includes(e))];
-  return { upFront: ordered.filter((e) => all.includes(e)), more: all.filter((e) => !up.includes(e)) };
+  const leads = [...new Set(lists.map((l) => l[0]).filter((e) => e !== entries[0]))];
+  const ordered = [...leads, ...entries.filter((e) => up.includes(e) && !leads.includes(e))];
+  return { upFront: ordered.filter((e) => entries.includes(e)), more: entries.filter((e) => !up.includes(e)) };
 }
 
 /** The roles a person holds in one project, from the resume view's project (REQ-DAY-01). The reviewer of the approver's work is a

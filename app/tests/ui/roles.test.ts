@@ -2,8 +2,8 @@
 // taken from the glossary; ROLE_LAYOUT is REQ-DAY-02's table, and arrange() gives each viewer the union of their roles' up-front
 // entries with the rest behind "More". The screens' comparison with this table is added with the collapse (T-DAY01-03).
 import { describe, it, expect } from "vitest";
-import { LAYOUT_ENTRIES, ROLES, ROLE_LAYOUT, arrange, projectRoles, roleSentence, type LayoutScreen } from "@/ui/roles";
-import { TERMS } from "@/ui/terms";
+import { LAYOUT_ENTRIES, ROLES, ROLE_LAYOUT, arrange, layoutOf, projectRoles, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
+import { TERMS, explainOf } from "@/ui/terms";
 
 describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
   it("six roles, each with words and its glossary sentence; the four new terms are in the glossary", () => {
@@ -11,8 +11,28 @@ describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
     for (const r of ROLES) { expect(r.words).toMatch(/^[A-Z]/); expect(roleSentence(r.id)).toBe(TERMS.find((x) => x.term === r.term)!.explain); }
     for (const t of ["Member", "Reviewer of the approver's work", "Independent review", "Full separation"]) expect(TERMS.some((x) => x.term === t)).toBe(true);
   });
+  it("the organization owner's core-only forms, declared once beside the full ones, are chosen by what is offered (review round 2, L1)", () => {
+    const sddOff = (href: string) => href !== "/admin?tab=projects";
+    const term = TERMS.find((t) => t.term === "Organization owner")!;
+    expect(term.alone!.unless).toBe("/admin?tab=projects");
+    expect(explainOf(term)).toBe(term.explain);
+    expect(explainOf(term, sddOff)).toBe(term.alone!.explain);
+    expect(roleSentence("organization-owner", sddOff)).toBe(term.alone!.explain);
+    const owner = ROLES.find((r) => r.id === "organization-owner")!;
+    expect(roleDoes(owner, sddOff)).toBe(owner.alone!.does);
+    expect(roleDoes(owner)).toBe(owner.does);
+    // the core-only forms name the core's parts only: people and their admission, the settings, the modules; no project
+    for (const s of [term.alone!.explain, roleDoes(owner, sddOff)]) { expect(s).not.toMatch(/project|approver|reviewer/i); expect(s).toMatch(/admi/); expect(s).toMatch(/module/); }
+    expect(layoutOf(owner, sddOff)).toEqual({ frame: ["My work"], organization: ["People", "Modules"] });
+    expect(layoutOf(owner)).toBe(ROLE_LAYOUT["organization-owner"]);
+    expect(arrange("organization", ["organization-owner"], {}, false, sddOff)).toEqual({ upFront: ["People", "Modules"], more: ["Projects", "AI", "Maintenance"] });
+    // a term or role without a core-only form is the same whatever is offered
+    for (const t of TERMS.filter((x) => !x.alone)) expect(explainOf(t, () => false)).toBe(t.explain);
+    expect(roleSentence("member", () => false)).toBe(roleSentence("member"));
+    expect(layoutOf(ROLES[0], () => false)).toBe(ROLE_LAYOUT.member);
+  });
   it("every entry the table names exists on its screen", () => {
-    for (const layout of Object.values(ROLE_LAYOUT)) for (const [screen, entries] of Object.entries(layout))
+    for (const layout of [...Object.values(ROLE_LAYOUT), ...ROLES.flatMap((r) => r.alone ? [r.alone.layout] : [])]) for (const [screen, entries] of Object.entries(layout))
       for (const e of entries!) expect(LAYOUT_ENTRIES[screen as LayoutScreen]).toContain(e);
   });
 });
