@@ -191,6 +191,13 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     const g = section(docs("org-admin.md"), "## Modules (SDD-MOD-01)");
     const admin = code("app/admin/page.tsx"), actions = code("app/admin/AdminActions.tsx");
     const sdd = MODULES.find((m) => m.id === "sdd")!, evolve = MODULES.find((m) => m.id === "evolve")!, core = MODULES.find((m) => m.id === "core")!;
+    // the guide's tab list is the screen's (admin/page.tsx TABS), in its order (review round 6, M4)
+    const tabs = [...(/const TABS: Array<\[string, string\]> = \[(.*)\];/.exec(admin)![1]).matchAll(/\["[a-z]+", "([A-Za-z]+)"\]/g)].map((m) => m[1]);
+    expect(tabs).toEqual(["People", "Projects", "AI", "Maintenance", "Modules"]);
+    const line = docs("org-admin.md").split("\n").find((l) => l.includes("Home > Organization (`/admin`)"))!;
+    const words = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+    expect(line).toContain(`${words[tabs.length]} tabs: `);
+    expect([...line.slice(line.indexOf(" tabs: ")).matchAll(/\*\*([A-Za-z]+)\*\* \(/g)].map((m) => m[1])).toEqual(tabs);
     // the tab: its address and its place after Maintenance
     expect(g).toContain("Home > Organization > Modules (`/admin?tab=modules`), the tab after Maintenance");
     expect(admin).toContain('["maintenance", "Maintenance"], ["modules", "Modules"]]');
@@ -231,6 +238,12 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     const [coreText, sddText] = para.split("SDD's jobs");
     expect(jobs(coreText).sort()).toEqual([...core.jobs].sort());
     expect(jobs(sddText).sort()).toEqual([...sdd.jobs].sort());
+    // each job the guide names is a scheduled job, at the schedule the guide gives it (vercel.json; review round 6, L3)
+    const crons = new Map((JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons.map((c) => [c.path, c.schedule]));
+    for (const j of jobs(para)) expect(crons.has(j), j).toBe(true);
+    const when: Array<[string, string, RegExp]> = [["/api/v1/cron/export", "every 30 minutes", /^\*\/30 \* \* \* \*$/], ["/api/v1/cron/mirror", "hourly", /^\d+ \* \* \* \*$/],
+      ["/api/v1/ops/health-check", "every 15 minutes", /^\*\/15 \* \* \* \*$/], ["/api/v1/ops/journal-check", "nightly", /^\d+ \d+ \* \* \*$/]];
+    for (const [j, words, cron] of when) { expect(crons.get(j), j).toMatch(cron); expect(para, j).toMatch(new RegExp(`${words}[^.]*\`${j}\`|\`${j}\`, ${words}`)); }
     // the skip log and the job's answer, as the route layer gives them
     const lib = code("app/api/_lib.ts");
     expect(lib).toContain("console.log(`skipped: module ${m.id} off`)");
@@ -239,17 +252,30 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     const e = new DomainError("UNPROCESSABLE", moduleOffMessage(sdd));
     expect([e.status, e.code, e.reason, e.module]).toEqual([422, "UNPROCESSABLE", "module_off", sdd.id]);
     expect(lib).toContain('{ module: e.module, state: "off" }');
+    // the route layer's guard throws exactly this refusal for a module that is off (review round 6, L3)
+    expect(lib).toContain('throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));');
     expect(g).toContain(`status 422`);
     for (const f of [`"error": "${e.code}"`, `"reason": "${e.reason}"`, `"module": "${sdd.id}"`, `"state": "off"`]) expect(g, f).toContain(`\`${f}\``);
     expect(g).toContain(`\`${moduleOffCode(sdd.id)}\` followed by "${moduleOffStatement(sdd)}"`);
     expect(new DomainError("FORBIDDEN", "[module:not_owner]").reason).toBe("not_owner");
     expect(g).toContain('status 403 and `"reason": "not_owner"`');
+    // backups leave the AI key table out (0118's export_excluded_tables): the guide never says "every table" without that exception
+    // (review round 6, M3)
+    const excluded = readFileSync(join(APP, "supabase", "migrations", "0118_export_excludes_keys.sql"), "utf8");
+    expect(excluded).toMatch(/the tables no copy may hold: provider_keys/);
+    for (const sentence of g.split(/(?<=\.) |\n+/).filter((x) => /every table/.test(x)))
+      expect(sentence, sentence).toMatch(/every table except the AI key table|every table the backup holds/);
+    expect(g).toContain("cover every table except the AI key table (section 7");
     // the restore is the core's declared writer; the guide says so
     expect(core.coreWriters).toEqual(expect.arrayContaining([expect.objectContaining({ name: "restore", by: "script", path: "installer/restore-export.mjs" })]));
     expect(g).toContain("it is the core's declared restore writer");
     // the upgrade's known limit names the code the database raises while SDD is off
     expect(g).toContain(`Known limit of this release: the upgrade does not switch SDD on for its migrations`);
     expect(g).toContain(`refused by the database with \`${moduleOffCode(sdd.id)}\``);
+    // the guard is a statement-level trigger (0144), so a statement changing no row is refused too (review round 6, M2)
+    expect(readFileSync(join(APP, "supabase", "migrations", "0144_module_record_guards.sql"), "utf8"))
+      .toContain("before insert or update or delete or truncate on %I for each statement execute function module_record_guard()");
+    expect(g).toContain("The guard is checked once per statement, before any row is touched, so such a statement is refused even when it would change no row.");
     // the unread state: the route answers 500 INTERNAL (_lib's guard throws a plain Error), the screens' statement
     expect(lib).toContain('throw new Error(`module guard: the state of ${m.id} could not be read`)');
     expect(lib).toContain('{ error: "INTERNAL" }, { status: 500 }');
