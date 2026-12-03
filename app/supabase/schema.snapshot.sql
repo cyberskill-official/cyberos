@@ -2361,7 +2361,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (368 names, 377 signatures): final definitions after all migrations
+-- Functions (369 names, 378 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6528,7 +6528,7 @@ CREATE OR REPLACE FUNCTION public.god_record_check(p jsonb)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bb bigint; v_bb_name text; v_bad bigint; v_first bigint; v_reason text;
+declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bb bigint; v_bb_name text; v_bb_bound boolean := false; v_bad bigint; v_first bigint; v_reason text;
 begin
   p := coalesce(p, '{}'::jsonb);
   if jsonb_typeof(p) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the check takes an object' using errcode = 'P0001'; end if;
@@ -6563,14 +6563,18 @@ begin
     if (p -> 'backup_break' ->> 'seq') !~ '^[1-9][0-9]*$' or coalesce(p -> 'backup_break' ->> 'backup', '') !~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$' then
       raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
     end if;
+    if coalesce(jsonb_typeof(p -> 'backup_break' -> 'bound'), 'boolean') <> 'boolean' then
+      raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
+    end if;
     v_bb := (p -> 'backup_break' ->> 'seq')::bigint; v_bb_name := p -> 'backup_break' ->> 'backup';
+    v_bb_bound := coalesce((p -> 'backup_break' ->> 'bound')::boolean, false);
   elsif coalesce(jsonb_typeof(p -> 'backup_break'), 'null') <> 'null' then
     raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
   end if;
   if coalesce(jsonb_typeof(p -> 'warnings'), 'null') not in ('null', 'array') or exists (
       select 1 from jsonb_array_elements(case when jsonb_typeof(p -> 'warnings') = 'array' then p -> 'warnings' else '[]'::jsonb end) w
       where jsonb_typeof(w) <> 'object' or (w ->> 'reason') is null
-         or (w ->> 'reason') not in ('newest_backup_unusable', 'backup_unusable', 'restore_below_backup')) then
+         or (w ->> 'reason') not in ('newest_backup_unusable', 'backup_unusable', 'restore_below_backup', 'retention_pinned')) then
     raise exception 'ERR_UNPROCESSABLE: the warnings are a list of objects, each with a known reason' using errcode = 'P0001';
   end if;
   v_bad := verify_god_chain(v_seq, v_sha);   -- refuses a malformed digest itself
@@ -6583,9 +6587,35 @@ begin
     'anchor_source', v_source, 'backup', v_backup,
     'ok', v_first is null, 'first_bad_seq', v_first, 'reason', v_reason)
     || case when v_reason = 'backup_not_contained' then jsonb_build_object('break_backup', v_bb_name) else '{}'::jsonb end
+    -- the backup's own copy of the record could not be read: the first bad entry is at or before this one (review round 3, M2)
+    || case when v_reason = 'backup_not_contained' and v_bb_bound and v_first = v_bb then jsonb_build_object('first_bad_seq_bound', v_first) else '{}'::jsonb end
     || case when jsonb_array_length(coalesce(nullif(p -> 'warnings', 'null'::jsonb), '[]'::jsonb)) > 0 then jsonb_build_object('warnings', p -> 'warnings') else '{}'::jsonb end;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_record_check(p jsonb) TO service_role;
+
+-- god_record_first_difference
+CREATE OR REPLACE FUNCTION public.god_record_first_difference(p_entries jsonb)
+ RETURNS bigint
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if coalesce(jsonb_typeof(p_entries), 'null') <> 'array' or exists (select 1 from jsonb_array_elements(p_entries) e
+      where jsonb_typeof(e) <> 'object' or jsonb_typeof(e -> 'seq') is distinct from 'number' or (e ->> 'seq') !~ '^[1-9][0-9]*$'
+         or jsonb_typeof(e -> 'entry_sha256') is distinct from 'string' or (e ->> 'entry_sha256') !~ '^[0-9a-f]{64}$') then
+    raise exception 'ERR_UNPROCESSABLE: the entries are a list of a seq of 1 or more with its 64-hex digest' using errcode = 'P0001';
+  end if;
+  return (
+    with b as (select (e ->> 'seq')::bigint as seq, e ->> 'entry_sha256' as sha from jsonb_array_elements(p_entries) e),
+         n as (select generate_series(1, coalesce((select max(seq) from b), 0)) as seq)
+    select min(n.seq) from n
+      left join god_record g on g.seq = n.seq
+     where g.entry_sha256 is null
+        or not exists (select 1 from b where b.seq = n.seq and b.sha = g.entry_sha256)
+        or (select count(*) from b where b.seq = n.seq) <> 1);
+end $function$;
+GRANT EXECUTE ON FUNCTION public.god_record_first_difference(p_entries jsonb) TO service_role;
 
 -- god_record_head
 CREATE OR REPLACE FUNCTION public.god_record_head()
@@ -6647,9 +6677,8 @@ CREATE OR REPLACE FUNCTION public.god_restore_entries()
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
- SET "TimeZone" TO 'UTC'
 AS $function$
-  select coalesce(jsonb_agg(jsonb_build_object('seq', g.seq, 'occurred_at', g.occurred_at, 'statement', g.statement,
+  select coalesce(jsonb_agg(jsonb_build_object('seq', g.seq, 'entry_sha256', g.entry_sha256, 'statement', g.statement,
            'subject_sha256', g.subject_sha256, 'cites_seq', coalesce(g.cites_seq, 0), 'prev_sha256', g.prev_sha256) order by g.seq), '[]'::jsonb)
     from god_record g where g.entry_kind = 'restore'
 $function$;

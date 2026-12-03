@@ -97,7 +97,7 @@ describe("GET /api/v1/cron/export (30-minute logical export)", () => {
     store.files.set("exports/0000000000000000/20200101T000000000Z/manifest.json", { bytes: new Uint8Array([1]), contentType: "application/json" });   // another identity: untouched
     const id = (await import("@/ops/journal")).headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL);
     // 60 older exports, hourly over 1 to 3 January 2020
-    for (let i = 0; i < 60; i++) store.files.set(`exports/${id}/2020010${1 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}0000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    for (let i = 0; i < 60; i++) store.files.set(`exports/${id}/2020010${1 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}0000000Z/manifest.json`, { bytes: new TextEncoder().encode("{}"), contentType: "application/json" });   // readable, no GOD record head: the usual rule
     store.failDeletes = true;
     try {
       const r = await cron(BEARER);

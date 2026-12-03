@@ -6,6 +6,7 @@
 // (set_module_state refuses `[module:not_owner]` for a member, an approver, a GOD holder who is not S and an unadmitted user, and
 // stores nothing); each change is one history row with actor and time; an unchanged state writes nothing; the history is
 // append-only; no client role holds anything on the table or the functions.
+import { onlyAsKindMapKey } from "./kind-map";
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -67,12 +68,11 @@ describe("the defaults by absence (REQ-MOD-03, AC-MOD-02; plan §22)", () => {
     } finally { await old.close(); }
   });
   it("nothing but module_status decides the default: no other function reads module_switches, module_state is its state column, and set_module_state only writes it", () => {
-    const readers = [...functionBodies].filter(([, body]) => /\bmodule_switches\b/.test(body)).map(([name]) => name).sort();
-    // god_kind_names (0148) names the kind and does not read the table: module_switches is one key of its literal map of record
-    // kinds to plain words, and nothing else of its body names it
-    expect(readers).toEqual(["god_kind_names", "module_status", "set_module_state"]);
-    expect([...functionBodies.get("god_kind_names")!.matchAll(/\bmodule_switches\b[^\n]*/g)].map((m) => m[0])).toEqual(['module_switches": "module switches",']);
-    expect(functionBodies.get("god_kind_names")).not.toMatch(/\bfrom\b|\bjoin\b|\bexecute\b/i);
+    // a function that names module_switches only as a key of its literal map of record kinds names the kind and does not read the
+    // table (god_kind_names, 0148; tests/kind-map.ts)
+    const readers = [...functionBodies].filter(([, body]) => /\bmodule_switches\b/.test(body) && !onlyAsKindMapKey(body, "module_switches")).map(([name]) => name).sort();
+    expect(readers).toEqual(["module_status", "set_module_state"]);
+    expect(onlyAsKindMapKey(functionBodies.get("god_kind_names")!, "module_switches")).toBe(true);
     expect(functionBodies.get("module_state")?.trim()).toBe("select state from module_status(p_module);");
     expect(functionBodies.get("set_module_state")).not.toMatch(/\bfrom\s+module_switches\b/i);
     expect(functionBodies.get("set_module_state")).toMatch(/v_current := module_state\(p_module\)/);
@@ -173,5 +173,17 @@ describe("god_dependents reads module_switches only to list a user's dependents 
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0]).sort()).toEqual(["key", "kind", "sha256"]);
     expect(JSON.stringify(d)).not.toMatch(/"state"|"off"|"on"/);
+  });
+});
+
+describe("the readers guards' one exemption: a table named only as a key of a literal map of kinds (review round 3, L1)", () => {
+  it("onlyAsKindMapKey holds only when every mention is a line-exact key", () => {
+    const map = `  select '{\n    "module_status": "x",\n    "module_switches": "module switches",\n    "users": "people"\n  }'::jsonb;`;
+    expect(onlyAsKindMapKey(map, "module_switches")).toBe(true);
+    expect(onlyAsKindMapKey(`${map}\n  select 1 from module_switches;`, "module_switches")).toBe(false);   // a read besides the key
+    expect(onlyAsKindMapKey(map.replace('"module switches"', '"module_switches"'), "module_switches")).toBe(false);   // a second mention on the line
+    expect(onlyAsKindMapKey(map.replace('    "module_switches"', '    "x": 1, "module_switches"'), "module_switches")).toBe(false);   // not line-exact
+    expect(onlyAsKindMapKey("select 1;", "module_switches")).toBe(false);   // no mention: not exempt, simply not a reader
+    expect(onlyAsKindMapKey(`execute format('select * from %I', 'module_switches');`, "module_switches")).toBe(false);
   });
 });

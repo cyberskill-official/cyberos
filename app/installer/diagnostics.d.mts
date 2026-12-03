@@ -15,9 +15,14 @@ export type Diagnostics = {
   /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; null on a database from before it. */
   god_record?: { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
     first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "backup_not_contained" | null; break_backup?: string;
+    /** Set when the break is only a bound: the backup's own copy of the record could not be read (the entry is at or before it). */
+    first_bad_seq_bound?: number;
+    /** The backups made before migration 0150 (no god_record in the manifest, older than the oldest with a head), skipped. */
+    pre_0150_backups?: number;
     /** Warnings the operator must see (the check is not passed): newer backups passed over, older ones that cannot be held, a restore below a later backup. */
     warnings?: Array<{ reason: "newest_backup_unusable"; newest_backup: string; anchor_backup: string | null; passed_over: number }
       | { reason: "backup_unusable"; backups: number }
+      | { reason: "retention_pinned"; count: number }
       | { reason: "restore_below_backup"; restores: Array<{ restore_seq: number; backup: string; differences: number }> }> } | null;
 };
 export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check;

@@ -262,7 +262,8 @@ describe("the export job (in-memory Blob store)", () => {
 
   it("retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays", async () => {
     const store = new MemoryExportStore();
-    const put = (p: string) => store.files.set(p, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    // a manifest the retention can read, from before migration 0150 (no GOD record head): it goes by the usual rule (review round 3, H2)
+    const put = (p: string) => store.files.set(p, { bytes: p.endsWith("/manifest.json") ? new TextEncoder().encode("{}") : new Uint8Array([1]), contentType: "application/json" });
     const base = Date.UTC(2026, 9, 22, 11, 30, 0); const old: string[] = [];
     for (let i = 0; i < 50; i++) { const id = exportId(new Date(base - i * 1800_000)); old.push(id); put(`exports/${IDENTITY}/${id}/manifest.json`); put(`exports/${IDENTITY}/${id}/tables/users.ndjson`); }
     const partial = exportId(new Date(base - 5 * 3600_000 - 60_000)); put(`exports/${IDENTITY}/${partial}/tables/users.ndjson`);
@@ -286,7 +287,7 @@ describe("the export job (in-memory Blob store)", () => {
 
   it("a retention failure keeps the verified export and is reported for a critical alert", async () => {
     const store = new MemoryExportStore();
-    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new TextEncoder().encode("{}"), contentType: "application/json" });
     store.failDeletes = true;
     const r = await runExport(client, store, { identity: IDENTITY, now: clock, retain: { halfHourly: 1, daily: 0 } });
     expect(r.retention.error).toMatch(/store unavailable/);

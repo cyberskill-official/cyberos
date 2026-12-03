@@ -16,7 +16,9 @@
 // Blob store when `godStore` is given (cli.mjs passes it when BLOB_READ_WRITE_TOKEN is in the environment, with the identity of
 // NEXT_PUBLIC_SUPABASE_URL); without it the chain is still verified, and the answer says the newest entries' removal was not checked.
 // Recorded as the check "GOD record" and as god_record: the head's and the anchor's numbers, the first entry that does not match and
-// why, and the warnings an operator must see (backups by name, counts); never an entry's content. null on a database from before it.
+// why (`first_bad_seq_bound` when the backup's own copy of the record could not be read, so the entry is only a bound), the warnings
+// an operator must see (backups by name, counts), and the count of backups made before migration 0150, which the check skips; never an
+// entry's content. null on a database from before it. The warning retention_pinned is the core's (it needs the retention's plan).
 import { readAppliedMigrations } from "./apply.mjs";
 import { checkGodRecord, warningText } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
@@ -62,13 +64,16 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     const r = await checkGodRecord(db, { store: godStore ?? null, identity: godIdentity ?? null });
     godRecord = { ok: r.ok, head_seq: r.head.seq, anchor_source: r.anchor_source, anchor_seq: r.anchor?.seq ?? null, backup: r.backup,
                   first_bad_seq: r.first_bad_seq, reason: r.reason, ...(r.break_backup ? { break_backup: r.break_backup } : {}),
+                  ...(r.first_bad_seq_bound !== undefined ? { first_bad_seq_bound: r.first_bad_seq_bound } : {}),
+                  ...(r.pre_0150_backups ? { pre_0150_backups: r.pre_0150_backups } : {}),
                   ...(r.warnings ? { warnings: r.warnings.map((w) => w.reason === "newest_backup_unusable"
                     ? { reason: w.reason, newest_backup: w.newest_backup, anchor_backup: w.anchor_backup, passed_over: w.passed_over.length }
                     : w.reason === "backup_unusable" ? { reason: w.reason, backups: w.backups.length }
+                    : w.reason === "retention_pinned" ? { reason: w.reason, count: w.count }
                     : { reason: w.reason, restores: w.restores.map((x) => ({ restore_seq: x.restore_seq, backup: x.backup, differences: x.differences.length })) }) } : {}) };
     // a warning (backups that cannot be used, a restore below a later backup) is one the operator must see: the check is not passed
     checks.push({ name: "GOD record", ok: r.ok && !r.warnings, detail: !r.ok
-      ? `the chain is broken at entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head"
+      ? `the chain is broken ${r.first_bad_seq_bound !== undefined ? "at or before" : "at"} entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head"
         : r.reason === "backup_not_contained" ? `the backup ${r.break_backup} records entries the record no longer holds, and no confirmed restore explains it`
         : "an entry changed, removed or missing against the anchor"}); see the operator guide on the GOD record check`
       : r.warnings ? `${r.warnings.map((w) => warningText(w, r.anchor)).join("; ")}; see the operator guide on the GOD record check`

@@ -377,6 +377,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the chain checked against the anchor read outside the database (REQ-GOD-07); the service role's, for the nightly check and the exports" },
   { kind: "function", object: "public.god_record_uncontained(jsonb)", since: "0150",
     reason: "the backups' heads the GOD record does not hold, one query over the pairs (REQ-GOD-07, review round 2 H-A); the service role's, for the nightly check and the exports" },
+  { kind: "function", object: "public.god_record_first_difference(jsonb)", since: "0150",
+    reason: "the first entry at which the GOD record differs from a backup's verified copy of it (REQ-GOD-07, review round 3 M2); the service role's, for the nightly check and the exports" },
   { kind: "function", object: "public.god_restore_entries()", since: "0150",
     reason: "the restore entries the anchor confirms in the store (REQ-GOD-07); the service role's" },
   { kind: "function", object: "public.exports_god_record()", since: "0150",

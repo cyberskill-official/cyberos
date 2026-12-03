@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TextEncoder } from "node:util";
-import { snapshotGodHead } from "./god-anchor.mjs";
+import { snapshotGodRecord } from "./god-anchor.mjs";
 import { dirSource, excludedTables, verifyExport } from "./restore-export.mjs";
 
 export const EXPORT_FORMAT = "cyberos/export/v1";
@@ -47,7 +47,7 @@ export function buildBackup(snap, { identity, exportId, startedAt, migration, st
     schema: { migration, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
-    god_record: { head: snapshotGodHead(snap) },   // the GOD record's newest entry, the anchor of its checks (T-GOD02-06)
+    god_record: snapshotGodRecord(snap),   // the GOD record's newest entry and its restore entries, the anchor of its checks (T-GOD02-06)
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
 }

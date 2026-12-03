@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
-import { manifestHead, restoreCitation, restoreExplains, snapshotGodHead, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
+import { READ_CONCURRENCY, mapLimit, manifestHead, restoreCitation, snapshotGodRecord, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
 import { fromPostgres } from "./errors";
 import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror";
 
@@ -57,7 +57,7 @@ export type Manifest = {
   tables: ManifestTable[]; sequences: SequenceState[]; totals: { tables: number; rows: number; omitted: number; bytes: number };
   /** The GOD record's newest entry in this snapshot, outside the database (REQ-GOD-07; migration 0150): (0, the zero digest) for an
    *  empty record, null for a database without one. */
-  god_record: { head: { seq: number; entry_sha256: string } | null };
+  god_record: { head: { seq: number; entry_sha256: string } | null; restores?: Array<{ seq: number; entry_sha256: string }> };
 };
 export type ExportReport = {
   schema: "logical-export/1"; export_id: string; prefix: string; store: string; manifest_sha256: string;
@@ -108,14 +108,14 @@ export function buildExport(snap: Snapshot, meta: { identity: string; exportId: 
     schema: { migration: SCHEMA_MIGRATION, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
-    god_record: { head: snapshotGodHead(snap) },
+    god_record: snapshotGodRecord(snap),
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
 }
 
 /** Which exports to keep: the 48 newest complete ones, the newest complete one of each of the 30 newest UTC days, and every
- *  complete one in `pinned` (the backups a GOD record restore entry cites or explains, review round 2 H-C: the check needs them on
- *  every run). An incomplete export (no manifest) is removed once it is older than the newest complete one and older than the grace
+ *  complete one in `pinned` (the backups a GOD record restore entry cites, and those whose head the record does not hold, review
+ *  round 2 H-C and round 3 H2: the check needs them on every run). An incomplete export (no manifest) is removed once it is older than the newest complete one and older than the grace
  *  period (a run still writing is never touched). Ids that are not export ids are never listed here, so never removed. */
 export function planRetention(dirs: Array<{ id: string; complete: boolean }>, nowMs: number,
   o: { halfHourly?: number; daily?: number; partialGraceMs?: number } = {}, pinned: Iterable<string> = []): { keep: string[]; remove: string[]; partial: string[] } {
@@ -205,29 +205,31 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     if (!byId.get(id)?.complete) throw new Error(`the listing does not show this run's manifest (${prefix}manifest.json); nothing deleted`);
     const dirs = [...byId].map(([k, v]) => ({ id: k, complete: v.complete }));
     let plan = planRetention(dirs, started.getTime(), o.retain);
-    // the backups a GOD record restore entry cites, and those it explains whose head the record does not hold (made after the one it
-    // cites, their head at or above the restore entry: each raises restore_below_backup), are kept: the check holds every backup
-    // against the record on every run (review round 2, H-C). The citations are read on the database's word only, which can only keep
-    // more. A backup a restore explains whose head the record holds raises nothing, so it is kept only by the usual rule.
+    // the GOD record's evidence is kept (review round 2 H-C, round 3 H2): every backup a restore entry cites (on the database's word
+    // only, which can only keep more), and on every run every backup the plan would remove whose head the record does not hold,
+    // explained by a restore or not: such a backup is the check's evidence of a break or of a restore below it, and it stays until an
+    // operator resolves that and removes it by hand. A listed manifest that cannot be read is kept for this run and reported; a
+    // manifest that records no head (made before migration 0150) goes by the usual rule.
     const cites = (await wait(rpc<RestoreEntry[]>(db, "god_restore_entries"), "reading the GOD record's restore entries"))
       .map((r) => restoreCitation(r)).filter((c) => c !== null);
-    if (cites.length) {
-      const pinned = new Set(cites.filter((c) => c.identity === o.identity).map((c) => c.export_id));
-      const explained: Array<{ id: string; head: GodHead }> = [];
-      for (const x of plan.remove) {
-        if (pinned.has(x)) continue;
-        const bytes = await wait(store.read(`${root}${x}/manifest.json`), `reading export ${x}'s manifest`);
-        let head: GodHead | null = null;
-        try { head = bytes ? manifestHead(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))) : null; } catch { head = null; }
-        if (head && cites.some((c) => restoreExplains(c, o.identity, { id: x, head }))) explained.push({ id: x, head });
-      }
-      if (explained.length) {
-        const notHeld = new Set((await wait(rpc<GodHead[]>(db, "god_record_uncontained", { p_heads: explained.map((e) => e.head) }), "holding the backups against the GOD record"))
-          .map((h) => `${h.seq}:${h.entry_sha256}`));
-        for (const e of explained) if (notHeld.has(`${e.head.seq}:${e.head.entry_sha256}`)) pinned.add(e.id);
-      }
-      plan = planRetention(dirs, started.getTime(), o.retain, pinned);
+    const pinned = new Set(cites.filter((c) => c.identity === o.identity).map((c) => c.export_id));
+    const unread: string[] = [];
+    const heads = (await mapLimit(plan.remove.filter((x) => !pinned.has(x)), READ_CONCURRENCY, async (x) => {
+      let bytes: Uint8Array | null;
+      try { bytes = await wait(store.read(`${root}${x}/manifest.json`), `reading export ${x}'s manifest`); } catch { bytes = null; }
+      if (!bytes) { unread.push(x); return null; }
+      let manifest: unknown;
+      try { manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { unread.push(x); return null; }
+      const head = manifestHead(manifest);
+      return head ? { id: x, head } : null;
+    })).filter((h) => h !== null);
+    for (const x of unread) pinned.add(x);
+    if (heads.length) {
+      const notHeld = new Set((await wait(rpc<GodHead[]>(db, "god_record_uncontained", { p_heads: heads.map((e) => e.head) }), "holding the backups against the GOD record"))
+        .map((h) => `${h.seq}:${h.entry_sha256}`));
+      for (const e of heads) if (notHeld.has(`${e.head.seq}:${e.head.entry_sha256}`)) pinned.add(e.id);
     }
+    if (pinned.size) plan = planRetention(dirs, started.getTime(), o.retain, pinned);
     const doomed = [...plan.remove, ...plan.partial].filter((x) => x !== id);
     for (const x of doomed) {
       const paths = byId.get(x)!.paths.filter((p) => p.startsWith(`${root}${x}/`));
@@ -238,6 +240,7 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
       (plan.partial.includes(x) ? retention.deleted_partial : retention.deleted).push(x);
     }
     retention.kept = plan.keep.length;
+    if (unread.length) retention.error = `kept ${unread.length} export${unread.length === 1 ? "" : "s"} whose manifest could not be read, for this run: ${unread.sort().join(", ")}`;
   } catch (e) { retention.error = (e instanceof Error ? e.message : String(e)).slice(0, 1000); }
   const t3 = clockMs();
 

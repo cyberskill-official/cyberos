@@ -11,8 +11,9 @@
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { godCheckInput, listBackups, warningText, type AnchorStore, type CheckInput, type CheckResult, type GodHead, type RestoreEntry,
-  type Uncontained } from "../../installer/god-anchor.mjs";
+import { planRetention } from "@/domain/export";
+import { RETENTION_PINNED_LIMIT, godCheckInput, listBackups, restoreCitation, warningText, type AnchorStore, type CheckInput, type CheckResult,
+  type GodHead, type PinnedWarning, type RestoreEntry, type StoredBackup, type Uncontained } from "../../installer/god-anchor.mjs";
 import type { Alert, Notifier } from "./alerts";
 
 export type { CheckInput, CheckResult, GodWarning, RestoreWarning } from "../../installer/god-anchor.mjs";
@@ -55,15 +56,36 @@ async function cachedBackups(store: AnchorStore, identity: string, now = Date.no
   return value;
 }
 
+/** The warning `retention_pinned` (review round 3, M1): when more than RETENTION_PINNED_LIMIT backups of the installation are kept
+ *  only because a restore entry cites them (the retention, src/domain/export.ts planRetention, would remove them without the pin),
+ *  the count and those restore entries; else null. A forged restore entry pins a backup on the database's word alone, so many pins
+ *  are a sign an operator must check. `retain` is the retention's settings (its defaults when absent). */
+export function retentionPinnedWarning(backups: StoredBackup[], restores: RestoreEntry[], identity: string, nowMs: number,
+  retain?: { halfHourly?: number; daily?: number }): PinnedWarning | null {
+  const plan = planRetention(backups.map((b) => ({ id: b.id, complete: true })), nowMs, retain);
+  const removed = new Set(plan.remove);
+  const cites = restores.map((r) => restoreCitation(r)).filter((c) => c !== null && c.identity === identity && removed.has(c.export_id));
+  const ids = new Set(cites.map((c) => c!.export_id));
+  if (ids.size <= RETENTION_PINNED_LIMIT) return null;
+  return { source: "backup", reason: "retention_pinned", count: ids.size,
+    restores: cites.map((c) => ({ restore_seq: c!.restore_seq, backup: c!.backup })).sort((a, b) => a.restore_seq - b.restore_seq) };
+}
+
 /** god_record_check's argument read outside the database (god-anchor.mjs godCheckInput): the restore entries from the database,
- *  every backup from the store held against the record (god_record_uncontained), the anchor and the warnings (with `cached`, the
- *  backups as read within the last 60 s: the complete archive only). Without a store there is no anchor. */
-export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, identity: string | null, o: { cached?: boolean } = {}): Promise<CheckInput> {
+ *  every backup from the store held against the record (god_record_uncontained), a break named from the backup's own copy of the
+ *  record (god_record_first_difference), the anchor and the warnings, retention_pinned included (with `cached`, the backups as read
+ *  within the last 60 s: the complete archive only; `retain`, the retention's settings when not its defaults). Without a store there
+ *  is no anchor. */
+export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, identity: string | null,
+  o: { cached?: boolean; nowMs?: number; retain?: { halfHourly?: number; daily?: number } } = {}): Promise<CheckInput> {
   const restores = await call<RestoreEntry[]>(db, "god_restore_entries");
   const usable = store && identity ? store : null;
   const backups = usable && identity ? await (o.cached ? cachedBackups(usable, identity) : listBackups(usable, identity)) : [];
-  return godCheckInput({ store: usable, identity, backups, restores,
-    uncontained: (heads: GodHead[]) => call<Uncontained[]>(db, "god_record_uncontained", { p_heads: heads }) });
+  const input = await godCheckInput({ store: usable, identity, backups, restores,
+    uncontained: (heads: GodHead[]) => call<Uncontained[]>(db, "god_record_uncontained", { p_heads: heads }),
+    firstDifference: (entries: GodHead[]) => call<number | null>(db, "god_record_first_difference", { p_entries: entries }) });
+  const pinned = usable && identity ? retentionPinnedWarning(backups, restores, identity, o.nowMs ?? Date.now(), o.retain) : null;
+  return pinned ? { ...input, warnings: [...(input.warnings ?? []), pinned] } : input;
 }
 
 /** The caller's right to the complete project archive, checked before any anchor is read (S2): a non-member, or no such project,
@@ -87,6 +109,11 @@ export const exportGodRecord = (db: SupabaseClient, a: { actorId: string; anchor
   call<{ status: "exported"; export_id: string; manifest: Record<string, unknown>; manifest_sha256: string; files: Record<string, unknown> }>(
     db, "export_god_record", { p_actor: a.actorId, p_god_anchor: a.anchor });
 
+/** Where the chain is broken, in words: "at entry N", or "at or before entry N" when the backup's own copy of the record could not
+ *  be read, so N is only a bound (review round 3, M2). */
+export const breakAt = (r: Pick<CheckResult, "first_bad_seq" | "first_bad_seq_bound">) =>
+  r.first_bad_seq_bound !== undefined && r.first_bad_seq_bound !== null ? `at or before entry ${r.first_bad_seq}` : `at entry ${r.first_bad_seq}`;
+
 /** Why the chain is broken, in words (the alert and the diagnostics). */
 export const breakText = (r: Pick<CheckResult, "reason" | "break_backup">) => r.reason === "restore_unconfirmed"
   ? "a restore entry whose backup manifest is missing or records another head"
@@ -98,17 +125,20 @@ export const breakText = (r: Pick<CheckResult, "reason" | "break_backup">) => r.
 export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boolean): Alert {
   const warnings = r.warnings ?? [];
   if (!r.ok) return { source: "god-check", severity: "critical", at,
-    summary: `the GOD record's chain is broken at entry ${r.first_bad_seq} (${breakText(r)})`,
+    summary: `the GOD record's chain is broken ${breakAt(r)} (${breakText(r)})`,
     details: { first_bad_seq: r.first_bad_seq, reason: r.reason, head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup,
-      ...(r.break_backup ? { break_backup: r.break_backup } : {}), ...(warnings.length ? { warnings } : {}) } };
+      ...(r.first_bad_seq_bound !== undefined ? { first_bad_seq_bound: r.first_bad_seq_bound } : {}),
+      ...(r.break_backup ? { break_backup: r.break_backup } : {}), ...(warnings.length ? { warnings } : {}), ...pre(r) } };
   if (warnings.length) return { source: "god-check", severity: "warning", at,
     summary: `the GOD record's chain holds (head seq ${r.head.seq}), but an operator must check: ${warnings.map((w) => warningText(w, r.anchor)).join("; ")}`,
-    details: { head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup, warnings } };
+    details: { head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup, warnings, ...pre(r) } };
   return { source: "god-check", severity: "info", at,
     summary: `heartbeat: GOD record verified, head seq ${r.head.seq}; ${r.anchor ? `anchor ${r.anchor_source} ${r.backup} seq ${r.anchor.seq}`
       : storeConfigured ? "no backup in the store yet, so the removal of the newest entries is not checked" : "no backup store, so the removal of the newest entries is not checked"}`,
-    details: { head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup } };
+    details: { head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup, ...pre(r) } };
 }
+/** The count of backups made before migration 0150, skipped by the check (review round 3, M3), when there are any. */
+const pre = (r: CheckResult) => (r.pre_0150_backups ? { pre_0150_backups: r.pre_0150_backups } : {});
 
 /** The nightly check's answer: the check with its warnings, or that it could not run. */
 export type GodCheckRun = (CheckResult | { ok: false; could_not_run: string }) & { alerted: boolean; notify_error?: string };
@@ -116,13 +146,16 @@ export type GodCheckRun = (CheckResult | { ok: false; could_not_run: string }) &
 /** The nightly check: the anchor, the database's check, the warnings, the alert. A break, a warning or a check that could not run
  *  (the store or the database failing) answers not clean whatever the notifier does; a notifier's failure is reported in the answer
  *  (and logged by the route's handler through the answer), never hiding the check's result. */
-export async function runGodCheck(db: SupabaseClient, notifier: Notifier, o: { store: AnchorStore | null; identity: string | null; now?: () => Date }): Promise<GodCheckRun> {
-  const at = (o.now ?? (() => new Date()))().toISOString();
+export async function runGodCheck(db: SupabaseClient, notifier: Notifier, o: { store: AnchorStore | null; identity: string | null; now?: () => Date;
+  retain?: { halfHourly?: number; daily?: number } }): Promise<GodCheckRun> {
+  const nowDate = (o.now ?? (() => new Date()))();
+  const at = nowDate.toISOString();
   let out: CheckResult | { ok: false; could_not_run: string };
   let alert: Alert;
   try {
-    const input = await godAnchor(db, o.store, o.identity);
+    const input = await godAnchor(db, o.store, o.identity, { nowMs: nowDate.getTime(), retain: o.retain });
     out = await godRecordCheck(db, input);
+    if (input.pre_0150_backups) out = { ...out, pre_0150_backups: input.pre_0150_backups };
     alert = godCheckAlert(out, at, o.store !== null);
   } catch (e) {
     // the store or the database failed: the check did not run, which an operator must see (critical), never a heartbeat

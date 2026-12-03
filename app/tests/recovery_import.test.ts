@@ -6,6 +6,7 @@
 // to admitted users; the rest kept as claimed ids, nobody created), and duplicate events (a second import of an archive, an event
 // twice, an event contradicting this installation's log), and refuses with nothing written at the first failure.
 // What it writes are claims (recovery_imports, recovery_claims): read-only history, provenance-marked, read by no permission check.
+import { onlyAsKindMapKey } from "./kind-map";
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, openLocal, seed, U, type Db } from "./db";
@@ -246,8 +247,11 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
   });
 
   it("no permission check can read a claim: only the import and its S-only view name the claim tables; no client role may read or call them", async () => {
-    const readers = (await db.query<{ proname: string }>(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'public' and p.prosrc ~ 'recovery_(claims|imports)' order by 1`)).rows.map((r) => r.proname);
+    // a function that names the claim tables only as keys of its literal map of record kinds names the kinds and reads neither
+    // (god_kind_names, 0148; tests/kind-map.ts)
+    const readers = (await db.query<{ proname: string; src: string }>(`select p.proname, p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosrc ~ 'recovery_(claims|imports)' order by 1`)).rows
+      .filter((r) => !["recovery_imports", "recovery_claims"].every((t) => !new RegExp(`\\b${t}\\b`).test(r.src) || onlyAsKindMapKey(r.src, t))).map((r) => r.proname);
     expect(readers).toEqual(["import_project_archive", "recovery_imports_view"]);
     expect((await db.query(`select 1 from pg_views where schemaname = 'public' and definition ~ 'recovery_'`)).rows).toEqual([]);
     for (const role of ["anon", "authenticated"]) {
