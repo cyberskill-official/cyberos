@@ -14,7 +14,9 @@
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
 # While the base branch sets [kit] off = true in sdd/sdd.toml, the check says "kit off since <commit>" and passes,
 # except for a pull request that changes sdd/sdd.toml in anything but the off setting, sdd/kit.py, sdd-gate.yml,
-# review-evidence.yml or kit-update.yml: that one needs the approval above, whoever its author is. A run made while the
+# review-evidence.yml or kit-update.yml: that one needs the approval above, whoever its author is. A pull request that
+# would merge an sdd/sdd.toml whose pin or off setting kit.py refuses fails whatever its approvals: every later run
+# of both checks would stop at `kit.py install`. A run made while the
 # kit was off stays green until it runs again: after the pull request that turns the kit on again merges, re-run
 # review-evidence and the gate on every open pull request into the working branch.
 # It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
@@ -35,7 +37,7 @@ jobs:
   review-evidence:
     name: review-evidence
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10   # the base branch's whole history is fetched (fetch-depth: 0), for the kit's off setting
     steps:
       - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
         env:

@@ -14,7 +14,9 @@ rule that judges it. Standard library only.
 While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
 says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
 anything but the off setting alone, or sdd/kit.py, or one of the three workflow files the kit writes: then the rule
-above applies with no author exempt (proposal 35, REQ-KITOFF-03). kit_state() is the one function that decides the
+above applies with no author exempt (proposal 35, REQ-KITOFF-03). A pull request that would merge an sdd/sdd.toml whose
+pin or off setting kit.py refuses fails whatever its approvals, on a base that installs the kit: every later run of
+both checks would stop at `kit.py install`. kit_state() is the one function that decides the
 state for this check, for status.py --check and for the gate workflow (`--kit-state`); any doubt leaves the kit on.
 
   REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 <tools>/review_evidence.py
@@ -214,12 +216,51 @@ def _git_rc(root, *args):
     return r.returncode, r.stdout.decode("utf-8", "replace")
 
 
+class ConfigRefused(Exception):
+    """The pull request would merge an sdd/sdd.toml that kit.py refuses, on a base that installs the kit."""
+
+
+def pin_refusal(before, after):
+    """Why kit.py would refuse `after`, the text of sdd/sdd.toml a pull request would merge, when `before` (the base's
+    text) holds a pin kit.py accepts; else None. kit.py's own reader decides (read_pin, which runs _parse_kit): every
+    later run of both checks installs the kit from the base branch's sdd/sdd.toml with the base's sdd/kit.py, so a
+    pin or off setting it refuses stops them all at `kit.py install`, the pull request that repairs it included. A base
+    with no pin kit.py accepts (the kit's own repository, which installs nothing) is not judged here."""
+    if before is None:
+        return None
+    try:
+        import kit
+    except Exception:   # unreachable while off: kit_state needs kit.py too
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "sdd.toml"
+        try:
+            path.write_text(before, encoding="utf-8")
+            kit.read_pin(path)
+        except kit.KitError:
+            return None
+        if after is None:
+            return "this pull request deletes sdd/sdd.toml"
+        try:
+            path.write_text(after, encoding="utf-8")
+            kit.read_pin(path)
+        except kit.KitError as e:
+            return str(e).replace(str(path), CONFIG_REL)
+    return None
+
+
 def _guarded_in(root, changed, before_rev, after_rev):
-    """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two)."""
+    """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two).
+    Raises ConfigRefused when the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal)."""
     out = [p for p in KIT_GUARDED if p in changed]
-    if CONFIG_REL in changed and not only_off_changed(_git(root, "show", f"{before_rev}:{CONFIG_REL}"),
-                                                       _git(root, "show", f"{after_rev}:{CONFIG_REL}")):
-        out.append(CONFIG_REL)
+    if CONFIG_REL in changed:
+        before = _git(root, "show", f"{before_rev}:{CONFIG_REL}")
+        after = _git(root, "show", f"{after_rev}:{CONFIG_REL}")
+        refusal = pin_refusal(before, after)
+        if refusal:
+            raise ConfigRefused(refusal)
+        if not only_off_changed(before, after):
+            out.append(CONFIG_REL)
     return out
 
 
@@ -228,7 +269,7 @@ def guarded_changes(base, head, root=None):
     base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the
     base tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change. On a
     git without --write-tree (before 2.38), a guarded path counts as changed when head's copy differs from its copy at
-    any merge base."""
+    any merge base. Raises ConfigRefused when the sdd/sdd.toml that would land is one kit.py refuses."""
     import sdd_config
     root = Path(root) if root else sdd_config.ROOT
     if not (_is_rev(base) and _is_rev(head)):
@@ -263,7 +304,14 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
     callables, asked only when the answer needs them."""
     if since is None:
         return decide(reviews(), author, head, exempt, approvers)
-    g = guarded()
+    try:
+        g = guarded()
+    except ConfigRefused as e:
+        return False, [f"kit off since {since}, but kit.py refuses sdd/sdd.toml as this pull request would merge it: {e}",
+                       "review-evidence: failed — after this merge every run of the gate and of review-evidence installs "
+                       "the kit from the base branch's sdd/sdd.toml and would stop at `kit.py install`, on every pull "
+                       "request, the one that repairs it included; fix sdd/sdd.toml in this pull request (an approval "
+                       "does not change this)"]
     if g == []:
         return True, [f"kit off since {since}: the kit is off in this repository, and this pull request changes nothing "
                       "the review rule still covers while it is off",

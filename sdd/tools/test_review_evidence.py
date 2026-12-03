@@ -430,6 +430,48 @@ class KitOff(unittest.TestCase):
         self.assertTrue(review_evidence.judge(None, "zintaen", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
         self.assertFalse(review_evidence.judge(None, "someone", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
 
+    def test_a_pin_or_off_setting_kit_py_refuses_fails_whatever_the_approvals(self):   # review round 2, M1
+        # on a base that installs the kit, merging an sdd/sdd.toml kit.py refuses would stop every later run of both
+        # checks at `kit.py install`, the repairing pull request's included: no approval lets it through
+        import json, os
+        pin = json.loads((Path(review_evidence.__file__).parent / "fixtures/kit-off/project.json").read_text())["pin"]
+        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + "\n[kit]\n" + "".join(f'{k} = "{v}"\n' for k, v in pin.items())
+        self.write("sdd/sdd.toml", self.base_toml); self.commit("pin")
+        since = self.turn_off()
+        off = self.base_toml + OFF
+        refused = {"off = false": off.replace(OFF, "off = false\n"), "quoted off": off.replace(OFF, '"off" = true\n'),
+                   "two off lines": off + OFF, "broken pin": off.replace(pin["sha256"], "xyz"),
+                   "pin key removed": off.replace(f'version = "{pin["version"]}"\n', ""),
+                   "unknown key": off + 'mirror = "x"\n', "deleted": None}
+        allowed = {"turn on": (self.base_toml, []), "readme": (None, []),
+                   "review value": (with_approvers(self.base_toml, '["someone"]') + OFF, ["sdd/sdd.toml"]),
+                   "new pin": (off.replace(f'version = "{pin["version"]}"', 'version = "1.2.4"'), ["sdd/sdd.toml"])}
+        heads = {name: self.branch("refused-" + name.replace(" ", "-").replace('"', ""), {"sdd/sdd.toml": text})
+                 for name, text in refused.items()}
+        heads.update({name: self.branch("allowed-" + name.replace(" ", "-"),
+                                        {"README.md": "x\n"} if text is None else {"sdd/sdd.toml": text})
+                      for name, (text, _) in allowed.items()})
+        approve = [rv("cyberskill-demo", "APPROVED")]
+        for force in ("0", "1"):
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                for name in refused:
+                    with self.subTest(force=force, case=name):
+                        guarded = lambda: review_evidence.guarded_changes("main", heads[name], self.root)
+                        with self.assertRaises(review_evidence.ConfigRefused):
+                            guarded()
+                        for author in ("zintaen", "someone"):
+                            passed, lines = review_evidence.judge(since, author, H, ["zintaen"], [], lambda: approve, guarded)
+                            self.assertFalse(passed)
+                            self.assertIn("kit.py refuses sdd/sdd.toml", lines[0])
+                            self.assertIn("would stop at `kit.py install`", lines[-1])
+                            self.assertNotIn(str(self.tmp), "\n".join(lines))   # sdd/sdd.toml, not a temporary file
+                for name, (_, want) in allowed.items():
+                    with self.subTest(force=force, case=name):
+                        self.assertEqual(review_evidence.guarded_changes("main", heads[name], self.root), want)
+        # a base with no pin kit.py accepts (the kit's own repository installs nothing): judged as before
+        self.assertIsNone(review_evidence.pin_refusal('[kit]\npackage = ""\n', '[kit]\npackage = ""\noff = false\n'))
+        self.assertIsNone(review_evidence.pin_refusal(None, "x"))
+
     def test_main_reads_the_base_checkout(self):
         import os
         merge = self.turn_off()
