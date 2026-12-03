@@ -1547,7 +1547,10 @@ class StatusCheck(unittest.TestCase):
                  # review round 13, L-7: a statement whose first word is tbd, todo or tba, in any case
                  *((f"first word {t.split()[0]!r}", f"risks: {t}", r"has risks: whose first word is") for t in (
                      "TBD: we will add the full risks statement in a later row", "todo - the reviewer writes the risks statement here later",
-                     "(Tba) the risks statement of this subject follows in another row")))
+                     "(Tba) the risks statement of this subject follows in another row",
+                     # review round 14, L-3 (probe N8)
+                     "TBC: the risks will be listed in a later row by the analyst",
+                     "Pending: the analyst writes them up in the next decision row today")))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -1975,7 +1978,8 @@ class StatusCheck(unittest.TestCase):
             self.assertEqual(code, 0, out[-3000:])
 
     GOD_ROW = "**Fixture override.** override:C-11 subject:" + "d" * 40 + " " + RISKS_TEXT
-    SEPARATOR_CHARS = {"a lone CR": "\r", "U+2028": " ", "a form feed": "\f", "U+0085": "\x85", "a vertical tab": "\v"}
+    SEPARATOR_CHARS = {"a lone CR": "\r", "U+2028": " ", "a form feed": "\f", "U+0085": "\x85", "a vertical tab": "\v",
+                       "U+001C": "\x1c", "U+001D": "\x1d", "U+001E": "\x1e", "U+2029": "\u2029"}   # review round 14, L-6
 
     def test_a_line_break_other_than_newline_in_the_progress_log_fails(self):   # review round 13, H-1 (probes P1, P2, P10)
         """progress.md and every progress archive are read as bytes: a line break other than \\n fails, as in the decision
@@ -2039,11 +2043,17 @@ class StatusCheck(unittest.TestCase):
                 ("a rule then a parenthesis", f"override:C-11(C-12) subject:{d}", r"holds override:C-11\(C-12\) but 8b lists the rule 'C-11'"),
                 ("two trailing marks", f"override:C-11). subject:{d}", r"holds override:C-11\)\. but 8b lists the rule 'C-11'"),
                 ("an upper-case subject", f"override:C-11 subject:{d.upper()}", r"holds subject:'D{24}', which is not 7 to 64 lower-case hex digits"),
-                ("subject: then a space", f"override:C-11 subject: {d}", r"holds subject:'', which is not 7 to 64 lower-case hex digits"),
+                ("subject: then a space", f"override:C-11 subject: {d}", rf"holds subject: followed by a space and '{d[:24]}', which a reader takes for a subject"),
+                ("subject: then spaces and a code span (round 14, M-2)", f"override:C-11 the subject:  `{e}`",
+                 rf"holds subject: followed by a space and '`{e[:23]}', which a reader takes for a subject"),
+                ("subject: then spaces and emphasis (round 14, M-2)", f"override:C-11 subject: **{e[:7]}**",
+                 r"holds subject: followed by a space and '\*\*e{7}\*\*'"),
+                ("two subjects (round 14, L-4)", f"override:C-11 subject:{d} subject:{e}", r"carries override: and holds more than one subject: token"),
+                ("a second subject in another case (round 14, L-4)", f"override:C-11 subject:{d} SUBJECT:{e}",
+                 r"carries override: and holds more than one subject: token"),
                 ("subject: then a code span", f"override:C-11 subject:`{d}`", r"holds subject:'`d{23}', which is not"),
                 ("a short subject", f"override:C-11 subject:abc12", r"holds subject:'abc12', which is not"),
-                ("a subject in prose", f"override:C-11 subject:{d} as the subject: package commit", r"holds subject:'', which is not"),
-                ("a full stop after the subject", f"override:C-11 subject:{d}.", rf"holds subject:'{d[:24]}', which is not"),
+                ("two marks after the subject", f"override:C-11 subject:{d}).", rf"holds subject:'{d[:24]}', which is not"),
                 ("only the subjects differ (L-2)", f"override:C-11 subject:{d} *subject*:{e}",
                  rf"shows a reader other override: tokens than it holds as written .*: subjects written \['{d}'\], seen \['{d}', '{e}'\]")):
             with self.subTest(name):
@@ -2052,13 +2062,63 @@ class StatusCheck(unittest.TestCase):
                 self.set_god(num(row))
                 self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
         for name, text in (("a trailing full stop", f"override:C-11. subject:{d}"), ("in parentheses", f"(override:C-11) subject:{d}"),
-                           ("trailing comma and semicolon", f"override:C-11, override:C-12; subject:{d}")):
+                           ("trailing comma and semicolon", f"override:C-11, override:C-12; subject:{d}"),
+                           # review round 14, M-2: only a subject: directly followed by a word is the hex form
+                           ("a subject in prose", f"override:C-11 subject:{d} as the subject: package commit"),
+                           ("a full stop after the subject", f"override:C-11 subject:{d}."),
+                           ("a subject in parentheses", f"(override:C-11 subject:{d})"),
+                           ("subject: then a word of six hex digits", f"override:C-11 subject:{d}; the subject: decade later")):
             with self.subTest(f"passes: {name}"):
                 self.tearDown(); self.setUp()
                 (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
                 self.set_god(num(row))
                 code, out = run(self.root)
                 self.assertEqual(code, 0, out[-3000:])
+
+    CONTROLS = {"SOH": ("over\x01ride:C-12", "0001"), "DEL": ("overrid\x7fe:C-12", "007F"),
+                "a backspace overprint": ("overridX\x08e:C-12", "0008"), "ESC[0m": ("over\x1b[0mride:C-12", "001B")}
+
+    def test_a_judged_line_holds_no_control_character(self):   # review round 14, M-1 (probe N1)
+        """An ASCII control character other than tab, which a terminal may not show or may let rewrite what it shows,
+        fails on an added decision row and on a judged progress row, the token it hides or not."""
+        e = "e" * 40
+        for name, (tok, code_) in self.CONTROLS.items():
+            with self.subTest(f"a decision row: {name}"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} a note {tok} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds the control character U\+{code_}, which a reader may not see")
+            with self.subTest(f"a progress row: {name}"):
+                self.tearDown(); self.setUp()
+                (god,) = self.analyst_session(self.GOD_ROW)
+                self.set_god(num(god))
+                p = self.prg(f"**Note.** {tok} subject:{e}", "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+                self.assertFails(rf"FAIL — {p} is a progress row that holds the control character U\+{code_}, which a reader may not see")
+        self.tearDown(); self.setUp()
+        with self.subTest("a tab passes"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40}\tnote {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+
+    def test_an_added_row_is_appended_and_dated(self):   # review round 14, L-6 side effect and L-2 (probes N5, N7)
+        """Once the base holds the key the decision log is append-only: a row inserted among the rows the base holds fails,
+        its number the highest or not (N5). An added row from the cut-over line on whose time cell does not parse fails,
+        the cut-over row included, since the cut-over time is read from it (N7)."""
+        with self.subTest("a row inserted mid-log (N5)"), self.god_on_base() as (g, rows):
+            n = self.next_id("DEC")
+            k = self.line_at(30, f"| DEC-{n:03d} | 2099-01-01 11:05 +07 | **Mid-log override.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: DEC-{n:03d} is added before line \d+, which the base holds: once the base holds")
+        self.tearDown(); self.setUp()
+        with self.subTest("the cut-over row's time cell does not parse (N7)"), self.fixture_branch() as g:
+            held = self.prg(f"**Late.** override:C-12 subject:{'e' * 40}", "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+            self.commit(g, "a held progress row carrying override:")
+            with self.working_branch_at(g, "HEAD"):
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                dec = self.root / "sdd/records/decisions.md"
+                dec.write_text(dec.read_text(encoding="utf-8").replace(f"| {row} | 2099-01-01 10:05 +07 |", f"| {row} | soon |"), encoding="utf-8")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+: {row}'s time cell \('soon'\) does not parse")
 
     def test_a_shortcut_reference_link_hides_no_token(self):   # review round 13, M-3 (probes P12)
         """"over[ride]:C-12" with a "[ride]: url" definition shows a reader override:C-12: the token view drops "[" and "]",
@@ -2634,8 +2694,8 @@ class StatusCheck(unittest.TestCase):
                 self.leave_merge_ref(g)
 
     def test_the_gate_takes_its_base_from_the_event(self):   # H-1: a pull request's merge ref; round 13 M-1: a push's previous tip
-        """A push run's base is github.event.before, which must lie on HEAD's first-parent line: a missing or all-zero value,
-        or one off that line, fails, and a push that adds a bad line fails (the lines it adds are judged). A tag's push adds
+        """A push run's base is github.event.before, which must lie on HEAD's first-parent line: a missing value, or one off
+        that line, fails (an all-zero value, the branch's creation, is test_a_push_creating_the_branch's), and a push that adds a bad line fails (the lines it adds are judged). A tag's push adds
         no line: its base is HEAD. A pull-request run's base is the merge ref's first parent, origin's base branch tip."""
         with self.fixture_branch() as g:
             try:
@@ -2650,7 +2710,6 @@ class StatusCheck(unittest.TestCase):
                     self.assertEqual(code, 0, out[-3000:])
                     for name, before, needle in (
                             ("no before", None, r"github\.event\.before is missing in GITHUB_EVENT_PATH"),
-                            ("an all-zero before (a branch's first push)", "0" * 40, r"github\.event\.before is 0{40} in"),
                             ("a before off HEAD's first-parent line (a force push)", side,
                              rf"FAIL — a push run whose previous tip {side[:12]} \(github\.event\.before\) is not on HEAD's first-parent line")):
                         with self.subTest(name):
@@ -2689,6 +2748,41 @@ class StatusCheck(unittest.TestCase):
                     self.commit(g, f"pushed: {name}")
                     with self.working_branch_at(g, "HEAD"):   # origin's working branch is the pushed tip
                         self.assertFailsIn(needle, self.gate("push", before=prev))
+
+    def test_a_push_creating_the_branch(self):   # review round 14, departure 2 and L-5 (probes N9, N3d, N3e)
+        """An all-zero github.event.before is the branch's creation: with the key 0 at HEAD and never set above 0 on HEAD's
+        first-parent line the run warns and judges no GOD row (N9); otherwise it fails, never falling back to the
+        merge-base. A before that is absent is "missing"; one that is no full lower-case object id is named so (L-5)."""
+        zero = "0" * 40
+        creating = r"a push run creating the branch \(github\.event\.before is all zero\)"
+        with self.fixture_branch() as g:
+            self.own_commit(g); prev = g("rev-parse", "HEAD")
+            self.own_commit(g)
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the key 0, never set: warns, judges nothing (N9)"):
+                    code, out = run(self.root, self.gate("push", before=zero))
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertRegex(out, rf"WARNING: {creating}, with enforcement\.god_risks_from_dec 0 at HEAD")
+                    self.assertNotIn("GOD rows (from", out)
+                with self.subTest("an upper-case before (L-5)"):
+                    env = self.gate("push", before=prev)
+                    Path(env["GITHUB_EVENT_PATH"]).write_text(json.dumps({"before": prev.upper()}), encoding="utf-8")
+                    self.assertFailsIn(rf"github\.event\.before is '{prev.upper()}', not a full lower-case object id in GITHUB_EVENT_PATH", env)
+                with self.subTest("an event that is a list (L-5)"):
+                    env = self.gate("push", before=prev)
+                    Path(env["GITHUB_EVENT_PATH"]).write_text(json.dumps([prev]), encoding="utf-8")
+                    self.assertFailsIn(r"github\.event\.before is missing in GITHUB_EVENT_PATH", env)
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row)); key = self.floor() or num(row)
+            self.commit(g, "god row and the key", *self.RECORDS, "sdd/sdd.toml"); set_at = g("rev-parse", "HEAD")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the key set at HEAD: fails"):
+                    self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
+            self.set_enforcement(god_risks_from_dec=0)
+            self.commit(g, "the key back to 0", "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the key 0 at HEAD, set above 0 earlier on its line: fails"):
+                    self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
 
     def cite_agents(self, d):
         return f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"
