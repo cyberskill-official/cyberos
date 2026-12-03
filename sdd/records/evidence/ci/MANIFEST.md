@@ -113,6 +113,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | guard.py suite 2026-11-29 07:44-08:15 +07 after the push of 0139 | `e4a95c5b5392e7afa49475de389540deda1b5a01` | `../staging/e4a95c5b5392e7afa49475de389540deda1b5a01/vitest.json` | `07a6499e20da54cfcd8c50ae1e6fef3d5c724cb036d7667776e64b3d9a4a6cd9` | 2335 | 2320 | 0 | PRG-2468 |
 | guard.py suite 2026-11-29 23:34 to 2026-11-30 00:12 +07 after the push of 0140 and 0141 | `18d424b225637924dde81b18648d87d7f2ef47c3` | `../staging/18d424b225637924dde81b18648d87d7f2ef47c3/vitest.json` | `752e065d5ab7cceb0f55ea8fd9d8e6ac1b48700844d57fecdd7f8d40aa203dff` | 2348 | 2333 | 0 | PRG-2509 |
 | guard.py suite run 3, 2026-11-30 13:08 to 13:46 +07, after the push of 0142 | `d47504bdd6c9f6018262bb21206cf3ebc4da0b0d` | `../staging/d47504bdd6c9f6018262bb21206cf3ebc4da0b0d/vitest.json` | `a254f5aa91a7ec1ea639e6e203e8125409aa7f256cb39f45827b5dc709a4e799` | 2350 | 2335 | 0 | PRG-2525 |
+| guard.py suite attempt 3, 2026-12-04 00:01 to 00:43 +07, after the push of 0143 to 0145 | `8587c5c2064eecbec304e19c7558ae6b888dde33` | `../staging/8587c5c2064eecbec304e19c7558ae6b888dde33/vitest.json` | `a05bd5da2f919865e5ffb124813a23ce736137c42ffa0db02b5c9c401f1df3bf` | 2629 | 2610 | 0 | PRG-2665 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 
