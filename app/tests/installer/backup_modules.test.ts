@@ -14,7 +14,7 @@ import { MODULES } from "@/domain/modules";
 import { openLocal, seed, U } from "../db";
 import { fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, excludedTables, restoreExport } from "../../installer/restore-export.mjs";
-import { tableRows } from "./_installed";
+import { restoredTableRows, tableRows } from "./_installed";
 import { tmp } from "./_world";
 
 const SDD = MODULES.find((m) => m.id === "sdd")!;
@@ -74,7 +74,8 @@ describe.each([
     const b = await takeBackup(db, { dir, migration: SCHEMA_MIGRATION });
     const target = await openLocal();
     await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
-    expect(await tableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
+    // besides the restore's own GOD record entry and its event (T-GOD02-06)
+    expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
     expect(await sddRows(target)).toEqual(before);
     expect(await states(target)).toEqual({ sdd: "off", evolve });
     // the restore's mark ended with its transaction: SDD is off there as it was here
