@@ -5,9 +5,12 @@ export type GodHead = { seq: number; entry_sha256: string };
 export interface AnchorStore { list(prefix: string): AsyncIterable<{ path: string }>; read(path: string): Promise<Uint8Array | null> }
 /** A backup passed over by the anchor, or one that cannot be held against the record: its manifest cannot be read, or records no head. */
 export type PassedOver = { name: string; reason: "unreadable" | "no_head" };
-/** One backup of the installation in the store (listBackups), with the head its manifest records. */
+/** One row of a backup's own copy of the record (its god_record file): prev_sha256 null when the file has no such column. */
+export type CopyRow = { seq: number; entry_sha256: string; prev_sha256: string | null };
+/** One backup of the installation in the store (listBackups), with the head its manifest records and its own copy of the record
+ *  (null when it cannot be read or its digest differs). */
 export type StoredBackup = { name: string; id: string; head: GodHead | null; restores: GodHead[] | null;
-  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; has_god_record: boolean; unusable?: "unreadable" | "no_head" };
+  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: CopyRow[] | null; has_god_record: boolean; unusable?: "unreadable" | "no_head" };
 /** The newest backup recording a head (head null when none records one), with the newer backups passed over, newest first. */
 export type Backup = { name: string; at: number; head: GodHead | null; passed_over: PassedOver[] };
 export type RestoreEntry = { seq: number; entry_sha256: string; statement: string | null; subject_sha256: string | null; cites_seq: number; prev_sha256: string };
@@ -26,11 +29,15 @@ export type UnusableWarning = { source: "backup"; reason: "backup_unusable"; bac
 export type PinnedWarning = { source: "backup"; reason: "retention_pinned"; count: number; restores: Array<{ restore_seq: number; backup: string }> };
 export type GodWarning = RestoreWarning | BackupWarning | UnusableWarning | PinnedWarning;
 /** god_record_check's argument (migration 0150). */
+/** A break where backups go back (review round 4, H1): the later backup's copy lacks the earlier backup's head. */
+export type Regression = { seq: number; backup: string; earlier_backup: string; reason: "backup_regressed"; bound?: true };
 export type CheckInput = { anchor: GodHead | null; source: "backup" | "restore" | "none"; backup: string | null; restore_break: { seq: number; reason: "restore_unconfirmed" } | null;
-  backup_break?: { seq: number; backup: string; bound?: true }; warnings?: GodWarning[]; pre_0150_backups?: number };
+  backup_break?: { seq: number; backup: string; bound?: true } | Regression; warnings?: GodWarning[]; pre_0150_backups?: number };
 /** god_record_check's answer: the warnings echoed; `break_backup` names the backup the record does not hold on that break. */
 export type CheckResult = { head: GodHead; anchor: GodHead | null; anchor_source: CheckInput["source"]; backup: string | null; ok: boolean;
-  first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "backup_not_contained" | null; break_backup?: string;
+  first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "backup_not_contained" | "backup_regressed" | null; break_backup?: string;
+  /** On backup_regressed: the earlier backup whose head the later backup (`break_backup`) does not hold. */
+  break_earlier_backup?: string;
   /** Set when the broken backup's own copy of the record could not be read: the first bad entry is at or before this one. */
   first_bad_seq_bound?: number; warnings?: GodWarning[]; pre_0150_backups?: number };
 export declare const ZERO_SHA256: string;
@@ -45,13 +52,23 @@ export declare function snapshotGodRecord(snap: { tables: Array<{ name: string; 
 export declare function snapshotGodRestores(snap: { tables: Array<{ name: string; columns: Array<{ name: string }>; rows: Array<Array<string | null>> }> }): GodHead[] | null;
 export declare const READ_CONCURRENCY: number;
 export declare const RETENTION_PINNED_LIMIT: number;
+export declare const RETAIN_HALF_HOURLY: number;
+export declare const RETAIN_DAILY: number;
+export declare const PARTIAL_GRACE_MS: number;
+export type RetainOptions = { halfHourly?: number; daily?: number; partialGraceMs?: number };
+export declare function planRetention(dirs: Array<{ id: string; complete: boolean }>, nowMs: number, o?: RetainOptions, pinned?: Iterable<string>): { keep: string[]; remove: string[]; partial: string[] };
+export declare function retentionPinnedWarning(backups: Array<Pick<StoredBackup, "id">>, restores: RestoreEntry[], identity: string, nowMs: number, retain?: RetainOptions): PinnedWarning | null;
+export declare function snapshotGodEntries(snap: { tables: Array<{ name: string; columns: Array<{ name: string }>; rows: Array<Array<string | null>> }> }): Map<number, string | null> | null;
+export declare function copyHoldsHead(map: Map<number, string | null>, h: GodHead): boolean;
+export declare function copyIsChain(copy: CopyRow[] | null, head: GodHead | null): boolean;
+export declare function backupRegression(headed: Array<Pick<StoredBackup, "name" | "id" | "copy"> & { head: GodHead }>, confirmed: Array<{ restore_seq: number; entry_sha256: string | null; backup: string }>, identity: string): Regression | null;
 export declare function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]>;
 export declare function listBackups(store: AnchorStore, identity: string): Promise<StoredBackup[]>;
 export declare function newestBackup(store: AnchorStore, identity: string): Promise<Backup | null>;
 export declare function restoreCitation(r: Pick<RestoreEntry, "seq" | "statement"> & { entry_sha256?: string }): RestoreCitation | null;
-export declare function restoreExplains(c: { restore_seq: number; entry_sha256: string | null; backup: string }, identity: string, b: { id: string; head: GodHead | null; restores: GodHead[] | null }): boolean;
+export declare function restoreExplains(c: { restore_seq: number; entry_sha256: string | null; backup: string }, identity: string, b: { id: string; head: GodHead | null; restores: GodHead[] | null; copy: CopyRow[] | null }): boolean;
 export declare function godCheckInput(a: { store: AnchorStore | null; identity: string | null; backups: StoredBackup[]; restores: RestoreEntry[];
-  uncontained: (heads: GodHead[]) => Promise<Uncontained[]>; firstDifference: (entries: GodHead[]) => Promise<number | null> }): Promise<CheckInput>;
+  uncontained: (heads: GodHead[]) => Promise<Uncontained[]>; firstDifference: (entries: GodHead[]) => Promise<number | null>; nowMs?: number; retain?: RetainOptions }): Promise<CheckInput>;
 export declare function warningText(w: GodWarning, anchor: GodHead | null): string;
 export declare function blobStore(token: string): Promise<AnchorStore>;
-export declare function checkGodRecord(db: QueryDb, o: { store: AnchorStore | null; identity: string | null }): Promise<CheckResult>;
+export declare function checkGodRecord(db: QueryDb, o: { store: AnchorStore | null; identity: string | null; nowMs?: number; retain?: RetainOptions }): Promise<CheckResult>;

@@ -185,5 +185,9 @@ describe("the readers guards' one exemption: a table named only as a key of a li
     expect(onlyAsKindMapKey(map.replace('    "module_switches"', '    "x": 1, "module_switches"'), "module_switches")).toBe(false);   // not line-exact
     expect(onlyAsKindMapKey("select 1;", "module_switches")).toBe(false);   // no mention: not exempt, simply not a reader
     expect(onlyAsKindMapKey(`execute format('select * from %I', 'module_switches');`, "module_switches")).toBe(false);
+    // review round 4, L3: the key on its own line and a dynamic read that never spells the name: a reader, never exempt
+    expect(onlyAsKindMapKey(`${map}\n  execute format('select count(*) from %I', 'module_' || 'switches');`, "module_switches")).toBe(false);
+    expect(onlyAsKindMapKey(`${map}\n  perform 1 FROM pg_class;`, "module_switches")).toBe(false);
+    expect(onlyAsKindMapKey(`${map}\n  select 1 from a Join b on true;`, "module_switches")).toBe(false);
   });
 });

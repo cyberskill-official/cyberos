@@ -253,6 +253,29 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       where n.nspname = 'public' and p.prosrc ~ 'recovery_(claims|imports)' order by 1`)).rows
       .filter((r) => !["recovery_imports", "recovery_claims"].every((t) => !new RegExp(`\\b${t}\\b`).test(r.src) || onlyAsKindMapKey(r.src, t))).map((r) => r.proname);
     expect(readers).toEqual(["import_project_archive", "recovery_imports_view"]);
+    // a function that reads a table named at run time (`execute` with `%I`) never spells the claim tables, so the guard above cannot
+    // see it: every such function is listed here, each an explicit exception with why it is no permission check that reads a claim
+    // (review round 4, L4). A new one fails this until it is added with its reason.
+    const DYNAMIC: Record<string, string> = {
+      // the 30-minute export's snapshot: every table into the backup, the claims included; it decides nothing
+      export_snapshot: "the backup's snapshot",
+      // the GOD act machinery (0148) on an act's subject row, named by its kind: a lock, a digest, the statement's copy of the row,
+      // the operation's function by name, and the rows that reference the subject (kind, key and digest only); none decides who may
+      // do what, and an act on a claim needs a GOD approval first
+      approve_god_act: "locks the subject row",
+      propose_god_act: "locks the subject row",
+      god_subject_sha256: "the subject row's digest",
+      god_statement: "the subject row for the act's statement",
+      god_run_operation: "the operation's function, by name",
+      // as god_dependents: walks every foreign key to the subject from the catalog and lists each row's kind, key and digest
+      god_dependents: "the subject's dependents, kind, key and digest",
+      // the project an act's subject is in (0150): reads only the subject row's project_id, to show the entry to that project's
+      // members; it never reads a claim's content nor decides a permission
+      god_subject_project: "the subject row's project_id",
+    };
+    const dynamic = (await db.query<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosrc ~* '\\mexecute\\M' and p.prosrc ~ '%I' order by 1`)).rows.map((r) => r.proname);
+    expect(dynamic).toEqual(Object.keys(DYNAMIC).sort());
     expect((await db.query(`select 1 from pg_views where schemaname = 'public' and definition ~ 'recovery_'`)).rows).toEqual([]);
     for (const role of ["anon", "authenticated"]) {
       for (const t of ["recovery_imports", "recovery_claims"])

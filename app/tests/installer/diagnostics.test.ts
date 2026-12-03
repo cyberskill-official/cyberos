@@ -58,6 +58,34 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
       expect(bad.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false, detail: expect.stringMatching(new RegExp(`^the chain is broken at entry ${first} \\(an entry changed, removed or missing`)) });
       expect(bad.god_record).toMatchObject({ ok: false, anchor_source: "backup", anchor_seq: 4, backup: `${identity}/20260101T000000000Z`, first_bad_seq: first, reason: "chain" });
     });
+  // review round 4, M2: the diagnostics raise retention_pinned as the nightly job does (the reviewer's P5 state, with the retention's
+  // default settings): restores each citing the then-newest backup, more than four of those backups kept only for that
+  it("more than four backups kept only because a restore entry cites them: retention_pinned, as the nightly job raises it", async () => {
+    const db = await installed();
+    await seed(db);
+    for (let i = 0; i < 4; i++) await db.query(`select append_god_entry('grant', jsonb_build_object('holder_id', gen_random_uuid()::text, 'holder_kind', 'person'))`);
+    const files = new Map<string, Uint8Array>();
+    const headNow = async () => { const h = (await db.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0]; return { seq: Number(h.seq), entry_sha256: h.entry_sha256 }; };
+    const restores: Array<{ seq: number; entry_sha256: string }> = [];
+    const backup = async (d: number) => {
+      const id = `2026${String(Math.floor((d - 1) / 28) + 1).padStart(2, "0")}${String(((d - 1) % 28) + 1).padStart(2, "0")}T000000000Z`;
+      const bytes = new TextEncoder().encode(JSON.stringify({ export_id: id, god_record: { head: await headNow(), restores } }));
+      files.set(`exports/${identity}/${id}/manifest.json`, bytes);
+      return { name: `${identity}/${id}`, sha256: createHash("sha256").update(bytes).digest("hex") };
+    };
+    for (let d = 1; d <= 5; d++) {   // each restore cites the newest backup, whose head is the record's
+      const b = await backup(d); const h = await headNow();
+      await db.query(`select record_god_restore($1, $2, $3, $4)`, [b.name, b.sha256, h.seq, h.entry_sha256]);
+      const r = await headNow(); restores.push(r);
+    }
+    for (let d = 6; d <= 55; d++) await backup(d);   // 48 half-hourly and 30 daily kept: the five cited backups only for the restores
+    const godStore = { async *list(prefix: string) { for (const path of [...files.keys()].sort()) if (path.startsWith(prefix)) yield { path }; },
+      read: async (path: string) => files.get(path) ?? null };
+    const d = await godDiagnose(db, godStore);
+    expect(d.god_record).toMatchObject({ ok: true, first_bad_seq: null, warnings: [{ reason: "retention_pinned", count: 5 }] });
+    expect(d.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false,
+      detail: expect.stringMatching(/^retention_pinned: 5 backups are kept only because a restore entry cites them \(more than 4\): entry \d+ /) });
+  });
   it("a fresh installation: every check passes and no inference profile is enabled", async () => {
     const d = await run(await installed());
     expect(d.format).toBe(DIAGNOSTICS_FORMAT);

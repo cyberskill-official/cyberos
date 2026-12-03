@@ -19,7 +19,8 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
-import { READ_CONCURRENCY, mapLimit, manifestHead, restoreCitation, snapshotGodRecord, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
+import { READ_CONCURRENCY, copyHoldsHead, mapLimit, manifestHead, planRetention, restoreCitation, snapshotGodEntries, snapshotGodRecord, type GodHead,
+  type RestoreEntry } from "../../installer/god-anchor.mjs";
 import { fromPostgres } from "./errors";
 import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror";
 
@@ -36,10 +37,10 @@ export const EXPORT_DEADLINE_MS = 600_000;
 export const EXPORT_SIZE_WARN_BYTES = 256 * 1024 * 1024;
 /** A Blob write or read-back may take MIRROR_CALL_TIMEOUT_MS plus one second per MiB (a floor of 1 MiB/s), within the run's deadline. */
 export const exportWriteTimeoutMs = (bytes: number) => MIRROR_CALL_TIMEOUT_MS + Math.ceil(bytes / (1024 * 1024)) * 1000;
-export const RETAIN_HALF_HOURLY = 48;
-export const RETAIN_DAILY = 30;
-/** An incomplete export (no manifest) older than this, and older than the newest complete one, is removed by the retention. */
-export const PARTIAL_GRACE_MS = 2 * 60 * 60 * 1000;
+/** The retention's plan and settings live in installer/god-anchor.mjs, so every GOD record checker raises retention_pinned against the
+ *  same plan (review round 4, M2): 48 half-hourly and 30 daily exports; an incomplete export (no manifest) older than PARTIAL_GRACE_MS,
+ *  and older than the newest complete one, is removed. */
+export { PARTIAL_GRACE_MS, RETAIN_DAILY, RETAIN_HALF_HOURLY, planRetention } from "../../installer/god-anchor.mjs";
 const TEXT_FORMS = "TimeZone UTC; DateStyle ISO, YMD; IntervalStyle postgres; extra_float_digits 1; bytea_output hex";
 
 /** The Blob store as the export uses it: the mirror's adapter plus delete (only ever called with paths under exports/); read takes the
@@ -67,6 +68,9 @@ export type ExportReport = {
   retention: { kept: number; deleted: string[]; deleted_partial: string[]; objects_deleted: number; error?: string };
   /** The run is recorded in export_runs (0092), the freshness signal of GET /api/v1/health; false with record_error otherwise. */
   recorded: boolean; record_error?: string;
+  /** Set when this run's snapshot does not hold the previous newest backup's GOD record head (review round 4, H1): the record went
+   *  back between the two backups (entries removed, or kept out of this snapshot). The run is critical and that backup is kept. */
+  god_record_regressed?: { backup: string; head: GodHead };
   warnings: string[];
 };
 
@@ -111,26 +115,6 @@ export function buildExport(snap: Snapshot, meta: { identity: string; exportId: 
     god_record: snapshotGodRecord(snap),
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
-}
-
-/** Which exports to keep: the 48 newest complete ones, the newest complete one of each of the 30 newest UTC days, and every
- *  complete one in `pinned` (the backups a GOD record restore entry cites, and those whose head the record does not hold, review
- *  round 2 H-C and round 3 H2: the check needs them on every run). An incomplete export (no manifest) is removed once it is older than the newest complete one and older than the grace
- *  period (a run still writing is never touched). Ids that are not export ids are never listed here, so never removed. */
-export function planRetention(dirs: Array<{ id: string; complete: boolean }>, nowMs: number,
-  o: { halfHourly?: number; daily?: number; partialGraceMs?: number } = {}, pinned: Iterable<string> = []): { keep: string[]; remove: string[]; partial: string[] } {
-  const half = o.halfHourly ?? RETAIN_HALF_HOURLY; const daily = o.daily ?? RETAIN_DAILY; const grace = o.partialGraceMs ?? PARTIAL_GRACE_MS;
-  const valid = dirs.filter((d) => !Number.isNaN(idTime(d.id)));
-  const complete = valid.filter((d) => d.complete).map((d) => d.id).sort().reverse();
-  const keep = new Set(complete.slice(0, half));
-  const days = new Map<string, string>();   // UTC day -> its newest complete export
-  for (const id of complete) if (!days.has(id.slice(0, 8))) days.set(id.slice(0, 8), id);
-  for (const day of [...days.keys()].sort().reverse().slice(0, daily)) keep.add(days.get(day)!);
-  const pins = new Set(pinned);
-  for (const id of complete) if (pins.has(id)) keep.add(id);
-  const newest = complete[0];
-  const partial = valid.filter((d) => !d.complete && newest !== undefined && d.id < newest && nowMs - idTime(d.id) > grace).map((d) => d.id).sort();
-  return { keep: [...keep].sort(), remove: complete.filter((id) => !keep.has(id)).sort(), partial };
 }
 
 /** The job's waits: each store or database call stops being waited for at the per-call timeout or the deadline, whichever comes
@@ -191,6 +175,7 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   } catch (e) { recordError = (e instanceof Error ? e.message : String(e)).slice(0, 1000); }
 
   const retention: ExportReport["retention"] = { kept: 0, deleted: [], deleted_partial: [], objects_deleted: 0 };
+  let godRegressed: ExportReport["god_record_regressed"];
   try {
     const byId = new Map<string, { complete: boolean; paths: string[] }>();
     const root = exportPrefix(o.identity);
@@ -205,11 +190,23 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     if (!byId.get(id)?.complete) throw new Error(`the listing does not show this run's manifest (${prefix}manifest.json); nothing deleted`);
     const dirs = [...byId].map(([k, v]) => ({ id: k, complete: v.complete }));
     let plan = planRetention(dirs, started.getTime(), o.retain);
-    // the GOD record's evidence is kept (review round 2 H-C, round 3 H2): every backup a restore entry cites (on the database's word
-    // only, which can only keep more), and on every run every backup the plan would remove whose head the record does not hold,
-    // explained by a restore or not: such a backup is the check's evidence of a break or of a restore below it, and it stays until an
-    // operator resolves that and removes it by hand. A listed manifest that cannot be read is kept for this run and reported; a
-    // manifest that records no head (made before migration 0150) goes by the usual rule.
+    // the GOD record's evidence is kept (review round 2 H-C, round 3 H2, round 4 H1): every backup a restore entry cites (on the
+    // database's word only, which can only keep more), and on every run every backup the plan would remove whose head the record does
+    // not hold, explained by a restore or not, or whose head this run's snapshot (the newest backup's copy of the record) does not
+    // hold: such a backup is the check's evidence of a break or of a restore below it, and it stays until an operator resolves that
+    // and removes it by hand. A listed manifest that cannot be read is kept for this run and reported; a manifest that records no head
+    // (made before migration 0150) goes by the usual rule.
+    const own = snapshotGodEntries(snap);
+    // backups never go back (review round 4, H1): this snapshot must hold the previous newest backup's head; else the run is critical
+    const previous = dirs.filter((d) => d.complete && d.id < id).map((d) => d.id).sort().pop();
+    if (own && previous) {
+      let prevHead: GodHead | null = null;
+      try {
+        const bytes = await wait(store.read(`${root}${previous}/manifest.json`), `reading export ${previous}'s manifest`);
+        prevHead = bytes ? manifestHead(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))) : null;
+      } catch { prevHead = null; }
+      if (prevHead && !copyHoldsHead(own, prevHead)) godRegressed = { backup: `${o.identity}/${previous}`, head: prevHead };
+    }
     const cites = (await wait(rpc<RestoreEntry[]>(db, "god_restore_entries"), "reading the GOD record's restore entries"))
       .map((r) => restoreCitation(r)).filter((c) => c !== null);
     const pinned = new Set(cites.filter((c) => c.identity === o.identity).map((c) => c.export_id));
@@ -224,6 +221,8 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
       return head ? { id: x, head } : null;
     })).filter((h) => h !== null);
     for (const x of unread) pinned.add(x);
+    if (godRegressed) pinned.add(previous!);
+    if (own) for (const e of heads) if (!copyHoldsHead(own, e.head)) pinned.add(e.id);
     if (heads.length) {
       const notHeld = new Set((await wait(rpc<GodHead[]>(db, "god_record_uncontained", { p_heads: heads.map((e) => e.head) }), "holding the backups against the GOD record"))
         .map((h) => `${h.seq}:${h.entry_sha256}`));
@@ -254,7 +253,7 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     snapshot_at: snap.snapshot_at, started_at: started.toISOString(), finished_at: now().toISOString(), verified: true,
     tables: manifest.totals.tables, rows: manifest.totals.rows, omitted: manifest.totals.omitted, bytes: manifest.totals.bytes,
     timings_ms: { snapshot: Math.round(t1 - t0), write_verify: Math.round(t2 - t1), retention: Math.round(t3 - t2), total: Math.round(t3 - t0) },
-    retention, recorded, ...(recordError ? { record_error: recordError } : {}), warnings };
+    retention, recorded, ...(recordError ? { record_error: recordError } : {}), ...(godRegressed ? { god_record_regressed: godRegressed } : {}), warnings };
 }
 
 /** The operators' alert for a run that wrote no verified export (runbook sections 1 and 3: the recovery point grows). */
@@ -263,8 +262,14 @@ export function exportFailedAlert(e: unknown, at: string): Alert {
     summary: "the 30-minute logical export failed; no new export was written (the recovery point grows until a run succeeds)",
     details: { error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) } };
 }
-/** The alert for a run that wrote its export but whose retention failed (critical) or that is near the size limit (warning). */
+/** The alert for a run that wrote its export but whose snapshot does not hold the previous backup's GOD record head, that was not
+ *  recorded or whose retention failed (critical), or that is near the size limit (warning). */
 export function exportReportAlert(r: ExportReport): Alert | null {
+  if (r.god_record_regressed) return { source: "logical-export", severity: "critical", at: r.finished_at,
+    summary: `export ${r.export_id} written and verified, but its GOD record does not hold the previous backup ${r.god_record_regressed.backup}'s newest entry `
+      + `${r.god_record_regressed.head.seq}: entries were removed or kept out of the snapshot; that backup is kept. See the operator guide on the GOD record check`,
+    details: { export_id: r.export_id, god_record_regressed: r.god_record_regressed, ...(r.retention.error ? { retention_error: r.retention.error } : {}),
+      ...(r.recorded ? {} : { record_error: r.record_error }), warnings: r.warnings } };
   if (!r.recorded) return { source: "logical-export", severity: "critical", at: r.finished_at,
     summary: `export ${r.export_id} written and verified, but not recorded in export_runs: the health check will report the export as stale`,
     details: { export_id: r.export_id, error: r.record_error, warnings: r.warnings } };

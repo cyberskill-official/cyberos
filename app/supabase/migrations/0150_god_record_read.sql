@@ -26,7 +26,9 @@
 --                       anchor (the newest backup manifest's head, or the head a confirmed restore entry cites), where it came
 --                       from, the backup it names, a restore entry found unconfirmed (its cited manifest missing or naming
 --                       another head), a backup of the installation whose head the record does not hold and no confirmed
---                       restore explains (backup_break, from god_record_uncontained), and the warnings an operator must see. It
+--                       restore explains (backup_break, from god_record_uncontained), or a later backup whose own copy of the
+--                       record lacks an earlier backup's head (backup_break with the reason backup_regressed and the earlier
+--                       backup; review round 4, H1), and the warnings an operator must see. It
 --                       runs verify_god_chain against the anchor and answers the head, the anchor, the first entry that does not
 --                       match (the lowest of the chain's, the restore's and the backup's) and why, and echoes the warnings, so a
 --                       manifest recording the check never states as clean what the job warns about. The service role's.
@@ -164,7 +166,8 @@ grant execute on function god_entries_for_project(uuid, uuid) to service_role;
 -- the check (REQ-GOD-07; ADR-016 point 5)
 create or replace function god_record_check(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bb bigint; v_bb_name text; v_bb_bound boolean := false; v_bad bigint; v_first bigint; v_reason text;
+declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bb bigint; v_bb_name text; v_bb_bound boolean := false;
+  v_bb_reason text := 'backup_not_contained'; v_bb_earlier text; v_bad bigint; v_first bigint; v_reason text;
 begin
   p := coalesce(p, '{}'::jsonb);
   if jsonb_typeof(p) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the check takes an object' using errcode = 'P0001'; end if;
@@ -202,8 +205,15 @@ begin
     if coalesce(jsonb_typeof(p -> 'backup_break' -> 'bound'), 'boolean') <> 'boolean' then
       raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
     end if;
+    -- a break where backups go back (review round 4, H1): the later backup's copy lacks an earlier backup's head, which it names
+    if coalesce(p -> 'backup_break' ->> 'reason', 'backup_not_contained') not in ('backup_not_contained', 'backup_regressed')
+       or (coalesce(p -> 'backup_break' ->> 'reason', '') = 'backup_regressed') <> (coalesce(p -> 'backup_break' ->> 'earlier_backup', '') ~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$')
+       or (coalesce(p -> 'backup_break' ->> 'reason', '') <> 'backup_regressed' and p -> 'backup_break' ? 'earlier_backup') then
+      raise exception 'ERR_UNPROCESSABLE: a backup break is backup_not_contained, or backup_regressed naming the earlier backup <identity>/<export id>' using errcode = 'P0001';
+    end if;
     v_bb := (p -> 'backup_break' ->> 'seq')::bigint; v_bb_name := p -> 'backup_break' ->> 'backup';
     v_bb_bound := coalesce((p -> 'backup_break' ->> 'bound')::boolean, false);
+    v_bb_reason := coalesce(p -> 'backup_break' ->> 'reason', 'backup_not_contained'); v_bb_earlier := p -> 'backup_break' ->> 'earlier_backup';
   elsif coalesce(jsonb_typeof(p -> 'backup_break'), 'null') <> 'null' then
     raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
   end if;
@@ -215,16 +225,17 @@ begin
   end if;
   v_bad := verify_god_chain(v_seq, v_sha);   -- refuses a malformed digest itself
   v_first := least(v_bad, v_rb, v_bb);
-  v_reason := case when v_first is null then null when v_first = v_bad then 'chain' when v_first = v_rb then 'restore_unconfirmed' else 'backup_not_contained' end;
+  v_reason := case when v_first is null then null when v_first = v_bad then 'chain' when v_first = v_rb then 'restore_unconfirmed' else v_bb_reason end;
   select * into h from god_record_head();
   return jsonb_build_object(
     'head', jsonb_build_object('seq', h.seq, 'entry_sha256', h.entry_sha256),
     'anchor', case when v_seq is null then null else jsonb_build_object('seq', v_seq, 'entry_sha256', v_sha) end,
     'anchor_source', v_source, 'backup', v_backup,
     'ok', v_first is null, 'first_bad_seq', v_first, 'reason', v_reason)
-    || case when v_reason = 'backup_not_contained' then jsonb_build_object('break_backup', v_bb_name) else '{}'::jsonb end
-    -- the backup's own copy of the record could not be read: the first bad entry is at or before this one (review round 3, M2)
-    || case when v_reason = 'backup_not_contained' and v_bb_bound and v_first = v_bb then jsonb_build_object('first_bad_seq_bound', v_first) else '{}'::jsonb end
+    || case when v_reason in ('backup_not_contained', 'backup_regressed') then jsonb_build_object('break_backup', v_bb_name) else '{}'::jsonb end
+    || case when v_reason = 'backup_regressed' then jsonb_build_object('break_earlier_backup', v_bb_earlier) else '{}'::jsonb end
+    -- a backup's own copy of the record could not be read: the first bad entry is at or before this one (review round 3, M2)
+    || case when v_reason in ('backup_not_contained', 'backup_regressed') and v_bb_bound and v_first = v_bb then jsonb_build_object('first_bad_seq_bound', v_first) else '{}'::jsonb end
     || case when jsonb_array_length(coalesce(nullif(p -> 'warnings', 'null'::jsonb), '[]'::jsonb)) > 0 then jsonb_build_object('warnings', p -> 'warnings') else '{}'::jsonb end;
 end $$;
 revoke execute on function god_record_check(jsonb) from public, anon, authenticated;
@@ -259,14 +270,15 @@ begin
          or jsonb_typeof(e -> 'entry_sha256') is distinct from 'string' or (e ->> 'entry_sha256') !~ '^[0-9a-f]{64}$') then
     raise exception 'ERR_UNPROCESSABLE: the entries are a list of a seq of 1 or more with its 64-hex digest' using errcode = 'P0001';
   end if;
+  -- the list aggregated once (review round 4, L1): a seq missing from it, or given more than once, differs there
   return (
     with b as (select (e ->> 'seq')::bigint as seq, e ->> 'entry_sha256' as sha from jsonb_array_elements(p_entries) e),
+         c as (select seq, count(*) n, min(sha) sha from b group by seq),
          n as (select generate_series(1, coalesce((select max(seq) from b), 0)) as seq)
     select min(n.seq) from n
+      left join c on c.seq = n.seq
       left join god_record g on g.seq = n.seq
-     where g.entry_sha256 is null
-        or not exists (select 1 from b where b.seq = n.seq and b.sha = g.entry_sha256)
-        or (select count(*) from b where b.seq = n.seq) <> 1);
+     where g.entry_sha256 is null or c.n is distinct from 1 or c.sha is distinct from g.entry_sha256);
 end $$;
 revoke execute on function god_record_first_difference(jsonb) from public, anon, authenticated;
 grant execute on function god_record_first_difference(jsonb) to service_role;
