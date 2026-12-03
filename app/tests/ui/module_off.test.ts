@@ -135,6 +135,14 @@ describe("while SDD is off (REQ-MOD-04, AC-MOD-03, AC-85)", () => {
     // the purpose line names only what the page shows: no word and no stage while SDD is off (review round 4, L-3)
     expect(/<p data-purpose(?:="[^"]*")?>(.*?)<\/p>/.exec(html)?.[1]).toBe("What each role does.");
   });
+  it("the waiting statement names only the part help shows, the roles (review round 5, Low-2)", async () => {
+    as(U.pending);
+    try {
+      const waiting = await home();
+      expect(waiting).toContain('once you are admitted. <a href="/help">Help</a> explains the roles.</p>');
+      expect(waiting).not.toMatch(/the terms|the journey/);
+    } finally { as(U.stephen); }
+  });
   it("help lists no term, and no core screen links a term to an entry help does not list (REQ-MOD-02, AC-MOD-01; review round 4, M-1)", async () => {
     const x = await help();
     const glossary = x.split('id="help-glossary"')[1].split('aria-labelledby="help-journey"')[0];
@@ -174,6 +182,10 @@ describe("while SDD is on the same screens offer it (the checks above are not em
     expect(x.split('id="term-organization-owner"').length - 1).toBe(1);
     expect(/<p data-purpose(?:="[^"]*")?>(.*?)<\/p>/.exec(x)?.[1]).toBe("The words the screens use, the stages a package goes through with who acts at each, and what each role does.");
     expect(x).not.toContain('data-module-off="sdd"');
+  });
+  it("the waiting statement names the parts help shows: the terms, the journey and the roles (review round 5, Low-2)", async () => {
+    as(U.pending);
+    try { expect(await home()).toContain('<a href="/help">Help</a> explains the terms, the journey, and the roles.</p>'); } finally { as(U.stephen); }
   });
 });
 
