@@ -90,15 +90,47 @@ _PIN_KEYS = ("package", "version", "sha256", "signer")
 OFF_KEY = "off"
 
 
+def _opens_triple(line: str) -> bool:
+    """True when the code part of a line (its `#` comment left out) opens a multi-line string: a triple quote
+    outside any one-line string. A triple quote inside a one-line string or a comment opens nothing."""
+    q, i = None, 0
+    while i < len(line):
+        c = line[i]
+        if q:
+            if c == "\\" and q == '"':
+                i += 2
+                continue
+            if c == q:
+                q = None
+        elif c == "#":
+            return False
+        elif c in "\"'":
+            if line.startswith(c * 3, i):
+                return True
+            q = c
+        i += 1
+    return False
+
+
+_KIT_HEADER_LIKE = re.compile(r"""\s*\[\[?\s*["']?kit["']?\s*(?:[.\]])""")
+_OFF_KEY_LIKE = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*)?["']?off["']?\s*=""")
+
+
 def _read_kit_table(text: str, where: str) -> dict | None:
     # Minimal reader for Python 3.10 (no tomllib): only the [kit] table, only `key = "basic string"` lines.
-    # Escapes are refused rather than half-supported: no pin value needs one. A multi-line string anywhere is refused
-    # too: this line reader would read a [kit] header and an off line inside one as the setting.
-    if '"""' in text or "'''" in text:
-        raise KitError(f"{where}: a multi-line string is outside what this reader takes (Python 3.10 without tomllib)")
+    # Escapes are refused rather than half-supported: no pin value needs one. A line reader would read a [kit] header
+    # or an off line inside a multi-line string as the real thing, so once a line's code (not its comment, not a
+    # one-line string) opens one, any later [kit] header or off key is refused. A multi-line string inside [kit]
+    # itself is refused below as a line that is not `key = "string"`.
+    opened = False
     table, inside = None, False
     for n, line in enumerate(text.splitlines(), 1):
         s = line.strip()
+        if opened and (_KIT_HEADER_LIKE.match(line) or _OFF_KEY_LIKE.match(line)):
+            raise KitError(f"{where}:{n}: a [kit] header or an off key after a multi-line string is outside what this "
+                           "reader takes (Python 3.10 without tomllib)")
+        if not opened and _opens_triple(line):
+            opened = True
         if s.startswith("["):
             m = _HEADER.match(line)
             name = m.group(1) if m else ""

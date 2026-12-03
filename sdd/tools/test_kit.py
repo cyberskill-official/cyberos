@@ -1009,6 +1009,34 @@ class KitOff(unittest.TestCase):
                 with self.assertRaisesRegex(kit.KitError, "version must be set to a string"):
                     kit.read_pin(self.toml)
 
+    def test_the_fallback_reader_refuses_a_triple_quote_only_where_it_matters(self):   # review round 2, L1
+        # Python 3.10 has no tomllib: a triple quote in a comment or inside a one-line string opens nothing, and a
+        # multi-line string elsewhere is refused only when a [kit] header or an off key follows it
+        read = {"comment": "# don't write ''' or \"\"\" here\n" + PIN_TOML,
+                "one-line string": PIN_TOML.replace('name = "Pilot"', 'name = "a\'\'\'b"  # x """'),
+                "literal string": PIN_TOML.replace('name = "Pilot"', "name = 'a\"\"\"b'"),
+                "multi-line string after [kit]": PIN_TOML + '\n[docs]\nnote = """\nx = 1\n"""\n'}
+        refused = {"[kit] after a multi-line string": '[docs]\nnote = """\nnothing\n"""\n' + PIN_TOML,
+                   "lookalike [kit] inside one": '[docs]\nnote = """\n[kit]\noff = true\n"""\n',
+                   "off key after one": PIN_TOML.replace("[kit]", '[docs]\nnote = """x"""\n[kit]', 1) + OFF_LINE,
+                   "multi-line string inside [kit]": PIN_TOML + 'note = """\nx"""\n'}
+        with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1"}):
+            for name, text in read.items():
+                with self.subTest(name):
+                    self.write(text)
+                    self.assertEqual(kit.read_pin(self.toml), PIN)
+                    self.assertFalse(kit.kit_off(self.toml))
+            for name, text in refused.items():
+                with self.subTest(name):
+                    self.write(text)
+                    with self.assertRaises(kit.KitError):
+                        kit.kit_off(self.toml)
+            self.write("# a ''' comment\n" + PIN_TOML + OFF_LINE)   # off with a triple quote anywhere: still refused
+            with self.assertRaisesRegex(kit.KitError, "no multi-line string"):
+                kit.kit_off(self.toml)
+        self.assertFalse(kit._opens_triple('x = "a\\"\'\'\'"'))   # an escaped quote keeps the string open
+        self.assertTrue(kit._opens_triple("x = '''"))
+
     def test_rewrite_pin_leaves_the_off_line_alone(self):
         raw = (PIN_TOML + OFF_LINE).encode()
         out = kit.rewrite_pin(raw, "1.2.4", "b" * 64).decode()
