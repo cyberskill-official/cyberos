@@ -30,6 +30,14 @@ export const moduleOffCode = (id: string) => `[module:${id}:off]`;
 export const MODULE_CODE_TEXT = {
   not_owner: { sentence: "Only the organization owner switches a module on or off.", clears: "The organization owner, on the Organization screen's Modules tab." },
 } as const satisfies Partial<Record<ModuleCode, { sentence: string; clears: string }>>;
+/** Each module refusal's plain sentence, as the database writes it after its code (migrations 0143 to 0145; module_off's in lower
+ *  case before a semicolon): the rule
+ *  code's sentence in god.ts (GOD_RULE_CODES, `module:<code>`), which a GOD act's statement shows (REQ-GOD-04, REQ-GOD-05). */
+export const MODULE_REFUSAL_SENTENCES = {
+  module_off: "This module is off on this installation.",
+  not_owner: MODULE_CODE_TEXT.not_owner.sentence,
+  stream_not_permitted: "The module declaration permits this reader to read no module's events.",
+} as const satisfies Record<ModuleCode, string>;
 /** A module as people read it: its name, and its name spelled out where it has one (REQ-MOD-10). */
 export const moduleLabel = (m: Pick<ModuleEntry, "name" | "fullName">) => (m.fullName ? `${m.name} (${m.fullName})` : m.name);
 /** The module-off statement (spec §13 "Module off", REQ-MOD-04): the module, that it is off, and that the organization owner
@@ -128,7 +136,8 @@ const CORE: ModuleEntry = {
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
-    // each GOD record entry, published by its one writer (migration 0146; ADR-015 point 2, ADR-016 point 5; T-GOD02-01)
+    // each GOD record entry, published by its one writer (migration 0146; ADR-015 point 2, ADR-016 point 5; T-GOD02-01): its
+    // subject the entry's id, its digest the entry's entry_sha256, its actor the entry's approver, else its holder
     { kind: "god_record_entry", source: { fn: "append_god_entry" } },
   ],
   streamReaders: [],

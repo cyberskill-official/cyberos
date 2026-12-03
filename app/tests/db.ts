@@ -53,7 +53,9 @@ async function openRemote(url: string): Promise<Db> {
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
   // the module declaration's tables (0144) hold the migrations' rows, not test data: the reset leaves them as migrated; the GOD
-  // record (0146) refuses TRUNCATE always, also here (D-066), so it keeps its entries from run to run and tests read it from its head
+  // record (0146) refuses TRUNCATE always, also here (D-066), so it keeps its entries from run to run and tests read it from its head.
+  // A consequence on staging (review round 1, L6): its entries outlive the users and records they name, and a test that restores a
+  // backup into the database or needs an empty record must run on PGlite (openLocal, openLocalAt) or on a fresh branch, never here
   const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers', 'god_record')`);
   // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on
   if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);

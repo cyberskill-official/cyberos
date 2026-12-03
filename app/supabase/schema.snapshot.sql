@@ -10558,6 +10558,7 @@ begin
   if (p_anchor_seq is null) <> (p_anchor_sha256 is null) or p_anchor_seq < 0 or p_anchor_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'ERR_UNPROCESSABLE: an anchor is a seq of 0 or more with its 64-hex digest, or neither' using errcode = 'P0001';
   end if;
+  if p_anchor_seq = 0 and p_anchor_sha256 <> repeat('0', 64) then return 1; end if;           -- seq 0 names the empty record
   for r in select * from god_record g order by g.seq loop
     if r.seq <> v_expect then return v_expect; end if;                                    -- a gap: the first missing number
     if r.prev_sha256 <> v_prev or r.entry_sha256 <> god_entry_sha256(r) then return r.seq; end if;

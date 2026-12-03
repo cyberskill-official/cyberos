@@ -1,6 +1,9 @@
 -- CyberOS SDD — schema v0, part 146: the GOD record, append-only and chained (T-GOD02-01; spec SPEC v0.18 §26 REQ-GOD-06,
 -- REQ-GOD-07, REQ-GOD-11, AC-GOD-03 record part, AC-88, AC-89 declaration part; ADR-016 point 5, ADR-015 point 2; plan §24 and §6
 -- rows GOD-03, 88 and 89; DEC-248). The number is provisional: it is taken as the next free one at merge (tasks §34).
+-- Migrations 0146 to 0149 reach the pilot and main databases under one authorization, never 0146 alone (review round 1, M1): a
+-- grant, revocation or override recorded after 0146 and before 0147's and 0149's writers append their entries would otherwise reach
+-- no entry, since the carried entries are written only here.
 --
 -- god_record            one row per entry (REQ-GOD-06): seq (gap-free, from 1), an id (the subject of the entry's event in the
 --                       stream), the entry kind, the act, operation and rule codes, the approver, the holder and its kind, the
@@ -13,9 +16,10 @@
 --                       the service role: append_god_entry is its one writer; its readers come with T-GOD02-06.
 -- god_record_append_only the trigger function of the two triggers that refuse every change, deletion and TRUNCATE, always:
 --                       `ERR_UNPROCESSABLE: [god:god_record_append_only] <sentence>`. It never calls a set-aside function, so no
---                       GOD act opens it (D-066, U-60 A). TRUNCATE is refused also in the staging reset, which leaves the table as
---                       it is (tests/db.ts). A change by the database's owner with the triggers bypassed is not prevented; the
---                       chain finds it (R-56).
+--                       GOD act opens it (D-066, U-60 A). Both are ENABLE ALWAYS, so they fire also under
+--                       session_replication_role = replica, the restore's load mode (which only inserts into this table).
+--                       TRUNCATE is refused also in the staging reset, which leaves the table as it is (tests/db.ts). A change by
+--                       the database's owner with the triggers disabled is not prevented; the chain finds it (R-56).
 -- god_entry_canonical   the canonical form of an entry: its declared fields by name, the entry's own digest excluded, read in UTC
 --                       with the export's settings (as module_record_sha256, 0145), so the digest depends neither on the session's
 --                       time zone nor on a column a later migration adds.
@@ -33,8 +37,9 @@
 --                       outside the database, or null for none): the first seq that does not match, null when the chain holds.
 --                       It answers the first missing number of a gap; the first entry whose prev_sha256 is not the previous
 --                       entry's digest or whose digest is not its own; the anchor's seq when the entry there has another digest;
---                       and the first missing number when the record ends before the anchor (its newest entries removed). The
---                       service role's.
+--                       and the first missing number when the record ends before the anchor (its newest entries removed). An
+--                       anchor at seq 0 names the empty record, whose digest is the zero digest: any other digest there is
+--                       reported as 1 (review round 1, L5). The service role's.
 -- module_event_kinds()  0145's definition with the core's `god_record_entry` (source: the function append_god_entry), so
 --                       publish_event accepts it (modules.ts, the core's eventKinds).
 --
@@ -84,6 +89,8 @@ end $$;
 revoke execute on function god_record_append_only() from public, anon, authenticated, service_role;
 create trigger god_record_no_change before update or delete on god_record for each row execute function god_record_append_only();
 create trigger god_record_no_truncate before truncate on god_record for each statement execute function god_record_append_only();
+alter table god_record enable always trigger god_record_no_change;
+alter table god_record enable always trigger god_record_no_truncate;
 
 create or replace function god_entry_canonical(r god_record) returns jsonb
 language sql stable
@@ -170,6 +177,7 @@ begin
   if (p_anchor_seq is null) <> (p_anchor_sha256 is null) or p_anchor_seq < 0 or p_anchor_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'ERR_UNPROCESSABLE: an anchor is a seq of 0 or more with its 64-hex digest, or neither' using errcode = 'P0001';
   end if;
+  if p_anchor_seq = 0 and p_anchor_sha256 <> repeat('0', 64) then return 1; end if;           -- seq 0 names the empty record
   for r in select * from god_record g order by g.seq loop
     if r.seq <> v_expect then return v_expect; end if;                                    -- a gap: the first missing number
     if r.prev_sha256 <> v_prev or r.entry_sha256 <> god_entry_sha256(r) then return r.seq; end if;

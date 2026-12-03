@@ -2,6 +2,8 @@
 // REQ-J05-04, AC-34/35). Every write is a transition function in migration 0013; this module carries no authority.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "./modules";
+import { TEAM_CODES, type TeamCode } from "./team";
 
 /** Closed list of overridable PROCESS rules (C-32). Mirrors override_rules() in the database, which is the authority. */
 export const OVERRIDE_RULES = ["C-10", "C-11", "C-12", "C-26", "C-06-membership"] as const;
@@ -100,25 +102,41 @@ export const GOD_CODES = {
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
 
-/** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
- *  skips the statement of the risks, and the GOD record is append-only. god_set_aside never answers yes for them (T-GOD02-04). */
-export const GOD_NEVER_SET_ASIDE = ["not_owner", "statement_not_approved", "god_record_append_only"] as const satisfies readonly GodCode[];
+/** A rule code as a GOD act names it and the record keeps it: qualified by the declaration that raises it (`god:`, `team:`,
+ *  `module:`), so codes that share a name in two declarations (not_owner is raised as `[god:...]`, `[team:...]` and `[module:...]`)
+ *  stay apart; the override rules keep their identifiers as recorded (C-10 and the others), which the carried entries name. */
+export const godCode = (c: GodCode) => `god:${c}` as const;
 
-/** The rule codes a GOD act names and the record keeps (REQ-GOD-05, REQ-GOD-06), each with its plain sentence and its undo note,
- *  which the statement of the risks shows before approval (REQ-GOD-04). Today they are the rules an override was recorded
- *  against (override_rules(), the closed list), which the carried entries name as recorded (AC-88); T-GOD02-04 adds a code for
- *  every other refusal a guard raises, here. */
-export const GOD_RULE_CODES = {
-  "C-10": { sentence: "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
-    undo: "The verdict it let through stays recorded and cannot be removed; a later revision and its own Gate 1 replace what it approved." },
-  "C-11": { sentence: "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
-    undo: "The verdict it let through stays recorded and cannot be removed; another member's review of a later revision or version, and its own gate, replace it." },
-  "C-12": { sentence: "Acceptance needs every required criterion satisfied by evidence for the exact delivered version, no unresolved blocking finding, and the required review.",
-    undo: "The acceptance it let through stays recorded and cannot be removed; a later delivery version and its own Gate 2 replace it." },
-  "C-26": { sentence: "A consequential action needs an authorization for that action.",
-    undo: "What was done without it is undone only by a further action of its own, which is recorded too." },
-  "C-06-membership": { sentence: "This needs an admitted member of the project.",
-    undo: "What was done stays recorded; the approver or the organization owner ends what it allowed from then on." },
-} as const satisfies Record<OverrideRule, { sentence: string; undo: string }>;
-export type GodRuleCode = keyof typeof GOD_RULE_CODES;
-export const isGodRuleCode = (c: unknown): c is GodRuleCode => typeof c === "string" && Object.hasOwn(GOD_RULE_CODES, c);
+/** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
+ *  skips the statement of the risks, and the GOD record is append-only. Qualified, so team:not_owner and module:not_owner, which a
+ *  GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04). */
+export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"] as const satisfies readonly ReturnType<typeof godCode>[];
+
+/** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
+ *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
+export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this act does not undo it.";
+
+/** The rule codes a GOD act may set aside and the record keeps (REQ-GOD-05, REQ-GOD-06), each with its plain sentence and its undo
+ *  note, which the statement of the risks shows before approval (REQ-GOD-04): the override rules (override_rules(), the closed list,
+ *  as the carried entries name them, AC-88), every team-size refusal (team.ts's sentence) and the module core's refusals
+ *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04 adds a code for every other refusal a guard raises, here. */
+const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
+  "C-10": "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
+  "C-11": "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
+  "C-12": "Acceptance needs every required criterion satisfied by evidence for the exact delivered version, no unresolved blocking finding, and the required review.",
+  "C-26": "A consequential action needs an authorization for that action.",
+  "C-06-membership": "This needs an admitted member of the project.",
+};
+type RuleText = { sentence: string; undo: string };
+// Built on first use, not at load: errors.ts imports this file and modules.ts imports errors.ts, so modules.ts may still be loading
+// when this file is (the import cycle is safe only while each side reads the other inside functions).
+let ruleCodes: Readonly<Record<string, RuleText>> | null = null;
+export function godRuleCodes(): Readonly<Record<string, RuleText>> {
+  ruleCodes ??= Object.freeze(Object.fromEntries([
+    ...OVERRIDE_RULES.map((r) => [r, { sentence: OVERRIDE_RULE_SENTENCES[r], undo: GOD_UNDO_RECORDED }] as const),
+    ...(Object.keys(TEAM_CODES) as TeamCode[]).map((c) => [`team:${c}`, { sentence: TEAM_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
+    ...MODULE_CODES.map((c) => [`module:${c}`, { sentence: MODULE_REFUSAL_SENTENCES[c], undo: GOD_UNDO_RECORDED }] as const),
+  ]));
+  return ruleCodes;
+}
+export const isGodRuleCode = (c: unknown): c is string => typeof c === "string" && Object.hasOwn(godRuleCodes(), c);

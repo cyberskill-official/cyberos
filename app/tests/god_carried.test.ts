@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { openLocalAt, seed, U } from "./db";
-import { GOD_CARRIED_OPERATIONS, GOD_CARRIED_STATEMENT, GOD_RULE_CODES } from "@/domain/god";
+import { GOD_CARRIED_OPERATIONS, GOD_CARRIED_STATEMENT, isGodRuleCode } from "@/domain/god";
 
 const MIGRATION = readFileSync(join(__dirname, "../supabase/migrations/0146_god_record.sql"), "utf8");
 const T = (m: number) => `2026-11-0${m}T08:00:00.123456+00:00`;
@@ -80,7 +80,7 @@ describe("the upgrade carries every grant, revocation and override into the reco
     expect(e[4]).toMatchObject({ ...common, holder_id: U.demo, approver_id: U.demo, rule_codes: ["C-10"], subject_kind: "revision", subject_id: revision, subject_sha256: SHA });
     expect(e[5]).toMatchObject({ ...common, holder_id: U.demo, approver_id: U.stephen, granter_id: U.stephen, rule_codes: [] });
     // every rule a carried entry names is a declared rule code (god.ts)
-    expect(e.flatMap((x) => x.rule_codes).filter((c) => !Object.hasOwn(GOD_RULE_CODES, c))).toEqual([]);
+    expect(e.flatMap((x) => x.rule_codes).filter((c) => !isGodRuleCode(c))).toEqual([]);
   });
   it("each keeps its whole source row, as it reads in UTC", async () => {
     const rows = new Map<string, unknown>();

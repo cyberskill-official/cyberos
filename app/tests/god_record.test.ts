@@ -64,12 +64,12 @@ describe("an entry cannot be changed or deleted, by anyone (AC-GOD-03 record par
     const body = functionBodies.get("god_record_append_only")!;
     expect(body.replace(/--.*$/gm, "")).toMatch(/^\s*begin\s+raise exception 'ERR_UNPROCESSABLE: \[god:god_record_append_only\][^;]*;\s*end\s*$/);
   });
-  it("one BEFORE UPDATE OR DELETE row trigger and one BEFORE TRUNCATE statement trigger, both enabled always", async () => {
+  it("one BEFORE UPDATE OR DELETE row trigger and one BEFORE TRUNCATE statement trigger, both ENABLE ALWAYS (also in replica mode)", async () => {
     const rows = await q<{ name: string; type: number; enabled: string }>(`select g.tgname as name, g.tgtype::int as type, g.tgenabled as enabled
       from pg_trigger g where g.tgrelid = 'public.god_record'::regclass and not g.tgisinternal order by g.tgname`);
     expect(rows).toEqual([
-      { name: "god_record_no_change", type: 1 | 2 | 8 | 16, enabled: "O" },   // ROW, BEFORE, DELETE, UPDATE
-      { name: "god_record_no_truncate", type: 2 | 32, enabled: "O" },         // STATEMENT, BEFORE, TRUNCATE
+      { name: "god_record_no_change", type: 1 | 2 | 8 | 16, enabled: "A" },   // ROW, BEFORE, DELETE, UPDATE; always
+      { name: "god_record_no_truncate", type: 2 | 32, enabled: "A" },         // STATEMENT, BEFORE, TRUNCATE; always
     ]);
   });
 });
@@ -175,6 +175,24 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
       await append(U.demo);
       expect([await one(held("god:record")), await one(held("module:events"))]).toEqual([{ n: 1 }, { n: 1 }]);
     });
+  });
+  it.skipIf(!process.env.STAGING_DATABASE_URL)("two concurrent writers: the second waits for the first's commit, then takes the next seq and links to its digest (review round 1, L2)", async () => {
+    const h = await head();
+    await withSessions(db, 2, async ([s1, s2]) => {
+      await s1.query("begin"); await s2.query("begin");
+      await s1.query(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.demo]);
+      const second = s2.query(`select append_god_entry('grant', jsonb_build_object('holder_id', $1::text, 'holder_kind', 'person'))`, [U.outsider]);
+      for (let i = 0; i < 100; i++) {
+        if ((await db.query<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [s2.pid])).rows[0]?.w === "advisory") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect((await db.query<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [s2.pid])).rows[0].w).toBe("advisory");
+      await s1.query("commit"); await second; await s2.query("commit");
+    });
+    const [a, b] = await entries(h.seq);
+    expect([a.seq, a.holder_id, b.seq, b.holder_id]).toEqual([h.seq + 1, U.demo, h.seq + 2, U.outsider]);
+    expect(b.prev_sha256).toBe(a.entry_sha256);
+    expect(await one(`select verify_god_chain(null, null) as v`)).toEqual({ v: null });
   });
   it.skipIf(!process.env.STAGING_DATABASE_URL)("a writer waiting for the GOD record's lock holds no stream lock: the order is the record's first", async () => {
     await withSessions(db, 3, async ([s1, s2, s3]) => {

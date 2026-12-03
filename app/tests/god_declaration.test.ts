@@ -11,9 +11,11 @@ import { join } from "node:path";
 import { open, seed, type Db } from "./db";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
-  GOD_NEVER_SET_ASIDE, GOD_RULE_CODES, OVERRIDE_RULES, isGodCode, isGodRuleCode, type GodCode,
+  GOD_NEVER_SET_ASIDE, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodRuleCode, type GodCode,
 } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
+import { TEAM_CODES } from "@/domain/team";
+import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "@/domain/modules";
 
 const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
@@ -51,9 +53,17 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       expect(w.text.startsWith(GOD_CODES[w.code as GodCode].sentence), `${w.code}: ${w.text}`).toBe(true);
     }
   });
-  it("the codes never set aside are U-60 A's two and the record's own", () => {
-    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god_record_append_only", "not_owner", "statement_not_approved"]);
-    for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c), c).toBe(true);
+  it("the codes never set aside are U-60 A's two and the record's own, qualified as god: codes (review round 1, M2)", () => {
+    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:god_record_append_only", "god:not_owner", "god:statement_not_approved"]);
+    for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
+  });
+  it("no team or module code collides with them: team:not_owner and module:not_owner are rule codes a GOD act may set aside", () => {
+    const keys = Object.keys(godRuleCodes());
+    expect(keys).toEqual(expect.arrayContaining(["team:not_owner", "module:not_owner"]));
+    for (const k of keys) expect((GOD_NEVER_SET_ASIDE as readonly string[]).includes(k), k).toBe(false);
+    // every rule code is qualified by its declaration, except the override rules, kept as recorded; none is a bare code name
+    for (const k of keys) expect(/^(team|module):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
+    expect(keys.filter((k) => k === "not_owner")).toEqual([]);
   });
   it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
     expect([...GOD_ACT_STATES]).toEqual(["proposed", "applying", "applied", "cancelled", "stale"]);
@@ -64,16 +74,27 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   it("the holding's states are granted and revoked", () => {
     expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
   });
-  it("the rule codes are the database's overridable rules, each with its plain sentence and undo note", async () => {
+  it("the rule codes are the override rules, every team-size code and every module code, each with its sentence and undo note (M3)", async () => {
+    const codes = godRuleCodes();
     const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
-    expect(Object.keys(GOD_RULE_CODES).sort()).toEqual([...inDb].sort());
-    expect(Object.keys(GOD_RULE_CODES).sort()).toEqual([...OVERRIDE_RULES].sort());
-    for (const [code, c] of Object.entries(GOD_RULE_CODES)) {
+    expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`)].sort());
+    for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
-      expect(c.undo, code).toMatch(/^[A-Z].*\.$/);
+      expect(c.undo, code).toBe(GOD_UNDO_RECORDED);
       expect(isGodRuleCode(code)).toBe(true);
     }
+    expect(GOD_UNDO_RECORDED).toMatch(/stays recorded; this act does not undo it\.$/);
+    for (const [c, t] of Object.entries(TEAM_CODES)) expect(codes[`team:${c}`].sentence).toBe(t.sentence);
     expect(isGodRuleCode("C-32")).toBe(false);
+    expect(isGodRuleCode("not_owner")).toBe(false);
+  });
+  it("each module code's sentence is what the database writes after the code", () => {
+    for (const c of MODULE_CODES) {
+      const tag = c === "module_off" ? "\\[module:%:off\\]" : `\\[module:${c}\\]`;
+      const texts = [...snapshot.matchAll(new RegExp(`${tag} ((?:[^']|'')*)'`, "g"))].map((m) => m[1].replace(/''/g, "'").toLowerCase());
+      expect(texts.length, c).toBeGreaterThan(0);
+      for (const t of texts) expect(t.startsWith(MODULE_REFUSAL_SENTENCES[c].toLowerCase().replace(/\.$/, "")), `${c}: ${t}`).toBe(true);
+    }
   });
 });
 

@@ -1,7 +1,7 @@
 // T-GOD02-01 deciding evidence, the chain check (spec SPEC v0.18 §26 REQ-GOD-07, AC-GOD-03 "a row altered by direct database
 // access in a fixture breaks the chain at that entry, and the check names it"; ADR-016 point 5; plan §6 row GOD-03; R-56;
 // migration 0146). verify_god_chain(anchor seq, anchor digest) answers null for an intact record, and otherwise the first entry
-// that does not match: a row altered by direct SQL (the triggers bypassed, as only the database's owner can), the same with its
+// that does not match: a row altered by direct SQL (the triggers disabled, as only the table's owner can), the same with its
 // own digest recomputed (the next entry then names it), a row removed from the middle (the gap), the newest entries removed (found
 // only against an anchor written outside the database), and an anchor whose digest is not the entry's at its number. Each
 // tampering runs in a transaction rolled back, so the record stays whole for the rest of the suite. Where the check runs (the
@@ -16,8 +16,12 @@ const one = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) 
 const head = async () => one<{ seq: number; sha: string }>(`select seq::int as seq, entry_sha256 as sha from god_record_head()`);
 const verify = async (anchor: { seq: number; sha: string } | null = null) =>
   (await one<{ v: number | null }>(`select verify_god_chain($1, $2)::int as v`, [anchor?.seq ?? null, anchor?.sha ?? null])).v;
-/** Direct database access with the record's triggers bypassed (session_replication_role = replica, the owner's power), rolled back. */
-const tampered = (fn: () => Promise<void>) => withRollback(db, async () => { await db.exec(`set local session_replication_role = replica`); await fn(); });
+/** Direct database access with the record's triggers disabled (the table owner's power; they fire ALWAYS, also in replica mode),
+ *  inside a transaction rolled back, so the triggers and the rows are as before afterwards. */
+const tampered = (fn: () => Promise<void>) => withRollback(db, async () => {
+  await db.exec(`alter table god_record disable trigger god_record_no_change; alter table god_record disable trigger god_record_no_truncate`);
+  await fn();
+});
 
 beforeAll(async () => {
   db = await open(); await seed(db);
@@ -45,6 +49,17 @@ describe("an intact record verifies (REQ-GOD-07)", () => {
       expect(await verify({ seq: 0, sha: ZERO })).toBeNull();
       expect(await verify()).toBeNull();
       expect(await verify({ seq: 2, sha: "a".repeat(64) })).toBe(1);
+    });
+  });
+  it("an anchor at seq 0 names the empty record: any digest but the zero digest there is reported as 1 (review round 1, L5)", async () => {
+    expect(await verify({ seq: 0, sha: ZERO })).toBeNull();
+    expect(await verify({ seq: 0, sha: "a".repeat(64) })).toBe(1);
+    await tampered(async () => { await q(`delete from god_record`); expect(await verify({ seq: 0, sha: "a".repeat(64) })).toBe(1); });
+  });
+  it("the triggers fire also in replica mode (ENABLE ALWAYS): the restore's load mode does not open the record", async () => {
+    await withRollback(db, async () => {
+      await db.exec(`set local session_replication_role = replica`);
+      await expect(q(`delete from god_record where seq = $1`, [base + 1])).rejects.toThrow(/\[god:god_record_append_only\]/);
     });
   });
   it("an anchor is a seq of 0 or more with its 64-hex digest, or neither", async () => {
