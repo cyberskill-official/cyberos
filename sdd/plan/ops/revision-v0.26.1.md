@@ -2,7 +2,7 @@
 id: REV-SDD-026-1
 title: Revision v0.26.1 - change manifest (the operator's upgrade a declared core writer; the lock order stated)
 date: 2026-12-03
-status: package candidate 2, review round 1 answered (§5); not approved
+status: package candidate 3, review rounds 1 and 2 answered (§5); not approved
 derives_from: DEC-361 (Stephen: fix now, through a revision, MOD-01 review round 6 M2); DEC-360 (Gate 1 of revision v0.26); SDD-MOD-01 review round 3 M-A (lock order); REQ-MOD-05
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0261-2026-12-03
@@ -14,7 +14,7 @@ REQ-MOD-05 keeps the operator's upgrade working while a module is off. ADR-014 p
 
 The same revision states the lock order the build uses. ADR-015 point 2 and ADR-016 point 3 said the stream's lock is taken second; the build takes three locks, the GOD record's, the module switch's (`module:switch`, added by review round 2, H1) and the stream's, in that order (SDD-MOD-01 review round 3, M-A).
 
-It is a restatement within the approved scope of SDD-MOD-01 and, for the lock-order sentence of ADR-016 point 3 and plan §24 only, of SDD-GOD-02, which it binds and to which it adds no work: no requirement, criterion or task is added or removed, no package is added or widened, and nothing under `app/` or `sdd/tools/` changes here.
+It is a restatement within the approved scope of SDD-MOD-01 and, for the lock-order sentences of ADR-016 points 2 and 3 and plan §24 only, of SDD-GOD-02, which it binds and to which it adds no work: no requirement, criterion or task is added or removed, no package is added or widened, and nothing under `app/` or `sdd/tools/` changes here.
 
 ## 1. Changes to the approved subject
 
@@ -38,7 +38,7 @@ The settled rule (ADR-014 point 4). A core writer is accepted in one of two ways
 
 Why no request can take that role. The deployed application reaches the database only through PostgREST, which logs in as `authenticator` and sets the role `service_role` for each request. A security-definer function changes `current_user` but not the `role` setting, and PostgreSQL refuses `SET ROLE` inside one, so no function a route calls can move its session to the owner's role. The application holds no owner credential: in `app/`, only the installer (`app/installer/*.mjs`) and the operator's scripts (`app/scripts/bootstrap-load.mjs`, `readonly-checks.mjs`, `schema-snapshot.mjs`) open direct connections, all with the database password the operator supplies (checked 2026-12-03 on `impl/sdd-mod-01` at 572aed501).
 
-Why the rule reads the role setting and not only `session_user`. The staging suite logs in as the owner; a rule on `session_user` alone could only be tested there with a second login. With the role setting, a test stands for a route by setting the role `service_role`, as PostgREST does, with no new login. The existing backstop tests do not do that yet: they write as the login role (the owner on staging, a superuser on PGlite), which the new rule accepts, so the build moves them to `service_role` (review round 1, M1; T-MOD01-03, plan row MOD-03). The TRUNCATE case changes meaning: the owner's role passes it and no other role holds the privilege.
+Why the rule reads the role setting and not only `session_user`. The staging suite logs in as the owner; a rule on `session_user` alone could only be tested there with a second login. With the role setting, a test stands for a route by setting the role `service_role`, as PostgREST does, with no new login. The existing backstop tests do not do that yet: they write as the login role (the owner on staging, a superuser on PGlite), which the new rule accepts, so the build moves them to `service_role` (review round 1, M1; T-MOD01-03, plan row MOD-03). The TRUNCATE case changes meaning: the owner's role passes it, and every other role is denied by privilege except `service_role` on `deliveries`, which keeps it (0016, 0073) and which the guard still refuses. Every other test expecting `[module:sdd:off]` from the database moves to `service_role` as well.
 
 Why the upgrade has no mark of its own (the analyst's choice, departing from the wording first proposed). The proposal was that the apply transaction set `cyberos.core_write = 'upgrade'`. The installer's apply step pushes the release's migrations through the pinned Supabase CLI (ADR-009, `app/installer/apply.mjs`, step "push"), which opens its own transactions; apply cannot add a statement to them without changing the migration files, whose bytes the signed release fixes and apply checks by SHA-256 just before the push. Passing the setting as a startup option of the CLI's connection would depend on the connection pooler forwarding it, which nothing here proves. The owner's role is what makes either mark unforgeable, so the rule rests on it alone; the restore keeps the mark it already sets, which changes nothing the trigger decides. The upgrade's entry stays in `coreWriters` so that the declaration lists every writer.
 
@@ -76,6 +76,16 @@ What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`
 | L7 GOD lock before the first write | ADR-015 point 2 |
 | L8 table ownership assumed | A staging check of each guarded table's owner (row MOD-03, T-MOD01-03) |
 | L9 schema-snapshot.mjs | Added to §2 |
+
+**Round 2** (confirmation, separate agent, on 7eac94c92; round-2.md in the same folder): round 1's findings fixed; no high, 1 medium, 4 low. Answered in candidate 3:
+
+| Finding | Answer |
+|---|---|
+| M-1 `service_role` keeps TRUNCATE on `deliveries` | Restated (option a, no privilege change in a restating revision): the guard refuses that one; ADR-014 point 4, row MOD-03, T-MOD01-03 |
+| L-1 other tests expecting the refusal as the login role | All move to `service_role`, named in ADR-014 point 4 and T-MOD01-03 |
+| L-2 `tests/db.ts` | In T-MOD01-03's files |
+| L-3 the GOD lock before the first write in SDD-GOD-02's text | ADR-016 point 2 |
+| L-4 row MOD-03 | Adds the owner-session branch case |
 
 ## 6. Risks of approving in one-person mode (DEC-350)
 
