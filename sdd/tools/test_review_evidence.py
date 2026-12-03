@@ -752,6 +752,40 @@ class KitOff(unittest.TestCase):
                         self.assertIn("make it a regular file", lines[-1])
                         self.assertNotIn("re-run", "\n".join(lines))
 
+    def test_a_tree_entry_git_cannot_list_fails_and_asks_for_a_re_run(self):   # review round 7, L1
+        # `git ls-tree` fails (an error or a timeout) on revisions git reads: it is "cannot read, re-run" whatever the
+        # approvals, never "git cannot tell", which an approval passes, so a symlink cannot slip through that way
+        since = self.turn_off()
+        blob = self.git("rev-parse", "main:sdd/sdd.toml")
+        heads = {"symlink": self.entry_commit("main", [("120000", blob, "sdd/sdd.toml")]),
+                 "regular file": self.branch("adds-a-comment", {"sdd/sdd.toml": self.base_toml + OFF + "# note\n"})}
+        real = review_evidence._git_bytes
+        no_ls_tree = lambda root, *a: None if a[:1] == ("ls-tree",) else real(root, *a)
+        approve = [rv("cyberskill-demo", "APPROVED"), rv("zintaen", "APPROVED")]
+        for name, head in heads.items():
+            for path, patch in self.fallbacks():
+                with self.subTest(name, path=path), unittest.mock.patch.object(review_evidence, "_git_rc", patch), \
+                        unittest.mock.patch.object(review_evidence, "_git_bytes", no_ls_tree):
+                    guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                    with self.assertRaisesRegex(review_evidence.ConfigUnfetched,
+                                                r"cannot read sdd/sdd\.toml as this pull request would merge it: "
+                                                r"git cannot list sdd/sdd\.toml in .*; re-run"):
+                        guarded()
+                    for author in ("zintaen", "someone"):
+                        passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                              lambda: approve, guarded)
+                        self.assertFalse(passed)
+                        self.assertIn("re-run this check", lines[-1])
+                        self.assertNotIn("git cannot tell", "\n".join(lines))
+            with self.subTest(name, unpatched=True):   # git lists it again: judged as usual
+                if name == "symlink":
+                    with self.assertRaises(review_evidence.NotRegular):
+                        review_evidence.guarded_changes("main", head, self.root)
+                else:
+                    self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/sdd.toml"])
+        with unittest.mock.patch.object(review_evidence, "_git_bytes", no_ls_tree):   # a revision git cannot read
+            self.assertIsNone(review_evidence.guarded_changes("main", "f" * 40, self.root))
+
     def test_a_mode_change_of_sdd_toml_needs_the_approval(self):   # review round 6, H1
         # the exec bit set, or cleared again, with the same bytes: a change of sdd/sdd.toml other than the off setting
         since = self.turn_off()
