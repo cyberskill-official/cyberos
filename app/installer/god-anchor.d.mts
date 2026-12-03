@@ -15,8 +15,11 @@ export type ChainBreak = (rows: Array<Record<string, string | null>>) => Promise
  *  the manifest's columns, review round 6, F2). */
 export type StoredBackup = { name: string; id: string; head: GodHead | null; restores: GodHead[] | null;
   records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: CopyRow[] | null; copy_unparsed?: true; has_god_record: boolean; unusable?: "unreadable" | "no_head";
-  /** Whether the record held the head when the export checked it (the closing rule, `god_record.held`; review round 7, L1): null when the manifest records neither. */
-  held?: boolean | null };
+  /** Whether the record held the head when the export checked it (the closing rule, `god_record.held`; review round 7, L1): null when
+   *  the manifest records neither (then no restore explains it; review round 8, L1). */
+  held?: boolean | null;
+  /** For a manifest with `held: false`, where it records the record differed (manifestHeldBreak; review round 8, L3 and L4). */
+  held_break?: { seq: number; bound?: true } | null };
 /** A backup prepared for the check (prepareBackups; review round 5, M1 and L-5): its copy kept only as a map seq -> entry_sha256,
  *  `chain` whether it is a verified chain ending at the head, `chain_break` the first entry that fails when it reads and is not one. */
 export type PreparedBackup = Omit<StoredBackup, "copy"> & { copy: Map<number, string> | null; chain: boolean; chain_break: number | null };
@@ -75,7 +78,7 @@ export declare function copyChainBreak(copy: CopyRow[] | null, head: GodHead | n
 export declare function copyIsChain(copy: CopyRow[] | null, head: GodHead | null, chainBreak: ChainBreak): Promise<boolean>;
 export declare function prepareBackups(backups: Array<StoredBackup | PreparedBackup>, chainBreak: ChainBreak): Promise<PreparedBackup[]>;
 export declare function lowestBreak<T extends { seq: number; bound?: true }>(xs: T[]): T | null;
-export declare function backupRegression(headed: Array<Pick<PreparedBackup, "name" | "id" | "copy" | "chain" | "restores"> & { head: GodHead }>, confirmed: Array<{ restore_seq: number; entry_sha256: string | null; backup: string }>, identity: string): Regression | null;
+export declare function backupRegression(headed: Array<Pick<PreparedBackup, "name" | "id" | "copy" | "chain" | "restores" | "held"> & { head: GodHead }>, confirmed: Array<{ restore_seq: number; entry_sha256: string | null; backup: string }>, identity: string): Regression | null;
 export declare function backupFromManifest(store: Pick<AnchorStore, "read">, identity: string, id: string, manifest: unknown): Promise<StoredBackup>;
 /** With `chainBreak`, the backup prepared as prepareBackups prepares it, in the same read (review round 6, F5). */
 export declare function backupFromManifest(store: Pick<AnchorStore, "read">, identity: string, id: string, manifest: unknown, chainBreak: ChainBreak): Promise<PreparedBackup>;
@@ -89,6 +92,8 @@ export declare function restoreCitation(r: Pick<RestoreEntry, "seq" | "statement
 export declare function restoreExplains(c: { restore_seq: number; entry_sha256: string | null; backup: string }, identity: string, b: { id: string; head: GodHead | null; restores: GodHead[] | null; copy: Map<number, string> | null; chain: boolean; held?: boolean | null }): boolean;
 /** Whether the record held the manifest's head when its export checked it (`god_record.held`; review round 7, L1), null when it records neither. */
 export declare function manifestHeld(manifest: unknown): boolean | null;
+/** For a manifest with `held: false`: its recorded first_bad_seq (a bound when first_bad_seq_bound is true), else a bound at its head's seq; null otherwise (review round 8, L3 and L4). */
+export declare function manifestHeldBreak(manifest: unknown): { seq: number; bound?: true } | null;
 export declare function godCheckInput(a: { store: AnchorStore | null; identity: string | null; backups: Array<StoredBackup | PreparedBackup>; restores: RestoreEntry[];
   uncontained: (heads: GodHead[]) => Promise<Uncontained[]>; firstDifference: (entries: GodHead[]) => Promise<number | null>; chainBreak: ChainBreak; nowMs?: number; retain?: RetainOptions }): Promise<CheckInput>;
 export declare function warningText(w: GodWarning, anchor: GodHead | null): string;
