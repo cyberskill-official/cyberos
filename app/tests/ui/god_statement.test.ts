@@ -3,7 +3,9 @@
 // their order, with its digest and the act's state as the server holds it, never computed on the page; its approver sees Approve and
 // Cancel, which go through the shared action hook (busy until settled, one request id per intent, failure announced) and name the
 // digest shown; a reader not concerned gets not found; a state that moved (stale, already decided) refreshes the page. Real page and
-// view on PGlite.
+// view on PGlite. The screen as the walks read it (AC-55, AC-70; review round 1, H2): headings of five words or fewer, no
+// fingerprint, record identifier, operation name, replaced term or rule identifier outside expandable detail or the statement's
+// fingerprint, the value its approver approves.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -16,8 +18,10 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import GodActPage from "@/app/god/acts/[actId]/page";
 import { actStateMoved, approvedText, cancelledText } from "@/app/god/acts/[actId]/StatementActions";
-import { ACT_STATE_TEXT, isActState, statementSections } from "@/app/god/statement";
-import { GOD_ACT_STATES, GOD_STATEMENT_PARTS } from "@/domain/god";
+import { ACT_STATE_TEXT, isActState, shownLines, statementSections } from "@/app/god/statement";
+import { GOD_ACT_STATES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
+import { SHOWN_VALUE_ATTR } from "@/ui/terms";
+import { wordingProblems } from "../../e2e/support/wording";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const page = async (actId: string) => renderToStaticMarkup(await GodActPage({ params: Promise.resolve({ actId }) }));
@@ -27,6 +31,12 @@ const unescape = (h: string) => h.replace(/&#x27;/g, "'").replace(/&quot;/g, '"'
 const rpc = async (fn: string, args: unknown[]): Promise<any> => (await state.db!.query<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
 
 let act: { act_id: string; statement: string; statement_sha256: string };
+/** The page as a person sees it: a closed details counts for its summary only, a shown value is left out (as the walks read it). */
+const onScreen = (html: string) => unescape(html.replace(new RegExp(`<(\\w+)[^>]*${SHOWN_VALUE_ATTR}="[^"]*"[^>]*>[\\s\\S]*?</\\1>`, "g"), " ")
+  .replace(/<details(?![^>]*\sopen)[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 "));
+const tags = (html: string, tag: string) => [...html.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+/** AC-55: a rule or record identifier of the SDD process (tests/ui/plain_language.test.ts's pattern). */
+const RULE_IDS = /\b(?:C|DEC|AC|U|D|F|J|T|PRG|ADR|LSN|SPEC|REV)-\d[\w-]*|\bREQ-[A-Z0-9][\w-]*|\bREC-[A-Z][\w-]*/g;
 
 beforeAll(async () => {
   await boot(); as(U.stephen);
@@ -42,12 +52,39 @@ describe("the statement screen (PGlite)", () => {
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     for (const p of statementSections(act.statement).parts) for (const l of p.lines) expect(html).toContain(l.replace(/^- /, ""));
-    expect(html).toContain(`<code data-statement-digest="true">${act.statement_sha256}</code>`);
+    expect(html).toContain(`<code data-shown-value="subject to approve" data-statement-digest="true">${act.statement_sha256}</code>`);
     expect(html).toContain(`data-act-state="proposed"`);
     expect(html).toContain(ACT_STATE_TEXT.proposed);
     expect(html).toContain(">Approve this statement and run the act</button>");
     expect(html).toContain(">Cancel the act</button>");
     expect(html).not.toContain("This statement lacks");
+  });
+
+  it("reads as the walks read a screen: short headings, no value, operation name, replaced term or rule identifier outside detail (AC-55, AC-70)", async () => {
+    const pages = [await page(act.act_id)];
+    // a delete's statement too, with its dependents, and an act with arguments
+    const pkg = (await rpc("create_package", [state.project, "Statement wording", U.stephen, randomUUID()])).package_id;
+    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('packages', $1) as s`, [pkg])).rows[0].s;
+    const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26", "team:not_owner"]), "packages", pkg, sub, "{}", null, null, U.stephen, randomUUID()]);
+    expect(d.statement).toContain(GOD_STATEMENT_TEXT.stays);
+    pages.push(await page(d.act_id));
+    for (const html of pages) {
+      const main = html.slice(html.indexOf("<h1>"));
+      const seen = onScreen(main);
+      const w = { headings: tags(seen, "h[1-6]"), buttons: tags(seen, "button"), text: seen.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
+      expect(wordingProblems(w)).toEqual([]);
+      expect(w.text.match(RULE_IDS) ?? []).toEqual([]);
+      expect(w.text).not.toMatch(/\bdigest/i);
+      // the values are still on the page, inside detail: the first line, the rule codes, the subject with its fingerprint
+      expect(unescape(main)).toMatch(/<details data-statement-detail="true"><summary>Codes and fingerprints<\/summary><ul><li>GOD act: /);
+      expect(unescape(main)).toContain("<li>C-26: ");
+      expect(unescape(main)).toMatch(/<li>Subject: [a-z_]+ [0-9a-f-]{36}, fingerprint [0-9a-f]{64}\.<\/li>/);
+    }
+    // every line of the statement is shown or kept in detail, none dropped or reworded
+    const { head, parts } = statementSections(d.statement);
+    const all = [shownLines(null, head), ...parts.map((p) => shownLines(p.title, p.lines))];
+    expect(all.flatMap((x) => x.detail).length).toBeGreaterThan(2);
+    for (const p of parts) for (const l of p.lines) expect(unescape(pages[1])).toContain(l.replace(/^- /, ""));
   });
 
   it("reads the state back: after the act is cancelled it says so and offers no control", async () => {

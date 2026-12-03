@@ -346,4 +346,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "runs an act's declared operation as its holder; called only by god_apply_act" },
   { kind: "function", object: "public.god_apply_act(uuid, uuid, bigint)", since: "0148",
     reason: "applies an act and appends its entry in one transaction; called only by approve_god_act and propose_god_act" },
+  { kind: "function", object: "public.god_owner_record_kinds()", since: "0148",
+    reason: "the record kinds no GOD act changes or deletes (god.ts, review round 1, M2); called only by propose_god_act" },
+  { kind: "function", object: "public.god_act_fn_done(jsonb)", since: "0148",
+    reason: "clears an act function's flag before it returns (review round 1, L3); called only by the act functions" },
 ];

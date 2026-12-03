@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
-import { GOD_STATEMENT_TEXT } from "@/domain/god";
+import { DIRECTION_TOKEN_MAKER_TEXT, GOD_CORE_CODES, GOD_STATEMENT_TEXT } from "@/domain/god";
 
 let db: Db;
 const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
@@ -112,7 +112,9 @@ describe("AC-GOD-04: a directed agent's act waits for its person; an unattended 
       const before = await head();
       const r = await propose(unattended);
       expect(r).toMatchObject({ status: "applied", state: "applied", approved_by: U.stephen, approver_id: null, result: { status: "probed", actor: unattended } });
-      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverUnattended} Standing statement digest: ${sha(standing.unattended)}.`);
+      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverUnattended}\nStanding statement fingerprint: ${sha(standing.unattended)}.\n`);
+      // the subject's row is locked by the proposal that applied the act, after the GOD record's lock (M1; the probe touches no row)
+      expect((await q<{ mine: boolean }>(`select xmax::text = (txid_current() % 4294967296)::text as mine from users where id = $1`, [subject]))[0].mine).toBe(true);
       const entries = await q<Record<string, unknown>>(`select * from god_record where seq > $1 order by seq`, [before]);
       expect(entries).toHaveLength(1);
       expect(entries[0]).toMatchObject({ entry_kind: "act", act_id: r.act_id, approver_id: U.stephen, holder_id: unattended, holder_kind: "service",
@@ -120,6 +122,11 @@ describe("AC-GOD-04: a directed agent's act waits for its person; an unattended 
       expect(Number(entries[0].cites_seq)).toBe(grantSeq);
       const [cited] = await q<Record<string, unknown>>(`select * from god_record where seq = $1`, [grantSeq]);
       expect(cited).toMatchObject({ entry_kind: "grant", holder_id: unattended, statement: standing.unattended, statement_sha256: sha(standing.unattended) });
+      // the subject read again under the lock: a digest the record no longer has is refused, nothing stored (M1)
+      const n = await acts();
+      expect(await refused(() => rpc("propose_god_act", ["probe", JSON.stringify(["C-26"]), "users", subject, "0".repeat(64), JSON.stringify({ p_note: "n" }),
+        null, null, unattended, rid()]))).toMatch(/ERR_STALE/);
+      expect(await acts()).toBe(n);
       // an unattended identity carries no token
       expect(await refused(() => propose(unattended, { token: "cyos_dir_x", session: "s" }))).toMatch(/runs unattended, where no person directs the session/);
     });
@@ -157,6 +164,14 @@ describe("direction tokens (REQ-GOD-09): made by a signed-in person for one sess
     expect(JSON.stringify(row)).not.toContain(t);
     const [log] = await q<{ response: unknown }>(`select response from request_log where request_id = $1`, [request]);
     expect(JSON.stringify(log.response)).not.toContain(sha(t));
+  });
+  it("made by the person who answers for the identity or by S; another admitted person is refused core:not_owner (M4, interim)", async () => {
+    const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
+    await expect(rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-a"), U.demo, rid()]))
+      .rejects.toThrow(`ERR_FORBIDDEN: [core:not_owner] ${GOD_CORE_CODES.not_owner.replace(/\.$/, "")}: ${DIRECTION_TOKEN_MAKER_TEXT}`);
+    expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
+    expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-b"), U.stephen, rid()])).toMatchObject({ status: "created" });
+    expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-c"), person, rid()])).toMatchObject({ status: "created" });
   });
   it("refused: someone not admitted, an unknown or unattended identity, a bad session name, a past expiry, a malformed digest", async () => {
     const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);

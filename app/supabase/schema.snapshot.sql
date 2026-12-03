@@ -802,6 +802,7 @@ CREATE TABLE public.god_acts (
   applying_txid bigint,
   approved_by uuid,
   request_id uuid NOT NULL,
+  run_request_id uuid DEFAULT gen_random_uuid() NOT NULL,
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   decided_at timestamp with time zone,
   CONSTRAINT god_acts_applied_by CHECK (((state = ANY (ARRAY['applying'::text, 'applied'::text])) = ((applying_txid IS NOT NULL) AND (approved_by IS NOT NULL)))),
@@ -820,7 +821,8 @@ CREATE TABLE public.god_acts (
   CONSTRAINT god_acts_direction_token_fkey FOREIGN KEY (direction_token) REFERENCES god_direction_tokens(id),
   CONSTRAINT god_acts_holder_fkey FOREIGN KEY (holder) REFERENCES users(id),
   CONSTRAINT god_acts_pkey PRIMARY KEY (id),
-  CONSTRAINT god_acts_request_id_key UNIQUE (request_id)
+  CONSTRAINT god_acts_request_id_key UNIQUE (request_id),
+  CONSTRAINT god_acts_run_request_id_key UNIQUE (run_request_id)
 );
 ALTER TABLE public.god_acts ENABLE ROW LEVEL SECURITY;
 CREATE INDEX god_acts_directing ON public.god_acts USING btree (directing_user_id, created_at) WHERE (directing_user_id IS NOT NULL);
@@ -2345,7 +2347,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (340 names, 342 signatures): final definitions after all migrations
+-- Functions (342 names, 344 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2746,7 +2748,7 @@ declare v_resp jsonb; a god_acts; v_approver uuid; v_applied jsonb;
 begin
   perform maintenance_guard();
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
-  v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+  v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
   select * into a from god_acts where id = p_act for update;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
@@ -2763,15 +2765,18 @@ begin
   if p_statement_sha256 is distinct from a.statement_sha256 then
     raise exception 'ERR_UNPROCESSABLE: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s digest. The digest named is not this statement''s.' using errcode = 'P0001';
   end if;
+  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): nobody changes it between the digest read
+  -- below and the operation
+  execute format('select 1 from public.%I where id = $1 for update', a.subject_kind) using a.subject_id;
   -- the holding and the subject as they are now: changed since the statement, the act is stale and nothing else changes
   if god_holding_ref(a.holder) is distinct from a.holder_ref or god_subject_sha256(a.subject_kind, a.subject_id) is distinct from a.subject_sha256 then
     update god_acts set state = 'stale', decided_at = now() where id = p_act;
-    return log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act, 'state', 'stale',
-      'reason', 'statement_stale'));
+    return god_act_fn_done(log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
+      'state', 'stale', 'reason', 'statement_stale')));
   end if;
   v_applied := god_apply_act(p_act, p_actor, null);
   perform log_and_return(p_request_id, 'approve_god_act', p_actor, v_applied - 'result');   -- the operation's result only in this answer
-  return v_applied;
+  return god_act_fn_done(v_applied);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -3408,7 +3413,7 @@ declare v_resp jsonb; a god_acts;
 begin
   perform maintenance_guard();
   perform set_config('cyberos.god_act_fn', 'cancel_god_act', true);   -- the act function of this transaction (N6, P3)
-  v_resp := replay(p_request_id, 'cancel_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+  v_resp := replay(p_request_id, 'cancel_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
   select * into a from god_acts where id = p_act for update;
   if not found or p_actor is null or (p_actor is distinct from a.holder and p_actor is distinct from a.directing_user_id) then
     raise exception 'ERR_NOT_FOUND' using errcode = 'P0002';
@@ -3417,7 +3422,7 @@ begin
     raise exception 'ERR_CONFLICT: this GOD act is %; only a proposed act is cancelled', a.state using errcode = 'P0001';
   end if;
   update god_acts set state = 'cancelled', decided_at = now() where id = p_act;
-  return log_and_return(p_request_id, 'cancel_god_act', p_actor, jsonb_build_object('status', 'cancelled', 'act_id', p_act, 'state', 'cancelled'));
+  return god_act_fn_done(log_and_return(p_request_id, 'cancel_god_act', p_actor, jsonb_build_object('status', 'cancelled', 'act_id', p_act, 'state', 'cancelled')));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.cancel_god_act(p_act uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -4081,6 +4086,11 @@ begin
   end if;
   select * into s from service_identities where user_id = p_identity for share;
   if not found or s.retired_at is not null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  -- the person who answers for the identity, or S (review round 1, M4). Interim and fail-closed, pending an analyst decision on who
+  -- may direct an identity's session (REQ-GOD-09 says only "a signed-in person")
+  if p_actor is distinct from s.answerable_user_id and not is_org_admin(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this: the owner, or the person who answers for the identity, makes its direction tokens.' using errcode = 'P0001';
+  end if;
   if s.unattended then
     raise exception 'ERR_UNPROCESSABLE: this identity runs unattended; no person directs its sessions' using errcode = 'P0001';
   end if;
@@ -5671,6 +5681,18 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.generation_proof_assessor_ok(p_proof uuid, p_submission uuid) TO service_role;
 
+-- god_act_fn_done
+CREATE OR REPLACE FUNCTION public.god_act_fn_done(p_resp jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform set_config('cyberos.god_act_fn', '', true);
+  return p_resp;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_act_fn_done(p_resp jsonb)
+
 -- god_act_view
 CREATE OR REPLACE FUNCTION public.god_act_view(p_act uuid, p_actor uuid)
  RETURNS jsonb
@@ -5725,6 +5747,8 @@ begin
     raise exception 'ERR_UNPROCESSABLE: a GOD act is never deleted; it ends applied, cancelled or stale' using errcode = 'P0001';
   end if;
   if tg_op = 'INSERT' then
+    -- the restore of a backup loads every act as it was, in any state (0144's declared core writer; ADR-014 point 4; review round 1, H1)
+    if current_setting('cyberos.core_write', true) = 'restore' then return new; end if;
     if v_fn <> 'propose_god_act' or new.state <> 'proposed' or new.applying_txid is not null or new.approved_by is not null or new.decided_at is not null then
       raise exception 'ERR_UNPROCESSABLE: a GOD act is proposed only by propose_god_act, as proposed' using errcode = 'P0001';
     end if;
@@ -5898,7 +5922,7 @@ CREATE OR REPLACE FUNCTION public.god_holding_ref(p_user uuid)
  SET search_path TO 'public'
 AS $function$
   select case when not is_current_god(p_user) then null
-              when is_org_admin(p_user) then 'owner'
+              when is_org_admin(p_user) then 'owner:' || (select o.id::text from org_admins o where o.user_id = p_user and o.effective_to is null)
               else (select h.id::text from god_holders h where h.user_id = p_user and h.effective_to is null order by h.effective_from desc limit 1) end
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_holding_ref(p_user uuid)
@@ -5926,11 +5950,11 @@ CREATE OR REPLACE FUNCTION public.god_operations()
 AS $function$
   values
     ('gate2_accept', 'gate2_accept', 'submissions', 'p_submission', null, 'none',
-     'Records Gate 2''s acceptance of the delivered version named as the subject.',
+     'Records the delivery acceptance of the delivered version named as the subject.',
      'A recorded verdict is never changed; it is not undone, and only a later act can add to the record.'),
     ('god_delete', 'god_delete', null, 'p_id', 'p_kind', 'delete',
      'Deletes the subject record and every record listed below that depends on it.',
-     'It cannot be undone in the application: the GOD record keeps only digests, so the content comes back only by restoring a backup made before the act.'),
+     'It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act.'),
     ('grant_god', 'grant_god', 'users', 'p_user', null, 'none',
      'Grants GOD to the person or identity named as the subject.',
      'The organization owner revokes the grant, which is a new entry; the grant''s entry stays.'),
@@ -5939,6 +5963,17 @@ AS $function$
      'The organization owner grants it again, which is a new entry; the revocation''s entry stays.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_operations()
+
+-- god_owner_record_kinds
+CREATE OR REPLACE FUNCTION public.god_owner_record_kinds()
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select array['god_holders', 'org_admins', 'users', 'service_identities', 'service_credentials']
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_owner_record_kinds()
 
 -- god_record_append_only
 CREATE OR REPLACE FUNCTION public.god_record_append_only()
@@ -6010,7 +6045,8 @@ begin
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then
     raise exception 'ERR_UNPROCESSABLE: the operation % is not available on this installation yet; nothing changed', a.operation using errcode = 'P0001';
   end if;
-  v_args := a.args || jsonb_build_object(op.id_arg, a.subject_id, 'p_actor', a.holder, 'p_request_id', a.id);
+  -- the operation's request id: the act's own, drawn at random at proposal and in no answer or view, so nobody spends it first (L4)
+  v_args := a.args || jsonb_build_object(op.id_arg, a.subject_id, 'p_actor', a.holder, 'p_request_id', a.run_request_id);
   if op.kind_arg is not null then v_args := v_args || jsonb_build_object(op.kind_arg, a.subject_kind); end if;
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
     into v_list from jsonb_each(v_args) e(k, v);
@@ -6033,7 +6069,7 @@ begin
   if p_unattended then
     select h.standing_statement_sha256 into v_standing from god_holders h where h.user_id = p_holder and h.effective_to is null;
     v := v || 'Approver: No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.'
-           || ' Standing statement digest: ' || coalesce(v_standing, 'none') || '.' || E'\n';
+           || E'\n' || 'Standing statement fingerprint: ' || coalesce(v_standing, 'none') || '.' || E'\n';
   elsif p_directing is not null then
     v := v || 'Approver: The person directing this agent''s session approves it, in their own signed-in session. That person: '
            || god_actor_label(p_directing) || '.' || E'\n';
@@ -6047,21 +6083,21 @@ begin
   end loop;
 
   v := v || E'\n' || '2. What will change' || E'\n' || op.effect || E'\n'
-         || 'Subject: ' || p_kind || ' ' || p_id || ', digest ' || p_sha256 || '.' || E'\n';
+         || 'Subject: ' || p_kind || ' ' || p_id || ', fingerprint ' || p_sha256 || '.' || E'\n';
   if p_args <> '{}'::jsonb then v := v || 'With: ' || p_args::text || E'\n'; end if;
   if op.change = 'delete' then
     v_deps := god_dependents(p_kind, p_id);
     if jsonb_array_length(v_deps) = 0 then
       v := v || 'No other record depends on it.' || E'\n';
     else
-      v := v || 'Also deleted, each named with its digest:' || E'\n';
+      v := v || 'Also deleted, each named with its fingerprint:' || E'\n';
       for d in select x from jsonb_array_elements(v_deps) x loop
         v := v || '- ' || (d->>'kind') || ' ' || (d->>'key') || ': ' || (d->>'sha256') || E'\n';
       end loop;
     end if;
   end if;
 
-  v := v || E'\n' || '3. Whether it can be undone, and how' || E'\n' || op.undo || E'\n';
+  v := v || E'\n' || '3. Can it be undone' || E'\n' || op.undo || E'\n';
   foreach c in array p_rule_codes loop
     v := v || '- ' || c || ': ' || (select rt.undo from god_rule_texts() rt where rt.code = c) || E'\n';
   end loop;
@@ -6082,10 +6118,10 @@ begin
          || 'Records: ' || array_to_string(array(select distinct unnest(v_kinds) order by 1), ', ') || '.' || E'\n'
          || 'People: ' || coalesce(v_people, 'no project''s members; the installation as a whole') || '.' || E'\n';
 
-  v := v || E'\n' || '5. What the GOD record will keep' || E'\n'
-         || 'One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the person who granted it the role), the time, the subject by its digest, and this statement with its digest. It keeps no copy of the content.' || E'\n';
+  v := v || E'\n' || '5. What the record keeps' || E'\n'
+         || 'One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the person who granted it the role), the time, the subject by its fingerprint, and this statement with its fingerprint. It keeps no copy of the content.' || E'\n';
   if op.change in ('change', 'delete') then
-    v := v || 'The entry also keeps the digest of what was there before, and says that the act deleted the content.' || E'\n';
+    v := v || 'The entry also keeps the fingerprint of what was there before, and says that the act deleted the content.' || E'\n';
   end if;
   if op.change = 'delete' then
     v := v || 'What stays: copies already outside the database stay as they are, the backups made before, the mirror of stored files and the exports made before.' || E'\n';
@@ -8102,7 +8138,7 @@ declare v_resp jsonb; op record; v_codes text[]; c text; v_never text; v_args js
 begin
   perform maintenance_guard();
   perform set_config('cyberos.god_act_fn', 'propose_god_act', true);   -- the act function of this transaction (N6, P3)
-  v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return v_resp; end if;
+  v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
   if p_actor is null or not is_current_god(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
@@ -8130,6 +8166,11 @@ begin
   -- the subject: of the operation's kind, its digest as the holder saw it
   if op.subject_kind is not null and p_subject_kind is distinct from op.subject_kind then
     raise exception 'ERR_UNPROCESSABLE: % acts on a record of kind %', p_operation, op.subject_kind using errcode = 'P0001';
+  end if;
+  -- no act changes or deletes a holding's or the owner's record, or the people and agents they name (review round 1, M2). Interim
+  -- and fail-closed, pending an analyst decision between REQ-GOD-05 and REQ-GOD-01 (god_owner_record_kinds)
+  if op.change in ('change', 'delete') and p_subject_kind = any(god_owner_record_kinds()) then
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act. Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.' using errcode = 'P0001';
   end if;
   v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
   if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
@@ -8166,7 +8207,19 @@ begin
     raise exception 'ERR_UNPROCESSABLE: a direction token goes with an act of an agent; a person approves their own act' using errcode = 'P0001';
   end if;
   if v_unattended then perform pg_advisory_xact_lock(hashtextextended('god:record', 0)); end if;   -- the GOD record's lock first
+  -- the holding as it is now, under the lock for an act applied here (review round 1, L1)
   v_ref := god_holding_ref(p_actor);
+  if v_ref is null then
+    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
+  end if;
+  if v_unattended then
+    -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1)
+    execute format('select 1 from public.%I where id = $1 for update', p_subject_kind) using p_subject_id;
+    v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
+    if v_sha is distinct from p_subject_sha256 then
+      raise exception 'ERR_STALE: the subject digest does not match the record as it is now; read it again' using errcode = 'P0001';
+    end if;
+  end if;
   v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, p_subject_id, v_sha, v_args, t.person, v_unattended);
   insert into god_acts (holder, holder_ref, operation, args, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
                         direction_token, session_id, directing_user_id, unattended, request_id)
@@ -8185,9 +8238,9 @@ begin
     v_applied := god_apply_act(v_id, v_owner, v_grant_seq);
     v_resp := v_resp || (v_applied - 'result');
     perform log_and_return(p_request_id, 'propose_god_act', p_actor, v_resp);   -- the operation's result only in this call's answer
-    return v_resp || jsonb_build_object('result', v_applied->'result');
+    return god_act_fn_done(v_resp || jsonb_build_object('result', v_applied->'result'));
   end if;
-  return log_and_return(p_request_id, 'propose_god_act', p_actor, v_resp);
+  return god_act_fn_done(log_and_return(p_request_id, 'propose_god_act', p_actor, v_resp));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id uuid, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid) TO service_role;
 

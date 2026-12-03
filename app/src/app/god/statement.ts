@@ -1,7 +1,7 @@
 // The statement of the risks as the screen shows it (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, §13 "Statement of the risks"): the
 // text the database built and keeps, with its digest, read back from the server and split at the five declared headings
 // (god.ts GOD_STATEMENT_PARTS), never rebuilt or reworded here, so what the approver reads is what the digest names.
-import { GOD_ACT_STATES, GOD_STATEMENT_PARTS, type GodActState } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, type GodActState } from "@/domain/god";
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
@@ -18,6 +18,26 @@ export function statementSections(text: string): { head: string[]; parts: Statem
     return [{ title, lines: lines.slice(at[i] + 1, end).filter((l) => l.trim()) }];
   });
   return { head, parts, missing };
+}
+
+/** One part's lines as the screen shows them (AC-55, AC-70; review round 1, H2): `shown` the plain sentences, `detail` the lines
+ *  that name values (a rule's code, the subject and its fingerprint, the arguments by their parameter names, each dependent's key
+ *  and fingerprint), which the screen keeps inside expandable detail. A rule line `- <code>: <sentence>` shows its sentence and
+ *  keeps the whole line in the detail; every line of the text is in one of the two, none reworded. For the lines before the first
+ *  part (`title` null): the first line and the standing statement's fingerprint are detail. */
+export function shownLines(title: StatementSection["title"] | null, lines: string[]): { shown: string[]; detail: string[] } {
+  const shown: string[] = [], detail: string[] = [];
+  const P = GOD_STATEMENT_LINE_PREFIXES;
+  let dependents = false;
+  for (const l of lines) {
+    const rule = /^- (\S+): (.+)$/.exec(l);
+    if (title === null && (l.startsWith(P.first) || l.startsWith(P.standing))) detail.push(l);
+    else if ((title === GOD_STATEMENT_PARTS[0] || title === GOD_STATEMENT_PARTS[2]) && rule) { shown.push(rule[2]); detail.push(l.slice(2)); }
+    else if (title === GOD_STATEMENT_PARTS[1] && (l.startsWith(P.subject) || l.startsWith(P.with))) detail.push(l);
+    else if (title === GOD_STATEMENT_PARTS[1] && dependents && l.startsWith("- ")) detail.push(l.slice(2));
+    else { shown.push(l.replace(/^- /, "")); if (l === GOD_STATEMENT_TEXT.dependents) dependents = true; }
+  }
+  return { shown, detail };
 }
 
 /** What the screen says of an act's state, the state as the server holds it (DEC-248 clause 4). */

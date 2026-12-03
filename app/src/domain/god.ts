@@ -197,11 +197,11 @@ type GodOperation = {
  *  with T-GOD02-05, and until then an approved delete is refused as not available, changing nothing. */
 export const GOD_OPERATIONS = {
   gate2_accept: { fn: "gate2_accept", subjectKind: "submissions", idArg: "p_submission", change: "none",
-    effect: "Records Gate 2's acceptance of the delivered version named as the subject.",
+    effect: "Records the delivery acceptance of the delivered version named as the subject.",
     undo: "A recorded verdict is never changed; it is not undone, and only a later act can add to the record." },
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
-    undo: "It cannot be undone in the application: the GOD record keeps only digests, so the content comes back only by restoring a backup made before the act." },
+    undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
   grant_god: { fn: "grant_god", subjectKind: "users", idArg: "p_user", change: "none",
     effect: "Grants GOD to the person or identity named as the subject.",
     undo: "The organization owner revokes the grant, which is a new entry; the grant's entry stays." },
@@ -216,20 +216,42 @@ export const isGodOperation = (o: unknown): o is GodOperationName => typeof o ==
 export const GOD_STATEMENT_PARTS = [
   "The rules set aside",
   "What will change",
-  "Whether it can be undone, and how",
+  "Can it be undone",
   "Who and what it affects",
-  "What the GOD record will keep",
+  "What the record keeps",
 ] as const;
 export const GOD_STATEMENT_TEXT = {
-  keeps: "One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the person who granted it the role), the time, the subject by its digest, and this statement with its digest. It keeps no copy of the content.",
-  keepsBefore: "The entry also keeps the digest of what was there before, and says that the act deleted the content.",
+  keeps: "One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the person who granted it the role), the time, the subject by its fingerprint, and this statement with its fingerprint. It keeps no copy of the content.",
+  keepsBefore: "The entry also keeps the fingerprint of what was there before, and says that the act deleted the content.",
   noDependents: "No other record depends on it.",
-  dependents: "Also deleted, each named with its digest:",
+  dependents: "Also deleted, each named with its fingerprint:",
   stays: "What stays: copies already outside the database stay as they are, the backups made before, the mirror of stored files and the exports made before.",
   journalStays: "The chained copy of this decision in the decision journal stays.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
   approverUnattended: "No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.",
 } as const;
+/** The statement's lines that name values rather than say something in words: its first line (the operation by its name and the
+ *  subject by its identifier), the standing statement's fingerprint, the subject with its fingerprint and the arguments by their
+ *  parameter names. The statement screen shows them only inside expandable detail (AC-55, AC-70; review round 1, H2), with the
+ *  rule code of each rule line and each dependent's key and fingerprint. */
+export const GOD_STATEMENT_LINE_PREFIXES = {
+  first: "GOD act: ",
+  standing: "Standing statement fingerprint: ",
+  subject: "Subject: ",
+  with: "With: ",
+} as const;
+
+/** The record kinds no GOD act changes or deletes (review round 1, M2): the holdings, the owner's record and the people, agents and
+ *  credentials they name change only through a grant, a revocation, a retirement or the end of an admission; a change or delete
+ *  proposed on one is refused `[god:not_owner]`, its sentence followed by GOD_OWNER_RECORDS_TEXT. Interim and fail-closed, pending
+ *  an analyst decision between REQ-GOD-05 (every declared-code refusal may be set aside) and REQ-GOD-01 (only S grants and revokes
+ *  GOD). Equal to the database's god_owner_record_kinds() (tests/god_acts.test.ts). */
+export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
+export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
+/** Who makes a direction token (review round 1, M4): the person who answers for the identity, or S; anyone else is refused
+ *  `[core:not_owner]` with this clause after the core sentence. Interim and fail-closed, pending an analyst decision on who may
+ *  direct an identity's session (REQ-GOD-09 says only "a signed-in person"). */
+export const DIRECTION_TOKEN_MAKER_TEXT = "the owner, or the person who answers for the identity, makes its direction tokens.";
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";

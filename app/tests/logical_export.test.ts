@@ -20,6 +20,7 @@ import { MemoryExportStore, rpcClient } from "./mirror-fakes";
 import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
 import { DomainError } from "@/domain/errors";
 import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
+import { restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
 
 const IDENTITY = "0123456789abcdef";
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer
@@ -61,6 +62,15 @@ async function populate(db: Db): Promise<{ project: string; liveCode: string; us
   await db.query(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by, reported_cost_usd, created_at)
     values ('2026-10', 1.2345, 'settled', $1, $2, 0.0001, '2026-10-22 01:02:03.456789+07')`, [randomUUID(), U.demo]);
   await db.query(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 2), ('2026-10-21 23:58:59.999999+00', 1)`);
+  // GOD acts, one applied and one proposed, and a direction token (migration 0148): restored as they were, in any state (review
+  // round 1, H1)
+  const someone = (await call(db, "god_subject_digest", ["users", R, U.stephen])).subject_sha256;
+  const applied = await call(db, "propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", R, someone, "{}", null, null, U.stephen, randomUUID()]);
+  await call(db, "approve_god_act", [applied.act_id, applied.statement_sha256, U.stephen, randomUUID()]);
+  const demo = (await call(db, "god_subject_digest", ["users", U.demo, U.stephen])).subject_sha256;
+  await call(db, "propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", U.demo, demo, "{}", null, null, U.stephen, randomUUID()]);
+  const agent = (await call(db, "register_service_identity", ["Export agent", U.stephen, false, "2099-01-01T00:00:00Z", "a".repeat(64), U.stephen, randomUUID()])).identity_id;
+  await call(db, "create_direction_token", [agent, "session-1", "2099-01-01T00:00:00Z", "b".repeat(64), U.stephen, randomUUID()]);
   await db.query(`select record_mirror_parity($1)`, [JSON.stringify({ schema: "mirror-parity/1", parity: true, unresolved: 0, hash_cursor: null, started_at: "2026-10-22T00:00:00Z", finished_at: "2026-10-22T00:01:00Z" })]);
   return { project, liveCode, usedCode };
 }
@@ -332,7 +342,23 @@ describe("restore proof: export, restore into an empty database, compare every t
     expect(nonEmpty.length).toBeGreaterThanOrEqual(25);
     // the special column types and shapes are among them: numeric, uuid[], jsonb, a table without a primary key, the immutable logs
     expect(nonEmpty).toEqual(expect.arrayContaining(["allowance_reservations", "submissions", "draft_versions", "pairing_failures", "decisions",
-      "request_log", "mirror_parity_runs", "devices", "org_policy"]));
+      "request_log", "mirror_parity_runs", "devices", "org_policy", "god_acts", "god_direction_tokens"]));
+  });
+
+  it("GOD acts in any state and direction tokens round-trip through both entry points, the runbook's and the installer's (0148; review round 1, H1)", async () => {
+    const before = await tableRows(source);
+    expect((before.god_acts as Array<{ state: string }>).map((a) => a.state).sort()).toEqual(["applied", "proposed"]);
+    expect(before.god_direction_tokens).toHaveLength(1);
+    for (const restore of [restoreExport, restoreExportInstaller]) {
+      const target = await openLocal();
+      await restore({ source: sourceOf(store, prefix), db: target, log: () => undefined, manifestSha256: manifestSha });
+      const after = await tableRows(target);
+      for (const t of ["god_acts", "god_direction_tokens", "god_record", "god_holders"]) expect(after[t], t).toEqual(before[t]);
+      // the restored act's guard is back in force: a direct insert outside the restore is refused
+      await expect(target.query(`insert into god_acts select * from jsonb_populate_record(null::god_acts, $1)`,
+        [JSON.stringify({ ...(before.god_acts as Array<Record<string, unknown>>)[0], id: randomUUID(), request_id: randomUUID(), run_request_id: randomUUID() })]))
+        .rejects.toThrow(/proposed only by propose_god_act/);
+    }
   });
 
   it("restores from a local copy of the export directory as well (--dir)", async () => {

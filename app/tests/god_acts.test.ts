@@ -22,7 +22,8 @@ import { createHash } from "node:crypto";
 import { asRole, open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import {
-  GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_OPERATIONS, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_OWNER_RECORDS_TEXT, GOD_STATEMENT_LINE_PREFIXES,
+  GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
 
 let db: Db;
@@ -91,6 +92,12 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
     const def = (await q<{ d: string }>(`select pg_get_functiondef('god_statement(uuid, text, text[], text, uuid, text, jsonb, uuid, boolean)'::regprocedure) as d`))[0].d.replace(/''/g, "'");
     GOD_STATEMENT_PARTS.forEach((h, i) => expect(def, h).toContain(`'${i + 1}. ${h}'`));
     for (const [k, t] of Object.entries(GOD_STATEMENT_TEXT)) expect(def, k).toContain(t);
+    for (const [k, t] of Object.entries(GOD_STATEMENT_LINE_PREFIXES)) expect(def, k).toContain(`'${t}'`);
+  });
+  it("the record kinds no act changes or deletes are god.ts's GOD_OWNER_RECORD_KINDS, refused with its sentence (review round 1, M2)", async () => {
+    expect((await q<{ k: string[] }>(`select god_owner_record_kinds() as k`))[0].k).toEqual([...GOD_OWNER_RECORD_KINDS]);
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, uuid, text, jsonb, text, text, uuid, uuid)'::regprocedure) as d`))[0].d.replace(/''/g, "'");
+    expect(def).toContain(`[god:not_owner] ${GOD_CODES.not_owner.sentence} ${GOD_OWNER_RECORDS_TEXT}`);
   });
 });
 
@@ -111,7 +118,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     expect(s).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverPerson}`);
     expect(part(s, 0)).toEqual([`- C-12: ${godRuleCodes()["C-12"].sentence}`]);
     expect(part(s, 1)).toContain(GOD_OPERATIONS.gate2_accept.effect);
-    expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, digest ${await digest("submissions", sub.id)}.`);
+    expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, fingerprint ${await digest("submissions", sub.id)}.`);
     expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`]);
     expect(part(s, 3)[0]).toBe("Records: submissions.");
     expect(part(s, 3)[1]).toMatch(/^People: the current members of the project 'Team': Approver Person, Member Person\.$/);
@@ -235,17 +242,71 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const row = await actRow(r.act_id);
     expect(row.state).toBe("applied"); expect(row.applying_txid).not.toBeNull(); expect(row.approved_by).toBe(U.stephen);
     expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [someone])).toHaveLength(1);
-    // the operation's request names the holder as its actor
-    expect((await q<{ actor_id: string }>(`select actor_id from request_log where request_id = $1`, [r.act_id]))[0].actor_id).toBe(U.stephen);
+    // the operation's request names the holder as its actor, under the act's own request id, which is not the act's id (L4)
+    const [{ run_request_id: run }] = await q<{ run_request_id: string }>(`select run_request_id from god_acts where id = $1`, [r.act_id]);
+    expect(run).not.toBe(r.act_id);
+    expect((await q<{ actor_id: string; operation: string }>(`select actor_id, operation from request_log where request_id = $1`, [run]))[0])
+      .toEqual({ actor_id: U.stephen, operation: "grant_god" });
     await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: this GOD act is applied/);
     await rpc("revoke_god", [someone, U.stephen, rid()]);
   });
 
-  it("the approval takes the GOD record's lock before it reads or writes the act (ADR-016 point 3)", async () => {
+  it("the approval takes the GOD record's lock before it reads or writes the act, then the subject's row before its digest (ADR-016 point 3; M1)", async () => {
     const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid)'::regprocedure) as d`))[0].d;
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
+    const act = def.indexOf("from god_acts where id = p_act for update");
+    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for update', a.subject_kind) using a.subject_id");
+    const read = def.indexOf("god_subject_sha256(a.subject_kind, a.subject_id)");
     expect(lock).toBeGreaterThan(0);
-    expect(lock).toBeLessThan(def.indexOf("from god_acts where id = p_act for update"));
+    expect([lock < act, act < subject, subject < read]).toEqual([true, true, true]);
+  });
+
+  it("the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs", async () => {
+    // PGlite has one connection, so a second writer cannot be made to wait here; the lock is read from the row itself: a row locked
+    // FOR UPDATE carries the locking transaction's id in xmax. The act goes stale by its holding (revoked and granted again), so
+    // nothing but the approval touches the subject's row in this transaction.
+    const lockedByMe = async () => (await q<{ mine: boolean }>(
+      `select xmax::text = (txid_current() % 4294967296)::text as mine from object_bindings where id = $1`, [binding]))[0].mine;
+    const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+    await withRollback(db, async () => {
+      await rpc("revoke_god", [holder, U.stephen, rid()]); await rpc("grant_god", [holder, U.stephen, rid()]);
+      expect(await lockedByMe()).toBe(false);
+      expect(await approve(d.act_id, d.statement_sha256, holder)).toMatchObject({ status: "stale" });
+      expect(await lockedByMe()).toBe(true);
+    });
+  });
+
+  it("an owner's act goes stale after a handover and back (L2): S's holding is the org_admins row, not the word owner", async () => {
+    const someone = await f.person("Round Trip");
+    const r = await propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: someone, actor: U.stephen });
+    const [{ id: row }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+    expect((await q<{ holder_ref: string }>(`select holder_ref from god_acts where id = $1`, [r.act_id]))[0].holder_ref).toBe(`owner:${row}`);
+    await withRollback(db, async () => {
+      // the round trip as its rows: S's row ends, another person's begins and ends, a new row of S's begins (the handover's own
+      // functions need the sign-in provider's tables, which tests/god_grants.test.ts stands in for)
+      await q(`update org_admins set effective_to = now() where effective_to is null`);
+      await q(`insert into org_admins (user_id, created_by) values ($1, $2)`, [approver, U.stephen]);
+      await q(`update org_admins set effective_to = now() where effective_to is null`);
+      await q(`insert into org_admins (user_id, created_by) values ($1, $2)`, [U.stephen, approver]);
+      expect(await rpc("god_holding_ref", [U.stephen])).not.toBe(`owner:${row}`);
+      const before = await head();
+      expect(await approve(r.act_id, r.statement_sha256, U.stephen)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+      expect(await head()).toBe(before);
+      expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [someone])).toHaveLength(0);
+    });
+  });
+
+  it("nobody can spend the operation's request id first (L4): a request under the act's id before the approval changes nothing of it", async () => {
+    const someone = await f.person("Spent First"), other = await f.person("Spent Other");
+    const r = await propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: someone, actor: U.stephen });
+    // the holder sends the operation itself under the act's id, which the proposal's answer named, for another subject
+    expect(await rpc("grant_god", [other, U.stephen, r.act_id])).toMatchObject({ status: "granted", user_id: other });
+    const a = await approve(r.act_id, r.statement_sha256, U.stephen);
+    expect(a).toMatchObject({ status: "applied", result: { status: "granted", user_id: someone } });   // the act's own subject, not the replay
+    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [someone])).toHaveLength(1);
+    expect(JSON.stringify(r)).not.toContain((await q<{ r: string }>(`select run_request_id as r from god_acts where id = $1`, [r.act_id]))[0].r);
+    expect(JSON.stringify(await rpc("god_act_view", [r.act_id, U.stephen]))).not.toMatch(/run_request_id/);
+    await rpc("revoke_god", [someone, U.stephen, rid()]); await rpc("revoke_god", [other, U.stephen, rid()]);
   });
 });
 
@@ -269,6 +330,32 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject digest does not match/);
     await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
     expect(await count()).toBe(n);
+  });
+  it("a delete of a holding's or the owner's record, or of a person, an agent or a credential, is refused not_owner (M2, interim)", async () => {
+    const n = await count();
+    const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [holder]);
+    const [{ id: oa }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
+    const message = `ERR_FORBIDDEN: [god:not_owner] ${GOD_CODES.not_owner.sentence} ${GOD_OWNER_RECORDS_TEXT}`;
+    for (const [kind, id] of [["god_holders", gh], ["org_admins", oa], ["users", U.stephen], ["users", member]] as const) {
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind, id, actor: holder }), kind).rejects.toThrow(message);
+    }
+    for (const kind of ["service_identities", "service_credentials"]) {
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind, id: randomUUID(), sha: "0".repeat(64), actor: holder }), kind).rejects.toThrow(message);
+    }
+    expect(await count()).toBe(n);
+  });
+  it("a holding that ended before the proposal reached its row is refused not_god_holder, nothing stored (L1)", async () => {
+    // the check runs again under the GOD record's lock; with one connection here, the end is made to fall between the first check
+    // and the second by a holding read that answers null in this transaction only
+    await withRollback(db, async () => {
+      await db.exec(`alter function god_holding_ref(uuid) rename to god_holding_ref_declared;
+        create function god_holding_ref(p_user uuid) returns text language sql stable as $f$ select null::text $f$;`);
+      const n = await count();
+      await db.exec("savepoint h");
+      await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_god_holder\]/);
+      await db.exec("rollback to savepoint h");
+      expect(await count()).toBe(n);
+    });
   });
   it("a code no act sets aside is refused naming that code (U-60 A, D-066)", async () => {
     await expect(propose({ op: "grant_god", codes: ["C-26", "god:not_owner"], kind: "users", id: member, actor: holder })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner grants or revokes GOD/);
@@ -302,6 +389,32 @@ describe("only the act functions change an act's state (review round 2, N6; roun
     await expect(q(`insert into god_acts (holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, request_id)
       values ($1, 'owner', 'grant_god', '{C-26}', 'users', $1, $2, 's', $3, $4)`, [U.stephen, "0".repeat(64), sha("s"), randomUUID()])).rejects.toThrow(/proposed only by propose_god_act/);
     expect((await actRow(act)).state).toBe("proposed");
+  });
+  it("an act function clears its flag before it returns: a direct write after it in the same transaction is refused (L3)", async () => {
+    await withRollback(db, async () => {
+      const a = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+      const b = await propose({ op: "god_delete", codes: ["C-26"], kind: "decisions", id: decision, actor: holder });
+      expect(await cancel(a.act_id, holder)).toMatchObject({ state: "cancelled" });
+      expect((await q<{ v: string }>(`select current_setting('cyberos.god_act_fn', true) as v`))[0].v).toBe("");
+      await db.exec("savepoint d");
+      await expect(q(`update god_acts set state = 'cancelled', decided_at = now() where id = $1`, [b.act_id])).rejects.toThrow(/only along its declared transitions/);
+      await db.exec("rollback to savepoint d");
+      expect((await actRow(b.act_id)).state).toBe("proposed");
+    });
+  });
+  it("the restore of a backup, the declared core writer, loads an act in any state; the same insert without it is refused (H1)", async () => {
+    const [row] = await q<Record<string, unknown>>(`select * from god_acts where state = 'applied' limit 1`);
+    expect(row).toBeDefined();
+    const copy = { ...row, id: randomUUID(), request_id: randomUUID(), run_request_id: randomUUID() };
+    const insert = () => q(`insert into god_acts select * from jsonb_populate_record(null::god_acts, $1)`, [JSON.stringify(copy)]);
+    await withRollback(db, async () => {
+      await db.exec("savepoint i");
+      await expect(insert()).rejects.toThrow(/proposed only by propose_god_act/);
+      await db.exec("rollback to savepoint i");
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await insert();
+      expect((await actRow(copy.id as string)).state).toBe("applied");
+    });
   });
   it("the service role holds no privilege on the acts or the tokens: its direct write is refused before the trigger", async () => {
     await expect(asRole(db, "service_role", () => q(`update god_acts set state = 'cancelled' where id = $1`, [act]))).rejects.toThrow(/permission denied/);
