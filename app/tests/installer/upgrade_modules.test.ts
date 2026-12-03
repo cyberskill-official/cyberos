@@ -92,6 +92,17 @@ async function identifiers(db: PGlite) {
   return out;
 }
 const states = async (db: PGlite) => (await db.query<{ sdd: string; evolve: string }>(`select module_state('sdd') as sdd, module_state('evolve') as evolve`)).rows[0];
+/** A table's rows after the upgrade, held to the columns they had before. A column a later migration adds (0145's
+ *  memberships.ended_by) must leave every kept row null, so the row is the same row: it is checked here, then dropped. */
+function kept(after: unknown, before: unknown): unknown {
+  const old = before as Record<string, unknown>[];
+  if (!Array.isArray(after) || old.length === 0) return after;
+  const cols = Object.keys(old[0]);
+  return (after as Record<string, unknown>[]).map((r) => {
+    for (const [k, v] of Object.entries(r)) if (!cols.includes(k)) expect(v, `added column ${k}`).toBeNull();
+    return Object.fromEntries(cols.map((k) => [k, r[k]]));
+  });
+}
 const set = (db: PGlite, m: string, s: string) => db.query(`select set_module_state($1, $2, $3, $4)`, [m, s, U.stephen, randomUUID()]);
 
 describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade part, AC-MOD-04)", () => {
@@ -104,7 +115,7 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     expect((await db.query<{ n: number }>(`select count(*)::int as n from module_switches`)).rows[0].n).toBe(0);
     expect(await states(db)).toEqual({ sdd: "on", evolve: "off" });
     const after = await tableRows(db, FLAG_TABLES);
-    for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
+    for (const [t, rows] of Object.entries(before)) expect(kept(after[t], rows), t).toEqual(rows);
   });
 
   it("with S's switches stored and SDD off: every stored identifier and history row is the same after, none added, the states the same", async () => {
@@ -121,7 +132,7 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     expect([...new Set((after.module_record_kinds as { module: string }[]).map((x) => x.module))]).toEqual(["sdd"]);
     expect(await states(db)).toEqual({ sdd: "off", evolve: "on" });
     const rows = await tableRows(db, FLAG_TABLES);
-    for (const [t, v] of Object.entries(before)) expect(rows[t], t).toEqual(v);
+    for (const [t, v] of Object.entries(before)) expect(kept(rows[t], v), t).toEqual(v);
     // the upgraded installation's SDD is still off: its record kinds refuse a write (0144's trigger)
     await expect(db.query(`update projects set name = name`)).rejects.toThrow(/\[module:sdd:off\]/);
   });
