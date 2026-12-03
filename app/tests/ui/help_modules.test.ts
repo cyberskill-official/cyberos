@@ -94,6 +94,20 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
     state.states = { sdd: null, evolve: "off", rehearsal: "off" };
     expect(role(await html())).toContain(owner.alone!.does);
   });
+  it("the rule-override right stays in help's roles part with SDD off, in a form naming no gate's screen; with SDD on, the full form (review round 5, Low-3)", async () => {
+    const god = ROLES.find((r) => r.id === "rule-override")!;
+    const role = (h: string) => h.slice(h.indexOf('id="role-rule-override"')).split("</dd>")[0].replace(/&#x27;/g, "'");
+    for (const sdd of ["off", null]) {
+      state.states = { sdd, evolve: "off", rehearsal: "off" };
+      const h = await html();
+      expect(h.split('id="role-rule-override"').length - 1, String(sdd)).toBe(1);
+      expect(role(h), String(sdd)).toContain(god.alone!.does);
+      expect(role(h), String(sdd)).not.toContain(god.does);
+      expect(role(h), String(sdd)).not.toMatch(/gate|screen|revision|delivery|project/i);
+    }
+    state.states = { sdd: "on", evolve: "off", rehearsal: "off" };
+    expect(role(await html())).toContain(god.does);
+  });
   it("Organization is SDD's term: listed only with SDD on; the Term a core screen renders links it only while help lists it (review round 4, M-1)", async () => {
     expect(ORG_TERM.explain).toBe("The organization owner's administration: people, projects, AI, maintenance and modules.");
     expect(ORG_TERM.alone).toBeUndefined();   // the Organization screen keeps its own core-only purpose sentence

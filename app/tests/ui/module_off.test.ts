@@ -122,14 +122,14 @@ describe("while SDD is off (REQ-MOD-04, AC-MOD-03, AC-85)", () => {
     expect(html).not.toContain("Seed load");
     expect(html).toContain("Owner recovery");   // the tab's own core sections stay
   });
-  it("help: the journey shows the statement in place of SDD's stages, waiting items and main actions; only the core's role, the organization owner's, is described", async () => {
+  it("help: the journey shows the statement in place of SDD's stages, waiting items and main actions; only the core's roles, the organization owner's and the rule-override right's (GOD), are described (review round 5, Low-3)", async () => {
     const html = await help();
     const journey = html.split('id="help-journey"')[1].split('aria-labelledby="help-roles"')[0];
     expect(journey).toContain(`data-module-off="sdd"`); expect(journey).toContain(statement);
     for (const s of Object.values(STAGES)) expect(journey).not.toContain(s.title);
     expect(journey).not.toContain("What waits on My work"); expect(journey).not.toContain("Main action per screen");
     const roles = html.split('id="help-roles"')[1];
-    for (const r of ROLES) expect(roles.includes(`id="role-${r.id}"`), r.id).toBe(r.id === "organization-owner");
+    for (const r of ROLES) expect(roles.includes(`id="role-${r.id}"`), r.id).toBe(r.id === "organization-owner" || r.id === "rule-override");
     expect(html).not.toContain('id="term-');   // the owner's term is SDD's; its role is the core's (review round 4, M-1)
     expect(roles).not.toContain("No role is described while the modules that give the roles are off.");
     // the purpose line names only what the page shows: no word and no stage while SDD is off (review round 4, L-3)

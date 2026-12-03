@@ -7,6 +7,10 @@ export type RoleId = "member" | "project-approver" | "evidence-reviewer" | "appr
 /** A screen or the frame whose entries (tabs, sections, links) the collapse arranges. */
 export type LayoutScreen = "frame" | "project" | "draft" | "package" | "delivery" | "organization";
 
+/** A gate's screen (the revision's, where plan approval is decided; the delivery's is SDD's too): the rule-override right's full
+ *  form and My work's paragraph name a gate's screen, so they hold only while that screen is offered (review round 3, L-C). */
+export const GATE_SCREEN = "/projects/[projectId]/packages/[packageId]/revisions/[revisionId]";
+
 export type Role = {
   id: RoleId;
   /** The role in words, as a screen names it (REQ-UI-05 (1): never by its letter). */
@@ -29,7 +33,11 @@ export const ROLES: Role[] = [
     // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1)
     alone: { does: "Admits people and ends their admission, keeps the AI and maintenance settings, and switches modules on or off, on Organization.",
       layout: { frame: ["My work"], organization: ["People", "Modules"] }, unless: "/admin?tab=projects" } },
-  { id: "rule-override", words: "Holder of the rule-override right", term: "Rule override", does: "May record a rule override; its control stays in the detail of a screen where a gate is blocked." },
+  { id: "rule-override", words: "Holder of the rule-override right", term: "Rule override", does: "May record a rule override; its control stays in the detail of a screen where a gate is blocked.",
+    // the core-only form, while no gate's screen is offered: GOD is the core's, so the role stays in help's roles part with SDD
+    // off (REQ-MOD-02, REQ-MOD-05; review round 5, Low-3), and it names no screen of a module that is off
+    alone: { does: "Holds the right to record a rule override, used where a module's rule blocks an act while that module is on.",
+      layout: {}, unless: GATE_SCREEN } },
 ];
 
 /** `offered` below is the page loader's (read from the server's module states, REQ-MOD-09); left out, everything is offered. */
