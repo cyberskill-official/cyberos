@@ -1261,6 +1261,133 @@ class StatusCheck(unittest.TestCase):
                        r"after the last session row", r"in its actor cell, but", r"a session stopped without its row"):
             self.assertNotRegex(out, needle)
 
+    # AC-87 (plan §6 row 87; T-GOD02-07; constitution v0.11 C-32 and C-37 as drafted): GOD rows of this repository
+    def god_dec(self, text, t="2099-01-01 10:05 +07"):
+        """A decision row signed by the GOD holder (roles.god), so the override listing of 8b passes and only 8c judges it."""
+        n = self.next_id("DEC")
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f:
+            f.write(f"| DEC-{n:03d} | {t} | {text} | Stephen Cheng (verdict); Claude (record, analyst) | fixture |\n")
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f:
+            f.write(f"\n- fixture DEC-{n:03d}\n")
+        return f"DEC-{n:03d}"
+
+    def analyst_session(self, *texts):
+        """An analyst session holding one GOD decision row per text; returns their ids."""
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-g owner tester due now", t="2099-01-01 10:00 +07")
+        ids = [self.god_dec(x) for x in texts]
+        self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-g next: none", t="2099-01-01 10:06 +07")
+        return ids
+
+    RISKS_TEXT = "risks: the evidence reviewer's check of this subject is set aside; it cannot be undone; it affects SDD-GOD-02"
+
+    def test_a_god_row_states_the_risks_from_the_row_the_configuration_names_on(self):
+        before, after = self.analyst_session("**Fixture override.** override:C-11 subject:" + "a" * 40,
+                                             "**Fixture override.** override:C-11 subject:" + "b" * 40)
+        code, out = run(self.root)   # the key is off (0) by default: no row is judged
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertNotIn("GOD rows (from", out)
+        self.set_enforcement(god_risks_from_dec=num(after))
+        self.assertFails(rf"FAIL — {after} carries override: tokens but states no risks")
+        code, out = run(self.root)
+        self.assertNotIn(f"{before} carries override:", out)   # not before the row the configuration names
+
+    def test_a_one_person_mode_verdict_row_states_the_risks(self):
+        verdict = f"**Fixture gate.** gate:1 verdict:approve subject:{self.head} override:C-11 override:C-12 override:C-35 override:C-36 override:C-40"
+        bare, stated = self.analyst_session(verdict, verdict + " " + self.RISKS_TEXT)
+        self.set_enforcement(god_risks_from_dec=num(bare))
+        self.assertFails(rf"FAIL — {bare} carries override: tokens but states no risks")
+        code, out = run(self.root)
+        self.assertNotIn(f"{stated} carries override:", out)
+
+    def test_the_risks_are_a_statement_or_a_file_with_its_sha256(self):
+        rel = "sdd/records/evidence/god-risks-fixture.md"; f = self.root / rel
+        f.parent.mkdir(parents=True, exist_ok=True); f.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
+        digest = hashlib.sha256(f.read_bytes()).hexdigest()
+        cases = (("statement", self.RISKS_TEXT, None),
+                 ("file", f"risks: {rel} (SHA-256 {digest})", None),
+                 ("file in backticks", f"risks:`{rel}` sha256:{digest}", None),
+                 ("cell ends the statement", "risks: \\| one \\| two", None),
+                 ("placeholder", "risks: none", r"has risks: with no statement after it"),
+                 ("empty", "risks:", r"has risks: with no statement after it"),
+                 ("file without its digest", f"risks: {rel}", r"without the file's SHA-256"),
+                 ("file with another digest", f"risks: {rel} (SHA-256 {'0' * 64})", r"with SHA-256 0000000000000000…, but the file's is"),
+                 ("missing file", f"risks: sdd/records/evidence/no-such-risks.md {digest}", r"which is not a file of this checkout"))
+        try:
+            for name, risks, needle in cases:
+                with self.subTest(name):
+                    self.tearDown(); self.setUp()
+                    f.parent.mkdir(parents=True, exist_ok=True); f.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
+                    (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} {risks}")
+                    self.set_enforcement(god_risks_from_dec=num(row))
+                    if needle: self.assertFails(rf"FAIL — {row} carries override: tokens but .*{needle}")
+                    else:
+                        code, out = run(self.root)
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertIn("1 GOD row(s) from", out)
+        finally:
+            f.unlink(missing_ok=True)
+
+    def test_a_god_row_is_never_edited_also_on_a_branch_not_yet_merged(self):
+        g, before = self.git_checkout_saved()
+        start = g("rev-parse", "HEAD")
+        g("checkout", "-q", "-B", "feat/god-row-fixture")
+        commit = lambda msg: g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", msg, "--only",
+                               "sdd/records/decisions.md", "sdd/records/standing.md", "sdd/records/progress.md")
+        dec = self.root / "sdd/records/decisions.md"
+        try:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_enforcement(god_risks_from_dec=num(row))
+            commit("god row")   # on this branch only: never merged
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            original = dec.read_text(encoding="utf-8")
+            edited = original.replace("it affects SDD-GOD-02", "it affects SDD-GOD-03")
+            self.assertNotEqual(edited, original)
+            dec.write_text(edited, encoding="utf-8")   # edited in the working tree
+            self.assertFails(rf"FAIL — {row} is a GOD row and its text differs from its first appearance in commit")
+            commit("edit the god row")   # DEC-178's correction before the first merge does not apply
+            self.assertFails(rf"FAIL — {row} is a GOD row and its text differs from its first appearance in commit")
+            dec.write_text(edited.replace("override:C-11 ", ""), encoding="utf-8")   # its tokens taken out: still its first text
+            self.assertFails(rf"FAIL — {row} is a GOD row and its text differs from its first appearance in commit")
+            dec.write_text(original, encoding="utf-8")   # restored
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            lines = original.splitlines(keepends=True)
+            dec.write_text("".join(x for x in lines if not x.startswith(f"| {row} |")), encoding="utf-8")   # removed
+            self.assertFails(rf"FAIL — {row} is a GOD row first recorded in commit [0-9a-f]{{12}} and is no longer in")
+            dec.write_text(original, encoding="utf-8")
+            self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-h owner tester due now", t="2099-01-01 11:00 +07")
+            fix = self.god_dec(f"**Fixture correction of {row}.** It affects SDD-GOD-03, not SDD-GOD-02; {row} stands as written.", t="2099-01-01 11:05 +07")
+            self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-h next: none", t="2099-01-01 11:06 +07")
+            code, out = run(self.root)   # a correction is a new row citing it
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertNotIn(f"{fix} carries override:", out)
+        finally:
+            g("reset", "-q", start)   # the fixture's own commits go; the working tree stays for tearDown to restore
+            g("checkout", "-q", *before)
+
+    def test_agent_account_must_be_exempt_from_approval(self):   # C-37 v0.11 (DEC-342 answer 3 A)
+        cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
+        self.assertEqual(text.count('\ngod = ["Stephen Cheng"]\n'), 1)
+        self.assertEqual(text.count('\napproval_optional_authors = ["zintaen"]\n'), 1)
+        code, out = run(self.root)   # empty (the default): passes
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("agent sessions' GitHub account: (not set)", out)
+        unlisted = text.replace('\ngod = ["Stephen Cheng"]\n', '\ngod = ["Stephen Cheng"]\nagent_account = "cyberos-agent"\n')
+        cfg.write_text(unlisted, encoding="utf-8")
+        self.assertFails(r"FAIL — configuration: roles.agent_account: cyberos-agent is not in review.approval_optional_authors")
+        cfg.write_text(unlisted.replace('\napproval_optional_authors = ["zintaen"]\n', '\napproval_optional_authors = ["zintaen", "cyberos-agent"]\n'), encoding="utf-8")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("agent sessions' GitHub account: cyberos-agent", out)
+
+    def test_god_risks_cut_over_past_the_last_decision_row_fails(self):   # REC-AUDIT-004 F-066, as the other cut-overs
+        self.set_enforcement(god_risks_from_dec=100000)
+        self.assertFails(r"configuration: enforcement.god_risks_from_dec = 100000 lies past the last decision row .*so nothing is enforced")
+
+
+def num(i): return int(re.search(r"(\d+)$", i).group(1))
+
 
 def job_texts(wf):
     """{job id: its text} of a workflow, from each `  <id>:` line under jobs: to the next."""

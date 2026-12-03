@@ -546,6 +546,7 @@ print(f"  designated approver: {ROLES['approver'] or '(not set)'}; evidence revi
 print(f"  GOD role holders: {', '.join(ROLES['god']) or 'none'}")
 print(f"  approvers (GitHub): {', '.join(REVIEW['approvers']) or 'any account other than the author'}; "
       f"exempt from approval: {', '.join(REVIEW['approval_optional_authors']) or 'nobody'}")
+print(f"  agent sessions' GitHub account: {ROLES['agent_account'] or '(not set)'}")   # C-37 v0.11; checked by check_values
 for n_ in CFG_NOTES: print("  note:", n_)
 for f_ in ROLES["former"]: print(f"  former {f_['role']}: {f_['name']} (until {f_['until']})")
 def held_by(role, cell, t):
@@ -576,6 +577,64 @@ for i, c, line in decs + prg:
             fail(f"{i} records override:{m.group(1)} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
+
+# 8c. GOD rows of this repository (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off. From the decision row
+# enforcement.god_risks_from_dec names on, a decision row carrying override: tokens, a one-person-mode gate verdict row
+# included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it. Such a row is
+# never edited, also on a branch not yet merged (DEC-178's correction does not apply to it): its text is compared with its
+# first appearance in the history of HEAD, the base included, and only a new row citing it corrects it. Known limits: a
+# commit rewritten before anyone else saw it leaves no first appearance to compare, and a collision renumbered after both
+# rows were committed reads as an edit of the GOD row involved (renumber before committing, AGENTS.md).
+GOD_RISKS = CFG["enforcement"]["god_risks_from_dec"]
+GOD_TOKEN = re.compile(r"\boverride:[A-Za-z0-9]")
+RISKS = re.compile(r"(?<![\w-])risks:[ \t]*((?:\\\||[^|])*)")   # to the end of its cell; \| is a literal pipe
+RISK_FILE = re.compile(r"`?((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+)`?")   # a repository path with a file extension
+RISK_PLACEHOLDER = {"none", "n/a", "na", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "…"}
+def risks_problem(line):
+    """None when the row states the risks as C-32 v0.11 asks, else what is wrong."""
+    m = RISKS.search(line)
+    if not m: return "states no risks (risks: followed by the statement, or by the path and SHA-256 of the file holding it)"
+    text = m.group(1).strip()
+    f = RISK_FILE.match(text)
+    if f:
+        rel_, digest = f.group(1), re.search(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", text[f.end():])
+        if not digest: return f"names {rel_} under risks: without the file's SHA-256"
+        p_ = ROOT / rel_
+        if not sdd_config.repo_path(rel_) or not p_.is_file(): return f"names {rel_} under risks:, which is not a file of this checkout"
+        got = sha256(p_.read_bytes())
+        if got != digest.group(0): return f"names {rel_} under risks: with SHA-256 {digest.group(0)[:16]}…, but the file's is {got[:16]}…"
+        return None
+    if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER:
+        return f"has risks: with no statement after it ({short(text, 40)!r})"
+    return None
+if GOD_RISKS:
+    h(f"GOD rows (from DEC-{GOD_RISKS:03d}: risks stated, never edited)")
+    rel_dec = DECISIONS.relative_to(ROOT).as_posix()
+    # the first text each decision row had in the history of HEAD, oldest commit first (parents before children)
+    hist = git("log", "--reverse", "--topo-order", "--no-merges", "--no-ext-diff", "--no-color", "--no-textconv", "--unified=0",
+               "--format=commit %H", "-p", "--", rel_dec)
+    first, commit_ = {}, None
+    if hist is None: warn(f"the history of {rel_dec} could not be read: GOD rows are checked for the risks only, not for edits")
+    for ln in (hist or "").splitlines():
+        if ln.startswith("commit "): commit_ = ln[7:]
+        elif ln.startswith("+| DEC-"):
+            id_ = sdd_config.raw_cells(ln[1:])[0]
+            if num(id_) >= GOD_RISKS: first.setdefault(id_, (ln[1:], commit_))
+    current, god_rows = {i: line for i, _, line in decs}, 0
+    for i, c, line in decs:
+        if num(i) < GOD_RISKS: continue
+        was = first.get(i)
+        if not (GOD_TOKEN.search(line) or (was and GOD_TOKEN.search(was[0]))): continue
+        god_rows += 1
+        why = risks_problem(line) if GOD_TOKEN.search(line) else None
+        if why: fail(f"{i} carries override: tokens but {why} (constitution v0.11 C-32, AC-87)")
+        if was and was[0] != line:
+            fail(f"{i} is a GOD row and its text differs from its first appearance in commit {was[1][:12]}: such a row is never"
+                 f" edited, also on a branch not yet merged (C-32 v0.11; DEC-178 does not apply); restore it and correct it by a new row citing {i}")
+    for i, (was, sha_) in first.items():
+        if i not in current and GOD_TOKEN.search(was):
+            fail(f"{i} is a GOD row first recorded in commit {sha_[:12]} and is no longer in {rel_dec}: such a row is never removed (C-32 v0.11)")
+    print(f"  {god_rows} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god_rows else f"  none from DEC-{GOD_RISKS:03d} on")
 
 h("Sessions and direction")
 # DEC-155 (b): from session_row_from_prg on a session is one row written at its end, so a session:start there opens
@@ -1051,7 +1110,7 @@ for k, v in starts_cfg:
 # the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
 last_dec = max((num(i) for i, _, _ in decs), default=0)
 for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec",
-          "session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):   # DEC-155's two and DEC-191's: 0 (off) passes
+          "session_row_from_prg", "row_chars_from_prg", "readback_from_prg", "god_risks_from_dec"):   # DEC-155's two, DEC-191's and T-GOD02-07's: 0 (off) passes
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
 # standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)
