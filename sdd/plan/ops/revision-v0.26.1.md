@@ -2,7 +2,7 @@
 id: REV-SDD-026-1
 title: Revision v0.26.1 - change manifest (the operator's upgrade a declared core writer; the lock order stated)
 date: 2026-12-03
-status: package candidate 7, review rounds 1 to 6 answered (§5); not approved
+status: approved at Gate 1 by DEC-364 on 2e26ee5bb (candidate 7, review rounds 1 to 6 answered, §5)
 derives_from: DEC-361 (Stephen: fix now, through a revision, MOD-01 review round 6 M2); DEC-360 (Gate 1 of revision v0.26); SDD-MOD-01 review round 3 M-A (lock order); REQ-MOD-05
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0261-2026-12-03
