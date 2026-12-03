@@ -19,6 +19,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sdd_init
 import sdd_config
+# The gate names its tool test files one by one, and adding test_sdd_config.py there changes .github/ (the code owner's approval); until then its cases run here, in a file the gate already runs (T-GOD02-07 review round 1, M6).
+from test_sdd_config import *  # noqa: E402,F401,F403
 try:
     import tomllib
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
