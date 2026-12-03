@@ -396,6 +396,9 @@ def check_values(cfg, missing=()):
         problems.append(f"roles.agent_account: {agent} is not in review.approval_optional_authors — list it there (C-37 v0.11) or leave agent_account empty")
     if agent and agent.casefold() in approvers:   # the agent approves nothing (C-08, C-37 v0.11)
         problems.append(f"roles.agent_account: {agent} is in review.approvers — an agent session's account never approves (C-37 v0.11); remove it there")
+    if agent and not approvers:   # any non-author's approval would count, the agent's own included (review round 3, L-4)
+        problems.append(f"roles.agent_account: {agent} is set but review.approvers is empty, so an approval by any account other than"
+                        " the author counts, the agent's included (C-37 v0.11); list the approvers")
     if not approvers:
         if given("review.approvers"): notes.append("review.approvers is empty: an approval by any non-author counts (list the approvers to restrict it)")
     else:

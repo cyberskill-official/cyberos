@@ -567,59 +567,94 @@ if ROLES["approver"].strip():
 # 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34) — and must be
 # recorded by a holder named in roles.god.
 h("GOD overrides recorded (override:<rule>)")
-# one token rule for 8b and 8c: a rule id after override:, a trailing full stop not part of it
-OVERRIDE = re.compile(r"(?<![\w-])override:([A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9]))*)")
+# What counts as an override (T-GOD02-07 review round 3, L-3): on a decision row every `override:`, in any case and
+# whatever precedes it (`Override:C-12` and `re-override:C-12` are overrides too); on a progress row `override:` in any
+# case directly followed by a rule id, since archived progress rows mention the token in prose (PRG-086, PRG-089, PRG-134,
+# PRG-561: "`override:` token", "record_override: a"). The rule id: after override:, a trailing full stop not part of it.
+OVERRIDE = re.compile(r"override:", re.I)
+OVERRIDE_RULE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9]))*")
+OVERRIDE_PRG = re.compile(r"override:(?=[A-Za-z0-9])", re.I)
+def overrides(i, line):
+    """The rule ids (or "?" when none follows) of the overrides row `i` records."""
+    return [(r.group(0) if (r := OVERRIDE_RULE.match(line, m.end())) else "?")
+            for m in (OVERRIDE if i.startswith("DEC") else OVERRIDE_PRG).finditer(line)]
 ovs = []
 for i, c, line in decs + prg:
-    for m in OVERRIDE.finditer(line):
+    for rule in overrides(i, line):
         sub = re.search(r"subject:([0-9a-f]{7,64})", line)
-        ovs.append((i, m.group(1), sub.group(1)[:12] if sub else "?", c[1][:16]))
+        ovs.append((i, rule, sub.group(1)[:12] if sub else "?", c[1][:16]))
         k_ = 3 if i.startswith("DEC") else 4
         by = c[k_] if len(c) > k_ else ""   # a malformed row (failed above) names nobody
         if not held_by("god", by, when(c[1])):
-            fail(f"{i} records override:{m.group(1)} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
+            fail(f"{i} records override:{rule} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
 
 # 8c. GOD rows of this repository (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off. From the decision row
-# enforcement.god_risks_from_dec names on, a decision row carrying override: tokens, a one-person-mode gate verdict row
-# included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it (directly after
-# the path); a statement that cites a file of the repository gives the file's SHA-256 right after it. A row that lacks
-# them is corrected by a later decision row carrying `risks-of:DEC-<n>` and the risks (AC-87: a correction is a new row).
-# A row that ever carried override: or risks-of: tokens is never edited or removed, also on a branch not yet merged
-# (DEC-178's correction does not apply): its text is compared with its first appearance in the history of HEAD, merge
-# resolutions included (first-parent diffs), and in the commits the branch's upstream holds and HEAD lacks (an amend or
-# rebase after a push). A renumber (AGENTS.md: the later of two colliding rows is renumbered) is one change that removes a
+# enforcement.god_risks_from_dec names on, a decision row carrying override: (as 8b reads it), a one-person-mode gate
+# verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it
+# (directly after the path); a statement that names a file committed at HEAD, at the root or without an extension too,
+# gives the file's SHA-256 right after it. A row that lacks them is corrected by a later decision row carrying
+# `risks-of:DEC-<n>` and the risks (AC-87: a correction is a new row). A row that ever carried override: or risks-of:
+# tokens is never edited or removed, also on a branch not yet merged (DEC-178's correction does not apply): its text is
+# compared with its first appearance. That is read against the base: the commit HEAD shares with the working branch
+# (merge-base of origin/<implementation.branch>, else of the local branch, with HEAD; HEAD itself when neither exists).
+# On the gate's pull-request merge ref (a detached merge commit whose first parent is the base branch's tip) the base is
+# that tip; on a push to the working branch it is HEAD. For a row id the base holds, only the base's first-parent history
+# counts, each commit with merges as their first-parent diff, so a line forked before the row was merged cannot plant an
+# earlier text (review round 3, H-1). For an id the base never held, the commits base..HEAD (oldest first, parents before
+# children), the working tree and, locally, the commits the branch's upstream holds and HEAD lacks (an amend or rebase
+# after a push) count; when the base is HEAD for want of a working branch, those upstream commits count for every id. A
+# renumber (AGENTS.md: the later of two colliding rows is renumbered) is one change that removes a
 # row under one id and adds its text under another, the id cell alone changed; it moves the row's history to the new id,
-# unless the row stood under the old id in the base (the working branch), where only a new row corrects it. Override tokens
-# on a progress row from the cut-over row's time on fail: the decision log is the GOD record. Once the key has been
-# non-zero in HEAD's history, a later 0, a higher value or another paths.decisions fails, so one edit of sdd.toml cannot
-# switch the check off. Known limits: a commit rewritten before it reached any ref this checkout reads (HEAD's history and
-# the upstream) leaves no first appearance to compare; a collision resolved by deleting one row instead of renumbering it
-# reads as an edit when the deleted row was the first under that id; on a branch that diverged from its upstream, rows
-# pushed from elsewhere and not yet merged read as removed.
+# unless the row stood under the old id in the base, where only a new row corrects it; the base's own first-parent
+# history renumbers nothing. Override tokens on a progress row from the cut-over row's time on fail: the decision log is
+# the GOD record. The key's floor is read from the base's first-parent history as well: the earliest of its commits that
+# sets god_risks_from_dec above 0 fixes it, and a later 0, a higher value or another paths.decisions fails, so one edit of
+# sdd.toml cannot switch the check off; a branch sets the key only while its base has none (the adoption itself), and then
+# its own value counts (review round 3, H-2). Known limits:
+# (1) a commit rewritten before it reached any ref this checkout reads leaves no first appearance to compare. In the
+#     enforcing gate (the pull request's merge ref, which has no upstream) an amend plus force push of a GOD row the
+#     branch itself added passes; only a local run that still has the old upstream sees it. C-37's "never force-pushes"
+#     is the guard. In the same way a side line of the branch's own commits can shape which of its texts reads as first
+#     (they are read in topo order), no more than rewriting those commits could.
+# (2) a collision resolved by deleting one row instead of renumbering it: for an id the base holds, deleting the base's
+#     row reads as an edit (the merged row stands); for an id only the branch holds, which of the two rows reads as first
+#     depends on the order git lists the branch's commits (topo order), not on which row was written first.
+# (3) on a branch that diverged from its upstream, rows pushed from elsewhere and not yet merged read as removed.
 SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
 def text_log(path, *revs):
-    """Every commit's added and removed lines of `path`, oldest first (parents before children), merges as their
-    first-parent diff; binary attributes and textconv ignored (--text). None when git cannot read it."""
+    """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
+    first-parent diff; binary attributes and textconv ignored (--text). `revs` lists the commits: ("--first-parent",
+    base) for the base's own line, a range otherwise. None when git cannot read it."""
     return git("log", "--reverse", "--topo-order", "--diff-merges=first-parent", "--text", "--no-ext-diff", "--no-color",
                "--no-textconv", "--unified=0", "--format=commit %H", "-p", *revs, "--", path)
+_tracked = None
+def tracked(rel_):
+    """True when `rel_` is a path repo_path accepts and a file of HEAD's tree (read once per run)."""
+    global _tracked
+    if _tracked is None:
+        out = git("ls-tree", "-r", "-z", "--full-tree", "--name-only", "HEAD", raw=True)
+        _tracked = set(out.decode("utf-8", "surrogateescape").split("\0")) - {""} if out is not None else set()
+    return sdd_config.repo_path(rel_) and rel_ in _tracked
 def risk_bytes(rel_):
-    """The bytes the risks file holds: the blob committed at HEAD when the file is tracked, else the checkout's file."""
-    if git("cat-file", "-e", f"HEAD:{rel_}") is not None: return git("cat-file", "blob", f"HEAD:{rel_}", raw=True)
-    p_ = ROOT / rel_
-    return p_.read_bytes() if p_.is_file() else None
+    """The bytes of the risks file as committed at HEAD, or None when HEAD holds no such file: only HEAD's blobs are read,
+    never the checkout, so no path through .. or a symlink reaches outside the repository (review round 3, L-2)."""
+    return git("cat-file", "blob", f"HEAD:{rel_}", raw=True) if tracked(rel_) else None
 GOD_RISKS = CFG["enforcement"]["god_risks_from_dec"]
 RISKS = re.compile(r"(?<![\w-])risks:[ \t]*((?:\\\||[^|])*)", re.I)   # to the end of its cell; \| is a literal pipe
 RISKS_OF = re.compile(r"(?<![\w-])risks-of:(DEC-\d+)(?!\d)")   # a correction stating the risks of that GOD row
-PATH_ = r"`?((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+)`?"   # a repository path with a file extension
-RISK_FILE = re.compile(PATH_ + r"[ \t]*\(?[ \t]*(?:sha-?256[ \t]*:?[ \t]*)?([0-9a-fA-F]{64})(?![0-9a-zA-Z])", re.I)
-RISK_PATH = re.compile(r"(?<![\w./-])" + PATH_)
+PATH_ = r"`?((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+)`?"   # a nested path with a file extension: a path even when no file is there
+WORD_ = r"`?((?:[\w.-]+/)*[\w.-]*\w)`?"   # any word: a path when HEAD holds that file, at the root or without an extension too (L-1)
+DIGEST_ = r"[ \t]*\(?[ \t]*(?:sha-?256[ \t]*:?[ \t]*)?([0-9a-fA-F]{64})(?![0-9a-zA-Z])"
+RISK_FILE = re.compile(PATH_ + DIGEST_, re.I)
+RISK_WORD_FILE = re.compile(WORD_ + DIGEST_, re.I)
+RISK_WORD = re.compile(r"(?<![\w./-])" + WORD_)
 RISK_PLACEHOLDER = {"none", "n/a", "na", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026"}
 def risk_file_problem(rel_, digest):
-    """None when `rel_` is a file of this checkout whose SHA-256 is `digest`, else what is wrong."""
-    data = risk_bytes(rel_) if sdd_config.repo_path(rel_) else None
-    if data is None: return f"names {rel_} under risks:, which is not a file of this checkout"
+    """None when `rel_` is a file committed at HEAD whose SHA-256 is `digest`, else what is wrong."""
+    data = risk_bytes(rel_)
+    if data is None: return f"names {rel_} under risks:, which is not a file committed at HEAD"
     if sha256(data) != digest.lower(): return f"names {rel_} under risks: with SHA-256 {digest[:16].lower()}…, but the file's is {sha256(data)[:16]}…"
     return None
 def risks_problem(line):
@@ -627,25 +662,34 @@ def risks_problem(line):
     m = RISKS.search(line)
     if not m: return "states no risks (risks: followed by the statement, or by the path and SHA-256 of the file holding it)"
     text = m.group(1).strip()
-    f = RISK_FILE.match(text)
+    w = RISK_WORD_FILE.match(text)
+    f = RISK_FILE.match(text) or (w if w and tracked(w.group(1)) else None)
     if f: return risk_file_problem(f.group(1), f.group(2))   # the file form: a path directly followed by its digest
     if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER:
         return f"has risks: with no statement after it ({short(text, 40)!r})"
-    for p in RISK_PATH.finditer(text):   # a statement citing a repository file names its digest right after it
-        rel_, cited = p.group(1), RISK_FILE.match(text, p.start())
-        if cited:
-            why = risk_file_problem(rel_, cited.group(2))
-            if why and risk_bytes(rel_) is not None: return why
-        elif sdd_config.repo_path(rel_) and risk_bytes(rel_) is not None:
-            return f"cites {rel_} under risks: without the file's SHA-256 directly after it"
+    for p in RISK_WORD.finditer(text):   # a statement naming a file committed at HEAD gives its digest right after it
+        rel_ = p.group(1)
+        if not tracked(rel_): continue
+        cited = RISK_WORD_FILE.match(text, p.start())
+        if not cited: return f"cites {rel_} under risks: without the file's SHA-256 directly after it"
+        why = risk_file_problem(rel_, cited.group(2))
+        if why: return why
     return None
 CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
-def god_key_history():
-    """(value, commit, paths.decisions) of the first commit in HEAD's history whose sdd.toml sets
-    enforcement.god_risks_from_dec above 0, or None. Every version of the file is parsed, so no spelling of the key escapes;
-    a history git cannot read fails (it would hide the key)."""
-    if not CONFIG_REL or git("rev-parse", "--verify", "-q", "HEAD") is None: return None   # no commit yet: no history
-    listed = git("log", "--reverse", "--topo-order", "--full-history", "--format=%H", "--", CONFIG_REL)
+WK = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
+def god_base():
+    """(commit, found) of the base GOD rows and the key are judged against (see 8c): the merge-base of the working branch
+    and HEAD (found), else HEAD (not found); commit None when HEAD names no commit."""
+    b = WK and (git("merge-base", f"origin/{WK}", "HEAD") or git("merge-base", WK, "HEAD"))
+    return (b, True) if b else (git("rev-parse", "--verify", "-q", "HEAD"), False)
+GOD_BASE, GOD_BASE_FOUND = god_base()
+def god_key_history(base):
+    """(value, commit, paths.decisions) of the earliest commit of `base`'s first-parent history whose sdd.toml sets
+    enforcement.god_risks_from_dec above 0, or None. A side line's commits never count, so one that set a value and took
+    it back cannot move the floor (review round 3, H-2). Every version of the file is parsed, so no spelling of the key
+    escapes; a history git cannot read fails (it would hide the key)."""
+    if not CONFIG_REL or not base: return None   # no commit yet: no history
+    listed = git("log", "--reverse", "--first-parent", "--full-history", "--format=%H", base, "--", CONFIG_REL)
     if listed is None:
         fail(f"the history of {CONFIG_REL} could not be read: whether enforcement.god_risks_from_dec was ever set is unknown (C-32 v0.11)")
         return None
@@ -678,7 +722,7 @@ def god_key_history():
             p = data.get("paths") if isinstance(data.get("paths"), dict) else {}
             return v, c, p.get("decisions", sdd_config.KIT_DEFAULTS["paths"]["decisions"])
     return None
-was_set = god_key_history()
+was_set = god_key_history(GOD_BASE)   # none: the branch adopts the key, its own value counts
 if was_set:
     v0, c0, dec0 = was_set
     if GOD_RISKS == 0 or GOD_RISKS > v0:
@@ -691,11 +735,13 @@ if was_set:
 def special(line): return bool(OVERRIDE.search(line) or RISKS_OF.search(line))   # a GOD row, or the correction of one
 def row_id(line): return sdd_config.raw_cells(line)[0]
 def body(line): return line.split("|", 2)[2] if line.count("|") >= 2 else line   # the row without its id cell
-def replay(changes, seen, base_lines):
+def replay(changes, seen, base_lines, moves=True):
     """Fold changes [(commit, removed lines, added lines)] into seen {id: [(line, commit)]}, the texts each row from the
-    cut-over on had, first appearance first. A renumber moves the row's texts to the new id (see the comment above)."""
+    cut-over on had, first appearance first. A renumber moves the row's texts to the new id (see the comment above),
+    except on the base's own first-parent line (moves=False), where every row stood on the working branch."""
     for commit_, rem, add in changes:
         gone = {}
+        if not moves: rem = ()
         for ln in rem: gone.setdefault(body(ln), []).append(ln)
         for ln in add:
             for old in gone.get(body(ln), []):
@@ -728,17 +774,18 @@ if GOD_RISKS:
     lines_now = [ln for ln in raw.split("\n") if ln.startswith("| DEC-")]
     current = {}   # id -> its line, split on "\n" only, as git splits the history
     for ln in lines_now: current.setdefault(row_id(ln), ln)
-    wk = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
-    base_c = wk and (git("merge-base", f"origin/{wk}", "HEAD") or git("merge-base", wk, "HEAD"))
+    base_c = GOD_BASE
     base_lines = set((git("cat-file", "blob", f"{base_c}:{rel_dec}") or "").split("\n")) if base_c else set()
-    hist = text_log(rel_dec)
-    if hist is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
-    seen = {}
+    seen_base, seen, seen_up = {}, {}, {}
+    h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else None   # the base's own line (H-1)
+    hist = text_log(rel_dec, f"{base_c}..HEAD") if base_c else None   # the branch's commits past it
+    if h_base is None or hist is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
+    replay(changes_of(h_base or ""), seen_base, base_lines, moves=False)
+    held = set(seen_base) | {row_id(ln) for ln in base_lines if ln.startswith("| DEC-")}   # the ids the base holds
     head_lines = (git("cat-file", "blob", f"HEAD:{rel_dec}") or "").split("\n")
     work = [("the working tree", [ln for ln in head_lines if ln.startswith("| DEC-") and ln not in set(lines_now)],
              [ln for ln in lines_now if ln not in set(head_lines)])]
     replay(changes_of(hist or "") + work, seen, base_lines)
-    seen_up = {}
     if up and git("rev-parse", "--verify", "-q", up) is not None and git("merge-base", "--is-ancestor", "HEAD", up) is None:
         h_up = text_log(rel_dec, f"HEAD..{up}")   # HEAD left its upstream's line: an amend or rebase after a push
         if h_up is None: fail(f"the history of {rel_dec} on {up} could not be read: GOD rows cannot be checked for edits")
@@ -747,18 +794,28 @@ if GOD_RISKS:
         for ln in lines_now: where.setdefault(body(ln), set()).add(row_id(ln))
         for i in list(seen_up):
             seen_up[i] = [e for e in seen_up[i] if not (where.get(body(e[0]), set()) - {i}) or e[0] in base_lines]
-    protected = {i for s in (seen, seen_up) for i, es in s.items() if any(special(e[0]) for e in es)}
+    # an id the base holds: its first appearance comes from the base's first-parent history (H-1). Without a working
+    # branch to merge-base with, the base is HEAD itself, so the upstream's commits HEAD lacks still count for every id:
+    # they can only add a text to compare with, never take one away
+    for s in ((seen, seen_up) if GOD_BASE_FOUND else (seen,)):
+        for i in held & set(s): del s[i]
+    def sources(i):
+        if i not in held: return (("", seen), (f" on {up}", seen_up))
+        return (("", seen_base),) + (() if GOD_BASE_FOUND else ((f" on {up}", seen_up),))
+    protected = {i for s in (seen_base, seen, seen_up) for i, es in s.items() if any(special(e[0]) for e in es)}
     protected |= {i for i, line in current.items() if num(i) >= GOD_RISKS and special(line)}
     for i in sorted(protected, key=num):
         if i not in current:
-            src = next((f"commit {e[1][:12]}" if e[1] != "the working tree" else e[1]) for s in (seen, seen_up) for e in s.get(i, []) if special(e[0]))
+            src = next(((f"commit {e[1][:12]}" if e[1] != "the working tree" else e[1]) for _, s in sources(i) for e in s.get(i, [])
+                        if special(e[0])), "its history")
             fail(f"{i} is a GOD row (or the correction of one) first recorded in {src} and is no longer in {rel_dec}: such a row is never removed (C-32 v0.11)")
             continue
         line = current[i]
-        for src, es in (("its first appearance", seen.get(i)), (f"its first appearance on {up}", seen_up.get(i))):
+        for on, s in sources(i):
+            es = s.get(i)
             if es and es[0][0] != line:
                 at_ = "in the working tree" if es[0][1] == "the working tree" else f"in commit {es[0][1][:12]}"
-                fail(f"{i} is a GOD row (or the correction of one) and its text differs from {src} {at_}: such a row is never"
+                fail(f"{i} is a GOD row (or the correction of one) and its text differs from its first appearance{on} {at_}: such a row is never"
                      f" edited, also on a branch not yet merged (C-32 v0.11; DEC-178 does not apply); restore it and correct it by a new row citing {i}")
         if OVERRIDE.search(line) and risks_problem(line):
             fix = next((j for j, l2 in current.items() if num(j) > num(i) and i in RISKS_OF.findall(l2) and not risks_problem(l2)), None)

@@ -79,6 +79,11 @@ class GodKeys(unittest.TestCase):
         approver = copy.deepcopy(listed); approver["review"]["approvers"] = ["zintaen", "cyberskill-demo", "cyberos-agent"]
         self.assertEqual(agent_problems(approver), ["roles.agent_account: cyberos-agent is in review.approvers — an agent session's"
                                                     " account never approves (C-37 v0.11); remove it there"])
+        nobody = copy.deepcopy(listed); nobody["review"]["approvers"] = []   # review round 3, L-4: any non-author would approve
+        self.assertEqual(agent_problems(nobody), ["roles.agent_account: cyberos-agent is set but review.approvers is empty, so an approval"
+                                                  " by any account other than the author counts, the agent's included (C-37 v0.11); list the approvers"])
+        unset = copy.deepcopy(nobody); unset["roles"]["agent_account"] = ""
+        self.assertEqual(agent_problems(unset), [])   # without an agent account an empty list stays a note
         for bad in ("cyberos agent", "-cyberos", "cyberos--agent", " cyberos-agent", "a" * 40, "zintaen@example.invalid"):
             with self.subTest(bad=bad):
                 cfg = copy.deepcopy(listed); cfg["roles"]["agent_account"] = bad
