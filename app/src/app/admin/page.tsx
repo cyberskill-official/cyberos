@@ -1,5 +1,5 @@
 import { arrange } from "@/ui/roles";
-import { loadView, frameData } from "@/ui/load";
+import { loadView, frameData, offered } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -12,7 +12,8 @@ import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
 import { transitionClient } from "@/db/server";
-import { MODULES, moduleStates } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, moduleStates } from "@/domain/modules";
+import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
@@ -46,6 +47,7 @@ type AdminProps = { searchParams?: Promise<{ tab?: string | string[] }> };
 export default function AdminPage(): Promise<ReactElement>;
 export default function AdminPage(props: AdminProps): Promise<ReactElement>;
 export default async function AdminPage(props?: AdminProps) {
+  const moduleOff = await offScreen("/admin"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const searchParams = props?.searchParams;
   const l = await loadView<View>("org_admin_view", {});
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
@@ -56,7 +58,12 @@ export default async function AdminPage(props?: AdminProps) {
   const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" || t === "modules" ? t : "people";
   const tabHref = (k: string) => (k === "people" ? "/admin" : `/admin?tab=${k}`);
   const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]];
-  const panel = (k: string, label: string, children: ReactNode) => <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{children}</div>;
+  // a tab, section or link of a module that is off is not offered (REQ-MOD-09, AC-85; the Projects tab is SDD's, REQ-MOD-02); the
+  // tab's own address shows the module-off statement in its panel, never its content
+  const ok = await offered();
+  const tabModule = (k: string) => (ok(tabHref(k)) ? null : MODULES.find((x) => x.tabs?.includes(tabHref(k))) ?? null);
+  const panel = (k: string, label: string, children: ReactNode) => { const off = tabModule(k);
+    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
   const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
@@ -83,7 +90,7 @@ export default async function AdminPage(props?: AdminProps) {
     <Shell frame={frame}>
       <h1>Organization</h1>
       <p data-purpose>The organization owner&apos;s administration: people, projects, AI, maintenance and modules. It shows no project content: names, roles and members only.</p>
-      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
+      <Tabs label="Organization" tabs={TABS.filter(([k]) => ok(tabHref(k))).map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
         upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
           maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }).upFront} />
       {panel("people", "People", <>
@@ -166,14 +173,14 @@ export default async function AdminPage(props?: AdminProps) {
               </li>))}</ul>}
         </Panel>
       </section>
-      <section id="attestations">
+      {ok(PART_OPERATIONS.attestations) && <section id="attestations">
         <Panel title="Workstation attestations">
           <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner confirms it again.</p>
           {!attestations ? <p>The attestation list is unavailable right now.</p> : attestations.length === 0 ? <p>No workstation has been attested yet.</p> :
             <AttestationList rows={attestations.map((a) => ({ id: a.attestation_id, device: a.device_name, owner: a.owner_email, current: a.state === "current",
               text: <>{a.device_name} ({a.owner_email}): {a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration {sha(a.config_sha256)}, attested {when(a.attested_at)}, until {when(a.expires_at)} — {STATE[a.state](a)}</> }))} />}
         </Panel>
-      </section>
+      </section>}
       </>)}
       {panel("maintenance", "Maintenance", <>
       <section id="maintenance">
@@ -189,7 +196,7 @@ export default async function AdminPage(props?: AdminProps) {
           </>}
         </Panel>
       </section>
-      <section id="recovery-import">
+      {ok(PART_OPERATIONS.recoveryImport) && <section id="recovery-import">
         <Panel title="Recovery import">
           <p>Imports one project archive.</p>
           <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
@@ -199,7 +206,7 @@ export default async function AdminPage(props?: AdminProps) {
             <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
               {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
         </Panel>
-      </section>
+      </section>}
       {"data" in sl && <Panel title="Seed load">
         <p>Seed load (this product&apos;s records, loaded once).</p>
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>

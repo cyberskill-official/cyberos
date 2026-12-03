@@ -10,6 +10,7 @@ import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
 import { TurnCount } from "@/ui/TurnCount";
+import { PART_OPERATIONS } from "@/domain/modules";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
@@ -22,17 +23,21 @@ export type FrameData = { account: string; owner: boolean; keys?: boolean; works
    *  shows 0 and asks nothing. Left out (a screen that does not pass it), no count is shown. */
   count?: number | null; admitted?: boolean;
   /** The frame entry this screen is (review L-6): My workstation's own screen opens "More" on its link. */
-  here?: string };
+  here?: string;
+  /** The entries not offered, by the address each opens or polls (`/devices`, `/keys`, `/api/v1/me/turn`): those of a module
+   *  that is off (frameHidden in @/ui/load; REQ-MOD-09, AC-85). Left out, every entry is shown as before. */
+  hidden?: readonly string[] };
 /** `workstation`: a workstation profile is selected in one of the person's projects; until then My workstation is behind "More"
  *  (REQ-DAY-02, roles.ts; T-DAY01-03). Left out, it stays up front as before. */
-export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here }: Partial<FrameData>) => {
+export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = [] }: Partial<FrameData>) => {
   const up = arrange("frame", ["member"], { workstation }).upFront;
-  const ws = <Link href="/devices">My workstation</Link>;
+  const shown = (href: string) => !hidden.includes(href);
+  const ws = shown("/devices") ? <Link href="/devices">My workstation</Link> : null;
   return (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
-    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
-      {up.includes("My workstation") ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
+      {up.includes("My workstation") || !ws ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
     {account ? <span className="app-account">{account}</span> : null}
     <SignOut />
   </header>

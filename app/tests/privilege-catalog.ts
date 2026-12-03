@@ -246,4 +246,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the one function that says whether a module is on (DEC-248 clause 2), read by the pages and the guard as the service role" },
   { kind: "function", object: "public.set_module_state(text, text, uuid, uuid)", since: "0143",
     reason: "S switches a module on or off, called by the route as the service role (per-call check); a client call would choose its own actor" },
+  { kind: "table", object: "public.module_record_kinds", since: "0144",
+    reason: "the switchable modules' declared record kinds, equal to app/src/domain/modules.ts (DEC-248 clause 1); immutable, read only by the module guard" },
+  { kind: "table", object: "public.module_core_writers", since: "0144",
+    reason: "the declared core writers, equal to modules.ts's coreWriters (ADR-014 point 4); immutable, read only by module_write_allowed" },
+  { kind: "function", object: "public.module_write_allowed(text)", since: "0144",
+    reason: "the one acceptance of a write to a module's record kinds (on, or a declared core writer's transaction); read by the module guard trigger" },
 ];

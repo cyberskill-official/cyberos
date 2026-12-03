@@ -6,7 +6,7 @@ import { requireUuid } from "@/domain/membership";
 import { keyAnswer, setMemberKeys } from "@/domain/keys";
 import { actor, handle, json } from "../../../../../_lib";
 
-export const POST = (req: Request, ctx: { params: Promise<{ profileId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ profileId: string }> }) => handle(req, async () => {
   const { profileId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return keyAnswer(await setMemberKeys(transitionClient(), { profileId: requireUuid(profileId, "profileId"), allowed: b.allowed, statementSha256: b.statementSha256,
     actorId, requestId: requireUuid(b.requestId, "requestId") }));

@@ -3,10 +3,15 @@ export class DomainError extends Error {
   /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10) or a module refusal's (`[module:<code>]`,
    *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4), carried to the API answer; unset otherwise. */
   readonly reason?: string;
+  /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
+   *  with its state; unset otherwise. */
+  readonly module?: string;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
+    const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
     const tagged = /^\[(?:team|module):([a-z_]+)\]/.exec(message ?? "");
-    if (tagged) this.reason = tagged[1];
+    if (off) { this.reason = "module_off"; this.module = off[1]; }
+    else if (tagged) this.reason = tagged[1];
   }
   get status(): number {
     return { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, STALE: 412, UNPROCESSABLE: 422, UNAVAILABLE: 503 }[this.code];

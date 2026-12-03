@@ -14,12 +14,14 @@ import { ADAPTER_VERSIONS } from "@/adapters";
 import { ProfileSettings, type ProfileRow } from "./ProfileSettings";
 import { TeamStatement } from "@/ui/TeamStatement";
 import type { TeamStatementView } from "@/domain/team";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
   packages: Array<{ id: string; title: string; current_approved_revision: string | null; authorization: string; revisions: number; override_count: number; decision_override: Override | null }>;
   override_count: number; overrides: Override[]; is_god: boolean };
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams?: Promise<{ tab?: string | string[] }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId } = await params;
   const l = await loadView<View>("project_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;

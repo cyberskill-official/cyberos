@@ -5,7 +5,7 @@ import { requireText, requireUuid } from "@/domain/membership";
 import { requireSha } from "@/domain/packages";
 import { arr, obj, recordRunManifest, runKind } from "@/domain/source";
 import { actor, handle, json } from "../../_lib";
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   const r = await recordRunManifest(transitionClient(), { contractId: requireUuid(b.contractId, "contractId"), contractSha256: requireSha(b.contractSha256, "contractSha256"), kind: runKind(b.kind),
     sourceHashes: obj(b.sourceHashes, "sourceHashes"), taskScope: obj(b.taskScope, "taskScope"), actualInputs: arr(b.actualInputs, "actualInputs"), toolchain: obj(b.toolchain, "toolchain"), recipeCommand: requireText(b.recipeCommand, "recipeCommand", 2000), environmentRef: requireText(b.environmentRef, "environmentRef", 500),

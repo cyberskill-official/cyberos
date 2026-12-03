@@ -9,8 +9,10 @@ import { DraftPrimary, MakePackage, StartDiscovery } from "./DraftActions";
 import { aiOn, trailNames, frameData } from "@/ui/load";
 import { arrange } from "@/ui/roles";
 import { DomainError } from "@/domain/errors";
+import { offScreen } from "@/ui/ModuleOff";
 
 export default async function DraftPage({ params, searchParams }: { params: Promise<{ projectId: string; draftId: string }>; searchParams?: Promise<{ tab?: string | string[] }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/drafts/[draftId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, draftId } = await params;
   const actorId = await currentUserId();
   if (!actorId) return <Gate state="signed-out" />;

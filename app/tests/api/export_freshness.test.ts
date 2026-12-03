@@ -7,7 +7,7 @@
 // MAINTENANCE_ALERT_HOURS (default 4): exports and jobs are refused for as long as it stays open.
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { boot, state, serverMock, authEnv, res, SUPA } from "./_harness";
+import { boot, state, serverMock, authEnv, req, res, SUPA } from "./_harness";
 import { U } from "../db";
 
 vi.mock("@/db/server", () => serverMock());
@@ -66,7 +66,7 @@ describe("migration 0092: export_runs and ops_freshness", () => {
 describe("GET /api/v1/health: the export check (M-1)", () => {
   it("no export expected (not production, no EXPORT_EXPECTED, no Blob token, no export ever recorded): no export check", async () => {
     await clearRuns();
-    const r = await res(health());
+    const r = await res(health(req("GET")));
     expect(r).toMatchObject({ status: 200, body: { status: "ok" } });
     expect(r.body.checks).not.toHaveProperty("export");
   });
@@ -75,56 +75,56 @@ describe("GET /api/v1/health: the export check (M-1)", () => {
     await clearRuns();
     for (const v of ["0", "false", ""]) {
       process.env.EXPORT_EXPECTED = v;
-      expect((await res(health())).body.checks, v).not.toHaveProperty("export");
+      expect((await res(health(req("GET")))).body.checks, v).not.toHaveProperty("export");
     }
     for (const v of ["1", "TRUE"]) {
       process.env.EXPORT_EXPECTED = v;
-      expect(await res(health()), v).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+      expect(await res(health(req("GET"))), v).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     }
   });
 
   it("M-2: a missing Blob token does not switch the check off: production, EXPORT_EXPECTED or any recorded export make it fail", async () => {
     await clearRuns();
     process.env.VERCEL_ENV = "production";
-    let r = await res(health());
+    let r = await res(health(req("GET")));
     expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     delete process.env.VERCEL_ENV;
     process.env.EXPORT_EXPECTED = "1";
     await recordRun(1);   // even a fresh export: without the token the next one cannot be written
-    r = await res(health());
+    r = await res(health(req("GET")));
     expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     delete process.env.EXPORT_EXPECTED;
-    r = await res(health());   // a database that has ever exported must keep exporting
+    r = await res(health(req("GET")));   // a database that has ever exported must keep exporting
     expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     process.env.BLOB_READ_WRITE_TOKEN = TOKEN();
-    expect(await res(health())).toMatchObject({ status: 200, body: { checks: { export: "ok" } } });
+    expect(await res(health(req("GET")))).toMatchObject({ status: 200, body: { checks: { export: "ok" } } });
   });
 
   it("L-6: the default threshold is 45 minutes, under D-025's 1 h: a 50-minute-old newest export fails", async () => {
     await clearRuns();
     process.env.BLOB_READ_WRITE_TOKEN = TOKEN();
     await recordRun(50);
-    expect(await res(health())).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+    expect(await res(health(req("GET")))).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     await recordRun(40);
-    expect(await res(health())).toMatchObject({ status: 200, body: { checks: { export: "ok" } } });
+    expect(await res(health(req("GET")))).toMatchObject({ status: 200, body: { checks: { export: "ok" } } });
   });
 
   it("configured: 503 with export fail when the newest verified export is too old; 200 when fresh; only ok/fail in the body", async () => {
     process.env.BLOB_READ_WRITE_TOKEN = ["blob", "placeholder"].join("-");
     await state.db!.exec(`set session_replication_role = replica; delete from export_runs; set session_replication_role = origin;`);
-    let r = await res(health());   // no export at all yet
+    let r = await res(health(req("GET")));   // no export at all yet
     expect(r).toMatchObject({ status: 503, body: { status: "fail", checks: { export: "fail", database: "ok" } } });
     await recordRun(70);
-    r = await res(health());
+    r = await res(health(req("GET")));
     expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     expect(Object.keys(r.body).sort()).toEqual(["at", "checks", "status"]);
     expect(r.body.checks).toEqual({ app: "ok", export: "fail", database: "ok", auth: "ok" });
     expect(JSON.stringify(r.body)).not.toMatch(/export_id|minutes|finished|c{8}/);
     process.env.EXPORT_MAX_AGE_MINUTES = "90";
-    expect((await res(health())).status).toBe(200);
+    expect((await res(health(req("GET")))).status).toBe(200);
     delete process.env.EXPORT_MAX_AGE_MINUTES;
     await recordRun(5);
-    r = await res(health());
+    r = await res(health(req("GET")));
     expect(r).toMatchObject({ status: 200, body: { status: "ok", checks: { export: "ok" } } });
   });
 

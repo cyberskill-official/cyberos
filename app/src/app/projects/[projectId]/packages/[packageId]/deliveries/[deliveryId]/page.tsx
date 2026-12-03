@@ -18,6 +18,7 @@ import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -70,6 +71,7 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
 
 // Delivery history (T-GUI04-01): every submitted version, immutable; blockers shown as they stand now (spec §13 "Out of date").
 export default async function DeliveryPage({ params }: { params: Promise<{ projectId: string; packageId: string; deliveryId: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId, deliveryId } = await params;
   const l = await loadView<View>("delivery_view", { p_delivery: deliveryId });
   const prov = await loadProvenance(projectId, "deliveries", deliveryId);

@@ -5,7 +5,7 @@ import { applyProposal } from "@/domain/discovery";
 import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ proposalId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ proposalId: string }> }) => handle(req, async () => {
   const { proposalId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   let content: Record<string, unknown> | null = null;
   if (b.content !== undefined && b.content !== null) {

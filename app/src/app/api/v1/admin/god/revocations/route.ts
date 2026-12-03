@@ -5,7 +5,7 @@ import { requireUuid } from "@/domain/membership";
 import { revokeGod } from "@/domain/god";
 import { actor, handle, json } from "../../../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   const r = await revokeGod(transitionClient(), { userId: requireUuid(b.userId, "userId"), actorId, requestId: requireUuid(b.requestId, "requestId") });
   return NextResponse.json(r, { status: 200 });

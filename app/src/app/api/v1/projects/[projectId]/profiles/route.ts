@@ -7,7 +7,7 @@ import { requireUuid } from "@/domain/membership";
 import { selectProjectProfile } from "@/domain/inference";
 import { actor, handle, json } from "../../../../_lib";
 
-export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(req, async () => {
   const { projectId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await selectProjectProfile(transitionClient(), { projectId: requireUuid(projectId, "projectId"), profileId: requireUuid(b.profileId, "profileId"),
     selected: b.selected, isDefault: b.isDefault, actorId, requestId: requireUuid(b.requestId, "requestId") }));

@@ -4,4 +4,4 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { bearer, claim } from "@/domain/connector";
 import { handle } from "../../../_lib";
-export const POST = (req: Request) => handle(async () => NextResponse.json(await claim(transitionClient(), bearer(req)), { headers: { "cache-control": "no-store" } }));
+export const POST = (req: Request) => handle(req, async () => NextResponse.json(await claim(transitionClient(), bearer(req)), { headers: { "cache-control": "no-store" } }));

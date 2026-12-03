@@ -52,7 +52,8 @@ async function openRemote(url: string): Promise<Db> {
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
-  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations'`);
+  // the module declaration's tables (0144) hold the migrations' rows, not test data: the reset leaves them as migrated
+  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers')`);
   // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on
   if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
   await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);

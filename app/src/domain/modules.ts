@@ -3,7 +3,9 @@
 // paths), operations (route paths), jobs (`vercel.json` cron paths), record kinds (tables), event kinds, the modules whose stream it
 // reads, and help's glossary terms. tests/modules_declaration.test.ts pins every page file, route file and cron job to exactly one
 // entry; help reads the terms from here (src/ui/help.ts). The database's switchable ids (migration 0143) are tested equal to this
-// file (tests/modules_switch.test.ts, T-MOD01-02); its record-kind triggers and core writers once migration 0144 adds them (T-MOD01-03).
+// file (tests/modules_switch.test.ts, T-MOD01-02); its declared record kinds, its record-kind triggers and its core writers'
+// table (migration 0144) too (tests/db/module_record_guard.test.ts, T-MOD01-03). The guard at every entry reads this file: the
+// route wrapper (app/src/app/api/_lib.ts), the page loader (screenOff and offered in app/src/ui/load.ts) and the job routes.
 //
 // A path pattern is exact, segment by segment, where a `[name]` segment stands for any one segment; a pattern ending in `/*` also
 // covers every path below it. The screens, operations and jobs of the entries never overlap: each path matches one pattern at most.
@@ -25,6 +27,19 @@ export const moduleOffCode = (id: string) => `[module:${id}:off]`;
 export const MODULE_CODE_TEXT = {
   not_owner: { sentence: "Only the organization owner switches a module on or off.", clears: "The organization owner, on the Organization screen's Modules tab." },
 } as const satisfies Partial<Record<ModuleCode, { sentence: string; clears: string }>>;
+/** A module as people read it: its name, and its name spelled out where it has one (REQ-MOD-10). */
+export const moduleLabel = (m: Pick<ModuleEntry, "name" | "fullName">) => (m.fullName ? `${m.name} (${m.fullName})` : m.name);
+/** The module-off statement (spec §13 "Module off", REQ-MOD-04): the module, that it is off, and that the organization owner
+ *  switches it on. The screen shows it with the code in the detail; a route answers it after the code. */
+export const moduleOffStatement = (m: Pick<ModuleEntry, "name" | "fullName">) =>
+  `${moduleLabel(m)} is off on this installation. The organization owner switches it on, on the Organization screen's Modules tab.`;
+/** A refusal of an off module as the route and the database word it: the code first, naming the module and its state (AC-85). */
+export const moduleOffMessage = (m: Pick<ModuleEntry, "id" | "name" | "fullName">) => `${moduleOffCode(m.id)} ${moduleOffStatement(m)}`;
+/** The module a module-off code names (`[module:<id>:off]` first in a message), or null. */
+export function moduleOffIn(message: string | undefined, modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
+  const id = /^\[module:([a-z_]+):off\]/.exec(message ?? "")?.[1];
+  return id ? modules.find((m) => m.id === id && m.switchable) ?? null : null;
+}
 
 /** What publishes an event kind (ADR-015 point 2): the insert of a record of the kind, optionally only where columns hold the
  *  given values, or the change of one column to a value (`to`) or from null to any value (`set`); or a database function itself. */
@@ -46,6 +61,9 @@ export type ModuleEntry = {
   /** Whether S can switch it; the core cannot be switched (ADR-014 point 1). */
   switchable: boolean;
   screens: readonly string[];
+  /** Tabs of another entry's screen that belong to this module, as `<screen path>?tab=<key>` (REQ-MOD-02: the Organization
+   *  screen's Projects tab is SDD's); while the module is off they are not offered (ADR-014 point 3). */
+  tabs?: readonly string[];
   operations: readonly string[];
   jobs: readonly string[];
   recordKinds: readonly string[];
@@ -79,8 +97,11 @@ const CORE: ModuleEntry = {
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
     "mirror_parity_runs",
-    "provider_keys",                    // the AI tab is the core's (Gate 1 answer Q-c (a)), and its key routes write this table
+    // the AI tab is the core's (Gate 1 answer Q-c (a)): its key routes write both tables in one transaction (save_provider_key,
+    // remove_provider_key, set_member_keys), as end_admission does through drop_provider_keys (T-MOD01-03)
+    "provider_keys", "provider_key_events",
     "module_switches",                  // the switch's history (migration 0143)
+    "module_record_kinds", "module_core_writers",   // the declaration's mirror in the database (migration 0144)
   ],
   eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
   readsStreamOf: [],
@@ -95,6 +116,7 @@ const CORE: ModuleEntry = {
 const SDD: ModuleEntry = {
   id: "sdd", name: "SDD", fullName: "Spec-Driven Delivery", switchable: true,
   screens: ["/projects/*", "/devices", "/keys", "/help/example"],
+  tabs: ["/admin?tab=projects"],        // the Organization screen's Projects tab (REQ-MOD-02)
   operations: [
     "/api/v1/admin/projects/*",         // the Organization screen's Projects tab
     "/api/v1/admin/attestations",
@@ -116,7 +138,7 @@ const SDD: ModuleEntry = {
     "finding_resolutions", "proofs", "deliveries", "progress_reports", "lessons", "capability_reconciliations", "coverage_units",
     "releases", "release_items", "adapter_configs", "adapter_migrations", "exports", "journal", "bootstrap_loads",
     "bootstrap_provenance", "recovery_claims", "recovery_imports", "object_uploads", "object_bindings", "object_access_log",
-    "devices", "device_attestations", "pairing_codes", "pairing_failures", "project_profiles", "provider_key_events", "inference_jobs", "allowance_reservations", "sent_notices", "notice_observations",
+    "devices", "device_attestations", "pairing_codes", "pairing_failures", "project_profiles", "inference_jobs", "allowance_reservations", "sent_notices", "notice_observations",
     "person_notice_settings",
   ],
   // REQ-MOD-08: a revision made ready, the gate verdicts, a delivery version submitted, an assessment, a regeneration proof, a
@@ -173,6 +195,34 @@ export function entriesOf(path: string, kinds: readonly EntryKind[], modules: re
 /** The module a path belongs to, or null for a path no entry declares. */
 export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
   return entriesOf(path, kinds, modules)[0] ?? null;
+}
+
+/** A request's path as the router serves it (ADR-014 point 3): each segment percent-decoded, so that an encoded spelling of a
+ *  declared path is still that path; a slash inside one segment stays encoded, so the segments stay those the router saw. */
+export function servedPath(url: string): string {
+  const raw = new URL(url, "http://local").pathname.split("/").filter(Boolean);
+  return "/" + raw.map((s) => { try { return decodeURIComponent(s).replace(/\//g, "%2F"); } catch { return s; } }).join("/");
+}
+
+/** The parts of the core's screens and frame that send a module's requests, by the operation each sends (REQ-MOD-09, AC-85): the
+ *  frame's waiting count (polls), My work's notice setting, and the Organization screen's attestation list and recovery import.
+ *  A screen asks `offered(PART_OPERATIONS.<part>)`, so the operation's module, read from the declaration, decides; the screens
+ *  name no route here (the action inventory reads every route literal of the screens as a request). */
+export const PART_OPERATIONS = {
+  turnCount: "/api/v1/me/turn",
+  noticeSetting: "/api/v1/me/notices",
+  attestations: "/api/v1/admin/attestations",
+  recoveryImport: "/api/v1/admin/recovery-imports",
+} as const;
+
+/** Whether a link or an address is offered (REQ-MOD-04, REQ-MOD-09; AC-85): false for a screen, a tab or an operation of a
+ *  switchable module that is off, read from the states `moduleStates` returned. With no states read (null) everything is offered:
+ *  a link is never hidden on a guess, and every screen and route of an off module still refuses on its own. */
+export function offeredIn(states: Record<string, ModuleState> | null, href: string, modules: readonly ModuleEntry[] = MODULES): boolean {
+  if (!states) return true;
+  const u = new URL(href, "http://local"); const path = servedPath(u.href); const tab = u.searchParams.get("tab");
+  const owner = (tab !== null ? modules.find((m) => m.tabs?.includes(`${path}?tab=${tab}`)) : undefined) ?? moduleOf(path, ["screens", "operations", "jobs"], modules);
+  return !owner || !owner.switchable || states[owner.id] !== "off";
 }
 
 /** Each switchable module's state, read from the database's one state function `module_state(p_module)` (ADR-014 point 2,

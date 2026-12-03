@@ -12,6 +12,7 @@ import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -21,6 +22,7 @@ type View = { package: { id: string; project_id: string; title: string; current_
   progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
 export default async function PackagePage({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams?: Promise<{ fromDraft?: string | string[]; tab?: string | string[]; revise?: string | string[] }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId } = await params;
   const sp = (await searchParams) ?? {}; const fromDraft = typeof sp.fromDraft === "string" ? sp.fromDraft : null;   // arrival from "Make a package from this draft"
   // arrival from a draft revision's "Write a new revision" (its content misses what readiness needs): the form opens, and creating

@@ -7,7 +7,7 @@ import { requireUuid } from "@/domain/membership";
 import { setFullSeparation } from "@/domain/team";
 import { actor, handle, json } from "../../../_lib";
 
-export const PUT = (req: Request) => handle(async () => {
+export const PUT = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await setFullSeparation(transitionClient(), { required: b.required, actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });

@@ -17,9 +17,11 @@
 //      line a JSON array of the manifest's column count, the line count equal to the manifest's rows. A file changed after the
 //      export, cut short or missing refuses the restore.
 //   2. target: the same tables with the same columns (names, types, order) as the manifest; every table empty, except the rows
-//      the migrations themselves insert (org_policy's single row), which the export's rows replace.
+//      the migrations themselves insert (org_policy's single row; the module declaration's two tables, 0144), which the export's
+//      rows replace.
 //   3. load, in one transaction: session_replication_role = replica (the immutability, guard and audit triggers do not fire on
-//      rows that already passed them in the source; foreign keys are not re-checked one row at a time), the tables in
+//      rows that already passed them in the source; foreign keys are not re-checked one row at a time), marked as the declared
+//      core writer "restore" (cyberos.core_write, transaction-scoped; T-MOD01-03, ADR-014 point 4), the tables in
 //      foreign-key dependency order (parents first; the order is printed), each row's text forms cast back to the column types,
 //      the sequences set to the exported values.
 //   4. check, in the same transaction: export_snapshot() of the target rendered as the export renders it gives the manifest's
@@ -36,6 +38,13 @@ import { TextDecoder, TextEncoder } from "node:util";
 export const EXPORT_FORMAT = "cyberos/export/v1";
 /** Rows the migrations insert into an otherwise empty database (0005: the organization policy's one row). */
 export const MIGRATION_SEEDED = { org_policy: 1 };
+/** Tables the migrations fill with the module declaration (0144: the record kinds and the core writers): their rows in the target
+ *  are the migrations' own, whatever their number, and the export's rows, made by the same migrations, replace them as
+ *  org_policy's do; step 4 then checks them with every other table. */
+export const MIGRATION_DECLARED = ["module_core_writers", "module_record_kinds"];
+/** The restore path is a declared core writer (app/src/domain/modules.ts, migration 0144; ADR-014 point 4): its load transaction
+ *  is marked with this name, so a module that is off in the export, or in the target, refuses none of its records. */
+export const CORE_WRITER = "restore";
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 4 * 1024 * 1024;
 
@@ -132,6 +141,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     if (a !== b) throw new RestoreRefused(`table ${name} differs between the target (${a}) and the export (${b}); apply the export's migrations (${manifest.schema?.migration}) and nothing else`);
   }
   for (const name of cols.keys()) {
+    if (MIGRATION_DECLARED.includes(name)) continue;   // the migrations' declaration, replaced in step 3
     const n = Number((await db.query(`select count(*)::int as n from public.${ident(name)}`)).rows[0].n);
     if (n > (MIGRATION_SEEDED[name] ?? 0)) throw new RestoreRefused(`the target is not empty: ${name} holds ${n} rows`);
   }
@@ -147,10 +157,13 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
+    // a declared core writer's transaction (0144): under replica no ordinary trigger fires, the module guard included; the mark
+    // makes the load a core writer's under any trigger mode, and only for this transaction
+    await db.query("select set_config('cyberos.core_write', $1, true)", [CORE_WRITER]);
     await db.query("set local timezone = 'UTC'");
     await db.query("set local datestyle = 'ISO, YMD'");
     await db.query("set local intervalstyle = 'postgres'");
-    for (const name of Object.keys(MIGRATION_SEEDED)) if (want.has(name)) await db.query(`delete from public.${ident(name)}`);
+    for (const name of [...Object.keys(MIGRATION_SEEDED), ...MIGRATION_DECLARED]) if (want.has(name)) await db.query(`delete from public.${ident(name)}`);
     for (const name of order) {
       const t = want.get(name); const data = rows.get(name); const t1 = clock();
       const sql = `insert into public.${ident(name)} (${t.columns.map((c) => ident(c.name)).join(", ")}) select ${
