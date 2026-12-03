@@ -5,13 +5,14 @@
 // logged `cron_secret_service_prefix`; `/api/v1/health`'s `scheduler_secret` check fails for a secret shorter than 16 characters or
 // prefixed, is left out when none is set, and never names the value. Security-sensitive (sign-in and access rules): reviewed at
 // high effort.
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { boot, as, req, res, serverMock } from "./_harness";
+import { boot, as, req, res, serverMock, state } from "./_harness";
 import { U } from "../db";
 import { MODULES, pathMatches } from "@/domain/modules";
+import { GOD_ROUTE_CODES, routeRefusalMessage, type GodRouteCode } from "@/domain/god";
 
 /** Every rpc the routes make, through the harness's transition client: an identity's call to a job route makes none but the
  *  credential's lookup. */
@@ -44,8 +45,17 @@ const SECRET = "a-scheduler-secret-of-32-characters!";
 const get = (path: string, bearer?: string) => new Request(`http://test.local${path}`, { headers: bearer ? { authorization: `Bearer ${bearer}` } : {} });
 const post = (url: string, body: unknown) => new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 let credential: string;
+/** Every console line of the suite, read by the last check: the credential appears in none (row GOD-01). The console is replaced by
+ *  hand, not spied, so the cases' own spies and afterEach's restore leave it in place. */
+const lines: string[] = [];
+const consoleOriginals = new Map<string, (...a: unknown[]) => void>();
+afterAll(() => { for (const [m, f] of consoleOriginals) (console as unknown as Record<string, unknown>)[m] = f; });
 
 beforeAll(async () => {
+  for (const m of ["log", "info", "warn", "error", "debug"] as const) {
+    const orig = console[m] as (...a: unknown[]) => void; consoleOriginals.set(m, orig);
+    console[m] = (...a: unknown[]) => { lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : typeof x === "string" ? x : JSON.stringify(x))).join(" ")); };
+  }
   await boot();
   const r = await res(register(post("/api/v1/admin/identities", { name: "job agent", answerableUserId: U.stephen, unattended: true,
     expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: randomUUID() })));
@@ -61,6 +71,11 @@ describe("every job route is behind the shared gate (ADR-016 point 1a)", () => {
       "/api/v1/ops/health-check", "/api/v1/ops/journal-check"]);
     for (const m of MODULES) for (const p of m.jobs) expect(JOBS.some((r) => pathMatches(p, r.path)), p).toBe(true);
     expect(ROUTES.filter((r) => /\bcronAuthorized\(/.test(r.src)).map((r) => r.path)).toEqual([]);
+  });
+  it("every scheduled path in vercel.json is a gated job route (review round 1, L8)", () => {
+    const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: Array<{ path: string }> }).crons.map((c) => c.path);
+    expect(crons.length).toBeGreaterThan(0);
+    for (const p of crons) expect(JOBS.map((r) => r.path), p).toContain(p);
   });
   it("an identity holding GOD is refused `[job:scheduler_only]` on each, never compared with the secret, and nothing runs", async () => {
     process.env.CRON_SECRET = SECRET;
@@ -130,5 +145,39 @@ describe("/api/v1/health reports the scheduler_secret check (revision v0.26.2)",
   it("left out when none is set", async () => {
     const r = await probe();
     expect(Object.hasOwn(r.body.checks, "scheduler_secret")).toBe(false);
+  });
+});
+
+describe("the route codes are what the database and the gate raise (review round 1, L3)", () => {
+  /** The raised `[<part>:<code>] <sentence>` texts of the route codes in every function of the database, by function. */
+  const raisedInDb = async () => (await state.db!.query<{ fn: string; code: string; text: string }>(
+    `select p.proname as fn, m[1] as code, m[2] as text from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
+       regexp_matches(p.prosrc, '\\[((?:connector|job|inference):[a-z_]+)\\] ((?:[^'']|'''')*)''', 'g') m
+      where n.nspname = 'public' order by 1, 2`)).rows.map((r) => ({ ...r, text: r.text.replace(/''/g, "'") }));
+  it("create_pairing_code and pair_device raise [connector:pair_person_only] with god.ts's sentence; the job gate raises routeRefusalMessage", async () => {
+    const raised = await raisedInDb();
+    const pairing = raised.filter((r) => r.code === "connector:pair_person_only");
+    expect(pairing.map((r) => r.fn).sort()).toEqual(["create_pairing_code", "pair_device"]);
+    for (const r of pairing) expect(`[${r.code}] ${r.text}`, r.fn).toBe(routeRefusalMessage("connector:pair_person_only"));
+    const gate = readFileSync(join(API, "_jobGate.ts"), "utf8");
+    expect(gate).toContain(`routeRefusalMessage("job:scheduler_only")`);
+    expect(routeRefusalMessage("job:scheduler_only")).toBe(`[job:scheduler_only] ${GOD_ROUTE_CODES["job:scheduler_only"].sentence}`);
+  });
+  it("the declared route codes are the codes raised, except inference:identity_unattested, which T-GOD02-05's create_inference_request raises", async () => {
+    const inDb = (await raisedInDb()).map((r) => r.code);
+    const inSrc = ROUTES.map((r) => r.src).concat(walk(join(APP, "src")).filter((f) => f.endsWith(".ts") && !f.endsWith(join("domain", "god.ts"))).map((f) => readFileSync(f, "utf8")))
+      .flatMap((t) => [...t.matchAll(/routeRefusalMessage\("([a-z]+:[a-z_]+)"\)/g)].map((m) => m[1]));
+    const raised = [...new Set([...inDb, ...inSrc])].sort();
+    expect(raised).toEqual((Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).filter((c) => c !== "inference:identity_unattested").sort());
+    expect(raised).not.toContain("inference:identity_unattested");
+  });
+});
+
+describe("the credential is never logged (row GOD-01)", () => {
+  it("no request_log row and no console line of the suite holds the credential or its secret part", async () => {
+    const log = JSON.stringify((await state.db!.query(`select * from request_log`)).rows);
+    expect(log.includes(credential)).toBe(false);
+    expect(log.includes(credential.slice("cyos_svc_".length))).toBe(false);
+    expect(lines.filter((l) => l.includes(credential.slice("cyos_svc_".length)))).toEqual([]);
   });
 });

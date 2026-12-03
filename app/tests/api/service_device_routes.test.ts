@@ -9,7 +9,7 @@
 // it; a cloud job of the identity's is sent by the server while it holds GOD and refused `requester_not_member` after; once it no
 // longer holds GOD each call is refused `not_god_holder`; pairing is a person's (`[connector:pair_person_only]`) and `pair` takes
 // no bearer. Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, ctx, req, res, state, serverMock } from "./_harness";
 import { U } from "../db";
@@ -22,7 +22,7 @@ vi.mock("@/db/server", () => {
     ({ ...c, rpc: (fn: string, a: Record<string, unknown>) => { calls.push({ fn, args: a }); return c.rpc(fn, a); } });
   return { ...base, transitionClient: () => wrap(base.transitionClient()), sessionClient: async () => wrap(await base.sessionClient()) };
 });
-import { bearer } from "@/domain/connector";
+import { bearer, hashToken, newToken } from "@/domain/connector";
 import { POST as register } from "@/app/api/v1/admin/identities/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
 import { POST as codes } from "@/app/api/v1/devices/pairing-codes/route";
@@ -56,7 +56,13 @@ const STATEMENT = "Acting where no person directs the session, this identity may
 const MATERIAL = sha("the material's exact JSON text, by fixture");
 
 let identity: string; let credential: string; let device: string; let draft: string;
-let local: string; let attested: string; let cloud: string;
+let local: string; let attested: string; let cloud: string; let withdrawn: string;
+/** A device owned by the identity, inserted by direct SQL (no route pairs one: pair_person_only), with its token. */
+let agentDevice: string; let agentDeviceId: string;
+/** Every console line of the suite, read by the last check: the credential appears in none (row GOD-01). */
+const lines: string[] = [];
+const consoleOriginals = new Map<string, (...a: unknown[]) => void>();
+afterAll(() => { for (const [m, f] of consoleOriginals) (console as unknown as Record<string, unknown>)[m] = f; });
 
 /** A job queued by demo, then made the identity's by fixture (until T-GOD02-05 queues it by an act). */
 async function identityJob(profile = local): Promise<string> {
@@ -87,17 +93,30 @@ beforeAll(async () => {
   await rpc("save_draft", { p_project: state.project, p_draft: draft, p_expected_version: 0, p_content: JSON.stringify({ intent: "v1" }), p_actor: U.demo, p_request_id: rid() });
   const profile = async (name: string, tier: string) => (await q<{ id: string }>(
     `insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ($1, 'ollama', 'local', 'm', true, $2) returning id`, [name, tier])).rows[0].id;
-  local = await profile("local-t1", "T1"); attested = await profile("local-t2", "T2");
+  local = await profile("local-t1", "T1"); attested = await profile("local-t2", "T2"); withdrawn = await profile("local-t1-withdrawn", "T1");
   cloud = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd)
     values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`)).rows[0].id;
   await q(`update org_policy set cap_usd = 1000 where id = 1`);
   await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [cloud, U.stephen]);
-  for (const p of [local, attested, cloud]) await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, p, U.stephen]);
+  for (const p of [local, attested, cloud, withdrawn]) await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, p, U.stephen]);
   as(U.demo);
   const code = (await res(codes(req("POST", { requestId: rid() })))).body.code;
   device = (await res(pair(req("POST", { code, deviceName: "demo's workstation" })))).body.device_token;
   as(U.stephen);
+  agentDevice = newToken();
+  agentDeviceId = (await q<{ id: string }>(`insert into devices (user_id, name, token_hash) values ($1, 'agent device by fixture', $2) returning id`, [identity, hashToken(agentDevice)])).rows[0].id;
+  for (const m of ["log", "info", "warn", "error", "debug"] as const) {
+    const orig = console[m] as (...a: unknown[]) => void; consoleOriginals.set(m, orig);
+    console[m] = (...a: unknown[]) => { lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : typeof x === "string" ? x : JSON.stringify(x))).join(" ")); };
+  }
 });
+/** A job held by the identity's own device, set by fixture: no claim of that device ever takes the identity's job. */
+async function heldByAgentDevice(id: string): Promise<string> {
+  const claimId = rid();
+  await q(`update inference_jobs set status = 'claimed', device_id = $2, claim_id = $3, lease_until = now() + interval '60 seconds', attempts = attempts + 1 where id = $1`,
+    [id, agentDeviceId, claimId]);
+  return claimId;
+}
 
 describe("the credential on a device route is a service credential and nothing else (ADR-016 point 1a)", () => {
   it("the device routes call the p_actor overload with the identity's id: no token hash, no device lookup", async () => {
@@ -191,6 +210,57 @@ describe("an identity's jobs and a device's or the server's never match each oth
   });
 });
 
+describe("a device owned by an identity never takes the identity's job (ADR-016 point 1a; DEC-368; review round 1, M1)", () => {
+  it("its claim answers none and leaves the job queued; its claim and renew pass inference_admitted while the identity holds GOD", async () => {
+    const id = await identityJob();
+    // the token form's own condition (created_by is the device's owner) holds here: only the filter on a service creator refuses it
+    expect((await job(id)).created_by).toBe(identity);
+    expect(await call(agentDevice, claim)).toMatchObject({ status: 200, body: { status: "none" } });
+    expect(await job(id)).toMatchObject({ status: "queued", device_id: null, identity_id: null, claim_id: null });
+    const claimId = await heldByAgentDevice(id);
+    expect(await call(agentDevice, renew, { claimId }, { jobId: id })).toMatchObject({ status: 200, body: { status: "renewed", lease_seconds: 60 } });
+    await end(id);
+  });
+});
+
+describe("the identity's overloads make a device's other checks too (review round 1, L6)", () => {
+  it("REQ-AI-13: a job whose profile is no longer enabled for the project is not handed out; it ends refused", async () => {
+    const id = await identityJob(withdrawn);
+    await q(`update profiles set enabled = false where id = $1`, [withdrawn]);
+    expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
+    expect(await job(id)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable", identity_id: null });
+  });
+  it("an expired queued job is not handed out; it ends expired, the event saying the identity did not claim it", async () => {
+    const id = await identityJob();
+    await q(`update inference_jobs set expires_at = now() - interval '1 second' where id = $1`, [id]);
+    expect(await call(credential, claim)).toMatchObject({ body: { status: "none" } });
+    const j = await job(id);
+    expect(j.status).toBe("expired");
+    expect(j.availability.at(-1)).toMatchObject({ event: "expired_waiting", detail: "the agent identity did not claim the job before it expired" });
+  });
+  it("a job that expires while the identity holds it ends expired_running, naming the identity", async () => {
+    const id = await identityJob();
+    const c = await call(credential, claim);
+    expect(c.body).toMatchObject({ status: "claimed", job_id: id });
+    await q(`update inference_jobs set expires_at = now() - interval '1 second' where id = $1`, [id]);
+    await rpc("expire_jobs", {});
+    const j = await job(id);
+    expect(j).toMatchObject({ status: "expired", claim_id: null });
+    expect(j.availability.at(-1)).toMatchObject({ event: "expired_running", identity_id: identity, device_id: null,
+      detail: "the job expired while the agent identity held it" });
+  });
+  it("the identity's renew, result or fail on a cloud job the server holds is refused stale, and the server's claim stays", async () => {
+    const id = await identityJob(cloud);
+    const c = await rpc("cloud_claim", { p_job: id });
+    expect(c).toMatchObject({ status: "claimed", job_id: id });
+    expect((await call(credential, renew, { claimId: c.claim_id }, { jobId: id })).status).toBe(412);
+    expect((await call(credential, result, { requestId: rid(), claimId: c.claim_id, observed: T1, proposal: { intent: "x" } }, { jobId: id })).status).toBe(412);
+    expect((await call(credential, fail, { requestId: rid(), claimId: c.claim_id, reason: "runtime_error" }, { jobId: id })).status).toBe(412);
+    expect(await job(id)).toMatchObject({ status: "claimed", claim_id: c.claim_id, device_id: null, identity_id: null, result_proposal_id: null });
+    await end(id);
+  });
+});
+
 describe("a lapsed claim is requeued with identity_id cleared; the job view names it (until T-GOD02-05)", () => {
   it("held, the view names the identity; lapsed, the job waits for the identity again, the event naming it", async () => {
     const id = await identityJob();
@@ -228,7 +298,7 @@ describe("pairing is a person's: the identity is its own connector", () => {
     const r = await res(pair(req("POST", { code: "0123456789ABCDEF0123", deviceName: "agent box" })));
     as(U.stephen);
     expect(r).toMatchObject({ status: 403, body: { reason: "connector:pair_person_only" } });
-    expect((await q(`select count(*)::int as n from devices where user_id = $1`, [identity])).rows[0]).toEqual({ n: 0 });
+    expect((await q(`select count(*)::int as n from devices where user_id = $1 and name = 'agent box'`, [identity])).rows[0]).toEqual({ n: 0 });
   });
   it("pair takes no bearer: the credential on it plays no part and is removed; the device is the code's person's", async () => {
     as(U.demo);
@@ -271,5 +341,20 @@ describe("once it no longer holds GOD, each call is refused `not_god_holder` (AD
     expect(await job(held)).toMatchObject({ status: "claimed", result_proposal_id: null });
     expect(await rpc("cloud_claim", { p_job: sent })).toMatchObject({ status: "refused", job_id: sent, reason: "requester_not_member" });
     expect((await job(sent)).status).toBe("refused");
+    // the identity's own device: its claim and renew no longer pass inference_admitted (review round 1, M1)
+    const boxJob = await identityJob();
+    expect((await call(agentDevice, claim)).status).toBe(403);
+    const claimId = await heldByAgentDevice(boxJob);
+    expect((await call(agentDevice, renew, { claimId }, { jobId: boxJob })).status).toBe(403);
+    expect(await job(boxJob)).toMatchObject({ status: "claimed", device_id: agentDeviceId, claim_id: claimId });
+  });
+});
+
+describe("the credential is never logged (row GOD-01)", () => {
+  it("no request_log row and no console line of the suite holds the credential or its secret part", async () => {
+    const log = JSON.stringify((await q(`select * from request_log`)).rows);
+    expect(log.includes(credential)).toBe(false);
+    expect(log.includes(credential.slice("cyos_svc_".length))).toBe(false);
+    expect(lines.filter((l) => l.includes(credential.slice("cyos_svc_".length)))).toEqual([]);
   });
 });

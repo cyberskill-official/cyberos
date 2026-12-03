@@ -9,6 +9,9 @@
 // identity, and "scheduler only" is such a rule; T-GOD02-04 adds the one way past it, a usable `run_job` GOD act named in
 // `X-God-Act` (after the job's own 503 checks, used once by use_god_act). Any other caller is the scheduler or nobody: the
 // scheduler's secret (cronAuthorized: constant time, at least 16 characters, none while CRON_SECRET is unset or prefixed), else 401.
+// jobGate runs twice on a module's job route today (the module guard in _lib.ts calls it as the job's sign-in, then the route):
+// T-GOD02-04 must use the act once, in the route, after the module state and the job's 503 checks, never in the module guard, so a
+// run that cannot start, or is skipped while its module is off, uses nothing (review round 1 of T-GOD02-02, L7).
 // Security-sensitive (sign-in and access rules): reviewed at high effort.
 import { DomainError } from "@/domain/errors";
 import { routeRefusalMessage } from "@/domain/god";
