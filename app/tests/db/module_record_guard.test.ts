@@ -216,12 +216,14 @@ describe("only the declared writers set the mark and only the acceptance reads i
     const readers = [...functionBodies].filter(([, b]) => b.includes(`current_setting('${FLAG}'`)).map(([n]) => n);
     // one other reader, by name and for one writer only: the GOD acts' guard lets the restore of a backup, the declared core writer
     // `restore`, load acts in any state (migration 0148; ADR-014 point 4; T-GOD02-03 review round 1, H1), and only in a session of
-    // the table owner's role, never by the name alone (review round 2, H-A). Interim: T-MOD01-03's owner-role rework puts that
-    // check in one shared function both readers call, and this test then names that function as the one reader.
+    // the table owner's role, never by the name alone (review round 2, H-A), and while `restore` is a declared core writer (round 3,
+    // L3). Pending the merge with T-MOD01-03's rework (impl/sdd-mod-01): that rework puts its owner-session check inline in
+    // module_write_allowed and its version of this test names module_write_allowed as the one reader. At the merge, either one
+    // owner-session function is added that both guards call, or god_acts_guard stays a named second reader and that test is amended.
     expect(readers.sort()).toEqual(["god_acts_guard", "module_write_allowed"]);
     const god = functionBodies.get("god_acts_guard")!;
     expect(god.split(`current_setting('${FLAG}'`).length - 1).toBe(1);
-    expect(god.replace(/\s+/g, " ")).toContain(`if current_setting('${FLAG}', true) = 'restore' and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name, (select c.relowner from pg_class c where c.oid = tg_relid), 'member') then return new; end if;`);
+    expect(god.replace(/\s+/g, " ")).toContain(`if current_setting('${FLAG}', true) = 'restore' and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name, (select c.relowner from pg_class c where c.oid = tg_relid), 'member') then if exists (select 1 from public.module_core_writers w where w.name = 'restore') then return new; end if; end if;`);
     expect(functionBodies.get("module_record_guard")).toMatch(/if not module_write_allowed\(v_module\) then/);
     expect(functionBodies.get("module_record_guard")).not.toContain(FLAG);
   });

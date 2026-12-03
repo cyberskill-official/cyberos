@@ -255,13 +255,16 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid)'::regprocedure) as d`))[0].d;
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
-    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for no key update', a.subject_kind) using a.subject_id");
+    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
     const read = def.indexOf("god_subject_sha256(a.subject_kind, a.subject_id)");
-    // FOR NO KEY UPDATE, never FOR UPDATE, on the subject: a foreign key's insert by the act's own operation takes FOR KEY SHARE on
-    // it, which FOR UPDATE would block (review round 2, M-A); the unattended path of the proposal the same
-    expect(def).not.toMatch(/where id = \$1 for update', a\.subject_kind/);
+    // FOR NO KEY UPDATE on the subject for any operation but a delete: FOR UPDATE would conflict with the FOR KEY SHARE an ordinary
+    // gate2_accept on the same submission takes by inserting its decision after locking the package, against the act's order
+    // (the submission, then the package): a deadlock between two transactions. A transaction never conflicts with its own locks
+    // (review rounds 2, M-A, and 3, L1). A delete takes FOR UPDATE, so no foreign-key insert naming the subject slips in (round 3, M3).
+    // The unattended path of the proposal the same.
     const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, uuid, text, jsonb, text, text, uuid, uuid)'::regprocedure) as d`))[0].d;
-    expect(propose).toContain("execute format('select 1 from public.%I where id = $1 for no key update', p_subject_kind) using p_subject_id");
+    expect(propose).toContain("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
+    expect(def).not.toMatch(/for update', a\.subject_kind/);
     expect(propose).not.toMatch(/for update', p_subject_kind/);
     expect(lock).toBeGreaterThan(0);
     expect([lock < act, act < subject, subject < read]).toEqual([true, true, true]);
@@ -329,7 +332,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     await rpc("revoke_god", [other, U.stephen, rid()]);
   });
 
-  it("a subject deleted after the statement: the approval answers not found and changes nothing (review round 2, L-d)", async () => {
+  it("a subject deleted after the statement: the act goes stale, as for any change, and adds no entry (review round 3, M1)", async () => {
     await withRollback(db, async () => {
       const gone = "8".repeat(64);
       await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 8, 'text/plain', 'attachments/eight', $2)`, [gone, member]);
@@ -340,12 +343,41 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
       await q(`delete from object_bindings where id = $1`, [b]);
       await q(`select set_config('session_replication_role', 'origin', true)`);
       const before = await head();
-      await db.exec("savepoint g");
-      await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_NOT_FOUND/);
-      await db.exec("rollback to savepoint g");
-      expect((await actRow(d.act_id)).state).toBe("proposed");
+      expect(await approve(d.act_id, d.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+      expect(await actRow(d.act_id)).toMatchObject({ state: "stale", applying_txid: null, approved_by: null });
       expect(await head()).toBe(before);
+      // the statement screen no longer offers the approval, nor the cancel
+      expect(await rpc("god_act_view", [d.act_id, holder])).toMatchObject({ state: "stale", can_approve: false, can_cancel: false });
     });
+  });
+
+  it("a delete's statement is checked again at approval: a dependent added or changed since makes the act stale (review round 3, M3)", async () => {
+    // each case changes what depends on the subject, never the subject's own row (its fingerprint is checked to stay the same), so
+    // only the statement built again tells. The stale answer comes before the delete's runner is asked for (T-GOD02-05)
+    const staleAfter = async (kind: string, id: string, change: () => Promise<unknown>) => {
+      await withRollback(db, async () => {
+        const d = await propose({ op: "god_delete", codes: ["C-26"], kind, id, actor: holder });
+        await change();
+        expect(await digest(kind, id)).toBe(d.subject_sha256);
+        const before = await head();
+        expect(await approve(d.act_id, d.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+        expect(await head()).toBe(before);
+      });
+    };
+    const p = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Deleted', $1) returning id`, [U.stephen]))[0].id;
+    const nine = "9".repeat(64);
+    await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 9, 'text/plain', 'attachments/nine', $2)`, [nine, member]);
+    const b9 = (await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [nine, p, member]))[0].id;
+    // a dependent added: another attachment of the project
+    await staleAfter("projects", p, () => q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [objectSha, p, member]));
+    // a dependent changed: the project's attachment tombstoned
+    await staleAfter("projects", p, () => q(`update object_bindings set tombstoned_at = now() where id = $1`, [b9]));
+    // the stored file: another attachment now names it, so the delete no longer removes it
+    await staleAfter("object_bindings", b9, () => q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [nine, project, member]));
+    // and nothing changed: the statement built again is the same, and the approval goes on to the operation (refused until T-GOD02-05)
+    const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
+    expect((await actRow(d.act_id)).state).toBe("proposed");
   });
 });
 
@@ -366,7 +398,7 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_nothing: 1 } })).rejects.toThrow(/p_nothing is not an argument/);
     await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "projects", id: project, actor: holder })).rejects.toThrow(/grant_god acts on a record of kind users/);
     await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "god_record", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/god_record is not one/);
-    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject digest does not match/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject fingerprint does not match/);
     await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
     expect(await count()).toBe(n);
   });
@@ -425,6 +457,22 @@ describe("only the act functions change an act's state (review round 2, N6; roun
     await expect(q(`update god_acts set statement = 'x' where id = $1`, [act])).rejects.toThrow(/only a GOD act's state changes/);
     await expect(q(`delete from god_acts where id = $1`, [act])).rejects.toThrow(/never deleted/);
     await expect(q(`truncate god_acts`)).rejects.toThrow(/never deleted/);
+    // the staging reset's exemption (tests/db.ts, remote mode; 0064's forbid_truncate the same): the migration role with the setting
+    // on truncates, as the reset's cascade through the acts' foreign keys to users needs (review round 3, H1)
+    await withRollback(db, async () => {
+      await q(`select set_config('cyberos.staging_reset', 'on', true)`);
+      await q(`truncate god_acts`);
+      expect(await f.count(`god_acts`)).toBe(0);
+    });
+    expect((await actRow(act)).state).toBe("proposed");
+    // and for the migration role alone: the service role with the setting on is refused
+    await withRollback(db, async () => {
+      await q(`grant truncate on god_acts to service_role`);   // the privilege for this transaction only, so the trigger is what answers
+      await q(`select set_config('cyberos.staging_reset', 'on', true)`);
+      await db.exec("savepoint t");
+      await expect(asRole(db, "service_role", () => q(`truncate god_acts`))).rejects.toThrow(/never deleted/);
+      await db.exec("rollback to savepoint t");
+    });
     await expect(q(`insert into god_acts (holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, request_id)
       values ($1, 'owner', 'grant_god', '{C-26}', 'users', $1, $2, 's', $3, $4)`, [U.stephen, "0".repeat(64), sha("s"), randomUUID()])).rejects.toThrow(/proposed only by propose_god_act/);
     expect((await actRow(act)).state).toBe("proposed");
@@ -453,6 +501,16 @@ describe("only the act functions change an act's state (review round 2, N6; roun
       await q(`select set_config('cyberos.core_write', 'restore', true)`);
       await insert();
       expect((await actRow(copy.id as string)).state).toBe("applied");
+    });
+    // the mark names a declared core writer: with `restore` no longer declared, the same insert is refused (review round 3, L3)
+    await withRollback(db, async () => {
+      await q(`select set_config('session_replication_role', 'replica', true)`);   // past module_core_writers' own immutability guard
+      await q(`delete from module_core_writers where name = 'restore'`);
+      await q(`select set_config('session_replication_role', 'origin', true)`);
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await db.exec("savepoint i");
+      await expect(insert()).rejects.toThrow(/proposed only by propose_god_act/);
+      await db.exec("rollback to savepoint i");
     });
   });
   it("the restore mark counts only in a session of the table owner's role: a name alone is refused (ADR-014 point 4; review round 2, H-A)", async () => {

@@ -2744,7 +2744,7 @@ CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; a god_acts; v_approver uuid; v_applied jsonb; v_sha text;
+declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text;
 begin
   perform maintenance_guard();
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
@@ -2765,15 +2765,26 @@ begin
   if p_statement_sha256 is distinct from a.statement_sha256 then
     raise exception 'ERR_UNPROCESSABLE: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. The fingerprint named is not this statement''s.' using errcode = 'P0001';
   end if;
-  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): nobody changes it between the digest read
-  -- below and the operation. FOR NO KEY UPDATE, so a foreign key's insert by the act's own operation (FOR KEY SHARE) is not
-  -- blocked by it (review round 2, M-A)
-  execute format('select 1 from public.%I where id = $1 for no key update', a.subject_kind) using a.subject_id;
+  select * into op from god_operations() o where o.name = a.operation;
+  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): nobody changes it between the fingerprint
+  -- read below and the operation.
+  -- A delete takes it FOR UPDATE, which also waits for and then holds off every foreign-key insert naming the subject (FOR KEY
+  -- SHARE), so the dependents read below are the ones the delete meets (review round 3, M3). Any other operation takes FOR NO KEY
+  -- UPDATE: an ordinary gate2_accept on the same submission locks the package FOR UPDATE, then takes KEY SHARE on the submission by
+  -- inserting its decision, while the act's own gate2_accept takes the package after this lock on the submission; FOR UPDATE here
+  -- would let the two deadlock (review rounds 2, M-A, and 3, L1). A transaction never conflicts with its own locks, so the act's
+  -- own insert is not the reason.
+  execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
+                 a.subject_kind) using a.subject_id;
   v_sha := god_subject_sha256(a.subject_kind, a.subject_id);
-  -- deleted since the statement: not found, rather than an answer about a record that is gone (review round 2, L-d)
-  if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  -- the holding and the subject as they are now: changed since the statement, the act is stale and nothing else changes
-  if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is distinct from a.subject_sha256 then
+  -- the holding, the subject and, for a delete, the statement as they are now (spec section 6, REQ-GOD-05): changed since the statement,
+  -- the act is stale and nothing else changes. A subject gone since the statement is a change like any other (review round 3, M1).
+  -- A delete's statement is built again and compared whole: its dependents, each with its fingerprint, and the stored file it
+  -- names (review round 3, M3). This comes before the operation runs, so a stale delete answers stale even while god_delete is
+  -- not yet on the installation.
+  if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is null or v_sha is distinct from a.subject_sha256
+     or (op.change = 'delete' and god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
+                                                a.directing_user_id, a.unattended) is distinct from a.statement) then
     update god_acts set state = 'stale', decided_at = now() where id = p_act;
     return god_act_fn_done(log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
       'state', 'stale', 'reason', 'statement_stale')));
@@ -4105,7 +4116,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: the direction token needs an expiry in the future' using errcode = 'P0001';
   end if;
   if p_token_sha256 is null or p_token_sha256 !~ '^[0-9a-f]{64}$' then
-    raise exception 'ERR_UNPROCESSABLE: the token digest must be 64 lowercase hexadecimal characters' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: the token fingerprint must be 64 lowercase hexadecimal characters' using errcode = 'P0001';
   end if;
   insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id)
     values (p_token_sha256, p_identity, p_actor, p_session_id, p_expires_at, p_request_id) returning id into v_id;
@@ -5753,12 +5764,17 @@ begin
   if tg_op = 'INSERT' then
     -- the restore of a backup loads every act as it was, in any state (0144's declared core writer; ADR-014 point 4; review round 1,
     -- H1). An owner-session writer: the mark counts only when the session's role is a member of the table owner's role, never by its
-    -- name alone (review round 2, H-A). T-MOD01-03's rework moves this check into one shared function that module_write_allowed
-    -- also calls; until it is on this branch, the check stands here next to the mark.
+    -- name alone (review round 2, H-A), and only while `restore` is a declared core writer (review round 3, L3). T-MOD01-03's
+    -- rework (impl/sdd-mod-01) puts its own owner-session check inline in module_write_allowed, and its test names that function as
+    -- the mark's one reader. At the merge, one of two things is done: one owner-session function that both guards call, or this
+    -- guard kept as a named second reader and that test amended to say so.
+    -- the declared writer is read inside, once the session is known to be the owner's: a client role reads no module_core_writers
     if current_setting('cyberos.core_write', true) = 'restore'
        and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name,
                        (select c.relowner from pg_class c where c.oid = tg_relid), 'member') then
-      return new;
+      if exists (select 1 from public.module_core_writers w where w.name = 'restore') then
+        return new;
+      end if;
     end if;
     if v_fn <> 'propose_god_act' or new.state <> 'proposed' or new.applying_txid is not null or new.approved_by is not null or new.decided_at is not null then
       raise exception 'ERR_UNPROCESSABLE: a GOD act is proposed only by propose_god_act, as proposed' using errcode = 'P0001';
@@ -5790,6 +5806,9 @@ CREATE OR REPLACE FUNCTION public.god_acts_no_truncate()
  SET search_path TO 'public'
 AS $function$
 begin
+  if current_setting('cyberos.staging_reset', true) = 'on' and current_user::text not in ('anon', 'authenticated', 'service_role') then
+    return null;
+  end if;
   raise exception 'ERR_UNPROCESSABLE: a GOD act is never deleted; it ends applied, cancelled or stale' using errcode = 'P0001';
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_acts_no_truncate()
@@ -5843,7 +5862,9 @@ begin
                  and rc.relname = cur->>'kind' and ra.attname = 'id'
                  and cl.relname not in ('god_record', 'god_acts', 'god_direction_tokens')
                order by 1, 2 loop
-      for r in execute format('select to_jsonb(t) as j, module_record_sha256(t) as sha from public.%I t where t.%I = $1', fk.kind, fk.col)
+      -- in a fixed order, so the statement built again at approval reads the same list when nothing changed (review round 3, M3)
+      for r in execute format('select j, sha from (select to_jsonb(t) as j, module_record_sha256(t) as sha from public.%I t where t.%I = $1) x'
+                              || ' order by coalesce(j->>''id'', j->>''seq'', sha)', fk.kind, fk.col)
                  using (cur->>'id')::uuid loop
         v_key := coalesce(r.j->>'id', r.j->>'seq', r.sha);
         if (fk.kind || ':' || v_key) = any(v_seen) then continue; end if;
@@ -8191,7 +8212,7 @@ begin
   v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
   if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if p_subject_sha256 is distinct from v_sha then
-    raise exception 'ERR_STALE: the subject digest does not match the record as it is now; read it again' using errcode = 'P0001';
+    raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
   end if;
   -- the arguments: the operation's own parameters, never its actor, its request, its subject or its kind
   if jsonb_typeof(v_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the arguments are an object' using errcode = 'P0001'; end if;
@@ -8230,13 +8251,19 @@ begin
   end if;
   if v_unattended then
     -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1)
-    -- FOR NO KEY UPDATE, not FOR UPDATE: it does not conflict with the FOR KEY SHARE a foreign key's insert takes, so the act's own
-    -- operation (gate2_accept inserting a decision that names the submission) does not wait on this lock (review round 2, M-A)
-    execute format('select 1 from public.%I where id = $1 for no key update', p_subject_kind) using p_subject_id;
+    -- FOR NO KEY UPDATE, not FOR UPDATE, for any operation but a delete: it does not conflict with the FOR KEY SHARE a foreign key's
+    -- insert takes in another transaction. An ordinary gate2_accept on the same submission locks the package FOR UPDATE, then takes
+    -- KEY SHARE on the submission by inserting its decision; the act's own gate2_accept takes the package after this lock on the
+    -- submission. With FOR UPDATE here the two orders would deadlock; with FOR NO KEY UPDATE the ordinary one passes and the act
+    -- waits for its package (review rounds 2, M-A, and 3, L1). A transaction never conflicts with its own locks, so the act's own
+    -- insert is not the reason. A delete takes FOR UPDATE, so no foreign-key insert naming the subject comes between the
+    -- dependents its statement lists and the delete (review round 3, M3; as in approve_god_act)
+    execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
+                   p_subject_kind) using p_subject_id;
     v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
     if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
     if v_sha is distinct from p_subject_sha256 then
-      raise exception 'ERR_STALE: the subject digest does not match the record as it is now; read it again' using errcode = 'P0001';
+      raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
     end if;
   end if;
   v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, p_subject_id, v_sha, v_args, t.person, v_unattended);
