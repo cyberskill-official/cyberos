@@ -312,8 +312,11 @@ class ReviewRefused(ConfigRefused):
 
 class NotRegular(ConfigRefused):
     """The pull request would merge something at sdd/sdd.toml that is not a regular file: a symlink (mode 120000, a blob
-    to git holding its target string), a directory or a submodule (review round 6, H1, L1). Every later run reads the
-    file from the base checkout, so it is refused whatever the approvals, as governed_paths.py refuses one."""
+    to git holding its target string), a directory or a submodule (review round 6, H1, L1). review-evidence and the
+    gate on a pull request read the file's blob with git show, so a symlink whose target is the file's own text reads
+    as that text there; what reads the checkout does not: the gate on a push, the weekly kit-update job and local
+    tools. For a directory or a submodule git show fails too. So it is refused whatever the approvals, as
+    governed_paths.py refuses one (review round 7, L2)."""
 
 
 class ConfigUnfetched(ConfigRefused):
@@ -383,9 +386,13 @@ REGULAR = ("100644", "100755")
 def _entry(root, rev, rel):
     """(mode, type) of `rel`'s tree entry in `rev` (a commit or a tree), as `git ls-tree` names them, or None when `rev`
     has no such path. Read from the tree alone, so a blob a partial clone cannot fetch still shows here. Raises
-    ConfigUnreadable when git cannot read `rev`."""
+    ConfigUnreadable when git cannot read `rev`; BlobUnreadable when `rev` reads as a tree but `git ls-tree` fails
+    on it all the same (an error or a timeout), so the caller asks for a re-run rather than taking it for a
+    revision git cannot read (review round 7, L1)."""
     out = _git_bytes(root, "ls-tree", "-z", "--full-tree", rev, "--", rel)
     if out is None:
+        if _git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}") is not None:
+            raise BlobUnreadable(f"git cannot list {rel} in {rev}")
         raise ConfigUnreadable(f"git cannot read {rev} in {root}")
     for rec in out.split(b"\0"):
         meta, _, name = rec.partition(b"\t")
@@ -401,20 +408,20 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
     a regular file (a symlink, a directory, a submodule), read from its tree entry before any blob; ConfigRefused when
     the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal), or one whose [review] review_config refuses
     (review_refusal), both judged against the base tip `base_rev` (default `before_rev`): the file that decides the
-    next run (review round 5, L1). ConfigUnfetched when git cannot read the object of a regular file it names;
-    ConfigUnreadable when git cannot read a revision. A directory or a submodule at sdd/sdd.toml in `before_rev` or
-    `base_rev` reads as no file there."""
+    next run (review round 5, L1). ConfigUnfetched when git cannot read the object of a regular file it names, or
+    cannot list the tree entry of a revision it reads (review round 7, L1); ConfigUnreadable when git cannot read a
+    revision. A directory or a submodule at sdd/sdd.toml in `before_rev` or `base_rev` reads as no file there."""
     out = [p for p in KIT_GUARDED if p in changed]
     if CONFIG_REL in changed:
-        after_entry = _entry(root, after_rev, CONFIG_REL)
-        if after_entry is not None and (after_entry[1] != "blob" or after_entry[0] not in REGULAR):
-            mode, kind = after_entry
-            raise NotRegular(f"{CONFIG_REL} is not a regular file (mode {mode} {kind})")
-        before_entry = _entry(root, before_rev, CONFIG_REL)
-        base_same = base_rev in (None, before_rev)
-        base_entry = before_entry if base_same else _entry(root, base_rev, CONFIG_REL)
         read = lambda rev, entry: _blob(root, rev, CONFIG_REL) if entry is not None and entry[1] == "blob" else None
+        base_same = base_rev in (None, before_rev)
         try:
+            after_entry = _entry(root, after_rev, CONFIG_REL)
+            if after_entry is not None and (after_entry[1] != "blob" or after_entry[0] not in REGULAR):
+                mode, kind = after_entry
+                raise NotRegular(f"{CONFIG_REL} is not a regular file (mode {mode} {kind})")
+            before_entry = _entry(root, before_rev, CONFIG_REL)
+            base_entry = before_entry if base_same else _entry(root, base_rev, CONFIG_REL)
             before, after = read(before_rev, before_entry), read(after_rev, after_entry)
             base = before if base_same else read(base_rev, base_entry)
         except BlobUnreadable as e:
@@ -490,9 +497,10 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
     except NotRegular as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",
-                       "review-evidence: failed — every later run of the gate and of review-evidence reads sdd/sdd.toml "
-                       "from the base branch as a regular file, and a symlink, a directory or a submodule there is not "
-                       "one; make it a regular file in this pull request (an approval does not change this)"]
+                       "review-evidence: failed — the gate on a push, the weekly kit-update job and local tools read "
+                       "sdd/sdd.toml from the checkout, where a symlink is not the file, and git show cannot read a "
+                       "directory or a submodule there either; make it a regular file in this pull request (an approval "
+                       "does not change this)"]
     except ReviewRefused as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",

@@ -20,9 +20,10 @@
 # review-evidence.yml or kit-update.yml: that one needs the approval above, whoever its author is. A pull request that
 # would merge an sdd/sdd.toml whose pin or off setting kit.py refuses fails whatever its approvals: every later run
 # of both checks would stop at `kit.py install`. So does one that would merge an sdd/sdd.toml whose [review] this
-# check would refuse (a [review] problem, or a file it cannot read), or that deletes sdd/sdd.toml: every later run of
-# review-evidence would fail on it. When git cannot read the pull request's sdd/sdd.toml at all, the check fails and
-# asks for a re-run. A run made while the
+# check would refuse (a [review] problem, or a file it cannot read), or that deletes sdd/sdd.toml or puts anything but
+# a regular file there (a symlink, a directory, a submodule): every later run of review-evidence would fail on it (on a
+# symlink, every run that reads the checked-out file). When git cannot read the pull request's sdd/sdd.toml at all,
+# the check fails and asks for a re-run. A run made while the
 # kit was off stays green until it runs again: after the pull request that turns the kit on again merges, re-run
 # review-evidence and the gate on every open pull request into the working branch.
 # It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
