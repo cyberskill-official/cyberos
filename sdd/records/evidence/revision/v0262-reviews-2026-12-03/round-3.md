@@ -15,4 +15,4 @@ Agent review - not a human review, not an approval. Reviewer: sdd-reviewer (sepa
 
 - L1 the manifest §1 omits rows GOD-02, GOD-03 and T-GOD02-06; L2 `scheduler_secret` fail or skip when unset, `health.ts` missing; L3 ADR-003's "creation" and a device an identity owns; L4 a directed act's material delivery and the job's life; L5 a result stored on holding alone; L6 row GOD-03 wording, `inference_job_view` for an identity's job.
 
-Not yet answered: the device-route design is put to Stephen first (manifest §5).
+The high went to Stephen as a design question; he chose option B (DEC-367). Answered in candidate 4 (manifest §5).
