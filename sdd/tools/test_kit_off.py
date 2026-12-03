@@ -1,0 +1,630 @@
+#!/usr/bin/env python3
+"""The whole sequence of AC-MOD-07 on a fixture project with a fake code host (T-KITOFF01-03; plan §6 row MOD-07,
+plan §23; REQ-KITOFF-01 to -07).
+
+The fixture project (fixtures/kit-off/) is scaffolded in a temporary directory by the pinned kit release's own
+sdd_init.py, in the installed form: sdd/kit.py and the pin are committed, the tools live in the git-ignored .sdd/kit/.
+The release is this directory's tools laid out as kit_release.py ships them; installing it is faked (copied), because
+the registry and the signature are kit.py's own tests (test_kit_install.py), not this one's.
+
+The fake code host keeps a bare repository, the pull requests with their authors and reviews, and runs the three
+workflow files the kit wrote into the project, as committed there: each run checks out what GitHub would (the merge
+of a pull request for `gate`, the base branch with its whole history and the sparse checkout for `review-evidence`,
+the pushed commit for a push, the working branch for the update job), then runs every step's own `run:` script under
+bash with the step's `if:`, `env:` and `${{ }}` expressions evaluated, a `gh` stub that answers the reviews and logs
+every call, and `python3` the interpreter running this test. `uses:` steps are what the host does itself.
+
+The sequence: the pull request that turns the kit off is judged with the kit on (non-exempt author: fails without an
+approval, passes with one; exempt author: passes with none) and merges; the update job opens no pull request; a pull
+request that breaks a records rule passes `gate` and `review-evidence` with no approval, both logs naming the commit
+that turned the kit off, and merges; each protected change (a [kit] pin key, sdd/kit.py, each of the three workflow
+files, an [enforcement], [roles] and [review] value, custody.baselines, approved.paths) still fails `review-evidence`
+without an approval and passes with one, for a non-exempt and an exempt author; the pull request that turns the kit on
+again changes only the off setting and passes with no approval; the first push after its merge runs every check and
+fails on the broken row. Every record, the pin and the installer are compared byte for byte, and no run writes a file.
+
+  python3 -m unittest sdd/tools/test_kit_off.py
+  SDD_FORCE_TOML_FALLBACK=1 python3 -m unittest sdd/tools/test_kit_off.py   # as on Python 3.10 (no tomllib)
+
+Python 3.10+, standard library only; needs git and bash.
+"""
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+KIT_REPO = HERE.parents[1]
+FIXTURE = HERE / "fixtures" / "kit-off"
+sys.path.insert(0, str(HERE))
+import sdd_config, sdd_init
+
+PROJECT = json.loads((FIXTURE / "project.json").read_text(encoding="utf-8"))
+BROKEN_ROW = (FIXTURE / "broken-row.md").read_text(encoding="utf-8")
+PIN, LOGINS, OFF = PROJECT["pin"], PROJECT["logins"], PROJECT["off_line"]
+EXEMPT, WRITER, APPROVER = LOGINS["exempt"], LOGINS["non_exempt"], LOGINS["approver"]
+GIT_ID = ["-c", "user.name=kit-off-test", "-c", "user.email=kit-off@test.invalid", "-c", "commit.gpgsign=false",
+          "-c", "init.defaultBranch=main", "-c", "core.hooksPath=/dev/null"]
+WORKFLOWS = ("sdd-gate.yml", "review-evidence.yml", "kit-update.yml")   # the three an installed kit writes
+
+
+def git(cwd, *args, check=True):
+    r = subprocess.run(["git", *GIT_ID, *args], cwd=cwd, capture_output=True, text=True, timeout=120)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} in {cwd}: {r.stdout}{r.stderr}")
+    return r.stdout.strip()
+
+
+# --- the workflow files, read as GitHub reads the subset the kit's templates use ----------------------------------------
+def _indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def _value(text):   # a scalar after "key:", without a trailing comment
+    text = text.strip()
+    if text.startswith(("'", '"')): return text[1:text.index(text[0], 1)]
+    return re.sub(r"\s+#.*$", "", text)
+
+
+def parse_workflow(text):
+    """{job: {"if", "needs", "outputs": {k: expr}, "steps": [{"name", "id", "if", "uses", "env": {}, "run"}]}}"""
+    lines = text.splitlines()
+    i = lines.index("jobs:") + 1
+    jobs, job, step, n = {}, None, None, len(lines)
+    while i < n:
+        line = lines[i]
+        if not line.strip() or line.lstrip().startswith("#"): i += 1; continue
+        ind = _indent(line)
+        if ind == 2:
+            job = jobs.setdefault(line.strip().rstrip(":"), {"if": None, "needs": None, "outputs": {}, "steps": []}); step = None
+        elif ind == 4 and job is not None:
+            key, _, rest = line.strip().partition(":")
+            if key in ("if", "needs"): job[key] = _value(rest)
+            elif key == "outputs":
+                i += 1
+                while i < n and (not lines[i].strip() or _indent(lines[i]) >= 6):
+                    if lines[i].strip(): k, _, v = lines[i].strip().partition(":"); job["outputs"][k] = v.strip()
+                    i += 1
+                continue
+        elif ind == 6 and line.lstrip().startswith("- "):
+            step = {"name": None, "id": None, "if": None, "uses": None, "env": {}, "run": None}
+            job["steps"].append(step)
+            lines[i] = " " * 8 + line.lstrip()[2:]   # the first key, read below like the others
+            continue
+        elif ind == 8 and step is not None:
+            key, _, rest = line.strip().partition(":")
+            if key in ("name", "id", "if", "uses"): step[key] = _value(rest)
+            elif key == "env":
+                i += 1
+                while i < n and (not lines[i].strip() or _indent(lines[i]) >= 10):
+                    if lines[i].strip() and not lines[i].lstrip().startswith("#"):
+                        k, _, v = lines[i].strip().partition(":"); step["env"][k] = v.strip()
+                    i += 1
+                continue
+            elif key == "run":
+                if rest.strip() == "|":
+                    body, i = [], i + 1
+                    while i < n and (not lines[i].strip() or _indent(lines[i]) >= 10):
+                        body.append(lines[i][10:]); i += 1
+                    step["run"] = "\n".join(body).rstrip("\n") + "\n"
+                    continue
+                step["run"] = rest.strip() + "\n"
+        i += 1
+    return jobs
+
+
+def evaluate(expr, ctx):
+    """A `${{ }}` expression of the subset the templates use: always(), ==, !=, ||, 'literals' and context paths."""
+    expr = expr.strip()
+    if expr == "always()": return True
+    for op in ("!=", "=="):
+        if op in expr:
+            a, b = (evaluate(x, ctx) for x in expr.split(op, 1))
+            return (str(a) == str(b)) == (op == "==")
+    if "||" in expr:
+        v = ""
+        for part in expr.split("||"):
+            v = evaluate(part, ctx)
+            if v: return v
+        return v
+    if expr.startswith("'") and expr.endswith("'"): return expr[1:-1]
+    cur = ctx
+    for k in expr.split("."):
+        cur = cur.get(k, "") if isinstance(cur, dict) else ""
+    return cur
+
+
+def expand(text, ctx):
+    return re.sub(r"\$\{\{(.*?)\}\}", lambda m: str(evaluate(m.group(1), ctx)), text)
+
+
+class Run:
+    """One workflow run: passed, its log, each step's outcome by name, and the files of its checkout before and after."""
+    def __init__(self, workflow, event):
+        self.workflow, self.event, self.log, self.outcomes, self.passed = workflow, event, [], {}, True
+        self.before = self.after = None
+
+    @property
+    def text(self): return "\n".join(self.log)
+
+    def __repr__(self): return f"<{self.workflow} {self.event} passed={self.passed}>\n{self.text[-3000:]}"
+
+
+# --- the fake code host ------------------------------------------------------------------------------------------------
+INSTALL = re.compile(r"""kit\.py["']? install\b""")   # the steps that install the pinned release
+# no run reaches a network: a proxy nobody listens on, and the gh stub below
+NO_NETWORK = {"HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
+              "http_proxy": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9", "NO_PROXY": "", "no_proxy": ""}
+GH_STUB = r"""#!/bin/bash
+# the code host's API as review_evidence.py and the update job call it: reviews of a pull request, nothing else
+printf '%s\n' "$*" >> "$FAKE_GH/calls"
+if [ "$1 $2" = "api --paginate" ]; then
+  case "$3" in
+    "repos/$FAKE_REPO/pulls/"*/reviews) n=${3#repos/$FAKE_REPO/pulls/}; n=${n%/reviews}; cat "$FAKE_GH/reviews-$n.jsonl"; exit 0 ;;
+  esac
+fi
+echo "fake gh: not answered: $*" >&2
+exit 1
+"""
+
+
+class Host:
+    def __init__(self, tmp):
+        self.tmp, self.n = tmp, 0
+        self.origin = tmp / "origin.git"
+        self.dev = tmp / "dev"
+        self.gh = tmp / "gh"; self.gh.mkdir()
+        self.bin = tmp / "bin"; self.bin.mkdir()
+        (self.bin / "gh").write_text(GH_STUB); (self.bin / "gh").chmod(0o755)
+        (self.bin / "python3").write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n'); (self.bin / "python3").chmod(0o755)
+        (self.gh / "calls").write_text("")
+        self.prs, self.runs = {}, 0
+        self.release = tmp / "release" / ".sdd" / "kit"
+        self.build_release()
+
+    # the pinned release, as kit_release.py lays it out and kit.py install unpacks it under .sdd/kit/
+    def build_release(self):
+        tools = self.release / "sdd/tools"
+        tools.mkdir(parents=True)
+        for t in sdd_init.TOOLS + [sdd_init.INSTALLER]:
+            if not t.startswith("test_"): shutil.copy2(HERE / t, tools / t)
+        shutil.copytree(HERE / "templates", tools / "templates", ignore=shutil.ignore_patterns("__pycache__"))
+        (tools / sdd_init.SIGNER).write_text(PIN["signer"] + "\n", encoding="utf-8")
+        (tools / "kit-version").write_text(PIN["version"] + "\n", encoding="utf-8")
+        for w in sdd_init.WORKFLOWS:
+            (self.release / ".github/workflows").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(KIT_REPO / ".github/workflows" / w, self.release / ".github/workflows" / w)
+        (self.release / "docs/guide").mkdir(parents=True)
+        shutil.copy2(KIT_REPO / "docs/guide/kit.md", self.release / "docs/guide/kit.md")
+        (self.release / ".installed").write_text(json.dumps({k: PIN[k] for k in ("package", "version", "sha256")}) + "\n")
+
+    def install(self, checkout):   # stands in for `python3 -I sdd/kit.py install`: the same release, already verified
+        shutil.copytree(self.release, checkout / ".sdd/kit")
+
+    def scaffold(self):
+        """The fixture project, scaffolded by the release's own sdd_init.py and pushed as the working branch."""
+        work = self.tmp / "scaffold"
+        v = PROJECT["values"]
+        flags = []
+        for name, value in v.items(): flags += [sdd_init.FLAGS[name], value]
+        r = subprocess.run([sys.executable, "-B", str(self.release / "sdd/tools/sdd_init.py"), "init", str(work), "--no-input", *flags],
+                           capture_output=True, text=True, timeout=300, env=self.env())
+        if r.returncode != 0: raise RuntimeError(f"sdd_init init failed:\n{r.stdout}{r.stderr}")
+        git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        git(work, "init", "-q", "-b", "main")
+        git(work, "add", "-A"); git(work, "commit", "-q", "-m", "sdd: kit")
+        git(work, "push", "-q", str(self.origin), "main")
+        git(self.tmp, "clone", "-q", str(self.origin), str(self.dev))
+        return work
+
+    def env(self, extra=None):
+        env = {k: v for k, v in os.environ.items()
+               if not (k.startswith(("GITHUB_", "SDD_", "RUNNER_")) and k != "SDD_FORCE_TOML_FALLBACK")}
+        env.update({"PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "FAKE_GH": str(self.gh),
+                    "FAKE_REPO": PROJECT["repository"], "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1",
+                    **NO_NETWORK})
+        env.update(extra or {})
+        return env
+
+    # --- branches and pull requests
+    def main_sha(self): return git(self.origin, "rev-parse", "main")
+
+    def show(self, rev, path):
+        r = subprocess.run(["git", "show", f"{rev}:{path}"], cwd=self.origin, capture_output=True, timeout=60)
+        return r.stdout if r.returncode == 0 else None
+
+    def branch(self, name, edits, base="main"):
+        """A branch with one commit from `base`: edits {path: text, None (delete) or a callable(old text) -> text}."""
+        git(self.dev, "fetch", "-q", "origin")
+        git(self.dev, "checkout", "-q", "-B", name, f"origin/{base}")
+        for rel, new in edits.items():
+            p = self.dev / rel
+            if new is None: p.unlink(); continue
+            if callable(new): new = new(p.read_text(encoding="utf-8"))
+            p.parent.mkdir(parents=True, exist_ok=True); p.write_text(new, encoding="utf-8")
+        git(self.dev, "add", "-A"); git(self.dev, "commit", "-q", "-m", name)
+        git(self.dev, "push", "-q", "-f", "origin", f"{name}:{name}")
+        return git(self.dev, "rev-parse", "HEAD")
+
+    def open_pr(self, author, branch):
+        self.n += 1
+        head = git(self.origin, "rev-parse", branch)
+        git(self.origin, "update-ref", f"refs/pull/{self.n}/head", head)
+        self.prs[self.n] = {"author": author, "branch": branch, "head": head, "reviews": [], "state": "open"}
+        return self.n
+
+    def review(self, n, login, state="APPROVED", commit=None):
+        self.prs[n]["reviews"].append({"user": {"login": login, "type": "User"}, "state": state, "body": "",
+                                       "commit_id": commit or self.prs[n]["head"]})
+
+    def merge(self, n):
+        pr = self.prs[n]
+        work = self.tmp / f"merge-{n}"
+        git(self.tmp, "clone", "-q", str(self.origin), str(work))
+        git(work, "merge", "-q", "--no-ff", "-m", f"Merge pull request #{n} from {pr['branch']}", pr["head"])
+        git(work, "push", "-q", "origin", "main")
+        pr["state"] = "merged"
+        shutil.rmtree(work)
+        return self.main_sha()
+
+    # --- runs
+    def checkout(self, ref=None, merge=None, sparse=None):
+        self.runs += 1
+        d = self.tmp / f"run-{self.runs}"
+        git(self.tmp, "clone", "-q", "--no-checkout", str(self.origin), str(d))
+        if sparse:
+            git(d, "sparse-checkout", "set", "--no-cone", *sparse)
+        git(d, "checkout", "-q", "--detach", ref)
+        if merge:   # refs/pull/N/merge: the head merged into the base
+            git(d, "merge", "-q", "--no-ff", "-m", "merge", merge)
+        return d
+
+    def pr_context(self, n):
+        pr = self.prs[n]
+        base = self.main_sha()
+        return {"event_name": "pull_request", "base_ref": "main", "repository": PROJECT["repository"], "token": "fake-token",
+                "event": {"pull_request": {"number": str(n), "user": {"login": pr["author"]},
+                                           "base": {"ref": "main", "sha": base}, "head": {"sha": pr["head"]}}}}
+
+    def gate_pr(self, n):
+        ctx = self.pr_context(n)
+        co = self.checkout(ctx["event"]["pull_request"]["base"]["sha"], merge=self.prs[n]["head"])
+        ctx["sha"] = git(co, "rev-parse", "HEAD")
+        return self.run("sdd-gate.yml", "gate", ctx, co, extra={"GITHUB_BASE_REF": "main"})
+
+    def gate_push(self):
+        sha = self.main_sha()
+        co = self.checkout(sha)
+        return self.run("sdd-gate.yml", "gate", {"event_name": "push", "sha": sha, "repository": PROJECT["repository"],
+                                                 "token": "fake-token", "event": {}}, co)
+
+    def review_evidence(self, n):
+        ctx = self.pr_context(n)
+        ctx["sha"] = ctx["event"]["pull_request"]["base"]["sha"]
+        with open(self.gh / f"reviews-{n}.jsonl", "w", encoding="utf-8") as f:
+            for rv in self.prs[n]["reviews"]: f.write(json.dumps(rv) + "\n")
+        co = self.checkout("origin/main", sparse=["/sdd/kit.py", "/sdd/sdd.toml"])   # ref: base.ref, fetch-depth 0
+        return self.run("review-evidence.yml", "review-evidence", ctx, co)
+
+    def update_job(self):
+        sha = self.main_sha()
+        co = self.checkout(sha)
+        return self.run("kit-update.yml", None, {"event_name": "schedule", "sha": sha, "repository": PROJECT["repository"],
+                                                 "token": "fake-token", "event": {}}, co)
+
+    def run(self, workflow, only_job, github, co, extra=None):
+        """Run the workflow file in the checkout `co`, as GitHub reads it: from the pull request's head on a pull request
+        (its merge ref; the base changes no workflow file in this sequence), else from the commit run."""
+        rev = github["event"]["pull_request"]["head"]["sha"] if github["event"].get("pull_request") else github["sha"]
+        jobs = parse_workflow(self.show(rev, f".github/workflows/{workflow}").decode("utf-8"))
+        run = Run(workflow, github["event_name"])
+        temp = self.tmp / f"runner-{self.runs}"; temp.mkdir()
+        run.before = tree(co)
+        needs = {}
+        for name, job in jobs.items():
+            if only_job and name != only_job: continue
+            ctx = {"github": github, "secrets": {}, "steps": {}, "runner": {"temp": str(temp)}, "needs": needs}
+            if job["if"] and not evaluate(job["if"], ctx):
+                run.outcomes[f"job:{name}"] = "skipped"; run.log.append(f"== job {name}: skipped"); continue
+            if job["needs"] and any(needs.get(j, {}).get("result") != "success" for j in re.findall(r"[\w-]+", job["needs"])):
+                run.outcomes[f"job:{name}"] = "skipped"; continue
+            failed = False
+            for i, st in enumerate(job["steps"]):
+                label = st["name"] or st["uses"] or f"step {i}"
+                cond = st["if"]
+                go = (not failed or (cond and "always()" in cond)) and (not cond or bool(evaluate(cond, ctx)))
+                if not go:
+                    run.outcomes[label] = "skipped"; run.log.append(f"-- {label}: skipped"); continue
+                if st["uses"]:   # checkout, artifacts: what the host does itself
+                    run.outcomes[label] = "host"; continue
+                if INSTALL.search(st["run"]):
+                    self.install(co); run.outcomes[label] = "success"
+                    run.log.append(f"-- {label}: the pinned release installed (faked)"); continue
+                out_file = temp / f"output-{i}"; out_file.write_text("")
+                script = temp / f"step-{i}.sh"; script.write_text(expand(st["run"], ctx))
+                env = self.env({"GITHUB_OUTPUT": str(out_file), "RUNNER_TEMP": str(temp), "GITHUB_SHA": github["sha"],
+                                "GITHUB_EVENT_NAME": github["event_name"], "GITHUB_REPOSITORY": github["repository"],
+                                **(extra or {}), **{k: str(expand(v, ctx)) for k, v in st["env"].items()}})
+                r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)], cwd=co, env=env,
+                                   capture_output=True, text=True, timeout=600)
+                run.log.append(f"-- {label}: exit {r.returncode}\n{r.stdout}{r.stderr}")
+                outputs = dict(l.split("=", 1) for l in out_file.read_text().splitlines() if "=" in l)
+                if st["id"]: ctx["steps"][st["id"]] = {"outputs": outputs}
+                run.outcomes[label] = "success" if r.returncode == 0 else "failure"
+                if r.returncode != 0: failed = True
+            needs[name] = {"result": "failure" if failed else "success",
+                           "outputs": {k: expand(v, ctx) for k, v in job["outputs"].items()}}
+            run.outcomes[f"job:{name}"] = needs[name]["result"]
+            if failed: run.passed = False
+        run.after = tree(co)
+        return run
+
+
+def tree(root):
+    """Every file of a checkout (and of its installed kit), by bytes; git's own files, bytecode and the read-only view's
+    output (sdd_view.py --out sdd-view/, the gate's artifact) left out."""
+    out = {}
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if p.is_dir() or rel.startswith((".git/", "sdd-view/")) or "__pycache__" in rel: continue
+        out[rel] = p.read_bytes()
+    return out
+
+
+def kept(host, rev):
+    """What AC-MOD-07 keeps byte for byte, as committed at `rev`: every record, the pin, the installer."""
+    files = git(host.origin, "ls-tree", "-r", "--name-only", rev, "--", "sdd/records").splitlines()
+    out = {f: host.show(rev, f) for f in files}
+    toml = host.show(rev, "sdd/sdd.toml").decode("utf-8")
+    out["[kit] pin"] = "".join(l for l in toml.splitlines(keepends=True)
+                               if re.match(r"\s*(package|version|sha256|signer)\s*=", l) and l in kit_table(toml)).encode()
+    out["sdd/kit.py"] = host.show(rev, "sdd/kit.py")
+    return out
+
+
+def kit_table(toml):
+    return toml.split("\n[kit]\n", 1)[1].split("\n[", 1)[0] + "\n"
+
+
+# --- the protected changes of AC-MOD-07 (proposal 35, REQ-KITOFF-03) ---------------------------------------------------
+def _sub(old, new):
+    def f(text):
+        if old not in text: raise AssertionError(f"fixture: {old!r} not in the file")
+        return text.replace(old, new, 1)
+    return f
+
+
+PROTECTED = {
+    "pin key": {"sdd/sdd.toml": _sub(f'version = "{PIN["version"]}"', 'version = "1.2.4"')},
+    "installer": {"sdd/kit.py": lambda t: t + "# changed\n"},
+    "gate workflow": {".github/workflows/sdd-gate.yml": lambda t: t + "# changed\n"},
+    "review workflow": {".github/workflows/review-evidence.yml": lambda t: t + "# changed\n"},
+    "update workflow": {".github/workflows/kit-update.yml": lambda t: t + "# changed\n"},
+    "enforcement value": {"sdd/sdd.toml": _sub("live_session_hours = 6", "live_session_hours = 9")},
+    "roles value": {"sdd/sdd.toml": _sub('evidence_reviewer = "Kit Reviewer"', 'evidence_reviewer = "Other Reviewer"')},
+    "review value": {"sdd/sdd.toml": _sub('approvers = ["kit-owner", "kit-reviewer"]', 'approvers = ["kit-owner", "kit-reviewer", "kit-writer"]')},
+    "custody.baselines": {"sdd/sdd.toml": _sub("baselines = []", 'baselines = [{version = "v0.1", path = "docs/b.md"}]')},
+    "approved.paths": {"sdd/sdd.toml": _sub('"sdd/tasks"]', '"sdd/tasks", "docs/approved"]')},
+}
+
+
+class KitOffSequence(unittest.TestCase):
+    """AC-MOD-07, once through in setUpClass; each test reads one part of what the sequence recorded."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="sdd-kit-off-"))
+        try:
+            cls._sequence()
+        except BaseException:
+            shutil.rmtree(cls.tmp, ignore_errors=True)
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @classmethod
+    def _sequence(cls):
+        h = cls.host = Host(cls.tmp)
+        h.scaffold()
+        r = cls.r = {}
+        r["start push"] = h.gate_push()
+        cls.kept_before = kept(h, "main")
+        cls.start = h.main_sha()
+
+        # 1. the pull request that turns the kit off, judged with the kit on (REQ-KITOFF-04, -05; U-57 B)
+        h.branch("turn-off", {"sdd/sdd.toml": lambda t: t + OFF})
+        writer = h.open_pr(WRITER, "turn-off")
+        r["off writer gate"] = h.gate_pr(writer)
+        r["off writer, no approval"] = h.review_evidence(writer)
+        h.review(writer, WRITER)                       # the author's own approval never counts
+        h.review(writer, APPROVER, commit="0" * 40)    # nor one on another commit
+        r["off writer, no valid approval"] = h.review_evidence(writer)
+        h.review(writer, APPROVER)
+        r["off writer, approved"] = h.review_evidence(writer)
+        owner = h.open_pr(EXEMPT, "turn-off")
+        r["off exempt, no approval"] = h.review_evidence(owner)
+        cls.off_merge = h.merge(owner)                 # the owner turns the kit off alone
+        r["after off push"] = h.gate_push()
+        r["update job"] = h.update_job()
+
+        # 2. a pull request that breaks a records rule, with no approval
+        h.branch("broken-row", {"sdd/records/decisions.md": lambda t: t + BROKEN_ROW})
+        broken = h.open_pr(WRITER, "broken-row")
+        r["broken gate"] = h.gate_pr(broken)
+        r["broken review"] = h.review_evidence(broken)
+        h.merge(broken)
+        r["after broken push"] = h.gate_push()
+        r["update job after broken"] = h.update_job()
+
+        # 3. each protected change, by a non-exempt and an exempt author, without and with an approval
+        cls.protected = {}
+        for name, edits in PROTECTED.items():
+            h.branch("protected-" + name.replace(" ", "-").replace(".", "-"), edits)
+            for author in (WRITER, EXEMPT):
+                n = h.open_pr(author, "protected-" + name.replace(" ", "-").replace(".", "-"))
+                without = h.review_evidence(n)
+                h.review(n, APPROVER)   # neither author is the approver
+                cls.protected[(name, author)] = (without, h.review_evidence(n))
+
+        # 4. the pull request that turns the kit on again changes only the off setting
+        h.branch("turn-on", {"sdd/sdd.toml": lambda t: t.replace(OFF, "", 1)})
+        on = h.open_pr(WRITER, "turn-on")
+        r["on gate"] = h.gate_pr(on)
+        r["on review"] = h.review_evidence(on)
+        cls.before_on = h.main_sha()
+        cls.on_merge = h.merge(on)
+        cls.kept_after = kept(h, "main")
+
+        # 5. the first push after it runs every check in full
+        r["first push"] = h.gate_push()
+        r["update job on"] = h.update_job()
+
+    def since(self):
+        return f"kit off since {self.off_merge}"
+
+    def assertRun(self, run, passed):
+        self.assertEqual(run.passed, passed, repr(run))
+
+    # --- the fixture
+    def test_the_fixture_is_the_installed_kit_and_passes_with_the_kit_on(self):
+        self.assertRun(self.r["start push"], True)
+        self.assertIn("0 failure(s)", self.r["start push"].text)
+        self.assertNotIn("kit off since", self.r["start push"].text)
+        toml = self.host.show(self.start, "sdd/sdd.toml").decode()
+        for k in ("package", "version", "sha256"): self.assertIn(f'{k} = "{PIN[k]}"', kit_table(toml))
+        self.assertEqual(self.host.show(self.start, "sdd/kit.py"), (HERE / "kit.py").read_bytes())
+        for wf in WORKFLOWS: self.assertIsNotNone(self.host.show(self.start, f".github/workflows/{wf}"), wf)
+
+    # --- 1. turning it off is judged with the kit on
+    def test_turning_off_by_a_non_exempt_author_needs_an_approval(self):
+        self.assertRun(self.r["off writer gate"], True)
+        self.assertNotIn("kit off since", self.r["off writer gate"].text)
+        for key in ("off writer, no approval", "off writer, no valid approval"):
+            self.assertRun(self.r[key], False)
+            self.assertNotIn("kit off since", self.r[key].text)
+        self.assertRun(self.r["off writer, approved"], True)
+
+    def test_turning_off_by_an_exempt_author_needs_none(self):
+        self.assertRun(self.r["off exempt, no approval"], True)
+        self.assertIn("approval optional", self.r["off exempt, no approval"].text)
+        self.assertNotIn("kit off since", self.r["off exempt, no approval"].text)
+
+    def test_the_commit_that_turned_it_off_is_the_merge_on_the_first_parent_history(self):
+        parents = git(self.host.origin, "rev-list", "--parents", "-n", "1", self.off_merge).split()
+        self.assertEqual(len(parents), 3)   # a merge commit: the pull request's own commit is not the one named
+        for key in ("after off push", "after broken push"):
+            self.assertRun(self.r[key], True)
+            self.assertIn(self.since(), self.r[key].text)
+
+    # --- 2. while off
+    def test_a_broken_row_passes_gate_and_review_evidence_while_off_and_each_log_names_the_commit(self):
+        for key in ("broken gate", "broken review"):
+            run = self.r[key]
+            self.assertRun(run, True)
+            self.assertIn(self.since(), run.text)
+            self.assertIn("the kit is off in this repository", run.text)
+        gate = self.r["broken gate"]
+        self.assertEqual(gate.outcomes["Generated status blocks are current"], "skipped")
+        self.assertIn("the check passes without checking", gate.text)
+        self.assertEqual(self.host.show("main", "sdd/records/decisions.md")[-len(BROKEN_ROW.encode()):], BROKEN_ROW.encode())
+
+    def test_the_update_job_looks_for_nothing_and_opens_no_pull_request(self):
+        for key in ("update job", "update job after broken"):
+            run = self.r[key]
+            self.assertRun(run, True)
+            self.assertIn(f"kit: off since {self.off_merge}", run.text)
+            self.assertEqual(run.outcomes["Newer release, verified with the pinned signer"], "skipped")
+            self.assertEqual(run.outcomes["job:propose"], "skipped")
+        calls = (self.host.gh / "calls").read_text()
+        self.assertNotIn("pr ", calls)   # no `gh pr list`, no `gh pr create`, in any run
+        self.assertEqual(sorted({l.split()[2].rsplit("/", 1)[-1] for l in calls.splitlines()}), ["reviews"])
+
+    def test_each_protected_change_still_needs_an_approval_whoever_the_author(self):
+        self.assertEqual(len(self.protected), 2 * len(PROTECTED))
+        for (name, author), (without, approved) in self.protected.items():
+            with self.subTest(change=name, author=author):
+                self.assertRun(without, False)
+                self.assertIn(self.since(), without.text)
+                self.assertIn("no author exempt", without.text)
+                self.assertRun(approved, True)
+
+    # --- 4. and 5. turning it on again, and the first push after it
+    def test_turning_on_changes_only_the_off_setting_and_passes_with_the_kit_off(self):
+        for key in ("on gate", "on review"):
+            self.assertRun(self.r[key], True)
+            self.assertIn(self.since(), self.r[key].text)
+        self.assertIn("changes nothing the review rule still covers", self.r["on review"].text)
+        self.assertEqual(self.host.prs[max(self.host.prs)]["reviews"], [])   # merged with no review at all
+
+    def test_the_first_push_after_turning_on_runs_every_check_and_fails_on_the_broken_row(self):
+        run = self.r["first push"]
+        self.assertRun(run, False)
+        self.assertNotIn("kit off since", run.text)
+        self.assertIn("kit: on", run.text)
+        self.assertEqual(run.outcomes["Records check"], "failure")
+        self.assertRegex(run.text, r"FAIL: decisions not in the standing register.*DEC-001")
+        self.assertEqual(run.outcomes["Read-only view of the records (sdd_view.py)"], "success")   # if: always()
+        upd = self.r["update job on"]   # the update job looks again: its registry step runs, and fails here offline
+        self.assertIn("kit: on", upd.text)
+        self.assertEqual(upd.outcomes["Newer release, verified with the pinned signer"], "failure", repr(upd))
+        self.assertIn("cannot reach", upd.text)
+
+    # --- what stays (REQ-KITOFF-07)
+    def test_every_record_the_pin_and_the_installer_are_byte_identical(self):
+        before, after = self.kept_before, self.kept_after
+        self.assertEqual(sorted(before), sorted(after))
+        for key in before:
+            with self.subTest(key):
+                if key == "sdd/records/decisions.md":   # the one row a pull request merged while off, and nothing else
+                    self.assertEqual(after[key], before[key] + BROKEN_ROW.encode())
+                else:
+                    self.assertEqual(after[key], before[key])
+        self.assertEqual(self.kept_before["sdd/kit.py"], (HERE / "kit.py").read_bytes())
+        self.assertTrue(self.kept_before["[kit] pin"].count(b"\n") == 4)
+        # the merged configuration is the one turned off, less its off line: the turning-on pull request changed nothing else
+        self.assertEqual(self.host.show(self.on_merge, "sdd/sdd.toml"), self.host.show(self.start, "sdd/sdd.toml"))
+        self.assertEqual(self.host.show(self.before_on, "sdd/sdd.toml"), self.host.show(self.start, "sdd/sdd.toml") + OFF.encode())
+
+    def test_no_run_writes_a_file(self):
+        runs = list(self.r.values()) + [x for pair in self.protected.values() for x in pair]
+        for run in runs:
+            with self.subTest(run=f"{run.workflow} {run.event}"):
+                installed = {k for k in run.after if k.startswith(".sdd/kit/")}
+                after = {k: v for k, v in run.after.items() if k not in installed}
+                self.assertEqual(after, run.before)
+
+    # --- CyberOS itself (D-064, proposal 33)
+    def test_the_cyberos_configuration_has_no_such_setting(self):
+        cfg, _ = sdd_config.load(KIT_REPO / "sdd/sdd.toml")
+        self.assertFalse(sdd_config.kit_off(cfg))
+        text = (KIT_REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
+        self.assertNotIn("\n[kit]\n", "\n" + text)
+
+
+class WorkflowReader(unittest.TestCase):
+    """The fake host's reading of the workflow files: the steps it runs are the templates' own."""
+
+    def test_steps_and_conditions_are_read(self):
+        jobs = parse_workflow((HERE / "templates/kit-update.yml").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(jobs), ["check", "propose"])
+        self.assertEqual(jobs["propose"]["if"], "needs.check.outputs.changed == 'true'")
+        names = [s["name"] or s["uses"] for s in jobs["check"]["steps"]]
+        self.assertEqual(len(names), 4)
+        kit = jobs["check"]["steps"][1]
+        self.assertEqual(kit["id"], "kit"); self.assertIn("sdd/kit.py state --root . --ref HEAD", kit["run"])
+        self.assertEqual(jobs["check"]["steps"][2]["if"], "steps.kit.outputs.off != 'true'")
+        gate = parse_workflow((HERE / "templates/sdd-gate.yml").read_text(encoding="utf-8"))["gate"]["steps"]
+        rec = [s for s in gate if s["name"] == "Records check"][0]
+        self.assertEqual(rec["env"], {"SDD_KIT_REF": "${{ github.event.pull_request.base.sha || github.sha }}"})
+
+    def test_expressions(self):
+        ctx = {"github": {"sha": "s", "event": {"pull_request": {"base": {"sha": "b"}}}}, "steps": {"kit": {"outputs": {"off": "true"}}}}
+        self.assertEqual(expand("${{ github.event.pull_request.base.sha || github.sha }}", ctx), "b")
+        self.assertEqual(expand("${{ github.event.pull_request.base.sha || github.sha }}", {"github": {"sha": "s", "event": {}}}), "s")
+        self.assertFalse(evaluate("steps.kit.outputs.off != 'true'", ctx))
+        self.assertTrue(evaluate("steps.up.outputs.changed != 'true'", ctx))
+        self.assertTrue(evaluate("always()", ctx))
+
+
+if __name__ == "__main__":
+    unittest.main()
