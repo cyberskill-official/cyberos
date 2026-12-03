@@ -662,9 +662,19 @@ class KitOffSequence(unittest.TestCase):
         self.assertEqual(sorted({l.split()[2].rsplit("/", 1)[-1] for l in calls.splitlines()}), ["reviews"])
 
     def test_each_protected_change_still_needs_an_approval_whoever_the_author(self):
+        import sdd_config
+        subset = sdd_config._toml_reader()[1] != "tomllib"   # Python 3.10, or SDD_FORCE_TOML_FALLBACK=1
         self.assertEqual(len(self.protected), 2 * len(PROTECTED))
         for (name, author), (without, approved) in self.protected.items():
             with self.subTest(change=name, author=author):
+                if subset and name == "custody.baselines":
+                    # an inline table is valid TOML outside the subset: without tomllib review_config could not read
+                    # it as the base on the next run, so it is refused, approved or not (review round 4, ruling on M1)
+                    for run in (without, approved):
+                        self.assertRun(run, False)
+                        self.assertIn("review-evidence refuses sdd/sdd.toml", run.text)
+                        self.assertIn("outside the TOML subset read without tomllib", run.text)
+                    continue
                 self.assertRun(without, False)
                 self.assertIn(self.since(), without.text)
                 self.assertIn("no author exempt", without.text)

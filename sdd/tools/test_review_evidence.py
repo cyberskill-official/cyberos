@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review_evidence.verdict, decide and review_config (DEC-070, DEC-077, DEC-086, DEC-099)."""
-import re, sys, unittest, unittest.mock
+import importlib.util, re, sys, unittest, unittest.mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contextlib, io
@@ -98,7 +98,8 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
                     ("wrong type", "[review]\napproval_optional_authors = \"zintaen\"\n", "must be a list of strings"),
                     ("approvers missing", "[review]\napproval_optional_authors = []\n", "missing review.approvers"),
                     ("section absent", "[project]\nname = \"x\"\n", "missing review.approval_optional_authors"),
-                    ("exempt author not an approver", with_approvers(full, '["cyberskill-demo"]'), "review.approvers")):
+                    ("the only approver is not exempt", with_approvers(full, '["cyberskill-demo"]'),
+                     "review.approvers: cyberskill-demo's own pull requests can never be approved")):
                 with self.subTest(name):
                     p.write_text(text, encoding="utf-8")
                     with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*" + re.escape(problem)):
@@ -133,6 +134,13 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
                     p.write_text(text, encoding="utf-8")
                     with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*" + re.escape(problem)):
                         review_config(p)
+            # a problem elsewhere that only echoes "review." is not one in [review] (review round 4, L1)
+            p.write_text(full + '\n[[roles.former]]\nrole = "review.x"\nname = "X"\nuntil = "2026-01-01 00:00 +07"\n', encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(review_evidence.review_config(p), ([], ["zintaen", "cyberskill-demo"]))
+            self.assertIn("roles.former: role 'review.x' is not approver", out.getvalue())
+            self.assertFalse(review_evidence.REVIEW_PROBLEM.search("roles.former: role 'review.x' is not approver, evidence_reviewer or god"))
             out = io.StringIO()
             p.write_text(full.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'), encoding="utf-8")
             with contextlib.redirect_stdout(out): review_evidence.review_config(p)
@@ -208,6 +216,33 @@ class ReviewConfigFromHead(unittest.TestCase):
             self.assertEqual(review_evidence.main([]), 1)
         self.assertIn("review.approvers must be a list of strings", out.getvalue())
         self.assertIn("review-evidence: failed", out.getvalue())
+
+    def test_a_base_with_sdd_toml_and_no_kit_py_decides_the_lists(self):   # review round 4, M2
+        # the adoption step writes the pull request's kit.py and sdd.toml into the checkout when the base has no
+        # sdd/kit.py; the base's committed sdd/sdd.toml still decides, so the pull request cannot widen its own lists
+        self.assertFalse((self.root / "sdd/kit.py").exists())
+        (self.root / "sdd/sdd.toml").write_text(
+            with_approvers(self.full, '["someone"]').replace('approval_optional_authors = ["zintaen"]',
+                                                             'approval_optional_authors = ["zintaen", "someone"]', 1),
+            encoding="utf-8")
+        self.assertEqual(self.config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))
+
+    def test_a_blob_git_cannot_read_is_never_taken_for_no_file(self):   # review round 4, L2
+        import subprocess
+        self.assertIsNone(review_evidence._blob(self.root, "HEAD", "sdd/none.toml"))   # readable, no such path
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "git cannot read"):
+            review_evidence._blob(self.root, "f" * 40, "sdd/sdd.toml")   # a revision git does not have
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "git cannot read"):
+            review_evidence._blob(self.root.parent / "no-such-repository", "HEAD", "sdd/sdd.toml")   # git cannot run there
+        # the blob named in HEAD's tree is missing from the object store (a partial clone that cannot fetch it)
+        oid = self.git("rev-parse", "HEAD:sdd/sdd.toml").strip()
+        (self.root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "git cannot read HEAD:sdd/sdd.toml"):
+            review_evidence._blob(self.root, "HEAD", "sdd/sdd.toml")
+        with self.assertRaises(review_evidence.ConfigUnreadable):   # never the working file in its place
+            self.config()
+        since, notes = review_evidence.kit_state("HEAD", self.root)
+        self.assertIsNone(since); self.assertIn("git cannot read", notes[0])
 
     def test_with_no_blob_the_adopting_pull_requests_file_is_read(self):
         self.git("rm", "-q", "--cached", "sdd/sdd.toml"); self.git("commit", "-q", "-m", "no config at HEAD")
@@ -404,11 +439,11 @@ class KitOff(unittest.TestCase):
             "readme": ({"README.md": "x\n"}, []),
             "only off removed": ({"sdd/sdd.toml": self.base_toml}, []),
             "comment only": ({"sdd/sdd.toml": self.base_toml.replace("[review]", "[review]\n# note", 1) + OFF}, ["sdd/sdd.toml"]),
-            "review value": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["someone"]') + OFF}, ["sdd/sdd.toml"]),
+            "review value": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["zintaen", "someone"]') + OFF}, ["sdd/sdd.toml"]),
             "enforcement value": ({"sdd/sdd.toml": self.base_toml.replace("live_session_hours = 6", "live_session_hours = 9", 1) + OFF}, ["sdd/sdd.toml"]),
             "roles value": ({"sdd/sdd.toml": self.base_toml.replace('approver = "Stephen Cheng"', 'approver = "Someone Else"', 1) + OFF}, ["sdd/sdd.toml"]),
             "pin key": ({"sdd/sdd.toml": self.base_toml.replace('package = ""', 'package = "ghcr.io/o/sdd-kit"', 1) + OFF}, ["sdd/sdd.toml"]),
-            "off and a key": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["someone"]')}, ["sdd/sdd.toml"]),
+            "off and a key": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["zintaen", "someone"]')}, ["sdd/sdd.toml"]),
             "deleted config": ({"sdd/sdd.toml": None}, ["sdd/sdd.toml"]),
             "installer": ({"sdd/kit.py": "# changed\n"}, ["sdd/kit.py"]),
             "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
@@ -537,7 +572,7 @@ class KitOff(unittest.TestCase):
                    "pin key removed": off.replace(f'version = "{pin["version"]}"\n', ""),
                    "unknown key": off + 'mirror = "x"\n', "deleted": None}
         allowed = {"turn on": (self.base_toml, []), "readme": (None, []),
-                   "review value": (with_approvers(self.base_toml, '["someone"]') + OFF, ["sdd/sdd.toml"]),
+                   "review value": (with_approvers(self.base_toml, '["zintaen", "someone"]') + OFF, ["sdd/sdd.toml"]),
                    "new pin": (off.replace(f'version = "{pin["version"]}"', 'version = "1.2.4"'), ["sdd/sdd.toml"])}
         heads = {name: self.branch("refused-" + name.replace(" ", "-").replace('"', ""), {"sdd/sdd.toml": text})
                  for name, text in refused.items()}
@@ -564,6 +599,58 @@ class KitOff(unittest.TestCase):
         # a base with no pin kit.py accepts (the kit's own repository installs nothing): judged as before
         self.assertIsNone(review_evidence.pin_refusal('[kit]\npackage = ""\n', '[kit]\npackage = ""\noff = false\n'))
         self.assertIsNone(review_evidence.pin_refusal(None, "x"))
+
+    def test_a_review_value_review_config_refuses_fails_whatever_the_approvals(self):   # review round 4, M1
+        # after such a merge every run of review-evidence fails on the base's [review], the repairing pull request's
+        # included: refused here as kit.py's refusals are, whatever the approvals
+        import os
+        since = self.turn_off()
+        off = self.base_toml + OFF
+        full = '["zintaen", "cyberskill-demo"]'
+        refused = {"approvers a string": (with_approvers(off, '"zintaen"'), "review.approvers must be a list of strings"),
+                   "the only approver not exempt": (with_approvers(off, '["someone"]'), "can never be approved"),
+                   "unknown key": (off.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1), "unknown key review.surplus"),
+                   "approvers missing": (re.sub(r"(?m)^approvers = .*\n", "", off), "missing review.approvers"),
+                   "turned on too": (with_approvers(self.base_toml, '"zintaen"'), "review.approvers must be a list")}
+        heads = {name: self.branch("review-" + name.replace(" ", "-"), {"sdd/sdd.toml": text})
+                 for name, (text, _) in refused.items()}
+        self.assertIn(f"approvers = {full}", off)
+        approve = [rv("cyberskill-demo", "APPROVED"), rv("zintaen", "APPROVED")]
+        for force in ("0", "1"):
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                for name, (_, problem) in refused.items():
+                    with self.subTest(force=force, case=name):
+                        guarded = lambda: review_evidence.guarded_changes("main", heads[name], self.root)
+                        with self.assertRaisesRegex(review_evidence.ReviewRefused, r"\[review\] has a problem.*" + re.escape(problem)):
+                            guarded()
+                        for author in ("zintaen", "someone"):
+                            passed, lines = review_evidence.judge(since, author, H, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                                  lambda: approve, guarded)
+                            self.assertFalse(passed)
+                            self.assertIn("review-evidence refuses sdd/sdd.toml", lines[0]); self.assertIn(problem, lines[0])
+                            self.assertIn("every run of review-evidence", lines[-1])
+                            self.assertNotIn(str(self.tmp), "\n".join(lines))
+        # a base whose own [review] is refused is not judged here: review_config fails that run before anything else
+        self.assertIsNone(review_evidence.review_refusal(with_approvers(off, '"zintaen"'), with_approvers(off, '"x"')))
+        self.assertIsNone(review_evidence.review_refusal(None, with_approvers(off, '"zintaen"')))   # adoption: no base
+        # valid TOML the subset reader cannot read: without tomllib it is refused, approved or not, since review_config
+        # on that interpreter could not read it as the base on the next run (review round 4, ruling on M1: fail closed)
+        literal = off.replace('name = "CyberOS"', "name = 'CyberOS'", 1)   # a literal string: valid TOML, not the subset
+        self.assertNotEqual(literal, off)
+        head = self.branch("literal-string", {"sdd/sdd.toml": literal})
+        guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+        with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1"}):
+            self.assertIn("outside the TOML subset read without tomllib", review_evidence.review_refusal(off, literal))
+            with self.assertRaisesRegex(review_evidence.ReviewRefused, "outside the TOML subset"):
+                guarded()
+            for author in ("zintaen", "someone"):
+                passed, lines = review_evidence.judge(since, author, H, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                      lambda: approve, guarded)
+                self.assertFalse(passed); self.assertIn("review-evidence refuses sdd/sdd.toml", lines[0])
+        if importlib.util.find_spec("tomllib"):   # with tomllib the same file reads, and only needs the approval
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "0"}):
+                self.assertIsNone(review_evidence.review_refusal(off, literal))
+                self.assertEqual(guarded(), ["sdd/sdd.toml"])
 
     def test_bytes_that_are_not_utf8_are_judged_as_install_reads_them(self):   # review round 3, H1 and L3
         # git's output was decoded leniently and written back as UTF-8, while `kit.py install` decodes the committed
