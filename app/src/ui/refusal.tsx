@@ -23,8 +23,9 @@ const SENTENCE: Record<string, [string, string]> = {
 const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again", FORBIDDEN: "ask someone whose role allows it if this needs doing" };
 /** One remedy (review N2): a server message that already says what to do gets no second one. It does when one of its
  *  ";"-separated clauses starts with an imperative of this list, or when it says who acts on each ("… resolves each"). Every
- *  database refusal whose clause starts with one of these verbs is a remedy (checked against the schema snapshot). */
-const REMEDY = /(?:^|;\s*)(?:ask|bind|cancel|check|dry-run|hand off|name|record|reload|re-probe|sign in|try|wait)\b|\b(?:resolves|acknowledges) each\b/i;
+ *  database refusal whose clause starts with one of these verbs is a remedy (checked against the schema snapshot); appoint,
+ *  designate, hand over, revoke and switch are the end-of-admission refusals' (review round 4, L-1). */
+const REMEDY = /(?:^|;\s*)(?:appoint|ask|bind|cancel|check|designate|dry-run|hand off|hand over|name|record|reload|re-probe|revoke|sign in|switch|try|wait)\b|\b(?:resolves|acknowledges) each\b/i;
 const FALLBACK: [string, string] = ["The request was refused", "try again, or ask your organization owner"];
 const BY_STATUS: Record<number, string> = { 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 412: "STALE", 422: "UNPROCESSABLE", 503: "UNAVAILABLE", 500: "INTERNAL" };
 const str = (d: unknown, k: string): string | undefined =>

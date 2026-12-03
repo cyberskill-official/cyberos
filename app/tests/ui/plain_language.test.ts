@@ -16,6 +16,7 @@ import { createElement, type ReactElement } from "react";
 import ts from "typescript";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
+import { ADMISSION_END_REFUSALS, admissionEndMessage, type AdmissionEndRefusal } from "@/domain/membership";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { refusalSentence, refusalDetail, refusal, Plain, plain } from "@/ui/refusal";
@@ -163,6 +164,17 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     // a FORBIDDEN reason is not followed by the approver/admin remedy, which names the wrong person for it (REC-AUDIT-005 domain-1#0)
     expect(refusalSentence(r(403, "FORBIDDEN", "only the requester cancels its request")))
       .toBe("Only the requester cancels its request; ask someone whose role allows it if this needs doing.");
+    // every end-of-admission refusal, in each SDD state, carries one remedy: its own where it names one, otherwise the code's
+    // (not-owner and not-admitted name none), never both (review round 4, L-1)
+    const generic: Partial<Record<AdmissionEndRefusal, string>> = { "not-owner": "; ask someone whose role allows it if this needs doing",
+      "not-admitted": "; reload the page, check what changed and try again" };
+    for (const reason of Object.keys(ADMISSION_END_REFUSALS) as AdmissionEndRefusal[]) for (const sdd of ["on", "off", null] as const) {
+      const msg = admissionEndMessage(reason, sdd);
+      expect(refusalSentence(r(reason === "not-owner" ? 403 : 409, reason === "not-owner" ? "FORBIDDEN" : "CONFLICT", msg)), `${reason} ${sdd}`)
+        .toBe(`${msg}${generic[reason] ?? ""}.`);
+    }
+    expect(admissionEndMessage("evidence-reviewer", "off"))
+      .toBe("That person is the current evidence reviewer of a project; switch SDD on, on the Organization screen's Modules tab, then designate a replacement");
   });
 
   it("the export-kind refusal shows no process id (review N1)", () => {
