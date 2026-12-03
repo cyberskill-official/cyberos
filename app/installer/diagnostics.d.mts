@@ -26,6 +26,7 @@ export type Diagnostics = {
     warnings?: Array<{ reason: "newest_backup_unusable"; newest_backup: string; anchor_backup: string | null; passed_over: number }
       | { reason: "backup_unusable"; backups: number }
       | { reason: "retention_pinned"; count: number }
+      | { reason: "backup_not_chain"; backups: number }
       | { reason: "restore_below_backup"; restores: Array<{ restore_seq: number; backup: string; differences: number }> }> } | null;
 };
 export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check;

@@ -379,6 +379,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the backups' heads the GOD record does not hold, one query over the pairs (REQ-GOD-07, review round 2 H-A); the service role's, for the nightly check and the exports" },
   { kind: "function", object: "public.god_record_first_difference(jsonb)", since: "0150",
     reason: "the first entry at which the GOD record differs from a backup's verified copy of it (REQ-GOD-07, review round 3 M2); the service role's, for the nightly check and the exports" },
+  { kind: "function", object: "public.god_record_copy_break(jsonb)", since: "0150",
+    reason: "the first entry at which a copy of the GOD record (a backup's, or the 30-minute export's own snapshot) is not a verified chain, each row's digest computed from its text forms (REQ-GOD-07, review round 5 M1); the service role's, for the nightly check, the exports and the 30-minute export" },
   { kind: "function", object: "public.god_restore_entries()", since: "0150",
     reason: "the restore entries the anchor confirms in the store (REQ-GOD-07); the service role's" },
   { kind: "function", object: "public.exports_god_record()", since: "0150",

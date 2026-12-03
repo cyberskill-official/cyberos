@@ -11,7 +11,7 @@
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { godCheckInput, listBackups, warningText, type AnchorStore, type CheckInput, type CheckResult, type GodHead, type RestoreEntry,
+import { godCheckInput, listBackups, prepareBackups, warningText, type AnchorStore, type CheckInput, type CheckResult, type GodHead, type RestoreEntry,
   type RetainOptions, type Uncontained } from "../../installer/god-anchor.mjs";
 import type { Alert, Notifier } from "./alerts";
 
@@ -44,13 +44,14 @@ export const godEntriesForProject = (db: SupabaseClient, a: { projectId: string;
  *  not a reading of the whole store each time; its manifest names the backup it used. The GOD record export and the nightly check
  *  read the store afresh. */
 const BACKUPS_TTL_MS = 60_000;
-const backupsCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof listBackups>> }>();
+const backupsCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof prepareBackups>> }>();
 /** Forgets the cached backups (tests). */
 export const resetNewestBackupCache = () => backupsCache.clear();
-async function cachedBackups(store: AnchorStore, identity: string, now = Date.now()) {
+/** The backups with their copies verified and kept only as maps (prepareBackups; review round 5, L-5), as the cache keeps them. */
+async function cachedBackups(store: AnchorStore, identity: string, chainBreak: (rows: unknown[]) => Promise<number | null>, now = Date.now()) {
   const hit = backupsCache.get(identity);
   if (hit && now - hit.at >= 0 && now - hit.at < BACKUPS_TTL_MS) return hit.value;
-  const value = await listBackups(store, identity);
+  const value = await prepareBackups(await listBackups(store, identity), chainBreak);
   backupsCache.set(identity, { at: now, value });
   return value;
 }
@@ -64,8 +65,9 @@ export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, i
   o: { cached?: boolean; nowMs?: number; retain?: RetainOptions } = {}): Promise<CheckInput> {
   const restores = await call<RestoreEntry[]>(db, "god_restore_entries");
   const usable = store && identity ? store : null;
-  const backups = usable && identity ? await (o.cached ? cachedBackups(usable, identity) : listBackups(usable, identity)) : [];
-  return godCheckInput({ store: usable, identity, backups, restores, nowMs: o.nowMs, retain: o.retain,
+  const chainBreak = (rows: unknown[]) => call<number | null>(db, "god_record_copy_break", { p_rows: rows });
+  const backups = usable && identity ? await (o.cached ? cachedBackups(usable, identity, chainBreak) : listBackups(usable, identity)) : [];
+  return godCheckInput({ store: usable, identity, backups, restores, nowMs: o.nowMs, retain: o.retain, chainBreak,
     uncontained: (heads: GodHead[]) => call<Uncontained[]>(db, "god_record_uncontained", { p_heads: heads }),
     firstDifference: (entries: GodHead[]) => call<number | null>(db, "god_record_first_difference", { p_entries: entries }) });
 }
@@ -96,11 +98,12 @@ export const exportGodRecord = (db: SupabaseClient, a: { actorId: string; anchor
 export const breakAt = (r: Pick<CheckResult, "first_bad_seq" | "first_bad_seq_bound">) =>
   r.first_bad_seq_bound !== undefined && r.first_bad_seq_bound !== null ? `at or before entry ${r.first_bad_seq}` : `at entry ${r.first_bad_seq}`;
 
-/** Why the chain is broken, in words (the alert and the diagnostics). */
-export const breakText = (r: Pick<CheckResult, "reason" | "break_backup" | "break_earlier_backup">) => r.reason === "restore_unconfirmed"
+/** Why the chain is broken, in words (the alert and the diagnostics); a backup_regressed break names both backups and the entry
+ *  at which they differ (review round 5, L-3). */
+export const breakText = (r: Pick<CheckResult, "reason" | "break_backup" | "break_earlier_backup" | "first_bad_seq" | "first_bad_seq_bound">) => r.reason === "restore_unconfirmed"
   ? "a restore entry whose backup manifest is missing or records another head"
   : r.reason === "backup_not_contained" ? `the backup ${r.break_backup} records entries the record no longer holds, and no confirmed restore explains it`
-  : r.reason === "backup_regressed" ? `the backup ${r.break_backup} lacks entries the earlier backup ${r.break_earlier_backup} holds, and no confirmed restore explains it`
+  : r.reason === "backup_regressed" ? `the backups ${r.break_earlier_backup} and ${r.break_backup} differ ${breakAt(r)}, and no confirmed restore explains it`
   : "an entry changed, removed or missing against the anchor";
 
 /** The operators' alert for a break (critical); for warnings an operator must see (warning, never a heartbeat): backups that cannot

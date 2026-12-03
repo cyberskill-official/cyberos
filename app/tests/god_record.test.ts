@@ -159,9 +159,9 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // 0148: the act functions read it (the grant entry an unattended act cites, an act's entry) and name it as a kind no act names
     // 0150: the readers (the whole record, a project's entries, an entry's project), the export, the archive's manifest, the restore
     // entries, the backups' heads held against the record (god_record_uncontained, review round 2 H-A) and a backup's copy compared
-    // with it (god_record_first_difference, review round 3 M2)
+    // with it (god_record_first_difference, review round 3 M2), and a copy verified as a chain (god_record_copy_break, review round 5 M1)
     expect(naming).toEqual(["append_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_dependents", "god_entries_for_project", "god_entry_project",
-      "god_kind_named", "god_record_first_difference", "god_record_head", "god_record_uncontained", "god_record_view", "god_restore_entries", "propose_god_act", "verify_god_chain"]);
+      "god_kind_named", "god_record_copy_break", "god_record_first_difference", "god_record_head", "god_record_uncontained", "god_record_view", "god_restore_entries", "propose_god_act", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
     const body = functionBodies.get("append_god_entry")!.replace(/--.*$/gm, "");

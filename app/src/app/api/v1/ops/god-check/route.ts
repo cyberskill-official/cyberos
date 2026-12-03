@@ -20,6 +20,7 @@ import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 800;   // the Vercel function limit: the check reads every backup in the store and verifies each copy of the record (review round 5, L-5)
 
 export const GET = (req: Request) => handle(req, async () => {
   jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)

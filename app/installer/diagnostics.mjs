@@ -71,12 +71,13 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
                     ? { reason: w.reason, newest_backup: w.newest_backup, anchor_backup: w.anchor_backup, passed_over: w.passed_over.length }
                     : w.reason === "backup_unusable" ? { reason: w.reason, backups: w.backups.length }
                     : w.reason === "retention_pinned" ? { reason: w.reason, count: w.count }
+                    : w.reason === "backup_not_chain" ? { reason: w.reason, backups: w.backups.length }
                     : { reason: w.reason, restores: w.restores.map((x) => ({ restore_seq: x.restore_seq, backup: x.backup, differences: x.differences.length })) }) } : {}) };
     // a warning (backups that cannot be used, a restore below a later backup) is one the operator must see: the check is not passed
     checks.push({ name: "GOD record", ok: r.ok && !r.warnings, detail: !r.ok
       ? `the chain is broken ${r.first_bad_seq_bound !== undefined ? "at or before" : "at"} entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head"
         : r.reason === "backup_not_contained" ? `the backup ${r.break_backup} records entries the record no longer holds, and no confirmed restore explains it`
-        : r.reason === "backup_regressed" ? `the backup ${r.break_backup} lacks entries the earlier backup ${r.break_earlier_backup} holds, and no confirmed restore explains it`
+        : r.reason === "backup_regressed" ? `the backups ${r.break_earlier_backup} and ${r.break_backup} differ ${r.first_bad_seq_bound !== undefined ? "at or before" : "at"} entry ${r.first_bad_seq}, and no confirmed restore explains it`
         : "an entry changed, removed or missing against the anchor"}); see the operator guide on the GOD record check`
       : r.warnings ? `${r.warnings.map((w) => warningText(w, r.anchor)).join("; ")}; see the operator guide on the GOD record check`
       : r.anchor ? `verified: ${r.head.seq} entries, against the ${r.anchor_source === "restore" ? "restore of the backup" : "backup"} ${r.backup} (entry ${r.anchor.seq})`

@@ -17,8 +17,10 @@
 //     explains it. A restore R explains a backup only when (review round 3, H1; round 4, M1): its head is at or above R's seq, it was
 //     made after the backup R cites (by export id, which is a time; for a restore from another installation's backup every backup of
 //     this one), its manifest records a restores list, its own copy of the record (its god_record file) reads with the manifest's
-//     digest and is a chain (seqs 1..head contiguous, each prev_sha256 the digest before it, the last row the manifest's head), and it
-//     does not hold R (neither the manifest's restores list nor the copy has R's seq and digest). Any other backup is never explained.
+//     digest and is a verified chain (copyIsChain: every column of the record in the file, seqs 1..head contiguous, each prev_sha256
+//     the digest before it, the last row the manifest's head, and each entry_sha256 god_entry_sha256 of its row, computed in the
+//     database by god_record_copy_break; review round 5, M1), and it does not hold R (neither the manifest's restores list nor the
+//     copy has R's seq and digest). Any other backup is never explained.
 //     The break names the exact first entry at which the record differs from the backup's own copy (god_record_first_difference;
 //     review round 3, M2); only when that copy cannot be read is it a bound (`first_bad_seq_bound`, "at or before entry N"). A manifest
 //     with no god_record at all that is older than the oldest one with a head was made before migration 0150: it is skipped without a
@@ -27,10 +29,12 @@
 //     (a restore entry lives only in the database), so a legitimate restore from an older backup warns too, until a confirmation
 //     outside the database exists (the analyst's to rule; not built). No time the database records is read (the owner could set it).
 //   - Backups never go back (review round 4, H1): the headed backups in export-id order, each later backup's own copy of the record
-//     (digest verified) must hold every earlier backup's head (same seq, same digest). The only exception is a later copy holding a
-//     confirmed restore entry whose cited backup is older than the earlier backup (a restore, reported as restore_below_backup when
-//     the record no longer holds the earlier head). Otherwise it is a break (`backup_regressed`), naming the first entry at which
-//     the two copies differ; when the later copy cannot be read, a later head below an earlier one is the break, as a bound. So an
+//     (digest verified) must hold every earlier backup's head (same seq, same digest). The only exception (review round 5, H1) is a
+//     confirmed restore entry R that the later copy holds (same seq and digest), the later copy a verified chain, and R explaining
+//     the earlier backup (restoreExplains, the same predicate as above). Otherwise it is a break (`backup_regressed`), naming the
+//     first entry at which the two copies differ; when the later copy cannot be read, a later head below an earlier one is the
+//     break, as a bound. A minimum that is exact while a bound at or below it took part is reported as a bound ("at or before";
+//     review round 5, L-3). So an
 //     owner who shapes the 30-minute export's snapshot to drop entries is found while the honest backup is in the store, and the
 //     export's retention keeps every backup whose head the newest backup's copy does not hold. What remains (R-56): entries the
 //     owner keeps out of every backup from the very first one can still be removed undetected.
@@ -40,6 +44,9 @@
 //     one, which cannot be held against the record, raises `backup_unusable`. A warning is never a heartbeat.
 //   - More than RETENTION_PINNED_LIMIT backups kept only because a restore entry cites them raise `retention_pinned` (review round
 //     3, M1); the retention's plan (planRetention and its settings) lives here, so every checker raises it alike (round 4, M2).
+//   - A headed backup whose own copy of the record reads but is not a verified chain from entry 1 to its head raises
+//     `backup_not_chain`, naming the backup and the first entry that fails (review round 5, M-A); the 30-minute export checks its
+//     own snapshot the same way and is critical when it is not one.
 // The warnings go into god_record_check's argument, which echoes them into its answer: the job, the diagnostics and the manifests of
 // the GOD record export and the complete archive (which record that answer) all carry them (review round 2, M-A).
 // Without a store (no Blob token) or a backup there is no anchor: the chain is still verified from the first entry, but the removal
@@ -157,15 +164,21 @@ export async function listBackups(store, identity) {
   }
   return mapLimit([...new Set(ids)].sort(), READ_CONCURRENCY, async (id) => {
     const read = await readManifest(store, `${root}${id}/manifest.json`);
-    const name = `${identity}/${id}`;
-    if (!read) return { name, id, head: null, restores: null, records: null, copy: null, has_god_record: false, unusable: "unreadable" };
-    const head = manifestHead(read.manifest);
-    const t = (Array.isArray(read.manifest?.tables) ? read.manifest.tables : []).find((x) => x?.name === "god_record");
-    const records = t && typeof t.file === "string" && typeof t.sha256 === "string" && Array.isArray(t.columns) ? { file: t.file, sha256: t.sha256, columns: t.columns.map((c) => c?.name) } : null;
-    const has_god_record = read.manifest !== null && typeof read.manifest === "object" && "god_record" in read.manifest;
-    return head ? { name, id, head, restores: manifestRestores(read.manifest), records, copy: await backupRecordCopy(store, { name, records }), has_god_record }
-      : { name, id, head: null, restores: null, records, copy: null, has_god_record, unusable: "no_head" };
+    if (!read) return { name: `${identity}/${id}`, id, head: null, restores: null, records: null, copy: null, has_god_record: false, unusable: "unreadable" };
+    return backupFromManifest(store, identity, id, read.manifest);
   });
+}
+
+/** One backup as listBackups gives it, from its manifest already read and parsed: the copy of the record is the one more read (the
+ *  30-minute export judges its previous backup from it; review round 5, L-1). A store that fails while reading the copy throws. */
+export async function backupFromManifest(store, identity, id, manifest) {
+  const name = `${identity}/${id}`;
+  const head = manifestHead(manifest);
+  const t = (Array.isArray(manifest?.tables) ? manifest.tables : []).find((x) => x?.name === "god_record");
+  const records = t && typeof t.file === "string" && typeof t.sha256 === "string" && Array.isArray(t.columns) ? { file: t.file, sha256: t.sha256, columns: t.columns.map((c) => c?.name) } : null;
+  const has_god_record = manifest !== null && typeof manifest === "object" && "god_record" in manifest;
+  if (!head) return { name, id, head: null, restores: null, records, copy: null, has_god_record, unusable: "no_head" };
+  return { name, id, head, restores: manifestRestores(manifest), records, copy: await backupRecordCopy(store, { name, records }), has_god_record };
 }
 
 /** The newest backup of `identity` whose manifest records a head: {name, at, head, passed_over}, or null when the store holds no
@@ -196,32 +209,58 @@ export function restoreCitation(r) {
     head: { seq: Number(seqText), entry_sha256: headSha } };
 }
 
-/** Whether a backup's own copy of the record is a chain ending at its manifest's head (review round 4, M1): seqs 1..head contiguous,
- *  each prev_sha256 the digest of the entry before it (the zero digest for the first), and the last row the head. */
-export function copyIsChain(copy, head) {
-  if (!Array.isArray(copy) || !head || head.seq < 1 || copy.length !== head.seq) return false;
-  for (let i = 0; i < copy.length; i++)
-    if (copy[i].seq !== i + 1 || copy[i].prev_sha256 !== (i === 0 ? ZERO_SHA256 : copy[i - 1].entry_sha256)) return false;
-  return copy[copy.length - 1].entry_sha256 === head.entry_sha256;
+/** The first entry at which a copy of the record (copyRows' rows) is not a verified chain ending at `head`, or null when it is one
+ *  (review round 4, M1; round 5, M1). The cheap checks here: every column of the record present, seqs 1..head contiguous, each
+ *  prev_sha256 the digest of the entry before it (the zero digest for the first), the last row the head; then `chainBreak(rows)`,
+ *  god_record_copy_break in the database, computes each entry's digest from its row as verify_god_chain does. A head of 0 with the
+ *  zero digest is the empty record's: an empty copy is its chain. */
+export async function copyChainBreak(copy, head, chainBreak) {
+  if (!Array.isArray(copy) || !head) return 1;
+  if (head.seq === 0) return copy.length === 0 && head.entry_sha256 === ZERO_SHA256 ? null : 1;
+  for (let i = 0; i < copy.length; i++) {
+    if (copy[i].seq !== i + 1 || copy[i].prev_sha256 !== (i === 0 ? ZERO_SHA256 : copy[i - 1].entry_sha256) || !copy[i].text) return i + 1;
+    if (i + 1 === head.seq && copy[i].entry_sha256 !== head.entry_sha256) return head.seq;
+  }
+  if (copy.length !== head.seq) return Math.min(copy.length, head.seq) + 1;
+  const bad = await chainBreak(copy.map((x) => x.text));
+  return bad === null || bad === undefined ? null : Number(bad);
+}
+/** Whether a copy of the record is a verified chain ending at `head` (copyChainBreak). */
+export const copyIsChain = async (copy, head, chainBreak) => (await copyChainBreak(copy, head, chainBreak)) === null;
+
+/** The backups prepared for the check (review round 5, M1 and L-5): each headed backup's copy verified once (copyChainBreak; copies
+ *  with the same file digest and head are verified once), then kept only as a map seq -> entry_sha256 (`copy`), with `chain` (whether
+ *  it is a verified chain ending at the head) and `chain_break` (the first entry that fails, when it reads and is not one). A backup
+ *  already prepared is passed through. */
+export async function prepareBackups(backups, chainBreak) {
+  const seen = new Map();
+  return mapLimit(backups, READ_CONCURRENCY, async (b) => {
+    if (b.copy instanceof Map || b.copy === null) return { ...b, chain: b.chain ?? false, chain_break: b.chain_break ?? null };
+    const key = b.records ? `${b.records.sha256}:${b.head ? pair(b.head) : "none"}` : null;
+    let p = key ? seen.get(key) : undefined;
+    if (!p) { p = copyChainBreak(b.copy, b.head, chainBreak); if (key) seen.set(key, p); }
+    const bad = b.head ? await p : 1;
+    return { ...b, copy: new Map(b.copy.map((x) => [x.seq, x.entry_sha256])), chain: bad === null, chain_break: bad };
+  });
 }
 
 /** Whether the backup the restore `c` cites was made before the backup of `identity` with export id `id` (a backup of another
  *  installation, before every one of this). */
 const citedBefore = (c, identity, id) => { const [citedIdentity, citedId] = c.backup.split("/"); return citedIdentity !== identity || citedId < id; };
 
-/** Whether the restore `c` ({restore_seq, entry_sha256, backup}) explains the backup `b` ({id, head, restores, copy}) of `identity`
- *  (review round 3, H1; round 4, M1): its head is at or above the restore entry's seq, it was made after the backup the restore cites
- *  (for another installation's backup, any backup), its manifest records a restores list, its own copy of the record reads (digest
- *  verified) and is a chain ending at its head, and it does not hold the restore entry (neither the list nor the copy has that seq
- *  and digest). Any other backup is never explained. */
+/** Whether the restore `c` ({restore_seq, entry_sha256, backup}) explains the backup `b` ({id, head, restores, copy, chain}, as
+ *  prepareBackups gives it) of `identity` (review round 3, H1; round 4, M1; round 5, M1): its head is at or above the restore entry's
+ *  seq, it was made after the backup the restore cites (for another installation's backup, any backup), its manifest records a
+ *  restores list, its own copy of the record reads (digest verified) and is a verified chain ending at its head (`chain`), and it does
+ *  not hold the restore entry (neither the list nor the copy has that seq and digest). Any other backup is never explained. */
 export function restoreExplains(c, identity, b) {
-  if (!b.head || !Array.isArray(b.restores) || !copyIsChain(b.copy, b.head)) return false;
+  if (!b.head || !Array.isArray(b.restores) || b.chain !== true || !(b.copy instanceof Map)) return false;
   const holds = (x) => x.seq === c.restore_seq && x.entry_sha256 === c.entry_sha256;
-  return b.head.seq >= c.restore_seq && citedBefore(c, identity, b.id) && !b.restores.some(holds) && !b.copy.some(holds);
+  return b.head.seq >= c.restore_seq && citedBefore(c, identity, b.id) && !b.restores.some(holds) && b.copy.get(c.restore_seq) !== c.entry_sha256;
 }
 
 /** A restore entry confirmed outside the database: {restore_seq, entry_sha256, backup, head}, or null when it is not. */
-async function confirmRestore(store, r) {
+export async function confirmRestore(store, r) {
   const c = restoreCitation(r);
   if (!c) return null;
   if (c.manifest_sha256 !== r.subject_sha256 || c.head.seq !== Number(r.cites_seq) || c.head.entry_sha256 !== r.prev_sha256 || c.restore_seq !== c.head.seq + 1) return null;
@@ -232,64 +271,89 @@ async function confirmRestore(store, r) {
   return { restore_seq: c.restore_seq, entry_sha256: c.entry_sha256, backup: c.backup, head };
 }
 
-/** A backup's own copy of the record, from the god_record file its manifest names, its digest verified: [{seq, entry_sha256,
- *  prev_sha256}] by seq (prev_sha256 null when the file has no such column), or null when it cannot be read, its digest differs, or a
- *  row cannot be parsed. */
+/** Every column of the GOD record that its entry's digest covers, and the digest itself (god_entry_canonical, migration 0146): a
+ *  copy that lacks one cannot be verified as a chain (review round 5, M1). */
+export const GOD_RECORD_COLUMNS = ["seq", "id", "entry_kind", "act_id", "operation", "rule_codes", "approver_id", "holder_id", "holder_kind",
+  "granter_id", "occurred_at", "subject_kind", "subject_id", "subject_sha256", "statement_sha256", "statement", "before_sha256", "content_gone",
+  "cites_seq", "carried", "prev_sha256", "entry_sha256"];
+
+/** The rows of a copy of the record (the god_record file's or the snapshot's rows: arrays of text forms in `columns`' order) as
+ *  [{seq, entry_sha256, prev_sha256, text}] by seq: `text` every column of GOD_RECORD_COLUMNS as its text form, null when a column is
+ *  missing (then the copy is never a verified chain); null when a row cannot be read. */
+export function copyRows(columns, rows) {
+  const s = columns.indexOf("seq"); const d = columns.indexOf("entry_sha256");
+  if (s < 0 || d < 0) return null;
+  const p = columns.indexOf("prev_sha256");
+  const at = GOD_RECORD_COLUMNS.map((c) => columns.indexOf(c));
+  const whole = at.every((i) => i >= 0);
+  if (!rows.every((r) => Array.isArray(r) && r.every((v) => v === null || typeof v === "string"))) return null;
+  const out = rows.map((r) => ({ seq: Number(r[s]), entry_sha256: r[d], prev_sha256: p < 0 ? null : r[p],
+    text: whole ? Object.fromEntries(GOD_RECORD_COLUMNS.map((c, i) => [c, r[at[i]]])) : null }));
+  return out.every((x) => Number.isSafeInteger(x.seq) && x.seq >= 1 && typeof x.entry_sha256 === "string" && SHA.test(x.entry_sha256)
+    && (x.prev_sha256 === null || (typeof x.prev_sha256 === "string" && SHA.test(x.prev_sha256)))) ? out.sort((a, b) => a.seq - b.seq) : null;
+}
+
+/** A backup's own copy of the record, from the god_record file its manifest names, its digest verified (copyRows), or null when it
+ *  cannot be read, its digest differs, or a row cannot be parsed. */
 async function backupRecordCopy(store, b) {
   if (!b.records) return null;
   const [identity, id] = b.name.split("/");
   const bytes = await store.read(`exports/${identity}/${id}/${b.records.file}`);
   if (!bytes || sha256(bytes) !== b.records.sha256) return null;
-  const s = b.records.columns.indexOf("seq"); const d = b.records.columns.indexOf("entry_sha256");
-  if (s < 0 || d < 0) return null;
   try {
     const rows = new TextDecoder("utf-8", { fatal: true }).decode(bytes).split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
-    const p = b.records.columns.indexOf("prev_sha256");
-    const out = rows.map((r) => ({ seq: Number(r[s]), entry_sha256: r[d], prev_sha256: p < 0 ? null : r[p] }));
-    return out.every((x) => Number.isSafeInteger(x.seq) && x.seq >= 1 && typeof x.entry_sha256 === "string" && SHA.test(x.entry_sha256)
-      && (x.prev_sha256 === null || (typeof x.prev_sha256 === "string" && SHA.test(x.prev_sha256)))) ? out.sort((a, b) => a.seq - b.seq) : null;
+    return copyRows(b.records.columns, rows);
   } catch { return null; }
 }
-
 const pair = (h) => `${h.seq}:${h.entry_sha256}`;
 
-/** The first break where backups go back (review round 4, H1): the headed backups `headed` (oldest first, each with its `copy`), each
- *  later copy held against every earlier head. A later copy that lacks an earlier head is a break, unless it holds a confirmed restore
- *  entry (`confirmed`) whose cited backup is older than the earlier backup. The break names the first entry at which the two copies
+/** The lowest of the breaks `xs` ({seq, bound?}), an exact one before a bound at the same seq; reported as a bound when a bound at
+ *  or below it took part (review round 5, L-3: the first bad entry is then known only to be at or before it). null when none. */
+export function lowestBreak(xs) {
+  let m = null;
+  for (const x of xs) if (!m || x.seq < m.seq || (x.seq === m.seq && m.bound && !x.bound)) m = x;
+  if (!m || m.bound || !xs.some((x) => x.bound && x.seq <= m.seq)) return m;
+  return { ...m, bound: true };
+}
+
+/** The first break where backups go back (review round 4, H1): the headed backups `headed` (oldest first, as prepareBackups gives
+ *  them), each later copy held against every earlier head. A later copy that lacks an earlier head is a break, unless (review round
+ *  5, H1) a confirmed restore entry R (`confirmed`) excuses it: the later copy holds R (same seq and digest), the later copy is a
+ *  verified chain, and R explains the earlier backup (restoreExplains). The break names the first entry at which the two copies
  *  differ; a bound when the earlier copy cannot be read (the first entry the later copy lacks, at most the earlier head's seq); when
  *  the later copy cannot be read, a later head below an earlier one is the break, as a bound at the entry after the later head.
- *  {seq, backup, earlier_backup, reason: "backup_regressed", bound?} with the lowest seq, or null. */
+ *  {seq, backup, earlier_backup, reason: "backup_regressed", bound?} with the lowest seq (lowestBreak), or null. */
 export function backupRegression(headed, confirmed, identity) {
-  const maps = new Map(headed.map((b) => [b.name, b.copy ? new Map(b.copy.map((x) => [x.seq, x.entry_sha256])) : null]));
-  let worst = null;
-  const take = (x) => { if (!worst || x.seq < worst.seq || (x.seq === worst.seq && worst.bound && !x.bound)) worst = x; };
+  const found = [];
   for (let j = 1; j < headed.length; j++) {
-    const later = headed[j]; const lm = maps.get(later.name);
+    const later = headed[j]; const lm = later.copy instanceof Map ? later.copy : null;
     for (let i = 0; i < j; i++) {
       const earlier = headed[i];
-      const found = { backup: later.name, earlier_backup: earlier.name, reason: "backup_regressed" };
+      const at = { backup: later.name, earlier_backup: earlier.name, reason: "backup_regressed" };
       if (!lm) {
-        if (later.head.seq < earlier.head.seq) take({ ...found, seq: later.head.seq + 1, bound: true });
+        if (later.head.seq < earlier.head.seq) found.push({ ...at, seq: later.head.seq + 1, bound: true });
         continue;
       }
       if (copyHoldsHead(lm, earlier.head)) continue;
-      if (confirmed.some((c) => lm.get(c.restore_seq) === c.entry_sha256 && citedBefore(c, identity, earlier.id))) continue;   // a restore: restore_below_backup
-      const em = maps.get(earlier.name);
+      // a restore: the later copy holds R and is a verified chain, and R explains the earlier backup (restore_below_backup)
+      if (later.chain === true && confirmed.some((c) => lm.get(c.restore_seq) === c.entry_sha256 && restoreExplains(c, identity, earlier))) continue;
+      const em = earlier.copy instanceof Map ? earlier.copy : null;
       let s = 1;
-      if (em) { while (s < earlier.head.seq && lm.get(s) === em.get(s)) s++; take({ ...found, seq: s }); }
-      else { while (s < earlier.head.seq && lm.has(s)) s++; take({ ...found, seq: s, bound: true }); }
+      if (em) { while (s < earlier.head.seq && lm.get(s) === em.get(s)) s++; found.push({ ...at, seq: s }); }
+      else { while (s < earlier.head.seq && lm.has(s)) s++; found.push({ ...at, seq: s, bound: true }); }
     }
   }
-  return worst;
+  return lowestBreak(found);
 }
 
 /** The argument of god_record_check (migration 0150): {anchor, source, backup, restore_break, backup_break?, warnings?}, with
  *  `pre_0150_backups` (the count of backups made before the record's head was recorded, skipped; review round 3, M3), which the
  *  database ignores. `backups` is listBackups' answer for `identity`; `restores` god_restore_entries()'s; `uncontained(heads)`
  *  god_record_uncontained's (the heads the record does not hold, each with first_bad_seq); `firstDifference(entries)`
- *  god_record_first_difference's; `store` may be null (no anchor is read then). `nowMs` and `retain` are the retention's (its
+ *  god_record_first_difference's; `chainBreak(rows)` god_record_copy_break's (review round 5, M1: each backup's copy verified as a chain
+ *  in the database, prepareBackups); `store` may be null (no anchor is read then). `nowMs` and `retain` are the retention's (its
  *  defaults when absent), for the warning retention_pinned (review round 4, M2). */
-export async function godCheckInput({ store, identity, backups, restores, uncontained, firstDifference, nowMs, retain }) {
+export async function godCheckInput({ store, identity, backups, restores, uncontained, firstDifference, chainBreak, nowMs, retain }) {
   if (!store) return { anchor: null, source: "none", backup: null, restore_break: null };
   // every restore entry, whatever its time: the first one not confirmed is the break
   const confirmed = [];
@@ -300,7 +364,7 @@ export async function godCheckInput({ store, identity, backups, restores, uncont
   }
   const restore_break = breakSeq === null ? null : { seq: breakSeq, reason: "restore_unconfirmed" };
   // a manifest with no god_record at all, older than the oldest that has a head, was made before the head was recorded (0150)
-  const raw = backups ?? [];
+  const raw = await prepareBackups(backups ?? [], chainBreak);
   const oldestHeaded = raw.find((b) => b.head)?.id;
   const pre = raw.filter((b) => !b.head && !b.has_god_record && b.unusable === "no_head" && oldestHeaded !== undefined && b.id < oldestHeaded);
   const all = raw.filter((b) => !pre.includes(b));
@@ -320,13 +384,13 @@ export async function godCheckInput({ store, identity, backups, restores, uncont
   }
   // each break named exactly from the backup's own copy of the record; a bound only when that copy cannot be read (review round 3, M2)
   const breaks = await mapLimit(unexplained, READ_CONCURRENCY, async (b) => {
-    const exact = b.copy && b.copy.length ? await firstDifference(b.copy.map((x) => ({ seq: x.seq, entry_sha256: x.entry_sha256 }))) : null;
+    const exact = b.copy instanceof Map && b.copy.size ? await firstDifference([...b.copy].map(([seq, entry_sha256]) => ({ seq, entry_sha256 }))) : null;
     return exact !== null && exact !== undefined ? { seq: Number(exact), backup: b.name } : { seq: notHeld.get(pair(b.head)), backup: b.name, bound: true };
   });
   // backups never go back (review round 4, H1)
   const regression = backupRegression(headed, confirmed, identity);
   if (regression) breaks.push(regression);
-  const backup_break = breaks.reduce((m, x) => (!m || x.seq < m.seq || (x.seq === m.seq && m.bound && !x.bound) ? x : m), null);
+  const backup_break = lowestBreak(breaks);
   // the anchor: the newest backup's head when the record holds it and it is above the newest confirmed restore's, else that restore's
   const newest = newestOf(all);
   const nb = newest?.head ? newest : null;
@@ -347,6 +411,9 @@ export async function godCheckInput({ store, identity, backups, restores, uncont
       .map((c) => ({ restore_seq: c.restore_seq, backup: c.backup, differences: explained.get(c.restore_seq) })) });
   const pinned = identity ? retentionPinnedWarning(raw, restores ?? [], identity, nowMs ?? Date.now(), retain) : null;
   if (pinned) warnings.push(pinned);
+  // a headed backup whose copy reads but is not a verified chain from entry 1 to its head (review round 5, M-A)
+  const notChain = headed.filter((b) => b.copy instanceof Map && !b.chain).map((b) => ({ name: b.name, first_bad_seq: b.chain_break }));
+  if (notChain.length) warnings.push({ source: "backup", reason: "backup_not_chain", backups: notChain });
   return { ...base, restore_break, ...(backup_break ? { backup_break } : {}), ...(warnings.length ? { warnings } : {}),
     ...(pre.length ? { pre_0150_backups: pre.length } : {}) };
 }
@@ -409,6 +476,8 @@ export function warningText(w, anchor) {
       + `${w.anchor_backup ? `the older backup ${w.anchor_backup}${anchor ? ` (entry ${anchor.seq})` : ""}` : anchor ? `a restore entry's backup (entry ${anchor.seq})` : "no backup, so the removal of the newest entries is not checked"}`;
   if (w.reason === "backup_unusable")
     return `backup_unusable: older backups that cannot be held against the record: ${unusableText(w.backups)}`;
+  if (w.reason === "backup_not_chain")
+    return `backup_not_chain: backups whose own copy of the record is not a whole verified chain: ${w.backups.map((b) => `${b.name} (from entry ${b.first_bad_seq})`).join(", ")}. Check how each was made`;
   if (w.reason === "retention_pinned")
     return `retention_pinned: ${w.count} backups are kept only because a restore entry cites them (more than ${RETENTION_PINNED_LIMIT}): ${w.restores.map((x) => `entry ${x.restore_seq} (${x.backup})`).join(", ")}. Check that each restore was made by an operator`;
   return `restore_below_backup: ${w.restores.map((x) => `the restore entry ${x.restore_seq} (from the backup ${x.backup}): ${x.differences.length} backup${x.differences.length === 1 ? "" : "s"} made after that backup record${x.differences.length === 1 ? "s" : ""} entries the record no longer holds (${x.differences.map((d) => d.backup).join(", ")})`).join("; ")}. Check that each restore was made by an operator`;
@@ -445,7 +514,8 @@ export async function checkGodRecord(db, { store, identity, nowMs, retain }) {
   const backups = store && identity ? await listBackups(store, identity) : [];
   const uncontained = async (heads) => (await db.query(`select public.god_record_uncontained($1::jsonb) as r`, [JSON.stringify(heads)])).rows[0].r;
   const firstDifference = async (entries) => (await db.query(`select public.god_record_first_difference($1::jsonb) as r`, [JSON.stringify(entries)])).rows[0].r;
-  const input = await godCheckInput({ store: store && identity ? store : null, identity, backups, restores, uncontained, firstDifference, nowMs, retain });
+  const chainBreak = async (rows) => (await db.query(`select public.god_record_copy_break($1::jsonb) as r`, [JSON.stringify(rows)])).rows[0].r;
+  const input = await godCheckInput({ store: store && identity ? store : null, identity, backups, restores, uncontained, firstDifference, chainBreak, nowMs, retain });
   const r = (await db.query(`select public.god_record_check($1::jsonb) as r`, [JSON.stringify(input)])).rows[0].r;
   return input.pre_0150_backups ? { ...r, pre_0150_backups: input.pre_0150_backups } : r;
 }

@@ -59,7 +59,12 @@
 --                       its manifest names, read and verified outside the database): the record from entry 1 compared with the
 --                       given (seq, entry_sha256) list, up to its last; null when the record holds the whole list. The service
 --                       role's (review round 3, M2).
--- record_god_restore    the restore's entry (REQ-GOD-06, REQ-GOD-07): app/installer/restore-export.mjs, connected as the database's
+-- god_record_copy_break the first entry at which a copy of the record is not a verified chain (review round 5, M1): its rows, each
+--                       every column of the record as its text form, built typed per column with each column's input function, held
+--                       from entry 1 as verify_god_chain holds the record (contiguous seqs, each prev_sha256 the digest before it, each
+--                       entry_sha256 god_entry_sha256 of its row); null when it is one. The nightly check calls it for each backup's
+--                       own copy, the 30-minute export for its own snapshot. The service role's.
+-- record_god_restore   the restore's entry (REQ-GOD-06, REQ-GOD-07): app/installer/restore-export.mjs, connected as the database's
 --                       owner, appends one entry of kind restore after a restore, citing the backup by its identity and export id,
 --                       its manifest's SHA-256 and the head its manifest records, which must be the record's head as restored.
 --                       Granted to no role.
@@ -191,7 +196,8 @@ begin
     raise exception 'ERR_UNPROCESSABLE: a backup is named <identity>/<export id>' using errcode = 'P0001';
   end if;
   if jsonb_typeof(p -> 'restore_break') = 'object' then
-    if (p -> 'restore_break' ->> 'seq') !~ '^[1-9][0-9]*$' or p -> 'restore_break' ->> 'reason' is distinct from 'restore_unconfirmed' then
+    -- a seq is a JSON number of at most 18 digits (review round 5, L-4), so it always reads as a bigint
+    if jsonb_typeof(p -> 'restore_break' -> 'seq') is distinct from 'number' or (p -> 'restore_break' ->> 'seq') !~ '^[1-9][0-9]{0,17}$' or p -> 'restore_break' ->> 'reason' is distinct from 'restore_unconfirmed' then
       raise exception 'ERR_UNPROCESSABLE: a restore break names the restore entry''s seq and the reason restore_unconfirmed' using errcode = 'P0001';
     end if;
     v_rb := (p -> 'restore_break' ->> 'seq')::bigint;
@@ -199,7 +205,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: a restore break names the restore entry''s seq and the reason restore_unconfirmed' using errcode = 'P0001';
   end if;
   if jsonb_typeof(p -> 'backup_break') = 'object' then
-    if (p -> 'backup_break' ->> 'seq') !~ '^[1-9][0-9]*$' or coalesce(p -> 'backup_break' ->> 'backup', '') !~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$' then
+    if jsonb_typeof(p -> 'backup_break' -> 'seq') is distinct from 'number' or (p -> 'backup_break' ->> 'seq') !~ '^[1-9][0-9]{0,17}$' or coalesce(p -> 'backup_break' ->> 'backup', '') !~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$' then
       raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
     end if;
     if coalesce(jsonb_typeof(p -> 'backup_break' -> 'bound'), 'boolean') <> 'boolean' then
@@ -208,7 +214,9 @@ begin
     -- a break where backups go back (review round 4, H1): the later backup's copy lacks an earlier backup's head, which it names
     if coalesce(p -> 'backup_break' ->> 'reason', 'backup_not_contained') not in ('backup_not_contained', 'backup_regressed')
        or (coalesce(p -> 'backup_break' ->> 'reason', '') = 'backup_regressed') <> (coalesce(p -> 'backup_break' ->> 'earlier_backup', '') ~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$')
-       or (coalesce(p -> 'backup_break' ->> 'reason', '') <> 'backup_regressed' and p -> 'backup_break' ? 'earlier_backup') then
+       or (coalesce(p -> 'backup_break' ->> 'reason', '') <> 'backup_regressed' and p -> 'backup_break' ? 'earlier_backup')
+       -- the earlier backup sorts below the later one (review round 5, L-4)
+       or (p -> 'backup_break' ->> 'earlier_backup') collate "C" >= (p -> 'backup_break' ->> 'backup') collate "C" then
       raise exception 'ERR_UNPROCESSABLE: a backup break is backup_not_contained, or backup_regressed naming the earlier backup <identity>/<export id>' using errcode = 'P0001';
     end if;
     v_bb := (p -> 'backup_break' ->> 'seq')::bigint; v_bb_name := p -> 'backup_break' ->> 'backup';
@@ -220,7 +228,7 @@ begin
   if coalesce(jsonb_typeof(p -> 'warnings'), 'null') not in ('null', 'array') or exists (
       select 1 from jsonb_array_elements(case when jsonb_typeof(p -> 'warnings') = 'array' then p -> 'warnings' else '[]'::jsonb end) w
       where jsonb_typeof(w) <> 'object' or (w ->> 'reason') is null
-         or (w ->> 'reason') not in ('newest_backup_unusable', 'backup_unusable', 'restore_below_backup', 'retention_pinned')) then
+         or (w ->> 'reason') not in ('newest_backup_unusable', 'backup_unusable', 'restore_below_backup', 'retention_pinned', 'backup_not_chain')) then
     raise exception 'ERR_UNPROCESSABLE: the warnings are a list of objects, each with a known reason' using errcode = 'P0001';
   end if;
   v_bad := verify_god_chain(v_seq, v_sha);   -- refuses a malformed digest itself
@@ -282,6 +290,44 @@ begin
 end $$;
 revoke execute on function god_record_first_difference(jsonb) from public, anon, authenticated;
 grant execute on function god_record_first_difference(jsonb) to service_role;
+
+-- whether a copy of the record (a backup's god_record file, or the 30-minute export's own snapshot) is a verified chain (review
+-- round 5, M1): each row built from its text forms with each column's input function, typed per column (never jsonb_populate_record,
+-- which keeps the jsonb column carried as a JSON string and so gives another digest), then held as verify_god_chain holds the record
+create or replace function god_record_copy_break(p_rows jsonb) returns bigint
+language plpgsql stable security definer set search_path = public set "TimeZone" to 'UTC' set "DateStyle" to 'ISO, YMD' as $$
+declare x jsonb; r god_record; v_at bigint; v_expect bigint := 1; v_prev text := repeat('0', 64);
+  v_cols constant text[] := array['seq', 'id', 'entry_kind', 'act_id', 'operation', 'rule_codes', 'approver_id', 'holder_id', 'holder_kind',
+    'granter_id', 'occurred_at', 'subject_kind', 'subject_id', 'subject_sha256', 'statement_sha256', 'statement', 'before_sha256',
+    'content_gone', 'cites_seq', 'carried', 'prev_sha256', 'entry_sha256'];
+begin
+  if coalesce(jsonb_typeof(p_rows), 'null') <> 'array' or exists (select 1 from jsonb_array_elements(p_rows) e
+      where jsonb_typeof(e) <> 'object' or not (e ?& v_cols) or jsonb_typeof(e -> 'seq') <> 'string' or (e ->> 'seq') !~ '^[1-9][0-9]{0,17}$'
+         or exists (select 1 from jsonb_each(e) v where jsonb_typeof(v.value) not in ('string', 'null'))) then
+    raise exception 'ERR_UNPROCESSABLE: the rows are a list of objects, each with every column of the GOD record as its text form or null, the seq a whole number of 1 or more' using errcode = 'P0001';
+  end if;
+  begin
+    for x in select e from jsonb_array_elements(p_rows) e order by (e ->> 'seq')::bigint loop
+      v_at := (x ->> 'seq')::bigint;
+      if v_at <> v_expect then return least(v_at, v_expect); end if;                       -- a gap, or a seq given twice
+      r.seq := v_at; r.id := (x ->> 'id')::uuid; r.entry_kind := x ->> 'entry_kind'; r.act_id := (x ->> 'act_id')::uuid;
+      r.operation := x ->> 'operation'; r.rule_codes := (x ->> 'rule_codes')::text[]; r.approver_id := (x ->> 'approver_id')::uuid;
+      r.holder_id := (x ->> 'holder_id')::uuid; r.holder_kind := x ->> 'holder_kind'; r.granter_id := (x ->> 'granter_id')::uuid;
+      r.occurred_at := (x ->> 'occurred_at')::timestamptz; r.subject_kind := x ->> 'subject_kind'; r.subject_id := (x ->> 'subject_id')::uuid;
+      r.subject_sha256 := x ->> 'subject_sha256'; r.statement_sha256 := x ->> 'statement_sha256'; r.statement := x ->> 'statement';
+      r.before_sha256 := x ->> 'before_sha256'; r.content_gone := (x ->> 'content_gone')::boolean; r.cites_seq := (x ->> 'cites_seq')::bigint;
+      r.carried := (x ->> 'carried')::jsonb; r.prev_sha256 := x ->> 'prev_sha256'; r.entry_sha256 := x ->> 'entry_sha256';
+      if r.prev_sha256 is distinct from v_prev or r.entry_sha256 is distinct from god_entry_sha256(r) then return v_at; end if;
+      v_prev := r.entry_sha256;
+      v_expect := v_expect + 1;
+    end loop;
+  exception when data_exception then
+    return v_at;                                                                             -- a text form its column's type does not read
+  end;
+  return null;
+end $$;
+revoke execute on function god_record_copy_break(jsonb) from public, anon, authenticated;
+grant execute on function god_record_copy_break(jsonb) to service_role;
 
 create or replace function god_restore_entries() returns jsonb
 language sql stable security definer set search_path = public as $$
