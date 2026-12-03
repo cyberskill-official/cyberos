@@ -25,7 +25,46 @@ export function statementSections(text: string): { head: string[]; parts: Statem
     const end = at.slice(i + 1).find((j) => j > at[i]) ?? lines.length;
     return [{ title, lines: lines.slice(at[i] + 1, end).filter((l) => l.trim()) }];
   });
-  return { head, parts, missing };
+  // a line that holds names and whose quoting does not parse is not trusted: reported missing, so the screen offers no approval
+  // (review round 11, B-L1 and B-L2)
+  const unbounded = [...head.map((l) => [null, l] as const), ...parts.flatMap((p) => p.lines.map((l) => [p.title, l] as const))]
+    .filter(([t, l]) => isNameLine(t, l) && nameSegments(l) === null).map(([t, l]) => unboundedNames(t, l));
+  return { head, parts, missing: [...missing, ...new Set(unbounded)] };
+}
+
+/** The text the screen reports, in place of a part, for a line holding names whose quoting does not parse. */
+export const unboundedNames = (title: StatementSection["title"] | null, line: string) =>
+  `names the screen can bound on the ${title === null ? (line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) ? "first" : "approver") : "people"} line`;
+
+/** The lines the database writes stored names on, each name quoted by god_quote (review round 11, B-L1): the first line (the
+ *  holder), the approver line naming the directing person, and part 4's People line (the project and its members, or the person). */
+export function isNameLine(title: StatementSection["title"] | null, line: string): boolean {
+  if (title === null) return line.startsWith(GOD_STATEMENT_LINE_PREFIXES.first) || (line.startsWith("Approver: ") && line.includes(" That person: "));
+  return title === GOD_STATEMENT_PARTS[3] && line.startsWith("People: ");
+}
+
+export type NameSegment = { text: string; name: boolean };
+/** A name line split at the exact quoting god_quote writes (review round 11, B-L1 and B-L2): a `"`, then any run of `""` or of
+ *  characters other than `"`, then the closing `"`; each name with its `""` read as one `"`. The screen bounds each name by this
+ *  structure, never by what its characters look like. A lone `"` outside a name, or a name never closed, does not parse: null. */
+export function nameSegments(line: string): NameSegment[] | null {
+  const out: NameSegment[] = [];
+  let plain = "", i = 0;
+  while (i < line.length) {
+    if (line[i] !== '"') { plain += line[i++]; continue; }
+    let name = "", j = i + 1, closed = false;
+    while (j < line.length) {
+      if (line[j] !== '"') { name += line[j++]; continue; }
+      if (line[j + 1] === '"') { name += '"'; j += 2; continue; }
+      closed = true; break;
+    }
+    if (!closed) return null;
+    if (plain) out.push({ text: plain, name: false });
+    out.push({ text: name, name: true });
+    plain = ""; i = j + 1;
+  }
+  if (plain) out.push({ text: plain, name: false });
+  return out;
 }
 
 /** One part's lines as the screen shows them (AC-55, AC-70; review round 1, H2): `shown` the plain sentences, `detail` the lines

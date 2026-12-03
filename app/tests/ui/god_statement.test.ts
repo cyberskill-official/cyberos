@@ -18,7 +18,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import GodActPage from "@/app/god/acts/[actId]/page";
 import { actStateMoved, approvedText, cancelledText } from "@/app/god/acts/[actId]/StatementActions";
-import { ACT_STATE_TEXT, isActState, shownLines, statementSections } from "@/app/god/statement";
+import { ACT_STATE_TEXT, isActState, nameSegments, shownLines, statementSections, unboundedNames } from "@/app/god/statement";
 import { GOD_ACT_STATES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
 import { SHOWN_VALUE_ATTR, TERMS, termId, termUses } from "@/ui/terms";
 import { NOT_A_USE, wordingProblems } from "../../e2e/support/wording";
@@ -60,13 +60,59 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("the statement screen (PGlite)", () => {
+  // each name bounded by the quoting the database wrote, never by its glyphs (review round 11, B-L1 and B-L2)
+  it("a right-to-left project name and member name render in order, each inside <bdi> in its own bounded span; a quote lookalike stays inside its span", async () => {
+    const hebrewProject = "\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8", hebrewMember = "\u05d3\u05e0\u05d4";
+    const lookalike = "Ann\u02ee, Bob\u02ee";   // U+02EE looks like a double quote and is not on god_quote's list
+    const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
+    const [{ dn: demoName }] = (await state.db!.query<{ dn: string }>(`select display_name as dn from users where id = $1`, [U.demo])).rows;
+    const [{ dn: stephenName }] = (await state.db!.query<{ dn: string }>(`select display_name as dn from users where id = $1`, [U.stephen])).rows;
+    await state.db!.query(`update projects set name = $1 where id = $2`, [hebrewProject, state.project]);
+    await state.db!.query(`update users set display_name = $1 where id = $2`, [hebrewMember, U.demo]);
+    await state.db!.query(`update users set display_name = $1 where id = $2`, [lookalike, U.stephen]);
+    let d: { act_id: string; statement: string };
+    try {
+      const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
+      d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, sub, "{}", null, null, U.stephen, randomUUID()]);
+    } finally {
+      await state.db!.query(`update projects set name = $1 where id = $2`, [before, state.project]);
+      await state.db!.query(`update users set display_name = $1 where id = $2`, [demoName, U.demo]);
+      await state.db!.query(`update users set display_name = $1 where id = $2`, [stephenName, U.stephen]);
+    }
+    const people = statementSections(d.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
+    const names = nameSegments(people)!.filter((s) => s.name).map((s) => s.text);
+    expect(names[0]).toBe(hebrewProject);
+    expect(names).toEqual(expect.arrayContaining([hebrewMember, lookalike]));
+    const html = unescape(await page(d.act_id));
+    const span = (n: string) => `<span data-statement-name="true">"<bdi>${n}</bdi>"</span>`;
+    // the People line inside part 4 (the holder's name is also on the first line, in detail)
+    const part4 = html.slice(html.indexOf(`data-statement-part="${GOD_STATEMENT_PARTS[3]}"`));
+    expect(html).toContain(`proposed by ${span(lookalike)}.`);
+    const at = [span(hebrewProject), span(hebrewMember), span(lookalike)].map((s) => part4.indexOf(s));
+    expect(at.every((i) => i > 0)).toBe(true);
+    // the project's name, then the line's own ": " outside any name, then the members: in the statement's order
+    expect(part4).toContain(`the current members of the project ${span(hebrewProject)}: `);
+    expect(at[0]).toBeLessThan(Math.min(at[1], at[2]));
+    // the lookalike name whole inside one span: its comma and its quote-like characters never split it
+    expect(part4.match(/<span data-statement-name="true">/g)!.length).toBe(names.length);
+    expect(html).not.toContain("This statement lacks");
+  });
+  it("a name line whose quoting does not parse is reported missing, so the screen says not to approve it", () => {
+    const broken = act.statement.replace(/^People: .*$/m, 'People: the current members of the project "Team: "Ann".');
+    expect(statementSections(broken).missing).toEqual([unboundedNames("Who and what it affects", "People: ")]);
+    expect(nameSegments('People: "Team"": x".')).toEqual([{ text: "People: ", name: false }, { text: 'Team": x', name: true }, { text: ".", name: false }]);
+    expect(nameSegments('People: "Team.')).toBeNull();
+    expect(nameSegments('People: a"b.')).toBeNull();
+    const firstBroken = act.statement.replace(/proposed by "/, "proposed by ");
+    expect(statementSections(firstBroken).missing).toContain(unboundedNames(null, "GOD act: "));
+  });
   it("shows the five parts in their declared order, the statement's own lines, its digest and the state the server holds", async () => {
     const html = unescape(await page(act.act_id));
     expect(html).toContain("<h1>Statement of the risks</h1>");
     const at = GOD_STATEMENT_PARTS.map((t) => html.indexOf(`data-statement-part="${t}"`));
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    for (const p of statementSections(act.statement).parts) for (const l of p.lines) expect(html).toContain(l.replace(/^- /, ""));
+    for (const p of statementSections(act.statement).parts) for (const l of p.lines) expect(html.replace(/<[^>]+>/g, "")).toContain(l.replace(/^- /, ""));
     expect(html).toContain(`<code data-shown-value="subject to approve" data-statement-digest="true">${act.statement_sha256}</code>`);
     expect(html).toContain(`data-act-state="proposed"`);
     expect(html).toContain(ACT_STATE_TEXT.proposed);
@@ -109,7 +155,7 @@ describe("the statement screen (PGlite)", () => {
     const { head, parts } = statementSections(d.statement);
     const all = [shownLines(null, head), ...parts.map((p) => shownLines(p.title, p.lines))];
     expect(all.flatMap((x) => x.detail).length).toBeGreaterThan(2);
-    for (const p of parts) for (const l of p.lines) expect(unescape(pages[1])).toContain(l.replace(/^- /, ""));
+    for (const p of parts) for (const l of p.lines) expect(unescape(pages[1]).replace(/<[^>]+>/g, "")).toContain(l.replace(/^- /, ""));
   });
 
   it("reads the state back: after the act is cancelled it says so and offers no control", async () => {

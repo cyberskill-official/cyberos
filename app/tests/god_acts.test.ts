@@ -356,6 +356,20 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
   }, 120_000);
   // the wider set of invisible characters (review round 8, A-L2): each becomes one space on a statement line, and an escape in the
   // canonical form, a character past U+FFFF as its two surrogate escapes
+  it("god_one_line makes each C0 control, U+0001 to U+001F, one space (review round 11, B-L3)", async () => {
+    for (let c = 1; c <= 0x1f; c++) {
+      expect((await q<{ t: string }>(`select god_one_line($1) as t`, [`a${String.fromCharCode(c)}b`]))[0].t, c.toString(16)).toBe("a b");
+    }
+  });
+  it("god_quote makes each of the 21 characters of its frozen lookalike list a plain quote, written twice, none surviving (review round 11, B-L4)", async () => {
+    const lookalikes = ["\u201c", "\u201d", "\u201e", "\u201f", "\u2033", "\u02ba", "\u301d", "\u301e", "\u301f", "\u275d", "\u275e", "\u3003", "\uff02", "\u02dd", "\u05f4", "\u2036", "\u2e42", "\u2760", "\u{1f676}", "\u{1f677}", "\u{1f678}"];
+    expect(lookalikes).toHaveLength(21);
+    for (const c of lookalikes) {
+      const quoted = (await q<{ t: string }>(`select god_quote($1) as t`, [`a${c}b`]))[0].t;
+      expect(quoted, c).toBe('"a""b"');
+      expect(quoted).not.toContain(c);
+    }
+  });
   it("god_one_line makes each character of the wider invisible set a space, and god_canonical_json writes each as an escape", async () => {
     const wide = ["\u0080", "\u009f", "\u00ad", "\u180e", "\u2060", "\u2061", "\u2062", "\u2063", "\u2064", "\u206a", "\u206b", "\u206c",
       "\u206d", "\u206e", "\u206f", "\ufff9", "\ufffa", "\ufffb", "\u{e0000}", "\u{e0001}", "\u{e0020}", "\u{e007f}",

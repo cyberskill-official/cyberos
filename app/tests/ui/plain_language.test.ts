@@ -236,7 +236,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     // each `also` sentence and its remedy read plainly too (review round 10, A-L3)
     const [inside] = GOD_CODES.act_not_usable.also;
     expect(plain(`[god:act_not_usable] ${inside.sentence}`)).toEqual({ text: "This override act cannot be used here: it is used inside another override act's work.", refs: ["god:act_not_usable"] });
-    expect(plain(inside.clears).text).toBe("Use the act outside another override act's work.");
+    expect(plain(inside.clears).text).toBe("The calling function uses the act outside another override act's function.");
     // grant_god's refusal of the statement with a person's grant (0147; review round 3, L1)
     expect(plain("the standing statement goes with a grant to an agent or service identity; a person is granted GOD without it").text)
       .toBe("the standing statement goes with a grant to an agent or service identity; a person is granted the override right without it");

@@ -2,7 +2,7 @@ import { frameData, loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
-import { ACT_STATE_TEXT, isActState, shownLines, statementSections } from "../../statement";
+import { ACT_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
 export const dynamic = "force-dynamic";
 
@@ -34,15 +34,15 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
           <li>Approver: {a.approver ?? "the organization owner, through the standing statement"}</li>
           {a.entry_seq !== null && <li>Override record entry: {a.entry_seq}</li>}
         </ul>
-        {headLines.shown.map((l, i) => <p key={i}>{l}</p>)}
-        <Detail lines={headLines.detail} />
+        {headLines.shown.map((l, i) => <p key={i}><Line title={null} text={l} /></p>)}
+        <Detail title={null} lines={headLines.detail} />
       </Panel>
       {parts.map((p) => {
         const l = shownLines(p.title, p.lines);
         return (
           <Panel key={p.title} title={p.title}>
-            <ul data-statement-part={p.title}>{l.shown.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            <Detail lines={l.detail} />
+            <ul data-statement-part={p.title}>{l.shown.map((t, i) => <li key={i}><Line title={p.title} text={t} /></li>)}</ul>
+            <Detail title={p.title} lines={l.detail} />
           </Panel>
         );
       })}
@@ -56,7 +56,17 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
 }
 
 /** A part's lines that name values, inside expandable detail; nothing when it has none. */
-function Detail({ lines }: { lines: string[] }) {
+function Detail({ title, lines }: { title: StatementSection["title"] | null; lines: string[] }) {
   if (lines.length === 0) return null;
-  return <details data-statement-detail><summary>Codes and fingerprints</summary><ul>{lines.map((t, i) => <li key={i}>{t}</li>)}</ul></details>;
+  return <details data-statement-detail><summary>Codes and fingerprints</summary><ul>{lines.map((t, i) => <li key={i}><Line title={title} text={t} /></li>)}</ul></details>;
+}
+
+/** One line of the statement. On a line that holds names, each name is bounded by the quoting the database wrote, never by its
+ *  characters: inside a span between its quotes, its text isolated in <bdi>, so a right-to-left name or a character that looks like
+ *  a quote cannot move the line's punctuation or leave its span; a `""` in a name shows as one `"` (review round 11, B-L1, B-L2).
+ *  A name line that does not parse is reported missing by statementSections, and shown as the text it is. */
+function Line({ title, text }: { title: StatementSection["title"] | null; text: string }) {
+  const segments = isNameLine(title, text) ? nameSegments(text) : null;
+  if (segments === null) return <>{text}</>;
+  return <>{segments.map((s, i) => s.name ? <span key={i} data-statement-name>&quot;<bdi>{s.text}</bdi>&quot;</span> : s.text)}</>;
 }

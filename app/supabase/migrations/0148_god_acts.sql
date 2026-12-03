@@ -70,7 +70,10 @@
 --                       written twice, so a name cannot close the quotes and add text that reads as the statement's own.
 --                       A person's or an identity's name is quoted the same way (god_quote, through god_statement_label), the
 --                       marker " (an agent)" outside the quotes, each typographic double quote made a plain one first (review
---                       rounds 8, A-L3, and 9, A-L2 and A-L6).
+--                       rounds 8, A-L3, and 9, A-L2 and A-L6). god_quote's list of quote lookalikes is frozen as it is and is
+--                       defence in depth only: no such list can be complete, and the control is the screen's structural bound,
+--                       which splits each name line at the exact quoting god_quote writes and isolates each name in its own
+--                       bounded span, a line that does not parse reported missing (review round 11, B-L1 and B-L2).
 -- god_kind_names()      each record kind the statement may name (any subject kind, any kind god_dependents may list) with its name in
 --                       plain words: god.ts's GOD_RECORD_KIND_NAMES (tested equal, and tested to cover every kind the foreign keys
 --                       reach). A kind without one is refused when the statement is built, never written by its table name (review
@@ -125,10 +128,11 @@
 --                       no act it accepts is made but by a fixture. Following ADR-015 point 2, a caller calls use_god_act, or takes
 --                       pg_advisory_xact_lock_shared on god:record itself, before its first row lock or write: the identity's claim
 --                       takes the shared lock right after maintenance_guard, before connector_identity and expire_jobs, and its
---                       later use_god_act takes the same shared lock again, re-entrant (review rounds 9 and 10, A-M1). The subject kinds are the table
---                       names god_kind_names() uses ('conversations', 'users'), which ADR-016 point 1a writes as `conversation` and
---                       `user`; the analyst is asked to align the ADR (review round 9, A-M2). A flag set on entry is refused under
---                       act_not_usable with its own sentence, that the act is used inside another GOD act's work (A-L4).
+--                       later use_god_act takes the same shared lock again, re-entrant (review rounds 9 and 10, A-M1). The subject
+--                       kinds are the table names god_kind_names() uses ('conversations', 'users'), which ADR-016 point 1a writes
+--                       as `conversation` and `user`; the analyst is asked to align the ADR (review round 9, A-M2). A flag set on
+--                       entry is refused under act_not_usable with its own sentence, that the act is used inside another GOD act's
+--                       work (A-L4).
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the tables
