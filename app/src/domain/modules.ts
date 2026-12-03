@@ -95,10 +95,10 @@ export type ModuleEntry = {
   coreWriters?: readonly CoreWriter[];
 };
 
-/** The glossary terms that are the core's: the organization owner's role is the core's (admission, the Organization screen, the
- *  module switch), so help keeps it while SDD is off. Each term of src/ui/terms.ts is the core's or SDD's, never both. The glossary
- *  has no GOD holder term. */
-const CORE_TERMS: readonly string[] = ["Organization owner"];
+/** The glossary terms that are the core's: the organization owner's role and the Organization screen are the core's (admission,
+ *  the AI, maintenance and modules tabs, the module switch), so help keeps them while SDD is off (review round 3, L-B: a core tab
+ *  links "Organization"). Each term of src/ui/terms.ts is the core's or SDD's, never both. The glossary has no GOD holder term. */
+const CORE_TERMS: readonly string[] = ["Organization owner", "Organization"];
 
 const CORE: ModuleEntry = {
   id: "core", name: "Core", switchable: false,

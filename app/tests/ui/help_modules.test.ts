@@ -30,12 +30,14 @@ import { MODULES } from "@/domain/modules";
 import { TERMS, termId } from "@/ui/terms";
 import { helpTerms } from "@/ui/help";
 import { ROLES } from "@/ui/roles";
+import { Term } from "@/ui/Term";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = async () => renderToStaticMarkup(await Help({ searchParams: Promise.resolve({}) }));
 const listed = (h: string) => [...h.matchAll(/<div id="term-([^"]+)"><dt>/g)].map((m) => m[1]);
 const CORE_TERM = TERMS.find((t) => t.term === "Organization owner")!;
-const coreIds = [termId(CORE_TERM.term)];   // the core's, listed whatever the states
-const sddIds = TERMS.filter((t) => t !== CORE_TERM).map((t) => termId(t.term));
+const ORG_TERM = TERMS.find((t) => t.term === "Organization")!;   // the core's too (review round 3, L-B)
+const coreIds = [termId(CORE_TERM.term), termId(ORG_TERM.term)];   // the core's, listed whatever the states
+const sddIds = TERMS.filter((t) => t !== CORE_TERM && t !== ORG_TERM).map((t) => termId(t.term));
 const syntheticId = termId(SYNTHETIC.term);
 
 beforeEach(() => { state.states = { sdd: "on", evolve: "off", rehearsal: "on" }; state.asked = []; });
@@ -66,7 +68,7 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
     for (const sdd of ["off", "on"]) {
       state.states = { sdd, evolve: "off", rehearsal: "off" };
       const h = await html();
-      expect(listed(h).filter((id) => id === coreIds[0]), sdd).toEqual(coreIds);
+      expect(listed(h).filter((id) => id === coreIds[0]), sdd).toEqual([coreIds[0]]);
       expect(h, sdd).toContain(sdd === "on" ? CORE_TERM.explain : CORE_TERM.alone!.explain);
       expect(listed(h).some((id) => sddIds.includes(id)), sdd).toBe(sdd === "on");
     }
@@ -89,6 +91,22 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
     // an unread SDD state shows the core-only forms (shownState: unread is shown as off)
     state.states = { sdd: null, evolve: "off", rehearsal: "off" };
     expect(role(await html())).toContain(owner.alone!.does);
+  });
+  it("Organization is the core's term: listed with SDD off in its core-only form, which names no project and names Modules (review round 3, L-B)", async () => {
+    const dd = (h: string) => h.split('id="term-organization"><dt>')[1]?.split("</dd>")[0] ?? "";
+    expect(ORG_TERM.explain).toBe("The organization owner's administration: people, projects, AI, maintenance and modules.");
+    expect(ORG_TERM.alone).toEqual({ explain: "The organization owner's administration: people, AI, maintenance and modules.", unless: "/admin?tab=projects" });
+    for (const sdd of ["off", null, "on"]) {
+      state.states = { sdd, evolve: "off", rehearsal: "off" };
+      const shown = dd(await html()).replace(/&#x27;/g, "'");
+      expect(shown, String(sdd)).toContain(sdd === "on" ? ORG_TERM.explain : ORG_TERM.alone!.explain);
+      expect(shown, String(sdd)).toContain("modules");
+      if (sdd !== "on") expect(shown, String(sdd)).not.toMatch(/project/i);
+    }
+    // the link a core tab gives it (the AI tab's "Organization key"): its title is the form the page's states choose
+    const title = (offered?: (h: string) => boolean) => renderToStaticMarkup(Term({ children: "Organization", offered })).match(/title="([^"]*)"/)![1].replace(/&#x27;/g, "'");
+    expect(title((h) => h !== "/admin?tab=projects")).toBe(ORG_TERM.alone!.explain);
+    expect(title()).toBe(ORG_TERM.explain);
   });
   it("evolve declares no term, so switching it on or off changes nothing help lists", async () => {
     const off = listed(await html());
