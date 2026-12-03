@@ -1354,7 +1354,9 @@ class StatusCheck(unittest.TestCase):
         loose = self.root / "sdd/records/evidence/god-risks-uncommitted.md"   # in the checkout only: no file HEAD holds (L-2)
         cases = (("statement", self.RISKS_TEXT, None),
                  ("statement, the word in capitals", self.RISKS_TEXT.replace("risks:", "RISKS:"), None),
-                 ("statement that starts with a path", "risks: sdd/records/evidence/not-a-file.md would hold stale text " + "e" * 64, None),
+                 ("statement that starts with a path", "risks: sdd/records/evidence/not-a-file.md would hold stale text: " + "e" * 64, None),
+                 # L-1 (review round 7): a word directly followed by a digest is a citation anywhere in the text
+                 ("statement whose last word is directly followed by a digest", "risks: sdd/records/evidence/not-a-file.md would hold stale text " + "e" * 64, r"names text under risks:, which is not a file committed at HEAD"),
                  ("statement citing a file with its digest", f"risks: as {rel} {digest} states", None),
                  ("file", f"risks: {rel} (SHA-256 {digest})", None),
                  ("file in backticks", f"risks:`{rel}` sha256:{digest}", None),
@@ -1387,7 +1389,12 @@ class StatusCheck(unittest.TestCase):
                  # L-2 (review round 6): a word directly followed by a digest is the file form whether or not the file is there
                  ("missing root-level file", f"risks: RISKS {digest}", r"names RISKS under risks:, which is not a file committed at HEAD"),
                  ("missing extensionless file", f"risks: sdd/records/evidence/RISKS {digest}", r"names sdd/records/evidence/RISKS under risks:, which is not a file committed at HEAD"),
-                 ("missing file in backticks", f"risks: `RISKS` (SHA-256 {digest})", r"names RISKS under risks:, which is not a file committed at HEAD"))
+                 ("missing file in backticks", f"risks: `RISKS` (SHA-256 {digest})", r"names RISKS under risks:, which is not a file committed at HEAD"),
+                 # L-1 (review round 7): a word directly followed by a digest mid-text is a citation whether or not the file is there
+                 ("statement citing a missing root-level file with a digest", f"risks: see RISKS {digest}", r"names RISKS under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a missing path with a digest", f"risks: stated in sdd/records/evidence/god-risks.md {digest}", r"names sdd/records/evidence/god-risks\.md under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a missing path in backticks with a digest", f"risks: (see `sdd/records/evidence/god-risks.md` SHA-256 {digest})", r"names sdd/records/evidence/god-risks\.md under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a file, its digest labelled SHA-256", f"risks: as {rel} SHA-256 {digest} states", None))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -2173,13 +2180,20 @@ class StatusCheck(unittest.TestCase):
                 if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
                 g("checkout", "-q", "-f", "feat/god-row-fixture")
 
-    def test_a_base_without_sdd_toml_never_lends_the_change_s_working_branch(self):   # round 6 H-1
+    def test_a_base_without_sdd_toml_never_lends_the_change_s_working_branch(self):   # round 6 H-1, round 7 H-1
         """A pull request into a branch whose tip holds no sdd/sdd.toml, the head naming that branch as the working one: the
-        working branch and the key would come from the change itself, so every gate run on such a base fails, and a local
-        run warns."""
+        working branch and the key come from the change itself. With no commit since the base setting
+        enforcement.god_risks_from_dec above 0 (the kit's adoption, the key off by default) every run warns; once a commit
+        in the range sets it (a head descended from a line that enforced the key), every gate run fails and a local run
+        warns."""
         cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_bytes()
-        nobase = (r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch and"
-                  r" enforcement\.god_risks_from_dec, .* merged by an owner bypass and recorded by a decision row in an analyst session")
+        nobase = r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml"
+        keyset = (r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml, but commit ([0-9a-f]{12}) since it sets"
+                  r" enforcement\.god_risks_from_dec = 7: .* merged by an owner bypass and recorded by a decision row in an"
+                  r" analyst session")
+        adopted = (r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch old-fixture is taken"
+                   r" from this change's own configuration \(implementation\.branch in this change's own sdd/sdd\.toml\), and"
+                   r" no commit since the base sets enforcement\.god_risks_from_dec above 0")
         with self.fixture_branch() as g:
             try:
                 cfg.unlink(); self.commit(g, "a branch without sdd/sdd.toml", "sdd/sdd.toml"); b0 = g("rev-parse", "HEAD")
@@ -2187,13 +2201,21 @@ class StatusCheck(unittest.TestCase):
                 self.commit(g, "the head names its target as the working branch", "sdd/sdd.toml")
                 with self.refs_at(g, {"refs/remotes/origin/old-fixture": b0}):
                     self.merge_onto(g, b0, "feat/god-row-fixture")
-                    self.assertFailsIn(nobase, self.gate(base_ref="old-fixture"))
-                    code, out = run(self.root)   # a local run of the same merge warns, naming where the branch came from
-                    self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch"
-                                          r" old-fixture is taken from this change's own configuration \(implementation\.branch in"
-                                          r" this change's own sdd/sdd\.toml\)")
+                    for env in (self.gate(base_ref="old-fixture"), {}):   # the gate's run and a local run warn alike
+                        code, out = run(self.root, env)
+                        self.assertNotRegex(out, nobase); self.assertRegex(out, adopted)
                     g("checkout", "-q", "-f", "--detach", b0)   # the push of such a commit: its own base holds none either
-                    self.assertFailsIn(nobase, self.gate("push", base_ref=""))
+                    code, out = run(self.root, self.gate("push", base_ref=""))
+                    self.assertNotRegex(out, nobase); self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable")
+                    g("checkout", "-q", "-f", "feat/god-row-fixture")   # a commit in the range sets the key, the next one clears it
+                    self.set_enforcement(god_risks_from_dec=7); self.commit(g, "the key set", "sdd/sdd.toml"); k = g("rev-parse", "HEAD")
+                    self.set_enforcement(god_risks_from_dec=0); self.commit(g, "the key off", "sdd/sdd.toml")
+                    self.merge_onto(g, b0, "feat/god-row-fixture")
+                    code, out = run(self.root, self.gate(base_ref="old-fixture"))
+                    self.assertEqual(code, 1, out[-3000:])
+                    m = re.search(keyset, out); self.assertIsNotNone(m, out[-3000:]); self.assertEqual(m[1], k[:12])
+                    code, out = run(self.root)   # a local run of the same merge warns
+                    self.assertNotRegex(out, nobase); self.assertRegex(out, keyset.replace("FAIL —", "WARNING:"))
             finally:
                 if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
                 g("checkout", "-q", "-f", "feat/god-row-fixture"); cfg.write_bytes(kept)

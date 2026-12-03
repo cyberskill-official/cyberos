@@ -764,6 +764,31 @@ class Kit(unittest.TestCase):
         code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
         with self.assertRaises(SystemExit): sdd_init.adopt(legacy, VALUES, out=QUIET)   # already adopted: configure, not adopt
 
+    def test_the_adopting_pull_request_passes_the_gate(self):   # T-GOD02-07 review round 7, H-1
+        """The pull request that adopts the kit (docs/guide/kit.md section 7) in the gate's shape: HEAD is the merge ref of
+        the base branch's tip (no sdd/sdd.toml) and the adopting commit, GitHub Actions on that checkout, event
+        pull_request. enforcement.god_risks_from_dec stays 0 (off, by default), so the run passes with a warning."""
+        legacy = self.tmp / "adopting"; (legacy / "src").mkdir(parents=True)
+        (legacy / "src/a.py").write_text("x = 1\n", encoding="utf-8")
+        git(legacy, "init", "-q", "-b", "main"); git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "legacy")
+        tip = git(legacy, "rev-parse", "HEAD")
+        git(legacy, "update-ref", "refs/remotes/origin/main", tip)
+        git(legacy, "checkout", "-q", "-b", "adopt-kit")
+        sdd_init.adopt(legacy, {**VALUES, "impl_dir": "src", "migrations": "none"}, out=QUIET)
+        git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "sdd: adopt the kit")
+        git(legacy, "checkout", "-q", "--detach", tip)
+        git(legacy, *IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "adopt-kit")
+        self.assertEqual(git(legacy, "rev-parse", "HEAD^1"), tip)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "SDD_ROOT"}
+        env.update(SDD_ROOT=str(legacy), GITHUB_ACTIONS="true", GITHUB_WORKSPACE=str(legacy), GITHUB_EVENT_NAME="pull_request",
+                   GITHUB_BASE_REF="main")
+        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], env=env, capture_output=True, text=True, timeout=120)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out[-3000:])
+        self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch main is taken"
+                              r" from this change's own configuration .* no commit since the base sets enforcement\.god_risks_from_dec above 0")
+        self.assertNotRegex(out, r"WARNING: GITHUB_ACTIONS is true")   # judged as the gate's own run
+
     def test_the_whole_repository_may_be_the_implementation(self):   # DEC-115: gam's implementation is its root
         self.assertEqual(sdd_init.parse("dir_root", "."), "."); self.assertEqual(sdd_init.parse("dir_root", "./"), ".")
         self.assertEqual(sdd_init.parse("dir_root", "./src/"), "src")

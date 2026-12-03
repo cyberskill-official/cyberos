@@ -618,8 +618,10 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
 #   change whose sdd.toml names another branch fails (it cannot pass its own check: it is merged by an owner bypass and
 #   recorded by a decision row in an analyst session), and the base is found again from the base's value;
-# - when the base holds no readable sdd.toml, neither the working branch nor the key is taken from the change: every gate
-#   run fails (the same owner-bypass route) and a local run warns (review round 6, H-1);
+# - when the base holds no readable sdd.toml, neither the working branch nor the key is taken from the change: a gate run
+#   fails when any commit base..HEAD sets god_risks_from_dec above 0 (a head descended from a line that set the key, the
+#   same owner-bypass route), and otherwise warns, so a kit project's adopting pull request (key 0, off, by default)
+#   passes; a local run warns (review rounds 6 and 7, H-1);
 # - in every case the base lies on the first-parent line of refs/remotes/origin/<working> when that ref exists (the gate
 #   fails when it does not). When no ref of the working branch shares a commit with HEAD, the base is HEAD itself and a
 #   local run warns of it (the branch's own history before HEAD is then not told from its base); the gate fails.
@@ -646,6 +648,11 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     row reads as an edit (the merged row stands); for an id only the branch holds, which of the two rows reads as first
 #     depends on the order git lists the branch's commits (topo order), not on which row was written first.
 # (3) on a branch that diverged from its upstream, rows pushed from elsewhere and not yet merged read as removed.
+# (4) the gate trusts the base branch's own history: a base branch made by a plain push outside the working branch (a
+#     push to another branch runs no check of its history) is not checked, so a pull request into it is judged against
+#     whatever working branch and key floor its tip's sdd.toml and first-parent line give (review round 7, H-2). The fix
+#     is a workflow change (a base-branch check on the gate job, and pull_request types including edited, so a retarget
+#     re-runs it), an open item that needs a code owner's review.
 SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
@@ -699,13 +706,17 @@ def risks_problem(line, at="HEAD"):
     if f: return risk_file_problem(f.group(1), f.group(2), at)
     if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER:
         return f"has risks: with no statement after it ({short(text, 40)!r})"
-    for p in RISK_WORD.finditer(text):   # a statement naming a file committed there gives its digest right after it
-        rel_ = p.group(1)
-        if not tracked(rel_, at): continue
+    # a statement naming a file committed there gives its digest right after it; any word directly followed by a digest
+    # mid-text is a citation too, so a missing or uncommitted file fails there as at the start (review round 7, L-1)
+    end = 0
+    for p in RISK_WORD.finditer(text):
+        if p.start() < end: continue   # inside a citation already read (its digest, a SHA-256 label)
         cited = RISK_WORD_FILE.match(text, p.start())
-        if not cited: return f"cites {rel_} under risks: without the file's SHA-256 directly after it"
-        why = risk_file_problem(rel_, cited.group(2), at)
-        if why: return why
+        if cited:
+            why = risk_file_problem(cited.group(1), cited.group(2), at)
+            if why: return why
+            end = cited.end(); continue
+        if tracked(p.group(1), at): return f"cites {p.group(1)} under risks: without the file's SHA-256 directly after it"
     return None
 CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
 def working_name(v): return v or (default.split("/", 1)[1] if default and "/" in default else "")   # implementation.branch, else origin's default
@@ -738,6 +749,44 @@ def branch_at(commit):
     impl = data.get("implementation") if isinstance(data.get("implementation"), dict) else {}
     v = impl.get("branch", "")
     return v if isinstance(v, str) else ""
+def first_key_set(*revs):
+    """(value, commit, paths.decisions) of the earliest commit git log lists for `revs` whose sdd.toml sets
+    enforcement.god_risks_from_dec above 0, or None. Every version of the file is parsed, so no spelling of the key
+    escapes; a history git cannot read fails (it would hide the key)."""
+    if not CONFIG_REL: return None
+    listed = git("log", "--reverse", "--full-history", "--format=%H", *revs, "--", CONFIG_REL)
+    if listed is None:
+        fail(f"the history of {CONFIG_REL} could not be read: whether enforcement.god_risks_from_dec was ever set is unknown (C-32 v0.11)")
+        return None
+    commits = listed.split()
+    if not commits: return None
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, capture_output=True, timeout=60, env=ENV,
+                           input="".join(f"{c}:{CONFIG_REL}\n" for c in commits).encode())
+        out = r.stdout if r.returncode == 0 else None
+    except Exception:
+        out = None
+    blobs, at = [], 0
+    while out is not None and len(blobs) < len(commits):
+        nl = out.find(b"\n", at)
+        if nl < 0: break
+        head = out[at:nl].split()
+        if len(head) == 2 and head[1] == b"missing": blobs.append(None); at = nl + 1; continue   # deleted in that commit
+        if len(head) != 3 or head[1] != b"blob" or not head[2].isdigit(): break
+        size = int(head[2]); blobs.append(out[nl + 1:nl + 1 + size]); at = nl + 1 + size + 1
+    if len(blobs) != len(commits):
+        fail(f"the versions of {CONFIG_REL} could not be read ({len(blobs)} of {len(commits)}): whether enforcement.god_risks_from_dec"
+             " was ever set is unknown (C-32 v0.11)")
+    loads = sdd_config._toml_reader()[0]
+    for c, blob in zip(commits, blobs):
+        if blob is None: continue
+        try: data = loads(blob.decode("utf-8"))
+        except Exception: continue
+        v = (data.get("enforcement") or {}).get("god_risks_from_dec") if isinstance(data.get("enforcement"), dict) else None
+        if type(v) is int and v > 0:
+            p = data.get("paths") if isinstance(data.get("paths"), dict) else {}
+            return v, c, p.get("decisions", sdd_config.KIT_DEFAULTS["paths"]["decisions"])
+    return None
 def wk_source(v, where):
     """Where the working branch came from, for a message (review round 6, L-1)."""
     return f"implementation.branch {where}" if v else f"origin's default, as implementation.branch {where} is unset"
@@ -784,15 +833,21 @@ def god_base():
     source = (wk_source(raw, f"as committed at {where}") if raw is not None else
               wk_source(CFG["implementation"]["branch"], "in this change's own sdd/sdd.toml"))
     if raw is None and CONFIG_REL:
-        # neither the working branch nor the key is ever taken from the change (review round 6, H-1)
-        if CI_EVENT in ("pull_request", "push"):
-            fail(f"{where} holds no readable {CONFIG_REL}: the working branch and enforcement.god_risks_from_dec, which GOD"
-                 " rows are judged by, are read from the base's sdd/sdd.toml, never from the change's own, so this run cannot"
-                 f" judge them. A change that brings {CONFIG_REL} to a branch without one cannot pass its own check: it is"
-                 " merged by an owner bypass and recorded by a decision row in an analyst session (review round 6, H-1)")
+        # neither the working branch nor the key is ever taken from the change (review round 6, H-1); a commit since the
+        # base that sets the key above 0 means the change descends from a line that enforced it, so a gate run fails;
+        # otherwise (a kit project's adopting pull request, the key 0, off, by default) it warns (review round 7, H-1)
+        set_in = first_key_set(f"{base}..{head}" if base else head)
+        if set_in:
+            (fail if CI_EVENT in ("pull_request", "push") else warn)(
+                f"{where} holds no readable {CONFIG_REL}, but commit {set_in[1][:12]} since it sets"
+                f" enforcement.god_risks_from_dec = {set_in[0]}: the working branch and the key, which GOD rows are judged by,"
+                f" are read from the base's {CONFIG_REL}, never from the change's own, so this run cannot judge them. Such a"
+                " change cannot pass its own check: it is merged by an owner bypass and recorded by a decision row in an"
+                " analyst session (review rounds 6 and 7, H-1)")
         else:
             warn(f"{where} holds no readable {CONFIG_REL}: the working branch {WK or '(none)'} is taken from this change's own"
-                 f" configuration ({source}), and the gate fails such a change (C-32 v0.11)")
+                 f" configuration ({source}), and no commit since the base sets enforcement.god_risks_from_dec above 0 (the"
+                 " kit's adoption: the key is off by default, C-32 v0.11)")
     if at_base is not None and at_base != WK:   # the working branch is read from the base, never from the change itself
         fail(f"configuration: implementation.branch names {WK or '(none)'} here but {at_base or '(none)'} as committed at"
              f" {where}: the working branch, whose history GOD rows and"
@@ -828,44 +883,10 @@ def god_base():
     return base, found, wk
 GOD_BASE, GOD_BASE_FOUND, GOD_WK = god_base()
 def god_key_history(base):
-    """(value, commit, paths.decisions) of the earliest commit of `base`'s first-parent history whose sdd.toml sets
-    enforcement.god_risks_from_dec above 0, or None. A side line's commits never count, so one that set a value and took
-    it back cannot move the floor (review round 3, H-2). Every version of the file is parsed, so no spelling of the key
-    escapes; a history git cannot read fails (it would hide the key)."""
+    """first_key_set over `base`'s first-parent history. A side line's commits never count, so one that set a value and
+    took it back cannot move the floor (review round 3, H-2)."""
     if not CONFIG_REL or not base: return None   # no commit yet: no history
-    listed = git("log", "--reverse", "--first-parent", "--full-history", "--format=%H", base, "--", CONFIG_REL)
-    if listed is None:
-        fail(f"the history of {CONFIG_REL} could not be read: whether enforcement.god_risks_from_dec was ever set is unknown (C-32 v0.11)")
-        return None
-    commits = listed.split()
-    if not commits: return None
-    try:
-        r = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, capture_output=True, timeout=60, env=ENV,
-                           input="".join(f"{c}:{CONFIG_REL}\n" for c in commits).encode())
-        out = r.stdout if r.returncode == 0 else None
-    except Exception:
-        out = None
-    blobs, at = [], 0
-    while out is not None and len(blobs) < len(commits):
-        nl = out.find(b"\n", at)
-        if nl < 0: break
-        head = out[at:nl].split()
-        if len(head) == 2 and head[1] == b"missing": blobs.append(None); at = nl + 1; continue   # deleted in that commit
-        if len(head) != 3 or head[1] != b"blob" or not head[2].isdigit(): break
-        size = int(head[2]); blobs.append(out[nl + 1:nl + 1 + size]); at = nl + 1 + size + 1
-    if len(blobs) != len(commits):
-        fail(f"the versions of {CONFIG_REL} could not be read ({len(blobs)} of {len(commits)}): whether enforcement.god_risks_from_dec"
-             " was ever set is unknown (C-32 v0.11)")
-    loads = sdd_config._toml_reader()[0]
-    for c, blob in zip(commits, blobs):
-        if blob is None: continue
-        try: data = loads(blob.decode("utf-8"))
-        except Exception: continue
-        v = (data.get("enforcement") or {}).get("god_risks_from_dec") if isinstance(data.get("enforcement"), dict) else None
-        if type(v) is int and v > 0:
-            p = data.get("paths") if isinstance(data.get("paths"), dict) else {}
-            return v, c, p.get("decisions", sdd_config.KIT_DEFAULTS["paths"]["decisions"])
-    return None
+    return first_key_set("--first-parent", base)
 was_set = god_key_history(GOD_BASE)   # none: the branch adopts the key, its own value counts
 if was_set:
     v0, c0, dec0 = was_set
