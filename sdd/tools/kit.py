@@ -9,10 +9,15 @@ lives at sdd/tools/kit.py). Everything else comes from the release, unpacked int
   version = "0.1.0"                                   # strict X.Y.Z, also the OCI tag
   sha256 = "<64 lowercase hex>"                       # SHA-256 of the kit archive blob
   signer = "ssh-ed25519 AAAA... sdd-kit"              # the release signing public key
+  off = true                                          # optional: the kit is off (REQ-KITOFF-01); never a pin key
 
   python3 sdd/kit.py install       [--root DIR] [--config PATH]   fetch, verify and unpack the pinned release
   python3 sdd/kit.py check-update  [--root DIR] [--config PATH]   print {"version", "sha256"} of a newer release
   python3 sdd/kit.py update        [--root DIR] [--config PATH]   re-pin to the newer release, replace this file
+                                                                  (writes nothing while the kit is off)
+  python3 sdd/kit.py state         [--root DIR] [--config PATH] [--ref REF]
+                                   print "on", or "off since <commit>": the newest commit on REF's first-parent history
+                                   (default HEAD, reading the working file) whose change of the file set [kit] off
   python3 sdd/kit.py verify ARCHIVE SIGNATURE --signer "<key line>"   offline check (release workflow)
 
 A release is an OCI artifact: an empty config, the archive (gzip tar) and an SSHSIG signature over the archive made
@@ -27,7 +32,7 @@ Exit 0 ok, 1 refused or failed (one line; check-update and update also report ea
 """
 from __future__ import annotations
 
-import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shutil, sys, tarfile, tempfile, zlib
+import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shutil, subprocess, sys, tarfile, tempfile, zlib
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
@@ -76,7 +81,13 @@ def _sha256(data: bytes) -> str:
 # --- [kit] pin ----------------------------------------------------------------------------------------------------
 _HEADER = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
 _PAIR = re.compile(r'\s*([A-Za-z0-9_-]+)\s*=\s*"([^"\\\x00-\x1f]*)"\s*(?:#.*)?$')
+_BOOL_PAIR = re.compile(r'\s*([A-Za-z0-9_-]+)\s*=\s*(true|false)\s*(?:#.*)?$')
 _PIN_KEYS = ("package", "version", "sha256", "signer")
+# The kit's off setting sits in [kit] beside the pin and is never one of its keys: read_pin does not return it and
+# update never rewrites it. Only `off = true` is accepted; a missing key is on (REQ-KITOFF-01). sdd_config.kit_off() is
+# the reader every other tool calls; this file stands alone in a project (sdd/kit.py), so it reads the key itself, by
+# the same rule (test_sdd_config.py holds the two readers to the same answers).
+OFF_KEY = "off"
 
 
 def _read_kit_table(text: str, where: str) -> dict | None:
@@ -100,21 +111,22 @@ def _read_kit_table(text: str, where: str) -> dict | None:
         if not inside or not s or s.startswith("#"):
             continue
         m = _PAIR.match(line)
-        if not m:
-            raise KitError(f'{where}:{n}: [kit] holds only key = "string" lines')
-        if m.group(1) in table:
-            raise KitError(f"{where}:{n}: [kit] key {m.group(1)} defined twice")
-        table[m.group(1)] = m.group(2)
+        b = None if m else _BOOL_PAIR.match(line)
+        if not m and not b:
+            raise KitError(f'{where}:{n}: [kit] holds only key = "string" lines and off = true')
+        key = (m or b).group(1)
+        if key in table:
+            raise KitError(f"{where}:{n}: [kit] key {key} defined twice")
+        table[key] = m.group(2) if m else b.group(2) == "true"
     return table
 
 
-def read_pin(path) -> dict:
-    """Read and validate the [kit] table of an sdd.toml; returns {package, version, sha256, signer}."""
-    path = Path(path)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as e:
-        raise KitError(f"cannot read {path}: {e}") from None
+def _toml_value(v) -> str:
+    return json.dumps(v) if isinstance(v, (bool, int, float, str)) else f"a {type(v).__name__}"
+
+
+def _parse_kit(text: str, where) -> dict | None:
+    """The [kit] table of an sdd.toml's text (None when it has none), its keys and its off value checked."""
     tomllib = None
     if os.environ.get("SDD_FORCE_TOML_FALLBACK") != "1":
         try:
@@ -125,16 +137,42 @@ def read_pin(path) -> dict:
         try:
             table = tomllib.loads(text).get("kit")
         except tomllib.TOMLDecodeError as e:
-            raise KitError(f"{path}: {e}") from None
+            raise KitError(f"{where}: {e}") from None
     else:
-        table = _read_kit_table(text, str(path))
+        table = _read_kit_table(text, str(where))
+    if table is None:
+        return None
+    if not isinstance(table, dict):
+        raise KitError(f"{where}: kit must be a table")
+    unknown = sorted(set(table) - set(_PIN_KEYS) - {OFF_KEY})
+    if unknown:
+        raise KitError(f"{where}: unknown key in [kit]: {', '.join(unknown)}")
+    if OFF_KEY in table and table[OFF_KEY] is not True:
+        raise KitError(f"{where}: [kit] off must be true (remove the key to turn the kit on), got {_toml_value(table[OFF_KEY])}")
+    return table
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise KitError(f"cannot read {path}: {e}") from None
+
+
+def kit_off(path) -> bool:
+    """True when the [kit] table of the sdd.toml at `path` sets off = true; a missing key or table is on. Any other
+    off value, and any unknown [kit] key, is refused (KitError)."""
+    path = Path(path)
+    table = _parse_kit(_read_text(path), path)
+    return table is not None and table.get(OFF_KEY) is True
+
+
+def read_pin(path) -> dict:
+    """Read and validate the [kit] table of an sdd.toml; returns {package, version, sha256, signer}, never off."""
+    path = Path(path)
+    table = _parse_kit(_read_text(path), path)
     if table is None:
         raise KitError(f"{path} has no [kit] table")
-    if not isinstance(table, dict):
-        raise KitError(f"{path}: kit must be a table")
-    unknown = sorted(set(table) - set(_PIN_KEYS))
-    if unknown:
-        raise KitError(f"{path}: unknown key in [kit]: {', '.join(unknown)}")
     for k in _PIN_KEYS:
         if not isinstance(table.get(k), str):
             raise KitError(f"{path}: [kit] {k} must be set to a string")
@@ -869,6 +907,10 @@ def _inert(line: str, limit: int = 300) -> str:
 
 
 def update(config: Path, pin: dict, registry: Registry | None = None, installer: Path | None = None) -> str:
+    # While the kit is off, update asks no registry and writes nothing: the pin and this file stay byte for byte
+    # (REQ-KITOFF-02, REQ-KITOFF-07). Read from the file update would rewrite, before anything else.
+    if kit_off(config):
+        return f"{config}: [kit] off = true: the kit is off, update writes nothing"
     refused = []   # also in the returned lines, so the update pull request's body shows what was passed over (nit a)
     def report(line):
         refused.append(_inert(line)); _report_stderr(line)
@@ -892,6 +934,76 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
                       f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])
 
 
+def _git(root: Path, *args: str) -> str | None:
+    """stdout of one git command in `root`, or None when it fails or git is missing."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def _repo_rel(root: Path, config: Path) -> str:
+    """The configuration file's path inside the git repository holding `root`."""
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top is None:
+        raise KitError(f"{root} is not a git repository: cannot read the history of {config.name}")
+    try:
+        return config.resolve().relative_to(Path(top.strip()).resolve()).as_posix()
+    except ValueError:
+        raise KitError(f"{config} is outside the repository {top.strip()}") from None
+
+
+def _off_at(root: Path, commit: str, rel: str) -> bool:
+    """Whether the file `rel` as committed in `commit` sets [kit] off = true. A revision without the file, or whose
+    [kit] table is refused, was not off."""
+    text = _git(root, "show", f"{commit}:{rel}")
+    if text is None:
+        return False
+    try:
+        table = _parse_kit(text, f"{commit[:12]}:{rel}")
+    except KitError:
+        return False
+    return table is not None and table.get(OFF_KEY) is True
+
+
+def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
+    """The commit that turned the kit off: the newest commit on `ref`'s first-parent history whose change of the
+    configuration file, against its first parent, set [kit] off = true (on a base branch, the merge that turned it
+    off; REQ-KITOFF-02). Needs the whole history: a shallow clone is refused, since its oldest commit would look like
+    the one that set the key."""
+    rel = _repo_rel(root, config)
+    if (_git(root, "rev-parse", "--is-shallow-repository") or "").strip() == "true":
+        raise KitError("the clone is shallow: finding the commit that turned the kit off needs the base branch's "
+                       "whole history (fetch it, e.g. actions/checkout with fetch-depth: 0)")
+    log = _git(root, "log", "--first-parent", "--format=%H", ref, "--", rel)
+    if log is None:
+        raise KitError(f"cannot read the history of {rel} on {ref}")
+    for commit in log.split():
+        if not _off_at(root, commit, rel):
+            continue
+        parent = _git(root, "rev-parse", "--verify", "--quiet", f"{commit}^1")
+        if parent is None or not _off_at(root, parent.strip(), rel):
+            return commit
+    raise KitError(f"the kit is off, but no commit on the first-parent history of {ref} sets [kit] off in {rel}"
+                   " (is the change not committed yet?)")
+
+
+def state(root: Path, config: Path, ref: str | None = None) -> str:
+    """"on", or "off since <commit>". With `ref`, the file is read as committed there and the commit is looked for
+    on its history (a check reads the base branch, REQ-KITOFF-04); without, the working file and HEAD's history."""
+    if ref is None:
+        off = kit_off(config)
+    else:
+        rel = _repo_rel(root, config)
+        text = _git(root, "show", f"{ref}:{rel}")
+        if text is None:
+            raise KitError(f"cannot read {rel} at {ref}")
+        table = _parse_kit(text, f"{ref}:{rel}")
+        off = table is not None and table.get(OFF_KEY) is True
+    return f"off since {off_since(root, config, ref or 'HEAD')}" if off else "on"
+
+
 def find_root(root: str | None, config: str | None) -> tuple[Path, Path]:
     """(project root, config path). --root is taken as given; --config alone means the current directory."""
     if root is not None or config is not None:
@@ -912,10 +1024,13 @@ class _Parser(argparse.ArgumentParser):
 def main(argv=None) -> int:
     p = _Parser(prog="kit.py", description="Install and update the pinned sdd-kit release.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("install", "check-update", "update"):
+    for name in ("install", "check-update", "update", "state"):
         s = sub.add_parser(name)
         s.add_argument("--root", help="project root (default: nearest directory above holding sdd/sdd.toml)")
         s.add_argument("--config", help="sdd.toml holding the [kit] pin (default: <root>/sdd/sdd.toml)")
+        if name == "state":
+            s.add_argument("--ref", help="read the file as committed at REF and search REF's history (default: the "
+                                         "working file and HEAD)")
     v = sub.add_parser("verify")
     v.add_argument("archive")
     v.add_argument("signature")
@@ -931,6 +1046,9 @@ def main(argv=None) -> int:
             print(_sha256(data))
             return 0
         root, config = find_root(a.root, a.config)
+        if a.cmd == "state":
+            print(state(root, config, a.ref))
+            return 0
         pin = read_pin(config)
         if a.cmd == "install":
             print(install(root, pin))

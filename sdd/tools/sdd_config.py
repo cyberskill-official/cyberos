@@ -82,8 +82,9 @@ KIT_DEFAULTS = {
     "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
     # the installed kit release (sdd/kit.py install fetches it into .sdd/kit/): registry package, version (the OCI tag),
     # SHA-256 of the release archive and the release signer's OpenSSH public key; all "" in the kit's own repository,
-    # which runs the tools from source. Set together or not at all (DEC-105, DEC-107, DEC-108)
-    "kit": {"package": "", "version": "", "sha256": "", "signer": ""},
+    # which runs the tools from source. Set together or not at all (DEC-105, DEC-107, DEC-108). off: beside the pin and
+    # never one of its keys; only `off = true` is accepted, a missing key is on; read it with kit_off() (REQ-KITOFF-01)
+    "kit": {"package": "", "version": "", "sha256": "", "signer": "", "off": False},
 }
 
 # Project values: every repository sets these in sdd/sdd.toml (sdd_init.py asks for them). A missing key is a
@@ -336,6 +337,7 @@ def load(path=CONFIG_FILE):
         given = data.get(sec) if isinstance(data.get(sec), dict) else {}
         for k in keys:
             if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (python3 {TOOLS_REL}/sdd_init.py configure)")
+    problems += _kit_off_problems(data, path)
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         if "package_prefix" in (data.get("ids") or {}): problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*")
         cfg["ids"]["package_prefix"] = "SDD"   # placeholder so ids still parse; the problem above (or the missing key) fails the check
@@ -432,8 +434,23 @@ KIT_FORMS = {   # what each [kit] value must look like; kit.py checks the same b
 }
 
 
+def _kit_off_problems(data, path):
+    """[kit] off is true or absent; `off = false` (or any other value) is refused, and the kit stays on (REQ-KITOFF-01)."""
+    kit = data.get("kit") if isinstance(data.get("kit"), dict) else {}
+    if "off" not in kit or kit["off"] is True or not isinstance(kit["off"], bool): return []   # a non-bool: load() reported it
+    return [f"{path.name}: kit.off must be true (remove the key to turn the kit on), got false"]
+
+
+def kit_off(cfg=None):
+    """True when the kit is off ([kit] off = true in the configuration `cfg`, default the loaded CONFIG): the one reader
+    of the kit's state for every tool (plan §23, DEC-248). Load the configuration as the check must read it (from the
+    base branch, REQ-KITOFF-04) and pass it here; a refused value was never set, so the kit stays on."""
+    return (CONFIG if cfg is None else cfg)["kit"].get("off") is True
+
+
 def kit_problems(kit):
-    """[kit] is all set (a project that installs the kit) or all empty (the kit's own repository)."""
+    """[kit] is all set (a project that installs the kit) or all empty (the kit's own repository). off is not a pin key."""
+    kit = {k: kit.get(k, "") for k in KIT_FORMS}
     if not any(kit.values()): return []
     out = [f"kit.{k} is empty — [kit] is set together or not at all" for k, v in kit.items() if not v]
     out += [f"kit.{k} {kit[k]!r} is not {why}" for k, (rx, why) in KIT_FORMS.items() if kit[k] and not rx.fullmatch(kit[k])]
