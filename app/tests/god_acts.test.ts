@@ -147,7 +147,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     const s: string = r.statement;
     expect(part(s, 1)).toContain(GOD_STATEMENT_TEXT.dependents);
     expect(part(s, 1)).toContain(`- objects attachments/seven: ${objectSha}`);
-    expect(part(s, 3)[0]).toBe("Records: object_bindings, objects.");
+    expect(part(s, 3)[0]).toBe("Records: object bindings, objects.");   // kinds in words, as the screen shows them (review round 2, H-B)
     expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays]);
     // a file another attachment also names is not the delete's
     const p2 = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen]))[0].id;
@@ -255,15 +255,21 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid)'::regprocedure) as d`))[0].d;
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
-    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for update', a.subject_kind) using a.subject_id");
+    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for no key update', a.subject_kind) using a.subject_id");
     const read = def.indexOf("god_subject_sha256(a.subject_kind, a.subject_id)");
+    // FOR NO KEY UPDATE, never FOR UPDATE, on the subject: a foreign key's insert by the act's own operation takes FOR KEY SHARE on
+    // it, which FOR UPDATE would block (review round 2, M-A); the unattended path of the proposal the same
+    expect(def).not.toMatch(/where id = \$1 for update', a\.subject_kind/);
+    const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, uuid, text, jsonb, text, text, uuid, uuid)'::regprocedure) as d`))[0].d;
+    expect(propose).toContain("execute format('select 1 from public.%I where id = $1 for no key update', p_subject_kind) using p_subject_id");
+    expect(propose).not.toMatch(/for update', p_subject_kind/);
     expect(lock).toBeGreaterThan(0);
     expect([lock < act, act < subject, subject < read]).toEqual([true, true, true]);
   });
 
   it("the approval holds the subject's row locked to its end (M1), read on the stale path, where no operation runs", async () => {
     // PGlite has one connection, so a second writer cannot be made to wait here; the lock is read from the row itself: a row locked
-    // FOR UPDATE carries the locking transaction's id in xmax. The act goes stale by its holding (revoked and granted again), so
+    // FOR NO KEY UPDATE (as any row lock) carries the locking transaction's id in xmax. The act goes stale by its holding (revoked and granted again), so
     // nothing but the approval touches the subject's row in this transaction.
     const lockedByMe = async () => (await q<{ mine: boolean }>(
       `select xmax::text = (txid_current() % 4294967296)::text as mine from object_bindings where id = $1`, [binding]))[0].mine;
@@ -307,6 +313,39 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(JSON.stringify(r)).not.toContain((await q<{ r: string }>(`select run_request_id as r from god_acts where id = $1`, [r.act_id]))[0].r);
     expect(JSON.stringify(await rpc("god_act_view", [r.act_id, U.stephen]))).not.toMatch(/run_request_id/);
     await rpc("revoke_god", [someone, U.stephen, rid()]); await rpc("revoke_god", [other, U.stephen, rid()]);
+  });
+
+  it("an operation already sent under the act's own request id is refused, not replayed as its result (review round 2, L-b)", async () => {
+    const someone = await f.person("Sent Before"), other = await f.person("Sent Other");
+    const r = await propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: someone, actor: U.stephen });
+    const [{ run_request_id: run }] = await q<{ run_request_id: string }>(`select run_request_id from god_acts where id = $1`, [r.act_id]);
+    // the id is in the logical exports' request log once used; here it is used by the operation itself, for another subject
+    expect(await rpc("grant_god", [other, U.stephen, run])).toMatchObject({ status: "granted", user_id: other });
+    const before = await head();
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: the request id of this GOD act's operation was already used; nothing changed/);
+    expect((await actRow(r.act_id)).state).toBe("proposed");
+    expect(await head()).toBe(before);
+    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [someone])).toHaveLength(0);
+    await rpc("revoke_god", [other, U.stephen, rid()]);
+  });
+
+  it("a subject deleted after the statement: the approval answers not found and changes nothing (review round 2, L-d)", async () => {
+    await withRollback(db, async () => {
+      const gone = "8".repeat(64);
+      await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 8, 'text/plain', 'attachments/eight', $2)`, [gone, member]);
+      const b = (await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [gone, project, member]))[0].id;
+      const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: b, actor: holder });
+      // gone by a path no guard sees (replica mode skips the ordinary triggers), as a restore or an operator might leave it
+      await q(`select set_config('session_replication_role', 'replica', true)`);
+      await q(`delete from object_bindings where id = $1`, [b]);
+      await q(`select set_config('session_replication_role', 'origin', true)`);
+      const before = await head();
+      await db.exec("savepoint g");
+      await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_NOT_FOUND/);
+      await db.exec("rollback to savepoint g");
+      expect((await actRow(d.act_id)).state).toBe("proposed");
+      expect(await head()).toBe(before);
+    });
   });
 });
 
@@ -414,6 +453,21 @@ describe("only the act functions change an act's state (review round 2, N6; roun
       await q(`select set_config('cyberos.core_write', 'restore', true)`);
       await insert();
       expect((await actRow(copy.id as string)).state).toBe("applied");
+    });
+  });
+  it("the restore mark counts only in a session of the table owner's role: a name alone is refused (ADR-014 point 4; review round 2, H-A)", async () => {
+    const [row] = await q<Record<string, unknown>>(`select * from god_acts where state = 'applied' limit 1`);
+    const copy = { ...row, id: randomUUID(), request_id: randomUUID(), run_request_id: randomUUID() };
+    await withRollback(db, async () => {
+      // the service role given the table privilege for this transaction only, so the guard is what answers, not the privilege
+      await q(`grant insert on god_acts to service_role`);
+      await asRole(db, "service_role", async () => {
+        await q(`select set_config('cyberos.core_write', 'restore', true)`);
+        await db.exec("savepoint r");
+        await expect(q(`insert into god_acts select * from jsonb_populate_record(null::god_acts, $1)`, [JSON.stringify(copy)])).rejects.toThrow(/proposed only by propose_god_act/);
+        await db.exec("rollback to savepoint r");
+      });
+      expect(await f.count(`god_acts where id = $1`, [copy.id])).toBe(0);
     });
   });
   it("the service role holds no privilege on the acts or the tokens: its direct write is refused before the trigger", async () => {

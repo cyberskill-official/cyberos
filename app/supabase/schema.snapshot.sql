@@ -2744,7 +2744,7 @@ CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; a god_acts; v_approver uuid; v_applied jsonb;
+declare v_resp jsonb; a god_acts; v_approver uuid; v_applied jsonb; v_sha text;
 begin
   perform maintenance_guard();
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
@@ -2760,16 +2760,20 @@ begin
     raise exception 'ERR_CONFLICT: this GOD act is %; only a proposed act is approved', a.state using errcode = 'P0001';
   end if;
   if p_actor is distinct from v_approver or not is_admitted(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s digest. Its approver approves it, signed in themselves.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver approves it, signed in themselves.' using errcode = 'P0001';
   end if;
   if p_statement_sha256 is distinct from a.statement_sha256 then
-    raise exception 'ERR_UNPROCESSABLE: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s digest. The digest named is not this statement''s.' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. The fingerprint named is not this statement''s.' using errcode = 'P0001';
   end if;
   -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): nobody changes it between the digest read
-  -- below and the operation
-  execute format('select 1 from public.%I where id = $1 for update', a.subject_kind) using a.subject_id;
+  -- below and the operation. FOR NO KEY UPDATE, so a foreign key's insert by the act's own operation (FOR KEY SHARE) is not
+  -- blocked by it (review round 2, M-A)
+  execute format('select 1 from public.%I where id = $1 for no key update', a.subject_kind) using a.subject_id;
+  v_sha := god_subject_sha256(a.subject_kind, a.subject_id);
+  -- deleted since the statement: not found, rather than an answer about a record that is gone (review round 2, L-d)
+  if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   -- the holding and the subject as they are now: changed since the statement, the act is stale and nothing else changes
-  if god_holding_ref(a.holder) is distinct from a.holder_ref or god_subject_sha256(a.subject_kind, a.subject_id) is distinct from a.subject_sha256 then
+  if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is distinct from a.subject_sha256 then
     update god_acts set state = 'stale', decided_at = now() where id = p_act;
     return god_act_fn_done(log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
       'state', 'stale', 'reason', 'statement_stale')));
@@ -5747,8 +5751,15 @@ begin
     raise exception 'ERR_UNPROCESSABLE: a GOD act is never deleted; it ends applied, cancelled or stale' using errcode = 'P0001';
   end if;
   if tg_op = 'INSERT' then
-    -- the restore of a backup loads every act as it was, in any state (0144's declared core writer; ADR-014 point 4; review round 1, H1)
-    if current_setting('cyberos.core_write', true) = 'restore' then return new; end if;
+    -- the restore of a backup loads every act as it was, in any state (0144's declared core writer; ADR-014 point 4; review round 1,
+    -- H1). An owner-session writer: the mark counts only when the session's role is a member of the table owner's role, never by its
+    -- name alone (review round 2, H-A). T-MOD01-03's rework moves this check into one shared function that module_write_allowed
+    -- also calls; until it is on this branch, the check stands here next to the mark.
+    if current_setting('cyberos.core_write', true) = 'restore'
+       and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name,
+                       (select c.relowner from pg_class c where c.oid = tg_relid), 'member') then
+      return new;
+    end if;
     if v_fn <> 'propose_god_act' or new.state <> 'proposed' or new.applying_txid is not null or new.approved_by is not null or new.decided_at is not null then
       raise exception 'ERR_UNPROCESSABLE: a GOD act is proposed only by propose_god_act, as proposed' using errcode = 'P0001';
     end if;
@@ -6046,6 +6057,11 @@ begin
     raise exception 'ERR_UNPROCESSABLE: the operation % is not available on this installation yet; nothing changed', a.operation using errcode = 'P0001';
   end if;
   -- the operation's request id: the act's own, drawn at random at proposal and in no answer or view, so nobody spends it first (L4)
+  -- an operation already sent under that id (the id is in the logical exports' request log) is refused, not replayed as the act's
+  -- result: the act's operation runs once, fresh, or not at all (review round 2, L-b)
+  if exists (select 1 from request_log where request_id = a.run_request_id) then
+    raise exception 'ERR_CONFLICT: the request id of this GOD act''s operation was already used; nothing changed. Propose the act again.' using errcode = 'P0001';
+  end if;
   v_args := a.args || jsonb_build_object(op.id_arg, a.subject_id, 'p_actor', a.holder, 'p_request_id', a.run_request_id);
   if op.kind_arg is not null then v_args := v_args || jsonb_build_object(op.kind_arg, a.subject_kind); end if;
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
@@ -6115,7 +6131,7 @@ begin
     v_people := 'the person or identity named: ' || coalesce(god_actor_label(p_id), 'unknown');
   end if;
   v := v || E'\n' || '4. Who and what it affects' || E'\n'
-         || 'Records: ' || array_to_string(array(select distinct unnest(v_kinds) order by 1), ', ') || '.' || E'\n'
+         || 'Records: ' || array_to_string(array(select distinct replace(k, '_', ' ') from unnest(v_kinds) k order by 1), ', ') || '.' || E'\n'
          || 'People: ' || coalesce(v_people, 'no project''s members; the installation as a whole') || '.' || E'\n';
 
   v := v || E'\n' || '5. What the record keeps' || E'\n'
@@ -8156,7 +8172,7 @@ begin
   foreach c in array v_codes loop
     v_never := case c
       when 'god:not_owner' then '[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.'
-      when 'god:statement_not_approved' then '[god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s digest.'
+      when 'god:statement_not_approved' then '[god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint.'
       when 'god:god_record_append_only' then '[god:god_record_append_only] A GOD record entry is never changed or deleted, also not by a GOD act.' end;
     if v_never is not null then raise exception 'ERR_FORBIDDEN: %', v_never using errcode = 'P0001'; end if;
     if not exists (select 1 from god_rule_texts() rt where rt.code = c) then
@@ -8214,8 +8230,11 @@ begin
   end if;
   if v_unattended then
     -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1)
-    execute format('select 1 from public.%I where id = $1 for update', p_subject_kind) using p_subject_id;
+    -- FOR NO KEY UPDATE, not FOR UPDATE: it does not conflict with the FOR KEY SHARE a foreign key's insert takes, so the act's own
+    -- operation (gate2_accept inserting a decision that names the submission) does not wait on this lock (review round 2, M-A)
+    execute format('select 1 from public.%I where id = $1 for no key update', p_subject_kind) using p_subject_id;
     v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
+    if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
     if v_sha is distinct from p_subject_sha256 then
       raise exception 'ERR_STALE: the subject digest does not match the record as it is now; read it again' using errcode = 'P0001';
     end if;

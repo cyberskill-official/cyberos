@@ -215,11 +215,13 @@ describe("only the declared writers set the mark and only the acceptance reads i
   it("module_write_allowed is the one function that reads the mark, and module_record_guard asks it alone", () => {
     const readers = [...functionBodies].filter(([, b]) => b.includes(`current_setting('${FLAG}'`)).map(([n]) => n);
     // one other reader, by name and for one writer only: the GOD acts' guard lets the restore of a backup, the declared core writer
-    // `restore`, load acts in any state (migration 0148; ADR-014 point 4; T-GOD02-03 review round 1, H1)
+    // `restore`, load acts in any state (migration 0148; ADR-014 point 4; T-GOD02-03 review round 1, H1), and only in a session of
+    // the table owner's role, never by the name alone (review round 2, H-A). Interim: T-MOD01-03's owner-role rework puts that
+    // check in one shared function both readers call, and this test then names that function as the one reader.
     expect(readers.sort()).toEqual(["god_acts_guard", "module_write_allowed"]);
     const god = functionBodies.get("god_acts_guard")!;
     expect(god.split(`current_setting('${FLAG}'`).length - 1).toBe(1);
-    expect(god).toContain(`if current_setting('${FLAG}', true) = 'restore' then return new; end if;`);
+    expect(god.replace(/\s+/g, " ")).toContain(`if current_setting('${FLAG}', true) = 'restore' and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name, (select c.relowner from pg_class c where c.oid = tg_relid), 'member') then return new; end if;`);
     expect(functionBodies.get("module_record_guard")).toMatch(/if not module_write_allowed\(v_module\) then/);
     expect(functionBodies.get("module_record_guard")).not.toContain(FLAG);
   });

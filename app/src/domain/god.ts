@@ -92,7 +92,7 @@ export const GOD_CODES = {
     clears: "The organization owner, on the Organization screen." },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
-  statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's digest.",
+  statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
     clears: "The act's approver approves the statement as it was shown." },
   statement_stale: { sentence: "The statement no longer describes the act: the holding or the subject changed after it was stated.",
     clears: "The holder proposes the act again, and its approver approves the new statement." },
