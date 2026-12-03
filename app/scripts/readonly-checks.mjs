@@ -3,11 +3,13 @@
 //                                                           node scripts/readonly-checks.mjs PRODUCTION_DATABASE_URL
 // The argument names the environment variable that holds the connection string; the string itself is never printed.
 // Everything runs inside one READ ONLY transaction with a statement timeout: nothing can be written.
-// Reports: migration level; public functions that anon or authenticated can EXECUTE (only is_member_here may be
-// executable by authenticated, nothing by anon, trigger functions included — 0012, 0025, 0047); public tables without row-level security; default
+// Reports: migration level; public functions that anon or authenticated can EXECUTE (only what the privilege catalog,
+// tests/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
+// and module_readable (0144) for authenticated, nothing for anon; trigger functions included — 0012, 0025); public tables without row-level security; default
 // privileges that would grant EXECUTE on future functions; per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
+import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors } from "./privilege-catalog.mjs";
 
 const varName = process.argv[2];
 if (!varName || !process.env[varName]) {
@@ -17,6 +19,7 @@ if (!varName || !process.env[varName]) {
 const url = process.env[varName];
 const ref = (url.match(/postgres\.([a-z0-9]{20})/) || url.match(/db\.([a-z0-9]{20})\.supabase/) || [])[1] ?? "unknown";
 // TLS verified against the pinned Supabase CA through the one connection helper (T-SEC01-03, AC-40); localhost exempt.
+const catalog = await loadPrivilegeCatalog();   // before connecting: a catalog that cannot be read stops the script
 const client = connectClient(url);
 const problems = [];
 const q = async (sql) => (await client.query(sql)).rows;
@@ -36,23 +39,14 @@ try {
   const mig = await optional(`select count(*)::int n, max(version) latest from supabase_migrations.schema_migrations`, [{ n: "?", latest: "table not readable" }]);
   console.log(`migrations applied: ${mig[0].n}, latest ${mig[0].latest}`);
 
-  const fns = await q(`
-    select p.proname as name, pg_get_function_identity_arguments(p.oid) as args,
-           has_function_privilege('anon', p.oid, 'execute') as anon,
-           has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
-           p.prorettype = 'trigger'::regtype as is_trigger
-    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public'
-      and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
-    order by 1`);
-  const allowed = new Set(["is_member_here"]);   // 0047 (REC-AUDIT-004 F-037); is_current_member until 0046
+  const fns = await q(EXECUTABLE_FUNCTIONS_SQL);
   console.log(`\npublic functions executable by anon or authenticated: ${fns.length}`);
   for (const f of fns) {
-    const ok = !f.anon && f.authenticated && allowed.has(f.name);
+    const extra = undeclaredExecutors(f, catalog);   // roles that can execute it without a catalog entry
     const note = f.is_trigger ? " (trigger function)" : "";
-    console.log(`  ${ok ? "ok  " : "FAIL"} ${f.name}(${f.args}) anon=${f.anon} authenticated=${f.authenticated}${note}`);
+    console.log(`  ${extra.length ? "FAIL" : "ok  "} ${f.name}(${f.args}) anon=${f.anon} authenticated=${f.authenticated}${note}`);
     // since 0025 (T-SEC01-05) trigger functions count too: nothing beyond the catalog (app/tests/privilege-catalog.ts)
-    if (!ok) problems.push(`function ${f.name} executable by ${f.anon ? "anon" : "authenticated"}${note}`);
+    if (extra.length) problems.push(`function ${f.name} executable by ${extra.join(" and ")}${note}`);
   }
 
   const noRls = await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
