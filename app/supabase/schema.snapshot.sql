@@ -2150,7 +2150,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (299 names, 300 signatures): final definitions after all migrations
+-- Functions (300 names, 301 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6207,18 +6207,30 @@ GRANT EXECUTE ON FUNCTION public.module_record_guard() TO service_role;
 -- module_state
 CREATE OR REPLACE FUNCTION public.module_state(p_module text)
  RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select state from module_status(p_module);
+$function$;
+GRANT EXECUTE ON FUNCTION public.module_state(p_module text) TO service_role;
+
+-- module_status
+CREATE OR REPLACE FUNCTION public.module_status(p_module text)
+ RETURNS TABLE(state text, since timestamp with time zone)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_default text; v_state text;
+declare v_default text; s module_switches;
 begin
   v_default := case p_module when 'sdd' then 'on' when 'evolve' then 'off' end;   -- the defaults by absence (plan §22, ADR-014 point 2)
   if v_default is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  select state into v_state from module_switches where module = p_module order by set_at desc, seq desc limit 1;
-  return coalesce(v_state, v_default);
+  select * into s from module_switches where module = p_module order by set_at desc, seq desc limit 1;
+  if not found then return query select v_default, null::timestamptz; return; end if;
+  return query select s.state, s.set_at;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.module_state(p_module text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.module_status(p_module text) TO service_role;
 
 -- module_write_allowed
 CREATE OR REPLACE FUNCTION public.module_write_allowed(p_module text)

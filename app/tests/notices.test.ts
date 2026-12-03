@@ -9,6 +9,7 @@ import { alertText, type Alert } from "@/ops/alerts";
 import { open, seed, U, type Db } from "./db";
 import { startSink, type Sink, type SinkMessage } from "./support/smtp_sink";
 import { teamFixtures } from "./team-fixtures";
+import { ROW_FUNCTIONS } from "./api/_harness";
 
 const PARAMS: DigestParams = { N: 1024, r: 8, p: 1, keylen: 32 };
 const ENV = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: "pppppppp",
@@ -30,6 +31,8 @@ async function world(o: { verified?: boolean; env?: Record<string, string> } = {
   const client = { rpc: async (fn: string, args: Record<string, unknown>) => {
     if (fn === "resume_view") t += tick;   // each reached person takes `tick` ms of the run (the deadline cases)
     const k = Object.keys(args);
+    if (ROW_FUNCTIONS.has(fn))   // a table, as PostgREST answers it: an array of rows, JSON values
+      return { data: (await q<{ r: unknown }>(`select to_jsonb(t) as r from ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) t`, k.map((n) => args[n]))).map((x) => x.r), error: null };
     try { return { data: (await q<{ r: unknown }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`, k.map((n) => args[n])))[0].r, error: null }; }
     catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   } } as unknown as SupabaseClient;

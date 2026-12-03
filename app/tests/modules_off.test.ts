@@ -151,11 +151,9 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
 // nothing is replayed. Every SDD table reads the same before S switches SDD off and after S switches it on, and its routes answer
 // as before; an inference job whose expiry or lease passed while SDD was off is left as stored by the skipped job and then ends by
 // its stored times, no deadline recomputed; the notice job's run after switching on sends nothing when nothing grew.
-// Known gap, shown as it is (reported by T-MOD01-04; ADR-014 point 5 asks the kept counts to advance on the first run after
-// switching on "as on any run with no growth"): runNotices cannot tell its first run after switching on, since no function the job
-// may call reads the time of the switch (module_state answers the state alone, DEC-248 clause 2, and this task adds no migration).
-// So growth that came before the switch off, or through the core while SDD was off (a person waiting for admission), is notified on
-// the first run after switching on. The two KNOWN GAP cases below assert today's behaviour and fail once the gap is closed.
+// The notice job tells its first run after switching on by module_status's `since` (migration 0143, src/ops/moduleStatus.ts): a person
+// whose kept observation is older than the switch is decided as a run with no growth, the kept count advanced to the current count,
+// nothing sent, whether the growth came before the switch off or through the core while SDD was off (a person waiting for admission).
 describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point 5)", () => {
   const SDD_KINDS = [...SDD.recordKinds].sort();
   const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
@@ -217,19 +215,20 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
     const ENV = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: "pppppppp",
       NOTICE_FROM: "sdd@example.test", ORGANIZATION_NAME: "Example Organization", APP_ORIGIN: "https://sdd.example.test" };
     const S_EMAIL = "approver.synthetic@example.test";
-    let clock = Date.parse("2026-12-03T08:00:00Z");
     const sent: NoticeMessage[] = [];
-    /** One run of the notice job two hours after the last (outside the hourly limit); what it sends is recorded, nothing goes out. */
-    const run = async () => {
-      clock += 2 * 60 * 60 * 1000;
+    /** One run of the notice job at the time now (as in service: the switch's time is the database clock's), or `hours` later;
+     *  what it sends is recorded, nothing goes out. */
+    const run = async (hours = 0) => {
+      const at = Date.now() + hours * 60 * 60 * 1000;
       const before = sent.length;
-      const r = await runNotices(transitionClient(), { env: ENV, now: () => new Date(clock), notifier: { notify: async () => undefined },
+      const r = await runNotices(transitionClient(), { env: ENV, now: () => new Date(at), notifier: { notify: async () => undefined },
         send: async (m) => { sent.push(m); return "sent"; } });
       expect(r.state).toBe("verified");
       return sent.slice(before).map((m) => m.to);
     };
     const waiting = () => q(`insert into users (id, email) values ($1, $2)`, [randomUUID(), `waiting.${randomUUID().slice(0, 6)}@example.test`]);
     const kept = () => q(`select user_id, last_count from notice_observations order by user_id`);
+    const keptOfS = async () => (await q<{ n: number }>(`select last_count as n from notice_observations where user_id = $1`, [U.stephen]))[0].n;
     beforeAll(async () => {
       const salt = "ab".repeat(16);
       await q(`select record_mail_verification($1, $2, $3, $4, $5, $6, $7)`, [ENV.NOTICE_SMTP_HOST, 587, ENV.NOTICE_SMTP_USER, ENV.NOTICE_FROM,
@@ -245,17 +244,33 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
       expect(await kept()).toEqual(before);
     });
 
-    it("KNOWN GAP: growth before the switch off, with no run in between, is notified on the first run after switching on", async () => {
+    it("growth before the switch off, with no run in between: the first run after switching on sends nothing and advances the count", async () => {
+      const before = await keptOfS();
       await waiting();   // one more person waiting for admission: S's turn grows
       await setSdd("off"); await setSdd("on");
-      expect(await run()).toEqual([S_EMAIL]);   // ADR-014 point 5 asks for none
+      expect(await run()).toEqual([]);
+      expect(await keptOfS()).toBe(before + 1);   // advanced as with no growth (a suppressed notice would keep the count)
     });
 
-    it("KNOWN GAP: growth through the core while SDD was off (a person waiting for admission) is notified on the first run after switching on", async () => {
+    it("growth through the core while SDD was off (a person waiting for admission): nothing sent after switching on, the count advanced", async () => {
+      const before = await keptOfS();
       await setSdd("off");
       await waiting();   // the core's write: users is not an SDD record kind
       await setSdd("on");
-      expect(await run()).toEqual([S_EMAIL]);   // REQ-MOD-06 asks for none: a notice that would have been sent while off is sent later
+      expect(await run()).toEqual([]);
+      expect(await keptOfS()).toBe(before + 1);
+    });
+
+    it("module_status answers the state and since when (the newest switch's time); module_state reads its state from it", async () => {
+      const [row] = await q<{ state: string; since: Date; newest: Date; one: string }>(`select s.state, s.since, module_state('sdd') as one,
+        (select max(set_at) from module_switches where module = 'sdd') as newest from module_status('sdd') s`);
+      expect(row).toMatchObject({ state: "on", one: "on" }); expect(row.since).toEqual(row.newest);
+      expect(await q(`select state, since from module_status('evolve')`)).toEqual([{ state: "off", since: null }]);   // never switched: the default
+    });
+
+    it("after that first run, growth is notified as before (two hours on, outside the hourly limit)", async () => {
+      await waiting();
+      expect(await run(2)).toEqual([S_EMAIL]);
     });
   });
 });
