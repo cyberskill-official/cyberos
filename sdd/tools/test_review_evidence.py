@@ -444,7 +444,6 @@ class KitOff(unittest.TestCase):
             "roles value": ({"sdd/sdd.toml": self.base_toml.replace('approver = "Stephen Cheng"', 'approver = "Someone Else"', 1) + OFF}, ["sdd/sdd.toml"]),
             "pin key": ({"sdd/sdd.toml": self.base_toml.replace('package = ""', 'package = "ghcr.io/o/sdd-kit"', 1) + OFF}, ["sdd/sdd.toml"]),
             "off and a key": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["zintaen", "someone"]')}, ["sdd/sdd.toml"]),
-            "deleted config": ({"sdd/sdd.toml": None}, ["sdd/sdd.toml"]),
             "installer": ({"sdd/kit.py": "# changed\n"}, ["sdd/kit.py"]),
             "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
             "review workflow deleted": ({".github/workflows/review-evidence.yml": None}, [".github/workflows/review-evidence.yml"]),
@@ -456,6 +455,13 @@ class KitOff(unittest.TestCase):
                 head = self.branch(name.replace(" ", "-"), edits)
                 self.assertEqual(review_evidence.guarded_changes("main", head, self.root), want)
         self.assertIsNone(review_evidence.guarded_changes("main", "f" * 40, self.root))   # an unknown head: cannot tell
+        # deleting sdd/sdd.toml is refused, approved or not: the next run would find no file (review round 5, L2)
+        head = self.branch("deleted-config", {"sdd/sdd.toml": None})
+        with self.assertRaisesRegex(review_evidence.ReviewRefused, "this pull request deletes sdd/sdd.toml"):
+            review_evidence.guarded_changes("main", head, self.root)
+        self.assertEqual(review_evidence.review_refusal(self.base_toml + OFF, None), "this pull request deletes sdd/sdd.toml")
+        self.assertIsNone(review_evidence.review_refusal(None, None))
+        self.assertIsNone(review_evidence.review_refusal(with_approvers(self.base_toml, '"zintaen"'), None))   # base refused
         self.assertIsNone(review_evidence.guarded_changes("main", "--output=x", self.root))
 
     def test_only_off_changed(self):
@@ -651,6 +657,54 @@ class KitOff(unittest.TestCase):
             with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "0"}):
                 self.assertIsNone(review_evidence.review_refusal(off, literal))
                 self.assertEqual(guarded(), ["sdd/sdd.toml"])
+
+    def test_a_config_object_git_cannot_fetch_fails_and_asks_for_a_re_run(self):   # review round 5, M1
+        # the workflow's checkout is a blob:none partial clone: when the lazy fetch of the pull request's sdd/sdd.toml
+        # fails, neither refusal can be judged, so the check fails whatever the approvals and asks for a re-run
+        import os, shutil, subprocess
+        since = self.turn_off()
+        head = self.branch("breaks-review", {"sdd/sdd.toml": with_approvers(self.base_toml, '"zintaen"') + OFF})
+        self.git("config", "uploadpack.allowFilter", "true"); self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        clone = self.tmp / "clone"
+        subprocess.run(["git", *IDENTITY, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://" + str(self.root),
+                        str(clone)], check=True, capture_output=True)
+        run = lambda *a: subprocess.run(["git", *IDENTITY, "-C", str(clone), *a], check=True, capture_output=True)
+        run("sparse-checkout", "set", "--no-cone", "/sdd/kit.py", "/sdd/sdd.toml"); run("checkout", "-q", "main")
+        run("fetch", "--no-tags", "-q", "origin", head)
+        gone = self.tmp / "gone"
+        shutil.move(str(self.root), str(gone))   # the lazy fetch now fails
+        try:
+            guarded = lambda: review_evidence.guarded_changes("HEAD", head, clone)
+            with self.assertRaisesRegex(review_evidence.ConfigUnfetched,
+                                        r"cannot read sdd/sdd\.toml as this pull request would merge it: .*; re-run"):
+                guarded()
+            approve = [rv("cyberskill-demo", "APPROVED", commit=head), rv("zintaen", "APPROVED", commit=head)]
+            for author in ("zintaen", "someone"):
+                passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                      lambda: approve, guarded)
+                self.assertFalse(passed)
+                self.assertIn("cannot read sdd/sdd.toml as this pull request would merge it", lines[0])
+                self.assertIn("re-run this check", lines[-1])
+            # a revision git cannot read is still "cannot tell" (the rule applies), not this failure
+            self.assertIsNone(review_evidence.guarded_changes("HEAD", "f" * 40, clone))
+        finally:
+            shutil.move(str(gone), str(self.root))
+        with self.assertRaises(review_evidence.ReviewRefused):   # fetched once origin is back: judged, and refused
+            review_evidence.guarded_changes("HEAD", head, clone)
+
+    def test_without_merge_tree_the_base_tip_decides_the_refusals(self):   # review round 5, L1
+        # git before 2.38: the changed paths come from each merge base, but the refusals compare with the base tip's
+        # file, the one the next run reads, never with a merge base's
+        broken = with_approvers(self.base_toml, '"zintaen"') + OFF
+        self.write("sdd/sdd.toml", broken); self.commit("broken at the merge base")
+        head = self.branch("adds-surplus", {"sdd/sdd.toml": broken.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1)})
+        self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("base repaired")
+        real = review_evidence._git_rc
+        fallback = lambda root, *a: (129, "") if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
+        for name, patch in (("merge-tree", real), ("fallback", fallback)):
+            with self.subTest(name), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
+                with self.assertRaisesRegex(review_evidence.ReviewRefused, r"unknown key review\.surplus"):
+                    review_evidence.guarded_changes("main", head, self.root)
 
     def test_bytes_that_are_not_utf8_are_judged_as_install_reads_them(self):   # review round 3, H1 and L3
         # git's output was decoded leniently and written back as UTF-8, while `kit.py install` decodes the committed
