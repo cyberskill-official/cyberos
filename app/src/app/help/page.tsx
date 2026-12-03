@@ -43,12 +43,10 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   // belongs to the module of help's example (REQ-MOD-02 gives both to SDD), while that module is on; a role while its glossary term
   // is listed (every role's sentence is its term's) or while it is in its core-only form, which the roles part, the core's, describes
   // whatever the states (T-MOD01-03, review round 1, L1; review round 4, M-1)
-  const { terms, roles, parts } = helpShows(states);
+  const { terms, roles, parts, journeyHidden } = helpShows(states);
   // a term's or a role's core-only form while what its full one names is not offered, from the same read (review round 2, L1)
   const offer = (href: string) => offeredIn(states, href);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
-  const journeyModule = MODULES.find((m) => m.screens.includes("/help/example"));
-  const journeyHidden = journeyModule?.switchable ? hiddenWhy(states, journeyModule) : null;
   // a module whose state could not be read is treated as off (shownState); help says so, and lists the others as read. Off or
   // unread is decided by hiddenWhy, as on every other screen (review round 4, L-2)
   const failed = MODULES.some((m) => m.switchable && hiddenWhy(states, m)?.why === "unread");

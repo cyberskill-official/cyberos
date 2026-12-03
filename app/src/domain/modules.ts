@@ -247,6 +247,13 @@ export type ModuleStates = Readonly<Record<string, ModuleState | null>>;
  *  500 and runs nothing, and the database refuses an off module's writes whatever a screen showed. */
 export const shownState = (states: ModuleStates, id: string): ModuleState => states[id] ?? "off";
 
+/** Why a module's part is not shown: it is off, or its state could not be read (review round 3, L-E). */
+export type Hidden = { module: ModuleEntry; why: "off" | "unread" };
+/** Why a module's part is hidden, from the states read (null while it is on): a state that could not be read is hidden as off
+ *  (shownState) but said as unread, never as off. */
+export const hiddenWhy = (states: ModuleStates, m: ModuleEntry): Hidden | null =>
+  shownState(states, m.id) === "on" ? null : { module: m, why: states[m.id] == null ? "unread" : "off" };
+
 /** Whether a link or an address is offered (REQ-MOD-04, REQ-MOD-09; AC-85): false for a screen, a tab or an operation of a
  *  switchable module that is off, or whose state could not be read (shownState), read from the states `moduleStates` returned. */
 export function offeredIn(states: ModuleStates, href: string, modules: readonly ModuleEntry[] = MODULES): boolean {

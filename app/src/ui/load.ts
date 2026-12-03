@@ -1,7 +1,7 @@
 // Server-side page loaders: identity from the session cookie, reads through the view functions (per-call checks).
 import { cache } from "react";
 import { currentUserId, transitionClient } from "@/db/server";
-import { MODULES, PART_OPERATIONS, moduleOf, moduleStates, offeredIn, shownState, switchableIds, type ModuleEntry, type ModuleStates } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, hiddenWhy, moduleOf, moduleStates, offeredIn, switchableIds, type Hidden, type ModuleStates } from "@/domain/modules";
 import { projectRoles, type RoleId } from "@/ui/roles";
 import { turnCount, type QueueView } from "@/ui/steps";
 import { discoveryAiState } from "@/ui/outcomes";
@@ -19,12 +19,8 @@ export async function offered(states?: ModuleStates): Promise<(href: string) => 
   const s = states ?? await moduleStatesNow();
   return (href: string) => offeredIn(s, href);
 }
-/** Why a module's part is not shown: it is off, or its state could not be read (review round 3, L-E). */
-export type Hidden = { module: ModuleEntry; why: "off" | "unread" };
-/** Why a module's part is hidden, from the states read (null while it is on): a state that could not be read is hidden as off
- *  (shownState) but said as unread, never as off. */
-export const hiddenWhy = (states: ModuleStates, m: ModuleEntry): Hidden | null =>
-  shownState(states, m.id) === "on" ? null : { module: m, why: states[m.id] == null ? "unread" : "off" };
+// hiddenWhy lives with the declaration (@/domain/modules), so help's one decider (helpShows) can use it without the server's reads
+export { hiddenWhy, type Hidden } from "@/domain/modules";
 /** The page loader's gate, every page's first step (`offScreen` in @/ui/ModuleOff renders it): for a signed-in person on a
  *  screen of a switchable module that is off, or whose state could not be read, that module and which; null otherwise, so a
  *  signed-out person still gets the sign-in screen (the gate comes after sign-in and before any other read). Either way the screen
