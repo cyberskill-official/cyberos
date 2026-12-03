@@ -1351,6 +1351,7 @@ class StatusCheck(unittest.TestCase):
         f.parent.mkdir(parents=True, exist_ok=True); f.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
         digest = hashlib.sha256(f.read_bytes()).hexdigest()
         agents = hashlib.sha256(subprocess.run(["git", "show", "HEAD:AGENTS.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
+        kit = hashlib.sha256(subprocess.run(["git", "show", "HEAD:docs/guide/kit.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
         loose = self.root / "sdd/records/evidence/god-risks-uncommitted.md"   # in the checkout only: no file HEAD holds (L-2)
         cases = (("statement", self.RISKS_TEXT, None),
                  ("statement, the word in capitals", self.RISKS_TEXT.replace("risks:", "RISKS:"), None),
@@ -1362,7 +1363,8 @@ class StatusCheck(unittest.TestCase):
                  ("file", f"risks: {rel} (SHA-256 {digest})", None),
                  ("file in backticks", f"risks:`{rel}` sha256:{digest}", None),
                  ("file, its digest in capitals", f"risks: {rel} {digest.upper()}", None),
-                 ("cell ends the statement", "risks: \\| one \\| two", None),
+                 # review round 11, M-3: a backslash fails in a risks text, the escaped pipe of a cell too
+                 ("cell ends the statement", "risks: \\| one \\| two", r'holds a backslash or "%2F" under risks:'),
                  ("placeholder", "risks: none", r"has risks: with no statement after it"),
                  ("empty", "risks:", r"has risks: with no statement after it"),
                  ("file without its digest", f"risks: {rel}", r"cites sdd/records/evidence/god-risks-fixture.md under risks: without the file's SHA-256"),
@@ -1410,7 +1412,7 @@ class StatusCheck(unittest.TestCase):
                  ("missing path in quotes, a label", f'risks: see "missing/x.md" SHA-256 {digest}', r"names missing/x\.md under risks:, which is not"),
                  ("missing path, the label in brackets", f"risks: see missing/x.md [SHA-256 {digest}]", r"names missing/x\.md under risks:, which is not"),
                  ("missing path, = before the label", f"risks: see missing/x.md = SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
-                 ("missing path, a no-break space before the label", f"risks: see missing/x.md\u00a0SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, a no-break space before the label", f"risks: see missing/x.md\u00a0SHA-256 {digest}", r"holds U\+00A0 under risks:, which is not printable ASCII"),
                  ("missing path, a comma and a label with a colon", f"risks: see missing/x.md, SHA-256: {digest}", r"names missing/x\.md under risks:, which is not"),
                  ("file, a comma and a label with a colon", f"risks: see {rel}, SHA-256: {digest}", None),
                  ("file, a comma before its label", f"risks: see {rel}, SHA-256 {digest}", None),
@@ -1430,11 +1432,16 @@ class StatusCheck(unittest.TestCase):
                  ("missing file, 16 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:16]}", r"has the label 'SHA-256' under risks: without a run of exactly 64 hex digits"),
                  ("missing file, 63 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:63]}", r"has the label 'SHA-256' under risks: without a run of exactly 64"),
                  ("missing file, 128 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest}{digest}", r"has the label 'SHA-256' under risks: without a run of exactly 64"),
-                 ("missing file, a Cyrillic letter in the digest", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "a" * 30 + "\u0430" + "a" * 33, r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("missing file, a Cyrillic letter in the digest", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "a" * 30 + "\u0430" + "a" * 33, r"holds U\+0430 under risks:, which is not printable ASCII"),
                  ("missing file, the digest grouped", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + " ".join(digest[k:k + 8] for k in range(0, 64, 8)), r"has the label 'SHA-256' under risks: without a run of exactly 64"),
                  ("missing file, the digest in colon pairs", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + ":".join(digest[k:k + 2] for k in range(0, 64, 2)), r"has the label 'SHA-256' under risks: without a run of exactly 64"),
-                 ("missing file, the digest full-width", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "".join(chr(ord(ch) + 0xFEE0) for ch in digest), r"has the label 'SHA-256' under risks: without a run of exactly 64"),
-                 ("file, a word between the label and the digest", f"risks: {rel} SHA-256 digest {digest}", r"names digest under risks:, which is not"),
+                 ("missing file, the digest full-width", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "".join(chr(ord(ch) + 0xFEE0) for ch in digest), r"holds U\+FF.. under risks:, which is not printable ASCII"),
+                 # review round 11, L-5 c: "digest", "hash" or "checksum" directly after the label are part of it
+                 ("file, SHA-256 digest before the digest", f"risks: {rel} SHA-256 digest {digest}", None),
+                 ("file, SHA-256 hash before the digest", f"risks: {rel}, SHA-256 hash {digest}", None),
+                 ("file, sha256 checksum before the digest", f"risks: {rel} sha256 checksum: {digest}", None),
+                 ("missing file, SHA-256 digest before the digest", f"risks: missing/x.md SHA-256 digest {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("file, another word between the label and the digest", f"risks: {rel} SHA-256 value {digest}", r"names value under risks:, which is not"),
                  ("file, its digest labelled SHA 256", f"risks: {rel} SHA 256 {digest}", None),
                  ("missing file, its digest labelled SHA 256", f"risks: missing/x.md SHA 256 {digest}", r"names missing/x\.md under risks:, which is not"),
                  ("a digest labelled SHA 256 with no word before it", f"risks: SHA 256 {digest} of the pack", r"gives the SHA-256 [0-9a-f]{16}… under risks: with no file named before it"),
@@ -1449,7 +1456,64 @@ class StatusCheck(unittest.TestCase):
                  ("placeholder in square brackets", "risks: [TBD]", r"has risks: with no statement after it"),
                  ("placeholder followed by yet", "risks: none yet", r"has risks: with no statement after it"),
                  ("placeholder in backticks, then for now", "risks: `n/a` for now", r"has risks: with no statement after it"),
-                 ("statement starting with none", "risks: none of the evidence reviewer's checks is undone", None))
+                 ("statement starting with none", "risks: none of the evidence reviewer's checks is undone", None),
+                 # review round 11, L-3: more placeholder heads and fillers
+                 *((f"placeholder {p!r}", f"risks: {p}", r"has risks: with no statement after it") for p in (
+                     "no risks", "nothing", "not applicable", "N.A.", "none to report", "no known risks", "see above", "0",
+                     "none whatsoever", "TBD - later", "none (yet)", "none!", "zero", "no risk to report", "as above")),
+                 ("statement starting with no", "risks: no audit trail is kept for this subject", None),
+                 ("statement starting with nothing", "risks: nothing checks the subject's second review", None),
+                 # review round 11, M-3: a risks text is printable ASCII only, without a backslash or %2F
+                 *((f"missing path, its slashes {name}", f"risks: see {'sdd/records/evidence/no-such-risks.md'.replace('/', ch)}", needle_) for name, ch, needle_ in (
+                     ("U+2215", "\u2215", r"holds U\+2215 under risks:, which is not printable ASCII"),
+                     ("U+2044", "\u2044", r"holds U\+2044 under risks:, which is not printable ASCII"),
+                     ("U+29F8", "\u29f8", r"holds U\+29F8 under risks:, which is not printable ASCII"),
+                     ("U+FF0F", "\uff0f", r"holds U\+FF0F under risks:, which is not printable ASCII"),
+                     ("backslashes", "\\", r'holds a backslash or "%2F" under risks:'),
+                     ("%2F", "%2F", r'holds a backslash or "%2F" under risks:'),
+                     ("%2f", "%2f", r'holds a backslash or "%2F" under risks:'))),
+                 ("committed file, its slashes U+2215", "risks: see docs\u2215guide\u2215kit.md", r"holds U\+2215 under risks:, which is not printable ASCII"),
+                 ("statement in Vietnamese", "risks: d\u1eef li\u1ec7u c\u00f3 th\u1ec3 b\u1ecb m\u1ea5t", r"holds U\+1EEF under risks:, which is not printable ASCII"),
+                 ("statement with a no-break space", "risks: data\u00a0may be lost", r"holds U\+00A0 under risks:, which is not printable ASCII"),
+                 ("statement ending in U+2026", "risks: data may be lost\u2026", r"holds U\+2026 under risks:, which is not printable ASCII"),
+                 # review round 11, L-1: a word holding ":" or "+" together with "/" fails as a citation as a whole
+                 ("file after a colon", f"risks: x:docs/guide/kit.md {kit}", r"cites x:docs/guide/kit\.md under risks: \(a word holding"),
+                 ("file after a plus", f"risks: a+docs/guide/kit.md {kit}", r"cites a\+docs/guide/kit\.md under risks: \(a word holding"),
+                 # review round 11, L-5 a: a word holding "/" is a citation only when its last segment holds a ".", its
+                 # first segment names a top-level entry of the tree, or it holds "://"; URLs and Markdown links fail
+                 *((f"statement with {w!r}", f"risks: {w}", None) for w in (
+                     "data and/or the audit trail may be lost", "the service runs 24/7 and an outage may go unnoticed",
+                     "about 1/2 of the evidence is set aside", "from 2026/12/04 the check is off",
+                     "read/write access is granted to the agent")),
+                 ("statement with a URL", "risks: the rollback is described at https://example.com/rollback and may fail", r"cites https://example\.com/rollback under risks: \(a word holding"),
+                 ("Markdown link with the digest", f"risks: [the risks](docs/guide/kit.md) {kit}", r"cites risks\]\(docs/guide/kit\.md under risks: \(a word holding"),
+                 ("Markdown link to an extensionless path", "risks: see [the notes](notes/risks)", r"cites notes\]\(notes/risks under risks: \(a word holding"),
+                 ("a path whose last segment holds a dot", "risks: see notes/risks.txt", r"cites notes/risks\.txt under risks: \(a word holding"),
+                 ("a path under a top-level directory", "risks: see app/notes", r"cites app/notes under risks: \(a word holding"),
+                 ("file in angle brackets with its digest", f"risks: <docs/guide/kit.md> {kit}", None),
+                 ("file, its digest after a labelled colon in brackets", f"risks: docs/guide/kit.md (SHA-256: {kit})", None),
+                 # review round 11, L-5 b: the label rule applies only before a word of hex digits or non-ASCII characters
+                 *((f"statement with {w!r}", f"risks: {w}", None) for w in (
+                     "the sha256sum of the backup may not match", "the SHA256SUMS file is not checked",
+                     "the sha256-based check is skipped", "SHA-256 hashes of the pack are not compared")),
+                 # the reviewer's other probes of rounds 10 and 11
+                 ("file, its slashes escaped", f"risks: docs\\/guide\\/kit.md {kit}", r'holds a backslash or "%2F" under risks:'),
+                 ("file, an HTML entity before its digest", f"risks: docs/guide/kit.md&#32;{kit}", r"names 32 under risks:, which is not"),
+                 ("Markdown link, another digest", f"risks: [risks](docs/guide/kit.md) ({'f' * 64})", r"names docs/guide/kit\.md under risks: with SHA-256 ffffffffffffffff…"),
+                 ("file with a non-ASCII letter in its path", f"risks: docs/guide/kit\u00e9.md {kit}", r"holds U\+00E9 under risks:, which is not printable ASCII"),
+                 ("file, a hyphen after its path", f"risks: docs/guide/kit.md- {kit}", None),
+                 ("file, a full stop after its path", f"risks: docs/guide/kit.md. {kit}", None),
+                 ("file, its digest in capitals, another file", f"risks: docs/guide/kit.md {kit.upper()}", None),
+                 ("file with 63 hex digits, another file", f"risks: docs/guide/kit.md {kit[:63]}", r"cites docs/guide/kit\.md under risks: without the file's SHA-256"),
+                 ("file through ./ and //", f"risks: docs/./guide//kit.md {kit}", None),
+                 ("file and digest in backticks", f"risks: `docs/guide/kit.md` `{kit}`", None),
+                 ("missing file without a directory, with a digest", f"risks: risks-400.md {kit}", r"names risks-400\.md under risks:, which is not"),
+                 ("statement with a 40-hex commit", "risks: reverting 804421321" + "a" * 31 + " may lose data", None),
+                 ("file, a SHA-256 digest label and another digest", "risks: docs/guide/kit.md SHA-256 digest " + "0" * 64, r"names docs/guide/kit\.md under risks: with SHA-256 0000000000000000…"),
+                 ("file, a zero-width space in its path, another file", f"risks: docs/guide/\u200bkit.md {kit}", r"holds the format character U\+200B"),
+                 # unchanged this round (the reviewer's probes): a root file named in another case, or without its extension
+                 ("statement naming a root file in lower case", "risks: agents.md is bypassed", None),
+                 ("statement naming a root file without its extension", "risks: AGENTS is bypassed", None))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -1517,17 +1581,94 @@ class StatusCheck(unittest.TestCase):
                 with open(dec, "a", encoding="utf-8") as f:
                     f.write(start.format(n=num(row) + 1) + f" 2099-01-01 10:07 +07 | **Fixture override.** override:C-11 subject:{'e' * 40} | Stephen Cheng (verdict) | fixture |\n")
                 lineno = len(dec.read_text(encoding="utf-8").split("\n")) - 1
-                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno} begins like a decision row but not with \"\| DEC-<digits> \|\"")
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno} is not a decision row")
 
-    def test_a_decision_row_hiding_an_override_token_fails(self):   # review round 10, M-2: Cf or a character NFKC changes
-        for token, what in (("over\u200bride:C-11", r"the format character U\+200B \(Unicode Cf\)"),
-                            ("override\uff1aC-11", r"U\+FF1A, which NFKC changes"),
-                            ("\uff4fverride:C-11", r"U\+FF4F, which NFKC changes")):
+    HIDDEN = "| {id} | 2099-01-01 10:07 +07 | **Hidden.** override:C-11 subject:" + "e" * 40 + " | Stephen Cheng (verdict); Claude (record, analyst) | fixture |"
+
+    def test_every_line_from_the_cut_over_on_is_a_decision_row(self):   # review round 11, H-1 (2), (3)
+        dec = self.root / "sdd/records/decisions.md"
+        cases = [(f"id cell {c!r}", "| " + c + self.HIDDEN.removeprefix("| {id}")) for c in
+                 ("**DEC-{n}**", "`DEC-{n}`", "[DEC-{n}](#x)", "DEC {n}", "DEC_{n}", "DEC\u2010{n}", "DEC\u2011{n}", "DEC\u2212{n}", "DEC-\u0661{n}")]
+        cases += [(f"line prefix {pre!r}", pre + self.HIDDEN.replace("{id}", "DEC-{n}")) for pre in ("> ", "- ", "\uff5c ")]
+        cases += [("a line of prose", "Note: nothing here {n}")]
+        for name, line in cases:
+            with self.subTest(name):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                with open(dec, "a", encoding="utf-8") as f: f.write(line.format(n=num(row) + 1) + "\n")
+                lineno = len(dec.read_text(encoding="utf-8").split("\n")) - 1
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno} is not a decision row")
+        with self.subTest("a blank line"):
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            with open(dec, "a", encoding="utf-8") as f: f.write("  \n")
+            code, out = run(self.root)
+            self.assertNotRegex(out, r"is not a decision row|holds \"override\"")
+        for name, line in (("quoted row", "> " + self.HIDDEN.replace("{id}", "**DEC-100**")), ("prose", "Override noted: C-11 was set aside"),
+                           ("a token only a reader sees", "a note: over\u200bride for C-11")):
+            with self.subTest(f"before the cut-over: {name}"):   # (3): anywhere in the log
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                lines = dec.read_text(encoding="utf-8").split("\n")
+                at = next(k for k, x in enumerate(lines) if x.startswith("| DEC-")) + 5
+                dec.write_text("\n".join(lines[:at] + [line] + lines[at:]), encoding="utf-8")
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{at + 1} holds \"override\" but is not a decision row")
+
+    def test_decision_numbers_rise_strictly_through_the_log(self):   # review round 11, H-1 (1), (4)
+        dec = self.root / "sdd/records/decisions.md"
+        for idc, needles in (("DEC-1", [r"DEC-1 does not follow DEC-\d{3}"]), ("DEC-0", [r"DEC-0 does not follow"]),
+                             ("DEC-07", [r"DEC-07 is written with leading zeros other than DEC-007's", r"DEC-07 does not follow"])):
+            with self.subTest(f"{idc} after the cut-over"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                with open(dec, "a", encoding="utf-8") as f: f.write(self.HIDDEN.format(id=idc) + "\n")
+                lineno = len(dec.read_text(encoding="utf-8").split("\n")) - 1
+                for nd in needles: self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno}: {nd}")
+        for idc, needles in (("DEC-05", [r"DEC-05 is written with leading zeros", r"DEC-05 does not follow"]),
+                             ("DEC-0370", [r"DEC-0370 is written with leading zeros other than DEC-370's"])):
+            with self.subTest(f"{idc} among earlier rows"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                lines = dec.read_text(encoding="utf-8").split("\n")
+                at = next(k for k, x in enumerate(lines) if x.startswith("| DEC-")) + 5
+                dec.write_text("\n".join(lines[:at] + [self.HIDDEN.format(id=idc)] + lines[at:]), encoding="utf-8")
+                for nd in needles: self.assertFails(rf"FAIL — sdd/records/decisions\.md:{at + 1}: {nd}")
+        with self.subTest("an Arabic-Indic digit"):   # (1): ASCII digits only
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            with open(dec, "a", encoding="utf-8") as f: f.write(self.HIDDEN.format(id="DEC-\u0661") + "\n")
+            lineno = len(dec.read_text(encoding="utf-8").split("\n")) - 1
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno} is not a decision row")
+
+    def test_a_decision_row_hiding_an_override_token_fails(self):   # review rounds 10 and 11, M-2, M-1: the reader's view
+        for token in ("over\u200bride:C-11", "override\uff1aC-11", "\uff4fverride:C-11", "override\\:C-11", "override&#58;C-11",
+                      "override&colon;C-11", "override&amp;#58;C-11", "*override*:C-11", "override<!-- -->:C-11", "`override`:C-11",
+                      "over<b></b>ride:C-11", "~~over~~ride:C-11", "over_ride:C-11"):
             with self.subTest(token):
                 self.tearDown(); self.setUp()
-                (row,) = self.analyst_session(f"**Fixture override.** {token} subject:{'d' * 40}")
+                row, hid = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
+                                                f"**Hidden.** {token} subject:{'e' * 40}")
                 self.set_god(num(row))
-                self.assertFails(rf"FAIL — {row} holds {what}: from DEC-\d+ on a decision row holds no invisible character")
+                self.assertFails(rf"FAIL — {hid} holds an override: token that only a reader sees")
+
+    def test_a_god_row_holding_an_ellipsis_passes_and_stays_as_written(self):   # review round 11, M-2
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override, as before\u2026** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "god row with an ellipsis")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertIn("1 GOD row(s) from", out)
+            text = dec.read_text(encoding="utf-8"); line = next(x for x in text.split("\n") if x.startswith(f"| {row} |"))
+            dec.write_text(text.replace(line, line.replace("\u2026", "...")), encoding="utf-8")
+            self.assertEditFails(row)
 
     EDITED = rf"FAIL — {{row}} is a GOD row \(or the correction of one\) and its text differs from its first appearance"
 
@@ -1651,6 +1792,8 @@ class StatusCheck(unittest.TestCase):
         late = self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:07 +07")
         self.set_god(num(row))
         self.assertFails(rf"FAIL — {late} is a progress row carrying override: tokens at or after {row}'s time")
+        hidden = self.prg("Fixture progress override&#58;C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:08 +07")
+        self.assertFails(rf"FAIL — {hidden} is a progress row holding an override: token that only a reader sees")   # review round 11, M-1
         if not self.floor():   # with a committed cut-over its row's time is the real one, before every fixture row
             code, out = run(self.root)
             self.assertNotIn(f"FAIL — {early} is a progress row", out)
@@ -1972,12 +2115,28 @@ class StatusCheck(unittest.TestCase):
             head.write_text(saved, encoding="utf-8")
 
     def test_a_line_break_other_than_newline_in_the_decision_log_fails(self):   # L2; a lone CR too (review round 10, L-5)
-        for brk in ("\u2028", "\r", "\r\n"):
+        for brk in ("\u2028", "\r"):
             with self.subTest(repr(brk)):
                 self.tearDown(); self.setUp()
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}{brk}more")
                 self.set_god(num(row))
                 self.assertFails(r"FAIL — sdd/records/decisions.md holds a line break other than \\n")
+        with self.subTest("a CRLF inside a row"):   # one LF (review round 11, L-4): the rest of the row is no row
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}\r\nmore")
+            self.set_god(num(row))
+            self.assertFails(r"FAIL — sdd/records/decisions\.md:\d+ is not a decision row \('more")
+
+    def test_a_decision_log_checked_out_with_crlf_passes(self):   # review round 11, L-4: core.autocrlf=true
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "god row")
+            dec.write_bytes(dec.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertIn("1 GOD row(s) from", out)
 
     def test_agent_account_must_be_exempt_from_approval(self):   # C-37 v0.11 (DEC-342 answer 3 A)
         # no real value is pinned: the account is set in sdd.toml before the adoption (review round 2, M-b)

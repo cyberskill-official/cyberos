@@ -65,7 +65,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
         enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
-import datetime, hashlib, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
+import datetime, hashlib, html, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -603,12 +603,18 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # there whose SHA-256 is that run, else the row fails, naming the word, or the run when no word precedes it. A hex run
 # shorter than 64 is no citation, one of 128 (a SHA-512) is part of the statement, and any other run longer than 64
 # fails; a file committed there that the text names, at the root or without an extension too, fails without its SHA-256
-# (review round 9, M-1). Review round 10, M-1: every word holding a "/" is a citation and must be bound so, a SHA-256
-# label must be followed, with only non-word characters between, by a run of exactly 64 hex digits, and a risks text
-# holding a Unicode Cf character fails; so a statement names a file without its directory. Every risks: of a row is
+# (review round 9, M-1). Review round 10, M-1: every word holding a "/" that is a citation (it holds "://" or "](",
+# its last segment holds a ".", or its first segment names a top-level entry of the tree; review round 11, L-5 a) must
+# be bound so, a SHA-256 label ("digest", "hash" or "checksum" directly after it part of it, L-5 c) whose next word is
+# made wholly of hex digits or non-ASCII characters (L-5 b) must be followed, with only non-word characters between, by
+# a run of exactly 64 hex digits, and a risks text holding a Unicode Cf character fails; so a statement names a file
+# without its directory. Every risks: of a row is
 # judged (L-2), and a placeholder ("none", "(n/a)", "TBD yet") is no statement (L-1). From the cut-over a decision row
-# holds no Cf character and none NFKC changes (M-2), and a line that begins like a row but not exactly "| DEC-<digits> |"
-# fails (H-1); the log is read as bytes, so a CR is seen (L-5). A cited path is normalised as git names it (./, repeated slashes and an inner
+# that a reader's view reveals more override: tokens in than its text shows fails (review round 11, M-1, M-2: see
+# revealed()), and so does every non-blank line from the cut-over line on that is not exactly "| DEC-<ASCII digits> |"
+# at its start, any other line holding "override" and DEC numbers that do not rise strictly or carry stray leading zeros
+# (review rounds 10 and 11, H-1); a risks text is printable ASCII only, without a backslash or "%2F" (review round 11,
+# M-3); the log is read as bytes, so a CR not followed by LF is seen (L-5; review round 11, L-4). A cited path is normalised as git names it (./, repeated slashes and an inner
 # .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file of a row the base
 # holds is read as committed where the row first appeared on the base's first-parent line (for a merged row, its merge
 # commit, with merge or squash merging; with rebase merging, commit the risks file with or before the row, L-7), so a later edit of the file does not break it (review round 4, M-2); a cited file of any other row is read at
@@ -666,12 +672,27 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     it (a vendored copy restricts pull_request to the working branch instead of the check step); this repository's
 #     .github/workflows/sdd-gate.yml lacks both today, an open item that needs a code owner's review (review rounds 8
 #     and 9, M-2, L-4).
-# (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") binds
-#     only its part after that character to the digest; a digest written directly after a word ending in a hex digit
-#     (`x.md<hex>`) makes a longer hex run, which fails (review rounds 8 and 9, L-3, M-1).
-DEC_START = re.compile(r"\| DEC-\d+ \|")   # a decision row's start, exactly (review round 10, H-1)
+# (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") together
+#     with a "/" fails as a citation, since the whole word is the citation and only its part after that character is
+#     bound to the digest; a digest written directly after a word ending in a hex digit (`x.md<hex>`) makes a longer hex
+#     run, which fails (review rounds 8, 9 and 11, L-3, M-1, L-1).
+DEC_START = re.compile(r"\| DEC-([0-9]+) \|")   # a decision row's start, exactly, ASCII digits only (review rounds 10 and 11, H-1)
 ROW_LIKE = re.compile(r"\s*\|\s*[^\W\d_]+-(\d+)")   # a line that begins like a row: a pipe, then an id (any letters)
-SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
+SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review round 11, L-4)
+def revealed(text):
+    """`text` as a reader sees it (review round 11, M-1): Unicode Cf characters removed, NFKC, HTML entities unescaped,
+    HTML comments and tags removed, and the characters \\ * _ ` ~ removed, repeated until nothing changes (so a doubly
+    escaped entity is undone too)."""
+    for _ in range(10):
+        t = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+        t = html.unescape(unicodedata.normalize("NFKC", t))
+        t = re.sub(r"[\\*_`~]", "", re.sub(r"<[^>]*>", "", re.sub(r"<!--.*?-->", "", t, flags=re.S)))
+        if t == text: break
+        text = t
+    return text
+def hides_override(line):
+    """True when `line` as a reader sees it holds more override: tokens (casefolded) than its text holds (M-1, M-2)."""
+    return revealed(line).casefold().count("override:") > len(OVERRIDE.findall(line))
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
     first-parent diff; binary attributes and textconv ignored (--text). `revs` lists the commits: ("--first-parent",
@@ -704,17 +725,39 @@ RISK_WORD = re.compile(r"(?<![\w./-])" + WORD_)
 # Every maximal run of exactly 64 hex digits is a citation (review round 9, M-1): it binds to the nearest word before it,
 # with only non-word characters on the same line and an optional SHA-256 label between them
 RISK_RUN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])")   # 64: a citation; 128: a SHA-512; else fails
-RISK_BIND = re.compile(r"(?<![\w./-])" + WORD_ + r"[^\w\n]*(?:sha[- ]?256[^\w\n]*)?$", re.I)
-RISK_LABEL_TAIL = re.compile(r"sha[- ]?256[^\w\n]*$", re.I)   # a label bound alone names no file: the run is named instead
-# a SHA-256 label is followed, with only non-word characters between, by a run of exactly 64 hex digits (review round 10,
-# M-1 b): a short, long, grouped, full-width or look-alike digest after a label fails
-RISK_LABEL = re.compile(r"sha[- ]?256", re.I)
+# a SHA-256 label: sha256, SHA-256 or SHA 256, any case, "digest", "hash" or "checksum" directly after it part of it
+# (review round 11, L-5 c)
+LABEL_ = r"sha[- ]?256(?:[^\w\n]*(?:digest|hash|checksum)(?!\w))?"
+RISK_BIND = re.compile(r"(?<![\w./-])" + WORD_ + r"[^\w\n]*(?:" + LABEL_ + r"[^\w\n]*)?$", re.I)
+RISK_LABEL_TAIL = re.compile(LABEL_ + r"[^\w\n]*$", re.I)   # a label bound alone names no file: the run is named instead
+# a SHA-256 label whose next word is made wholly of hex digits or non-ASCII characters is followed, with only non-word
+# characters between, by a run of exactly 64 hex digits (review round 10, M-1 b; round 11, L-5 b): a short, long,
+# grouped, full-width or look-alike digest after a label fails, "SHA-256 hashes" or "sha256sum" is a statement
+RISK_LABEL = re.compile(LABEL_, re.I)
+RISK_NEXT_WORD = re.compile(r"[^\w]*(\w+)")
 RISK_LABELLED = re.compile(r"[^\w]*(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
-RISK_SLASH = re.compile(r"\S*/\S*")   # every word holding a "/" is a citation (review round 10, M-1 a)
-RISK_PLACEHOLDER = {"none", "n/a", "na", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026"}
-# words that may follow a placeholder and leave it one ("none yet", "TBD for now"; review round 10, L-1)
+RISK_SLASH = re.compile(r"\S*/\S*")   # a word holding a "/": a citation or a statement word (review rounds 10 and 11, M-1 a, L-5 a)
+RISK_PLACEHOLDER = {"none", "n/a", "na", "n.a", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026", "no",
+                    "nothing", "not", "zero", "0", "see", "as"}   # review round 11, L-3 ("0", "see above", "as above" too)
+# words that may follow a placeholder and leave it one ("none yet", "TBD for now", "no known risks"; review rounds 10
+# and 11, L-1, L-3)
 RISK_FILLER = RISK_PLACEHOLDER | {"yet", "so", "far", "for", "now", "known", "identified", "found", "noted", "stated",
-                                  "given", "here", "at", "this", "time", "applicable"}
+                                  "given", "here", "at", "this", "time", "applicable", "risk", "risks", "to", "report",
+                                  "any", "whatsoever", "later", "above", "below"}
+_top = {}
+def top_level(at):
+    """The names of the entries at the top of the tree of commit `at`, casefolded (read once per commit and run)."""
+    if at not in _top:
+        out = git("ls-tree", "-z", "--name-only", "--full-tree", at, raw=True)
+        _top[at] = {e.casefold() for e in out.decode("utf-8", "surrogateescape").split("\0") if e} if out is not None else set()
+    return _top[at]
+def slash_citation(token, word, at="HEAD"):
+    """True when a word holding a "/" is a citation (review round 11, L-5 a): it holds "://" (a URL) or "](" (a Markdown
+    link), its last segment holds a ".", or its first segment names a top-level entry of the tree at `at`; otherwise it
+    is a statement word ("and/or", "24/7", "2026/12/04")."""
+    if "://" in token or "](" in token: return True
+    segs = [x for x in word.split("/") if x not in ("", ".", "..")]
+    return bool(segs) and ("." in segs[-1] or segs[0].casefold() in top_level(at))
 def risk_placeholder(text):
     """True when `text`, its quotes and brackets taken off, is a placeholder word followed only by more of them (L-1)."""
     words = [w.strip(".;,:!?*_") or w for w in re.sub(r"[\"'`()\[\]{}<>\u2018\u2019\u201c\u201d\u00ab\u00bb]", " ", text).casefold().split()]
@@ -743,6 +786,12 @@ def risks_text_problem(text, at="HEAD"):
     cf = next((ch for ch in text if unicodedata.category(ch) == "Cf"), None)
     if cf:   # an invisible character inside a path or a digest hides what it cites (review round 10, M-1 c)
         return f"holds the format character U+{ord(cf):04X} (Unicode Cf) under risks:; remove it"
+    na = next((ch for ch in text if not " " <= ch <= "~"), None)
+    if na:   # a look-alike slash, digit or letter hides what it cites (review round 11, M-3)
+        return (f"holds U+{ord(na):04X} under risks:, which is not printable ASCII: a risks text is printable ASCII only,"
+                " so no look-alike character hides a path or a digest")
+    if "\\" in text or "%2f" in text.casefold():   # a path separator in disguise (M-3)
+        return "holds a backslash or \"%2F\" under risks:: a path is written with \"/\", and a risks text holds neither"
     # One rule for the file form and a statement alike (review round 9, M-1): every maximal run of exactly 64 hex digits
     # is a citation, bound to the nearest word before it with only non-word characters on the same line and an optional
     # SHA-256 label between them; the bound word must name a file committed at `at` whose SHA-256 is that run, so a
@@ -762,14 +811,16 @@ def risks_text_problem(text, at="HEAD"):
         why = risk_file_problem(w.group(1), r.group(0), at)
         if why: return why
         bound.add((w.start(1), w.group(1)))
-    for lb in RISK_LABEL.finditer(text):   # M-1 b (review round 10)
+    for lb in RISK_LABEL.finditer(text):   # M-1 b (review round 10); L-5 b (round 11): only before a hex-like word
+        nw = RISK_NEXT_WORD.match(text, lb.end())
+        if not nw or not all(ch in "0123456789abcdefABCDEF" or ord(ch) > 127 for ch in nw[1]): continue
         if not RISK_LABELLED.match(text, lb.end()):
             return (f"has the label {lb.group(0)!r} under risks: without a run of exactly 64 hex digits after it (only non-word"
                     " characters between)")
-    for t in RISK_SLASH.finditer(text):   # M-1 a (review round 10): a word holding a "/" names a file, with its SHA-256
+    for t in RISK_SLASH.finditer(text):   # M-1 a (round 10), L-5 a (round 11): a citing word names a file, with its SHA-256
         lead = re.match(r"[^\w./-]*", t.group(0)).end()
         word = re.sub(r"[^\w/]+$", "", t.group(0)[lead:])   # a trailing "/" stays: a directory names no file
-        if (t.start() + lead, word) not in bound:
+        if (t.start() + lead, word) not in bound and slash_citation(t.group(0), word, at):
             if word and not word.endswith("/") and tracked(word, at): return f"cites {word} under risks: without the file's SHA-256 directly after it"
             return (f"cites {word or t.group(0)} under risks: (a word holding a \"/\" is a citation) without binding it to the"
                     " SHA-256 of a file committed there; name a file without its directory in a statement")
@@ -990,10 +1041,11 @@ def replay(changes, seen, base_lines, moves=True):
         for ln in add:
             id_ = row_id(ln)
             if num(id_) >= GOD_RISKS and all(e[0] != ln for e in seen.get(id_, [])): seen.setdefault(id_, []).append((ln, commit_))
+def lf(t): return t.replace("\r\n", "\n")   # a CRLF is one LF, as git stores it with core.autocrlf (review round 11, L-4)
 def changes_of(hist):
     """[(commit, removed decision lines, added decision lines)] of a text_log output, split on "\n" only."""
     out, cur = [], None
-    for ln in hist.split("\n"):
+    for ln in lf(hist).split("\n"):
         if ln.startswith("commit "): cur = (ln[7:], [], []); out.append(cur)
         elif cur and ln.startswith("-| DEC-"): cur[1].append(ln[1:])
         elif cur and ln.startswith("+| DEC-"): cur[2].append(ln[1:])
@@ -1003,43 +1055,55 @@ if GOD_RISKS:
     rel_dec = DECISIONS.relative_to(ROOT).as_posix()
     if git("rev-parse", "--is-shallow-repository") == "true":
         warn(f"shallow clone: the first appearance of a GOD row is read only from the commits fetched (fetch the full history)")
-    # read as bytes, so a lone CR and a CRLF reach the separator check (universal newlines would hide them; review round 10, L-5)
+    # read as bytes, so a lone CR reaches the separator check (universal newlines would hide it; review round 10, L-5); a
+    # CRLF, as a checkout with core.autocrlf writes it, is one LF, as git stores it (review round 11, L-4)
     raw = DECISIONS.read_bytes().decode("utf-8") if DECISIONS.is_file() else ""
     if SEPARATORS.search(raw):
-        fail(f"{rel_dec} holds a line break other than \\n (CR, form feed, U+0085, U+2028 or the like): rows are compared as git"
-             " splits them, so remove it")
-    all_lines = raw.split("\n")
-    # H-1 (review round 10): from the cut-over, a line that begins like a row (a pipe, then an id) but not exactly
-    # "| DEC-<digits> |" escapes every check below, so it fails; "from the cut-over" is the cut-over row's line on, and any
-    # such line whose number is the cut-over's or later wherever it stands
-    cut_line = next((n for n, ln in enumerate(all_lines) if DEC_START.match(ln) and num(row_id(ln)) == GOD_RISKS), 0)
+        fail(f"{rel_dec} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
+             " rows are compared as git splits them, so remove it")
+    all_lines = lf(raw).split("\n")
+    # H-1 (review rounds 10 and 11): a line that is not a decision row escapes every check below. From the cut-over line
+    # (the first row numbered the cut-over or later; past the last row when none is) every non-blank line is exactly
+    # "| DEC-<ASCII digits> |" at its start; anywhere, any other line holding "override" as a reader sees it fails, and a
+    # line before the cut-over that begins like a row (a pipe, then an id) numbered the cut-over or later fails
+    rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
+    cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
     for n, ln in enumerate(all_lines):
-        lk = ROW_LIKE.match(ln)
-        if lk and not DEC_START.match(ln) and (n >= cut_line or int(lk[1]) >= GOD_RISKS):
+        if DEC_START.match(ln): continue
+        if n >= cut_line and ln.strip():
+            fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): from DEC-{GOD_RISKS:03d}'s line on every non-blank"
+                 " line of the log begins exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
+        elif "override" in revealed(ln).casefold():
+            fail(f"{rel_dec}:{n + 1} holds \"override\" but is not a decision row ({short(ln, 30)!r}): a line that does not begin"
+                 " exactly \"| DEC-<digits> |\" holds no override, so none escapes the GOD checks (C-32 v0.11)")
+        elif (lk := ROW_LIKE.match(ln)) and int(lk[1]) >= GOD_RISKS:
             fail(f"{rel_dec}:{n + 1} begins like a decision row but not with \"| DEC-<digits> |\" ({short(ln, 30)!r}): such a row"
                  " escapes the GOD checks, so write its id cell exactly so (C-32 v0.11)")
-    lines_now = [ln for ln in all_lines if ln.startswith("| DEC-")]
-    for ln in lines_now:   # M-2 (review round 10): no override: token hides behind a format or a compatibility character
-        i = row_id(ln)
-        if num(i) < GOD_RISKS: continue
-        cf = next((ch for ch in ln if unicodedata.category(ch) == "Cf"), None)
-        nk = next((ch for ch in ln if unicodedata.normalize("NFKC", ch) != ch), None)
-        if cf or unicodedata.normalize("NFKC", ln) != ln:
-            what = (f"the format character U+{ord(cf):04X} (Unicode Cf)" if cf else
-                    f"U+{ord(nk):04X}, which NFKC changes" if nk else "a sequence NFKC changes")
-            fail(f"{i} holds {what}: from DEC-{GOD_RISKS:03d} on a decision row holds no invisible character and none that NFKC"
-                 " changes (a full-width or compatibility form), so no override: token hides (C-32 v0.11); write it in plain form")
+    prev = None   # DEC numbers rise strictly through the whole log, and a leading zero is only the three-digit form's
+    for n, v, d in rows_at:
+        if d.startswith("0") and len(d) > 1 and d != f"{v:03d}":
+            fail(f"{rel_dec}:{n + 1}: DEC-{d} is written with leading zeros other than DEC-{v:03d}'s (C-32 v0.11)")
+        if prev is not None and v <= prev:
+            fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{prev:03d}: decision row numbers rise strictly through the log,"
+                 " so no row is slipped in among earlier ones (C-32 v0.11)")
+        prev = v if prev is None else max(prev, v)
+    lines_now = [ln for ln in all_lines if DEC_START.match(ln)]
+    for n, v, _ in rows_at:   # M-1, M-2 (review round 11): no override: token hides from the text as written
+        if (n >= cut_line or v >= GOD_RISKS) and hides_override(all_lines[n]):
+            fail(f"{row_id(all_lines[n])} holds an override: token that only a reader sees (an invisible or compatibility"
+                 " character, an HTML entity, comment or tag, or Markdown emphasis inside it): from"
+                 f" DEC-{GOD_RISKS:03d} on write the token in plain form (C-32 v0.11)")
     current = {}   # id -> its line, split on "\n" only, as git splits the history
     for ln in lines_now: current.setdefault(row_id(ln), ln)
     base_c = GOD_BASE
-    base_lines = set((git("cat-file", "blob", f"{base_c}:{rel_dec}") or "").split("\n")) if base_c else set()
+    base_lines = set(lf(git("cat-file", "blob", f"{base_c}:{rel_dec}") or "").split("\n")) if base_c else set()
     seen_base, seen, seen_up = {}, {}, {}
     h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else None   # the base's own line (H-1)
     hist = text_log(rel_dec, f"{base_c}..HEAD") if base_c else None   # the branch's commits past it
     if h_base is None or hist is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
     replay(changes_of(h_base or ""), seen_base, base_lines, moves=False)
     held = set(seen_base) | {row_id(ln) for ln in base_lines if ln.startswith("| DEC-")}   # the ids the base holds
-    head_lines = (git("cat-file", "blob", f"HEAD:{rel_dec}") or "").split("\n")
+    head_lines = lf(git("cat-file", "blob", f"HEAD:{rel_dec}") or "").split("\n")
     work = [("the working tree", [ln for ln in head_lines if ln.startswith("| DEC-") and ln not in set(lines_now)],
              [ln for ln in lines_now if ln not in set(head_lines)])]
     replay(changes_of(hist or "") + work, seen, base_lines)
@@ -1091,6 +1155,9 @@ if GOD_RISKS:
         t = when(c[1])
         if cut and t and t >= cut and OVERRIDE.search(line):
             fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
+        elif cut and t and t >= cut and hides_override(line):   # review round 11, M-1
+            fail(f"{i} is a progress row holding an override: token that only a reader sees, at or after DEC-{GOD_RISKS:03d}'s"
+                 " time: a GOD act is a decision row (C-32 v0.11)")
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 
