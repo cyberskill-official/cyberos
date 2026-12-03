@@ -33,7 +33,7 @@ describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
   });
   it("evolve holds its identifier and name and nothing else until revision v0.27", () => {
     const e = MODULES.find((m) => m.id === "evolve")!;
-    expect([e.screens, e.operations, e.jobs, e.recordKinds, e.eventKinds, e.readsStreamOf, e.terms, e.coreWriters ?? []].every((x) => x.length === 0)).toBe(true);
+    expect([e.screens, e.operations, e.jobs, e.recordKinds, e.eventKinds, e.streamReaders, e.terms, e.coreWriters ?? []].every((x) => x.length === 0)).toBe(true);
   });
   it("declares the states on and off and the codes module_off, not_owner and stream_not_permitted (AC-85)", () => {
     expect([...MODULE_STATES]).toEqual(["on", "off"]);
@@ -44,9 +44,12 @@ describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
     expect(MODULES.find((m) => m.id === "sdd")!.terms).toBe(TERMS);
     expect(MODULES.filter((m) => m.id !== "sdd").flatMap((m) => m.terms)).toEqual([]);
   });
-  it("no module reads another's stream in the first release, and only declared modules could be named (D-048)", () => {
+  it("no module permits a reader of its events in the first release, and only declared modules could be named (D-048)", () => {
+    // streamReaders is the publisher's list of the modules that may read its events (REQ-MOD-02); the test reader `probe` is
+    // declared only in tests/module_events_reader.test.ts
     const ids = MODULES.map((m) => m.id);
-    for (const m of MODULES) { expect(m.readsStreamOf).toEqual([]); for (const r of m.readsStreamOf) expect(ids).toContain(r); }
+    for (const m of MODULES) { expect(m.streamReaders).toEqual([]); for (const r of m.streamReaders) expect(ids).toContain(r); }
+    expect(ids).not.toContain("probe");
   });
 });
 
@@ -120,6 +123,10 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
       const on = e.source.on;
       const cols = "insert" in on ? Object.keys(on.where ?? {}) : [on.column];
       for (const c of cols) expect(body, `${e.kind}: ${c}`).toMatch(new RegExp(`^  ${c} `, "m"));
+      // the subject is the row's id; the actor a user column; a stored digest a text column (ADR-015 point 2)
+      expect(body, `${e.kind}: id`).toMatch(/^ {2}id uuid /m);
+      if (e.source.actor !== null) expect(body, `${e.kind}: ${e.source.actor}`).toMatch(new RegExp(`^  ${e.source.actor} uuid`, "m"));
+      if (e.source.digest) expect(body, `${e.kind}: ${e.source.digest}`).toMatch(new RegExp(`^  ${e.source.digest} text NOT NULL`, "m"));
     }
   });
   it("the core publishes module_switched from set_module_state, and SDD the kinds of REQ-MOD-08", () => {
@@ -127,7 +134,8 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
     const sdd = MODULES.find((m) => m.id === "sdd")!.eventKinds.map((e) => e.kind);
     for (const k of ["revision_ready", "gate1_verdict", "gate2_verdict", "delivery_submitted", "assessment_recorded", "regeneration_proof_recorded",
       "review_recorded", "independent_review_recorded", "finding_raised", "finding_resolution_recorded", "release_recorded",
-      "membership_started", "membership_ended", "approver_assigned", "evidence_reviewer_designated"]) expect(sdd).toContain(k);
+      "membership_started", "membership_ended", "approver_assigned", "evidence_reviewer_designated", "evidence_reviewer_ended"]) expect(sdd).toContain(k);
+    expect(sdd).not.toContain("approver_ended");   // an approver change is approver_assigned (T-MOD01-05)
   });
   it("the core writers are the core's alone: end_admission, the owner's handover and the restore path, each existing", () => {
     expect(MODULES.filter((m) => m.coreWriters?.length).map((m) => m.id)).toEqual(["core"]);
@@ -140,7 +148,7 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
 describe("a module added to the declaration (AC-MOD-01)", () => {
   it("is in the list of switchable modules with no other edit", () => {
     const synthetic: ModuleEntry = { id: "rehearsal", name: "REHEARSAL", switchable: true, screens: [], operations: [], jobs: [], recordKinds: [],
-      eventKinds: [], readsStreamOf: [], terms: [] };
+      eventKinds: [], streamReaders: [], terms: [] };
     expect(switchableIds([...MODULES, synthetic])).toEqual(["sdd", "evolve", "rehearsal"]);
   });
 });
