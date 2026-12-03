@@ -2,7 +2,7 @@
 id: REV-SDD-026-1
 title: Revision v0.26.1 - change manifest (the operator's upgrade a declared core writer; the lock order stated)
 date: 2026-12-03
-status: package candidate 1; not approved
+status: package candidate 2, review round 1 answered (§5); not approved
 derives_from: DEC-361 (Stephen: fix now, through a revision, MOD-01 review round 6 M2); DEC-360 (Gate 1 of revision v0.26); SDD-MOD-01 review round 3 M-A (lock order); REQ-MOD-05
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0261-2026-12-03
@@ -14,7 +14,7 @@ REQ-MOD-05 keeps the operator's upgrade working while a module is off. ADR-014 p
 
 The same revision states the lock order the build uses. ADR-015 point 2 and ADR-016 point 3 said the stream's lock is taken second; the build takes three locks, the GOD record's, the module switch's (`module:switch`, added by review round 2, H1) and the stream's, in that order (SDD-MOD-01 review round 3, M-A).
 
-It is a restatement within SDD-MOD-01's approved scope: no requirement, criterion or task is added or removed, no package is added or widened, and nothing under `app/` or `sdd/tools/` changes here.
+It is a restatement within the approved scope of SDD-MOD-01 and, for the lock-order sentence of ADR-016 point 3 and plan §24 only, of SDD-GOD-02, which it binds and to which it adds no work: no requirement, criterion or task is added or removed, no package is added or widened, and nothing under `app/` or `sdd/tools/` changes here.
 
 ## 1. Changes to the approved subject
 
@@ -36,15 +36,15 @@ The settled rule (ADR-014 point 4). A core writer is accepted in one of two ways
 - A function writer (`end_admission`, `hand_over_org_admin`) marks its own transaction `cyberos.core_write = <its name>`, transaction-scoped. As approved in v0.26: the functions are granted to service_role only, set the flag themselves, take no flag argument, and a route runs one function per transaction through PostgREST, which does not expose the setting.
 - An owner-session writer (`restore`, `upgrade`) is accepted when the session's role is a member of the role that owns the guarded table. The session's role is the `role` setting that `SET ROLE` sets or, when none is set, the login role (`session_user`). A name alone is never enough: a write under the role `service_role` that sets `cyberos.core_write = 'upgrade'` is refused, which plan row MOD-03 now tests.
 
-Why no request can take that role. The deployed application reaches the database only through PostgREST, which logs in as `authenticator` and sets the role `service_role` for each request. A security-definer function changes `current_user` but not the `role` setting, and PostgreSQL refuses `SET ROLE` inside one, so no function a route calls can move its session to the owner's role. The application holds no owner credential: in `app/`, only the installer (`app/installer/*.mjs`) and the operator's scripts (`app/scripts/bootstrap-load.mjs`, `readonly-checks.mjs`) open direct connections, all with the database password the operator supplies (checked 2026-12-03 on `impl/sdd-mod-01` at 572aed501).
+Why no request can take that role. The deployed application reaches the database only through PostgREST, which logs in as `authenticator` and sets the role `service_role` for each request. A security-definer function changes `current_user` but not the `role` setting, and PostgreSQL refuses `SET ROLE` inside one, so no function a route calls can move its session to the owner's role. The application holds no owner credential: in `app/`, only the installer (`app/installer/*.mjs`) and the operator's scripts (`app/scripts/bootstrap-load.mjs`, `readonly-checks.mjs`, `schema-snapshot.mjs`) open direct connections, all with the database password the operator supplies (checked 2026-12-03 on `impl/sdd-mod-01` at 572aed501).
 
-Why the rule reads the role setting and not only `session_user`. The staging suite connects as the owner and stands for a route by setting the role `service_role`, as PostgREST does; a rule on `session_user` alone would let those writes through and the backstop tests would pass for the wrong reason, or would need a second login on staging. The role setting keeps them refused with no new login.
+Why the rule reads the role setting and not only `session_user`. The staging suite logs in as the owner; a rule on `session_user` alone could only be tested there with a second login. With the role setting, a test stands for a route by setting the role `service_role`, as PostgREST does, with no new login. The existing backstop tests do not do that yet: they write as the login role (the owner on staging, a superuser on PGlite), which the new rule accepts, so the build moves them to `service_role` (review round 1, M1; T-MOD01-03, plan row MOD-03). The TRUNCATE case changes meaning: the owner's role passes it and no other role holds the privilege.
 
 Why the upgrade has no mark of its own (the analyst's choice, departing from the wording first proposed). The proposal was that the apply transaction set `cyberos.core_write = 'upgrade'`. The installer's apply step pushes the release's migrations through the pinned Supabase CLI (ADR-009, `app/installer/apply.mjs`, step "push"), which opens its own transactions; apply cannot add a statement to them without changing the migration files, whose bytes the signed release fixes and apply checks by SHA-256 just before the push. Passing the setting as a startup option of the CLI's connection would depend on the connection pooler forwarding it, which nothing here proves. The owner's role is what makes either mark unforgeable, so the rule rests on it alone; the restore keeps the mark it already sets, which changes nothing the trigger decides. The upgrade's entry stays in `coreWriters` so that the declaration lists every writer.
 
-What it costs, stated in plan §22's residual risks. Every session that runs as the owner's role, the operator's own SQL sessions included (the hosting provider's SQL editor, psql), writes an off module's records unrefused. Such a session can already disable any trigger, so the switch never limited the operator.
+What it costs, stated in plan §22's residual risks. Every session that runs as the owner's role or as a superuser (the platform's administrator role), the operator's own SQL sessions included (the hosting provider's SQL editor, psql), and every job the owner schedules in the database, writes an off module's records unrefused. Such a session can already disable any trigger, so the switch never limited the operator.
 
-What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`'s `coreWriters` gains `upgrade` and a kind per entry; migration 0144 (not yet on staging) mirrors the kind in `module_core_writers` and `module_write_allowed` applies the two ways; the guard's database tests keep standing for a route by the role `service_role`, and one marks such a write `upgrade` and expects the refusal; the upgrade test applies, with `sdd` off, a migration that inserts, updates and deletes SDD rows; `docs/guide/operator.md`'s "The upgrade with SDD off" drops its known limit. `apply.mjs` needs no change.
+What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`'s `coreWriters` gains `upgrade` and a kind per entry; migration 0144 (not yet on staging) mirrors the kind in `module_core_writers` and `module_write_allowed` applies the two ways; the guard's refusal cases move to the role `service_role` (one through a security-definer function; the staging race through `withSessions` given a role option inside the F-09 helper), one marks such a write `upgrade` and expects `[module:sdd:off]`, the TRUNCATE case is restated, the owner-session branch applies only while the table lists such a writer, and a staging check shows each guarded table's owner is the migrations' role; the upgrade test applies, with `sdd` off, a migration that inserts, updates and deletes SDD rows; `docs/guide/operator.md`'s "The upgrade with SDD off" drops its known limit. `apply.mjs` needs no change.
 
 ## 3. Facts checked (2026-12-03)
 
@@ -55,13 +55,28 @@ What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`
 ## 4. Path to governing (one-person mode)
 
 1. An independent agent reviews this package against DEC-360's approved text, DEC-361 and the code; rounds continue until no finding of medium or higher is open (§5).
-2. Stephen reads this manifest and the diff, and gives Gate 1 on the package commit, scope SDD-MOD-01, in one-person mode, with the risks of §6 stated before he approves (DEC-350).
+2. Stephen reads this manifest and the diff, and gives Gate 1 on the package commit, scope SDD-MOD-01 and SDD-GOD-02 (the latter for the lock-order sentence only), in one-person mode, with the risks of §6 stated before he approves (DEC-350).
 3. The analyst records the verdict; the package pull request merges on its checks; the SDD-MOD-01 build takes the change in its next review round.
 
 ## 5. Review history
 
-Filled in after each round.
+**Round 1** (independent agent, sdd-reviewer, on 79628615b; sdd/records/evidence/revision/v0261-reviews-2026-12-03/round-1.md): no high, 3 medium, 9 low. The PostgreSQL facts of §2 confirmed. All answered in candidate 2:
+
+| Finding | Answer |
+|---|---|
+| M1 the backstop tests write as the owner | They move to `service_role`, one through a security-definer function, the race through `withSessions` with a role option; TRUNCATE restated. ADR-014 point 4, plan row MOD-03, T-MOD01-03, §2 |
+| M2 "no other writer can" | REQ-MOD-09 now says no request can, and names the owner's own sessions as plan §22's residual risk |
+| M3 SDD-GOD-02's text changed | Scope names SDD-GOD-02 for the lock-order sentence only, adding no work (header, §4, tasks §1 row) |
+| L1 superusers, scheduled jobs | Named in ADR-014 point 4, plan §22 and §6 |
+| L2 no refusal code | `[module:sdd:off]` in row MOD-03 |
+| L3 ADR-014 status | Points 1, 2, 4 and 6 |
+| L4 derives_from | DEC-361 and SPEC v0.19 in ADR-014 to 016 |
+| L5 three writers listed | Row MOD-03 adds the upgrade (row MOD-04); the 0144 comment is the build's |
+| L6 rows do not drive the branch | The branch applies only while the table lists a writer of kind `owner session` |
+| L7 GOD lock before the first write | ADR-015 point 2 |
+| L8 table ownership assumed | A staging check of each guarded table's owner (row MOD-03, T-MOD01-03) |
+| L9 schema-snapshot.mjs | Added to §2 |
 
 ## 6. Risks of approving in one-person mode (DEC-350)
 
-The verdict would carry Stephen's GOD override of C-11 and the evidence reviewer's parts of C-12, C-35, C-36 and C-40, as DEC-360 did. What that risks: no second person reads the change, so a mistake the independent agent review misses reaches the build; the evidence reviewer named in the records (Demo) has left (DEC-362), so no one but Stephen approves evidence for this scope; and the owner's-role rule above is a deliberate opening of the module guard to the database owner, which a second reader might weigh differently. Responsibility rests with Stephen as approver and GOD holder.
+The verdict would carry Stephen's GOD override of C-11 and the evidence reviewer's parts of C-12, C-35, C-36 and C-40, as DEC-360 did. What that risks: no second person reads the change, so a mistake the independent agent review misses reaches the build; the evidence reviewer named in the records (Demo) has left (DEC-362), so no one but Stephen approves evidence for this scope; and the owner's-role rule above is a deliberate opening of the module guard to the database owner, which a second reader might weigh differently; it also lets superusers and jobs the owner schedules through. Responsibility rests with Stephen as approver and GOD holder.

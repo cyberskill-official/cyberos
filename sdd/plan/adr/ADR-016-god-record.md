@@ -2,7 +2,7 @@
 id: ADR-016
 title: GOD over every rule - the GOD act, the GOD record's storage and its append-only guarantee
 status: proposed (revision v0.26; point 3's lock order restated by revision v0.26.1)
-derives_from: baseline v0.7 D-065, D-066, §3 "GOD over every rule - v0.7" proposals 1 to 6, U-59 A, U-60 A, AC-GOD-01 to 05, R-54 to R-56 (DEC-350, DEC-352, DEC-357, DEC-358); baseline v0.2 D-026 as qualified; spec §26 REQ-GOD-01 to 12, AC-87 to AC-89 (v0.18); ADR-001; ADR-008; ADR-013; ADR-014; ADR-015; DEC-248; plan §24; independent review round 1 of revision v0.26 (sdd/records/evidence/revision/v026-reviews-2026-12-03/round-1.md)
+derives_from: baseline v0.7 D-065, D-066, §3 "GOD over every rule - v0.7" proposals 1 to 6, U-59 A, U-60 A, AC-GOD-01 to 05, R-54 to R-56 (DEC-350, DEC-352, DEC-357, DEC-358); baseline v0.2 D-026 as qualified; spec §26 REQ-GOD-01 to 12, AC-87 to AC-89 (v0.18); ADR-001; ADR-008; ADR-013; ADR-014; ADR-015; DEC-248; plan §24; independent review round 1 of revision v0.26 (sdd/records/evidence/revision/v026-reviews-2026-12-03/round-1.md); DEC-361 and SPEC v0.19 (revision v0.26.1)
 ---
 
 # ADR-016 - The GOD act and the GOD record
