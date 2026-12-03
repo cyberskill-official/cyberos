@@ -89,6 +89,8 @@ describe("AC-GOD-04: a directed agent's act waits for its person; an unattended 
       expect(r).toMatchObject({ status: "proposed", state: "proposed", approver_id: person });
       expect(r.statement).toContain(`proposed by "Directed Agent" (an agent).`);
       expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverDirected} That person: "Director Person".`);
+      // the act's view: the names alone, the screen marking the agent by holder_kind, so it is never marked twice (review round 9, A-L7)
+      expect(await rpc("god_act_view", [r.act_id, person])).toMatchObject({ holder: "Directed Agent", holder_kind: "service", approver: "Director Person" });
       expect(await head()).toBe(before);   // it waits: nothing ran, no entry
       // the agent does not approve its own act, and S is not its approver
       expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, directed, rid()]))).toMatch(/ERR_FORBIDDEN: \[god:statement_not_approved\]/);

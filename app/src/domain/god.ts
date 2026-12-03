@@ -84,7 +84,8 @@ export const GOD_CARRIED_STATEMENT = "Not recorded: the statement of the risks w
 export const GOD_CARRIED_OPERATIONS = ["grant", "revocation", "record_override"] as const;
 
 /** The GOD refusal codes (REQ-GOD-11), each with its plain sentence and who clears it. The database raises `[god:<code>] <sentence>`,
- *  the sentence first and equal (tests/god_declaration.test.ts). */
+ *  the sentence first and equal (tests/god_declaration.test.ts); a code may also declare `also`, the sentences of narrower causes the
+ *  database raises under the same code (act_not_usable's, review round 9, A-L4). */
 export const GOD_CODES = {
   god_record_append_only: { sentence: "A GOD record entry is never changed or deleted, also not by a GOD act.",
     clears: "Nobody: a correction is a new entry that cites the entry it corrects." },
@@ -105,8 +106,10 @@ export const GOD_CODES = {
   // revision v0.26.2 (ADR-016 point 1a, DEC-368): an applied act used once where no act can be applying (a job route, a pairing
   // code's redemption, an identity's claim of its queued job) matched no usable act; raised by use_god_act (T-GOD02-03)
   act_not_usable: { sentence: "This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.",
-    clears: "The holder proposes a new act, and its approver approves it." },
-} as const satisfies Record<string, { sentence: string; clears: string }>;
+    clears: "The holder proposes a new act, and its approver approves it.",
+    // the use made while another act function's flag is set: the act itself may be usable (review round 9, A-L4)
+    also: ["This GOD act cannot be used here: it is used inside another GOD act's work."] },
+} as const satisfies Record<string, { sentence: string; clears: string; also?: readonly string[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
 

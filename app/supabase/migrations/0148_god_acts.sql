@@ -68,6 +68,9 @@
 --                       too, so no name reorders or hides the text around it (review round 7, L2). A project's name is written
 --                       between double quotes, as text, never as an SQL literal (review round 7, L1), each double quote in it
 --                       written twice, so a name cannot close the quotes and add text that reads as the statement's own.
+--                       A person's or an identity's name is quoted the same way (god_quote, through god_statement_label), the
+--                       marker " (an agent)" outside the quotes, each typographic double quote made a plain one first (review
+--                       rounds 8, A-L3, and 9, A-L2 and A-L6).
 -- god_kind_names()      each record kind the statement may name (any subject kind, any kind god_dependents may list) with its name in
 --                       plain words: god.ts's GOD_RECORD_KIND_NAMES (tested equal, and tested to cover every kind the foreign keys
 --                       reach). A kind without one is refused when the statement is built, never written by its table name (review
@@ -119,7 +122,12 @@
 --                       No row matched is `[god:act_not_usable]`. No maintenance check of its own. Its callers (the job gate,
 --                       pair_device, the identity's claim) and the operations run_job, queue_inference and the pairing act come
 --                       with T-GOD02-04 and -05, and run_job waits on an analyst answer on its GOD record entry's subject; until then
---                       no act it accepts is made but by a fixture.
+--                       no act it accepts is made but by a fixture. Following ADR-015 point 2, a caller calls use_god_act, or takes
+--                       pg_advisory_xact_lock_shared on god:record itself, before its first row lock or write: the identity's claim
+--                       takes the shared lock before it selects the job (review round 9, A-M1). The subject kinds are the table
+--                       names god_kind_names() uses ('conversations', 'users'), which ADR-016 point 1a writes as `conversation` and
+--                       `user`; the analyst is asked to align the ADR (review round 9, A-M2). A flag set on entry is refused under
+--                       act_not_usable with its own sentence, that the act is used inside another GOD act's work (A-L4).
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the tables
@@ -541,11 +549,20 @@ revoke execute on function god_dependents(text, uuid) from public, anon, authent
 
 -- the canonical form of an act's inputs (revision v0.26.2; ADR-016 point 1a): JSON with each object's keys in the byte order of
 -- their UTF-8, no whitespace, arrays in their order, numbers, true, false and null as jsonb writes them, and each string as JSON
--- writes it (to_json) with the C1 control characters, the Unicode line and paragraph separators and the format and direction
--- characters god_one_line removes also written as \uXXXX (lowercase hexadecimal), so the text is on one line, holds no character
+-- writes it (to_json) with god_hidden_class's characters, the ones god_one_line removes, also written as \uXXXX (lowercase hexadecimal), so the text is on one line, holds no character
 -- that reorders or hides the text around it, and is the same for the same inputs whatever the order they were given in. propose_god_act
 -- and approve_god_act write an act's arguments in it on the statement's With line (god_statement), so the statement built again at
 -- approval compares equal; T-GOD02-05's queue_inference digests its inputs (god_acts.operation_input) in it.
+-- the characters a stored text never shows as itself (review round 9, A-L3): the C1 controls (U+007F to U+009F), the Unicode line
+-- and paragraph separators, every format character (general category Cf) and every Default_Ignorable_Code_Point, as Unicode 17
+-- lists them. One class, so god_one_line (each run one space) and god_canonical_json_string (each an escape) treat the same set
+-- (tests/god_acts.test.ts holds the two equal, and equal to the Unicode properties, over planes 0, 1 and 14).
+create or replace function god_hidden_class() returns text
+language sql immutable set search_path = public as $$
+  select '\u007f-\u009f\u00ad\u034f\u0600-\u0605\u061c\u06dd\u070f\u0890-\u0891\u08e2\u115f-\u1160\u17b4-\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff'::text
+$$;
+revoke execute on function god_hidden_class() from public, anon, authenticated, service_role;
+
 -- one character as a JSON escape: \uXXXX in lowercase hexadecimal, a character above U+FFFF as its UTF-16 surrogate pair
 create or replace function god_json_escape_char(c text) returns text
 language sql immutable strict set search_path = public as $$
@@ -557,8 +574,8 @@ revoke execute on function god_json_escape_char(text) from public, anon, authent
 -- linear in the text's length: one pass over its characters, only when it holds one to escape (review round 8, A-M2)
 create or replace function god_canonical_json_string(p text) returns text
 language sql immutable strict set search_path = public as $$
-  select case when x.v !~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then x.v
-              else (select string_agg(case when t.c ~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then god_json_escape_char(t.c) else t.c end, '' order by t.n)
+  select case when x.v !~ ('[' || god_hidden_class() || ']') then x.v
+              else (select string_agg(case when t.c ~ ('[' || god_hidden_class() || ']') then god_json_escape_char(t.c) else t.c end, '' order by t.n)
                       from regexp_split_to_table(x.v, '') with ordinality t(c, n)) end
     from (select to_json(p)::text as v) x
 $$;
@@ -578,25 +595,25 @@ revoke execute on function god_canonical_json(jsonb) from public, anon, authenti
 
 -- a stored free-text value as the statement writes it: on one line, each run of control characters (a line break included, and the
 -- Unicode line and paragraph separators) one space, so no name starts a line or puts a heading into the statement (review round 6, M1),
--- and each run of the C1 controls (U+0080 to U+009F) and the format and direction characters too (U+00AD, U+061C, U+180E, U+200B to
--- U+200F, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+206F, U+FEFF, U+FFF9 to U+FFFB, U+E0000 to U+E007F), so no name reorders
--- or hides the text around it (review rounds 7, L2, and 8, A-L2)
+-- and each run of god_hidden_class's characters too (the C1 controls, every format character and every default-ignorable one), so
+-- no name reorders or hides the text around it (review rounds 7, L2, 8, A-L2, and 9, A-L3)
 create or replace function god_one_line(p_text text) returns text
 language sql immutable set search_path = public as $$
-  select regexp_replace(p_text, '[[:cntrl:]\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]+', ' ', 'g')
+  select regexp_replace(p_text, '[[:cntrl:]' || god_hidden_class() || ']+', ' ', 'g')
 $$;
 revoke execute on function god_one_line(text) from public, anon, authenticated, service_role;
 
--- a stored name as the statement quotes it: on one line, between double quotes, each typographic double quote (U+201C, U+201D,
--- U+FF02) made a plain one and each double quote in it written twice, so a name cannot close the quotes and add text that reads as
+-- a stored name as the statement quotes it: on one line, between double quotes, each typographic double quote and its lookalikes
+-- (U+201C to U+201F, U+2033, U+02BA, U+301D to U+301F, U+275D, U+275E, U+3003, U+FF02; review round 9, A-L2) made a plain one and each double quote in it written twice, so a name cannot close the quotes and add text that reads as
 -- the statement's own (review rounds 7 and 8, A-L3)
 create or replace function god_quote(p_text text) returns text
 language sql immutable strict set search_path = public as $$
-  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\uff02', '"""'), '"', '""') || '"'
+  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\u201e\u201f\u2033\u02ba\u301d\u301e\u301f\u275d\u275e\u3003\uff02', '"""""""""""""'), '"', '""') || '"'
 $$;
 revoke execute on function god_quote(text) from public, anon, authenticated, service_role;
 
--- a person's or an identity's name, on one line
+-- a person's or an identity's name, on one line: god_act_view returns it as the holder and the approver, and the screen marks an
+-- identity by holder_kind (review round 9, A-L7)
 create or replace function god_actor_name(p_user uuid) returns text
 language sql stable security definer set search_path = public as $$
   select god_one_line(case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name)
@@ -604,13 +621,6 @@ language sql stable security definer set search_path = public as $$
     from users u where u.id = p_user
 $$;
 revoke execute on function god_actor_name(uuid) from public, anon, authenticated, service_role;
-
--- a person or an identity as the act's view names it (god_act_view; the screen shows it as text)
-create or replace function god_actor_label(p_user uuid) returns text
-language sql stable security definer set search_path = public as $$
-  select god_actor_name(p_user) || case when u.kind = 'service' then ' (an agent)' else '' end from users u where u.id = p_user
-$$;
-revoke execute on function god_actor_label(uuid) from public, anon, authenticated, service_role;
 
 -- a person or an identity as the statement names it: the name quoted (god_quote), an identity marked after the quotes
 create or replace function god_statement_label(p_user uuid) returns text
@@ -1022,7 +1032,7 @@ begin
   -- no maintenance check of its own: the job gate makes the job's 503 checks before it, and pair_device and the claim make theirs
   -- never inside another act function's work: a flag already set on entry is refused (review round 8, A-L4)
   if coalesce(current_setting('cyberos.god_act_fn', true), '') <> '' then
-    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
+    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is used inside another GOD act''s work.'
       using errcode = 'P0001';
   end if;
   -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one
@@ -1070,8 +1080,8 @@ begin
   return jsonb_build_object('act_id', a.id, 'state', a.state, 'operation', a.operation, 'rule_codes', to_jsonb(a.rule_codes),
     'subject_kind', a.subject_kind, 'subject_id', a.subject_id, 'subject_sha256', a.subject_sha256,
     'statement', a.statement, 'statement_sha256', a.statement_sha256,
-    'holder_id', a.holder, 'holder', god_actor_label(a.holder), 'holder_kind', (select kind from users where id = a.holder),
-    'approver_id', v_approver, 'approver', god_actor_label(v_approver), 'directed', a.directing_user_id is not null,
+    'holder_id', a.holder, 'holder', god_actor_name(a.holder), 'holder_kind', (select kind from users where id = a.holder),
+    'approver_id', v_approver, 'approver', god_actor_name(v_approver), 'directed', a.directing_user_id is not null,
     'session_id', a.session_id, 'unattended', a.unattended, 'approved_by', a.approved_by,
     'created_at', a.created_at, 'decided_at', a.decided_at, 'entry_seq', v_seq,
     -- each a boolean, never null: an act with no directing person or no approver yet answers false (review round 6, L2)

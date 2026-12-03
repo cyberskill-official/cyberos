@@ -3888,6 +3888,8 @@ begin
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
          claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
   -- the material is read by using the queuing act once (T-GOD02-05); until then the claim carries its digest and no material
+  -- T-GOD02-05: following ADR-015 point 2, this claim calls use_god_act, or takes pg_advisory_xact_lock_shared on god:record itself,
+  -- before its first row lock or write: the shared lock comes before it selects the job (review round 9 of T-GOD02-03, A-M1)
   return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
     'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
     'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256,
@@ -5854,8 +5856,8 @@ begin
   return jsonb_build_object('act_id', a.id, 'state', a.state, 'operation', a.operation, 'rule_codes', to_jsonb(a.rule_codes),
     'subject_kind', a.subject_kind, 'subject_id', a.subject_id, 'subject_sha256', a.subject_sha256,
     'statement', a.statement, 'statement_sha256', a.statement_sha256,
-    'holder_id', a.holder, 'holder', god_actor_label(a.holder), 'holder_kind', (select kind from users where id = a.holder),
-    'approver_id', v_approver, 'approver', god_actor_label(v_approver), 'directed', a.directing_user_id is not null,
+    'holder_id', a.holder, 'holder', god_actor_name(a.holder), 'holder_kind', (select kind from users where id = a.holder),
+    'approver_id', v_approver, 'approver', god_actor_name(v_approver), 'directed', a.directing_user_id is not null,
     'session_id', a.session_id, 'unattended', a.unattended, 'approved_by', a.approved_by,
     'created_at', a.created_at, 'decided_at', a.decided_at, 'entry_seq', v_seq,
     -- each a boolean, never null: an act with no directing person or no approver yet answers false (review round 6, L2)
@@ -5863,17 +5865,6 @@ begin
     'can_cancel', coalesce(a.state = 'proposed' and (p_actor = a.holder or p_actor = a.directing_user_id), false));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_act_view(p_act uuid, p_actor uuid) TO service_role;
-
--- god_actor_label
-CREATE OR REPLACE FUNCTION public.god_actor_label(p_user uuid)
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-  select god_actor_name(p_user) || case when u.kind = 'service' then ' (an agent)' else '' end from users u where u.id = p_user
-$function$;
--- no EXECUTE beyond the owner: FUNCTION public.god_actor_label(p_user uuid)
 
 -- god_actor_name
 CREATE OR REPLACE FUNCTION public.god_actor_name(p_user uuid)
@@ -6019,8 +6010,8 @@ CREATE OR REPLACE FUNCTION public.god_canonical_json_string(p text)
  IMMUTABLE STRICT
  SET search_path TO 'public'
 AS $function$
-  select case when x.v !~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then x.v
-              else (select string_agg(case when t.c ~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then god_json_escape_char(t.c) else t.c end, '' order by t.n)
+  select case when x.v !~ ('[' || god_hidden_class() || ']') then x.v
+              else (select string_agg(case when t.c ~ ('[' || god_hidden_class() || ']') then god_json_escape_char(t.c) else t.c end, '' order by t.n)
                       from regexp_split_to_table(x.v, '') with ordinality t(c, n)) end
     from (select to_json(p)::text as v) x
 $function$;
@@ -6152,6 +6143,17 @@ AS $function$
   select canonical_sha256(god_entry_canonical(r))
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_entry_sha256(r god_record)
+
+-- god_hidden_class
+CREATE OR REPLACE FUNCTION public.god_hidden_class()
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select '\u007f-\u009f\u00ad\u034f\u0600-\u0605\u061c\u06dd\u070f\u0890-\u0891\u08e2\u115f-\u1160\u17b4-\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff'::text
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_hidden_class()
 
 -- god_holders_service_statement
 CREATE OR REPLACE FUNCTION public.god_holders_service_statement()
@@ -6323,7 +6325,7 @@ CREATE OR REPLACE FUNCTION public.god_one_line(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-  select regexp_replace(p_text, '[[:cntrl:]\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]+', ' ', 'g')
+  select regexp_replace(p_text, '[[:cntrl:]' || god_hidden_class() || ']+', ' ', 'g')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_one_line(p_text text)
 
@@ -6368,7 +6370,7 @@ CREATE OR REPLACE FUNCTION public.god_quote(p_text text)
  IMMUTABLE STRICT
  SET search_path TO 'public'
 AS $function$
-  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\uff02', '"""'), '"', '""') || '"'
+  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\u201e\u201f\u2033\u02ba\u301d\u301e\u301f\u275d\u275e\u3003\uff02', '"""""""""""""'), '"', '""') || '"'
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_quote(p_text text)
 
@@ -12065,7 +12067,7 @@ begin
   -- no maintenance check of its own: the job gate makes the job's 503 checks before it, and pair_device and the claim make theirs
   -- never inside another act function's work: a flag already set on entry is refused (review round 8, A-L4)
   if coalesce(current_setting('cyberos.god_act_fn', true), '') <> '' then
-    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
+    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is used inside another GOD act''s work.'
       using errcode = 'P0001';
   end if;
   -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one

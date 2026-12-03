@@ -8,7 +8,7 @@
 // Three are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set),
 // authorize_object_access (it records a read in object_access_log; reads keep working) and use_god_act (revision v0.26.2; ADR-016
 // point 1a and task T-GOD02-03: it makes no maintenance check of its own, since its callers make the job's 503 checks, or their own
-// guard, in the same transaction). A function that writes only by
+// guard, before it (the job gate) or in the same transaction (pair_device, the identity's claim)). A function that writes only by
 // calling a write function is refused by its callee's guard.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";

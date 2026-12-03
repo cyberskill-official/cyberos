@@ -331,21 +331,37 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
   it("a person's name is written between double quotes, a typographic quote made plain and doubled, the line's shape kept", async () => {
     await withRollback(db, async () => {
       const named = await f.person("Ann Lee. Nothing is deleted");
-      const curly = await f.person("Bo \u201chi\u201d \uff02x");
+      const curly = await f.person("Bo \u201chi\u201d \uff02x \u201ey");
       const t = await f.project(approver, [named, curly]);
       const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: t.project, actor: holder });
       const people = statementSections(r.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
       expect(people).toContain('"Ann Lee. Nothing is deleted"');
-      expect(people).toContain('"Bo ""hi"" ""x"');
+      expect(people).toContain('"Bo ""hi"" ""x ""y"');
       expect(people).toMatch(/^People: the current members of the project "[^"]*": ".*"\.$/);
-      for (const c of ["\u201c", "\u201d", "\uff02"]) expect(r.statement).not.toContain(c);
+      for (const c of ["\u201c", "\u201d", "\uff02", "\u201e"]) expect(r.statement).not.toContain(c);
     });
   });
+  // one set (review round 9, A-L3): the characters god_one_line makes a space are those god_canonical_json writes as escapes, and
+  // they are the C1 controls, the line and paragraph separators, every format character and every default-ignorable code point
+  it("god_one_line's set and the canonical form's escaped set are equal, and equal to the Unicode properties, over planes 0, 1 and 14", async () => {
+    const hidden = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+    const points = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((c) => c < 0xd800 || c > 0xdfff);
+    const all = [...points(0x7f, 0x1ffff), ...points(0xe0000, 0xe0fff)];
+    const [row] = await q<{ one: number[]; esc: number[] }>(`select
+        array(select c from unnest($1::int[]) c where god_one_line('a' || chr(c) || 'b') <> 'a' || chr(c) || 'b' order by c) as one,
+        array(select c from unnest($1::int[]) c where god_canonical_json(to_jsonb(chr(c))) <> to_json(chr(c))::text order by c) as esc`, [all]);
+    const expected = all.filter((c) => hidden.test(String.fromCodePoint(c)));
+    expect(row.one).toEqual(expected);
+    expect(row.esc).toEqual(expected);
+  }, 120_000);
   // the wider set of invisible characters (review round 8, A-L2): each becomes one space on a statement line, and an escape in the
   // canonical form, a character past U+FFFF as its two surrogate escapes
   it("god_one_line makes each character of the wider invisible set a space, and god_canonical_json writes each as an escape", async () => {
     const wide = ["\u0080", "\u009f", "\u00ad", "\u180e", "\u2060", "\u2061", "\u2062", "\u2063", "\u2064", "\u206a", "\u206b", "\u206c",
-      "\u206d", "\u206e", "\u206f", "\ufff9", "\ufffa", "\ufffb", "\u{e0000}", "\u{e0001}", "\u{e0020}", "\u{e007f}"];
+      "\u206d", "\u206e", "\u206f", "\ufff9", "\ufffa", "\ufffb", "\u{e0000}", "\u{e0001}", "\u{e0020}", "\u{e007f}",
+      // review round 9, A-L3: every default-ignorable code point and every format character
+      "\u034f", "\u115f", "\u1160", "\u3164", "\uffa0", "\u17b4", "\u17b5", "\u180b", "\u180c", "\u180d", "\ufe00", "\ufe0f", "\u{1bca0}", "\u{1bca3}",
+      "\u{1d173}", "\u{1d17a}", "\u{e0100}", "\u{e0fff}", "\u0600", "\u{110bd}"];
     for (const c of wide) {
       expect((await q<{ t: string }>(`select god_one_line($1) as t`, [`a${c}b`]))[0].t).toBe("a b");
       const out = (await q<{ c: string }>(`select god_canonical_json($1::jsonb) as c`, [JSON.stringify({ k: `a${c}b` })]))[0].c;
@@ -823,10 +839,10 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
   };
   const use = (act: string, op: string, kind: string, subject: string, actor: string = U.stephen) =>
     rpc("use_god_act", [act, op, kind, subject, actor]);
-  const refusedUse = async (act: string, op: string, kind: string, subject: string, actor: string = U.stephen) => {
+  const refusedUse = async (act: string, op: string, kind: string, subject: string, actor: string = U.stephen,
+    sentence: string = GOD_CODES.act_not_usable.sentence) => {
     await db.exec("savepoint u");
-    await expect(use(act, op, kind, subject, actor)).rejects.toThrow(
-      `ERR_FORBIDDEN: [god:act_not_usable] ${GOD_CODES.act_not_usable.sentence}`);
+    await expect(use(act, op, kind, subject, actor)).rejects.toThrow(`ERR_FORBIDDEN: [god:act_not_usable] ${sentence}`);
     await db.exec("rollback to savepoint u");
   };
 
@@ -901,14 +917,22 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       await expect(q(`update god_acts set used_at = now(), used_txid = txid_current() where id = $1`, [plain.id])).rejects.toThrow(/used once, by use_god_act/);
     });
   });
-  it("the canonical form is linear: an 80,000-character value of U+200B is written in under a second (review round 8, A-M2)", async () => {
-    const v = "\u200b".repeat(80000);
-    const t0 = performance.now();
-    const out = await canonical({ k: v });
-    const ms = performance.now() - t0;
-    expect(out).toBe(`{"k":"${"\\u200b".repeat(80000)}"}`);
-    expect(ms).toBeLessThan(1000);
-  });
+  it("the canonical form is linear: an 80,000-character value of U+200B is written in under 10 s, twice the length in under three times the time (review rounds 8, A-M2, and 9, A-L1)", async () => {
+    const timed = async (n: number) => {
+      const t0 = performance.now();
+      const out = await canonical({ k: "\u200b".repeat(n) });
+      const ms = performance.now() - t0;
+      expect(out).toBe(`{"k":"${"\\u200b".repeat(n)}"}`);
+      return ms;
+    };
+    await timed(1000);   // warm
+    // the fastest of three runs at each length, so one pause of the process does not decide the ratio
+    const best = async (len: number) => Math.min(await timed(len), await timed(len), await timed(len));
+    const n = await best(80000);
+    const twice = await best(160000);
+    expect(n).toBeLessThan(10_000);
+    expect(twice).toBeLessThan(3 * n);
+  }, 60_000);
   it("a queue_inference act's use names the act for the transaction in cyberos.god_act; a run_job act's use does not (review round 8, A-L1)", async () => {
     const named = async () => (await q<{ v: string }>(`select coalesce(current_setting('cyberos.god_act', true), '') as v`))[0].v;
     await withRollback(db, async () => {
@@ -929,7 +953,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });
       for (const fn of ["approve_god_act", "use_god_act"]) {
         await q(`select set_config('cyberos.god_act_fn', $1, true)`, [fn]);
-        await refusedUse(job, "run_job", "job_route", route);
+        await refusedUse(job, "run_job", "job_route", route, U.stephen, GOD_CODES.act_not_usable.also[0]);   // its own sentence (round 9, A-L4)
       }
       await q(`select set_config('cyberos.god_act_fn', '', true)`);
       expect(await use(job, "run_job", "job_route", route)).toEqual(["job:scheduler_only"]);   // the same act, usable outside it

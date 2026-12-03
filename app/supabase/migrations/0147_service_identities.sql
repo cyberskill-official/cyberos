@@ -933,6 +933,8 @@ begin
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
          claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
   -- the material is read by using the queuing act once (T-GOD02-05); until then the claim carries its digest and no material
+  -- T-GOD02-05: following ADR-015 point 2, this claim calls use_god_act, or takes pg_advisory_xact_lock_shared on god:record itself,
+  -- before its first row lock or write: the shared lock comes before it selects the job (review round 9 of T-GOD02-03, A-M1)
   return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
     'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
     'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256,
