@@ -109,21 +109,21 @@ const CORE: ModuleEntry = {
   id: "core", name: "Core", switchable: false,
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
-  screens: ["/", "/admin", "/help", "/god/*"],   // /god/*: the statement of a GOD act (T-GOD02-03); the GOD record screen comes with T-GOD02-06
+  screens: ["/", "/admin", "/help", "/god/*"],   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
   operations: [
     "/auth/*",
     "/api/v1/admin/users/*",            // admission and its end
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
     "/api/v1/admin/identities/*",       // service identities: registration, credential rotation, retirement (REQ-GOD-02)
-    "/api/v1/god/*",                    // GOD acts, their statement, approval and cancellation, and direction tokens (REQ-GOD-04, REQ-GOD-09)
+    "/api/v1/god/*",                    // GOD acts, their statement, approval and cancellation, and direction tokens (REQ-GOD-04, REQ-GOD-09); the GOD record, its export and a project's entries (REQ-GOD-08)
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
   ],
-  // the backup (D-025) and the health check
-  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check"],
+  // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
   recordKinds: [
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",

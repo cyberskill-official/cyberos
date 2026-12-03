@@ -34,6 +34,7 @@ import { KEYS_USAGE, keysMain } from "./keys.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
+import { blobStore, supabaseIdentity } from "./god-anchor.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "./report.mjs";
@@ -280,8 +281,11 @@ export async function main(argv, io = {}) {
     const applied = await withClient(readAppliedMigrations);
     if (opts.mode === "diagnostics") {   // read-only; the text is secret-scanned before it is printed
       const signIn = await verifySignIn(values, fetchFn);
-      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn })));
-      out(diagnosticsText(diag, namedSecrets(values)));
+      // the GOD record's anchor (T-GOD02-06): the backups in the Blob store, when its token is in the environment
+      const godStore = env.BLOB_READ_WRITE_TOKEN ? await blobStore(env.BLOB_READ_WRITE_TOKEN) : null;
+      const godIdentity = godStore ? supabaseIdentity(values.NEXT_PUBLIC_SUPABASE_URL) : null;
+      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn, godStore, godIdentity })));
+      out(diagnosticsText(diag, { ...namedSecrets(values), BLOB_READ_WRITE_TOKEN: env.BLOB_READ_WRITE_TOKEN }));
       return diag.checks.every((c) => c.ok) ? 0 : 1;
     }
     const pending = compareMigrations(release.migrations, applied);

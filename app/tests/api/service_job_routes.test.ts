@@ -66,9 +66,9 @@ beforeAll(async () => {
 afterEach(() => { delete process.env.CRON_SECRET; vi.restoreAllMocks(); });
 
 describe("every job route is behind the shared gate (ADR-016 point 1a)", () => {
-  it("the gated routes are the module jobs and the core's two scheduled checks, and no other route calls cronAuthorized", () => {
+  it("the gated routes are the module jobs and the core's three scheduled checks, and no other route calls cronAuthorized", () => {
     expect(JOBS.map((r) => r.path).sort()).toEqual(["/api/v1/cron/export", "/api/v1/cron/inference", "/api/v1/cron/mirror", "/api/v1/cron/notices",
-      "/api/v1/ops/health-check", "/api/v1/ops/journal-check"]);
+      "/api/v1/ops/god-check", "/api/v1/ops/health-check", "/api/v1/ops/journal-check"]);
     for (const m of MODULES) for (const p of m.jobs) expect(JOBS.some((r) => pathMatches(p, r.path)), p).toBe(true);
     expect(ROUTES.filter((r) => /\bcronAuthorized\(/.test(r.src)).map((r) => r.path)).toEqual([]);
   });

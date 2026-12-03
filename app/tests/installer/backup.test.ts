@@ -8,7 +8,7 @@ import { SCHEMA_MIGRATION, buildExport, type Snapshot } from "@/domain/export";
 import { openLocal, seed, U } from "../db";
 import { buildBackup, changedTables, fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
-import { tableRows } from "./_installed";
+import { restoredTableRows, tableRows } from "./_installed";
 import { tmp } from "./_world";
 
 describe("the installer's backup", () => {
@@ -20,7 +20,7 @@ describe("the installer's backup", () => {
     expect(b.rows).toBeGreaterThan(0);
     const target = await openLocal();
     await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
-    expect(await tableRows(target)).toEqual(await tableRows(db));
+    expect(await restoredTableRows(target)).toEqual(await tableRows(db));   // besides the restore's own GOD record entry (T-GOD02-06)
   });
   it("writes the files the logical export writes (buildExport parity)", async () => {
     const db = await openLocal();
@@ -62,6 +62,6 @@ describe("the installer's backup holds no provider key", () => {
     const target = await openLocal();
     await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
-    expect(await tableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
+    expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
   });
 });

@@ -2,6 +2,7 @@
 import type { Manifest, Migration } from "./preflight.mjs";
 import type { DeclaredEntry, QueryDb } from "./sweep.mjs";
 import type { Check } from "./verify.mjs";
+import type { AnchorStore } from "./god-anchor.mjs";
 export declare const DIAGNOSTICS_FORMAT: string;
 export declare class DiagnosticsError extends Error {}
 export type Diagnostics = {
@@ -11,6 +12,11 @@ export type Diagnostics = {
   owner_recovery: { pending: false } | { pending: true; method: string; started_at: string; expires_at: string } | null;
   /** The notice job's recorded state: "not configured", "verified at <time>" or "changed since verification (seen <time>)"; null before 0137. */
   email_notices: string | null;
+  /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; null on a database from before it. */
+  god_record?: { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
+    first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | null } | null;
 };
-export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check }): Promise<Diagnostics>;
+export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check;
+  /** The Blob store holding the backups, and the installation's identity there (T-GOD02-06): the GOD record's anchor. */
+  godStore?: AnchorStore | null; godIdentity?: string | null }): Promise<Diagnostics>;
 export declare function diagnosticsText(diag: Diagnostics, secrets?: Record<string, string | undefined>): string;

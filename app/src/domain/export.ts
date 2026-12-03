@@ -11,19 +11,22 @@
 //   exports/<identity>/<id>/manifest.json           written last, so an export without a manifest is incomplete: format,
 //                                                   identity, snapshot time, schema (newest migration, digest of the tables'
 //                                                   columns), each table's columns, key, row count, omitted rows, byte
-//                                                   length and SHA-256, the sequences, totals
+//                                                   length and SHA-256, the sequences, totals, and the GOD record's newest
+//                                                   entry (god_record.head: seq and entry_sha256, read from the same snapshot;
+//                                                   T-GOD02-06, REQ-GOD-07), the anchor its checks compare the record with
 // <identity> is the Supabase project's (headIdentity, as the journal heads), so a preview or a local run writing with the same
 // token never mixes its exports with production's, and the retention only ever deletes under its own identity.
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
+import { snapshotGodHead } from "../../installer/god-anchor.mjs";
 import { fromPostgres } from "./errors";
 import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror";
 
 export const EXPORT_FORMAT = "cyberos/export/v1";
 export const EXPORTS_PREFIX = "exports/";
 /** The newest migration this code exports (tests/logical_export.test.ts fails when a newer migration is added without it). */
-export const SCHEMA_MIGRATION = "0148";
+export const SCHEMA_MIGRATION = "0150";
 /** The job's own deadline, below the route's 800 s function limit; the export stops before writing its manifest past it. */
 export const EXPORT_DEADLINE_MS = 600_000;
 /** Above this many bytes per export a warning alert asks the operators to plan a larger runner. The snapshot is one jsonb value
@@ -52,6 +55,9 @@ export type Manifest = {
   format: typeof EXPORT_FORMAT; export_id: string; identity: string; store: string; started_at: string; snapshot_at: string;
   server_version: string; text_forms: string; schema: { migration: string; columns_sha256: string };
   tables: ManifestTable[]; sequences: SequenceState[]; totals: { tables: number; rows: number; omitted: number; bytes: number };
+  /** The GOD record's newest entry in this snapshot, outside the database (REQ-GOD-07; migration 0150): (0, the zero digest) for an
+   *  empty record, null for a database without one. */
+  god_record: { head: { seq: number; entry_sha256: string } | null };
 };
 export type ExportReport = {
   schema: "logical-export/1"; export_id: string; prefix: string; store: string; manifest_sha256: string;
@@ -102,6 +108,7 @@ export function buildExport(snap: Snapshot, meta: { identity: string; exportId: 
     schema: { migration: SCHEMA_MIGRATION, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
+    god_record: { head: snapshotGodHead(snap) },
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
 }

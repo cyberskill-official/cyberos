@@ -1,0 +1,275 @@
+-- CyberOS SDD — schema v0, part 150: the GOD record shown, read and checked (T-GOD02-06; spec SPEC v0.18 §26 REQ-GOD-06,
+-- REQ-GOD-07, REQ-GOD-08, AC-GOD-02 badge part, AC-GOD-03 readers and checks part; ADR-016 points 5 and 6; plan §6 rows GOD-02 and
+-- GOD-03; R-56; DEC-248). The number is provisional: it is taken as the next free one at merge (tasks §34). It depends on 0146 to
+-- 0148 only.
+--
+-- god_acts.subject_project the project the act's subject is in, read when the act is proposed (a row of `projects` is its own
+--                       project; a row of a table with a project_id column names it; anything else none), so an entry keeps its
+--                       project after a GOD delete removes the subject (REQ-GOD-08: a project's members read the entries whose
+--                       subject is in that project). Set by the BEFORE INSERT trigger god_acts_subject_project when the insert
+--                       leaves it null; the restore of a backup loads it as it was. It is not one of the columns god_acts_guard
+--                       lets change, so it never changes after the insert. The acts already stored get it here.
+-- god_entry_project     the project an entry's subject is in: an act's, from its act; a carried override's, from the override row
+--                       it was carried from; a correction's, the corrected entry's; none for a grant, a revocation, a credential
+--                       or a restore, whose subjects are people, identities and backups.
+-- god_entry_json        one entry as the readers get it: every field, the names of the people and identities it names
+--                       (god_actor_name), and its project.
+-- god_record_view       the whole record for the organization owner and every current GOD holder (is_current_god, which counts the
+--                       owner), with its head; anyone else is refused `[god:not_god_holder]` with its reading sentence (god.ts).
+--                       The screen /god and GET /api/v1/god/record read it.
+-- god_entries_for_project the entries whose subject is in the project, for its current members and for the owner and the holders;
+--                       anyone else gets not found, as every project read answers a non-member (DEC-160). The project's screens
+--                       read it (the badge where the set-aside rule's evidence would have shown).
+-- god_record_check      the one check of the record against an anchor (DEC-248 clause 2), as every caller runs it: the nightly job
+--                       /api/v1/ops/god-check, the installer's diagnostics, the GOD record export and the complete project
+--                       archive. Its argument is what the caller read outside the database (app/installer/god-anchor.mjs): the
+--                       anchor (the newest backup manifest's head, or the head a confirmed restore entry cites), where it came
+--                       from, the backup it names, and a restore entry found unconfirmed (its cited manifest missing or naming
+--                       another head). It runs verify_god_chain against the anchor and answers the head, the anchor, the first
+--                       entry that does not match (the lower of the chain's and the restore's) and why. The service role's.
+-- exports_god_record    BEFORE INSERT on exports: every export's manifest records the GOD record's head (`god_record.head`); the
+--                       complete project archive's also records the check (`god_record` is god_record_check's answer, against the
+--                       anchor its route passes in the transaction setting cyberos.god_anchor). The manifest's digest is computed
+--                       again over the manifest with that block. The export functions themselves are unchanged; their request log
+--                       answer keeps the digest of the manifest without the block, the export row and every answer the digest of
+--                       the manifest with it.
+-- export_project_archive (p_project, p_actor, p_request_id, p_god_anchor) the complete archive with the anchor its route read: sets
+--                       cyberos.god_anchor for the transaction and runs the archive as before.
+-- export_god_record     the GOD record export (`god-record`, the core's): for the owner and the holders, else `[god:not_god_holder]`
+--                       with its export sentence; the manifest records the check against the anchor its route read, the file every
+--                       entry as stored, so the chain can be verified outside the application. Not stored, not logged: it reads.
+-- god_restore_entries   the restore entries with what the check needs of each (the service role's).
+-- record_god_restore    the restore's entry (REQ-GOD-06, REQ-GOD-07): app/installer/restore-export.mjs, connected as the database's
+--                       owner, appends one entry of kind restore after a restore, citing the backup by its identity and export id,
+--                       its manifest's SHA-256 and the head its manifest records, which must be the record's head as restored.
+--                       Granted to no role.
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the subject's project on the act
+alter table god_acts add column subject_project uuid;
+
+create or replace function god_subject_project(p_kind text, p_id text) returns uuid
+language plpgsql stable security definer set search_path = public as $$
+declare v uuid;
+begin
+  if p_kind = 'projects' then return try_uuid(p_id); end if;
+  if p_kind is null or try_uuid(p_id) is null or not exists (
+       select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relname = p_kind and c.relkind in ('r', 'p') and a.attname = 'project_id' and a.attnum > 0
+          and not a.attisdropped and a.atttypid = 'uuid'::regtype)
+     or not exists (
+       select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relname = p_kind and a.attname = 'id' and a.attnum > 0 and not a.attisdropped
+          and a.atttypid = 'uuid'::regtype) then
+    return null;
+  end if;
+  execute format('select project_id from public.%I where id = $1', p_kind) into v using try_uuid(p_id);
+  return v;
+end $$;
+revoke execute on function god_subject_project(text, text) from public, anon, authenticated, service_role;
+
+create or replace function god_acts_subject_project() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.subject_project is null then new.subject_project := god_subject_project(new.subject_kind, new.subject_id); end if;
+  return new;
+end $$;
+revoke execute on function god_acts_subject_project() from public, anon, authenticated, service_role;
+create trigger god_acts_subject_project before insert on god_acts for each row execute function god_acts_subject_project();
+
+-- the acts already stored: their subject read now (an act whose subject a GOD delete removed names no project)
+alter table god_acts disable trigger god_acts_guard;
+update god_acts set subject_project = god_subject_project(subject_kind, subject_id) where subject_project is null;
+alter table god_acts enable always trigger god_acts_guard;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- an entry's project and its reading form
+create or replace function god_entry_project(r god_record) returns uuid
+language plpgsql stable security definer set search_path = public as $$
+declare e god_record := r; n integer := 0;
+begin
+  -- a correction is in the project of the entry it corrects (followed back through corrections, each citing an earlier entry)
+  while e.entry_kind = 'correction' and e.cites_seq is not null and n < 1000 loop
+    select * into e from god_record g where g.seq = e.cites_seq;
+    if not found then return null; end if;
+    n := n + 1;
+  end loop;
+  if e.act_id is not null then return (select a.subject_project from god_acts a where a.id = e.act_id); end if;
+  if e.entry_kind = 'carried' and e.carried ->> 'table' = 'overrides' then return try_uuid(e.carried -> 'row' ->> 'project_id'); end if;
+  return null;
+end $$;
+revoke execute on function god_entry_project(god_record) from public, anon, authenticated, service_role;
+
+create or replace function god_entry_json(r god_record) returns jsonb
+language sql stable security definer set search_path = public set "TimeZone" to 'UTC' as $$
+  select jsonb_build_object(
+    'seq', r.seq, 'id', r.id, 'entry_kind', r.entry_kind, 'act_id', r.act_id, 'operation', r.operation, 'rule_codes', to_jsonb(r.rule_codes),
+    'approver_id', r.approver_id, 'approver', god_actor_name(r.approver_id),
+    'holder_id', r.holder_id, 'holder', god_actor_name(r.holder_id), 'holder_kind', r.holder_kind,
+    'granter_id', r.granter_id, 'granter', god_actor_name(r.granter_id),
+    'occurred_at', r.occurred_at, 'subject_kind', r.subject_kind, 'subject_id', r.subject_id, 'subject_sha256', r.subject_sha256,
+    'statement', r.statement, 'statement_sha256', r.statement_sha256, 'before_sha256', r.before_sha256, 'content_gone', r.content_gone,
+    'cites_seq', r.cites_seq, 'carried', r.carried, 'project_id', god_entry_project(r),
+    'prev_sha256', r.prev_sha256, 'entry_sha256', r.entry_sha256)
+$$;
+revoke execute on function god_entry_json(god_record) from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the readers (REQ-GOD-08; ADR-016 point 6)
+create or replace function god_record_view(p_actor uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare h record;
+begin
+  if p_actor is null or not is_current_god(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only the organization owner and a current GOD holder read the whole GOD record.' using errcode = 'P0001';
+  end if;
+  select * into h from god_record_head();
+  return jsonb_build_object('head', jsonb_build_object('seq', h.seq, 'entry_sha256', h.entry_sha256),
+    'entries', coalesce((select jsonb_agg(god_entry_json(g) order by g.seq) from god_record g), '[]'::jsonb));
+end $$;
+revoke execute on function god_record_view(uuid) from public, anon, authenticated;
+grant execute on function god_record_view(uuid) to service_role;
+
+create or replace function god_entries_for_project(p_project uuid, p_actor uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if p_actor is null or p_project is null or not (is_current_member(p_project, p_actor) or is_current_god(p_actor)) then
+    raise exception 'ERR_NOT_FOUND' using errcode = 'P0002';   -- no existence probe (DEC-160), as every project read
+  end if;
+  return jsonb_build_object('project_id', p_project,
+    'entries', coalesce((select jsonb_agg(god_entry_json(g) order by g.seq) from god_record g where god_entry_project(g) = p_project), '[]'::jsonb));
+end $$;
+revoke execute on function god_entries_for_project(uuid, uuid) from public, anon, authenticated;
+grant execute on function god_entries_for_project(uuid, uuid) to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the check (REQ-GOD-07; ADR-016 point 5)
+create or replace function god_record_check(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bad bigint; v_first bigint; v_reason text;
+begin
+  p := coalesce(p, '{}'::jsonb);
+  if jsonb_typeof(p) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the check takes an object' using errcode = 'P0001'; end if;
+  v_source := coalesce(p ->> 'source', 'none');
+  if v_source not in ('backup', 'restore', 'none') then
+    raise exception 'ERR_UNPROCESSABLE: the anchor''s source is backup, restore or none' using errcode = 'P0001';
+  end if;
+  if jsonb_typeof(p -> 'anchor') = 'object' then
+    if jsonb_typeof(p -> 'anchor' -> 'seq') <> 'number' or (p -> 'anchor' ->> 'seq') !~ '^[0-9]+$' then
+      raise exception 'ERR_UNPROCESSABLE: an anchor is a seq of 0 or more with its 64-hex digest, or neither' using errcode = 'P0001';
+    end if;
+    v_seq := (p -> 'anchor' ->> 'seq')::bigint; v_sha := p -> 'anchor' ->> 'entry_sha256';
+  elsif p -> 'anchor' is not null and jsonb_typeof(p -> 'anchor') <> 'null' then
+    raise exception 'ERR_UNPROCESSABLE: an anchor is a seq of 0 or more with its 64-hex digest, or neither' using errcode = 'P0001';
+  end if;
+  if (v_seq is null) <> (v_source = 'none') then
+    raise exception 'ERR_UNPROCESSABLE: an anchor names its source, and the source none names no anchor' using errcode = 'P0001';
+  end if;
+  v_backup := p ->> 'backup';
+  if v_backup is not null and v_backup !~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$' then
+    raise exception 'ERR_UNPROCESSABLE: a backup is named <identity>/<export id>' using errcode = 'P0001';
+  end if;
+  if jsonb_typeof(p -> 'restore_break') = 'object' then
+    if (p -> 'restore_break' ->> 'seq') !~ '^[1-9][0-9]*$' or p -> 'restore_break' ->> 'reason' is distinct from 'restore_unconfirmed' then
+      raise exception 'ERR_UNPROCESSABLE: a restore break names the restore entry''s seq and the reason restore_unconfirmed' using errcode = 'P0001';
+    end if;
+    v_rb := (p -> 'restore_break' ->> 'seq')::bigint;
+  end if;
+  v_bad := verify_god_chain(v_seq, v_sha);   -- refuses a malformed digest itself
+  v_first := least(v_bad, v_rb);
+  v_reason := case when v_first is null then null when v_first = v_bad then 'chain' else 'restore_unconfirmed' end;
+  select * into h from god_record_head();
+  return jsonb_build_object(
+    'head', jsonb_build_object('seq', h.seq, 'entry_sha256', h.entry_sha256),
+    'anchor', case when v_seq is null then null else jsonb_build_object('seq', v_seq, 'entry_sha256', v_sha) end,
+    'anchor_source', v_source, 'backup', v_backup,
+    'ok', v_first is null, 'first_bad_seq', v_first, 'reason', v_reason);
+end $$;
+revoke execute on function god_record_check(jsonb) from public, anon, authenticated;
+grant execute on function god_record_check(jsonb) to service_role;
+
+create or replace function god_restore_entries() returns jsonb
+language sql stable security definer set search_path = public set "TimeZone" to 'UTC' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('seq', g.seq, 'occurred_at', g.occurred_at, 'statement', g.statement,
+           'subject_sha256', g.subject_sha256, 'cites_seq', coalesce(g.cites_seq, 0), 'prev_sha256', g.prev_sha256) order by g.seq), '[]'::jsonb)
+    from god_record g where g.entry_kind = 'restore'
+$$;
+revoke execute on function god_restore_entries() from public, anon, authenticated;
+grant execute on function god_restore_entries() to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- every export's manifest records the head; the complete archive's the check (REQ-GOD-07)
+create or replace function exports_god_record() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare h record;
+begin
+  if new.kind = 'project-archive' then
+    new.manifest := new.manifest || jsonb_build_object('god_record',
+      god_record_check(coalesce(nullif(current_setting('cyberos.god_anchor', true), '')::jsonb, '{"source": "none"}'::jsonb)));
+  else
+    select * into h from god_record_head();
+    new.manifest := new.manifest || jsonb_build_object('god_record',
+      jsonb_build_object('head', jsonb_build_object('seq', h.seq, 'entry_sha256', h.entry_sha256)));
+  end if;
+  new.manifest_sha256 := canonical_sha256(new.manifest);
+  return new;
+end $$;
+revoke execute on function exports_god_record() from public, anon, authenticated, service_role;
+create trigger exports_god_record before insert on exports for each row execute function exports_god_record();
+
+create or replace function export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid, p_god_anchor jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('cyberos.god_anchor', coalesce(p_god_anchor, '{"source": "none"}'::jsonb)::text, true);
+  return export_project_archive(p_project, p_actor, p_request_id);
+end $$;
+revoke execute on function export_project_archive(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function export_project_archive(uuid, uuid, uuid, jsonb) to service_role;
+
+create or replace function export_god_record(p_actor uuid, p_god_anchor jsonb) returns jsonb
+language plpgsql security definer set search_path = public set "TimeZone" to 'UTC' as $$
+declare v_id uuid := gen_random_uuid(); v_check jsonb; v_entries jsonb; v_manifest jsonb;
+begin
+  if p_actor is null or not is_current_god(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only the organization owner and a current GOD holder export the GOD record.' using errcode = 'P0001';
+  end if;
+  v_check := god_record_check(p_god_anchor);
+  select coalesce(jsonb_agg(to_jsonb(g) order by g.seq), '[]'::jsonb) into v_entries from god_record g;
+  v_manifest := jsonb_build_object(
+    'schemaVersion', '1.0.0', 'kind', 'god-record',
+    'export', jsonb_build_object('id', v_id, 'instance', 'cyberos-core', 'actor', p_actor, 'at', now(), 'scope', jsonb_build_object('record', 'god_record', 'complete', true)),
+    'records', jsonb_build_array(jsonb_build_object('type', 'god_record', 'id', v_id, 'version', v_check -> 'head' ->> 'entry_sha256',
+                                                    'path', 'records/god_record.json', 'sha256', canonical_sha256(v_entries),
+                                                    'entries', jsonb_array_length(v_entries))),
+    'god_record', v_check,
+    'note', 'Every entry as stored, its chain digests included, so the chain can be verified outside the application (REQ-GOD-07).');
+  return jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest', v_manifest, 'manifest_sha256', canonical_sha256(v_manifest),
+                            'files', jsonb_build_object('records/god_record.json', v_entries));
+end $$;
+revoke execute on function export_god_record(uuid, jsonb) from public, anon, authenticated;
+grant execute on function export_god_record(uuid, jsonb) to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the restore's entry (REQ-GOD-06 kind restore; REQ-GOD-07)
+create or replace function record_god_restore(p_backup text, p_manifest_sha256 text, p_head_seq bigint, p_head_sha256 text) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare h record;
+begin
+  if p_backup is null or p_backup !~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$' then
+    raise exception 'ERR_UNPROCESSABLE: a backup is named <identity>/<export id>' using errcode = 'P0001';
+  end if;
+  if p_manifest_sha256 is null or p_manifest_sha256 !~ '^[0-9a-f]{64}$' then
+    raise exception 'ERR_UNPROCESSABLE: the backup''s manifest SHA-256 is 64 hex characters' using errcode = 'P0001';
+  end if;
+  -- the record's lock first, so the head read is the head the entry follows
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
+  select * into h from god_record_head();
+  if p_head_seq is null or p_head_sha256 is null or h.seq <> p_head_seq or h.entry_sha256 <> p_head_sha256 then
+    raise exception 'ERR_CONFLICT: the GOD record''s head is % (%), not the head the backup''s manifest records', h.seq, h.entry_sha256 using errcode = 'P0001';
+  end if;
+  return append_god_entry('restore', jsonb_build_object(
+    'operation', 'restore', 'subject_kind', 'backup', 'subject_sha256', p_manifest_sha256, 'cites_seq', nullif(p_head_seq, 0),
+    'statement', format('Restored from the backup %s (manifest SHA-256 %s), whose newest GOD record entry is %s (%s).',
+                        p_backup, p_manifest_sha256, p_head_seq, p_head_sha256)));
+end $$;
+revoke execute on function record_god_restore(text, text, bigint, text) from public, anon, authenticated, service_role;

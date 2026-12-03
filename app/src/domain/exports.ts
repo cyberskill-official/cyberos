@@ -7,15 +7,19 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
-export type Manifest = { schemaVersion: "1.0.0"; kind: "task-bundle" | "project-archive" | "handoff" | "review-bundle"; project: { id: string; name: string }; export: Record<string, unknown>; records: unknown[]; attachments: Array<{ sha256: string; path: string; size: number | null; present: boolean }>; history: string; trace: string; completeness: { complete: boolean; missing: string[]; externalOnly: string[] }; extensions: Record<string, unknown> };
+export type Manifest = { schemaVersion: "1.0.0"; kind: "task-bundle" | "project-archive" | "handoff" | "review-bundle"; project: { id: string; name: string }; export: Record<string, unknown>; records: unknown[]; attachments: Array<{ sha256: string; path: string; size: number | null; present: boolean }>; history: string; trace: string; completeness: { complete: boolean; missing: string[]; externalOnly: string[] }; extensions: Record<string, unknown>;
+  /** The GOD record's head when the export was made, and for the complete archive the check of the chain (migration 0150). */
+  god_record?: { head: { seq: number; entry_sha256: string } } & Record<string, unknown> };
 
 export const exportTaskBundle = (db: SupabaseClient, a: { revisionId: string; taskIds: string[] | null; actorId: string; requestId: string }) =>
   call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown> }>(db, "export_task_bundle", { p_revision: a.revisionId, p_task_ids: a.taskIds, p_actor: a.actorId, p_request_id: a.requestId });
 /** The review bundle (DEC-314, Q7; REQ-TEAM-05; ADR-013 point 7): the exact revision or delivery version, for the independent reviewer. */
 export const exportReviewBundle = (db: SupabaseClient, a: { subjectKind: "revision" | "delivery"; subjectId: string; actorId: string; requestId: string }) =>
   call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown> }>(db, "export_review_bundle", { p_kind: a.subjectKind, p_subject: a.subjectId, p_actor: a.actorId, p_request_id: a.requestId });
-export const exportProjectArchive = (db: SupabaseClient, a: { projectId: string; actorId: string; requestId: string }) =>
-  call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; history: unknown[] }>(db, "export_project_archive", { p_project: a.projectId, p_actor: a.actorId, p_request_id: a.requestId });
+/** The complete archive; `godAnchor` is the GOD record's anchor read outside the database (src/ops/godRecord.ts godAnchor), which the
+ *  database checks the record against and records in the manifest (`god_record`; migration 0150, REQ-GOD-07). */
+export const exportProjectArchive = (db: SupabaseClient, a: { projectId: string; actorId: string; requestId: string; godAnchor?: unknown }) =>
+  call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; history: unknown[] }>(db, "export_project_archive", { p_project: a.projectId, p_actor: a.actorId, p_request_id: a.requestId, p_god_anchor: a.godAnchor ?? null });
 export const traceRevision = (db: SupabaseClient, revisionId: string, actorId: string) =>
   call<Record<string, unknown>>(db, "trace_revision", { p_revision: revisionId, p_actor: actorId });
 export const recordLesson = (db: SupabaseClient, a: { projectId: string; packageId: string | null; revisionId: string | null; text: string; actorId: string; requestId: string }) =>

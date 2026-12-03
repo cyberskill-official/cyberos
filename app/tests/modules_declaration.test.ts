@@ -76,7 +76,7 @@ describe("every page, route and job is declared to exactly one entry (AC-85, REQ
   it("finds the application's pages, routes and jobs", () => {
     expect(pages.length).toBeGreaterThanOrEqual(15);
     expect(routes.length).toBeGreaterThanOrEqual(100);
-    expect(crons).toHaveLength(6);
+    expect(crons).toHaveLength(7);   // 0150 (T-GOD02-06): the GOD record check
   });
   it("each page file matches exactly one screen pattern", () => {
     for (const p of pages) expect(patterns(["screens"]).filter((x) => pathMatches(x.p, p)).map((x) => `${x.module}:${x.p}`), p).toHaveLength(1);
@@ -109,7 +109,8 @@ describe("every page, route and job is declared to exactly one entry (AC-85, REQ
       "/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"]) expect(of(p), p).toBe("sdd");
     for (const p of ["/", "/admin", "/help", "/auth/signin", "/api/v1/admin/users/[userId]/admission", "/api/v1/admin/owner/handover",
       "/api/v1/admin/god/grants", "/api/v1/admin/maintenance", "/api/v1/admin/profiles", "/api/v1/health", "/api/v1/cron/export",
-      "/api/v1/cron/mirror", "/api/v1/ops/health-check"]) expect(of(p), p).toBe("core");
+      "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/god", "/api/v1/god/record", "/api/v1/god/record/export",
+      "/api/v1/god/projects/[projectId]/entries"]) expect(of(p), p).toBe("core");
   });
 });
 

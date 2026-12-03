@@ -25,7 +25,9 @@
 //      foreign-key dependency order (parents first; the order is printed), each row's text forms cast back to the column types,
 //      the sequences set to the exported values.
 //   4. check, in the same transaction: export_snapshot() of the target rendered as the export renders it gives the manifest's
-//      SHA-256 and row count for every table, and the sequences match; then commit. Any difference rolls everything back.
+//      SHA-256 and row count for every table, and the sequences match; then the GOD record's restore entry is appended, citing the
+//      backup and the head its manifest records (T-GOD02-06, migration 0150), and the transaction commits. Any difference rolls
+//      everything back.
 // Timings of each phase and each table are printed. Supabase Auth is not part of the export: re-create the auth users from
 // users (id, email) before members sign in, then the remaining runbook section 3 step 3 items.
 import { createHash } from "node:crypto";
@@ -34,6 +36,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { TextDecoder, TextEncoder } from "node:util";
+import { BACKUP_NAME, manifestHead } from "./god-anchor.mjs";
 
 export const EXPORT_FORMAT = "cyberos/export/v1";
 /** Rows the migrations insert into an otherwise empty database (0005: the organization policy's one row). */
@@ -154,6 +157,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
 
   // 3. load in one transaction; 4. check before commit
   const T2 = clock();
+  let restoreEntry;
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
@@ -190,6 +194,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
     if (JSON.stringify(snap.sequences) !== JSON.stringify(manifest.sequences)) diffs.push(`sequences: ${JSON.stringify(snap.sequences)}; the export ${JSON.stringify(manifest.sequences)}`);
     if (diffs.length) throw new RestoreRefused(`the restored tables do not reproduce the export; rolled back:\n  ${diffs.join("\n  ")}`);
     timings.check_ms = ms(T3);
+    restoreEntry = await appendRestoreEntry(db, manifest, digest);
     await db.query("commit");
   } catch (e) {
     await db.query("rollback").catch(() => undefined);
@@ -198,7 +203,26 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   timings.total_ms = ms(T0);
   for (const name of order) log(`  ${name}: ${timings.tables[name].rows} rows in ${timings.tables[name].ms} ms`);
   log(`restored export ${manifest.export_id}: ${manifest.tables.length} tables, ${manifest.totals?.rows} rows; verify ${timings.verify_ms} ms, target check ${timings.target_check_ms} ms, load ${timings.load_ms} ms, check ${timings.check_ms} ms, total ${timings.total_ms} ms`);
-  return { exportId: manifest.export_id, manifestSha256: digest, order, timings };
+  log(restoreEntry === null
+    ? "GOD record: the backup records no GOD record head (made before migration 0150) or the target has no GOD record; no restore entry was appended, and the next backup's head is the anchor of the checks"
+    : `GOD record: restore entry ${restoreEntry} appended, citing ${manifest.identity}/${manifest.export_id} and its head ${manifest.god_record.head.seq}`);
+  return { exportId: manifest.export_id, manifestSha256: digest, order, timings, restoreEntry };
+}
+
+/** The restore's GOD record entry (T-GOD02-06; REQ-GOD-06 kind restore, REQ-GOD-07; migration 0150), in the load's transaction once
+ *  the check passed: it cites the backup (its identity and export id), its manifest's SHA-256 and the head the manifest records,
+ *  which record_god_restore requires to be the restored record's head. The checks then use that head as their anchor while the
+ *  entry is later than the newest backup and the store holds the cited manifest with the same head (app/installer/god-anchor.mjs).
+ *  Appended as an ordinary write (the replica mode of the load is ended first), so the entry's event is published. Returns the
+ *  entry's seq, or null when the target has no GOD record or the manifest records no head (a backup made before 0150). */
+async function appendRestoreEntry(db, manifest, digest) {
+  const head = manifestHead(manifest);
+  const has = (await db.query(`select to_regprocedure('public.record_god_restore(text,text,bigint,text)') is not null as ok`)).rows[0]?.ok;
+  if (!has || head === null) return null;
+  if (!BACKUP_NAME.test(`${manifest.identity}/${manifest.export_id}`)) throw new RestoreRefused(`the manifest names the backup ${JSON.stringify(`${manifest.identity}/${manifest.export_id}`)}, not <identity>/<export id>`);
+  await db.query("set local session_replication_role = origin");
+  const r = await db.query(`select public.record_god_restore($1, $2, $3::bigint, $4)::text as seq`, [`${manifest.identity}/${manifest.export_id}`, digest, head.seq, head.entry_sha256]);
+  return Number(r.rows[0].seq);
 }
 
 /** A local copy of one export directory. */

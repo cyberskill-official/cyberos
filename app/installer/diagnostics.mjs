@@ -10,7 +10,14 @@
 // Email notices (T-DAY01-06; ADR-012 point 5): the state the notice job recorded (mail_status, migration 0137), never computed from
 // this configuration file, which need not match hosting: "not configured", "verified at <time>" or "changed since verification (seen
 // <time>)"; null on a database from before it. Never a mail setting, the digest or an address.
+// The GOD record (T-GOD02-06; REQ-GOD-07; ADR-016 point 5; migration 0150): the chain verified from the first entry against the anchor
+// outside the database (installer/god-anchor.mjs: the newest backup manifest's head, or a confirmed restore entry's), read from the
+// Blob store when `godStore` is given (cli.mjs passes it when BLOB_READ_WRITE_TOKEN is in the environment, with the identity of
+// NEXT_PUBLIC_SUPABASE_URL); without it the chain is still verified, and the answer says the newest entries' removal was not checked.
+// Recorded as the check "GOD record" and as god_record: the head's and the anchor's numbers, the first entry that does not match and
+// why; never an entry's content. null on a database from before it.
 import { readAppliedMigrations } from "./apply.mjs";
+import { checkGodRecord } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
 import { configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
@@ -22,7 +29,7 @@ export class DiagnosticsError extends Error {
 }
 
 /** The diagnostics object, from `db` (inside readOnly for a live database) and the release the installation runs. */
-export async function diagnose(db, { manifest, migrations, catalog, values, signIn }) {
+export async function diagnose(db, { manifest, migrations, catalog, values, signIn, godStore, godIdentity }) {
   const applied = await readAppliedMigrations(db);
   const checks = await verifyDatabase(db, { migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false });
   const enabled = Number((await db.query(`select count(*)::int as n from public.profiles where enabled`)).rows[0]?.n ?? 0);
@@ -48,6 +55,17 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
   const hasMail = (await db.query(`select to_regprocedure('public.mail_status()') is not null as present`)).rows[0]?.present;
   const emailNotices = hasMail ? mailStatusText((await db.query(`select public.mail_status() as s`)).rows[0]?.s) : null;
+  const hasGod = (await db.query(`select to_regprocedure('public.god_record_check(jsonb)') is not null as present`)).rows[0]?.present;
+  let godRecord = null;
+  if (hasGod) {
+    const r = await checkGodRecord(db, { store: godStore ?? null, identity: godIdentity ?? null });
+    godRecord = { ok: r.ok, head_seq: r.head.seq, anchor_source: r.anchor_source, anchor_seq: r.anchor?.seq ?? null, backup: r.backup,
+                  first_bad_seq: r.first_bad_seq, reason: r.reason };
+    checks.push({ name: "GOD record", ok: r.ok, detail: !r.ok
+      ? `the chain is broken at entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head" : "an entry changed, removed or missing against the anchor"}); see the operator guide on the GOD record check`
+      : r.anchor ? `verified: ${r.head.seq} entries, against the ${r.anchor_source === "restore" ? "restore of the backup" : "backup"} ${r.backup} (entry ${r.anchor.seq})`
+      : `verified from the first entry: ${r.head.seq} entries; ${godStore ? "no backup records a head yet" : "no backup store given (BLOB_READ_WRITE_TOKEN)"}, so the removal of the newest entries was not checked` });
+  }
   return {
     format: DIAGNOSTICS_FORMAT,
     release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), ...(manifest.candidate ? { candidate_number: manifest.candidate_number } : {}), schema_version: manifest.schema_version },
@@ -57,6 +75,7 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     checks,
     owner_recovery: ownerRecovery,
     email_notices: emailNotices,
+    god_record: godRecord,
   };
 }
 

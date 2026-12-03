@@ -22,6 +22,27 @@ const run = async (db: Awaited<ReturnType<typeof installed>>) =>
     signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" } }));
 
 describe("diagnostics on an installation (REQ-DIST-08)", () => {
+  // T-GOD02-06 (REQ-GOD-07; ADR-016 point 5): the GOD record's chain against the anchor, the check the nightly job runs
+  it("checks the GOD record: verified on a sound record; an altered entry or the newest removed against the backup's head is reported by number", async () => {
+    const db = await installed();
+    await seed(db);
+    for (let i = 0; i < 3; i++) await db.query(`select append_god_entry('grant', jsonb_build_object('holder_id', gen_random_uuid()::text, 'holder_kind', 'person'))`);
+    const head = (await db.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0];
+    const ok = await run(db);
+    expect(ok.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: true, detail: expect.stringMatching(/^verified from the first entry: 3 entries; no backup store given/) });
+    expect(ok.god_record).toMatchObject({ ok: true, head_seq: 3, anchor_source: "none", first_bad_seq: null });
+    // a store whose newest backup records the head: the newest entry removed is found
+    const identity = "0123456789abcdef";
+    const bytes = new TextEncoder().encode(JSON.stringify({ god_record: { head: { seq: Number(head.seq), entry_sha256: head.entry_sha256 } } }));
+    const godStore = { async *list(prefix: string) { if (`exports/${identity}/`.startsWith(prefix)) yield { path: `exports/${identity}/20260101T000000000Z/manifest.json` }; },
+      read: async (path: string) => (path === `exports/${identity}/20260101T000000000Z/manifest.json` ? bytes : null) };
+    await db.exec(`alter table god_record disable trigger god_record_no_change; delete from god_record where seq = 3;
+      update god_record set holder_kind = 'service' where seq = 2; alter table god_record enable always trigger god_record_no_change;`);
+    const bad = await readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
+      values: { ...values(), FIRST_OWNER_EMAIL: OWNER }, signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" }, godStore, godIdentity: identity }));
+    expect(bad.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false, detail: expect.stringMatching(/^the chain is broken at entry 2 \(an entry changed, removed or missing/) });
+    expect(bad.god_record).toMatchObject({ ok: false, head_seq: 2, anchor_source: "backup", anchor_seq: 3, backup: `${identity}/20260101T000000000Z`, first_bad_seq: 2, reason: "chain" });
+  });
   it("a fresh installation: every check passes and no inference profile is enabled", async () => {
     const d = await run(await installed());
     expect(d.format).toBe(DIAGNOSTICS_FORMAT);

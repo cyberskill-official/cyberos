@@ -1,6 +1,6 @@
 // The shared gate of every scheduled job's route (revision v0.26.2; ADR-016 point 1a; spec SPEC v0.20 REQ-GOD-02; plan §6 row
-// GOD-01; DEC-366): `/api/v1/cron/export`, `/inference`, `/mirror`, `/notices`, `/api/v1/ops/health-check`, `/journal-check`, and
-// `/god-check` once T-GOD02-06 adds it. Each route calls jobGate first, and the module guard (_lib.ts) calls it as a job's sign-in,
+// GOD-01; DEC-366): `/api/v1/cron/export`, `/inference`, `/mirror`, `/notices`, `/api/v1/ops/health-check`, `/journal-check` and
+// `/god-check` (T-GOD02-06). Each route calls jobGate first, and the module guard (_lib.ts) calls it as a job's sign-in,
 // so the answer is the same whatever a module's state.
 //
 // A service identity's credential is accepted on every route (_lib.ts resolves it: 401 when unknown, `[god:credential_expired]`

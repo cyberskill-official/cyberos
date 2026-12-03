@@ -242,7 +242,8 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     const crons = new Map((JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons.map((c) => [c.path, c.schedule]));
     for (const j of jobs(para)) expect(crons.has(j), j).toBe(true);
     const when: Array<[string, string, RegExp]> = [["/api/v1/cron/export", "every 30 minutes", /^\*\/30 \* \* \* \*$/], ["/api/v1/cron/mirror", "hourly", /^\d+ \* \* \* \*$/],
-      ["/api/v1/ops/health-check", "every 15 minutes", /^\*\/15 \* \* \* \*$/], ["/api/v1/ops/journal-check", "nightly", /^\d+ \d+ \* \* \*$/]];
+      ["/api/v1/ops/health-check", "every 15 minutes", /^\*\/15 \* \* \* \*$/], ["/api/v1/ops/journal-check", "nightly", /^\d+ \d+ \* \* \*$/],
+      ["/api/v1/ops/god-check", "nightly", /^\d+ \d+ \* \* \*$/]];
     for (const [j, words, cron] of when) { expect(crons.get(j), j).toMatch(cron); expect(para, j).toMatch(new RegExp(`${words}[^.]*\`${j}\`|\`${j}\`, ${words}`)); }
     // the skip log and the job's answer, as the route layer gives them
     const lib = code("app/api/_lib.ts");

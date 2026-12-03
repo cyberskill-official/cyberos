@@ -21,6 +21,7 @@ import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime,
 import { DomainError } from "@/domain/errors";
 import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
 import { restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
+import { restoredTableRows } from "./installer/_installed";
 
 const IDENTITY = "0123456789abcdef";
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer
@@ -309,7 +310,8 @@ describe("restore proof: export, restore into an empty database, compare every t
     const lines: string[] = [];
     const out = await restoreExport({ source: sourceOf(store, prefix), db: target, log: (s) => lines.push(s), manifestSha256: manifestSha });
     console.info(lines.join("\n"));
-    const before = await tableRows(source); const after = await tableRows(target);
+    // the restore appends its own GOD record entry and that entry's stream event (T-GOD02-06, 0150): every table is otherwise the export's
+    const before = await tableRows(source); const after = await restoredTableRows(target) as Record<string, unknown[]>;
     const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
     // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after
     // its snapshot); every other row is restored exactly
@@ -324,9 +326,13 @@ describe("restore proof: export, restore into an empty database, compare every t
     const r2 = await runExport(rpcClient(target), again, { identity: IDENTITY });
     const m1 = JSON.parse(new TextDecoder().decode(store.files.get(`${prefix}manifest.json`)!.bytes)) as Manifest;
     const m2 = JSON.parse(new TextDecoder().decode(again.files.get(`${r2.prefix}manifest.json`)!.bytes)) as Manifest;
-    expect(m2.tables.map((t) => [t.name, t.rows, t.sha256])).toEqual(m1.tables.map((t) => [t.name, t.rows, t.sha256]));
-    expect(m2.sequences).toEqual(m1.sequences);
-    expect(await sequences(target)).toEqual(await sequences(source));
+    // the two tables the restore entry adds to, and their sequences, differ by that entry and its event alone (checked above)
+    const restoreAdds = (n: string) => n === "god_record" || n === "module_events";
+    expect(m2.tables.filter((t) => !restoreAdds(t.name)).map((t) => [t.name, t.rows, t.sha256])).toEqual(m1.tables.filter((t) => !restoreAdds(t.name)).map((t) => [t.name, t.rows, t.sha256]));
+    expect(m2.tables.filter((t) => restoreAdds(t.name)).map((t) => [t.name, t.rows])).toEqual(m1.tables.filter((t) => restoreAdds(t.name)).map((t) => [t.name, t.rows + 1]));
+    const restoreSeq = (s: string) => /^(god_record|module_events)_/.test(s);   // pg_sequences names them <table>_<column>_seq
+    expect(m2.sequences.filter((x) => !restoreAdds(x.table))).toEqual(m1.sequences.filter((x) => !restoreAdds(x.table)));
+    expect((await sequences(target)).filter((x) => !restoreSeq(x.s))).toEqual((await sequences(source)).filter((x) => !restoreSeq(x.s)));
     expect(out.order.indexOf("users")).toBeLessThan(out.order.indexOf("projects"));
     expect(out.order.indexOf("projects")).toBeLessThan(out.order.indexOf("memberships"));
     // the restored database works: a transition runs on it as before
@@ -352,7 +358,7 @@ describe("restore proof: export, restore into an empty database, compare every t
     for (const restore of [restoreExport, restoreExportInstaller]) {
       const target = await openLocal();
       await restore({ source: sourceOf(store, prefix), db: target, log: () => undefined, manifestSha256: manifestSha });
-      const after = await tableRows(target);
+      const after = await restoredTableRows(target) as Record<string, unknown[]>;   // besides the restore's own entry (T-GOD02-06)
       for (const t of ["god_acts", "god_direction_tokens", "god_record", "god_holders"]) expect(after[t], t).toEqual(before[t]);
       // the restored act's guard is back in force: a direct insert outside the restore is refused
       await expect(target.query(`insert into god_acts select * from jsonb_populate_record(null::god_acts, $1)`,

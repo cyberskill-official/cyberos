@@ -12,7 +12,7 @@ export declare function renderRows(rows: Array<Array<string | null>>): Uint8Arra
 export declare function verifyExport(source: ExportSource, o?: { manifestSha256?: string }): Promise<{ manifest: unknown; manifestSha256: string; rows: Map<string, Array<Array<string | null>>> }>;
 export declare function dependencyOrder(tables: string[], fks: Array<{ child: string; parent: string }>): string[];
 export declare function restoreExport(o: { source: ExportSource; db: QueryDb; log?: (line: string) => void; manifestSha256?: string; clock?: () => number }):
-  Promise<{ exportId: string; manifestSha256: string; order: string[]; timings: RestoreTimings }>;
+  Promise<{ exportId: string; manifestSha256: string; order: string[]; timings: RestoreTimings; /** the GOD record's restore entry (T-GOD02-06), null when none was appended */ restoreEntry: number | null }>;
 export declare function pickExport(ids: string[], before: string | undefined): string;
 export declare function dirSource(dir: string): ExportSource;
 export declare function main(argv: string[]): Promise<void>;
