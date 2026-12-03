@@ -11,6 +11,7 @@ import { main } from "../../installer/cli.mjs";
 import { DIGEST_PARAMS, canonicalMail as installerCanonical, mailDigest as installerDigest, parseNoticesArgs } from "../../installer/notices.mjs";
 import { canonicalMail, mailDigest, runNotices, sendNotice, type NoticeDeps } from "@/domain/notices";
 import { seed } from "../db";
+import { ROW_FUNCTIONS } from "../api/_harness";
 import { startSink, type Sink } from "../support/smtp_sink";
 import { installed } from "./_installed";
 import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
@@ -35,6 +36,8 @@ async function pglite() {
   const row = async () => (await db.query<Record<string, unknown>>(`select * from installation_settings where id = 1`)).rows[0];
   const client = { rpc: async (fn: string, args: Record<string, unknown>) => {
     const k = Object.keys(args);
+    if (ROW_FUNCTIONS.has(fn))   // a table, as PostgREST answers it: an array of rows, JSON values
+      return { data: (await db.query<{ r: unknown }>(`select to_jsonb(t) as r from ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) t`, k.map((n) => args[n]))).rows.map((x) => x.r), error: null };
     try { return { data: (await db.query<{ r: unknown }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`, k.map((n) => args[n]))).rows[0].r, error: null }; }
     catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   } } as unknown as SupabaseClient;

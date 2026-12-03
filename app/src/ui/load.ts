@@ -1,10 +1,44 @@
 // Server-side page loaders: identity from the session cookie, reads through the view functions (per-call checks).
 import { cache } from "react";
 import { currentUserId, transitionClient } from "@/db/server";
+import { MODULES, PART_OPERATIONS, hiddenWhy, moduleOf, moduleStates, offeredIn, switchableIds, type Hidden, type ModuleStates } from "@/domain/modules";
 import { projectRoles, type RoleId } from "@/ui/roles";
 import { turnCount, type QueueView } from "@/ui/steps";
 import { discoveryAiState } from "@/ui/outcomes";
 export type Loaded<T> = { actorId: string; data: T } | { actorId: null } | { actorId: string; error: "FORBIDDEN" | "NOT_FOUND" | "ERROR" };
+
+// ---- the module gate of the page loader (T-MOD01-03; spec REQ-MOD-04, REQ-MOD-09, AC-MOD-03, AC-85; ADR-014 point 3) ----
+/** Each switchable module's state for this request, read once from module_state, the one state function (DEC-248 clause 2); a
+ *  module whose read failed is null, which every screen treats as off (shownState, the one fallback; review round 2, L4). A page
+ *  reads it once and passes it to everything it renders (offered, frameData, its own parts). */
+export const moduleStatesNow = cache(async (): Promise<ModuleStates> => moduleStates(transitionClient(), switchableIds(MODULES)));
+/** Whether a link is offered on this request's screens: false for a screen, tab or operation of a module that is off, or whose
+ *  state could not be read (offeredIn). The frame, My work, help and the Organization screen filter their links and entries through
+ *  it. `states`: the states the page already read. */
+export async function offered(states?: ModuleStates): Promise<(href: string) => boolean> {
+  const s = states ?? await moduleStatesNow();
+  return (href: string) => offeredIn(s, href);
+}
+// hiddenWhy lives with the declaration (@/domain/modules), so help's one decider (helpShows) can use it without the server's reads
+export { hiddenWhy, type Hidden } from "@/domain/modules";
+/** The page loader's gate, every page's first step (`offScreen` in @/ui/ModuleOff renders it): for a signed-in person on a
+ *  screen of a switchable module that is off, or whose state could not be read, that module and which; null otherwise, so a
+ *  signed-out person still gets the sign-in screen (the gate comes after sign-in and before any other read). Either way the screen
+ *  reads nothing of the module; it shows the module-off statement, or that the state could not be read (review round 3, L-E). */
+export async function screenOff(screen: string): Promise<Hidden | null> {
+  const m = moduleOf(screen, ["screens"]);
+  if (!m || !m.switchable) return null;   // the core's screens are never guarded (ADR-014 point 6)
+  if (!(await currentUserId())) return null;
+  return hiddenWhy(await moduleStatesNow(), m);
+}
+// the frame's entries that belong to a module are declared with the frame (Shell); re-exported for the screens that build one
+import { FRAME_ENTRIES } from "@/ui/Shell";
+export { FRAME_ENTRIES };
+/** `states`: the states the screen already read, so the frame does not read them again. */
+export async function frameHidden(states?: ModuleStates): Promise<string[]> {
+  const ok = await offered(states);
+  return FRAME_ENTRIES.filter((h) => !ok(h));
+}
 export async function loadView<T>(fn: string, args: Record<string, unknown>): Promise<Loaded<T>> {
   const actorId = await currentUserId();
   if (!actorId) return { actorId: null };
@@ -49,16 +83,21 @@ export const turnCountOf = cache(async (actorId: string): Promise<number | null>
   return turnCount(data as QueueView);
 });   // one read per request: the frame and the title share it
 
-export async function frameData(): Promise<{ account: string; owner: boolean; keys: boolean; workstation: boolean; count: number | null; admitted: boolean }> {
+/** `states`: the states the page already read (moduleStatesNow), so the frame reads them no second time. A frame entry of a module
+ *  that is off is neither shown nor read for: the count (the resume view) and whether a workstation is selected (memberships) are
+ *  read only while their entries are offered (review round 2, L3). */
+export async function frameData(states?: ModuleStates): Promise<{ account: string; owner: boolean; keys: boolean; workstation: boolean; count: number | null; admitted: boolean; hidden: string[] }> {
   const actorId = await currentUserId();
-  if (!actorId) return { account: "", owner: false, keys: false, workstation: true, count: 0, admitted: false };
+  if (!actorId) return { account: "", owner: false, keys: false, workstation: true, count: 0, admitted: false, hidden: [] };
   const db = transitionClient();
+  const ok = await offered(states);
+  const hidden = FRAME_ENTRIES.filter((h) => !ok(h));
   const [{ data: me, error: meError }, { data: owner, error: ownerError }, { data: keys, error: keysError }, workstation, count] = await Promise.all([
     db.from("users").select("email, admitted_at").eq("id", actorId).maybeSingle(), db.rpc("is_org_admin", { p_user: actorId }), db.rpc("member_keys_offered", {}),
-    workstationSelected(actorId), turnCountOf(actorId)]);
+    ok("/devices") ? workstationSelected(actorId) : false, ok(PART_OPERATIONS.turnCount) ? turnCountOf(actorId) : null]);
   if (meError || ownerError || keysError) console.error("frame: read failed:", meError?.message ?? ownerError?.message ?? keysError?.message);
   // admitted unknown (a failed read) keeps the refresh on: the route answers 0 for a person not admitted anyway
-  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true, workstation, count, admitted: meError || !me ? true : !!me.admitted_at };
+  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true, workstation, count, admitted: meError || !me ? true : !!me.admitted_at, hidden };
 }
 
 /** The viewer's roles in a project, for the collapse by role (REQ-DAY-02; T-DAY01-03): member, plus project approver and evidence

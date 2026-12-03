@@ -12,6 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { appOrigin, organizationName } from "@/config/installation";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import type { Alert, Notifier } from "@/ops/alerts";
+import { moduleStatus } from "@/ops/moduleStatus";
 import { turnCount, type QueueView } from "@/ui/steps";
 
 type Env = Record<string, string | undefined>;
@@ -69,10 +70,11 @@ export function noticeMessage(to: string, x: { organization: string; count: numb
 
 export type Decision = "send" | "suppressed" | "no_growth" | "off";
 /** The decision for one reached person (ADR-012 point 3): off, no growth over the kept count, a notice sent to the address in the last
- *  60 minutes (suppressed), else send. */
-export function decide(x: { on: boolean; count: number; lastCount: number; sentRecently: boolean }): Decision {
+ *  60 minutes (suppressed), else send. `resumed`: the person's first reach since SDD was switched on, decided as a run with no
+ *  growth, so the kept count advances to the current count and nothing is sent for growth from before (REQ-MOD-06; ADR-014 point 5). */
+export function decide(x: { on: boolean; count: number; lastCount: number; sentRecently: boolean; resumed?: boolean }): Decision {
   if (!x.on) return "off";
-  if (x.count <= x.lastCount) return "no_growth";
+  if (x.resumed || x.count <= x.lastCount) return "no_growth";
   return x.sentRecently ? "suppressed" : "send";
 }
 /** Whether the kept count advances: on a send, no growth, email off or an invalid address; never on a suppressed or failed notice. */
@@ -135,7 +137,17 @@ export type NoticeDeps = {
 };
 /** maxDuration 300 s less the longest send (15 + 15 + 30 s) less a margin. */
 export const NOTICE_DEADLINE_MS = 210_000;
-type Person = { user_id: string; email: string; email_on: boolean; last_count: number; sent_recently: boolean };
+type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; member_from: string | null;
+  sent_recently: boolean };
+/** Whether this reach is the person's first since the module was switched on (`since`; null: never switched, so never): their kept
+ *  observation is older than the switch, or they were never reached and their earliest current membership began before it, so
+ *  they were reachable before the switch (review round 2, M1). A person never reached who joined a project after the switch, or
+ *  is in none, is reached as before. */
+export function resumedSince(p: { observed_at: string | null; member_from: string | null }, since: Date | null): boolean {
+  if (since === null) return false;
+  const before = (t: string | null) => t !== null && new Date(t).getTime() < since.getTime();
+  return p.observed_at !== null ? before(p.observed_at) : before(p.member_from);
+}
 type Stored = { digest: string; salt: string; params: DigestParams };
 
 /** One run of the notice job (ADR-012 point 3). */
@@ -148,6 +160,9 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
   const run: NoticeRun = { state: "not_configured", reached: 0, sent: 0, failures: {}, complete: true, alerted: false };
   const stored = await call<Stored | null>(db, "notice_mail_settings");
   if (!stored) return run;   // never verified: nothing sent, nothing recorded
+  // SDD's state and since when (the job is SDD's; the route's guard has skipped it while off): a failed read stops the run, unsent
+  const sdd = await moduleStatus(db, "sdd");
+  if (sdd.state !== "on") return run;
   const values = mailValues(env);
   const settings = values && mailMatches(values, stored) ? mailSettings(values) : null;
   run.state = settings ? "verified" : "changed_since_verification";
@@ -165,7 +180,8 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
       let outcome: Outcome | null = null;
       try {
         const count = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
-        const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently });
+        const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
+          resumed: resumedSince(p, sdd.since) });
         outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count, origin }), settings) : null;
         await call(db, "record_notice_reach", { p_user: p.user_id, p_count: count, p_advance: advances(decision, outcome),
           p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });

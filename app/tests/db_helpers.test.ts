@@ -2,7 +2,7 @@
 // transaction early and commit what follows, which on staging is a storage row only the Storage API can remove; a
 // failed rollback or reset must not hide the test's own error. Runs on PGlite and, in remote mode, on staging.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { asUser, open, seed, U, withRollback, type Db } from "./db";
+import { asRole, asUser, open, seed, U, withRollback, type Db } from "./db";
 
 let db: Db;
 beforeAll(async () => { db = await open(); await seed(db); });
@@ -41,6 +41,14 @@ describe("withRollback", () => {
 });
 
 describe("asRole", () => {
+  it("refuses two overlapping calls on one db: the second throws, the first completes (review round 9, L5)", async () => {
+    let release!: () => void; const held = new Promise<void>((r) => { release = r; });
+    const first = asRole(db, "anon", async () => { await held; return "first"; });
+    await expect(asRole(db, "service_role", async () => "second")).rejects.toThrow(/asRole: already inside asRole on this db \(nested or concurrent\)/);
+    release();
+    expect(await first).toBe("first");
+    expect(await asRole(db, "service_role", async () => "after")).toBe("after");   // free again once the first ended
+  });
   it("refuses to nest inside asRole and inside withRollback keeps the transaction's connection", async () => {
     await expect(asUser(db, U.demo, async () => { await asUser(db, U.outsider, async () => {}); })).rejects.toThrow(/already inside asRole/);
     await withRollback(db, async () => {

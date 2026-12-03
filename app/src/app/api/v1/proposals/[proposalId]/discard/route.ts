@@ -5,7 +5,7 @@ import { transitionClient } from "@/db/server";
 import { discardProposal } from "@/domain/discovery";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ proposalId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ proposalId: string }> }) => handle(req, async () => {
   const { proposalId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await discardProposal(transitionClient(), { proposalId, actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });

@@ -1,11 +1,19 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
+// modules.ts imports this file too; each side uses the other only inside functions, so the cycle is safe at load.
+import { moduleOffIn, moduleOffMessage } from "./modules";
 export class DomainError extends Error {
-  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), carried to the API answer; unset otherwise. */
+  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10) or a module refusal's (`[module:<code>]`,
+   *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4), carried to the API answer; unset otherwise. */
   readonly reason?: string;
+  /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
+   *  with its state; unset otherwise. */
+  readonly module?: string;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
-    const team = /^\[team:([a-z_]+)\]/.exec(message ?? "");
-    if (team) this.reason = team[1];
+    const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
+    const tagged = /^\[(?:team|module):([a-z_]+)\]/.exec(message ?? "");
+    if (off) { this.reason = "module_off"; this.module = off[1]; }
+    else if (tagged) this.reason = tagged[1];
   }
   get status(): number {
     return { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, STALE: 412, UNPROCESSABLE: 422, UNAVAILABLE: 503 }[this.code];
@@ -27,6 +35,12 @@ export function fromPostgres(err: { message?: string } | null): DomainError | Er
   if (m.includes("ERR_NOT_FOUND")) return new DomainError("NOT_FOUND");
   if (m.includes("ERR_CONFLICT")) return new DomainError("CONFLICT", m.replace(/^.*ERR_CONFLICT:?\s*/, ""));
   if (m.includes("ERR_STALE")) return new DomainError("STALE", m.replace(/^.*ERR_STALE:?\s*/, ""));
-  if (m.includes("ERR_UNPROCESSABLE")) return new DomainError("UNPROCESSABLE", m.replace(/^.*ERR_UNPROCESSABLE:?\s*/, ""));
+  if (m.includes("ERR_UNPROCESSABLE")) {
+    const text = m.replace(/^.*ERR_UNPROCESSABLE:?\s*/, "");
+    // an off module's refusal from the database (the record-kind trigger, 0144) is worded as the route's guard words it, so a
+    // person reads one module-off sentence wherever the refusal came from (review round 1, L3)
+    const off = moduleOffIn(text);
+    return new DomainError("UNPROCESSABLE", off ? moduleOffMessage(off) : text);
+  }
   return new Error(`database error: ${m || "unknown"}`);
 }

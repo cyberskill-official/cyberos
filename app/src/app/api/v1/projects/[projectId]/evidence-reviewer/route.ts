@@ -7,11 +7,11 @@ import { transitionClient } from "@/db/server";
 import { designateEvidenceReviewer, evidenceReviewerHistory, requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../_lib";
 type Ctx = { params: Promise<{ projectId: string }> };
-export const GET = (_req: Request, ctx: Ctx) => handle(async () => {
+export const GET = (req: Request, ctx: Ctx) => handle(req, async () => {
   const { projectId } = await ctx.params;
   return NextResponse.json(await evidenceReviewerHistory(transitionClient(), projectId, await actor()), { headers: { "cache-control": "no-store" } });
 });
-export const POST = (req: Request, ctx: Ctx) => handle(async () => {
+export const POST = (req: Request, ctx: Ctx) => handle(req, async () => {
   const { projectId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await designateEvidenceReviewer(transitionClient(), { projectId, userId: requireUuid(b.userId, "userId"), actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });

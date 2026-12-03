@@ -9,7 +9,8 @@ import { groupQueue, QUEUE_KINDS, type QueueView } from "@/ui/steps";
 const view = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("@/db/server", () => {
   const client = {
-    rpc: async (fn: string) => ({ data: fn === "resume_view" ? view.current : fn === "my_projects" ? [{ project_id: "p1", name: "Pilot", is_approver: true }] : false, error: null }),
+    // every module on (module_state): a state the mock did not answer reads as off
+    rpc: async (fn: string) => ({ data: fn === "resume_view" ? view.current : fn === "my_projects" ? [{ project_id: "p1", name: "Pilot", is_approver: true }] : fn === "module_state" ? "on" : false, error: null }),
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "s@example.test", admitted_at: "2026-10-01T00:00:00Z" }, error: null }) }) }) }),
   };
   return { currentUserId: async () => "00000000-0000-4000-8000-000000000001", transitionClient: () => client };

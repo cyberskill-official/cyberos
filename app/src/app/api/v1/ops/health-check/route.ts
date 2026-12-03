@@ -11,7 +11,7 @@ import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
 
-export const GET = (req: Request) => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
   const r = await runProbe(probeChecks(transitionClient));
   const failed = failedChecks(r);

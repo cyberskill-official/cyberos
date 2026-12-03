@@ -20,7 +20,9 @@ vi.mock("@/ui/roles", async (orig) => { const m = await orig<typeof import("@/ui
 vi.mock("@/db/server", () => {
   const write = (what: string) => () => { state.writes.push(what); return Promise.resolve({ data: null, error: null }); };
   const query = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "member@example.test" }, error: null }) }) }), insert: write("insert"), update: write("update"), upsert: write("upsert"), delete: write("delete") };
-  const client = { from: () => query, rpc: async (fn: string) => { if (!["is_org_admin", "member_keys_offered"].includes(fn)) state.writes.push(fn); return { data: false, error: null }; } };
+  // module_state answers on for every module (T-MOD01-01: the glossary lists the terms of the modules that are on)
+  const client = { from: () => query, rpc: async (fn: string) => { if (fn === "module_state") return { data: "on", error: null };
+    if (!["is_org_admin", "member_keys_offered"].includes(fn)) state.writes.push(fn); return { data: false, error: null }; } };
   return { currentUserId: async () => state.actor, transitionClient: () => client };
 });
 import Help from "@/app/help/page";

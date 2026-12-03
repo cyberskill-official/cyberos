@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
+import { ROLES, projectRoles, roleDoes, roleSentence, type RoleId } from "@/ui/roles";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
+import { offeredIn } from "@/domain/modules";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
@@ -46,32 +48,39 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   return (
     <details open={(p.recent?.length ?? 0) === 0} data-first-run={p.project_id}>
       <summary>{p.name}: you are {roles.map((r) => words(r).toLowerCase()).join(", ")}</summary>
-      <ul>{roles.map((r) => <li key={r}><strong><Term term={ROLES.find((x) => x.id === r)!.term}>{words(r)}</Term>.</strong> {roleSentence(r)}</li>)}</ul>
-      <p>{p.is_approver ? "You are the project approver." : p.approver ? <><Term>Project approver</Term>: {p.approver}.</> : "No project approver is designated yet."}{" "}
+      <ul>{roles.map((r) => <li key={r}><strong><Term offered={OWN_MODULE_SCREEN} term={ROLES.find((x) => x.id === r)!.term}>{words(r)}</Term>.</strong> {roleSentence(r, OWN_MODULE_SCREEN)}</li>)}</ul>
+      <p>{p.is_approver ? "You are the project approver." : p.approver ? <><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {p.approver}.</> : "No project approver is designated yet."}{" "}
         {one ? "While one person counts, no evidence reviewer is needed, except for a package that still counts more people." : p.is_evidence_reviewer ? "You are the evidence reviewer."
-          : p.evidence_reviewer ? <><Term>Evidence reviewer</Term>: {p.evidence_reviewer}.</> : "No evidence reviewer is designated yet."}</p>
+          : p.evidence_reviewer ? <><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: {p.evidence_reviewer}.</> : "No evidence reviewer is designated yet."}</p>
       <p>{first ? <>Your next step: {first.href ?? ADMIN_HREF[first.kind] ? <Link href={(first.href ?? ADMIN_HREF[first.kind])!}>{first.sentence}</Link> : first.sentence}</>
         : "Nothing waits on you in this project."}</p>
     </details>
   );
 }
 
-/** The panel. `projects` null: the read failed, said as such, never shown as no role. `setup` null for a person who is not the
- *  organization owner; "failed" when the owner's read failed. */
-export function FirstRun({ projects, setup, god, children }: { projects: FirstRunProject[] | null; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode }) {
-  const steps = setup && setup !== "failed" ? setupSteps(setup) : [];
+
+/** The panel. `projects` null: the read failed, said as such, never shown as no role; undefined: the projects' module is off, so
+ *  their part is left out (T-MOD01-03). `setup` null for a person who is not the organization owner; "failed" when the owner's read
+ *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out, and the
+ *  rule-override right's paragraph takes its core-only form while no gate's screen is offered (roleDoes). Left out, the core is
+ *  offered and no module's part is, as with no state read (offeredIn; fail closed as FRAME_HIDDEN_UNREAD; review round 10, L1;
+ *  round 11, L-a). */
+export function FirstRun({ projects, setup, god, children, offered = (h: string) => offeredIn({}, h) }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
+  offered?: (href: string) => boolean }) {
+  const steps = setup && setup !== "failed" ? setupSteps(setup).filter((s) => offered(s.href)) : [];
   return (
     <section className="cs-card app-flat app-panel" aria-labelledby="first-run"><h2 id="first-run">Your roles</h2>
-      {projects === null ? <p>Your roles could not be read just now; try again shortly. This does not mean you hold no role.</p>
+      {projects === undefined ? null : projects === null ? <p>Your roles could not be read just now; try again shortly. This does not mean you hold no role.</p>
         : projects.length === 0 ? <p>You are in no project yet. The organization owner assigns you to one.</p>
         : projects.map((p) => <ProjectPart key={p.project_id} p={p} />)}
       {setup === "failed" ? <p>The organization&apos;s setup steps could not be read just now.</p>
         : setup ? <details open={steps.length > 0} data-first-run="organization"><summary>{words("organization-owner")}: {steps.length === 0 ? "nothing to set up" : `${steps.length} setup ${steps.length === 1 ? "step" : "steps"} open`}</summary>
-            <p>{roleSentence("organization-owner")}</p>
+            <p>{roleSentence("organization-owner", offered)}</p>
             {steps.length === 0 ? <p>Every setup step is done.</p> : <ul>{steps.map((s, i) => <li key={i}><Link href={s.href}>{s.text}</Link></li>)}</ul>}
           </details> : null}
       {children}
-      {god ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override")} Its control stays in the detail of a screen where a gate is blocked.</p> : null}
+      {/* the right in the role's own words (roleDoes): its core-only form while no gate's screen is offered (review round 6, L2) */}
+      {god ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override", offered)} {roleDoes(ROLES.find((r) => r.id === "rule-override")!, offered)}</p> : null}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import { transitionClient } from "@/db/server";
 import { bearer, renew } from "@/domain/connector";
 import { requireUuid } from "@/domain/membership";
 import { handle, json } from "../../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ jobId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ jobId: string }> }) => handle(req, async () => {
   const { jobId } = await ctx.params; const b = await json(req);
   return NextResponse.json(await renew(transitionClient(), bearer(req), requireUuid(jobId, "jobId"), requireUuid(b.claimId, "claimId")));
 });

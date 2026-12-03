@@ -6,7 +6,7 @@ import { requireUuid } from "@/domain/membership";
 import { keyAnswer, noAddressKey, removeKey } from "@/domain/keys";
 import { actor, handle, json } from "../../../../../../_lib";
 
-export const DELETE = (req: Request, ctx: { params: Promise<{ profileId: string; userId: string }> }) => handle(async () => {
+export const DELETE = (req: Request, ctx: { params: Promise<{ profileId: string; userId: string }> }) => handle(req, async () => {
   noAddressKey(req);
   const { profileId, userId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return keyAnswer(await removeKey(transitionClient(), { profileId: requireUuid(profileId, "profileId"), ownerKind: "member", ownerUser: requireUuid(userId, "userId"),

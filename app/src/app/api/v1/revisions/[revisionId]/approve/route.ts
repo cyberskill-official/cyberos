@@ -8,7 +8,7 @@ import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
 import { gate1Approve, optionalRationale, requireSha } from "@/domain/packages";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(req, async () => {
   const { revisionId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   const overrideId = b.overrideId == null || b.overrideId === "" ? null : requireUuid(b.overrideId, "overrideId");
   const r = await gate1Approve(transitionClient(), { revisionId, subjectSha256: requireSha(b.subjectSha256), actorId, requestId: requireUuid(b.requestId, "requestId"), overrideId, rationale: optionalRationale(b.rationale) });

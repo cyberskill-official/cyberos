@@ -2,17 +2,41 @@
 // taken from the glossary; ROLE_LAYOUT is REQ-DAY-02's table, and arrange() gives each viewer the union of their roles' up-front
 // entries with the rest behind "More". The screens' comparison with this table is added with the collapse (T-DAY01-03).
 import { describe, it, expect } from "vitest";
-import { LAYOUT_ENTRIES, ROLES, ROLE_LAYOUT, arrange, projectRoles, roleSentence, type LayoutScreen } from "@/ui/roles";
-import { TERMS } from "@/ui/terms";
+import { LAYOUT_ENTRIES, ROLES, ROLE_LAYOUT, arrange, layoutOf, projectRoles, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
+import { TERMS, explainOf } from "@/ui/terms";
 
 describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
   it("six roles, each with words and its glossary sentence; the four new terms are in the glossary", () => {
     expect(ROLES.map((r) => r.id)).toEqual(["member", "project-approver", "evidence-reviewer", "approver-work-reviewer", "organization-owner", "rule-override"]);
-    for (const r of ROLES) { expect(r.words).toMatch(/^[A-Z]/); expect(roleSentence(r.id)).toBe(TERMS.find((x) => x.term === r.term)!.explain); }
+    for (const r of ROLES) { expect(r.words).toMatch(/^[A-Z]/); expect(roleSentence(r.id, () => true)).toBe(TERMS.find((x) => x.term === r.term)!.explain); }
     for (const t of ["Member", "Reviewer of the approver's work", "Independent review", "Full separation"]) expect(TERMS.some((x) => x.term === t)).toBe(true);
   });
+  it("the organization owner's core-only forms, declared once beside the full ones, are chosen by what is offered (review round 2, L1)", () => {
+    const sddOff = (href: string) => href !== "/admin?tab=projects";
+    const term = TERMS.find((t) => t.term === "Organization owner")!;
+    expect(term.alone!.unless).toBe("/admin?tab=projects");
+    expect(explainOf(term, () => true)).toBe(term.explain);
+    // left out, nothing is offered (fail closed; T-MOD01-08 audit, L-6): the core-only forms
+    expect(explainOf(term)).toBe(term.alone!.explain);
+    expect(roleSentence("organization-owner")).toBe(term.alone!.explain);
+    expect(roleDoes(ROLES.find((r) => r.id === "organization-owner")!)).toBe(ROLES.find((r) => r.id === "organization-owner")!.alone!.does);
+    expect(explainOf(term, sddOff)).toBe(term.alone!.explain);
+    expect(roleSentence("organization-owner", sddOff)).toBe(term.alone!.explain);
+    const owner = ROLES.find((r) => r.id === "organization-owner")!;
+    expect(roleDoes(owner, sddOff)).toBe(owner.alone!.does);
+    expect(roleDoes(owner, () => true)).toBe(owner.does);
+    // the core-only forms name the core's parts only: people and their admission, the settings, the modules; no project
+    for (const s of [term.alone!.explain, roleDoes(owner, sddOff)]) { expect(s).not.toMatch(/project|approver|reviewer/i); expect(s).toMatch(/admi/); expect(s).toMatch(/module/); }
+    expect(layoutOf(owner, sddOff)).toEqual({ frame: ["My work"], organization: ["People", "Modules"] });
+    expect(layoutOf(owner)).toBe(ROLE_LAYOUT["organization-owner"]);
+    expect(arrange("organization", ["organization-owner"], {}, false, sddOff)).toEqual({ upFront: ["People", "Modules"], more: ["Projects", "AI", "Maintenance"] });
+    // a term or role without a core-only form is the same whatever is offered
+    for (const t of TERMS.filter((x) => !x.alone)) expect(explainOf(t, () => false)).toBe(t.explain);
+    expect(roleSentence("member", () => false)).toBe(roleSentence("member"));
+    expect(layoutOf(ROLES[0], () => false)).toBe(ROLE_LAYOUT.member);
+  });
   it("every entry the table names exists on its screen", () => {
-    for (const layout of Object.values(ROLE_LAYOUT)) for (const [screen, entries] of Object.entries(layout))
+    for (const layout of [...Object.values(ROLE_LAYOUT), ...ROLES.flatMap((r) => r.alone ? [r.alone.layout] : [])]) for (const [screen, entries] of Object.entries(layout))
       for (const e of entries!) expect(LAYOUT_ENTRIES[screen as LayoutScreen]).toContain(e);
   });
 });
@@ -37,8 +61,8 @@ describe("arrange: up front and behind More (REQ-DAY-02's table)", () => {
     expect(arrange("draft", ["member"], { ai: true }).more).toEqual([]);
     expect(arrange("frame", ["member"]).more).toEqual(["My workstation"]);
     expect(arrange("frame", ["member"], { workstation: true }).more).toEqual([]);
-    expect(arrange("organization", ["organization-owner"])).toEqual({ upFront: ["People", "Projects"], more: ["AI", "Maintenance"] });
-    expect(arrange("organization", ["organization-owner"], { profile: true, maintenance: true }).more).toEqual([]);
+    expect(arrange("organization", ["organization-owner"])).toEqual({ upFront: ["People", "Projects"], more: ["AI", "Maintenance", "Modules"] });
+    expect(arrange("organization", ["organization-owner"], { profile: true, maintenance: true }).more).toEqual(["Modules"]);   // T-MOD01-02: no condition brings it up front
   });
   it("a role the screen does not list leaves everything up front (the rule-override holder: unchanged)", () => {
     expect(arrange("project", ["rule-override"]).more).toEqual([]);
@@ -79,7 +103,7 @@ describe("the screens read the one table (REQ-DAY-02)", () => {
   it("each screen's tab labels are the table's entries for that screen", () => {
     expect(projectTabs("p").map((t) => t.label)).toEqual(LAYOUT_ENTRIES.project);
     expect(src("app/projects/[projectId]/packages/[packageId]/page.tsx")).toContain('[["plan", "Plan"], ["work", "Work"], ["deliveries", "Deliveries"], ["history", "History"]]');
-    expect(src("app/admin/page.tsx")).toContain('[["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"]]');
+    expect(src("app/admin/page.tsx")).toContain('[["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]]');
   });
 });
 
@@ -98,9 +122,9 @@ describe("one \"More\", opened by an address behind it (AC-77)", () => {
     expect(html).toContain('<a aria-current="page" href="/projects/p?tab=records">Records</a>');
   });
   it("the frame: My workstation behind More until a workstation profile is selected", () => {
-    expect(renderToStaticMarkup(createElement(Frame, { workstation: false }))).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary><a href="\/devices">My workstation<\/a><\/details>/);
-    expect(renderToStaticMarkup(createElement(Frame, { workstation: true }))).not.toContain("<details");
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], workstation: false }))).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary><a href="\/devices">My workstation<\/a><\/details>/);
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], workstation: true }))).not.toContain("<details");
     // on My workstation's own screen, More is open on it (review L-6)
-    expect(renderToStaticMarkup(createElement(Frame, { workstation: false, here: "/devices" }))).toMatch(/<details class="app-more" data-more="true" open="">/);
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], workstation: false, here: "/devices" }))).toMatch(/<details class="app-more" data-more="true" open="">/);
   });
 });

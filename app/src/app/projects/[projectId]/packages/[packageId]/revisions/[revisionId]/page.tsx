@@ -1,5 +1,6 @@
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { StageLine } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
@@ -7,9 +8,11 @@ import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]/revisions/[revisionId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId, revisionId } = await params;
   const l = await loadView<RevisionView>("revision_view", { p_revision: revisionId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
@@ -27,7 +30,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
       <h1>Revision #{v.revision.rev} — <span className="app-upper">{v.revision.status}</span></h1>
       {(v.revision.id === v.current_approved_revision || v.revision.out_of_date) && <p><strong>{v.revision.id === v.current_approved_revision ? "The current approved revision." : ""}{v.revision.out_of_date ? " Out of date (superseded scope: its predecessor is no longer the current approved revision)." : ""}</strong></p>}
-      <p data-purpose>One exact revision of the plan, read and approved at <Term>Plan approval (Gate 1)</Term>.</p>
+      <p data-purpose>One exact revision of the plan, read and approved at <Term offered={OWN_MODULE_SCREEN}>Plan approval (Gate 1)</Term>.</p>
       <details className="app-inline-block"><summary>Subject fingerprint</summary><code>{v.revision.content_sha256}</code></details>
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />

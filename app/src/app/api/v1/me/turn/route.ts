@@ -7,7 +7,7 @@ import { turnCountOf } from "@/ui/load";
 import { actor, handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
-export const GET = () => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   const count = await turnCountOf(await actor());
   if (count === null) throw new Error("the count could not be read");   // handle(): 500 INTERNAL
   return NextResponse.json({ count }, { headers: { "Cache-Control": "no-store" } });

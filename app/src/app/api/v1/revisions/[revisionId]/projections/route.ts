@@ -7,12 +7,12 @@ import { transitionClient } from "@/db/server";
 import { projectRevision } from "@/domain/projections";
 import { fromPostgres } from "@/domain/errors";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(req, async () => {
   const { revisionId } = await ctx.params; const actorId = await actor();
   const r = await projectRevision(transitionClient(), revisionId, await json(req), actorId);
   return NextResponse.json(r, { status: r.status === "published" ? 201 : 200 });
 });
-export const GET = (_req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(async () => {
+export const GET = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(req, async () => {
   const { revisionId } = await ctx.params; const actorId = await actor();
   const { data, error } = await transitionClient().rpc("revision_projections", { p_revision: revisionId, p_actor: actorId });
   if (error) throw fromPostgres(error);

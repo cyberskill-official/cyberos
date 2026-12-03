@@ -25,7 +25,7 @@ function deadlineMs(env: Record<string, string | undefined> = process.env): numb
   return Number.isFinite(v) && v > 0 && v < maxDuration * 1000 ? v : MIRROR_SWEEP_DEADLINE_MS;
 }
 
-export const GET = (req: Request) => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");   // the shared check: 16 characters at least, constant time; none without CRON_SECRET
   if (!mirrorConfigured()) throw new DomainError("UNAVAILABLE", "BLOB_READ_WRITE_TOKEN is not set; the mirror is not configured");
   const db = transitionClient(); const notifier = notifierFromEnv();

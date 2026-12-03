@@ -7,7 +7,7 @@ import { requireUuid } from "@/domain/membership";
 import { actor, handle } from "../../../_lib";
 
 type View = { delivery: { id: string; title: string }; submissions: Array<{ id: string; version: number; content_sha256: string }> };
-export const GET = (_req: Request, ctx: { params: Promise<{ deliveryId: string }> }) => handle(async () => {
+export const GET = (req: Request, ctx: { params: Promise<{ deliveryId: string }> }) => handle(req, async () => {
   const { deliveryId } = await ctx.params; const actorId = await actor();
   const { data, error } = await transitionClient().rpc("delivery_view", { p_delivery: requireUuid(deliveryId, "deliveryId"), p_actor: actorId });
   if (error) throw fromPostgres(error);

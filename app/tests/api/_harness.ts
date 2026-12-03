@@ -19,12 +19,27 @@ export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpser
 }
 
 /** Table reads the way pages make them (a select of plain columns or "*", eq filters, maybeSingle): under RLS as the
- *  signed-in user for the session client, as the database owner for the others, so a page that read with another client
+ *  signed-in user for the session client (anon when no one is signed in), as service_role for the others, as PostgREST runs them
+ *  and never as the database's owner (review round 9, L4), so a page that read with another client
  *  than the session one would show a non-member what RLS hides (#321 review L-2). A row RLS hides reads as absent
  *  ({ data: null, error: null }), as in supabase-js; more than one row returns an error, as maybeSingle does. Any query
- *  error (a wrong column, a permission error, concurrent reads tripping asRole) throws: it is a test bug, and returning it
+ *  error (a wrong column, a permission error) throws: it is a test bug, and returning it
  *  would read as "RLS hid it" to pages that ignore `error` (#324 review L-2). Embedded relations (`rel(...)`, `a:rel(...)`,
  *  one level of parentheses) are not implemented: they are dropped from the select and read as absent. */
+/** The harness's database calls, one at a time: PGlite is one connection, so a call under a role (asRole) must not overlap
+ *  another call, which would run under that role too, or another asRole, which asRole refuses. A route's parallel reads and
+ *  function calls are queued here in the order they were made (review round 8, H1). */
+/** The role PostgREST runs a call of this client under: the session client as the signed-in user, or anon with no one signed in;
+ *  the server's clients as service_role (review round 9, L4). */
+const callAs = <T>(rls: boolean, f: () => Promise<T>) =>
+  serial(() => (!rls ? asRole(state.db!, "service_role", f) : state.actor ? asRole(state.db!, "authenticated", f, { sub: state.actor }) : asRole(state.db!, "anon", f)));
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(f: () => Promise<T>): Promise<T> {
+  const run = queue.then(f, f);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 function fromTable(rls: boolean) {
   return (table: string) => {
     let cols = "*"; const orderBy: string[] = []; let lim = ""; const where: Array<[string, unknown, string?]> = []; const nulls: string[] = [];
@@ -33,7 +48,7 @@ function fromTable(rls: boolean) {
       const conds = [...where.map(([c, v, op], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" ${op ?? "="} $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
       const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
-      try { return (rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q()).rows; }
+      try { return (await callAs(rls, q)).rows; }
       catch (e) { throw new Error(`harness from("${table}"): ${(e as Error).message} (query: ${sql})`, { cause: e }); }
     };
     const maybeSingle = async () => {
@@ -53,14 +68,27 @@ function fromTable(rls: boolean) {
   };
 }
 
+/** The functions returning a table that the application reads row by row, answered as PostgREST answers them (an array of rows);
+ *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts. */
+export const ROW_FUNCTIONS = new Set(["module_status"]);
+
 function fakeClient(rls = false) {
+  /** A function call runs as PostgREST runs it, never as the database's owner (which the module guard accepts as an owner
+   *  session, ADR-014 point 4; review round 8, H1): the session client as the signed-in user (authenticated), the others as
+   *  service_role. */
+  const asCaller = <T>(f: () => Promise<T>) => callAs(rls, f);
   return {
     from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const keys = Object.keys(args);
-      const sql = `select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
+      const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;
+      if (ROW_FUNCTIONS.has(fn)) {   // as PostgREST answers a function returning a table: every row, as an array of objects
+        try { return { data: (await asCaller(() => state.db!.query<{ r: unknown }>(`select to_jsonb(t) as r from ${call} t`, keys.map((k) => args[k])))).rows.map((x) => x.r), error: null }; }   // JSON values: a time as text
+        catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+      }
+      const sql = `select ${call} as r`;
       const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
-      try { const r = await state.db!.query<{ r: unknown }>(sql, vals); return { data: r.rows[0]?.r ?? null, error: null }; }
+      try { const r = await asCaller(() => state.db!.query<{ r: unknown }>(sql, vals)); return { data: r.rows[0]?.r ?? null, error: null }; }
       catch (e) { return { data: null, error: { message: (e as Error).message } }; }
     },
     storage: { from: (bucket: string) => ({
@@ -84,7 +112,10 @@ export const serverMock = () => ({
 
 export async function boot() { state.db = await open(); ({ project: state.project } = await seed(state.db)); state.actor = U.stephen; }
 export const as = (id: string | null) => { state.actor = id; };
-export const req = (method: string, body?: unknown, url = "http://test.local/x") =>
+/** A request to a route handler called directly. The default address is a declared core operation (`/api/v1/health`), which the
+ *  module guard lets through as the core's, as it let any address through before an undeclared one was refused (T-MOD01-08 audit,
+ *  L-6); a test of the module guard passes the route's own address. */
+export const req = (method: string, body?: unknown, url = "http://test.local/api/v1/health") =>
   new Request(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 export const ctx = <T extends Record<string, string>>(params: T) => ({ params: Promise.resolve(params) });
 export async function res(r: Response | Promise<Response>) { const x = await r; let body: any = null; try { body = await x.json(); } catch { /* none */ } return { status: x.status, body }; }

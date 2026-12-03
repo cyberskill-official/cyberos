@@ -14,7 +14,7 @@ import { requireUuid } from "@/domain/membership";
 import { mirrorObject } from "@/domain/mirror";
 import { actor, handle, json } from "../../../../_lib";
 
-export const POST = (req: Request, ctx: { params: Promise<{ uploadId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ uploadId: string }> }) => handle(req, async () => {
   const { uploadId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   const r = await bindAttachment(transitionClient(), { uploadId: requireUuid(uploadId, "uploadId"), actorId, requestId: requireUuid(b.requestId, "requestId") });
   if (mirrorConfigured()) after(async () => {

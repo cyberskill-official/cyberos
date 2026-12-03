@@ -6,12 +6,16 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
-import { setupSteps } from "@/ui/FirstRun";
+import { FirstRun, setupSteps, type SetupView } from "@/ui/FirstRun";
+import { GATE_SCREEN, ROLES as ALL_ROLES, roleDoes } from "@/ui/roles";
+import { offeredIn } from "@/domain/modules";
+import { screenOff } from "@/ui/load";
+import { offScreen } from "@/ui/ModuleOff";
 
-type S = { view: unknown; viewError: boolean; owner: boolean; god: boolean; admin: unknown; adminError: boolean; writes: string[] };
-const st = vi.hoisted(() => ({ view: null, viewError: false, owner: false, god: false, admin: null, adminError: false, writes: [] as string[] }) as S);
+type S = { view: unknown; viewError: boolean; owner: boolean; god: boolean; admin: unknown; adminError: boolean; writes: string[]; sdd: string };
+const st = vi.hoisted(() => ({ view: null, viewError: false, owner: false, god: false, admin: null, adminError: false, writes: [] as string[], sdd: "on" }) as S);
 vi.mock("@/db/server", () => {
   const client = {
     rpc: async (fn: string) => {
@@ -20,6 +24,7 @@ vi.mock("@/db/server", () => {
       if (fn === "my_projects") return { data: [], error: null };
       if (fn === "is_org_admin") return { data: st.owner, error: null };
       if (fn === "is_current_god") return { data: st.god, error: null };
+      if (fn === "module_state") return { data: st.sdd, error: null };   // every module on unless a test says: a state the mock did not answer reads as off
       return { data: false, error: null };
     },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "p@example.test", admitted_at: "2026-11-01T00:00:00Z" }, error: null }) }) }),
@@ -34,7 +39,7 @@ const decide = { kind: "decide", label: "x", href: "/projects/p1/packages/k/revi
 const project = (o: Record<string, unknown> = {}) => ({ project_id: "p1", name: "Pilot", is_approver: false, is_evidence_reviewer: false, approver: "Ann", evidence_reviewer: "Rae",
   project_team_case: "two", waiting: [], in_progress: [], recent: [], ...o });
 const render = async (projects: unknown[], o: Partial<S> = {}) => {
-  Object.assign(st, { viewError: false, owner: false, god: false, admin: null, adminError: false, ...o, view: { projects, admission: [] } });
+  Object.assign(st, { viewError: false, owner: false, god: false, admin: null, adminError: false, sdd: "on", ...o, view: { projects, admission: [] } });
   return renderToStaticMarkup(await Home({}));
 };
 const esc = (s: string) => s.replace(/'/g, "&#x27;");
@@ -74,7 +79,61 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(part(html, "organization")).toContain("1 person waits for admission.");
     expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
     expect(html).toContain('data-first-run="rule-override"');
-    expect(html).toContain("Its control stays in the detail of a screen where a gate is blocked.");
+    expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!, () => true));
+    expect(html).toContain("its control stays in the detail of a screen where a gate is blocked.");
+  });
+  it("with SDD off, the owner's setup part gives the core-only sentence and no project step (review round 2, L1)", async () => {
+    const off = (h: string) => h !== "/admin?tab=projects";
+    const html = await render([], { owner: true, admin: { pending: [{}], projects: [] }, sdd: "off" });
+    expect(part(html, "organization")).toContain(roleSentence("organization-owner", off));
+    expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner", () => true));
+    expect(part(html, "organization")).not.toMatch(/project/i);
+    // the owner's term is SDD's, so help does not list it: My work links no term while SDD is off (review round 4, M-1)
+    expect(html).not.toMatch(/href="\/help#term-/);
+    expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner", () => true));
+  });
+  it("with SDD off, the rule-override holder is told the right in its core-only form, naming no gate's screen (review round 3, L-C; review round 6, L2)", async () => {
+    const html = await render([], { owner: true, god: true, admin: { pending: [], projects: [] }, sdd: "off" });
+    const god = ALL_ROLES.find((r) => r.id === "rule-override")!;
+    expect(html).toContain('data-first-run="rule-override"');
+    expect(html).toContain(god.alone!.does);
+    expect(html).not.toContain("where a gate is blocked");
+    expect(offeredIn({ sdd: "on" }, GATE_SCREEN)).toBe(true);
+    expect(offeredIn({ sdd: "off" }, GATE_SCREEN)).toBe(false);
+  });
+  it("FirstRun given no offered offers the core and no module's part: the core-only forms, the core's setup steps, none a module owns (fail closed; review round 10, L1; round 11, L-a)", () => {
+    const god = ALL_ROLES.find((r) => r.id === "rule-override")!;
+    const html = renderToStaticMarkup(createElement(FirstRun, { projects: undefined, god: true,
+      setup: { pending: [{}], projects: [] } as unknown as SetupView }));
+    expect(html).toContain(god.alone!.does);
+    expect(html).not.toContain("where a gate is blocked");
+    expect(part(html, "organization")).toContain(roleSentence("organization-owner", (h) => offeredIn({}, h)));
+    expect(part(html, "organization")).toContain('href="/admin#admission"');
+    expect(part(html, "organization")).toContain("1 person waits for admission.");
+    expect(part(html, "organization")).not.toContain("Every setup step is done.");
+    expect(part(html, "organization")).not.toMatch(/project/i);
+  });
+  it("SDD's state unread: My work hides the projects as for off, but says the state could not be read, with no module_off code (review round 3, L-E)", async () => {
+    const html = await render([], { sdd: "maybe" });   // an answer outside on and off reads as unread (moduleStates)
+    expect(html).toContain('<div role="status" data-module-unread="sdd"><p>Whether SDD (Spec-Driven Delivery) is on could not be read just now; try again shortly.</p></div>');
+    expect(html).not.toContain("data-module-off");
+    expect(html).not.toContain("module_off");
+    expect(html).not.toContain("is off on this installation");
+    expect(html).not.toContain("Your projects");
+    const off = await render([], { sdd: "off" });
+    expect(off).toContain('data-module-off="sdd"'); expect(off).toContain("module_off [module:sdd:off]");
+  });
+  it("an SDD screen with SDD's state unread: the gate hides it and says unread, never off (review round 3, L-E)", async () => {
+    Object.assign(st, { sdd: "maybe" });
+    expect(await screenOff("/projects/[projectId]")).toMatchObject({ module: { id: "sdd" }, why: "unread" });
+    const html = renderToStaticMarkup((await offScreen("/projects/[projectId]"))!);
+    expect(html).toContain("<h1>SDD (Spec-Driven Delivery)</h1>");
+    expect(html).toContain('data-module-unread="sdd"');
+    expect(html).not.toContain("module_off");
+    Object.assign(st, { sdd: "off" });
+    expect(await screenOff("/projects/[projectId]")).toMatchObject({ module: { id: "sdd" }, why: "off" });
+    Object.assign(st, { sdd: "on" });
+    expect(await screenOff("/projects/[projectId]")).toBeNull();
   });
   it("neither owner nor holder: no setup part, no right said", async () => {
     const html = await render([project()]);

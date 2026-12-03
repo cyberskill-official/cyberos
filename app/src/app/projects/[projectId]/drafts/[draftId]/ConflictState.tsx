@@ -1,5 +1,6 @@
 "use client";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 // Spec §13 conflict state: both versions shown, nothing discarded; the author chooses how to continue. No live role of its own: the
 // screen's shared alert region announces the conflict (T-QUAL01-06, one region per message).
 import type { SaveResult } from "@/domain/drafts";
@@ -20,7 +21,7 @@ export function ConflictState({ conflict, busy = false, primary = false, onRetry
       <p>Someone saved a newer version while you were editing.</p>
       <p>Your contribution was kept as a conflict record (base version {conflict.yours.base_version}); the draft is now at version {conflict.current.version}. Nothing was lost.</p>
       <div className="app-cols-2">
-        <article><h3>Current version</h3><p><Term>Version</Term> {conflict.current.version}.</p><pre>{JSON.stringify(conflict.current.content, null, 2)}</pre></article>
+        <article><h3>Current version</h3><p><Term offered={OWN_MODULE_SCREEN}>Version</Term> {conflict.current.version}.</p><pre>{JSON.stringify(conflict.current.content, null, 2)}</pre></article>
         <article><h3>Your text</h3><p>Written on version {conflict.yours.base_version}.</p><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
       </div>
       <p>

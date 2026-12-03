@@ -8,7 +8,7 @@ import { handle } from "../../_lib";
 
 export const dynamic = "force-dynamic";
 
-export const GET = () => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   const r = await runProbe(probeChecks(transitionClient));
   return NextResponse.json(r, { status: r.status === "ok" ? 200 : 503, headers: { "cache-control": "no-store" } });
 });
