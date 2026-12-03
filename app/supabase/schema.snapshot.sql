@@ -1119,6 +1119,8 @@ GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.mirror_parity_runs TO servi
 CREATE TABLE public.module_core_writers (
   name text NOT NULL,
   does text NOT NULL,
+  kind text NOT NULL,
+  CONSTRAINT module_core_writers_kind_check CHECK ((kind = ANY (ARRAY['function'::text, 'owner session'::text]))),
   CONSTRAINT module_core_writers_pkey PRIMARY KEY (name)
 );
 ALTER TABLE public.module_core_writers ENABLE ROW LEVEL SECURITY;
@@ -6310,16 +6312,15 @@ begin
   if v_module is null then
     raise exception 'module_record_guard: % is not a declared record kind of a switchable module', tg_table_name;
   end if;
-  -- TRUNCATE (review round 1, L2): no client role holds the privilege (0064), so only the database's owner reaches here; the
-  -- staging reset (tests/db.ts) empties every table in one statement whatever the switch says, as forbid_truncate allows it
-  if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
+  -- TRUNCATE (review round 1, L2) is decided as any write: the owner's role passes by the owner-session way, the staging reset
+  -- included, which runs as that role; no setting lets another role past (revision v0.26.1)
   -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
   -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
   -- after it waits for the switch's commit and reads its result. Lock order (review round 3, M-A): the GOD record's lock first
   -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
   -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
   perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
-  if not module_write_allowed(v_module) then
+  if not module_write_allowed(v_module, tg_relid) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
   end if;
@@ -6383,21 +6384,29 @@ $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.module_stream_readers()
 
 -- module_write_allowed
-CREATE OR REPLACE FUNCTION public.module_write_allowed(p_module text)
+CREATE OR REPLACE FUNCTION public.module_write_allowed(p_module text, p_table regclass)
  RETURNS boolean
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_writer text := nullif(current_setting('cyberos.core_write', true), '');
+declare
+  v_writer text := nullif(current_setting('cyberos.core_write', true), '');
+  -- the session's role: the `role` setting SET ROLE sets ('none' when none is), else the login role; a security-definer function
+  -- changes neither (revision v0.26.1)
+  v_role name := coalesce(nullif(current_setting('role'), 'none'), session_user)::name;
 begin
   if module_state(p_module) = 'on' then return true; end if;
-  -- a transaction a declared core writer marked (ADR-014 point 4); an undeclared name is refused
-  if v_writer is not null and exists (select 1 from module_core_writers where name = v_writer) then return true; end if;
+  -- a transaction a declared function writer marked (ADR-014 point 4); any other name, an owner session's included, is refused
+  if v_writer is not null and exists (select 1 from module_core_writers where name = v_writer and kind = 'function') then return true; end if;
+  -- an owner-session writer (the restore, the upgrade): the session's role is a member of the role that owns the guarded table;
+  -- the branch applies only while the declaration lists such a writer (DEC-248 clause 1)
+  if exists (select 1 from module_core_writers where kind = 'owner session')
+     and pg_has_role(v_role, (select relowner from pg_class where oid = p_table), 'MEMBER') then return true; end if;
   -- SDD-GOD-02 (migration 0149) adds here: a GOD act that sets the switch aside is applying in this transaction (ADR-016)
   return false;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.module_write_allowed(p_module text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.module_write_allowed(p_module text, p_table regclass) TO service_role;
 
 -- move_org_admin
 CREATE OR REPLACE FUNCTION public.move_org_admin(p_to uuid, p_method text, p_actor uuid, p_request_id uuid)

@@ -22,9 +22,19 @@ export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpser
  *  signed-in user for the session client, as the database owner for the others, so a page that read with another client
  *  than the session one would show a non-member what RLS hides (#321 review L-2). A row RLS hides reads as absent
  *  ({ data: null, error: null }), as in supabase-js; more than one row returns an error, as maybeSingle does. Any query
- *  error (a wrong column, a permission error, concurrent reads tripping asRole) throws: it is a test bug, and returning it
+ *  error (a wrong column, a permission error) throws: it is a test bug, and returning it
  *  would read as "RLS hid it" to pages that ignore `error` (#324 review L-2). Embedded relations (`rel(...)`, `a:rel(...)`,
  *  one level of parentheses) are not implemented: they are dropped from the select and read as absent. */
+/** The harness's database calls, one at a time: PGlite is one connection, so a call under a role (asRole) must not overlap
+ *  another call, which would run under that role too, or another asRole, which asRole refuses. A route's parallel reads and
+ *  function calls are queued here in the order they were made (review round 8, H1). */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(f: () => Promise<T>): Promise<T> {
+  const run = queue.then(f, f);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 function fromTable(rls: boolean) {
   return (table: string) => {
     let cols = "*"; const orderBy: string[] = []; let lim = ""; const where: Array<[string, unknown, string?]> = []; const nulls: string[] = [];
@@ -33,7 +43,7 @@ function fromTable(rls: boolean) {
       const conds = [...where.map(([c, v, op], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" ${op ?? "="} $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
       const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
-      try { return (rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q()).rows; }
+      try { return (await serial(() => (rls ? asRole(state.db!, "authenticated", q, { sub: state.actor }) : q()))).rows; }
       catch (e) { throw new Error(`harness from("${table}"): ${(e as Error).message} (query: ${sql})`, { cause: e }); }
     };
     const maybeSingle = async () => {
@@ -58,18 +68,22 @@ function fromTable(rls: boolean) {
 export const ROW_FUNCTIONS = new Set(["module_status"]);
 
 function fakeClient(rls = false) {
+  /** A function call runs as PostgREST runs it, never as the database's owner (which the module guard accepts as an owner
+   *  session, ADR-014 point 4; review round 8, H1): the session client as the signed-in user (authenticated), the others as
+   *  service_role. */
+  const asCaller = <T>(f: () => Promise<T>) => serial(() => (rls ? asRole(state.db!, "authenticated", f, { sub: state.actor }) : asRole(state.db!, "service_role", f)));
   return {
     from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const keys = Object.keys(args);
       const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;
       if (ROW_FUNCTIONS.has(fn)) {   // as PostgREST answers a function returning a table: every row, as an array of objects
-        try { return { data: (await state.db!.query<{ r: unknown }>(`select to_jsonb(t) as r from ${call} t`, keys.map((k) => args[k]))).rows.map((x) => x.r), error: null }; }   // JSON values: a time as text
+        try { return { data: (await asCaller(() => state.db!.query<{ r: unknown }>(`select to_jsonb(t) as r from ${call} t`, keys.map((k) => args[k])))).rows.map((x) => x.r), error: null }; }   // JSON values: a time as text
         catch (e) { return { data: null, error: { message: (e as Error).message } }; }
       }
       const sql = `select ${call} as r`;
       const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
-      try { const r = await state.db!.query<{ r: unknown }>(sql, vals); return { data: r.rows[0]?.r ?? null, error: null }; }
+      try { const r = await asCaller(() => state.db!.query<{ r: unknown }>(sql, vals)); return { data: r.rows[0]?.r ?? null, error: null }; }
       catch (e) { return { data: null, error: { message: (e as Error).message } }; }
     },
     storage: { from: (bucket: string) => ({

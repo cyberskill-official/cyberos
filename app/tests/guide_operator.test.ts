@@ -271,7 +271,7 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
       expect(sentence, sentence).toMatch(/every table (except the AI key table|the backup holds|against the manifest)/);
     expect(g).toContain("cover every table except the AI key table (section 7");
     // the restore is the core's declared writer; the guide says so
-    expect(core.coreWriters).toEqual(expect.arrayContaining([expect.objectContaining({ name: "restore", by: "script", path: "installer/restore-export.mjs" })]));
+    expect(core.coreWriters).toEqual(expect.arrayContaining([expect.objectContaining({ name: "restore", by: "owner session", path: "installer/restore-export.mjs" })]));
     expect(g).toContain("it is the core's declared restore writer");
     // the upgrade's known limit names the code the database raises while SDD is off
     expect(g).toContain(`Known limit of this release: the upgrade does not switch SDD on for its migrations`);

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { as, boot, state, serverMock, res } from "./api/_harness";
-import { U } from "./db";
+import { U, asRole } from "./db";
 import { MODULES, PART_OPERATIONS, moduleOf, moduleOffIn, moduleOffMessage, moduleOffStatement, offeredIn, shownState, type ModuleStates, servedPath } from "@/domain/modules";
 import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
@@ -208,7 +208,9 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
     await setSdd("off");
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body.skipped).toBe("module sdd off");
-    await expect(state.db!.query(`select expire_jobs()`)).rejects.toThrow(/\[module:sdd:off\]/);   // nothing ends them while off
+    // nothing ends them while off: under service_role, as the job's request runs (the login role here is the tables' owner, an
+    // owner session the guard accepts; ADR-014 point 4, revision v0.26.1)
+    await expect(asRole(state.db!, "service_role", () => state.db!.query(`select expire_jobs()`))).rejects.toThrow(/\[module:sdd:off\]/);
     expect(await stored()).toEqual(asStored);
     await setSdd("on");
     expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body).toMatchObject({ attempted: 0 });   // the expired job is never sent

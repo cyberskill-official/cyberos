@@ -13,7 +13,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { openLocalAt, seed, U } from "../db";
+import { asRole, openLocalAt, seed, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
 import { main } from "../../installer/cli.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
@@ -133,8 +133,8 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     expect(await states(db)).toEqual({ sdd: "off", evolve: "on" });
     const rows = await tableRows(db, FLAG_TABLES);
     for (const [t, v] of Object.entries(before)) expect(kept(rows[t], v), t).toEqual(v);
-    // the upgraded installation's SDD is still off: its record kinds refuse a write (0144's trigger)
-    await expect(db.query(`update projects set name = name`)).rejects.toThrow(/\[module:sdd:off\]/);
+    // the upgraded installation's SDD is still off: its record kinds refuse a request's write (service_role; 0144's trigger)
+    await expect(asRole(db, "service_role", () => db.query(`update projects set name = name`))).rejects.toThrow(/\[module:sdd:off\]/);
   });
 
   it("an upgrade with SDD off that fails at its deploy: the printed procedure restores the backup taken with SDD off whole", async () => {

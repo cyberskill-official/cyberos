@@ -11,7 +11,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { SCHEMA_MIGRATION } from "@/domain/export";
 import { MODULES } from "@/domain/modules";
-import { openLocal, seed, U } from "../db";
+import { asRole, openLocal, seed, U } from "../db";
 import { fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, excludedTables, restoreExport } from "../../installer/restore-export.mjs";
 import { tableRows } from "./_installed";
@@ -77,9 +77,9 @@ describe.each([
     expect(await tableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
     expect(await sddRows(target)).toEqual(before);
     expect(await states(target)).toEqual({ sdd: "off", evolve });
-    // the restore's mark ended with its transaction: SDD is off there as it was here
+    // SDD is off there as it was here: a request's write (service_role) is refused; the restore wrote as the owner's role
     const project = (await target.query<{ id: string }>(`select id from projects limit 1`)).rows[0].id;
-    await expect(target.query(`update projects set name = name where id = $1`, [project])).rejects.toThrow(OFF);
+    await expect(asRole(target, "service_role", () => target.query(`update projects set name = name where id = $1`, [project]))).rejects.toThrow(OFF);
     await set(target, "sdd", "on");
     await target.query(`update projects set name = 'Renamed after the restore' where id = $1`, [project]);
     expect((await target.query<{ name: string }>(`select name from projects where id = $1`, [project])).rows[0].name).toBe("Renamed after the restore");

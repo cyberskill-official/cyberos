@@ -63,9 +63,12 @@ export type EventSource =
   | { fn: string };
 export type EventKind = { kind: string; source: EventSource };
 
-/** A declared core writer (ADR-014 point 4): a database function, or the installer's restore script, that may write a switchable
- *  module's record kinds while that module is off; it marks its transaction with `cyberos.core_write = <name>`. */
-export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "script"; path: string };
+/** A declared core writer (ADR-014 points 1 and 4; revision v0.26.1): what may write a switchable module's record kinds while
+ *  that module is off, by its kind. A `function` (end_admission, the owner's handover) marks its own transaction with
+ *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
+ *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
+ *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
+export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "owner session"; path: string };
 
 export type ModuleEntry = {
   /** The identifier: the name in lower case, never changed (REQ-MOD-01). */
@@ -130,7 +133,9 @@ const CORE: ModuleEntry = {
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
-    { name: "restore", does: "the restore of a backup", by: "script", path: "installer/restore-export.mjs" },
+    { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
+    // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
+    { name: "upgrade", does: "the upgrade's migrations", by: "owner session", path: "installer/apply.mjs" },
   ],
 };
 
