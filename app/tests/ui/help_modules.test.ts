@@ -12,7 +12,7 @@ const SYNTHETIC = vi.hoisted(() => ({ term: "Rehearsal module term", explain: "A
 vi.mock("@/domain/modules", async (orig) => {
   const m = await orig<typeof import("@/domain/modules")>();
   const rehearsal = { id: "rehearsal", name: "REHEARSAL", switchable: true, screens: [], operations: [], jobs: [], recordKinds: [], eventKinds: [],
-    readsStreamOf: [], terms: [SYNTHETIC] };
+    streamReaders: [], terms: [SYNTHETIC] };
   return { ...m, MODULES: [...m.MODULES, rehearsal] };
 });
 vi.mock("@/db/server", () => {

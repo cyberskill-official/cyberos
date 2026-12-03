@@ -1,11 +1,13 @@
 // The module declaration, declared once (spec §24 REQ-MOD-01, REQ-MOD-02, REQ-MOD-09; ADR-014 point 1, ADR-015 point 2; plan §22;
 // DEC-248 clause 1; T-MOD01-01). Each module, and the core under the id `core`, which is never switchable, names its screens (page
-// paths), operations (route paths), jobs (`vercel.json` cron paths), record kinds (tables), event kinds, the modules whose stream it
-// reads, and help's glossary terms. tests/modules_declaration.test.ts pins every page file, route file and cron job to exactly one
+// paths), operations (route paths), jobs (`vercel.json` cron paths), record kinds (tables), event kinds, the modules permitted to
+// read its events (its stream readers), and help's glossary terms. tests/modules_declaration.test.ts pins every page file, route file and cron job to exactly one
 // entry; help reads the terms from here (src/ui/help.ts). The database's switchable ids (migration 0143) are tested equal to this
 // file (tests/modules_switch.test.ts, T-MOD01-02); its declared record kinds, its record-kind triggers and its core writers'
-// table (migration 0144) too (tests/db/module_record_guard.test.ts, T-MOD01-03). The guard at every entry reads this file: the
-// route wrapper (app/src/app/api/_lib.ts), the page loader (screenOff and offered in app/src/ui/load.ts) and the job routes.
+// table (migration 0144) too (tests/db/module_record_guard.test.ts, T-MOD01-03); its event kinds, stream readers and module ids
+// in the stream (migration 0145) too (tests/module_events.test.ts, tests/module_events_reader.test.ts, T-MOD01-05). The guard at
+// every entry reads this file: the route wrapper (app/src/app/api/_lib.ts), the page loader (screenOff and offered in
+// app/src/ui/load.ts) and the job routes.
 //
 // A path pattern is exact, segment by segment, where a `[name]` segment stands for any one segment; a pattern ending in `/*` also
 // covers every path below it. The screens, operations and jobs of the entries never overlap: each path matches one pattern at most.
@@ -41,10 +43,19 @@ export function moduleOffIn(message: string | undefined, modules: readonly Modul
   return id ? modules.find((m) => m.id === id && m.switchable) ?? null : null;
 }
 
-/** What publishes an event kind (ADR-015 point 2): the insert of a record of the kind, optionally only where columns hold the
- *  given values, or the change of one column to a value (`to`) or from null to any value (`set`); or a database function itself. */
+/** What publishes an event kind (ADR-015 point 2; REQ-MOD-08): the insert of a record of the kind, optionally only where columns
+ *  hold the given values, or an update that changes one column to a value (`to`) or from null to a value (`set`); or a database
+ *  function itself, which names the actor, the subject and the digest (`set_module_state` for `module_switched`). For a record
+ *  kind the event's subject is the row's `id`, its actor the row's `actor` column, and its digest the row's stored digest column
+ *  (`digest`) where the declaration names one, otherwise the SHA-256 of the row's canonical form (migration 0145,
+ *  module_record_sha256). `actor: null` marks a kind whose row does not record who made the change (membership_ended). */
 export type EventSource =
-  | { recordKind: string; on: { insert: true; where?: Record<string, string | number> } | { column: string; to: string } | { column: string; set: true } }
+  | {
+      recordKind: string;
+      on: { insert: true; where?: Record<string, string | number> } | { column: string; to: string } | { column: string; set: true };
+      actor: string | null;
+      digest?: string;
+    }
   | { fn: string };
 export type EventKind = { kind: string; source: EventSource };
 
@@ -68,8 +79,12 @@ export type ModuleEntry = {
   jobs: readonly string[];
   recordKinds: readonly string[];
   eventKinds: readonly EventKind[];
-  /** The modules whose events this module may read (ADR-014 point 1, ADR-015 point 3). None in the first release (D-048). */
-  readsStreamOf: readonly string[];
+  /** The modules permitted to read this module's events: the publisher's list of its readers (REQ-MOD-02 "which other module
+   *  may read its events", REQ-MOD-07; ADR-015 point 3, whose proposed name for it is `readsStreamOf`). read_module_events
+   *  (migration 0145) refuses `[module:stream_not_permitted]` to a reader no entry lists, and gives a listed reader the events of
+   *  the modules that list it. The declaration changes only with a release, so no screen and no request grants a reader. None in
+   *  the first release (D-048): the test reader `probe` is declared only in tests/module_events_reader.test.ts. */
+  streamReaders: readonly string[];
   /** Help's glossary terms of this module, listed only while it is on (REQ-MOD-02). */
   terms: readonly Term[];
   /** The core only: the writers the record-kind trigger accepts while a module is off. */
@@ -102,9 +117,10 @@ const CORE: ModuleEntry = {
     "provider_keys", "provider_key_events",
     "module_switches",                  // the switch's history (migration 0143)
     "module_record_kinds", "module_core_writers",   // the declaration's mirror in the database (migration 0144)
+    "module_events",                    // the stream (migration 0145; ADR-015 point 1)
   ],
   eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
-  readsStreamOf: [],
+  streamReaders: [],
   terms: [],
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
@@ -144,34 +160,37 @@ const SDD: ModuleEntry = {
   // REQ-MOD-08: a revision made ready, the gate verdicts, a delivery version submitted, an assessment, a regeneration proof, a
   // review, an independent review, a finding raised and resolved, a release, and a membership, approver or evidence-reviewer change
   eventKinds: [
-    { kind: "revision_ready", source: { recordKind: "package_revisions", on: { column: "status", to: "ready" } } },
-    { kind: "gate1_verdict", source: { recordKind: "decisions", on: { insert: true, where: { gate: 1 } } } },
-    { kind: "gate2_verdict", source: { recordKind: "decisions", on: { insert: true, where: { gate: 2 } } } },
-    { kind: "delivery_submitted", source: { recordKind: "submissions", on: { insert: true } } },
-    { kind: "assessment_recorded", source: { recordKind: "assessments", on: { insert: true } } },
-    { kind: "regeneration_proof_recorded", source: { recordKind: "proofs", on: { insert: true } } },
-    { kind: "review_recorded", source: { recordKind: "reviews", on: { insert: true } } },
-    { kind: "delivery_review_recorded", source: { recordKind: "submission_reviews", on: { insert: true } } },
-    { kind: "independent_review_recorded", source: { recordKind: "independent_reviews", on: { insert: true } } },
-    { kind: "finding_raised", source: { recordKind: "findings", on: { insert: true } } },
-    { kind: "finding_resolution_recorded", source: { recordKind: "finding_resolutions", on: { insert: true } } },
-    { kind: "review_finding_resolved", source: { recordKind: "review_finding_resolutions", on: { insert: true } } },
-    { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true } } },
-    { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true } } },
-    { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true } } },
-    { kind: "approver_assigned", source: { recordKind: "approver_assignments", on: { insert: true } } },
-    { kind: "approver_ended", source: { recordKind: "approver_assignments", on: { column: "effective_to", set: true } } },
-    { kind: "evidence_reviewer_designated", source: { recordKind: "evidence_reviewer_designations", on: { insert: true } } },
-    { kind: "evidence_reviewer_ended", source: { recordKind: "evidence_reviewer_designations", on: { column: "effective_to", set: true } } },
+    { kind: "revision_ready", source: { recordKind: "package_revisions", on: { column: "status", to: "ready" }, actor: "ready_by", digest: "content_sha256" } },
+    { kind: "gate1_verdict", source: { recordKind: "decisions", on: { insert: true, where: { gate: 1 } }, actor: "actor_id" } },
+    { kind: "gate2_verdict", source: { recordKind: "decisions", on: { insert: true, where: { gate: 2 } }, actor: "actor_id" } },
+    { kind: "delivery_submitted", source: { recordKind: "submissions", on: { insert: true }, actor: "submitter_id", digest: "content_sha256" } },
+    { kind: "assessment_recorded", source: { recordKind: "assessments", on: { insert: true }, actor: "assessor_id" } },
+    { kind: "regeneration_proof_recorded", source: { recordKind: "proofs", on: { insert: true }, actor: "assessed_by" } },
+    { kind: "review_recorded", source: { recordKind: "reviews", on: { insert: true }, actor: "reviewer_id" } },
+    { kind: "delivery_review_recorded", source: { recordKind: "submission_reviews", on: { insert: true }, actor: "reviewer_id" } },
+    { kind: "independent_review_recorded", source: { recordKind: "independent_reviews", on: { insert: true }, actor: "recorded_by" } },
+    { kind: "finding_raised", source: { recordKind: "findings", on: { insert: true }, actor: "raised_by" } },
+    { kind: "finding_resolution_recorded", source: { recordKind: "finding_resolutions", on: { insert: true }, actor: "actor_id" } },
+    { kind: "review_finding_resolved", source: { recordKind: "review_finding_resolutions", on: { insert: true }, actor: "actor_id" } },
+    { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true }, actor: "actor_id", digest: "content_sha256" } },
+    { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true }, actor: "created_by" } },
+    // a membership's row does not record who ended it (remove_member, remove_member_by_owner and end_admission set effective_to
+    // only): published with no actor until a revision says where the ender is kept (T-MOD01-05, reported as a gap)
+    { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: null } },
+    // an approver change is a new assignment: appoint_approver, the only writer that ends one, assigns the next in the same
+    // transaction, so approver_assigned is the change; T-MOD01-01's approver_ended, whose row names no actor either, is not declared
+    { kind: "approver_assigned", source: { recordKind: "approver_assignments", on: { insert: true }, actor: "created_by" } },
+    { kind: "evidence_reviewer_designated", source: { recordKind: "evidence_reviewer_designations", on: { insert: true }, actor: "designated_by" } },
+    { kind: "evidence_reviewer_ended", source: { recordKind: "evidence_reviewer_designations", on: { column: "effective_to", set: true }, actor: "ended_by" } },
   ],
-  readsStreamOf: [],
+  streamReaders: [],
   terms: TERMS,
 };
 
 // Until revision v0.27 EVOLVE holds its identifier and name and nothing else (REQ-MOD-02).
 const EVOLVE: ModuleEntry = {
   id: "evolve", name: "EVOLVE", switchable: true,
-  screens: [], operations: [], jobs: [], recordKinds: [], eventKinds: [], readsStreamOf: [], terms: [],
+  screens: [], operations: [], jobs: [], recordKinds: [], eventKinds: [], streamReaders: [], terms: [],
 };
 
 export const MODULES: readonly ModuleEntry[] = [CORE, SDD, EVOLVE];
