@@ -1,6 +1,7 @@
 import { arrange } from "@/ui/roles";
 import Link from "next/link";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { StageLine } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
@@ -50,7 +51,7 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
           {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · <details className="app-inline-block"><summary>manifest and run</summary><code>manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</code></details></>}
           {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
-        : <p><em><Term>Delivery acceptance (Gate 2)</Term> is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
+        : <p><em><Term offered={OWN_MODULE_SCREEN}>Delivery acceptance (Gate 2)</Term> is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
       {/* only a named run can be cited (DEC-133): a run that matches the output only by a short or full id is listed below but cannot be */}
@@ -141,7 +142,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
           {/* one person (REQ-TEAM-03): the independent review of this exact version stands in for the other member's review */}
-          {v.team_case === "one" && !s.decision && <p><strong><Term>Independent review</Term> of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
+          {v.team_case === "one" && !s.decision && <p><strong><Term offered={OWN_MODULE_SCREEN}>Independent review</Term> of this exact version:</strong> {s.review_condition_met ? "recorded — it takes the place of the review by another member"
             : <em>required — {TEAM_CODES.independent_review_missing.sentence}</em>}</p>}
           {v.team_case !== "one" && s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
@@ -172,8 +173,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {/* the latest version open, earlier versions folded with everything they hold (REQ-UI-04) */}
-      {latest && <Panel title={`Version ${latest.version}`}><p><strong><Term>Version</Term> {latest.version} — {latest.output_ref}{latest.decision   // title(latest), its gate linked to help (REQ-DAY-08)
-        ? <> — <Term>Delivery acceptance (Gate 2)</Term>: ACCEPTED</> : null}{latest.is_current_revision ? "" : " — Out of date"}</strong></p>{version(latest)}</Panel>}
+      {latest && <Panel title={`Version ${latest.version}`}><p><strong><Term offered={OWN_MODULE_SCREEN}>Version</Term> {latest.version} — {latest.output_ref}{latest.decision   // title(latest), its gate linked to help (REQ-DAY-08)
+        ? <> — <Term offered={OWN_MODULE_SCREEN}>Delivery acceptance (Gate 2)</Term>: ACCEPTED</> : null}{latest.is_current_revision ? "" : " — Out of date"}</strong></p>{version(latest)}</Panel>}
       {earlier.length > 0 && <Panel title="Earlier versions">
         <p>Each earlier version keeps everything it held; nothing carries over to a later one.</p>
         {earlier.map((s) => <details key={s.id}><summary>{title(s)}</summary>{version(s)}</details>)}

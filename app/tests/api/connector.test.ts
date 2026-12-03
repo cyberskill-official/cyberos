@@ -21,7 +21,7 @@ describe("connector over HTTP", () => {
     as(U.demo);
     const code = (await res(codes(req("POST", { requestId: rid() })))).body.code;
     const p = await res(pair(req("POST", { code, deviceName: "mac" }))); expect(p.status).toBe(201); const token = p.body.device_token; expect(token).toMatch(/^cyb_/);
-    expect((await res(claim(req("POST")))).status).toBe(401);
+    expect((await res(claim(req("POST", undefined, "http://test.local/api/v1/connector/claim")))).status).toBe(401);   // the route's own address (review round 10, L4)
     expect((await res(claim(auth("cyb_wrong_token_value_xxxxxxxx")))).status).toBe(403);
     expect((await res(claim(auth(token)))).body.status).toBe("none");
     const local = (await state.db!.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('lm', 'lmstudio', 'local', 'm', true, 'T1') returning id`)).rows[0].id;

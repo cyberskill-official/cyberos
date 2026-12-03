@@ -1,5 +1,6 @@
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { StageLine } from "@/ui/StageLine";
 import { loadPackageStage } from "@/ui/stage";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
@@ -29,7 +30,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
       <h1>Revision #{v.revision.rev} — <span className="app-upper">{v.revision.status}</span></h1>
       {(v.revision.id === v.current_approved_revision || v.revision.out_of_date) && <p><strong>{v.revision.id === v.current_approved_revision ? "The current approved revision." : ""}{v.revision.out_of_date ? " Out of date (superseded scope: its predecessor is no longer the current approved revision)." : ""}</strong></p>}
-      <p data-purpose>One exact revision of the plan, read and approved at <Term>Plan approval (Gate 1)</Term>.</p>
+      <p data-purpose>One exact revision of the plan, read and approved at <Term offered={OWN_MODULE_SCREEN}>Plan approval (Gate 1)</Term>.</p>
       <details className="app-inline-block"><summary>Subject fingerprint</summary><code>{v.revision.content_sha256}</code></details>
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />

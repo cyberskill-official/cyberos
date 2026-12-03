@@ -285,7 +285,11 @@ describe("only the declared writers set the mark and only the acceptance reads i
   });
   it("every function of the snapshot is read as one (name, header, body), overloads included (review round 9, L1)", () => {
     expect(functionDefs.length).toBe((snapshot.match(/^CREATE (?:OR REPLACE )?FUNCTION /gm) ?? []).length);
-    expect(functionDefs.length).toBeGreaterThan(functionBodies.size - 1);
+    // each match is one function: its header holds its own RETURNS and LANGUAGE and runs into no other definition (review round 10, L3)
+    for (const d of functionDefs) {
+      expect(d.header, d.name).toMatch(/\bRETURNS\b[\s\S]*\bLANGUAGE\b/);
+      expect(d.header, d.name).not.toMatch(/CREATE (?:OR REPLACE )?FUNCTION/);
+    }
     expect(functionDefs.some((d) => /SET search_path TO 'public'/.test(d.header))).toBe(true);   // a header's clauses are what is read
     expect(functionDefs.some((d) => d.body.includes("pg_advisory_xact_lock_shared"))).toBe(true);
   });
@@ -294,19 +298,28 @@ describe("only the declared writers set the mark and only the acceptance reads i
     // as its invoker can change it, by a statement, by set_config on the role setting, or by its own role clause. None may exist in
     // any function, so no call moves a request to the owner's role. The probe strings are assembled so that privileges.test.ts's
     // scan of the tests (F-09) does not read them as one.
-    const sets = /set_config\(\s*'role'|\bset\s+(local\s+|session\s+)?role\b|\breset\s+role\b/i;
+    // A set_config whose setting is not a literal could name the role, so none is allowed; the role setting quoted is the role
+    // (review round 10, L3).
+    const sets = /set_config\(\s*'role'|set_config\(\s*[^'\s]|\bset\s+(local\s+|session\s+)?"?role"?(?![a-z_])|\breset\s+"?role"?(?![a-z_])/i;
     const sql = (b: string) => b.replace(/--.*$/gm, "");   // comments aside (module_write_allowed's names the statement)
     expect(functionDefs.filter((d) => sets.test(sql(d.body))).map((d) => d.name)).toEqual([]);
-    expect(functionDefs.filter((d) => /\bSET\s+role\b/i.test(d.header)).map((d) => d.name)).toEqual([]);
+    expect(functionDefs.filter((d) => /\bSET\s+"?role"?(?![a-z_])/i.test(d.header)).map((d) => d.name)).toEqual([]);
     expect(snapshot).not.toMatch(/\bALTER\s+FUNCTION\b[^;]*\bSET\s+role\b/i);
     // dynamic SQL is what a text scan cannot read: the functions that run it are pinned, so a new one is read before it is added
     // (export_snapshot, a security-definer function, which could not change the role, builds its reads of each table from the catalog)
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name)).toEqual(["export_snapshot"]);
+    expect(functionDefs.find((d) => d.name === "export_snapshot")!.header).toMatch(/\bSECURITY DEFINER\b/);   // why it cannot change the role
     // the scan is not blind
     const r = "ro" + "le";
     expect(sets.test(`perform set_config('${r}', 'postgres', true);`)).toBe(true);
     expect(sets.test(`set local ${r} postgres;`)).toBe(true);
     expect(sets.test(`reset ${r};`)).toBe(true);
+    expect(sets.test(`set "${r}" to postgres;`)).toBe(true);
+    expect(sets.test(`set local "${r}" postgres;`)).toBe(true);
+    expect(sets.test(`perform set_config(v_setting, 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform set_config( '${r}', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform set_config('cyberos.core_write', 'x', true);`)).toBe(false);
+    expect(sets.test(`update users set ${r}s = 1;`)).toBe(false);
     expect(sets.test(sql(`-- what set ${r} sets`))).toBe(false);
   });
   it("nothing the application serves names the mark in its code (comments aside): no route, page or job can set it", () => {

@@ -6,8 +6,10 @@ import { moduleOffIn } from "@/domain/modules";
 // first number with the screen; this part asks GET /api/v1/me/turn again every 60 seconds while the page is visible and sets the
 // number and document.title. A failed read shows "not known", never zero. A person not yet admitted sees 0 and nothing is asked.
 // It stores nothing, on the server or in the browser. When the route answers that the count's module is off (module_off, read from
-// the code the answer carries), the part stops asking and the count and the title's number go, as the server-rendered frame leaves
-// them out while the module is off (T-MOD01-08 audit, L-5); a reload shows the count again once the module is on.
+// the code the answer carries), the count and the title's number go, as the server-rendered frame leaves them out while the module
+// is off (T-MOD01-08 audit, L-5); the part keeps asking every 60 seconds, so once the module is on again the next numeric answer
+// shows the count again without a reload (review round 10, M1). A new number the server renders (router.refresh) replaces the shown
+// one at once.
 export const TURN_INTERVAL_MS = 60_000;
 /** The read's answer when the count's module is off. */
 export const TURN_OFF = "module_off" as const;
@@ -28,8 +30,8 @@ export async function readTurn(): Promise<TurnRead> {
 }
 
 /** The refresh, apart from React so a fake clock can drive it: every interval, and when the page becomes visible again, one read
- *  while the page is visible; the answer goes to `set`. A TURN_OFF answer is the last: the refresh stops itself. Returns the stop
- *  function. */
+ *  while the page is visible; the answer goes to `set`. A TURN_OFF answer hides the count but does not stop the refresh: a later
+ *  numeric answer shows it again. Returns the stop function. */
 export function startTurnRefresh(o: { doc: { visibilityState: string; addEventListener(t: "visibilitychange", f: () => void): void; removeEventListener(t: "visibilitychange", f: () => void): void }; read: () => Promise<TurnRead>;
   set: (n: TurnRead) => void; interval?: number }): () => void {
   let stopped = false;
@@ -39,7 +41,6 @@ export function startTurnRefresh(o: { doc: { visibilityState: string; addEventLi
     const n = await o.read();
     if (stopped) return;
     o.set(n);
-    if (n === TURN_OFF) stop();
   };
   const id = setInterval(() => { void tick(); }, o.interval ?? TURN_INTERVAL_MS);
   const onVisible = () => { void tick(); };
@@ -47,8 +48,17 @@ export function startTurnRefresh(o: { doc: { visibilityState: string; addEventLi
   return stop;
 }
 
+/** What the frame shows for one read: nothing while the count's module is off, else the number or "not known". */
+export function TurnCountView({ n }: { n: TurnRead }) {
+  if (n === TURN_OFF) return null;
+  return <span className="app-turn-count" data-turn-count={n === null ? "unknown" : n} aria-label={`Waiting on you: ${countText(n)}`}>{countText(n)}</span>;
+}
+
 export function TurnCount({ initial, poll = true }: { initial: number | null; poll?: boolean }) {
   const [n, setN] = useState<TurnRead>(initial);
+  // A new server-rendered number (router.refresh) replaces the shown one; useState alone would keep the first.
+  const [shownInitial, setShownInitial] = useState(initial);
+  if (initial !== shownInitial) { setShownInitial(initial); setN(initial); }
   useEffect(() => {
     document.title = n === TURN_OFF ? TITLE : titleFor(n);
   }, [n]);
@@ -56,6 +66,5 @@ export function TurnCount({ initial, poll = true }: { initial: number | null; po
     if (!poll) return;
     return startTurnRefresh({ doc: document, read: () => readTurn(), set: setN });
   }, [poll]);
-  if (n === TURN_OFF) return null;
-  return <span className="app-turn-count" data-turn-count={n === null ? "unknown" : n} aria-label={`Waiting on you: ${countText(n)}`}>{countText(n)}</span>;
+  return <TurnCountView n={n} />;
 }

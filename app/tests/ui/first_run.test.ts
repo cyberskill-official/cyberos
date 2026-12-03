@@ -6,9 +6,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
-import { setupSteps } from "@/ui/FirstRun";
+import { FirstRun, setupSteps, type SetupView } from "@/ui/FirstRun";
+import { NOTHING_OFFERED } from "@/ui/terms";
 import { GATE_SCREEN, ROLES as ALL_ROLES, roleDoes } from "@/ui/roles";
 import { offeredIn } from "@/domain/modules";
 import { screenOff } from "@/ui/load";
@@ -100,6 +101,15 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(html).not.toContain("where a gate is blocked");
     expect(offeredIn({ sdd: "on" }, GATE_SCREEN)).toBe(true);
     expect(offeredIn({ sdd: "off" }, GATE_SCREEN)).toBe(false);
+  });
+  it("FirstRun given no offered offers nothing: the core-only forms, no setup step a module owns (fail closed; review round 10, L1)", () => {
+    const god = ALL_ROLES.find((r) => r.id === "rule-override")!;
+    const html = renderToStaticMarkup(createElement(FirstRun, { projects: undefined, god: true,
+      setup: { pending: [{}], projects: [] } as unknown as SetupView }));
+    expect(html).toContain(god.alone!.does);
+    expect(html).not.toContain("where a gate is blocked");
+    expect(part(html, "organization")).toContain(roleSentence("organization-owner", NOTHING_OFFERED));
+    expect(part(html, "organization")).not.toMatch(/project/i);
   });
   it("SDD's state unread: My work hides the projects as for off, but says the state could not be read, with no module_off code (review round 3, L-E)", async () => {
     const html = await render([], { sdd: "maybe" });   // an answer outside on and off reads as unread (moduleStates)

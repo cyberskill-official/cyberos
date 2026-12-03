@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
@@ -212,13 +213,13 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
       {/* W1R-F1 (DEC-349): one person needs no evidence reviewer; say so, and how a second person is added (project page) */}
-      {alone ? <p><Term>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
+      {alone ? <p><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
         The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins and is designated.{" "}
         {addHow("Add a second person")}</p>
-      : onePerson ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person counts on this project</strong>.{" "}
-        {viewerApproves ? "You assess" : `${approver ?? "The approver"} assesses`} deliveries, and each gate needs an <Term term="Independent review">independent review</Term>.{" "}
+      : onePerson ? <p><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: <strong>not needed while one person counts on this project</strong>.{" "}
+        {viewerApproves ? "You assess" : `${approver ?? "The approver"} assesses`} deliveries, and each gate needs an <Term offered={OWN_MODULE_SCREEN} term="Independent review">independent review</Term>.{" "}
         {addHow("Add a second person")}</p>
-      : <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
+      : <p><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
         <button ref={(el) => { triggers.current.reviewer = el; }} aria-label={`${reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"} for ${name}`} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
           disabled={busy || reviewerChoices.length === 0} onClick={() => toggle("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>
         {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}{" "}
