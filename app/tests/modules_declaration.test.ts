@@ -40,9 +40,15 @@ describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
     expect([...MODULE_CODES]).toEqual(["module_off", "not_owner", "stream_not_permitted"]);
     expect(moduleOffCode("sdd")).toBe("[module:sdd:off]");
   });
-  it("help's glossary terms are SDD's (REQ-MOD-02)", () => {
-    expect(MODULES.find((m) => m.id === "sdd")!.terms).toBe(TERMS);
-    expect(MODULES.filter((m) => m.id !== "sdd").flatMap((m) => m.terms)).toEqual([]);
+  it("help's glossary terms: the organization owner's is the core's, every other SDD's, each term once (REQ-MOD-02)", () => {
+    const of = (id: string) => MODULES.find((m) => m.id === id)!.terms;
+    expect(of("core").map((t) => t.term)).toEqual(["Organization owner"]);
+    expect(of("sdd")).toEqual(TERMS.filter((t) => t.term !== "Organization owner"));
+    expect(of("evolve")).toEqual([]);
+    const all = MODULES.flatMap((m) => m.terms);
+    expect(all).toHaveLength(TERMS.length);
+    expect(new Set(all)).toEqual(new Set(TERMS));
+    expect(TERMS.filter((t) => /\bGOD\b|holder/i.test(t.term))).toEqual([]);   // no GOD holder term to declare under the core
   });
   it("no module permits a reader of its events in the first release, and only declared modules could be named (D-048)", () => {
     // streamReaders is the publisher's list of the modules that may read its events (REQ-MOD-02); the test reader `probe` is

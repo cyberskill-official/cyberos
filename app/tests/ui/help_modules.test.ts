@@ -32,7 +32,9 @@ import { helpTerms } from "@/ui/help";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const html = async () => renderToStaticMarkup(await Help({ searchParams: Promise.resolve({}) }));
 const listed = (h: string) => [...h.matchAll(/<div id="term-([^"]+)"><dt>/g)].map((m) => m[1]);
-const sddIds = TERMS.map((t) => termId(t.term));
+const CORE_TERM = TERMS.find((t) => t.term === "Organization owner")!;
+const coreIds = [termId(CORE_TERM.term)];   // the core's, listed whatever the states
+const sddIds = TERMS.filter((t) => t !== CORE_TERM).map((t) => termId(t.term));
 const syntheticId = termId(SYNTHETIC.term);
 
 beforeEach(() => { state.states = { sdd: "on", evolve: "off", rehearsal: "on" }; state.asked = []; });
@@ -44,20 +46,29 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
   });
   it("a module added to the declaration, switched on, appears in help with its sentence, with no other edit", async () => {
     const h = await html();
-    expect(listed(h)).toEqual([...sddIds, syntheticId]);
+    expect(listed(h)).toEqual([...coreIds, ...sddIds, syntheticId]);
     expect(h).toContain(SYNTHETIC.explain);
   });
   it("switched off, its terms are not listed and SDD's still are", async () => {
     state.states.rehearsal = "off";
     const h = await html();
-    expect(listed(h)).toEqual(sddIds);
+    expect(listed(h)).toEqual([...coreIds, ...sddIds]);
     expect(h).not.toContain(SYNTHETIC.explain);
   });
-  it("with sdd off, no SDD term is listed", async () => {
+  it("with sdd off, no SDD term is listed; the core's are", async () => {
     state.states.sdd = "off";
-    expect(listed(await html())).toEqual([syntheticId]);
+    expect(listed(await html())).toEqual([...coreIds, syntheticId]);
     state.states.rehearsal = "off";
-    expect(listed(await html())).toEqual([]);
+    expect(listed(await html())).toEqual(coreIds);
+  });
+  it("the organization owner's role stays in help with SDD off, and is listed once with SDD on", async () => {
+    for (const sdd of ["off", "on"]) {
+      state.states = { sdd, evolve: "off", rehearsal: "off" };
+      const h = await html();
+      expect(listed(h).filter((id) => id === coreIds[0]), sdd).toEqual(coreIds);
+      expect(h, sdd).toContain(CORE_TERM.explain);
+      expect(listed(h).some((id) => sddIds.includes(id)), sdd).toBe(sdd === "on");
+    }
   });
   it("evolve declares no term, so switching it on or off changes nothing help lists", async () => {
     const off = listed(await html());
@@ -65,15 +76,15 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
     expect(listed(await html())).toEqual(off);
     expect(MODULES.find((m) => m.id === "evolve")!.terms).toEqual([]);
   });
-  it("a state that cannot be read lists no module's terms and says why; nothing is guessed", async () => {
+  it("a state that cannot be read lists no module's terms, only the core's, and says why; nothing is guessed", async () => {
     state.states.evolve = null;
     const h = await html();
-    expect(listed(h)).toEqual([]);
+    expect(listed(h)).toEqual(coreIds);
     expect(h).toContain("Which modules are on could not be read just now");
   });
   it("a state the database answers outside on and off is treated as unread", async () => {
     state.states.sdd = "maybe";
-    expect(listed(await html())).toEqual([]);
+    expect(listed(await html())).toEqual(coreIds);
   });
 });
 
@@ -83,7 +94,7 @@ describe("the terms reader (helpTerms)", () => {
     const sdd = MODULES.find((m) => m.id === "sdd")!;
     expect(helpTerms(null, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);
     expect(helpTerms({ sdd: "off" }, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);
-    expect(helpTerms({ sdd: "on" }, [core, sdd]).map((t) => t.term)).toEqual(["Core term", ...TERMS.map((t) => t.term)]);
+    expect(helpTerms({ sdd: "on" }, [core, sdd]).map((t) => t.term)).toEqual(["Core term", ...sdd.terms.map((t) => t.term)]);
     expect(helpTerms({}, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);
   });
 });
