@@ -11,10 +11,20 @@ with a space, such as `<paste my actual output>`) does not count (PRG-239) — a
 .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a pull request cannot change the
 rule that judges it. Standard library only.
 
+While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
+says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
+anything but the off setting alone, or sdd/kit.py, or one of the three workflow files the kit writes: then the rule
+above applies with no author exempt (proposal 35, REQ-KITOFF-03). A pull request that would merge an sdd/sdd.toml whose
+pin or off setting kit.py refuses fails whatever its approvals, on a base that installs the kit: every later run of
+both checks would stop at `kit.py install`. kit_state() is the one function that decides the
+state for this check, for status.py --check and for the gate workflow (`--kit-state`); any doubt leaves the kit on.
+
   REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 <tools>/review_evidence.py
+  python3 <tools>/review_evidence.py --kit-state [--ref REF]   print "on" or "off since <commit>" (REF default HEAD)
   (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository)
+The check needs the base branch's whole history and the pull request's head commit; the workflow fetches both.
 """
-import json, os, re, subprocess, sys
+import contextlib, io, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,24 +78,45 @@ def decide(reviews, author, head, optional_authors, approvers=()):
     return False, lines + [f"review-evidence: waiting for an approval on the head commit, {who}"]
 
 
-def review_config(path=None):
-    """(exempt authors, approvers), read from sdd/sdd.toml as on the base branch (the workflow checks out the base branch).
-    Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody. A problem outside [review]
-    keeps the approver list, so a broken base never widens who may approve (REC-AUDIT-004 F-137); only when [review]
-    itself is unreadable (the file is missing or not TOML, or a [review] value is wrong) is the list not applied (any
-    non-author approval counts): a broken base configuration must not block the pull request that repairs it, and a
-    pull request cannot break it on the base, because its own records check fails first."""
+# a problem sdd_config reports in [review], in the forms its load() and check_values() write them, and no other: a
+# problem elsewhere that only echoes a value such as "review.x" (a [[roles.former]] role) is not one
+REVIEW_PROBLEM = re.compile(r"^(?:sdd\.toml: )?(?:review\.|missing review\.|unknown key review\.|unknown section \[review\]$)")
+
+
+class ConfigUnreadable(Exception):
+    """sdd/sdd.toml on the base branch cannot be read or parsed, or its [review] has a problem: neither the approvers
+    nor the exempt authors are known, so no approval can be judged (fail closed)."""
+
+
+def review_config(path=None, root=None):
+    """(exempt authors, approvers), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
+    branch): the blob's bytes, decoded strictly, never the checked-out file, so a .gitattributes line (such as a
+    working-tree-encoding) cannot change what is read. With no such blob (the pull request that adopts the kit, whose
+    own sdd/sdd.toml the workflow writes out with git show) the file in the working tree is read; `path` reads that
+    file instead (tests). Raises ConfigUnreadable when there is no file, when it is not UTF-8 or not TOML, or when
+    sdd_config (load and check_values, no second validator) reports a problem in [review]: [review] not a table, an
+    unknown key, a wrong type such as `approvers = "zintaen"` or a non-string entry, a malformed or repeated login, a
+    bot exempt from approval, or an approver whose own pull requests could never be approved. The check then fails,
+    whatever the approvals, rather than letting any non-author approval count. A problem
+    outside [review] exempts nobody and keeps the approver list (RV6-F3, REC-AUDIT-004 F-137), so a broken base never
+    widens who may approve. A base this refuses blocks the pull request that repairs it too: only a merge that
+    bypasses the check repairs it."""
     import sdd_config
-    path = Path(path) if path else sdd_config.CONFIG_FILE
-    if not path.exists():
-        print(f"config: {path.name} not found — no author is exempt from the approval; any non-author approval counts"); return [], []
-    cfg, problems = sdd_config.load(path)
-    problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
+    if path is None:
+        raw = _blob(Path(root) if root else sdd_config.ROOT, "HEAD", CONFIG_REL)
+        path = sdd_config.CONFIG_FILE
+        where = f"HEAD:{CONFIG_REL}"
+    else:
+        path, raw = Path(path), None
+        where = str(path)
+    if raw is None:
+        try:
+            raw = path.read_bytes()
+        except OSError as e:
+            raise ConfigUnreadable(f"{where}: not found or unreadable ({e.strerror or e})") from None
+    cfg, problems = _review_checked(raw, where)
     if problems:
         for p in problems: print(f"config: {p}")
-        review_broken = [p for p in problems if "review." in p or "defaults used" in p]
-        if review_broken:
-            print("config: [review] itself has a problem — no author is exempt from the approval; any non-author approval counts"); return [], []
         approvers = list(cfg["review"]["approvers"])
         print("config: problems outside [review] — no author is exempt from the approval; approvers kept: "
               + (", ".join(approvers) if approvers else "[] (any non-author approval counts, as configured)"))
@@ -93,18 +124,444 @@ def review_config(path=None):
     return list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"])
 
 
+def _review_checked(raw, where):
+    """(config, problems) of the bytes of an sdd/sdd.toml, through sdd_config's own load() and check_values(), read
+    as review_config reads them. Raises ConfigUnreadable when they are not UTF-8 or not TOML, or when a problem is in
+    [review]; the problems returned are all outside it."""
+    import sdd_config
+    with tempfile.TemporaryDirectory() as d:
+        copy = Path(d) / "sdd.toml"   # the name REVIEW_PROBLEM expects in load()'s messages
+        copy.write_bytes(raw)   # load() decodes strictly, as kit.py install does
+        cfg, problems = sdd_config.load(copy)
+    unread = [p for p in problems if "defaults used" in p]
+    if unread:
+        raise ConfigUnreadable(f"{where}: {unread[0]}")
+    problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
+    review = [p for p in problems if REVIEW_PROBLEM.search(p)]
+    if review:
+        raise ConfigUnreadable(f"{where}: [review] has a problem: {'; '.join(review)}")
+    return cfg, problems
+
+
 def optional_authors(path=None):
     """Authors exempt from the approval (see review_config)."""
     return review_config(path)[0]
 
 
-def main():
-    repo, pr, author, head = (os.environ[k] for k in ("REPO", "PR", "AUTHOR", "HEAD"))
+# --- the kit's off setting (plan §23; REQ-KITOFF-02 to REQ-KITOFF-04) ----------------------------------------------
+CONFIG_REL = "sdd/sdd.toml"
+# what the review rule still covers while the kit is off, beside sdd/sdd.toml (proposal 35, REQ-KITOFF-03): the
+# installer and the three workflow files an installed kit writes under .github/workflows/
+KIT_GUARDED = ("sdd/kit.py", ".github/workflows/sdd-gate.yml", ".github/workflows/review-evidence.yml",
+               ".github/workflows/kit-update.yml")
+OFF_SINCE = re.compile(r"off since ([0-9a-f]{40}|[0-9a-f]{64})")
+
+
+def _git(root, *args):
+    """stdout of one git command in `root`, or None when it fails."""
+    out = _git_bytes(root, *args)
+    return None if out is None else out.decode("utf-8", "replace")
+
+
+def _git_bytes(root, *args):
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+class BlobUnreadable(ConfigUnreadable):
+    """`rev` is readable and names the file, but git cannot read its object (a failed lazy fetch in a partial clone),
+    or git cannot list its tree entry in a revision it reads (review round 7, L1)."""
+
+
+def _blob(root, rev, rel):
+    """The bytes of `rel` as committed in `rev` (a commit or a tree), or None when `rev` has no such file. Bytes, never
+    text decoded leniently: kit.py and sdd_config decode them strictly, as `kit.py install` reads the file, so a
+    byte that is not UTF-8 is read here as it will be read there. Any other failure (no git, `rev` unreadable, the
+    blob missing from a partial clone that cannot fetch it) raises ConfigUnreadable: it is never taken for a file
+    that is absent."""
+    if _git_bytes(root, "cat-file", "-e", f"{rev}:{rel}") is None:
+        if _git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}") is None:
+            raise ConfigUnreadable(f"git cannot read {rev} in {root}")
+        if _git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}:{rel}") is not None:
+            raise BlobUnreadable(f"git cannot read {rev}:{rel}")   # named in the tree, its object missing
+        return None   # `rev` is readable and has no such path
+    raw = _git_bytes(root, "cat-file", "blob", f"{rev}:{rel}")
+    if raw is None:
+        raise BlobUnreadable(f"git cannot read {rev}:{rel}")
+    return raw
+
+
+def _is_rev(rev):   # a revision git cannot read as an option
+    return isinstance(rev, str) and bool(rev) and not rev.startswith("-") and not any(c.isspace() or c == "\0" for c in rev)
+
+
+def kit_state(ref="HEAD", root=None):
+    """(commit, notes): the commit that turned the kit off when it is off on `ref`, else None (the kit is on); notes
+    explain an "on" that a problem decided. Off needs all three: the configuration as committed at `ref` loads with no
+    problem, sdd_config.kit_off() reads it as off, and kit.py's state() finds the commit that set it on `ref`'s
+    first-parent history (it needs the whole history). Anything else is on, so the checks run in full."""
+    import sdd_config
+    root = Path(root) if root else sdd_config.ROOT
+    if not _is_rev(ref):
+        return None, [f"kit: {ref!r} is not a revision: the kit is on"]
+    try:
+        raw = _blob(root, ref, CONFIG_REL)
+    except ConfigUnreadable as e:
+        return None, [f"kit: {e}: the kit is on"]
+    if raw is None:
+        return None, []   # no configuration there (the pull request that adopts the kit): on
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "sdd.toml"
+        path.write_bytes(raw)   # load() decodes strictly: a file that is not UTF-8 has a problem, so the kit is on
+        cfg, problems = sdd_config.load(path)
+    if not sdd_config.kit_off(cfg):
+        return None, []
+    problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
+    if problems:
+        return None, [f"kit: [kit] off = true on {ref}, but the configuration there has a problem ({problems[0]}): "
+                      "the kit is on"]
+    try:
+        import kit   # beside this file in the kit's own repository and in an installed release
+        state = kit.state(root, root / CONFIG_REL, ref)
+    except Exception as e:   # kit.py missing, a shallow clone, an unreadable history: on
+        return None, [f"kit: [kit] off = true on {ref}, but the commit that set it was not found ({e}): the kit is on"]
+    m = OFF_SINCE.fullmatch(state.strip())
+    if not m:
+        return None, [f"kit: sdd_config reads [kit] off = true on {ref}, kit.py reads {state.strip()!r}: the kit is on"]
+    return m.group(1), []
+
+
+_TABLE = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
+_OFF_LINE = re.compile(r"\s*off\s*=")
+
+
+def _without_off_lines(text):
+    """The text less every off line of [kit]. Lines are TOML's, as kit.py's _toml_lines has them: split on "\n"
+    alone (each kept with its end), so a U+2028 in a comment or a string is no line break here either."""
+    out, table = [], None
+    for line in re.split(r"(?<=\n)", text):
+        bare = line[:-1] if line.endswith("\n") else line
+        bare = bare[:-1] if bare.endswith("\r") else bare
+        m = _TABLE.match(bare)
+        if m:
+            table = m.group(1)
+        elif table == "kit" and _OFF_LINE.match(bare):
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def _text(data):
+    """`data` (bytes, or text already) decoded strictly, as kit.py and sdd_config read the file; None when it is not
+    UTF-8 (or missing)."""
+    if isinstance(data, bytes):
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    return data
+
+
+def only_off_changed(before, after):
+    """True when two texts of sdd/sdd.toml differ in nothing but the [kit] off setting: equal once every off line of
+    [kit] is dropped, and equal as parsed once kit.off is dropped (so a line that only looks like the setting, inside a
+    multi-line string, still counts as a change). Each text must also hold the setting in its one accepted form and
+    value, `off = true` or nothing: a change to another value (false, a string, a table) is a change of the
+    configuration the review rule covers, since it breaks the base's configuration for every later check. A missing
+    or unreadable text is a change, and so is one that is not UTF-8 (each may be given as the file's bytes)."""
+    import sdd_config
+    before, after = _text(before), _text(after)
+    if before is None or after is None or _without_off_lines(before) != _without_off_lines(after):
+        return False
+    loads = sdd_config._toml_reader()[0]
+    try:
+        a, b = loads(before), loads(after)
+    except Exception:
+        return False
+    for data, text in ((a, before), (b, after)):
+        kit = data.get("kit")
+        if kit is not None and not isinstance(kit, dict):
+            return False
+        if isinstance(kit, dict) and "off" in kit and kit["off"] is not True:
+            return False
+        if sdd_config._kit_off_problems(data, Path(CONFIG_REL), text):
+            return False
+        if isinstance(kit, dict):
+            kit.pop("off", None)
+    return a == b
+
+
+def _git_rc(root, *args):
+    """(exit code, stdout, stderr) of one git command in `root`; (None, "", "") when it cannot run."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None, "", ""
+    return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+
+
+class ConfigRefused(Exception):
+    """The pull request would merge an sdd/sdd.toml that kit.py refuses, on a base that installs the kit."""
+
+
+class ReviewRefused(ConfigRefused):
+    """The pull request would merge an sdd/sdd.toml whose [review] review_config refuses (review round 4, M1)."""
+
+
+class NotRegular(ConfigRefused):
+    """The pull request would merge something at sdd/sdd.toml that is not a regular file: a symlink (mode 120000, a blob
+    to git holding its target string), a directory or a submodule (review round 6, H1, L1). git show reads a symlink as
+    its target string and the checkout reads the file it points to, so the two disagree: a symlink whose target is the
+    file's text breaks what reads the checkout (the gate on a push, the weekly kit-update job, local tools), and one
+    that points at a copy breaks what reads with git show (review-evidence, and the gate's install and kit-state
+    steps) (review round 8, L1; review round 9, L4). For a directory or a submodule there is no file to read (git show
+    prints a tree listing or fails) (review round 9, L2). So it is refused whatever the approvals, as governed_paths.py
+    refuses one (review round 7, L2)."""
+
+
+class ConfigUnfetched(ConfigRefused):
+    """sdd/sdd.toml is among the changed paths but git cannot read its object (review round 5, M1), or git cannot list
+    its tree entry in a revision it reads (review round 7, L1): neither refusal nor the off-line test can be judged, so
+    the check fails and asks for a re-run; an approval does not change it."""
+
+
+def pin_refusal(before, after):
+    """Why kit.py would refuse `after`, the bytes of sdd/sdd.toml a pull request would merge, when `before` (the base's
+    bytes) holds a pin kit.py accepts; else None (text is taken too, as UTF-8). kit.py's own reader decides, on the
+    bytes as committed (read_pin: a strict UTF-8 decode, then _parse_kit), so a byte that is not UTF-8 is refused here
+    as `kit.py install` refuses it: every
+    later run of both checks installs the kit from the base branch's sdd/sdd.toml with the base's sdd/kit.py, so a
+    pin or off setting it refuses stops them all at `kit.py install`, the pull request that repairs it included. A base
+    with no pin kit.py accepts (the kit's own repository, which installs nothing) is not judged here."""
+    if before is None:
+        return None
+    try:
+        import kit
+    except Exception:   # unreachable while off: kit_state needs kit.py too
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "sdd.toml"
+        as_bytes = lambda t: t.encode("utf-8") if isinstance(t, str) else t
+        try:
+            path.write_bytes(as_bytes(before))
+            kit.read_pin(path)
+        except kit.KitError:
+            return None
+        if after is None:
+            return "this pull request deletes sdd/sdd.toml"
+        try:
+            path.write_bytes(as_bytes(after))
+            kit.read_pin(path)
+        except kit.KitError as e:
+            return str(e).replace(str(path), CONFIG_REL)
+    return None
+
+
+def review_refusal(before, after):
+    """Why review_config would refuse `after`, the bytes of sdd/sdd.toml a pull request would merge (a [review] problem,
+    or a file it cannot read: not UTF-8, not TOML, or without tomllib outside the TOML subset; or no file at all), when
+    `before` (the base's bytes) is one it reads; else None. After such a merge every later run of review-evidence fails,
+    the pull request that repairs it included (review round 4, M1; round 5, L2)."""
+    if before is None:
+        return None   # no base configuration to keep (the pull request that adopts the kit)
+    before, after = (t.encode("utf-8") if isinstance(t, str) else t for t in (before, after))
+    with contextlib.redirect_stdout(io.StringIO()):   # its notes on problems outside [review] are not this check's
+        try:
+            _review_checked(before, "")
+        except ConfigUnreadable:
+            return None   # the base itself is refused: review_config fails this run before anything is judged
+        if after is None:
+            return "this pull request deletes sdd/sdd.toml"   # review round 5, L2: the next run would find no file
+        try:
+            _review_checked(after, CONFIG_REL)
+        except ConfigUnreadable as e:
+            # any file it cannot read, valid TOML outside the subset read without tomllib included: the next run of
+            # review_config on this interpreter would fail on it as the base, so it is refused, never left unjudged
+            return str(e)
+    return None
+
+
+REGULAR = ("100644", "100755")
+
+
+def _entry(root, rev, rel):
+    """(mode, type) of `rel`'s tree entry in `rev` (a commit or a tree), as `git ls-tree` names them, or None when `rev`
+    has no such path. Read from the tree alone, so a blob a partial clone cannot fetch still shows here. Raises
+    ConfigUnreadable when git cannot read `rev`; BlobUnreadable when `rev` reads as a tree but `git ls-tree` fails
+    on it all the same (an error or a timeout), so the caller asks for a re-run rather than taking it for a
+    revision git cannot read (review round 7, L1)."""
+    out = _git_bytes(root, "ls-tree", "-z", "--full-tree", rev, "--", rel)
+    if out is None:
+        if _git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}") is not None:
+            raise BlobUnreadable(f"git cannot list {rel} in {rev}")
+        raise ConfigUnreadable(f"git cannot read {rev} in {root}")
+    for rec in out.split(b"\0"):
+        meta, _, name = rec.partition(b"\t")
+        if name.decode("utf-8", "replace") == rel:
+            mode, kind = meta.decode("ascii", "replace").split()[:2]
+            return mode, kind
+    return None
+
+
+def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
+    """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two, its
+    mode included: 100644 to 100755 is a change). Raises NotRegular when what `after_rev` holds at sdd/sdd.toml is not
+    a regular file (a symlink, a directory, a submodule), read from its tree entry before any blob; ConfigRefused when
+    the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal), or one whose [review] review_config refuses
+    (review_refusal), both judged against the base tip `base_rev` (default `before_rev`): the file that decides the
+    next run (review round 5, L1). ConfigUnfetched when git cannot read the object of a regular file it names, or
+    cannot list the tree entry of a revision it reads (review round 7, L1); ConfigUnreadable when git cannot read a
+    revision. A directory or a submodule at sdd/sdd.toml in `before_rev` or `base_rev` reads as no file there."""
+    out = [p for p in KIT_GUARDED if p in changed]
+    if CONFIG_REL in changed:
+        read = lambda rev, entry: _blob(root, rev, CONFIG_REL) if entry is not None and entry[1] == "blob" else None
+        base_same = base_rev in (None, before_rev)
+        try:
+            after_entry = _entry(root, after_rev, CONFIG_REL)
+            if after_entry is not None and (after_entry[1] != "blob" or after_entry[0] not in REGULAR):
+                mode, kind = after_entry
+                raise NotRegular(f"{CONFIG_REL} is not a regular file (mode {mode} {kind})")
+            before_entry = _entry(root, before_rev, CONFIG_REL)
+            base_entry = before_entry if base_same else _entry(root, base_rev, CONFIG_REL)
+            before, after = read(before_rev, before_entry), read(after_rev, after_entry)
+            base = before if base_same else read(base_rev, base_entry)
+        except BlobUnreadable as e:
+            raise ConfigUnfetched(f"cannot read {CONFIG_REL} to judge this pull request: {e}; re-run") from None
+        refusal = pin_refusal(base, after)
+        if refusal:
+            raise ConfigRefused(refusal)
+        refusal = review_refusal(base, after)
+        if refusal:
+            raise ReviewRefused(refusal)
+        if before_entry != after_entry or not only_off_changed(before, after):
+            out.append(CONFIG_REL)
+    return out
+
+
+def guarded_changes(base, head, root=None):
+    """The paths the review rule still covers while the kit is off that merging the pull request would change on the
+    base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the base
+    tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change; a conflict
+    (exit 1) or any other failure of it gives None. On a git without --write-tree (before 2.38, whose merge-tree reads
+    --write-tree as a revision and exits 128 with `unknown rev --write-tree`), a guarded path counts as changed when
+    head's copy differs from its copy at any merge base, and the refusals (kit.py's, review_config's, a path that is not
+    a regular file) judge head's own sdd/sdd.toml, not the file the merge would land: a change the base branch made
+    since the merge base that the merge would combine with head's is not seen by them (review round 6, L3). Raises
+    ConfigRefused when the sdd/sdd.toml that would land (head's, on the fallback) is one kit.py, or review_config,
+    refuses, or is not a regular file."""
+    import sdd_config
+    root = Path(root) if root else sdd_config.ROOT
+    try:
+        return _guarded_changes(base, head, root)
+    except ConfigUnreadable:
+        return None   # git cannot read a revision: it cannot tell, and the rule applies
+
+
+def _guarded_changes(base, head, root):
+    if not (_is_rev(base) and _is_rev(head)):
+        return None
+    tip = _git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    if tip is None or _git(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}") is None:
+        return None
+    tip = tip.strip()
+    rc, out, err = _git_rc(root, "merge-tree", "--write-tree", tip, head)
+    if rc == 0:
+        tree = out.split("\n", 1)[0].strip()
+        names = _git(root, "diff", "--name-only", "--no-renames", "-z", tip, tree, "--")
+        if not tree or names is None:
+            return None
+        return sorted(_guarded_in(root, {n for n in names.split("\0") if n}, tip, tree))
+    if rc != 128 or not err.strip().startswith("fatal: unknown rev --write-tree"):
+        # a conflict (1), no git (None) or any other failure (a 128 with another message, such as a failed lazy
+        # fetch, included): the rule applies; only a git before 2.38, which reads --write-tree as a revision and
+        # exits 128 with `unknown rev --write-tree`, takes the fallback (review round 10, L2; round 11, M1)
+        return None
+    bases = (_git(root, "merge-base", "--all", tip, head) or "").split()
+    if not bases:
+        return None
+    out = set()
+    for mb in bases:
+        names = _git(root, "diff", "--name-only", "--no-renames", "-z", mb, head, "--")
+        if names is None:
+            return None
+        out.update(_guarded_in(root, {n for n in names.split("\0") if n}, mb, head, tip))
+    return sorted(out)
+
+
+def judge(since, author, head, exempt, approvers, reviews, guarded):
+    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews` and `guarded` are
+    callables, asked only when the answer needs them."""
+    if since is None:
+        return decide(reviews(), author, head, exempt, approvers)
+    try:
+        g = guarded()
+    except ConfigUnfetched as e:
+        return False, [f"kit off since {since}, but review-evidence {e}",
+                       "review-evidence: failed — this pull request changes sdd/sdd.toml and git could not read the file, "
+                       "so whether it may merge cannot be judged; re-run this check (an approval does not change this)"]
+    except NotRegular as e:
+        return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
+                       f"merge it: {e}",
+                       "review-evidence: failed — git show reads a symlink as its target string and the checkout reads "
+                       "the file it points to, so the two disagree: a symlink whose target is the file's text breaks what "
+                       "reads the checkout (the gate on a push, the weekly kit-update job, local tools), and one that "
+                       "points at a copy breaks what reads with git show (review-evidence, and the gate's install and "
+                       "kit-state steps); for a directory or a submodule there is no file to read (git show prints a "
+                       "tree listing or fails); make it a regular file in this pull request (an approval does not "
+                       "change this)"]
+    except ReviewRefused as e:
+        return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
+                       f"merge it: {e}",
+                       "review-evidence: failed — after this merge every run of review-evidence reads its approvers and "
+                       "exempt authors from the base branch's sdd/sdd.toml and would fail, on every pull request, the one "
+                       "that repairs it included; fix sdd/sdd.toml in this pull request (an approval does not change this)"]
+    except ConfigRefused as e:
+        return False, [f"kit off since {since}, but kit.py refuses sdd/sdd.toml as this pull request would merge it: {e}",
+                       "review-evidence: failed — after this merge every run of the gate and of review-evidence installs "
+                       "the kit from the base branch's sdd/sdd.toml and would stop at `kit.py install`, on every pull "
+                       "request, the one that repairs it included; fix sdd/sdd.toml in this pull request (an approval "
+                       "does not change this)"]
+    if g == []:
+        return True, [f"kit off since {since}: the kit is off in this repository, and this pull request changes nothing "
+                      "the review rule still covers while it is off",
+                      f"review-evidence: passed — kit off since {since}"]
+    what = "git cannot tell what this pull request changes" if g is None else f"this pull request changes {', '.join(g)}"
+    passed, lines = decide(reviews(), author, head, [], approvers)
+    return passed, [f"kit off since {since}, but {what}: the project's review rule applies, with no author exempt"] + lines
+
+
+def fetch_reviews(repo, pr):
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews", "--jq", ".[]"],
                          capture_output=True, text=True, check=True).stdout
-    reviews = [json.loads(line) for line in out.splitlines() if line.strip()]
-    exempt, approvers = review_config()
-    passed, lines = decide(reviews, author, head, exempt, approvers)
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["--kit-state"]:
+        if not (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--ref")):
+            print("usage: review_evidence.py --kit-state [--ref REF]", file=sys.stderr)
+            return 2
+        since, notes = kit_state(argv[2] if len(argv) == 3 else "HEAD")
+        for n in notes: print(n, file=sys.stderr)
+        print(f"off since {since}" if since else "on")
+        return 0
+    repo, pr, author, head = (os.environ[k] for k in ("REPO", "PR", "AUTHOR", "HEAD"))
+    since, notes = kit_state("HEAD")   # the workflow checks out the base branch: its configuration and history
+    for n in notes: print(n)
+    try:
+        exempt, approvers = review_config()
+    except ConfigUnreadable as e:
+        print(f"config: {e}")
+        print("review-evidence: failed — sdd/sdd.toml on the base branch cannot be read, or its [review] has a "
+              "problem, so neither its approvers nor its exempt authors are known and no approval can be judged; "
+              "repair it on the base branch (a merge that bypasses this check is the only way in)")
+        return 1
+    passed, lines = judge(since, author, head, exempt, approvers, lambda: fetch_reviews(repo, pr),
+                          lambda: guarded_changes("HEAD", head))
     for line in lines: print(line)
     return 0 if passed else 1
 

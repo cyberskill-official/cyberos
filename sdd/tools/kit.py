@@ -9,10 +9,15 @@ lives at sdd/tools/kit.py). Everything else comes from the release, unpacked int
   version = "0.1.0"                                   # strict X.Y.Z, also the OCI tag
   sha256 = "<64 lowercase hex>"                       # SHA-256 of the kit archive blob
   signer = "ssh-ed25519 AAAA... sdd-kit"              # the release signing public key
+  off = true                                          # optional: the kit is off (REQ-KITOFF-01); never a pin key
 
   python3 sdd/kit.py install       [--root DIR] [--config PATH]   fetch, verify and unpack the pinned release
   python3 sdd/kit.py check-update  [--root DIR] [--config PATH]   print {"version", "sha256"} of a newer release
   python3 sdd/kit.py update        [--root DIR] [--config PATH]   re-pin to the newer release, replace this file
+                                                                  (writes nothing while the kit is off)
+  python3 sdd/kit.py state         [--root DIR] [--config PATH] [--ref REF]
+                                   print "on", or "off since <commit>": the newest commit on REF's first-parent history
+                                   (default HEAD, reading the working file) whose change of the file set [kit] off
   python3 sdd/kit.py verify ARCHIVE SIGNATURE --signer "<key line>"   offline check (release workflow)
 
 A release is an OCI artifact: an empty config, the archive (gzip tar) and an SSHSIG signature over the archive made
@@ -27,7 +32,7 @@ Exit 0 ok, 1 refused or failed (one line; check-update and update also report ea
 """
 from __future__ import annotations
 
-import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shutil, sys, tarfile, tempfile, zlib
+import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shutil, subprocess, sys, tarfile, tempfile, zlib
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
@@ -76,15 +81,79 @@ def _sha256(data: bytes) -> str:
 # --- [kit] pin ----------------------------------------------------------------------------------------------------
 _HEADER = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
 _PAIR = re.compile(r'\s*([A-Za-z0-9_-]+)\s*=\s*"([^"\\\x00-\x1f]*)"\s*(?:#.*)?$')
+_BOOL_PAIR = re.compile(r'\s*([A-Za-z0-9_-]+)\s*=\s*(true|false)\s*(?:#.*)?$')
 _PIN_KEYS = ("package", "version", "sha256", "signer")
+# The kit's off setting sits in [kit] beside the pin and is never one of its keys: read_pin does not return it and
+# update never rewrites it. Only `off = true` is accepted; a missing key is on (REQ-KITOFF-01). sdd_config.kit_off() is
+# the reader every other tool calls; this file stands alone in a project (sdd/kit.py), so it reads the key itself, by
+# the same rule (test_sdd_config.py holds the two readers to the same answers).
+OFF_KEY = "off"
+
+
+def _opens_triple(line: str) -> bool:
+    """True when the code part of a line (its `#` comment left out) opens a multi-line string: a triple quote
+    outside any one-line string. A triple quote inside a one-line string or a comment opens nothing."""
+    q, i = None, 0
+    while i < len(line):
+        c = line[i]
+        if q:
+            if c == "\\" and q == '"':
+                i += 2
+                continue
+            if c == q:
+                q = None
+        elif c == "#":
+            return False
+        elif c in "\"'":
+            if line.startswith(c * 3, i):
+                return True
+            q = c
+        i += 1
+    return False
+
+
+def _toml_lines(text: str) -> list[str]:
+    """The lines of an sdd.toml where TOML has them: split on "\n" alone, one trailing "\r" dropped. Every line reader
+    here, in sdd_config (_kit_off_problems) and in review_evidence (_without_off_lines) splits the same way, so none
+    sees a line boundary, or a comment's end, that tomllib does not (str.splitlines also breaks on U+2028 and others)."""
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
+# Without tomllib (Python 3.10) nothing checks the characters TOML refuses, and str.splitlines-style breaks are not
+# TOML's: the fallback refuses a control character other than tab and a "\r\n" line end (a NUL, a DEL, a lone "\r"),
+# a byte order mark, and the line separators U+0085, U+2028 and U+2029, anywhere in the file. With tomllib, tomllib
+# judges the characters (sdd_config.loads_subset refuses the same set).
+_FALLBACK_REFUSED = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029\ufeff]|\r(?!\n)")
+
+
+def _fallback_refusals(text: str, where) -> None:
+    odd = sorted({m.group(0) for m in _FALLBACK_REFUSED.finditer(text)})
+    if odd:
+        raise KitError(f"{where}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character (outside a \"\\r\\n\" line end) "
+                       "is not taken in sdd.toml without tomllib (Python 3.10)")
+
+
+_KIT_HEADER_LIKE = re.compile(r"""\s*\[\[?\s*["']?kit["']?\s*(?:[.\]])""")
+_OFF_KEY_LIKE = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*)?["']?off["']?\s*=""")
 
 
 def _read_kit_table(text: str, where: str) -> dict | None:
     # Minimal reader for Python 3.10 (no tomllib): only the [kit] table, only `key = "basic string"` lines.
-    # Escapes are refused rather than half-supported: no pin value needs one.
+    # Escapes are refused rather than half-supported: no pin value needs one. A line reader would read a [kit] header
+    # or an off line inside a multi-line string as the real thing, so once a line's code (not its comment, not a
+    # one-line string) opens one, any later [kit] header or off key is refused. A multi-line string inside [kit]
+    # itself is refused below as a line that is not `key = "string"`.
+    # Lines are what TOML calls lines (_toml_lines), and _parse_kit has refused the characters tomllib would
+    # (_fallback_refusals), so this reader never sees a line boundary, or a comment's end, that tomllib does not.
+    opened = False
     table, inside = None, False
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, line in enumerate(_toml_lines(text), 1):
         s = line.strip()
+        if opened and (_KIT_HEADER_LIKE.match(line) or _OFF_KEY_LIKE.match(line)):
+            raise KitError(f"{where}:{n}: a [kit] header or an off key after a multi-line string is outside what this "
+                           "reader takes (Python 3.10 without tomllib)")
+        if not opened and _opens_triple(line):
+            opened = True
         if s.startswith("["):
             m = _HEADER.match(line)
             name = m.group(1) if m else ""
@@ -100,41 +169,99 @@ def _read_kit_table(text: str, where: str) -> dict | None:
         if not inside or not s or s.startswith("#"):
             continue
         m = _PAIR.match(line)
-        if not m:
-            raise KitError(f'{where}:{n}: [kit] holds only key = "string" lines')
-        if m.group(1) in table:
-            raise KitError(f"{where}:{n}: [kit] key {m.group(1)} defined twice")
-        table[m.group(1)] = m.group(2)
+        b = None if m else _BOOL_PAIR.match(line)
+        if not m and not b:
+            raise KitError(f'{where}:{n}: [kit] holds only key = "string" lines and off = true')
+        key = (m or b).group(1)
+        if key in table:
+            raise KitError(f"{where}:{n}: [kit] key {key} defined twice")
+        table[key] = m.group(2) if m else b.group(2) == "true"
     return table
 
 
-def read_pin(path) -> dict:
-    """Read and validate the [kit] table of an sdd.toml; returns {package, version, sha256, signer}."""
-    path = Path(path)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as e:
-        raise KitError(f"cannot read {path}: {e}") from None
+def _toml_value(v) -> str:
+    return json.dumps(v) if isinstance(v, (bool, int, float, str)) else f"a {type(v).__name__}"
+
+
+# The off setting has one written form, a bare `off = true` line under the [kit] header, so that removing that line is
+# the whole of turning the kit on (review-evidence lets a change of that line alone through while the kit is off).
+# sdd_config._kit_off_problems applies the same rule; test_sdd_config.py holds the two to the same answers.
+_BARE_OFF = re.compile(r"\s*off\s*=\s*true\s*(?:#.*)?$")
+_QUOTED_OFF = re.compile(r"""\s*["']off["']\s*=""")
+_OTHER_OFF = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*["']?off["']?\s*=|["']?kit["']?\s*=\s*\{[^#]*\boff\b)""")
+
+
+def _off_lines(text: str, where) -> int:
+    """How many bare `off = true` lines stand directly under a [kit] header; any other way of writing the setting
+    (a quoted key, a dotted key, an inline table) is refused."""
+    bare, table = 0, None
+    for n, line in enumerate(_toml_lines(text), 1):
+        s = line.strip()
+        if s.startswith("["):
+            m = _HEADER.match(line)
+            table = m.group(1) if m and not s.startswith("[[") else None
+            continue
+        if table == "kit" and _BARE_OFF.match(line):
+            bare += 1
+        elif (table == "kit" and _QUOTED_OFF.match(line)) or _OTHER_OFF.match(line):
+            raise KitError(f"{where}:{n}: [kit] off is written only as a bare `off = true` line under [kit]")
+    return bare
+
+
+def _parse_kit(text: str, where) -> dict | None:
+    """The [kit] table of an sdd.toml's text (None when it has none), its keys and its off value checked."""
     tomllib = None
     if os.environ.get("SDD_FORCE_TOML_FALLBACK") != "1":
         try:
             import tomllib   # 3.11+; imported here so the module loads on 3.10
         except ImportError:
             pass
+    if tomllib is None:
+        _fallback_refusals(text, where)
+    bare = _off_lines(text, where)
     if tomllib is not None:
         try:
             table = tomllib.loads(text).get("kit")
         except tomllib.TOMLDecodeError as e:
-            raise KitError(f"{path}: {e}") from None
+            raise KitError(f"{where}: {e}") from None
     else:
-        table = _read_kit_table(text, str(path))
+        table = _read_kit_table(text, str(where))
+    if table is None:
+        return None
+    if not isinstance(table, dict):
+        raise KitError(f"{where}: kit must be a table")
+    unknown = sorted(set(table) - set(_PIN_KEYS) - {OFF_KEY})
+    if unknown:
+        raise KitError(f"{where}: unknown key in [kit]: {', '.join(unknown)}")
+    if OFF_KEY in table and table[OFF_KEY] is not True:
+        raise KitError(f"{where}: [kit] off must be true (remove the key to turn the kit on), got {_toml_value(table[OFF_KEY])}")
+    if OFF_KEY in table and (bare != 1 or '"""' in text or "'''" in text):
+        raise KitError(f"{where}: [kit] off is written only as one bare `off = true` line under [kit], in a file with no "
+                       "multi-line string")
+    return table
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8")   # no newline translation: a lone "\r" stays one (_toml_lines)
+    except (OSError, UnicodeDecodeError) as e:
+        raise KitError(f"cannot read {path}: {e}") from None
+
+
+def kit_off(path) -> bool:
+    """True when the [kit] table of the sdd.toml at `path` sets off = true; a missing key or table is on. Any other
+    off value, and any unknown [kit] key, is refused (KitError)."""
+    path = Path(path)
+    table = _parse_kit(_read_text(path), path)
+    return table is not None and table.get(OFF_KEY) is True
+
+
+def read_pin(path) -> dict:
+    """Read and validate the [kit] table of an sdd.toml; returns {package, version, sha256, signer}, never off."""
+    path = Path(path)
+    table = _parse_kit(_read_text(path), path)
     if table is None:
         raise KitError(f"{path} has no [kit] table")
-    if not isinstance(table, dict):
-        raise KitError(f"{path}: kit must be a table")
-    unknown = sorted(set(table) - set(_PIN_KEYS))
-    if unknown:
-        raise KitError(f"{path}: unknown key in [kit]: {', '.join(unknown)}")
     for k in _PIN_KEYS:
         if not isinstance(table.get(k), str):
             raise KitError(f"{path}: [kit] {k} must be set to a string")
@@ -149,12 +276,13 @@ def read_pin(path) -> dict:
 
 
 def rewrite_pin(raw: bytes, version: str, sha256: str) -> bytes:
-    """Replace only the version and sha256 values inside [kit]; every other byte is kept."""
-    lines = raw.decode("utf-8").splitlines(keepends=True)
+    """Replace only the version and sha256 values inside [kit]; every other byte is kept. Lines are TOML's (split on
+    "\n" alone, as _toml_lines), so a U+2028 in a comment or a string is no line break here either."""
+    lines = [line for line in re.split(r"(?<=\n)", raw.decode("utf-8")) if line]
     inside, hits = False, {"version": 0, "sha256": 0}
     for i, line in enumerate(lines):
         if line.lstrip().startswith("["):
-            m = _HEADER.match(line.rstrip("\r\n"))
+            m = _HEADER.match(_toml_lines(line)[0])
             inside = bool(m) and m.group(1) == "kit" and not line.lstrip().startswith("[[")
             continue
         if not inside:
@@ -869,6 +997,10 @@ def _inert(line: str, limit: int = 300) -> str:
 
 
 def update(config: Path, pin: dict, registry: Registry | None = None, installer: Path | None = None) -> str:
+    # While the kit is off, update asks no registry and writes nothing: the pin and this file stay byte for byte
+    # (REQ-KITOFF-02, REQ-KITOFF-07). Read from the file update would rewrite, before anything else.
+    if kit_off(config):
+        return f"{config}: [kit] off = true: the kit is off, update writes nothing"
     refused = []   # also in the returned lines, so the update pull request's body shows what was passed over (nit a)
     def report(line):
         refused.append(_inert(line)); _report_stderr(line)
@@ -892,6 +1024,105 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
                       f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])
 
 
+def _git(root: Path, *args: str) -> str | None:
+    """stdout of one git command in `root`, or None when it fails or git is missing."""
+    out = _git_bytes(root, *args)
+    return None if out is None else out.decode("utf-8", "replace")
+
+
+def _git_bytes(root: Path, *args: str) -> bytes | None:
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _committed_text(root: Path, rev: str, rel: str) -> str | None:
+    """The file `rel` as committed in `rev`, decoded as install reads a file (_read_text: strict UTF-8, no newline
+    translation); None when the revision has no such file. KitError when it is not UTF-8."""
+    raw = _git_bytes(root, "cat-file", "blob", f"{rev}:{rel}")
+    if raw is None:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise KitError(f"{rev}:{rel} is not UTF-8: {e}") from None
+
+
+def _repo_rel(root: Path, config: Path) -> str:
+    """The configuration file's path inside the git repository holding `root`."""
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top is None:
+        raise KitError(f"{root} is not a git repository: cannot read the history of {config.name}")
+    try:
+        return config.resolve().relative_to(Path(top.strip()).resolve()).as_posix()
+    except ValueError:
+        raise KitError(f"{config} is outside the repository {top.strip()}") from None
+
+
+def _off_at(root: Path, commit: str, rel: str) -> bool:
+    """Whether the file `rel` as committed in `commit` sets [kit] off = true. A revision without the file, or whose
+    [kit] table (or text: not UTF-8) is refused, was not off."""
+    try:
+        text = _committed_text(root, commit, rel)
+        if text is None:
+            return False
+        table = _parse_kit(text, f"{commit[:12]}:{rel}")
+    except KitError:
+        return False
+    return table is not None and table.get(OFF_KEY) is True
+
+
+def _check_ref(ref: str) -> None:
+    """A revision git cannot take for an option."""
+    if not ref or ref.startswith("-") or any(c.isspace() or c == "\0" for c in ref):
+        raise KitError(f"{ref!r} is not a revision")
+
+
+def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
+    """The commit that turned the kit off: the newest commit on `ref`'s first-parent history whose change of the
+    configuration file, against its first parent, set [kit] off = true (on a base branch, the merge that turned it
+    off; REQ-KITOFF-02). Needs the whole history: a shallow clone is refused, since its oldest commit would look like
+    the one that set the key."""
+    _check_ref(ref)
+    rel = _repo_rel(root, config)
+    if (_git(root, "rev-parse", "--is-shallow-repository") or "").strip() == "true":
+        raise KitError("the clone is shallow: finding the commit that turned the kit off needs the base branch's "
+                       "whole history (fetch it, e.g. actions/checkout with fetch-depth: 0)")
+    log = _git(root, "log", "--first-parent", "--format=%H", ref, "--", rel)
+    if log is None:
+        raise KitError(f"cannot read the history of {rel} on {ref}")
+    for commit in log.split():
+        if not _off_at(root, commit, rel):
+            break   # the newest committed state is on: the off being asked about is not committed
+        parent = _git(root, "rev-parse", "--verify", "--quiet", f"{commit}^1")
+        if parent is None or not _off_at(root, parent.strip(), rel):
+            return commit
+    raise KitError(f"the kit is off, but no commit on the first-parent history of {ref} sets [kit] off in {rel}"
+                   " (is the change not committed yet?)")
+
+
+def state(root: Path, config: Path, ref: str | None = None) -> str:
+    """"on", or "off since <commit>". With `ref`, the file is read as committed there and the commit is looked for
+    on its history (a check reads the base branch, REQ-KITOFF-04); without, the working file and HEAD's history.
+    This file stands alone, so it judges only the [kit] table (and, with tomllib, that the file is TOML): a
+    configuration with a problem elsewhere still reads off here, where review_evidence.kit_state, which loads the
+    whole configuration with sdd_config, reads it as on. The update job, the only user of this reading in CI, then
+    writes nothing, which errs on the side of writing nothing."""
+    if ref is None:
+        off = kit_off(config)
+    else:
+        _check_ref(ref)
+        rel = _repo_rel(root, config)
+        text = _committed_text(root, ref, rel)   # strict, as install reads it: invalid UTF-8 is refused, never "off"
+        if text is None:
+            raise KitError(f"cannot read {rel} at {ref}")
+        table = _parse_kit(text, f"{ref}:{rel}")
+        off = table is not None and table.get(OFF_KEY) is True
+    return f"off since {off_since(root, config, ref or 'HEAD')}" if off else "on"
+
+
 def find_root(root: str | None, config: str | None) -> tuple[Path, Path]:
     """(project root, config path). --root is taken as given; --config alone means the current directory."""
     if root is not None or config is not None:
@@ -912,10 +1143,13 @@ class _Parser(argparse.ArgumentParser):
 def main(argv=None) -> int:
     p = _Parser(prog="kit.py", description="Install and update the pinned sdd-kit release.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("install", "check-update", "update"):
+    for name in ("install", "check-update", "update", "state"):
         s = sub.add_parser(name)
         s.add_argument("--root", help="project root (default: nearest directory above holding sdd/sdd.toml)")
         s.add_argument("--config", help="sdd.toml holding the [kit] pin (default: <root>/sdd/sdd.toml)")
+        if name == "state":
+            s.add_argument("--ref", help="read the file as committed at REF and search REF's history (default: the "
+                                         "working file and HEAD)")
     v = sub.add_parser("verify")
     v.add_argument("archive")
     v.add_argument("signature")
@@ -931,6 +1165,9 @@ def main(argv=None) -> int:
             print(_sha256(data))
             return 0
         root, config = find_root(a.root, a.config)
+        if a.cmd == "state":
+            print(state(root, config, a.ref))
+            return 0
         pin = read_pin(config)
         if a.cmd == "install":
             print(install(root, pin))

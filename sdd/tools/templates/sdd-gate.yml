@@ -21,14 +21,37 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
-          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit
+          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; the kit's state names the
+                                # commit that turned it off, which needs the base branch's whole history
           fetch-tags: true      # custody tags
-@@KIT_STEP@@      - name: Records check
-        run: python3 @@TOOLS@@/status.py --check
+@@KIT_STEP@@      - name: Kit state ([kit] off in sdd/sdd.toml as on the base branch's tip now; on a push, as pushed)
+        id: kit
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PUSHED: ${{ github.sha }}
+        run: |
+          # a pull request reads the base branch as it stands when this run starts, not as the event recorded it, so a
+          # re-run after the kit is turned on again checks in full
+          ref="$PUSHED"
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags -q origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" || echo "::warning::could not fetch $BASE_REF"
+            ref="refs/remotes/origin/$BASE_REF"
+          fi
+          echo "SDD_KIT_REF=$ref" >> "$GITHUB_ENV"   # the records check reads the same revision
+          state=$(python3 @@TOOLS@@/review_evidence.py --kit-state --ref "$ref") || state=on
+          echo "kit: $state"
+          case "$state" in
+            "off since "*) echo "::notice::kit $state: the kit is off in this repository, the gate passes without checking"
+                           echo "off=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "off=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Records check
+        run: python3 @@TOOLS@@/status.py --check   # SDD_KIT_REF from the step above; while off: "kit off since <commit>", passes
       - name: Generated status blocks are current
+        if: steps.kit.outputs.off != 'true'
         run: python3 @@TOOLS@@/sdd_docs.py --check
       - name: Tool tests (seeded faults must fail)
-        run: python3 -m unittest discover -s @@TOOLS@@ -p 'test_*.py'
+        run: test "${{ steps.kit.outputs.off }}" = true || python3 -m unittest discover -s @@TOOLS@@ -p 'test_*.py'
       - name: Read-only view of the records (sdd_view.py)
         if: always()
         run: python3 @@TOOLS@@/sdd_view.py --out sdd-view/index.html
