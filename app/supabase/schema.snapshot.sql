@@ -5924,7 +5924,7 @@ CREATE OR REPLACE FUNCTION public.is_member_here(p_project uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select is_current_member(p_project, auth.uid());
+  select module_readable('sdd') and is_current_member(p_project, auth.uid());
 $function$;
 GRANT EXECUTE ON FUNCTION public.is_member_here(p_project uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_member_here(p_project uuid) TO service_role;
@@ -6297,6 +6297,10 @@ begin
   -- TRUNCATE (review round 1, L2): no client role holds the privilege (0064), so only the database's owner reaches here; the
   -- staging reset (tests/db.ts) empties every table in one statement whatever the switch says, as forbid_truncate allows it
   if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
+  -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
+  -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
+  -- after it waits for the switch's commit and reads its result. Lock order: the switch's lock before the stream's (0145)
+  perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
   if not module_write_allowed(v_module) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
@@ -9657,8 +9661,13 @@ begin
     perform set_config('sdd.profile_enable', 'on', true);   -- profile_enable_guard lets this update through
     update profiles set enabled = p_enabled where id = p_profile;
     perform set_config('sdd.profile_enable', '', true);
-    -- REQ-AI-13: its queued requests end refused now (0105); SDD's requests, so only while SDD is on (0144)
-    if not p_enabled and module_state('sdd') = 'on' then perform expire_jobs(); end if;
+    -- REQ-AI-13: its queued requests end refused now (0105); SDD's requests, so only while SDD is on (0144). The state is read
+    -- under the switch's shared lock (review round 2, H1), as the record-kind guard reads it, so a switch cannot land between
+    -- this read and expire_jobs's write
+    if not p_enabled then
+      perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
+      if module_state('sdd') = 'on' then perform expire_jobs(); end if;
+    end if;
     insert into profile_enablements (profile_id, enabled, conditions, conditions_sha256, actor_id, request_id)
       values (p_profile, p_enabled, case when p_enabled then v_text end,
               case when p_enabled then v_sha end, p_actor, p_request_id);
