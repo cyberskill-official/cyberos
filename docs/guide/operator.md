@@ -1,6 +1,6 @@
 # SDD operator guide
 
-This guide is for the person who installs and runs SDD for an organization: the operator. It assumes you can use a terminal and
+This guide is for the person who installs and runs SDD (Spec-Driven Delivery) for an organization: the operator. It assumes you can use a terminal and
 the web consoles of Supabase, Vercel and Google Cloud, and nothing about how SDD was built. It covers install, configuration,
 upgrade, recovery (export, restore, drill), support diagnostics, the security settings that stay on your side, uninstall, and
 which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
