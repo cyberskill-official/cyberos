@@ -159,6 +159,39 @@ class ReleaseNotes(unittest.TestCase):
                                env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True, timeout=60)
             self.assertNotEqual(r.returncode, 0); self.assertIn("Operator action:", r.stderr)
 
+    def test_the_tested_set_names_the_kit_it_contains_and_the_shell_release_it_was_tested_with(self):   # T-MOD01-07, plan §6 MOD-06
+        tools = self.root / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
+        (tools / "kit-version").write_text("2027.1.1\n")
+        self.commit("kit: version"); x = self.head()
+        side = self.git("commit-tree", f"{x}^{{tree}}", "-p", x, "-m", "a commit the release does not contain")
+        tags = {"apps-v2027.1.1": self.c1,                 # a shell release on a commit the release contains: the one named
+                "apps-v2026.12.1": self.c2,                # an older shell release, contained
+                "apps-v2027.1.2-candidate.1": x,           # a candidate, never a release
+                "apps-v0.9.0": x,                          # the old form, which release_names reads and ignores
+                "apps-v2027.1.2": side,                    # a newer release on a commit the release does not contain
+                "kit-v2027.2.1": x}                        # another module's tag
+        try:
+            for i, (t, c) in enumerate(tags.items()):
+                self.git("tag", *(("-a", "-m", "Operator action: none.") if i % 2 else ()), t, c)
+            f = self.facts(f"{self.base}..{x}", "--tested-set")
+            self.assertEqual(f["tested"], {"kit": "2027.1.1", "shells": "apps-v2027.1.1"})
+            note = self.run_tool(f"{self.base}..{x}", "--tested-set")
+            self.assertIn(f"## Tested set\n\n- Kit it contains: `sdd-kit 2027.1.1` (sdd/tools/kit-version at `{x[:12]}`).\n"
+                          f"- Shells it was tested with: `apps-v2027.1.1`, the newest shell release tag on a commit `{x[:12]}` contains.\n", note)
+            for t in ("apps-v2027.1.2", "candidate", "apps-v0.9.0", "kit-v2027.2.1"): self.assertNotIn(t, note)
+            # read at <to>: before the kit file and before any shell release, each part says none
+            f = self.facts(f"{self.pre}..{self.pre}", "--tested-set")
+            self.assertEqual(f["tested"], {"kit": None, "shells": None})
+            note = self.run_tool(f"{self.pre}..{self.pre}", "--tested-set")
+            self.assertIn("- Kit it contains: none (sdd/tools/kit-version is not at", note)
+            self.assertIn("- Shells it was tested with: none (no shell release tag apps-vYEAR.MONTH.BUILD on a commit", note)
+            # without the option the note and its facts are as before
+            self.assertNotIn("tested", self.facts(f"{self.base}..{x}"))
+            self.assertNotIn("Tested set", self.run_tool(f"{self.base}..{x}"))
+        finally:
+            for t in tags: self.git("tag", "-d", t)
+            self.git("reset", "-q", "--hard", self.end)
+
     def test_empty_range(self):
         f = self.facts(f"{self.end}..{self.end}")
         self.assertEqual((f["bound"], f["unbound"], f["decisions"], f["migrations"], f["closed"]), ({}, [], [], [], []))

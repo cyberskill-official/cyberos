@@ -7,6 +7,8 @@ r"""Release notes generated from the records (T-QUAL01-05; REC-AUDIT-002 13.5; C
                             action:", is the note's first line (T-VER01-03; spec §22 REQ-VER-02)
            --ledger <rev>   read task bindings from the ledger at <rev> (default: the working tree, the most complete
                             record — bindings are often appended after the commits they bind)
+           --tested-set     add the tested set: the kit version the release contains and the shell release it was
+                            tested with, both read at <to> (T-MOD01-07; the SDD release's notes always carry it)
            --out <file>     write the note to a file instead of stdout
            --json           print the facts as JSON instead of the note (used by the fixture tests)
 
@@ -20,7 +22,12 @@ operator-action line, which the tag holder writes in the tag's message (DEC-112,
     (DEC-246: every release ships the note, and a decision row may name a person, an address or an internal choice);
   - migrations: files added under the migrations directory in the range, with SHA-256 at <to>;
   - open items closed: `resolves:<id>` tokens in rows added to either log in the range;
-  - schema digest: SHA-256 of the committed schema snapshot at <to>, when one exists (plan §3.1).
+  - schema digest: SHA-256 of the committed schema snapshot at <to>, when one exists (plan §3.1);
+  - the tested set, when asked for (T-MOD01-07; spec AC-MOD-06, SDD release part; plan §6 row MOD-06): the kit version
+    the release contains, from sdd/tools/kit-version at <to> (the file sdd_release.py's kit.json is made from), and the
+    shells' release it was tested with, the newest apps-vYEAR.MONTH.BUILD tag (a shell release, never a candidate; spec
+    REQ-VER-04, release_names.py) on a commit that <to> contains; "none" when no such tag exists. Both are read from
+    where they are already recorded; nothing new is stored.
 Read-only; standard library only (Python 3.10+). Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT).
 """
 import argparse, hashlib, json, os, re, subprocess, sys
@@ -34,6 +41,7 @@ CFG = sdd_config.CONFIG
 DECISIONS, PROGRESS, TASKS = CFG["paths"]["decisions"], CFG["paths"]["progress"], CFG["paths"]["tasks"]
 MIGRATIONS = CFG["implementation"]["migrations"].strip("/")
 SNAPSHOT = CFG["implementation"]["schema_snapshot"].strip("/")   # "" = no schema dump to compare (sdd.toml)
+KIT_VERSION = "sdd/tools/kit-version"   # the kit version a release contains (sdd_release.py writes kit.json from it)
 TASK_ID = r"(?:T-[A-Z]+\d*-\d+[a-z]?|RW-[A-Z]+-\d+)"
 TITLE_WIDTH = 160
 DEC_ID = re.compile(r"DEC-\d+")
@@ -95,9 +103,23 @@ def task_titles(text):
     return out
 
 
-def build(start, end, ledger_rev=None, label=None, operator=None):
+def tested_set(rev):
+    """The tested set at commit `rev` (T-MOD01-07): {"kit": the version in sdd/tools/kit-version, or None when the file is
+    not there or empty, "shells": the newest apps-vYEAR.MONTH.BUILD release tag on a commit that `rev` contains, or None}.
+    A candidate tag, an old-form tag and a tag on a commit `rev` does not contain are not a shell release it was tested
+    with."""
+    kit = read_at(rev, KIT_VERSION).strip() or None
+    prefix = release_names.PREFIX["apps"]
+    shells = []
+    for tag in (git("tag", "-l", prefix + "*", "--merged", rev, check=False) or "").splitlines():
+        p = release_names.parse(tag.strip()[len(prefix):])
+        if p and p[3] is None: shells.append((p[:3], tag.strip()))
+    return {"kit": kit, "shells": max(shells)[1] if shells else None}
+
+
+def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
     """The note for start..end and its facts. `operator` (a release's operator-action line, release_names.operator_line)
-    is the note's first line when given."""
+    is the note's first line when given; `tested` adds the tested set read at `end` (tested_set)."""
     a, b = resolve(start), resolve(end)
     if not a: raise SystemExit(f"unknown revision: {start}")
     if not b: raise SystemExit(f"unknown revision: {end}")
@@ -167,6 +189,15 @@ def build(start, end, ledger_rev=None, label=None, operator=None):
              f"({len(commits)} commits); bindings read from the ledger at {ledger_rev or 'the working tree'}.")
     if snap: o.append(f"Schema snapshot at `{b[:12]}`: sha256 `{hashlib.sha256(snap.encode('utf-8')).hexdigest()}`.")
     o.append("")
+    ts = tested_set(b) if tested else None
+    if ts is not None:
+        o.append("## Tested set")
+        o.append("")
+        o.append(f"- Kit it contains: `sdd-kit {ts['kit']}` ({KIT_VERSION} at `{b[:12]}`)." if ts["kit"] else
+                 f"- Kit it contains: none ({KIT_VERSION} is not at `{b[:12]}`).")
+        o.append(f"- Shells it was tested with: `{ts['shells']}`, the newest shell release tag on a commit `{b[:12]}` contains." if ts["shells"] else
+                 f"- Shells it was tested with: none (no shell release tag apps-vYEAR.MONTH.BUILD on a commit `{b[:12]}` contains).")
+        o.append("")
     o.append(f"## Tasks bound to commits in the range ({len(bound)})")
     o.append("")
     if bound:
@@ -206,7 +237,8 @@ def build(start, end, ledger_rev=None, label=None, operator=None):
     o.append("")
     for k, rid in closed: o.append(f"- `{k}` — {rid}")
     if not closed: o.append("None.")
-    return "\n".join(o) + "\n", {"bound": bound, "unbound": unbound, "decisions": added_dec, "migrations": migs, "closed": closed}
+    return "\n".join(o) + "\n", {"bound": bound, "unbound": unbound, "decisions": added_dec, "migrations": migs, "closed": closed,
+                                **({"tested": ts} if ts is not None else {})}
 
 
 def cell(t): return t.replace("|", "\\|")
@@ -231,6 +263,7 @@ def main(argv=None):
     ap.add_argument("--gates", nargs=2, metavar=("DEC_FROM", "DEC_TO"))
     ap.add_argument("--ledger", default=None)
     ap.add_argument("--tag-message", help="the release tag's annotated message; its operator-action line comes first")
+    ap.add_argument("--tested-set", action="store_true", help="add the kit version and the shell release, read at <to>")
     ap.add_argument("--out")
     ap.add_argument("--json", action="store_true", help="print the facts as JSON (tests)")
     args = ap.parse_args(argv)
@@ -245,11 +278,11 @@ def main(argv=None):
     if args.tag_message:
         try: operator = release_names.operator_line(Path(args.tag_message).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e: raise SystemExit(f"--tag-message: {e}") from None
-    text, facts = build(start, end, args.ledger, label, operator)
+    text, facts = build(start, end, args.ledger, label, operator, args.tested_set)
     if args.json:
         json.dump({"bound": {t: [s for s, _ in v] for t, v in facts["bound"].items()}, "unbound": facts["unbound"],
                    "decisions": facts["decisions"], "migrations": [p for p, _ in facts["migrations"]],
-                   "closed": [k for k, _ in facts["closed"]]}, sys.stdout, indent=1, sort_keys=True); return
+                   "closed": [k for k, _ in facts["closed"]], **({"tested": facts["tested"]} if "tested" in facts else {})}, sys.stdout, indent=1, sort_keys=True); return
     if args.out: Path(args.out).write_text(text, encoding="utf-8"); print(f"wrote {args.out}")
     else: sys.stdout.write(text)
 
