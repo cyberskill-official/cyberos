@@ -259,12 +259,16 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     expect(g).toContain(`\`${moduleOffCode(sdd.id)}\` followed by "${moduleOffStatement(sdd)}"`);
     expect(new DomainError("FORBIDDEN", "[module:not_owner]").reason).toBe("not_owner");
     expect(g).toContain('status 403 and `"reason": "not_owner"`');
-    // backups leave the AI key table out (0118's export_excluded_tables): the guide never says "every table" without that exception
-    // (review round 6, M3)
+    // backups leave the AI key table out (0118's export_excluded_tables): no sentence of the whole operator guide that speaks of a
+    // backup, an export or a restore says "every table" without that exception, or a form that is true of what a copy holds
+    // (review round 6, M3; review round 7, the scan widened to the whole guide). The guide's hard-wrapped lines are joined first.
     const excluded = readFileSync(join(APP, "supabase", "migrations", "0118_export_excludes_keys.sql"), "utf8");
     expect(excluded).toMatch(/the tables no copy may hold: provider_keys/);
-    for (const sentence of g.split(/(?<=\.) |\n+/).filter((x) => /every table/.test(x)))
-      expect(sentence, sentence).toMatch(/every table except the AI key table|every table the backup holds/);
+    const sentences = guide.split(/\n\s*\n/).flatMap((p) => p.replace(/\s*\n\s*/g, " ").split(/(?<=\.) /));
+    const copies = sentences.filter((x) => /every table/.test(x) && /backup|export|restore/i.test(x));
+    expect(copies.length).toBeGreaterThanOrEqual(4);   // the upgrade's backup, the exports, the restore's check and section 14
+    for (const sentence of copies)
+      expect(sentence, sentence).toMatch(/every table (except the AI key table|the backup holds|against the manifest)/);
     expect(g).toContain("cover every table except the AI key table (section 7");
     // the restore is the core's declared writer; the guide says so
     expect(core.coreWriters).toEqual(expect.arrayContaining([expect.objectContaining({ name: "restore", by: "script", path: "installer/restore-export.mjs" })]));
