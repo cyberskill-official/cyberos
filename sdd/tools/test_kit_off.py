@@ -11,7 +11,8 @@ The fake code host keeps a bare repository, the pull requests with their authors
 workflow files the kit wrote into the project, as committed there: each run checks out what GitHub would (the merge
 of a pull request for `gate`, the base branch with its whole history and the sparse checkout for `review-evidence`,
 the pushed commit for a push, the working branch for the update job), then runs every step's own `run:` script under
-bash with the step's `if:`, `env:` and `${{ }}` expressions evaluated, a `gh` stub that answers the reviews and logs
+bash with the step's `if:`, `env:` and `${{ }}` expressions evaluated, GITHUB_OUTPUT and GITHUB_ENV carried to
+the steps after it, a `gh` stub that answers the reviews and logs
 every call, and `python3` the interpreter running this test. `uses:` steps are what the host does itself.
 
 The sequence: the pull request that turns the kit off is judged with the kit on (non-exempt author: fails without an
@@ -326,7 +327,7 @@ class Host:
                 run.outcomes[f"job:{name}"] = "skipped"; run.log.append(f"== job {name}: skipped"); continue
             if job["needs"] and any(needs.get(j, {}).get("result") != "success" for j in re.findall(r"[\w-]+", job["needs"])):
                 run.outcomes[f"job:{name}"] = "skipped"; continue
-            failed = False
+            failed, job_env = False, {}   # job_env: what the steps wrote to GITHUB_ENV, for the steps after them
             for i, st in enumerate(job["steps"]):
                 label = st["name"] or st["uses"] or f"step {i}"
                 cond = st["if"]
@@ -339,14 +340,17 @@ class Host:
                     self.install(co); run.outcomes[label] = "success"
                     run.log.append(f"-- {label}: the pinned release installed (faked)"); continue
                 out_file = temp / f"output-{i}"; out_file.write_text("")
+                env_file = temp / f"env-{i}"; env_file.write_text("")
                 script = temp / f"step-{i}.sh"; script.write_text(expand(st["run"], ctx))
-                env = self.env({"GITHUB_OUTPUT": str(out_file), "RUNNER_TEMP": str(temp), "GITHUB_SHA": github["sha"],
-                                "GITHUB_EVENT_NAME": github["event_name"], "GITHUB_REPOSITORY": github["repository"],
-                                **(extra or {}), **{k: str(expand(v, ctx)) for k, v in st["env"].items()}})
+                env = self.env({"GITHUB_OUTPUT": str(out_file), "GITHUB_ENV": str(env_file), "RUNNER_TEMP": str(temp),
+                                "GITHUB_SHA": github["sha"], "GITHUB_EVENT_NAME": github["event_name"],
+                                "GITHUB_REPOSITORY": github["repository"], **(extra or {}), **job_env,
+                                **{k: str(expand(v, ctx)) for k, v in st["env"].items()}})
                 r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)], cwd=co, env=env,
                                    capture_output=True, text=True, timeout=600)
                 run.log.append(f"-- {label}: exit {r.returncode}\n{r.stdout}{r.stderr}")
-                outputs = dict(l.split("=", 1) for l in out_file.read_text().splitlines() if "=" in l)
+                outputs = github_file(out_file)
+                job_env.update(github_file(env_file))
                 if st["id"]: ctx["steps"][st["id"]] = {"outputs": outputs}
                 run.outcomes[label] = "success" if r.returncode == 0 else "failure"
                 if r.returncode != 0: failed = True
@@ -356,6 +360,23 @@ class Host:
             if failed: run.passed = False
         run.after = tree(co)
         return run
+
+
+def github_file(path):
+    """A GITHUB_OUTPUT or GITHUB_ENV file: NAME=value lines and NAME<<DELIMITER blocks."""
+    out, lines = {}, path.read_text(encoding="utf-8").splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if "<<" in line and ("=" not in line or line.index("<<") < line.index("=")):
+            name, delim = line.split("<<", 1)
+            body, i = [], i + 1
+            while i < len(lines) and lines[i] != delim: body.append(lines[i]); i += 1
+            out[name] = "\n".join(body)
+        elif "=" in line:
+            name, value = line.split("=", 1); out[name] = value
+        i += 1
+    return out
 
 
 def tree(root):
@@ -614,8 +635,18 @@ class WorkflowReader(unittest.TestCase):
         self.assertEqual(kit["id"], "kit"); self.assertIn("sdd/kit.py state --root . --ref HEAD", kit["run"])
         self.assertEqual(jobs["check"]["steps"][2]["if"], "steps.kit.outputs.off != 'true'")
         gate = parse_workflow((HERE / "templates/sdd-gate.yml").read_text(encoding="utf-8"))["gate"]["steps"]
+        kit = [s for s in gate if s["id"] == "kit"][0]
+        self.assertEqual(kit["env"], {"BASE_REF": "${{ github.base_ref }}", "PUSHED": "${{ github.sha }}"})
+        self.assertIn('git fetch --no-tags -q origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"', kit["run"])
+        self.assertIn('echo "SDD_KIT_REF=$ref" >> "$GITHUB_ENV"', kit["run"])
         rec = [s for s in gate if s["name"] == "Records check"][0]
-        self.assertEqual(rec["env"], {"SDD_KIT_REF": "${{ github.event.pull_request.base.sha || github.sha }}"})
+        self.assertEqual(rec["env"], {})   # SDD_KIT_REF comes from the kit step through GITHUB_ENV
+
+    def test_github_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "env"
+            f.write_text("A=1\nB=x=y\nC<<EOF\nline 1\nline 2\nEOF\nD=\n", encoding="utf-8")
+            self.assertEqual(github_file(f), {"A": "1", "B": "x=y", "C": "line 1\nline 2", "D": ""})
 
     def test_expressions(self):
         ctx = {"github": {"sha": "s", "event": {"pull_request": {"base": {"sha": "b"}}}}, "steps": {"kit": {"outputs": {"off": "true"}}}}
