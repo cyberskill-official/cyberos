@@ -61,7 +61,8 @@
 --                       characters, a line break included, becomes one space, so a value never starts a line of its own, and no
 --                       name can put a heading into the statement (review round 6, M1); each run of format and direction characters
 --                       too, so no name reorders or hides the text around it (review round 7, L2). A project's name is written
---                       between double quotes, as text, never as an SQL literal (review round 7, L1).
+--                       between double quotes, as text, never as an SQL literal (review round 7, L1), each double quote in it
+--                       written twice, so a name cannot close the quotes and add text that reads as the statement's own.
 -- god_kind_names()      each record kind the statement may name (any subject kind, any kind god_dependents may list) with its name in
 --                       plain words: god.ts's GOD_RECORD_KIND_NAMES (tested equal, and tested to cover every kind the foreign keys
 --                       reach). A kind without one is refused when the statement is built, never written by its table name (review
@@ -566,7 +567,7 @@ begin
   select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
   if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce('"' || god_one_line(p.name) || '"', 'named') || ': '
+    select 'the current members of the project ' || coalesce('"' || replace(god_one_line(p.name), '"', '""') || '"', 'named') || ': '
            || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;

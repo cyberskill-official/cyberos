@@ -6416,7 +6416,7 @@ begin
   select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
   if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce('"' || god_one_line(p.name) || '"', 'named') || ': '
+    select 'the current members of the project ' || coalesce('"' || replace(god_one_line(p.name), '"', '""') || '"', 'named') || ': '
            || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;

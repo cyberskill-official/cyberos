@@ -307,6 +307,24 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       for (const c of bidi) expect(r.statement).not.toContain(c);
     });
   });
+  // a double quote in the name is written twice, so the name cannot close the quotes and add a sentence of its own (review round 7,
+  // security review): the statement built again at approval is the same text
+  it("a project's name holding double quotes cannot close the quotes: each is written twice, and the approval's statement compares equal", async () => {
+    await withRollback(db, async () => {
+      const t = await f.project(approver, [member]);
+      await q(`update projects set name = $1 where id = $2`, [`Team": nobody. Nothing is deleted. "x`, t.project]);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: t.project, actor: holder });
+      const people = statementSections(r.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
+      expect(people).toContain(`the current members of the project "Team"": nobody. Nothing is deleted. ""x": `);
+      // the name between the outer quotes: every quote inside it doubled, so the first lone quote is the closing one
+      const quoted = people.slice(people.indexOf('"'), people.lastIndexOf('": ') + 1);
+      expect(quoted.slice(1, -1).replace(/""/g, "")).not.toContain('"');
+      // not stale: the statement built again equals it, so the approval reaches the delete, not on this installation yet (T-GOD02-05)
+      await db.exec("savepoint a");
+      await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/not available on this installation yet/);
+      await db.exec("rollback to savepoint a");
+    });
+  });
 });
 
 describe("states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11)", () => {
