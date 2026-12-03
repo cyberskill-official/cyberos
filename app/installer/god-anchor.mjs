@@ -20,7 +20,8 @@
 //     digest and is a verified chain (copyIsChain: every column of the record in the file, seqs 1..head contiguous, each prev_sha256
 //     the digest before it, the last row the manifest's head, and each entry_sha256 god_entry_sha256 of its row, computed in the
 //     database by god_record_copy_break; review round 5, M1), and it does not hold R (neither the manifest's restores list nor the
-//     copy has R's seq and digest). Any other backup is never explained.
+//     copy has R's seq and digest), and its manifest does not record
+//     `held: false` (the closing rule, below). Any other backup is never explained.
 //     The break names the exact first entry at which the record differs from the backup's own copy (god_record_first_difference;
 //     review round 3, M2); only when that copy cannot be read is it a bound (`first_bad_seq_bound`, "at or before entry N"). A manifest
 //     with no god_record at all that is older than the oldest one with a head was made before migration 0150: it is skipped without a
@@ -36,15 +37,21 @@
 //     break, as a bound. A minimum that is exact while a bound at or below it took part is reported as a bound ("at or before";
 //     review round 5, L-3). So an owner who shapes the 30-minute export's snapshot to drop entries is found while the honest backup
 //     is in the store, and the export's retention keeps every backup whose head the newest backup's copy does not hold.
-//   - The closing rule (review round 6, F3): right after export_snapshot the 30-minute export holds its own snapshot's head against
-//     the record (god_record_uncontained), and the run is critical when the record does not hold it (the maintenance guard rules out
-//     a legitimate restore in between). What each rule catches of a snapshot shaped around a restore entry R: one in which R is
-//     removed or changed and the entries after it are left as they are is not a verified chain (backup_not_chain at every check, and
-//     never explained by R, so a later tamper below its head is a break); one rewritten from R on with every digest computed again is
-//     a verified chain whose head the record does not hold, so that export is critical when it is made. After that run a confirmed R
-//     explains such a backup, so the nightly check raises restore_below_backup for it on every run and the retention keeps it: the
-//     export's critical alert is the signal, and the warning keeps the evidence in view. What remains (R-56): entries the owner keeps
-//     out of every backup from the very first one can still be removed undetected.
+//   - The closing rule (review round 6, F3; round 7, M1 and L1): right after export_snapshot, before its manifest is built, the
+//     30-minute export holds its own snapshot's head against the record (god_record_uncontained; the maintenance guard rules out a
+//     legitimate restore in between). When the record does not hold it, the run is critical, naming the first entry at which the
+//     record differs from the snapshot (god_record_first_difference over the snapshot's own entries, else "at or before entry N"), and
+//     the manifest records `god_record.held: false` with that `first_bad_seq`; no restore ever explains such a backup
+//     (restoreExplains), so it is a break (backup_not_contained) on every run while it is in the store. A held head records `held:
+//     true`; a manifest from before round 7, or one whose check failed, records neither. What the closing rule finds: a snapshot shaped
+//     while the record is not. A snapshot shaped around a restore entry R in which R is removed or changed and the entries after it are
+//     left as they are is also not a verified chain (backup_not_chain at every check, and never explained by R). What it does not
+//     find: a record rewritten for the whole export and then put back (the reviewer's C1), since the snapshot and the record agree
+//     when the export checks them. For that, as for a forged restore over a truncated record (C1b), the lasting signal is
+//     restore_below_backup on every run, with the backups kept, and nothing outside the database confirms restores yet. What remains
+//     (R-56): entries the owner keeps out of every backup from the very first one can still be removed undetected.
+//   - A backup never loses its head (review round 7, L3): an export whose snapshot has no god_record table while an earlier backup
+//     records a head is critical (god_record_missing), and that backup is kept.
 //   - The anchor verify_god_chain checks the chain against is the newest backup's head when the record holds it and it is above the
 //     newest confirmed restore's (by seq), else that restore's cited head (source `restore`). A newer backup whose manifest cannot be
 //     read or records no head is passed over to the newest that records one, with the warning `newest_backup_unusable`; an older
@@ -134,6 +141,13 @@ export function manifestHead(manifest) {
   return isHead(h) ? { seq: h.seq, entry_sha256: h.entry_sha256 } : null;
 }
 
+/** Whether the record held the manifest's head when its export checked it (`god_record.held`, the closing rule; review round 7, L1):
+ *  true or false, null when the manifest records neither (made before round 7, by the installer, or its check failed). */
+export function manifestHeld(manifest) {
+  const h = manifest?.god_record?.held;
+  return h === true || h === false ? h : null;
+}
+
 /** The restore entries a manifest records it holds (`god_record.restores`), or null when it records no such list or a malformed one. */
 export function manifestRestores(manifest) {
   const l = manifest?.god_record?.restores;
@@ -206,7 +220,7 @@ export async function backupFromManifest(store, identity, id, manifest, chainBre
   const records = t && typeof t.file === "string" && typeof t.sha256 === "string" && Array.isArray(t.columns) ? { file: t.file, sha256: t.sha256, columns: t.columns.map((c) => c?.name) } : null;
   const has_god_record = manifest !== null && typeof manifest === "object" && "god_record" in manifest;
   if (!head) return { name, id, head: null, restores: null, records, copy: null, has_god_record, unusable: "no_head", ...(chainBreak ? { chain: false, chain_break: null } : {}) };
-  const b = { name, id, head, restores: manifestRestores(manifest), records, has_god_record };
+  const b = { name, id, head, restores: manifestRestores(manifest), records, has_god_record, held: manifestHeld(manifest) };
   return { ...b, ...(chainBreak ? await preparedCopy(store, b, chainBreak, shared) : await backupRecordCopy(store, b)) };
 }
 
@@ -231,12 +245,9 @@ async function preparedCopy(store, b, chainBreak, shared) {
   return p;
 }
 
-/** The newest backup of `identity` whose manifest records a head: {name, at, head, passed_over}, or null when the store holds no
- *  backup. `passed_over` names each newer backup whose manifest cannot be read or records no head, newest first; when no backup
+/** The newest backup of `backups` (listBackups' answer) whose manifest records a head: {name, at, head, passed_over}, or null when
+ *  there is none. `passed_over` names each newer backup whose manifest cannot be read or records no head, newest first; when no backup
  *  records a head, `head` is null, `name` and `at` are the newest backup's, and every backup is passed over. */
-export async function newestBackup(store, identity) {
-  return newestOf(await listBackups(store, identity));
-}
 function newestOf(backups) {
   if (!backups.length) return null;
   const passed_over = [];
@@ -299,12 +310,13 @@ export async function prepareBackups(backups, chainBreak) {
 const citedBefore = (c, identity, id) => { const [citedIdentity, citedId] = c.backup.split("/"); return citedIdentity !== identity || citedId < id; };
 
 /** Whether the restore `c` ({restore_seq, entry_sha256, backup}) explains the backup `b` ({id, head, restores, copy, chain}, as
- *  prepareBackups gives it) of `identity` (review round 3, H1; round 4, M1; round 5, M1): its head is at or above the restore entry's
+ *  prepareBackups gives it) of `identity` (review round 3, H1; round 4, M1; round 5, M1): its manifest does not record that the record
+ *  did not hold its head when it was made (`held: false`, the closing rule; review round 7, L1), its head is at or above the restore entry's
  *  seq, it was made after the backup the restore cites (for another installation's backup, any backup), its manifest records a
  *  restores list, its own copy of the record reads (digest verified) and is a verified chain ending at its head (`chain`), and it does
  *  not hold the restore entry (neither the list nor the copy has that seq and digest). Any other backup is never explained. */
 export function restoreExplains(c, identity, b) {
-  if (!b.head || !Array.isArray(b.restores) || b.chain !== true || !(b.copy instanceof Map)) return false;
+  if (b.held === false || !b.head || !Array.isArray(b.restores) || b.chain !== true || !(b.copy instanceof Map)) return false;
   const holds = (x) => x.seq === c.restore_seq && x.entry_sha256 === c.entry_sha256;
   return b.head.seq >= c.restore_seq && citedBefore(c, identity, b.id) && !b.restores.some(holds) && b.copy.get(c.restore_seq) !== c.entry_sha256;
 }

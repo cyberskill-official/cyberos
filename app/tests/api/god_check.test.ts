@@ -37,7 +37,7 @@ import { godCheckAlert, resetNewestBackupCache, runGodCheck, type GodCheckRun } 
 import type { Alert } from "@/ops/alerts";
 import { headIdentity } from "@/ops/journal";
 import { GOD_RECORD_COLUMNS, READ_CONCURRENCY, RESTORE_STATEMENT, ZERO_SHA256, backupRegression, checkGodRecord, copyChainBreak, copyRows, godCheckInput, listBackups,
-  lowestBreak, manifestHead, manifestRestores, mapLimit, newestBackup, prepareBackups, restoreCitation, restoreExplains, snapshotGodHead, snapshotGodRestores,
+  lowestBreak, manifestHead, manifestRestores, mapLimit, prepareBackups, restoreCitation, restoreExplains, snapshotGodHead, snapshotGodRestores,
   supabaseIdentity, warningText, type AnchorStore, type CheckResult, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
 import { exportReportAlert, planRetention, runExport } from "@/domain/export";
 import { MemoryExportStore } from "../mirror-fakes";
@@ -214,7 +214,7 @@ describe("the chain against the newest backup's head (AC-GOD-03 check part; R-56
     store.backup("20260101T120000000Z", await entryAt(3));
     store.files.set(`exports/${IDENTITY}/20260103T000000000Z/tables/users.ndjson`, new Uint8Array([1]));   // no manifest: not a backup
     store.backup("20260109T000000000Z", head, "fedcba9876543210");   // another installation's
-    expect(await newestBackup(store, IDENTITY)).toMatchObject({ name: `${IDENTITY}/20260102T000000000Z`, head, passed_over: [] });
+    expect(await check(store)).toMatchObject({ ok: true, anchor: head, anchor_source: "backup", backup: `${IDENTITY}/20260102T000000000Z` });
     const r = await tampered(`delete from god_record where seq = ${head.seq}`, () => check(store));
     expect(r).toMatchObject({ ok: false, first_bad_seq: head.seq });
   });
@@ -995,8 +995,8 @@ describe("a restore explains only the backups that do not hold it; the retention
       const m2 = JSON.parse(new TextDecoder().decode((await store.read(`exports/${IDENTITY}/${second.export_id}/manifest.json`))!));
       return { m, m2, R };
     });
-    expect(r.m.god_record).toEqual({ head, restores: [] });
-    expect(r.m2.god_record).toEqual({ head: r.R, restores: [r.R] });
+    expect(r.m.god_record).toEqual({ head, restores: [], held: true });
+    expect(r.m2.god_record).toEqual({ head: r.R, restores: [r.R], held: true });
   });
   // Q5 and M1: restore entries pin backups on the database's word; more than four kept only so raise retention_pinned
   it("Q5: backups kept only because a restore entry cites them: four raise nothing, a fifth makes the nightly check raise retention_pinned", async () => {
@@ -1113,7 +1113,10 @@ describe("backups never go back; a restore explains only a backup whose own copy
   // the reviewer's P2 and its shaping variants: a forged restore citing the newest backup, the next snapshot shaped so the restore
   // entry does not show as held, the entries after it left as they are, then a tamper below that backup's head. What these catch: a
   // shaped snapshot that is not a verified chain. One rewritten from the restore entry on with every digest computed again is a
-  // verified chain: the closing rule finds it at its export (review round 6, F3: "P2 recomputed", below)
+  // verified chain: the closing rule finds it, a snapshot shaped while the record is not ("P2 recomputed", review round 6 and 7). It
+  // does not find a record rewritten for the whole export and then put back (C1): for that, as for a forged restore over a truncated
+  // record (C1b), the lasting signal is restore_below_backup on every run, with the backups kept, and nothing outside the database
+  // confirms restores yet (review round 7)
   for (const [what, hide] of [
     ["the restore entry deleted at snapshot time", (r: number) => `delete from god_record where seq = ${r};`],
     ["only the restore entry's kind changed", (r: number) => `update god_record set entry_kind = 'grant' where seq = ${r};`],
@@ -1505,7 +1508,7 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
         subject_sha256 = g.subject_sha256, holder_id = g.holder_id, holder_kind = g.holder_kind, prev_sha256 = g.prev_sha256, entry_sha256 = g.entry_sha256 where seq = g.seq;
       v_prev := g.entry_sha256;
     end loop; end $$;`;
-  it("P2 recomputed: a snapshot rewritten from the restore entry on, every digest computed again, is critical at its export (the closing rule); after it the restore explains that backup, which warns on every run and is kept", async () => {
+  it("P2 recomputed: a snapshot rewritten from the restore entry on, every digest computed again, is critical at its export (the closing rule), its manifest records held: false, and no restore explains it: the nightly check is critical on every run and the backup is kept", async () => {
     const store = new MemoryExportStore();
     const out = await inTx(async () => {
       const r1 = await exp(transitionClient(), store, 1);
@@ -1522,17 +1525,147 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
       await exp(transitionClient(), store, 4, small);
       return { R, real, shaped, clean, e3, tampered, later: await run(store, small), kept: kept(store), r1 };
     });
-    // the shaped snapshot is a verified chain, so only the closing rule finds it: the record does not hold its head
+    // the shaped snapshot is a verified chain, so only the closing rule finds it: the record does not hold its head, and they differ
+    // first at the restore entry (god_record_first_difference over the snapshot's own entries; review round 7, L2)
     expect(out.shaped).not.toHaveProperty("god_record_not_chain");
-    expect(out.shaped.god_record_not_held).toEqual({ head: { seq: out.real.seq, entry_sha256: expect.not.stringMatching(out.real.entry_sha256) }, first_bad_seq: expect.any(Number) });
+    expect(out.shaped.god_record_not_held).toEqual({ head: { seq: out.real.seq, entry_sha256: expect.not.stringMatching(out.real.entry_sha256) }, first_bad_seq: out.R });
     expect(exportReportAlert(out.shaped)).toMatchObject({ severity: "critical",
-      summary: expect.stringContaining(`but the GOD record does not hold its own snapshot's newest entry ${out.real.seq}`) });
-    // from then on the confirmed restore explains that backup (a verified chain that does not hold the restore entry): the nightly
-    // check warns of it on every run, never a heartbeat, and the retention keeps it; the export's critical alert is the signal
+      summary: expect.stringContaining(`but the GOD record does not hold its own snapshot's newest entry ${out.real.seq}: the snapshot and the record differ at entry ${out.R} `
+        + `(the snapshot was shaped, or entries were removed from the record after it)`) });
+    // its manifest records it (review round 7, L1), so the confirmed restore never explains that backup: a break on every run
+    expect(manifestOf(store, out.shaped.export_id).god_record).toMatchObject({ head: out.shaped.god_record_not_held!.head, held: false, first_bad_seq: out.R });
+    for (const r of [out.clean, out.tampered, out.later])
+      expect(r).toMatchObject({ r: { ok: false, reason: "backup_not_contained", first_bad_seq: out.R, break_backup: `${ID}/${out.shaped.export_id}` }, severity: "critical" });
+    expect(out.e3.god_record_regressed).toEqual({ backup: `${ID}/${out.shaped.export_id}`, head: expect.any(Object) });
+    expect(exportReportAlert(out.e3)).toMatchObject({ severity: "critical" });
+    expect(out.kept).toEqual(expect.arrayContaining([out.r1.export_id, out.shaped.export_id]));
+  });
+  // review round 7, L2: the reviewer's W1
+  it("W1: the not_held alert names the first entry at which the record differs from the snapshot, not its head", async () => {
+    const store = new MemoryExportStore();
+    const out = await inTx(async () => {
+      const r1 = await exp(transitionClient(), store, 1);
+      const h = await headNow();
+      await q(`select record_god_restore($1, $2, $3, $4)`, [`${ID}/${r1.export_id}`, r1.manifest_sha256, h.seq, h.entry_sha256]);
+      const R = h.seq + 1;
+      await append(3);
+      return { R, shaped: await exp(shaping(recompute(R)), store, 2) };
+    });
+    expect(out.shaped.god_record_not_held!.first_bad_seq).toBe(out.R);
+    expect(out.shaped.god_record_not_held!.head.seq).toBeGreaterThan(out.R);
+    expect(exportReportAlert(out.shaped)!.summary).toMatch(new RegExp(`the snapshot and the record differ at entry ${out.R} \\(the snapshot was shaped, or entries were removed from the record after it\\)`));
+    // when the first difference cannot be named, a bound: "at or before entry N"
+    const other = new MemoryExportStore();
+    const bound = await inTx(async () => {
+      const r1 = await exp(transitionClient(), other, 1);
+      const h = await headNow();
+      await q(`select record_god_restore($1, $2, $3, $4)`, [`${ID}/${r1.export_id}`, r1.manifest_sha256, h.seq, h.entry_sha256]);
+      await append(3);
+      const c = wrapping(async (fn, args, rpc) => {
+        if (fn === "god_record_first_difference") return { data: null, error: { message: "the database answered 500", code: "XX000" } };
+        if (fn !== "export_snapshot") return undefined;
+        await q("savepoint shape"); await state.db!.exec(`${OFF} ${recompute(h.seq + 1)} ${ON}`);
+        try { return await rpc(fn, args); } finally { await q("rollback to savepoint shape"); }
+      });
+      return exp(c, other, 2);
+    });
+    expect(bound.god_record_not_held).toMatchObject({ bound: true, first_bad_seq: expect.any(Number) });
+    expect(exportReportAlert(bound)!.summary).toMatch(/the snapshot and the record differ at or before entry \d+ \(the snapshot was shaped/);
+  });
+  // review round 7, L1: an honest export records held: true and is quiet, also after a legitimate restore in place
+  it("an honest export records held: true and stays quiet, also after a legitimate in-place restore from an older backup", async () => {
+    const store = new MemoryExportStore();
+    const out = await inTx(async () => {
+      const e1 = await exp(transitionClient(), store, 1);
+      const h = await headNow();
+      const e1check = await run(store);
+      // an operator restores in place from that backup: the record truncated to its head, the restore entry appended
+      await append(2);
+      await state.db!.exec(`${OFF} delete from god_record where seq > ${h.seq}; ${ON}`);
+      await q(`select record_god_restore($1, $2, $3, $4)`, [`${ID}/${e1.export_id}`, e1.manifest_sha256, h.seq, h.entry_sha256]);
+      const e2 = await exp(transitionClient(), store, 2);
+      return { e1, e1check, e2, e2check: await run(store) };
+    });
+    for (const e of [out.e1, out.e2]) {
+      expect(manifestOf(store, e.export_id).god_record).toMatchObject({ held: true });
+      expect(manifestOf(store, e.export_id).god_record).not.toHaveProperty("first_bad_seq");
+      expect(e).not.toHaveProperty("god_record_not_held");
+      expect(exportReportAlert(e)).toBeNull();
+    }
+    expect(out.e1check).toMatchObject({ r: { ok: true }, severity: "info" });
+    expect(out.e2check).toMatchObject({ r: { ok: true }, severity: "info" });
+  });
+  // review round 7, M1: the reviewer's C1 and C1b, what the closing rule does not find
+  it("C1: a record rewritten for the whole export and then put back is not found by the closing rule: the restore explains that backup, restore_below_backup repeats on every run, and the backups are kept", async () => {
+    const store = new MemoryExportStore();
+    const out = await inTx(async () => {
+      const r1 = await exp(transitionClient(), store, 1);
+      const h = await headNow();
+      await q(`select record_god_restore($1, $2, $3, $4)`, [`${ID}/${r1.export_id}`, r1.manifest_sha256, h.seq, h.entry_sha256]);
+      const R = h.seq + 1;
+      await append(3);
+      await q("savepoint commit_window"); await state.db!.exec(`${OFF} ${recompute(R)} ${ON}`);
+      const shaped = await exp(transitionClient(), store, 2);
+      await q("rollback to savepoint commit_window");   // the record put back after the export
+      const clean = await run(store);
+      await state.db!.exec(`${OFF} delete from god_record where seq > ${R}; ${ON}`);
+      const e3 = await exp(transitionClient(), store, 3);
+      const tampered = await run(store);
+      await exp(transitionClient(), store, 4, small);
+      return { R, r1, shaped, clean, e3, tampered, later: await run(store, small), kept: kept(store) };
+    });
+    // the snapshot and the record agreed when the export checked them
+    expect(exportReportAlert(out.shaped)).toBeNull();
+    expect(manifestOf(store, out.shaped.export_id).god_record).toMatchObject({ held: true });
     const explained = { reason: "restore_below_backup", restores: [{ restore_seq: out.R, differences: [{ backup: `${ID}/${out.shaped.export_id}` }] }] };
     for (const r of [out.clean, out.tampered, out.later]) expect(r).toMatchObject({ r: { ok: true, warnings: [explained] }, severity: "warning" });
     expect(exportReportAlert(out.e3)).toMatchObject({ severity: "warning" });
     expect(out.kept).toEqual(expect.arrayContaining([out.r1.export_id, out.shaped.export_id]));
+  });
+  it("C1b: a forged restore over a truncated record (no shaping): restore_below_backup repeats on every run, and the backups are kept", async () => {
+    const store = new MemoryExportStore();
+    const out = await inTx(async () => {
+      const r1 = await exp(transitionClient(), store, 1);
+      const h = await headNow();
+      await append(4);
+      const e2 = await exp(transitionClient(), store, 2);
+      const base = await run(store);
+      await state.db!.exec(`${OFF} delete from god_record where seq > ${h.seq}; ${ON}`);
+      await q(`select record_god_restore($1, $2, $3, $4)`, [`${ID}/${r1.export_id}`, r1.manifest_sha256, h.seq, h.entry_sha256]);
+      const e3 = await exp(transitionClient(), store, 3);
+      const after = await run(store);
+      await exp(transitionClient(), store, 4, small);
+      return { h, r1, e2, base, e3, after, later: await run(store, small), kept: kept(store) };
+    });
+    expect(out.base).toMatchObject({ r: { ok: true }, severity: "info" });
+    expect(exportReportAlert(out.e3)).toMatchObject({ severity: "warning" });
+    const explained = { reason: "restore_below_backup", restores: [{ restore_seq: out.h.seq + 1, backup: `${ID}/${out.r1.export_id}`, differences: [{ backup: `${ID}/${out.e2.export_id}` }] }] };
+    for (const r of [out.after, out.later]) expect(r).toMatchObject({ r: { ok: true, warnings: [explained] }, severity: "warning" });
+    expect(out.kept).toEqual(expect.arrayContaining([out.r1.export_id, out.e2.export_id]));
+  });
+  // review round 7, L3: the reviewer's C4
+  it("C4: an export whose snapshot has no god_record table while an earlier backup records a head is critical, and that backup is kept", async () => {
+    const store = new MemoryExportStore();
+    const out = await inTx(async () => {
+      const e1 = await exp(transitionClient(), store, 1, small);
+      await append(3);
+      const headless = wrapping(async (fn, args, rpc) => {
+        if (fn !== "export_snapshot") return undefined;
+        await q("savepoint hl"); await state.db!.exec(`alter table god_record rename to god_record_hidden;`);
+        try { return await rpc(fn, args); } finally { await q("rollback to savepoint hl"); }
+      });
+      const reps = [];
+      // each manifest read as its export writes it (the small retention removes the headless ones that follow)
+      for (let d = 2; d <= 4; d++) { const r = await exp(headless, store, d, small); reps.push({ ...r, manifest: manifestOf(store, r.export_id) }); }
+      return { e1, reps, kept: kept(store) };
+    });
+    for (const r of out.reps) {
+      expect(r.manifest.god_record).toEqual({ head: null });
+      expect(r.god_record_missing).toEqual({ backup: `${ID}/${out.e1.export_id}`, head: expect.objectContaining({ seq: expect.any(Number) }) });
+      expect(exportReportAlert(r)).toMatchObject({ severity: "critical",
+        summary: expect.stringContaining(`but its snapshot has no GOD record table, while the earlier backup ${ID}/${out.e1.export_id} records the record's newest entry`) });
+    }
+    expect(out.kept).toContain(out.e1.export_id);
   });
   it("the closing rule is quiet for an honest export, also when entries are appended after the snapshot", async () => {
     const store = new MemoryExportStore();
@@ -1565,13 +1698,28 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
     const store = new MemoryStore();
     const ids = Array.from({ length: 20 }, (_, i) => `202601${String(i + 1).padStart(2, "0")}T000000000Z`);
     ids.forEach((id, i) => { const d = sha(`e${i % 18}`); store.backup(id, { seq: 1, entry_sha256: d }, ID, { records: [{ seq: 1, entry_sha256: d, prev_sha256: ZERO_SHA256 }], allColumns: true }); });
-    let inFlight = 0; let most = 0; let calls = 0;
-    const prepared = await listBackups(store, ID, async () => {
-      calls++; inFlight++; most = Math.max(most, inFlight);
-      await new Promise((r) => setTimeout(r, 5)); inFlight--; return null;
+    // the god_record files read whose chainBreak has not yet returned (review round 7, L4): a file read after its key's chainBreak
+    // returned shares that answer and is not counted
+    const digestOf = (path: string) => sha(`e${ids.indexOf(path.split("/")[2]) % 18}`);
+    const open = new Map<string, string>(); const returned = new Set<string>(); let most = 0; let calls = 0;
+    const read = store.read.bind(store);
+    store.read = async (path: string) => {
+      const bytes = await read(path);
+      if (bytes && path.endsWith("/tables/god_record.ndjson") && !returned.has(digestOf(path))) { open.set(path, digestOf(path)); most = Math.max(most, open.size); }
+      return bytes;
+    };
+    const prepared = await listBackups(store, ID, async (rows) => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 5));
+      const d = rows[0].entry_sha256!; returned.add(d);
+      for (const [p, x] of open) if (x === d) open.delete(p);
+      return null;
     });
+    store.read = read;
     expect(calls).toBe(18);   // the two pairs with the same file, columns and head verified once each
+    expect(most).toBeGreaterThan(1);
     expect(most).toBeLessThanOrEqual(READ_CONCURRENCY);
+    expect(open.size).toBe(0);
     expect(prepared.every((b) => b.copy instanceof Map && b.chain === true && b.chain_break === null)).toBe(true);
     // a store whose god_record file is not the one its manifest records is never judged from another backup's bytes
     store.files.set(`exports/${ID}/${ids[19]}/tables/god_record.ndjson`, new TextEncoder().encode("x"));

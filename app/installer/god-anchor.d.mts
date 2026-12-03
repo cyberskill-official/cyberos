@@ -14,12 +14,12 @@ export type ChainBreak = (rows: Array<Record<string, string | null>>) => Promise
  *  (null when it cannot be read or its digest differs; `copy_unparsed` when it reads with its digest but its rows do not parse under
  *  the manifest's columns, review round 6, F2). */
 export type StoredBackup = { name: string; id: string; head: GodHead | null; restores: GodHead[] | null;
-  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: CopyRow[] | null; copy_unparsed?: true; has_god_record: boolean; unusable?: "unreadable" | "no_head" };
+  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: CopyRow[] | null; copy_unparsed?: true; has_god_record: boolean; unusable?: "unreadable" | "no_head";
+  /** Whether the record held the head when the export checked it (the closing rule, `god_record.held`; review round 7, L1): null when the manifest records neither. */
+  held?: boolean | null };
 /** A backup prepared for the check (prepareBackups; review round 5, M1 and L-5): its copy kept only as a map seq -> entry_sha256,
  *  `chain` whether it is a verified chain ending at the head, `chain_break` the first entry that fails when it reads and is not one. */
 export type PreparedBackup = Omit<StoredBackup, "copy"> & { copy: Map<number, string> | null; chain: boolean; chain_break: number | null };
-/** The newest backup recording a head (head null when none records one), with the newer backups passed over, newest first. */
-export type Backup = { name: string; at: number; head: GodHead | null; passed_over: PassedOver[] };
 export type RestoreEntry = { seq: number; entry_sha256: string; statement: string | null; subject_sha256: string | null; cites_seq: number; prev_sha256: string };
 /** A restore entry's citation as its statement names it (on the database's word only). */
 export type RestoreCitation = { restore_seq: number; entry_sha256: string | null; backup: string; identity: string; export_id: string; manifest_sha256: string; head: GodHead };
@@ -85,9 +85,10 @@ export declare function listBackups(store: AnchorStore, identity: string): Promi
 /** With `chainBreak`, each backup prepared in the worker that reads it (review round 6, F5): full rows held for at most
  *  READ_CONCURRENCY copies at a time. */
 export declare function listBackups(store: AnchorStore, identity: string, chainBreak: ChainBreak): Promise<PreparedBackup[]>;
-export declare function newestBackup(store: AnchorStore, identity: string): Promise<Backup | null>;
 export declare function restoreCitation(r: Pick<RestoreEntry, "seq" | "statement"> & { entry_sha256?: string }): RestoreCitation | null;
-export declare function restoreExplains(c: { restore_seq: number; entry_sha256: string | null; backup: string }, identity: string, b: { id: string; head: GodHead | null; restores: GodHead[] | null; copy: Map<number, string> | null; chain: boolean }): boolean;
+export declare function restoreExplains(c: { restore_seq: number; entry_sha256: string | null; backup: string }, identity: string, b: { id: string; head: GodHead | null; restores: GodHead[] | null; copy: Map<number, string> | null; chain: boolean; held?: boolean | null }): boolean;
+/** Whether the record held the manifest's head when its export checked it (`god_record.held`; review round 7, L1), null when it records neither. */
+export declare function manifestHeld(manifest: unknown): boolean | null;
 export declare function godCheckInput(a: { store: AnchorStore | null; identity: string | null; backups: Array<StoredBackup | PreparedBackup>; restores: RestoreEntry[];
   uncontained: (heads: GodHead[]) => Promise<Uncontained[]>; firstDifference: (entries: GodHead[]) => Promise<number | null>; chainBreak: ChainBreak; nowMs?: number; retain?: RetainOptions }): Promise<CheckInput>;
 export declare function warningText(w: GodWarning, anchor: GodHead | null): string;
