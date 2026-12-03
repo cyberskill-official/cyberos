@@ -137,11 +137,17 @@ export type NoticeDeps = {
 };
 /** maxDuration 300 s less the longest send (15 + 15 + 30 s) less a margin. */
 export const NOTICE_DEADLINE_MS = 210_000;
-type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; sent_recently: boolean };
-/** Whether this reach is the person's first since the module was switched on: their kept observation is older than the switch.
- *  A person never reached (no observation) is reached as before; `since` null means the module was never switched. */
-export const resumedSince = (observedAt: string | null, since: Date | null) =>
-  since !== null && observedAt !== null && new Date(observedAt).getTime() < since.getTime();
+type Person = { user_id: string; email: string; email_on: boolean; last_count: number; observed_at: string | null; member_from: string | null;
+  sent_recently: boolean };
+/** Whether this reach is the person's first since the module was switched on (`since`; null: never switched, so never): their kept
+ *  observation is older than the switch, or they were never reached and their earliest current membership began before it, so
+ *  they were reachable before the switch (review round 2, M1). A person never reached who joined a project after the switch, or
+ *  is in none, is reached as before. */
+export function resumedSince(p: { observed_at: string | null; member_from: string | null }, since: Date | null): boolean {
+  if (since === null) return false;
+  const before = (t: string | null) => t !== null && new Date(t).getTime() < since.getTime();
+  return p.observed_at !== null ? before(p.observed_at) : before(p.member_from);
+}
 type Stored = { digest: string; salt: string; params: DigestParams };
 
 /** One run of the notice job (ADR-012 point 3). */
@@ -175,7 +181,7 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
       try {
         const count = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
         const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
-          resumed: resumedSince(p.observed_at, sdd.since) });
+          resumed: resumedSince(p, sdd.since) });
         outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count, origin }), settings) : null;
         await call(db, "record_notice_reach", { p_user: p.user_id, p_count: count, p_advance: advances(decision, outcome),
           p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });
