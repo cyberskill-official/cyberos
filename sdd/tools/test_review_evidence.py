@@ -344,9 +344,73 @@ class KitOff(unittest.TestCase):
                 self.assertFalse(only(base, base + "off = [\n"))   # unreadable
                 # [project] off is no [kit] setting
                 self.assertFalse(only(base, base.replace('name = "x"\n', 'name = "x"\noff = true\n')))
+        # review round 1, H1: a change of the off line to any other value or form is a change of the configuration
+        on = base + "off = true\n"
+        for force in ("0", "1"):
+            for value in ("false", '"no"', '"true"', "1", "[]", "{ a = 1 }", "true\noff = true"):
+                with self.subTest(force=force, value=value), \
+                        unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                    self.assertFalse(review_evidence.only_off_changed(on, base + f"off = {value}\n"))
+                    self.assertFalse(review_evidence.only_off_changed(base + f"off = {value}\n", base))
+            with self.subTest(force=force, form="quoted"), \
+                    unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.assertFalse(review_evidence.only_off_changed(on, base + '"off" = true\n'))
         # a line that only looks like the setting, inside a multi-line string of another table, is a change
         a = '[kit]\npackage = ""\n[docs]\nnote = """\n[kit]\noff = 1\n"""\n'
         self.assertFalse(review_evidence.only_off_changed(a, a.replace("off = 1\n", "")))
+
+    def criss_cross(self):
+        """A criss-cross history in which the pull request rolls sdd/kit.py back without showing it against one of its
+        two merge bases: main changes the installer (X); side, from before X, merges X but keeps the old installer
+        (S1); main merges side's earlier commit (M1). Merging S1 into M1 lands the old installer."""
+        self.git("checkout", "-q", "-b", "side")
+        self.write("README.md", "side\n"); y = self.commit("Y")
+        self.git("checkout", "-q", "main")
+        self.write("sdd/kit.py", "# installer v2\n"); x = self.commit("X")
+        self.git("checkout", "-q", "side")
+        self.git("merge", "-q", "--no-ff", "--no-commit", x)
+        self.write("sdd/kit.py", "# installer\n")   # the old installer, kept in the merge
+        s1 = self.commit("S1: merge X, keep the old installer")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "M1", y)
+        return s1
+
+    def test_a_criss_cross_merge_cannot_hide_a_guarded_change(self):   # review round 1, H2
+        head = self.criss_cross()
+        self.assertEqual(len(self.git("merge-base", "--all", "main", head).split()), 2)
+        self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/kit.py"])
+        real = review_evidence._git_rc   # a git without merge-tree --write-tree: every merge base is asked
+        def old_git(root, *args):
+            return (129, "") if args[:2] == ("merge-tree", "--write-tree") else real(root, *args)
+        with unittest.mock.patch.object(review_evidence, "_git_rc", old_git):
+            self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/kit.py"])
+            self.assertEqual(review_evidence.guarded_changes("main", self.branch("plain", {"README.md": "y\n"}), self.root), [])
+
+    def test_a_conflict_means_the_rule_applies(self):
+        a = self.branch("one", {"README.md": "one\n"})
+        self.write("README.md", "main\n"); self.commit("main moves")
+        self.assertIsNone(review_evidence.guarded_changes("main", a, self.root))
+
+    def test_kit_py_and_kit_state_differ_only_toward_writing_nothing(self):   # review round 1, M1
+        # kit.py stands alone (the update job has nothing else) and judges only [kit]; kit_state loads the whole
+        # configuration. Same history, both deciders: they agree except where the rest of the file has a problem,
+        # where kit.py reads off (the update job writes nothing) and kit_state reads on (the checks run in full).
+        import kit
+        merge = self.turn_off()
+        self.assertEqual((kit.state(self.root, self.root / "sdd/sdd.toml", "main"), self.state()[0]),
+                         (f"off since {merge}", merge))
+        broken = self.base_toml.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "x"') + OFF
+        self.write("sdd/sdd.toml", broken); self.commit("a problem outside [kit]")
+        self.assertEqual(kit.state(self.root, self.root / "sdd/sdd.toml", "main"), f"off since {merge}")
+        self.assertIsNone(self.state()[0])
+        for text in (self.base_toml + "off = false\n", self.base_toml + '"off" = true\n', self.base_toml):
+            with self.subTest(text=text[-16:]):
+                self.write("sdd/sdd.toml", text); self.commit("kit")
+                try:
+                    theirs = kit.state(self.root, self.root / "sdd/sdd.toml", "main")
+                except kit.KitError:
+                    theirs = "on"
+                self.assertEqual((theirs, self.state()[0]), ("on", None))
 
     def test_judge_while_off(self):
         since = "c" * 40
@@ -409,14 +473,18 @@ class KitOffWorkflows(unittest.TestCase):
 
     def test_templates(self):
         gate = (self.T / "sdd-gate.yml").read_text(encoding="utf-8")
-        self.assertIn("review_evidence.py --kit-state --ref \"$SDD_KIT_REF\"", gate)
-        self.assertEqual(gate.count("SDD_KIT_REF: ${{ github.event.pull_request.base.sha || github.sha }}"), 2)
+        self.assertIn('review_evidence.py --kit-state --ref "$ref"', gate)
+        # the base branch's tip when the run starts (a re-run reads the current state), never the event's base.sha
+        self.assertIn('ref="refs/remotes/origin/$BASE_REF"', gate); self.assertNotIn("base.sha", gate)
+        self.assertIn('echo "SDD_KIT_REF=$ref" >> "$GITHUB_ENV"', gate)
+        self.assertLess(gate.index("id: kit"), gate.index("status.py --check"))
         self.assertIn("fetch-depth: 0", gate)
         self.assertIn("if: steps.kit.outputs.off != 'true'\n        run: python3 @@TOOLS@@/sdd_docs.py --check", gate)
         # the installed form drops the tool tests with this pattern (sdd_init.py): name and run stay adjacent
         self.assertRegex(gate, r"      - name: Tool tests[^\n]*\n        run: test \"\$\{\{ steps.kit.outputs.off \}\}\" = true \|\| ")
         rev = (self.T / "review-evidence-installed.yml").read_text(encoding="utf-8")
         self.assertIn("fetch-depth: 0", rev); self.assertNotIn("--depth=1", rev)
+        self.assertIn("re-run\n# review-evidence and the gate on every open pull request", rev)
         self.assertLess(rev.index('git fetch --no-tags -q origin "$HEAD"'), rev.index("run: python3 .sdd/kit/sdd/tools/review_evidence.py"))
         upd = (self.T / "kit-update.yml").read_text(encoding="utf-8")
         check = upd.split("\n  propose:\n")[0]

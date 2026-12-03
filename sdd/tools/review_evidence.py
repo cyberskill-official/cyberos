@@ -180,7 +180,10 @@ def _without_off_lines(text):
 def only_off_changed(before, after):
     """True when two texts of sdd/sdd.toml differ in nothing but the [kit] off setting: equal once every off line of
     [kit] is dropped, and equal as parsed once kit.off is dropped (so a line that only looks like the setting, inside a
-    multi-line string, still counts as a change). A missing or unreadable text is a change."""
+    multi-line string, still counts as a change). Each text must also hold the setting in its one accepted form and
+    value, `off = true` or nothing: a change to another value (false, a string, a table) is a change of the
+    configuration the review rule covers, since it breaks the base's configuration for every later check. A missing
+    or unreadable text is a change."""
     import sdd_config
     if before is None or after is None or _without_off_lines(before) != _without_off_lines(after):
         return False
@@ -189,29 +192,69 @@ def only_off_changed(before, after):
         a, b = loads(before), loads(after)
     except Exception:
         return False
-    for data in (a, b):
-        if isinstance(data.get("kit"), dict):
-            data["kit"].pop("off", None)
+    for data, text in ((a, before), (b, after)):
+        kit = data.get("kit")
+        if kit is not None and not isinstance(kit, dict):
+            return False
+        if isinstance(kit, dict) and "off" in kit and kit["off"] is not True:
+            return False
+        if sdd_config._kit_off_problems(data, Path(CONFIG_REL), text):
+            return False
+        if isinstance(kit, dict):
+            kit.pop("off", None)
     return a == b
 
 
+def _git_rc(root, *args):
+    """(exit code, stdout) of one git command in `root`; (None, "") when it cannot run."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None, ""
+    return r.returncode, r.stdout.decode("utf-8", "replace")
+
+
+def _guarded_in(root, changed, before_rev, after_rev):
+    """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two)."""
+    out = [p for p in KIT_GUARDED if p in changed]
+    if CONFIG_REL in changed and not only_off_changed(_git(root, "show", f"{before_rev}:{CONFIG_REL}"),
+                                                       _git(root, "show", f"{after_rev}:{CONFIG_REL}")):
+        out.append(CONFIG_REL)
+    return out
+
+
 def guarded_changes(base, head, root=None):
-    """The paths the review rule still covers while the kit is off that the pull request changes (head against its
-    merge base with `base`, as the pull request shows them), sorted; None when git cannot tell."""
+    """The paths the review rule still covers while the kit is off that merging the pull request would change on the
+    base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the
+    base tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change. On a
+    git without --write-tree (before 2.38), a guarded path counts as changed when head's copy differs from its copy at
+    any merge base."""
     import sdd_config
     root = Path(root) if root else sdd_config.ROOT
     if not (_is_rev(base) and _is_rev(head)):
         return None
-    mb = _git(root, "merge-base", base, head)
-    mb = mb.strip() if mb else None
-    names = _git(root, "diff", "--name-only", "--no-renames", "-z", mb, head, "--") if mb else None
-    if names is None:
+    tip = _git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+    if tip is None or _git(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}") is None:
         return None
-    changed = {n for n in names.split("\0") if n}
-    out = [p for p in KIT_GUARDED if p in changed]
-    if CONFIG_REL in changed and not only_off_changed(_git(root, "show", f"{mb}:{CONFIG_REL}"),
-                                                       _git(root, "show", f"{head}:{CONFIG_REL}")):
-        out.append(CONFIG_REL)
+    tip = tip.strip()
+    rc, out = _git_rc(root, "merge-tree", "--write-tree", tip, head)
+    if rc == 0:
+        tree = out.split("\n", 1)[0].strip()
+        names = _git(root, "diff", "--name-only", "--no-renames", "-z", tip, tree, "--")
+        if not tree or names is None:
+            return None
+        return sorted(_guarded_in(root, {n for n in names.split("\0") if n}, tip, tree))
+    if rc == 1 or rc is None:
+        return None   # a conflict (the pull request cannot merge as it is) or no git: the rule applies
+    bases = (_git(root, "merge-base", "--all", tip, head) or "").split()
+    if not bases:
+        return None
+    out = set()
+    for mb in bases:
+        names = _git(root, "diff", "--name-only", "--no-renames", "-z", mb, head, "--")
+        if names is None:
+            return None
+        out.update(_guarded_in(root, {n for n in names.split("\0") if n}, mb, head))
     return sorted(out)
 
 

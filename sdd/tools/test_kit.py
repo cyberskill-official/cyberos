@@ -1079,6 +1079,29 @@ class KitOff(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("cannot read sdd/sdd.toml at no-such-ref", out)
 
+    def test_a_ref_that_looks_like_an_option_is_refused(self):   # review round 1: never handed to git as an option
+        self.init_repo()
+        for ref in ("--output=x", "-p", "", "a b"):
+            with self.subTest(ref=ref):
+                with self.assertRaisesRegex(kit.KitError, "is not a revision"):
+                    kit.state(self.root, self.toml, ref)
+                with self.assertRaisesRegex(kit.KitError, "is not a revision"):
+                    kit.off_since(self.root, self.toml, ref)
+        self.assertFalse((self.root / "x").exists())
+
+    def test_an_uncommitted_off_after_an_on_commit_names_no_older_commit(self):   # review round 1, M2
+        self.init_repo()
+        self.write(PIN_TOML + OFF_LINE)
+        self.commit("kit: off")
+        self.write(PIN_TOML)
+        self.commit("kit: on")
+        self.write(PIN_TOML + OFF_LINE)   # off again, not committed: the newest committed state is on
+        with self.assertRaisesRegex(kit.KitError, "is the change not committed yet"):
+            kit.state(self.root, self.toml)
+        code, out = self.main_("state", "--root", str(self.root))
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("off since", out)
+
     def test_state_refuses_what_it_cannot_decide(self):
         self.init_repo()
         self.write(PIN_TOML + OFF_LINE)   # off in the working file, in no commit

@@ -295,7 +295,8 @@ def load(path=CONFIG_FILE):
         return cfg, [f"{path.name} not found — every project value is missing; create it with python3 {TOOLS_REL}/sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()
     try:
-        data = loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        data = loads(text)
     except TomlSubsetError as e:
         return cfg, [f"{path.name}: outside the TOML subset read without tomllib ({e}) — defaults used"]
     except Exception as e:
@@ -337,7 +338,9 @@ def load(path=CONFIG_FILE):
         given = data.get(sec) if isinstance(data.get(sec), dict) else {}
         for k in keys:
             if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (python3 {TOOLS_REL}/sdd_init.py configure)")
-    problems += _kit_off_problems(data, path)
+    off_problems = _kit_off_problems(data, path, text)
+    if off_problems: cfg["kit"]["off"] = False   # a refused setting was never set: the kit stays on
+    problems += off_problems
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         if "package_prefix" in (data.get("ids") or {}): problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*")
         cfg["ids"]["package_prefix"] = "SDD"   # placeholder so ids still parse; the problem above (or the missing key) fails the check
@@ -434,11 +437,33 @@ KIT_FORMS = {   # what each [kit] value must look like; kit.py checks the same b
 }
 
 
-def _kit_off_problems(data, path):
-    """[kit] off is true or absent; `off = false` (or any other value) is refused, and the kit stays on (REQ-KITOFF-01)."""
+# The off setting has one written form, a bare `off = true` line under the [kit] header, so removing that line is the
+# whole of turning the kit on (review-evidence lets a change of that line alone through while the kit is off). kit.py
+# applies the same rule (_off_lines); test_sdd_config.py holds the two to the same answers.
+_BARE_OFF = re.compile(r"\s*off\s*=\s*true\s*(?:#.*)?$")
+_QUOTED_OFF = re.compile(r"""\s*["']off["']\s*=""")
+_OTHER_OFF = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*["']?off["']?\s*=|["']?kit["']?\s*=\s*\{[^#]*\boff\b)""")
+_TABLE_HEADER = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
+
+
+def _kit_off_problems(data, path, text=""):
+    """[kit] off is true or absent; `off = false` (or any other value) is refused, and so is any way of writing it but
+    one bare `off = true` line under [kit] in a file with no multi-line string; the kit then stays on (REQ-KITOFF-01)."""
     kit = data.get("kit") if isinstance(data.get("kit"), dict) else {}
-    if "off" not in kit or kit["off"] is True or not isinstance(kit["off"], bool): return []   # a non-bool: load() reported it
-    return [f"{path.name}: kit.off must be true (remove the key to turn the kit on), got false"]
+    bare, table, other = 0, None, False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("["):
+            m = _TABLE_HEADER.match(line)
+            table = m.group(1) if m and not s.startswith("[[") else None
+        elif table == "kit" and _BARE_OFF.match(line): bare += 1
+        elif (table == "kit" and _QUOTED_OFF.match(line)) or _OTHER_OFF.match(line): other = True
+    form = f"{path.name}: kit.off is written only as one bare `off = true` line under [kit], in a file with no multi-line string"
+    if "off" not in kit: return [form] if other else []
+    if not isinstance(kit["off"], bool): return []   # load() reported the type
+    if kit["off"] is not True: return [f"{path.name}: kit.off must be true (remove the key to turn the kit on), got false"]
+    if other or bare != 1 or '"""' in text or "'''" in text: return [form]
+    return []
 
 
 def kit_off(cfg=None):

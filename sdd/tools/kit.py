@@ -92,7 +92,10 @@ OFF_KEY = "off"
 
 def _read_kit_table(text: str, where: str) -> dict | None:
     # Minimal reader for Python 3.10 (no tomllib): only the [kit] table, only `key = "basic string"` lines.
-    # Escapes are refused rather than half-supported: no pin value needs one.
+    # Escapes are refused rather than half-supported: no pin value needs one. A multi-line string anywhere is refused
+    # too: this line reader would read a [kit] header and an off line inside one as the setting.
+    if '"""' in text or "'''" in text:
+        raise KitError(f"{where}: a multi-line string is outside what this reader takes (Python 3.10 without tomllib)")
     table, inside = None, False
     for n, line in enumerate(text.splitlines(), 1):
         s = line.strip()
@@ -125,8 +128,34 @@ def _toml_value(v) -> str:
     return json.dumps(v) if isinstance(v, (bool, int, float, str)) else f"a {type(v).__name__}"
 
 
+# The off setting has one written form, a bare `off = true` line under the [kit] header, so that removing that line is
+# the whole of turning the kit on (review-evidence lets a change of that line alone through while the kit is off).
+# sdd_config._kit_off_problems applies the same rule; test_sdd_config.py holds the two to the same answers.
+_BARE_OFF = re.compile(r"\s*off\s*=\s*true\s*(?:#.*)?$")
+_QUOTED_OFF = re.compile(r"""\s*["']off["']\s*=""")
+_OTHER_OFF = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*["']?off["']?\s*=|["']?kit["']?\s*=\s*\{[^#]*\boff\b)""")
+
+
+def _off_lines(text: str, where) -> int:
+    """How many bare `off = true` lines stand directly under a [kit] header; any other way of writing the setting
+    (a quoted key, a dotted key, an inline table) is refused."""
+    bare, table = 0, None
+    for n, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if s.startswith("["):
+            m = _HEADER.match(line)
+            table = m.group(1) if m and not s.startswith("[[") else None
+            continue
+        if table == "kit" and _BARE_OFF.match(line):
+            bare += 1
+        elif (table == "kit" and _QUOTED_OFF.match(line)) or _OTHER_OFF.match(line):
+            raise KitError(f"{where}:{n}: [kit] off is written only as a bare `off = true` line under [kit]")
+    return bare
+
+
 def _parse_kit(text: str, where) -> dict | None:
     """The [kit] table of an sdd.toml's text (None when it has none), its keys and its off value checked."""
+    bare = _off_lines(text, where)
     tomllib = None
     if os.environ.get("SDD_FORCE_TOML_FALLBACK") != "1":
         try:
@@ -149,6 +178,9 @@ def _parse_kit(text: str, where) -> dict | None:
         raise KitError(f"{where}: unknown key in [kit]: {', '.join(unknown)}")
     if OFF_KEY in table and table[OFF_KEY] is not True:
         raise KitError(f"{where}: [kit] off must be true (remove the key to turn the kit on), got {_toml_value(table[OFF_KEY])}")
+    if OFF_KEY in table and (bare != 1 or '"""' in text or "'''" in text):
+        raise KitError(f"{where}: [kit] off is written only as one bare `off = true` line under [kit], in a file with no "
+                       "multi-line string")
     return table
 
 
@@ -967,11 +999,18 @@ def _off_at(root: Path, commit: str, rel: str) -> bool:
     return table is not None and table.get(OFF_KEY) is True
 
 
+def _check_ref(ref: str) -> None:
+    """A revision git cannot take for an option."""
+    if not ref or ref.startswith("-") or any(c.isspace() or c == "\0" for c in ref):
+        raise KitError(f"{ref!r} is not a revision")
+
+
 def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
     """The commit that turned the kit off: the newest commit on `ref`'s first-parent history whose change of the
     configuration file, against its first parent, set [kit] off = true (on a base branch, the merge that turned it
     off; REQ-KITOFF-02). Needs the whole history: a shallow clone is refused, since its oldest commit would look like
     the one that set the key."""
+    _check_ref(ref)
     rel = _repo_rel(root, config)
     if (_git(root, "rev-parse", "--is-shallow-repository") or "").strip() == "true":
         raise KitError("the clone is shallow: finding the commit that turned the kit off needs the base branch's "
@@ -981,7 +1020,7 @@ def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
         raise KitError(f"cannot read the history of {rel} on {ref}")
     for commit in log.split():
         if not _off_at(root, commit, rel):
-            continue
+            break   # the newest committed state is on: the off being asked about is not committed
         parent = _git(root, "rev-parse", "--verify", "--quiet", f"{commit}^1")
         if parent is None or not _off_at(root, parent.strip(), rel):
             return commit
@@ -991,10 +1030,15 @@ def off_since(root: Path, config: Path, ref: str = "HEAD") -> str:
 
 def state(root: Path, config: Path, ref: str | None = None) -> str:
     """"on", or "off since <commit>". With `ref`, the file is read as committed there and the commit is looked for
-    on its history (a check reads the base branch, REQ-KITOFF-04); without, the working file and HEAD's history."""
+    on its history (a check reads the base branch, REQ-KITOFF-04); without, the working file and HEAD's history.
+    This file stands alone, so it judges only the [kit] table (and, with tomllib, that the file is TOML): a
+    configuration with a problem elsewhere still reads off here, where review_evidence.kit_state, which loads the
+    whole configuration with sdd_config, reads it as on. The update job, the only user of this reading in CI, then
+    writes nothing, which errs on the side of writing nothing."""
     if ref is None:
         off = kit_off(config)
     else:
+        _check_ref(ref)
         rel = _repo_rel(root, config)
         text = _git(root, "show", f"{ref}:{rel}")
         if text is None:

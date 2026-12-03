@@ -106,6 +106,40 @@ class KitOffReader(unittest.TestCase):
                             theirs = None
                     self.assertEqual(mine, theirs)
 
+    def test_only_the_bare_line_under_kit_is_the_setting(self):   # review round 1, L1 and L2
+        # any other way of writing it is refused by both readers (or not read at all), so the kit stays on, and
+        # removing the one bare line is the whole of turning it on again
+        cases = {
+            "dotted key": 'kit.off = true\n[project]\nname = "x"\n',
+            "inline table": 'kit = { off = true }\n[project]\nname = "x"\n',
+            "quoted key": '[kit]\n"off" = true\n',
+            "single-quoted key": "[kit]\n'off' = true\n",
+            "lookalike in a multi-line string": '[project]\nname = """x\n[kit]\noff = true\n"""\n',
+            "off with a multi-line string elsewhere": '[kit]\noff = true\n[project]\nname = """x"""\n',
+            "two bare lines": "[kit]\noff = true\noff = true\n",
+        }
+        for force in PARSERS:
+            for name, text in cases.items():
+                with self.subTest(force=force, case=name):
+                    self.toml.write_text(text, encoding="utf-8")
+                    with mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                        cfg, problems = sdd_config.load(self.toml)
+                        self.assertFalse(sdd_config.kit_off(cfg))
+                        refused = [p for p in problems if "kit" in p or "TOML" in p]   # not the missing project values
+                        mine = None if refused else sdd_config.kit_off(cfg)
+                        try:
+                            theirs = kit.kit_off(self.toml)
+                        except kit.KitError:
+                            theirs = None
+                    self.assertIn(mine, (None, False))
+                    self.assertEqual(mine, theirs)
+        for force in PARSERS:   # the accepted form, with a comment, beside the pin
+            with self.subTest(force=force), mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.toml.write_text(PIN_TOML + "  off   =   true   # the kit is off\n", encoding="utf-8")
+                self.assertTrue(kit.kit_off(self.toml))
+                cfg, problems = sdd_config.load(self.toml)
+                self.assertEqual([p for p in problems if "kit" in p], []); self.assertTrue(sdd_config.kit_off(cfg))
+
 
 if __name__ == "__main__":
     unittest.main()
