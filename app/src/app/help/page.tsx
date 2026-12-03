@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { currentUserId, transitionClient } from "@/db/server";
-import { MODULES, moduleStates, offeredIn, switchableIds } from "@/domain/modules";
+import { currentUserId } from "@/db/server";
+import { MODULES, offeredIn, shownState } from "@/domain/modules";
 import { helpTerms } from "@/ui/help";
-import { frameData } from "@/ui/load";
+import { frameData, moduleStatesNow } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
 import { TERMS, termId } from "@/ui/terms";
 import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
@@ -36,7 +36,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   const q = (await searchParams) ?? {};
   if (!actorId) return <Gate state="signed-out" signin={typeof q.signin === "string" ? q.signin : undefined} />;
   // the states read once (DEC-248 clause 2): help's terms, its example links and the frame's entries all use this read
-  const states = await moduleStates(transitionClient(), switchableIds(MODULES));
+  const states = await moduleStatesNow();
   const frame = await frameData(states);
   const terms = helpTerms(states);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
@@ -44,9 +44,11 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   // terms are; a role is listed only while its glossary term is (every role's sentence is its term's), so an off module's roles
   // say nothing (T-MOD01-03, review round 1, L1)
   const journeyModule = MODULES.find((m) => m.screens.includes("/help/example"));
-  const journey = !journeyModule || !journeyModule.switchable || states?.[journeyModule.id] === "on";
+  const journey = !journeyModule || !journeyModule.switchable || shownState(states, journeyModule.id) === "on";
   const roles = ROLES.filter((r) => terms.some((t) => t.term === r.term));
-  const unread = states === null ? <p>Which modules are on could not be read just now, so what belongs to them is not shown; try again shortly.</p> : null;
+  // a module whose state could not be read is treated as off (shownState); help says so, and lists the others as read
+  const failed = MODULES.some((m) => m.switchable && states[m.id] == null);
+  const unread = failed ? <p>Which modules are on could not be read just now, so what belongs to them is not shown; try again shortly.</p> : null;
   return (
     <Shell frame={frame}>
       <h1>Help</h1>
@@ -54,13 +56,13 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
 
       <section aria-labelledby="help-glossary">
         <h2 id="help-glossary">Glossary</h2>
-        {states === null ? <p>Which modules are on could not be read just now, so their terms are not listed; try again shortly.</p> : null}
+        {failed ? <p>Which modules are on could not be read just now, so their terms are not listed; try again shortly.</p> : null}
         <dl>{terms.map((t) => <div key={t.term} id={`term-${termId(t.term)}`}><dt><strong>{t.term}</strong></dt><dd>{t.explain}</dd></div>)}</dl>
       </section>
 
       <section aria-labelledby="help-journey">
         <h2 id="help-journey">The journey</h2>
-        {!journey ? (unread ?? (journeyModule && <ModuleOffStatement module={journeyModule} />)) : <>
+        {!journey ? (journeyModule && states[journeyModule.id] == null ? unread : journeyModule && <ModuleOffStatement module={journeyModule} />) : <>
         <p>A package moves through these stages in this order; each says what happens next and who acts.</p>
         <ol className="cs-stepper" data-orientation="vertical">
           {Object.entries(STAGES).map(([id, s]) => (

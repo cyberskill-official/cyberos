@@ -20,6 +20,7 @@ vi.mock("@/db/server", () => {
       if (fn === "my_projects") return { data: [], error: null };
       if (fn === "is_org_admin") return { data: st.owner, error: null };
       if (fn === "is_current_god") return { data: st.god, error: null };
+      if (fn === "module_state") return { data: "on", error: null };   // every module on: a state the mock did not answer reads as off
       return { data: false, error: null };
     },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "p@example.test", admitted_at: "2026-11-01T00:00:00Z" }, error: null }) }) }),

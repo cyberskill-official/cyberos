@@ -1,5 +1,5 @@
 import { arrange } from "@/ui/roles";
-import { loadView, frameData, offered } from "@/ui/load";
+import { loadView, frameData, moduleStatesNow, offered } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -11,8 +11,7 @@ import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
-import { transitionClient } from "@/db/server";
-import { MODULES, PART_OPERATIONS, moduleStates } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
@@ -51,7 +50,9 @@ export default async function AdminPage(props?: AdminProps) {
   const searchParams = props?.searchParams;
   const l = await loadView<View>("org_admin_view", {});
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
-  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
+  // each switchable module's state as the server holds it, read once for the whole page (review round 2, L4; DEC-248 clauses 2 and 4)
+  const states = await moduleStatesNow();
+  const frame = await frameData(states);   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
   // the tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance; Modules, after
   // Maintenance (REQ-MOD-03). All are rendered on the server and the others hidden, so what the screen offered before stays in its markup
@@ -60,31 +61,31 @@ export default async function AdminPage(props?: AdminProps) {
   const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]];
   // a tab, section or link of a module that is off is not offered (REQ-MOD-09, AC-85; the Projects tab is SDD's, REQ-MOD-02); the
   // tab's own address shows the module-off statement in its panel, never its content
-  const ok = await offered();
+  const ok = await offered(states);
   const tabModule = (k: string) => (ok(tabHref(k)) ? null : MODULES.find((x) => x.tabs?.includes(tabHref(k))) ?? null);
   const panel = (k: string, label: string, children: ReactNode) => { const off = tabModule(k);
     return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
-  const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
-  const imports = "data" in ri ? ri.data.imports : null;
+  // a part of a module that is off is neither shown nor read (review round 2, L3): the recovery imports, the attestations and the
+  // full-separation setting are SDD's records
+  const ri = ok(PART_OPERATIONS.recoveryImport) ? await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {}) : null;
+  const imports = ri === null ? [] : "data" in ri ? ri.data.imports : null;
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
   const kv = await loadView<KeysAdminView>("provider_keys_admin_view", {});
   const keys = "data" in kv ? kv.data : null;
-  // each switchable module's state as the server holds it, from module_state alone (REQ-MOD-03; DEC-248 clauses 2 and 4)
   const switchable = MODULES.filter((m) => m.switchable);
-  const modules = await moduleStates(transitionClient(), switchable.map((m) => m.id));
   // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
   const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
-  const seedOff = !!seedModule && modules?.[seedModule.id] === "off";
+  const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
   const sl = seedOff ? null : await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
-  const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
-  const attestations = "data" in al ? al.data.attestations : null;
+  const al = ok(PART_OPERATIONS.attestations) ? await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {}) : null;
+  const attestations = al && "data" in al ? al.data.attestations : null;
   const or = await loadView<OwnerRecoveryView>("owner_recovery_view", {});
   const recovery = "data" in or ? or.data : null;
-  const sv = await loadView<SeparationView>("separation_view", {});   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
-  const separation = "data" in sv ? sv.data : null;
+  const sv = ok(tabHref("projects")) ? await loadView<SeparationView>("separation_view", {}) : null;   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
+  const separation = sv && "data" in sv ? sv.data : null;
   const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
     current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
@@ -231,10 +232,12 @@ export default async function AdminPage(props?: AdminProps) {
       <section id="modules">
         <Panel title="Modules">
           <p>Each module of this installation, on or off. Only you switch a module, and each change is recorded with you and the time. A module that is off keeps every record, and switching it on continues from what is stored.</p>
-          {!modules ? <p>The modules&apos; states are unavailable right now.</p> : <ul aria-label="Modules">{switchable.map((m) => {
-            const name = m.fullName ? `${m.name} (${m.fullName})` : m.name;
-            return <li key={m.id}>{name}: <strong>{modules[m.id]}</strong> <ModuleSwitch id={m.id} name={m.name} state={modules[m.id]} /></li>;
-          })}</ul>}
+          {/* the state the server holds, per module; one whose state could not be read says so and offers no switch */}
+          <ul aria-label="Modules">{switchable.map((m) => {
+            const name = m.fullName ? `${m.name} (${m.fullName})` : m.name; const s = states[m.id];
+            return s ? <li key={m.id}>{name}: <strong>{s}</strong> <ModuleSwitch id={m.id} name={m.name} state={s} /></li>
+              : <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
+          })}</ul>
         </Panel>
       </section>
       </>)}

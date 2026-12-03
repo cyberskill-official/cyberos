@@ -6552,7 +6552,8 @@ begin
     'users', coalesce((select jsonb_agg(jsonb_build_object('user_id', u.id, 'email', u.email, 'admitted_at', u.admitted_at,
                          'is_god', is_current_god(u.id), 'is_org_admin', is_org_admin(u.id)) order by u.email)
                        from users u where u.admitted_at is not null), '[]'::jsonb),
-    'projects', coalesce((select jsonb_agg(jsonb_build_object('project_id', p.id, 'name', p.name,
+    -- the projects are SDD's records: read only while SDD is on (0144, review round 2, L3); pending and users are the core's
+    'projects', case when module_state('sdd') = 'on' then coalesce((select jsonb_agg(jsonb_build_object('project_id', p.id, 'name', p.name,
                          'approver', (select jsonb_build_object('user_id', a.user_id, 'email', u.email) from approver_assignments a join users u on u.id = a.user_id
                                        where a.project_id = p.id and a.effective_to is null limit 1),
                          'evidence_reviewer', current_evidence_reviewer(p.id),
@@ -6563,7 +6564,7 @@ begin
                                     'full_separation_required', c->'full_separation_required',
                                     'packages', coalesce((select jsonb_agg(e.h - 'title' order by e.n) from jsonb_array_elements(team_higher_packages(p.id)) with ordinality e(h, n)), '[]'::jsonb))
                                   from project_team_case(p.id) c))
-                         order by p.created_at, p.id) from projects p), '[]'::jsonb));
+                         order by p.created_at, p.id) from projects p), '[]'::jsonb) else '[]'::jsonb end);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.org_admin_view(p_actor uuid) TO service_role;
 
@@ -8572,6 +8573,8 @@ CREATE OR REPLACE FUNCTION public.resume_view(p_actor uuid)
 AS $function$
 declare v_projects jsonb; v_admission jsonb;
 begin
+  -- the person's projects are SDD's records: read only while SDD is on (0144, review round 2, L3); the admission part is the core's
+  if module_state('sdd') = 'on' then
   select coalesce(jsonb_agg(item order by name), '[]'::jsonb) into v_projects from (
     select p.name, jsonb_build_object(
       'project_id', p.id,
@@ -8770,6 +8773,9 @@ begin
     from projects p
     where is_current_member(p.id, p_actor)
   ) s;
+  else
+    v_projects := '[]'::jsonb;
+  end if;
 
   -- S (organization admin): signed-in users not yet admitted. Administration data only — no project content (§3).
   if is_org_admin(p_actor) then

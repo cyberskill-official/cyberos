@@ -13,7 +13,8 @@ import { MaintenanceBanner } from "@/ui/Maintenance";
 export async function generateMetadata() {
   const actorId = await currentUserId().catch(() => null);
   if (!actorId) return { title: TITLE };
-  const counted = await offered().then((ok) => ok(PART_OPERATIONS.turnCount)).catch(() => true);
+  // a count whose module's state could not be read is not shown (offered's one fallback; review round 2, L4)
+  const counted = (await offered())(PART_OPERATIONS.turnCount);
   return { title: counted ? titleFor(await turnCountOf(actorId).catch(() => null)) : TITLE };
 }
 // Every page renders per request, so Next.js can put the per-request CSP nonce on its inline scripts (T-SEC01-02, AC-38);

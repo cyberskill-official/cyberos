@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { as, boot, state, serverMock, res } from "./api/_harness";
 import { U } from "./db";
-import { MODULES, PART_OPERATIONS, moduleOf, moduleOffIn, moduleOffMessage, moduleOffStatement, offeredIn, servedPath } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, moduleOf, moduleOffIn, moduleOffMessage, moduleOffStatement, offeredIn, shownState, type ModuleStates, servedPath } from "@/domain/modules";
 import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
 import { handle } from "@/app/api/_lib";
@@ -107,14 +107,21 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
       expect(offeredIn({ sdd: "off", evolve: "off" }, op), part).toBe(false);
     }
   });
-  it("offeredIn: with no states read everything is offered; an off module's screens, tabs and operations are not; the core's always are", () => {
+  it("offeredIn: an off module's screens, tabs and operations are not offered, nor an unread one's (the one fallback); the core's always are", () => {
     for (const href of ["/projects/x", "/admin?tab=projects", "/devices", "/api/v1/me/notices", "/help/example?stage=spec"]) {
-      expect(offeredIn(null, href), href).toBe(true);
       expect(offeredIn({ sdd: "on", evolve: "off" }, href), href).toBe(true);
       expect(offeredIn({ sdd: "off", evolve: "off" }, href), href).toBe(false);
+      // a state that could not be read is treated as off for what is shown and offered (review round 2, L4)
+      expect(offeredIn({ sdd: null, evolve: "off" }, href), href).toBe(false);
+      expect(offeredIn({}, href), href).toBe(false);
+      expect(offeredIn({ sdd: "on", evolve: null }, href), href).toBe(true);   // another module's failed read changes nothing here
     }
     for (const href of ["/", "/admin", "/admin?tab=people", "/admin?tab=modules", "/admin#admission", "/help", "/api/v1/health", "/nowhere"])
-      expect(offeredIn({ sdd: "off", evolve: "off" }, href), href).toBe(true);
+      for (const states of [{ sdd: "off", evolve: "off" }, { sdd: null, evolve: null }, {}] as ModuleStates[]) expect(offeredIn(states, href), href).toBe(true);
+  });
+  it("shownState: the state read, or off when it could not be read", () => {
+    expect([shownState({ sdd: "on" }, "sdd"), shownState({ sdd: "off" }, "sdd"), shownState({ sdd: null }, "sdd"), shownState({}, "sdd")])
+      .toEqual(["on", "off", "off", "off"]);
   });
   it("moduleOffIn reads `[module:<id>:off]` first in a message, for a switchable module only", () => {
     expect(moduleOffIn(moduleOffMessage(SDD))).toBe(SDD);
