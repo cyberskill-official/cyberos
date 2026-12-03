@@ -84,8 +84,9 @@ const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w
 export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
   // F-n: only the two shapes the database writes ("raised F-n", "finding F-n"); a package's own F-n ids stay; no lookbehind, which older Safari cannot parse
-  // a team-size rule's code (`[team:<code>]`, in a gate's blocker list) goes to the detail; its sentence and who clears it stay (REQ-TEAM-09)
-  const t = text.replace(/\[team:([a-z_]+)\]\s*/g, (_m, c: string) => { refs.push(`team:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  // a declared rule code (`[team:<code>]` in a gate's blocker list, REQ-TEAM-09; `[core:<code>]`, `[god:<code>]` and `[module:<code>]`
+  // in a refusal's message, migration 0147, review round 1) goes to the detail; its sentence and who clears it stay
+  const t = text.replace(/\[(team|core|god|module):([a-z_]+(?::off)?)\]\s*/g, (_m, k: string, c: string) => { refs.push(`${k}:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }

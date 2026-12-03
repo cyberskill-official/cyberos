@@ -8674,7 +8674,8 @@ begin
     when p_owner_kind = 'organization' then is_org_admin(p_actor)
     when p_cause = 'removed_by_owner' then p_owner_user = p_actor
     else is_org_admin(p_actor) end;
-  if not v_ok then return jsonb_build_object('status', 'refused', 'reason', 'not_owner'); end if;
+  if not v_ok then return jsonb_build_object('status', 'refused', 'reason',   -- 0147, M3: not the key's owner stays uncoded (T-GOD02-04)
+    case when p_actor is null or not is_admitted(p_actor) then 'core:not_admitted' else 'not_owner' end); end if;
   perform provider_key_slot_lock(p_profile, p_owner_kind, p_owner_user);
   select id into v_id from provider_keys where profile_id = p_profile and owner_kind = p_owner_kind and owner_user is not distinct from p_owner_user;
   if v_id is null then

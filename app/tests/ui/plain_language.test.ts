@@ -192,6 +192,21 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(html).toMatch(/<details>[\s\S]*CONFLICT \(409\): review required[\s\S]*\(C-11\)[\s\S]*<\/details>/);
   });
 
+  it("a declared rule code in a message ([core:], [god:], [module:], [team:]) goes to the detail, never the sentence (review round 1)", () => {
+    expect(plain("[core:not_owner] Only the organization owner does this.")).toEqual({ text: "Only the organization owner does this.", refs: ["core:not_owner"] });
+    expect(plain("[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.").refs).toEqual(["god:not_owner"]);
+    expect(plain("[module:not_owner] Only the organization owner switches a module on or off.").text).toBe("Only the organization owner switches a module on or off.");
+    expect(plain("[module:sdd:off] SDD is off.").refs).toEqual(["module:sdd:off"]);
+    expect(plain("[team:not_owner] Only S.").refs).toEqual(["team:not_owner"]);
+    // the status form's answer and the raised form's read the same on screen, the code only in the detail
+    for (const [status, error, message] of [[403, "FORBIDDEN", "[core:not_owner] Only the organization owner does this."],
+      [403, "FORBIDDEN", "[core:not_admitted] Only an admitted person does this."], [403, "FORBIDDEN", "[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act."]] as const) {
+      const said = refusalSentence(r(status, error, message));
+      expect(said, message).not.toMatch(/\[(core|god|module|team):/);
+      expect(said, message).toMatch(/^Only (the organization owner|an admitted person) /);
+      expect(refusalDetail(r(status, error, message)), message).toContain(message);
+    }
+  });
   it("plain() moves only the SDD process's own ids; a package's criterion ids stay as written", () => {
     expect(plain("criterion C-1 has no task; see D-2 and U-3")).toEqual({ text: "criterion C-1 has no task; see D-2 and U-3", refs: [] });
     expect(plain("criteria AC-1 and C-7 (AC-1, C-2) are not covered").text).toBe("criteria AC-1 and C-7 (AC-1, C-2) are not covered");

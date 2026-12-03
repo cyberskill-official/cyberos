@@ -105,12 +105,13 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
 });
 
 describe("S removes one member's key (REQ-KEY-10, AC-74)", () => {
-  it("recorded with the cause removed_by_s; anyone else is refused not_owner and nothing changes", async () => {
+  it("recorded with the cause removed_by_s; anyone else is refused (not_owner, or core:not_admitted when not admitted) and nothing changes", async () => {
     as(U.stephen); const u = await person(), p = await cloud();
     await allow(p);
     await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() });
     const del = () => res(MemberKey.DELETE(req("DELETE", { requestId: randomUUID() }), ctx({ profileId: p, userId: u })));
-    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: "not_owner" } }); }
+    // an actor not admitted answers core:not_admitted (0147, review round 1, M3); an admitted person not S keeps not_owner
+    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: who === U.pending ? "core:not_admitted" : "not_owner" } }); }
     expect(await n(`provider_keys where owner_user = $1`, [u])).toBe(1);
     as(U.stephen);
     expect(await del()).toMatchObject({ status: 200, body: { status: "removed", state: "removed" } });

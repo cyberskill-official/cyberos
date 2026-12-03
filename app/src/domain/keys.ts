@@ -26,10 +26,10 @@ export const KEY_EVENTS = ["saved", "replaced", "removed", "marked_invalid"] as 
  *  operator's reset when the key-encryption key is lost. */
 export const REMOVAL_CAUSES = ["removed_by_owner", "withdrawn", "admission_ended", "removed_by_s", "restored", "kek_unavailable"] as const;
 export type RemovalCause = (typeof REMOVAL_CAUSES)[number];
-/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `not_owner` is remove_provider_key's (not
- *  the key's owner); a save refused for an actor not admitted, or the organization's key saved by anyone but S, and S's member-key
- *  permission refused to anyone but S answer the core codes instead (`core:not_admitted`, `core:not_owner`; migration 0147, review
- *  round 1, M3), which keyAnswer answers as the raised form is. */
+/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `not_owner` is remove_provider_key's for
+ *  an admitted person who is not the key's owner; a save or a removal refused for an actor not admitted, the organization's key
+ *  saved by anyone but S, and S's member-key permission refused to anyone but S answer the core codes instead (`core:not_admitted`,
+ *  `core:not_owner`; migration 0147, review round 1, M3), which keyAnswer answers as the raised form is. */
 export const KEY_REFUSALS = ["member_keys_not_allowed", "key_unavailable", "key_invalid", "not_owner"] as const;
 export type KeyRefusal = (typeof KEY_REFUSALS)[number];
 /** The reasons a request on a cloud profile is refused for its key or requester (REQ-KEY-06), among inference_jobs' refusal reasons

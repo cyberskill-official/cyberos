@@ -218,6 +218,9 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     expect(await rpc("set_member_keys", [randomUUID(), true, null, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const kind of ["member", "organization"])
       expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), kind, "A".repeat(40), "B".repeat(16), 1, id, randomUUID()]), kind).toEqual(NOT_ADMITTED_STATUS);
+    // removing a key: an identity is not admitted; an admitted person not the key's owner keeps the uncoded not_owner (T-GOD02-04)
+    expect(await rpc("remove_provider_key", [randomUUID(), "organization", null, "removed_by_owner", id, randomUUID()])).toEqual(NOT_ADMITTED_STATUS);
+    expect(await rpc("remove_provider_key", [randomUUID(), "member", U.stephen, "removed_by_owner", U.demo, randomUUID()])).toEqual({ status: "refused", reason: "not_owner" });
     // an admitted person not S saving the organization's key is not the owner
     expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), "organization", "A".repeat(40), "B".repeat(16), 1, U.demo, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const c of ["not_owner", "not_admitted"]) expect(isGodCoreCode(c)).toBe(true);

@@ -89,8 +89,9 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
       expect(await save(p, KEY, U.demo)).toEqual({ status: "refused", reason: "core:not_owner" });
       for (const who of [U.pending, randomUUID()]) expect(await save(p, KEY, who)).toEqual({ status: "refused", reason: "core:not_admitted" });
       await save(p);
-      for (const who of [U.demo, U.pending]) expect(await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: who, requestId: randomUUID() }, KEKS))
-        .toEqual({ status: "refused", reason: "not_owner" });
+      // the removal: an actor not admitted answers core:not_admitted (0147, M3); an admitted person not the key's owner keeps not_owner
+      for (const [who, reason] of [[U.demo, "not_owner"], [U.pending, "core:not_admitted"]]) expect(await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: who, requestId: randomUUID() }, KEKS))
+        .toEqual({ status: "refused", reason });
       expect([await count("provider_keys"), await count("provider_key_events")]).toEqual([1, 1]);
     });
   });

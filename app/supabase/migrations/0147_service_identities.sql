@@ -60,7 +60,9 @@
 --                       (`{status: 'refused', reason}`) answers the code as its reason, `core:not_owner` or `core:not_admitted`,
 --                       which the routes answer as the raised form is answered (review round 1, M3): end_admission,
 --                       hand_over_org_admin, cancel_owner_recovery, set_member_keys and save_provider_key (`core:not_admitted`
---                       for an actor not admitted, `core:not_owner` for the organization's key by anyone but S), redefined below
+--                       for an actor not admitted, `core:not_owner` for the organization's key by anyone but S) and
+--                       remove_provider_key (`core:not_admitted` for an actor not admitted; an admitted person who is not the
+--                       key's owner keeps the uncoded `not_owner` until T-GOD02-04), redefined below
 --                       with their signatures and grants unchanged. A refusal that answers not found stays uncoded (DEC-160);
 --                       the membership and role refusals come with T-GOD02-04.
 -- org_admins, memberships, approver_assignments, evidence_reviewer_designations
@@ -549,6 +551,10 @@ begin
       ('public.set_member_keys(uuid, boolean, text, uuid, uuid)',
        $a$return jsonb_build_object('status', 'refused', 'reason', 'not_owner');   -- REQ-KEY-02: S only; nothing recorded$a$,
        $b$return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner');   -- REQ-KEY-02: S only; nothing recorded (0147, M3)$b$),
+      ('public.remove_provider_key(uuid, text, uuid, text, uuid, uuid)',
+       $a$if not v_ok then return jsonb_build_object('status', 'refused', 'reason', 'not_owner'); end if;$a$,
+       $b$if not v_ok then return jsonb_build_object('status', 'refused', 'reason',   -- 0147, M3: not the key's owner stays uncoded (T-GOD02-04)
+    case when p_actor is null or not is_admitted(p_actor) then 'core:not_admitted' else 'not_owner' end); end if;$b$),
       ('public.save_provider_key(uuid, uuid, text, text, text, integer, uuid, uuid)',
        $a$return jsonb_build_object('status', 'refused', 'reason', 'not_owner');   -- REQ-KEY-03, REQ-KEY-04: nothing stored$a$,
        $b$return jsonb_build_object('status', 'refused', 'reason',   -- REQ-KEY-03, REQ-KEY-04: nothing stored (0147, M3)
