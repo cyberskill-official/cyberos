@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ROLES, projectRoles, roleDoes, roleSentence, type RoleId } from "@/ui/roles";
-import { NOTHING_OFFERED, OWN_MODULE_SCREEN } from "@/ui/terms";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
+import { offeredIn } from "@/domain/modules";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
@@ -61,9 +62,10 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
 /** The panel. `projects` null: the read failed, said as such, never shown as no role; undefined: the projects' module is off, so
  *  their part is left out (T-MOD01-03). `setup` null for a person who is not the organization owner; "failed" when the owner's read
  *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out, and the
- *  rule-override right's paragraph takes its core-only form while no gate's screen is offered (roleDoes). Left out, nothing is
- *  offered (fail closed, NOTHING_OFFERED; review round 10, L1). */
-export function FirstRun({ projects, setup, god, children, offered = NOTHING_OFFERED }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
+ *  rule-override right's paragraph takes its core-only form while no gate's screen is offered (roleDoes). Left out, the core is
+ *  offered and no module's part is, as with no state read (offeredIn; fail closed as FRAME_HIDDEN_UNREAD; review round 10, L1;
+ *  round 11, L-a). */
+export function FirstRun({ projects, setup, god, children, offered = (h: string) => offeredIn({}, h) }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
   offered?: (href: string) => boolean }) {
   const steps = setup && setup !== "failed" ? setupSteps(setup).filter((s) => offered(s.href)) : [];
   return (

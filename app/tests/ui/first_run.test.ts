@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 import { createElement, type ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
 import { FirstRun, setupSteps, type SetupView } from "@/ui/FirstRun";
-import { NOTHING_OFFERED } from "@/ui/terms";
 import { GATE_SCREEN, ROLES as ALL_ROLES, roleDoes } from "@/ui/roles";
 import { offeredIn } from "@/domain/modules";
 import { screenOff } from "@/ui/load";
@@ -102,13 +101,16 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(offeredIn({ sdd: "on" }, GATE_SCREEN)).toBe(true);
     expect(offeredIn({ sdd: "off" }, GATE_SCREEN)).toBe(false);
   });
-  it("FirstRun given no offered offers nothing: the core-only forms, no setup step a module owns (fail closed; review round 10, L1)", () => {
+  it("FirstRun given no offered offers the core and no module's part: the core-only forms, the core's setup steps, none a module owns (fail closed; review round 10, L1; round 11, L-a)", () => {
     const god = ALL_ROLES.find((r) => r.id === "rule-override")!;
     const html = renderToStaticMarkup(createElement(FirstRun, { projects: undefined, god: true,
       setup: { pending: [{}], projects: [] } as unknown as SetupView }));
     expect(html).toContain(god.alone!.does);
     expect(html).not.toContain("where a gate is blocked");
-    expect(part(html, "organization")).toContain(roleSentence("organization-owner", NOTHING_OFFERED));
+    expect(part(html, "organization")).toContain(roleSentence("organization-owner", (h) => offeredIn({}, h)));
+    expect(part(html, "organization")).toContain('href="/admin#admission"');
+    expect(part(html, "organization")).toContain("1 person waits for admission.");
+    expect(part(html, "organization")).not.toContain("Every setup step is done.");
     expect(part(html, "organization")).not.toMatch(/project/i);
   });
   it("SDD's state unread: My work hides the projects as for off, but says the state could not be read, with no module_off code (review round 3, L-E)", async () => {

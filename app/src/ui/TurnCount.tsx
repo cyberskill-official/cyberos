@@ -8,8 +8,8 @@ import { moduleOffIn } from "@/domain/modules";
 // It stores nothing, on the server or in the browser. When the route answers that the count's module is off (module_off, read from
 // the code the answer carries), the count and the title's number go, as the server-rendered frame leaves them out while the module
 // is off (T-MOD01-08 audit, L-5); the part keeps asking every 60 seconds, so once the module is on again the next numeric answer
-// shows the count again without a reload (review round 10, M1). A new number the server renders (router.refresh) replaces the shown
-// one at once.
+// shows the count again without a reload (review round 10, M1). A changed number the server renders (router.refresh) replaces the
+// shown one at once; an equal one does not, and the next poll corrects the shown number within 60 s (review round 11, L-b).
 export const TURN_INTERVAL_MS = 60_000;
 /** The read's answer when the count's module is off. */
 export const TURN_OFF = "module_off" as const;

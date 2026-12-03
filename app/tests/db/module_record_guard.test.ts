@@ -300,7 +300,9 @@ describe("only the declared writers set the mark and only the acceptance reads i
     // scan of the tests (F-09) does not read them as one.
     // A set_config whose setting is not a literal could name the role, so none is allowed; the role setting quoted is the role
     // (review round 10, L3).
-    const sets = /set_config\(\s*'role'|set_config\(\s*[^'\s]|\bset\s+(local\s+|session\s+)?"?role"?(?![a-z_])|\breset\s+"?role"?(?![a-z_])/i;
+    // every set_config whose first argument is not one plain literal other than the role setting, the name quoted or not and
+    // spaced or not (review round 11, L-d)
+    const sets = /"?set_config"?\s*\(\s*(?!'(?!role')[a-z_.]+'\s*,)|\bset\s+(local\s+|session\s+)?"?role"?(?![a-z_])|\breset\s+"?role"?(?![a-z_])/i;
     const sql = (b: string) => b.replace(/--.*$/gm, "");   // comments aside (module_write_allowed's names the statement)
     expect(functionDefs.filter((d) => sets.test(sql(d.body))).map((d) => d.name)).toEqual([]);
     expect(functionDefs.filter((d) => /\bSET\s+"?role"?(?![a-z_])/i.test(d.header)).map((d) => d.name)).toEqual([]);
@@ -318,6 +320,10 @@ describe("only the declared writers set the mark and only the acceptance reads i
     expect(sets.test(`set local "${r}" postgres;`)).toBe(true);
     expect(sets.test(`perform set_config(v_setting, 'postgres', true);`)).toBe(true);
     expect(sets.test(`perform set_config( '${r}', 'postgres', true);`)).toBe(true);
+    const sc = "set_" + "config";
+    expect(sets.test(`perform ${sc} ('${r}', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform ${sc}('ro' || 'le', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform "${sc}"('${r}', 'postgres', true);`)).toBe(true);
     expect(sets.test(`perform set_config('cyberos.core_write', 'x', true);`)).toBe(false);
     expect(sets.test(`update users set ${r}s = 1;`)).toBe(false);
     expect(sets.test(sql(`-- what set ${r} sets`))).toBe(false);
