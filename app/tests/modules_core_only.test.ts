@@ -34,7 +34,14 @@ import { GET as projects } from "@/app/api/v1/projects/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const ORIGIN = "https://sdd.example.test";
+/** The sign-in identities' domain, used by this file alone: remotely its auth accounts are the ones afterAll deletes and the
+ *  next run's beforeAll sweeps (as tests/api/first_owner.test.ts does with its own; LSN-029). */
 const DOMAIN = "core-only.example.test";
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran), on this file's domain only. */
+const LEFTOVER_AUTH = `delete from auth.users where email ilike '%@${DOMAIN}'`;
+/** The auth accounts this run made, deleted remotely in afterAll. */
+const ids: string[] = [];
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
 const setState = (m: string, s: "on" | "off") => q(`select set_module_state($1, $2, $3, $4)`, [m, s, U.stephen, randomUUID()]);
 const states = async () => (await q<{ sdd: string; evolve: string }>(`select module_state('sdd') as sdd, module_state('evolve') as evolve`))[0];
@@ -72,7 +79,7 @@ function stubNetwork() {
   });
 }
 async function identity(email: string) {
-  const id = randomUUID();
+  const id = randomUUID(); ids.push(id);
   await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ($1, $2, now(), false)`, [id, email]);
   await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
   return { id, email };
@@ -97,7 +104,9 @@ const SAVED = { domain: process.env.GOOGLE_WORKSPACE_DOMAIN };
 beforeAll(async () => {
   authEnv(); await boot(); as(U.stephen);
   process.env.GOOGLE_WORKSPACE_DOMAIN = DOMAIN;
-  await state.db!.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+  // hosted Supabase has the auth tables and grants no CREATE in its auth schema: the stand-ins are PGlite's alone
+  if (REMOTE) await q(LEFTOVER_AUTH);
+  else await state.db!.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
     is_anonymous boolean not null default false, role text default 'authenticated');
     create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
@@ -106,6 +115,7 @@ afterEach(() => { vi.restoreAllMocks(); as(U.stephen); });
 afterAll(async () => {
   if (SAVED.domain === undefined) delete process.env.GOOGLE_WORKSPACE_DOMAIN; else process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED.domain;
   await setState("sdd", "on"); await setState("evolve", "off");
+  if (REMOTE && ids.length) await q(`delete from auth.users where id = any($1::uuid[])`, [ids]);
 });
 
 describe.each([
