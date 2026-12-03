@@ -12,8 +12,11 @@ TOOL = REPO / "sdd/tools/status.py"
 COPY = ["sdd", "docs", "README.md", "AGENTS.md", "CLAUDE.md", "app/README.md", "app/supabase/migrations", ".github"]
 
 
-def run(root):
-    r = subprocess.run([sys.executable, str(TOOL), "--check"], env={**os.environ, "SDD_ROOT": str(root)},
+def run(root, env=None):
+    """status.py --check on the fixture as a local run: the gate's GITHUB_* variables are dropped, so a test run under CI
+    judges the fixture as it does on a person's machine; `env` adds variables (a simulated gate run, review round 4)."""
+    base = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    r = subprocess.run([sys.executable, str(TOOL), "--check"], env={**base, "SDD_ROOT": str(root), **(env or {})},
                        capture_output=True, text=True, timeout=300)
     return r.returncode, r.stdout + r.stderr
 
@@ -31,6 +34,12 @@ class StatusCheck(unittest.TestCase):
             elif src.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
         cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+        # the gate's checkout (a detached merge ref) has no local branches, so its clone lacks origin's working branch that
+        # a clone of a person's repository has: it is mirrored from the checkout's own remote-tracking ref (review round 4)
+        wk = "refs/remotes/origin/impl/first-wave"
+        if not subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=cls.root, capture_output=True, text=True).stdout.strip():
+            src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
+            if src: subprocess.run(["git", "update-ref", wk, src], cwd=cls.root, check=True)
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
@@ -1357,7 +1366,14 @@ class StatusCheck(unittest.TestCase):
                  ("statement citing a file without its digest", f"risks: as {rel} states", r"without the file's SHA-256 directly after it"),
                  ("file with another digest", f"risks: {rel} (SHA-256 {'0' * 64})", r"with SHA-256 0000000000000000…, but the file's is"),
                  ("missing file", f"risks: sdd/records/evidence/no-such-risks.md {digest}", r"which is not a file committed at HEAD"),
-                 ("a path through ..", f"risks: sdd/../{rel} {digest}", r"which is not a file committed at HEAD"),
+                 # L-1 (review round 4): a cited path is normalised as git names it, so ./, // and an inner .. are the same file
+                 ("a path through .. inside the repository", f"risks: sdd/../{rel} {digest}", None),
+                 ("a path through .. out of the repository", f"risks: ../{rel} {digest}", r"which is not a file committed at HEAD"),
+                 ("a ./ path with its digest", f"risks: ./{rel} {digest}", None),
+                 ("a path with // and its digest", f"risks: sdd//records/evidence/god-risks-fixture.md {digest}", None),
+                 ("statement citing a ./ path without its digest", "risks: as ./AGENTS.md says, nothing is undone", r"cites \./AGENTS\.md under risks: without the file's SHA-256"),
+                 ("statement citing a path with // without its digest", "risks: the rule in sdd//sdd.toml is set aside", r"cites sdd//sdd\.toml under risks: without the file's SHA-256"),
+                 ("statement citing a path without its digest", "risks: the rule in sdd/sdd.toml is set aside", r"cites sdd/sdd\.toml under risks: without the file's SHA-256"),
                  ("a path through .git", f"risks: sdd/.git/god-risks-fixture.md {digest}", r"which is not a file committed at HEAD"),
                  # L-1 (review round 3): a file HEAD holds at the root or without an extension needs its digest too
                  ("root-level file", f"risks: AGENTS.md {agents}", None),
@@ -1678,10 +1694,16 @@ class StatusCheck(unittest.TestCase):
                 self.assertFails(rf"FAIL — {row} records override:C-12 but its author cell names no GOD holder")
         self.tearDown(); self.setUp()
         row = self.dec(f"**Fixture.** override: C-12 subject:{'d' * 40}")   # on a decision row any override: counts
-        self.assertFails(rf"FAIL — {row} records override:\? but its author cell names no GOD holder")
+        self.assertFails(rf"FAIL — {row} records override:C-12 but its author cell names no GOD holder")   # spaces skipped (round 4)
         self.tearDown(); self.setUp()
-        prg = self.prg("Fixture Override:C-12", "in progress", "Tester", "notes")
-        self.assertFails(rf"FAIL — {prg} records override:C-12 but its author cell names no GOD holder")
+        row = self.dec(f"**Fixture.** override: (no rule) subject:{'d' * 40}")
+        self.assertFails(rf"FAIL — {row} records override:\? but its author cell names no GOD holder")
+        # a progress row: a rule directly after override:, or a constitution rule after spaces or quotes (review round 4)
+        for spelled in ("Override:C-12", "override: C-12", "override: `C-12`", "override:'C-12'", 'OVERRIDE: "c-12"'):
+            with self.subTest(progress=spelled):
+                self.tearDown(); self.setUp()
+                prg = self.prg(f"Fixture {spelled}", "in progress", "Tester", "notes")
+                self.assertFails(rf"FAIL — {prg} records override:[Cc]-12 but its author cell names no GOD holder")
         self.tearDown(); self.setUp()
         prose = self.prg("Fixture: status.py lists the `override:` token, record_override: a subject", "in progress", "Tester", "notes")
         code, out = run(self.root)   # a progress row's prose mention, as archived rows have them, is no override
@@ -1864,6 +1886,201 @@ class StatusCheck(unittest.TestCase):
         self.set_enforcement(god_risks_from_dec=100000)
         self.assertFails(r"configuration: enforcement.god_risks_from_dec = 100000 lies past the last decision row .*so nothing is enforced")
 
+    # Review round 4 (the reviewer's reproductions R1 to R8): the base GOD rows and the key are judged against comes from
+    # the gate's merge ref, a push's HEAD or the base commit's own sdd.toml, never from the change's configuration (H-1);
+    # git is given fully qualified refs (H-2); a missing working branch is never a silent fallback to HEAD (M-1); a cited
+    # file is read at the row's first commit (M-2); a cited path is normalised (L-1, in the risks table above).
+    WK_REF = "refs/remotes/origin/impl/first-wave"
+    KEY0 = r"FAIL — configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{12} set it to"
+
+    def gate(self, event="pull_request", base_ref="impl/first-wave"):
+        """The variables of the gate's run on this fixture: GitHub Actions on its own checkout."""
+        return {"GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": str(self.root), "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base_ref}
+
+    def set_branch(self, name):
+        """implementation.branch in the working tree's sdd.toml: the change's own configuration."""
+        cfg = self.root / "sdd/sdd.toml"; t = cfg.read_text(encoding="utf-8")
+        t2 = re.sub(r'(?m)^branch = "impl/first-wave"', f'branch = "{name}"', t, count=1)
+        self.assertNotEqual(t2, t); cfg.write_text(t2, encoding="utf-8")
+
+    @contextlib.contextmanager
+    def refs_at(self, g, refs):
+        """Fully qualified refs {ref: commit, or None to delete it} for the block, put back afterwards."""
+        was = {r: subprocess.run(["git", "rev-parse", "-q", "--verify", r], cwd=self.root, capture_output=True, text=True).stdout.strip() for r in refs}
+        try:
+            for r, v in refs.items():
+                if v is None: self.try_git("update-ref", "-d", r)
+                else: g("update-ref", r, g("rev-parse", v))
+            yield
+        finally:
+            for r, v in was.items():
+                if v: g("update-ref", r, v)
+                else: self.try_git("update-ref", "-d", r)
+
+    def merge_ref(self, g):
+        """start, then god (a GOD row and the key) on the fixture branch; decoy-fixture from start adds the row's edited
+        text (D1) and takes it out (D2), merges god and edits the row; HEAD is left on the gate's merge ref of god and
+        decoy-fixture (god its first parent). Returns (row, start, god, decoy-fixture's head)."""
+        dec = self.root / "sdd/records/decisions.md"
+        self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        self.set_god(num(row))
+        self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml"); god = g("rev-parse", "HEAD")
+        line = next(x for x in dec.read_text(encoding="utf-8").split("\n") if x.startswith(f"| {row} |"))
+        g("checkout", "-q", "-b", "decoy-fixture", start)
+        before = dec.read_text(encoding="utf-8")
+        dec.write_text(before + line.replace("SDD-GOD-02", "SDD-GOD-03") + "\n", encoding="utf-8")
+        self.commit(g, "D1", "sdd/records/decisions.md")
+        dec.write_text(before, encoding="utf-8")
+        self.commit(g, "D2", "sdd/records/decisions.md")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", god)
+        dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+        self.commit(g, "edit the god row", "sdd/records/decisions.md"); head = g("rev-parse", "HEAD")
+        g("checkout", "-q", "--detach", god)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "decoy-fixture")
+        self.assertEqual(g("rev-parse", "HEAD^1"), god)
+        return row, start, god, head
+
+    def leave_merge_ref(self, g):
+        if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+        g("checkout", "-q", "-f", "feat/god-row-fixture")
+        for b in ("decoy-fixture", "side-fixture"): self.try_git("branch", "-q", "-D", b)
+
+    def assertFailsIn(self, needle, env):
+        code, out = run(self.root, env)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertRegex(out, needle)
+
+    def test_the_base_is_never_taken_from_the_change_s_own_configuration(self):   # H-1: R1, R2, R3, R5
+        """On the gate's merge ref, with implementation.branch of the change left alone (R1), naming a stale branch (R2),
+        the pull request's own head branch (R3) or no branch at all (R5): the edit of the merged GOD row fails, and so does
+        the key set to 0, locally (the working branch read from the base commit's sdd.toml) and in the gate (the merge
+        ref's first parent); a changed implementation.branch fails on its own."""
+        for case, named in (("R1", None), ("R2", "stale-fixture"), ("R3", "decoy-fixture"), ("R5", "no-such-fixture")):
+            self.tearDown(); self.setUp()   # each case from the same records
+            with self.subTest(case=case), self.fixture_branch() as g:
+                try:
+                    row, start, god, head = self.merge_ref(g)
+                    refs = {self.WK_REF: god, "refs/remotes/origin/stale-fixture": start, "refs/remotes/origin/decoy-fixture": head}
+                    with self.refs_at(g, refs):
+                        if named: self.set_branch(named)
+                        for env in (None, self.gate()):
+                            code, out = run(self.root, env)
+                            self.assertEqual(code, 1, out[-3000:])
+                            self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                            changed = rf"FAIL — configuration: implementation\.branch names {re.escape(named or '')} here but impl/first-wave as committed at"
+                            (self.assertRegex if named else self.assertNotRegex)(out, changed)
+                        self.set_enforcement(god_risks_from_dec=0)   # the change switches the key off: the base's floor holds
+                        for env in (None, self.gate()):
+                            code, out = run(self.root, env)
+                            self.assertRegex(out, self.KEY0)
+                            self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                finally:
+                    self.leave_merge_ref(g)
+
+    def test_a_tag_of_the_working_branch_s_name_never_stands_in(self):   # H-2: R4
+        with self.fixture_branch() as g:
+            try:
+                row, start, god, head = self.merge_ref(g)
+                tags = ("refs/tags/origin/impl/first-wave", "refs/tags/impl/first-wave", "refs/tags/refs/remotes/origin/impl/first-wave")
+                with self.refs_at(g, {self.WK_REF: god, **{t: start for t in tags}}):
+                    for env in (None, self.gate()):
+                        code, out = run(self.root, env)
+                        self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                        self.assertNotIn("implementation.branch names", out)
+                    self.set_enforcement(god_risks_from_dec=0)
+                    for env in (None, self.gate()):
+                        code, out = run(self.root, env)
+                        self.assertRegex(out, self.KEY0)
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_without_the_working_branch_the_base_is_never_silently_head(self):   # M-1: R6
+        """A pull request adds a GOD row in one commit and edits it in a later one. With origin's working branch its edit
+        fails, locally and in the gate; with no ref of the working branch a local run warns that the base is HEAD (so the
+        edit is not seen), and the gate fails."""
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                (plain,) = self.analyst_session("**Fixture plain.** plain", hour="09")
+                self.set_god(num(plain)); self.commit(g, "key", *self.RECORDS, "sdd/sdd.toml"); base = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "decoy-fixture", base)
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.commit(g, "add the god row")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                self.commit(g, "edit the god row", "sdd/records/decisions.md")
+                g("checkout", "-q", "--detach", base)
+                g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "decoy-fixture")
+                with self.refs_at(g, {self.WK_REF: base, "refs/heads/impl/first-wave": None}):
+                    for env in (None, self.gate()):
+                        code, out = run(self.root, env)
+                        self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                        self.assertNotIn("shares a commit with HEAD", out)
+                gone = r"neither refs/remotes/origin/impl/first-wave nor refs/heads/impl/first-wave shares a commit with HEAD"
+                with self.refs_at(g, {self.WK_REF: None, "refs/heads/impl/first-wave": None}):
+                    code, out = run(self.root)
+                    self.assertRegex(out, "WARNING: " + gone)
+                    self.assertNotRegex(out, self.EDITED.format(row=row))   # the limit a local run without the ref warns of
+                    self.assertFailsIn("FAIL — " + gone, self.gate("workflow_dispatch"))
+                    code, out = run(self.root, self.gate())   # the merge ref's first parent is the base, but it cannot be checked
+                    self.assertRegex(out, r"FAIL — a pull-request run: refs/remotes/origin/impl/first-wave names no commit")
+                    self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_the_gate_takes_its_base_from_the_event(self):   # H-1: a push's HEAD, a pull request's merge ref
+        with self.fixture_branch() as g:
+            try:
+                self.own_commit(g); tip = g("rev-parse", "HEAD")
+                with self.refs_at(g, {self.WK_REF: tip}):
+                    code, out = run(self.root, self.gate("push"))   # a push: HEAD is the base, on the working branch's line
+                    self.assertEqual(code, 0, out[-3000:])
+                    off = r"FAIL — the base [0-9a-f]{12} that GOD rows and enforcement\.god_risks_from_dec are judged against is not on the first-parent line of refs/remotes/origin/impl/first-wave"
+                    self.own_commit(g); ahead = g("rev-parse", "HEAD")   # a commit origin's working branch does not hold
+                    self.assertFailsIn(off, self.gate("push"))
+                    self.assertFailsIn(r"FAIL — a pull-request run \(GITHUB_EVENT_NAME=pull_request\) whose HEAD is not the gate's merge ref", self.gate())
+                    g("checkout", "-q", "-b", "side-fixture", tip); self.own_commit(g)
+                    g("checkout", "-q", "--detach", ahead)   # a merge whose first parent is not origin's base branch
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "side-fixture")
+                    self.assertFailsIn(rf"FAIL — a pull-request run: the merge ref's first parent {ahead[:12]} is not refs/remotes/origin/impl/first-wave nor on its first-parent line", self.gate())
+                    g("checkout", "-q", "--detach", tip)   # the merge ref proper: its first parent is the base branch's tip
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "side-fixture")
+                    code, out = run(self.root, self.gate())
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertFailsIn(r"FAIL — a pull-request run: refs/remotes/origin/no-such-fixture names no commit", self.gate(base_ref="no-such-fixture"))
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_a_cited_file_is_read_as_committed_where_the_row_first_appeared(self):   # M-2: R7
+        """A GOD row citing AGENTS.md with its digest stays passing after a later commit edits AGENTS.md, on the branch
+        (with a warning: the merge commit, where the merged row first appears, carries HEAD's copy) and once merged; a
+        wrong digest fails at the row's own commit."""
+        agents = self.root / "AGENTS.md"; kept = agents.read_bytes()
+        digest = hashlib.sha256(kept).hexdigest()
+        cite = lambda d: f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"
+        try:
+            with self.fixture_branch() as g:
+                (row,) = self.analyst_session(cite(digest))
+                self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md"); first = g("rev-parse", "HEAD")
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+                self.assertIn("1 GOD row(s) from", out)
+                agents.write_bytes(kept + b"\nfixture line\n"); self.commit(g, "a later edit of AGENTS.md", "AGENTS.md")
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+                self.assertRegex(out, rf"WARNING: {row} names AGENTS\.md under risks: with SHA-256 {digest[:16]}…, but the file's is [0-9a-f]{{16}}… at HEAD, though its first commit {first[:12]} matched")
+                with self.working_branch_at(g, "HEAD"):   # merged: the row's first appearance is on the working branch's line
+                    code, out = run(self.root)
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertNotIn(f"WARNING: {row} names", out)
+                agents.write_bytes(kept)
+            self.tearDown(); self.setUp()
+            with self.fixture_branch() as g:
+                (row,) = self.analyst_session(cite("0" * 64))
+                self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md"); first = g("rev-parse", "HEAD")
+                self.assertFails(rf"FAIL — {row} carries override: tokens but names AGENTS\.md under risks: with SHA-256 0000000000000000…, but the file's is {digest[:16]}… at commit {first[:12]}")
+        finally:
+            agents.write_bytes(kept)
 
 def num(i): return int(re.search(r"(\d+)$", i).group(1))
 
