@@ -676,14 +676,14 @@ class KitOff(unittest.TestCase):
         try:
             guarded = lambda: review_evidence.guarded_changes("HEAD", head, clone)
             with self.assertRaisesRegex(review_evidence.ConfigUnfetched,
-                                        r"cannot read sdd/sdd\.toml as this pull request would merge it: .*; re-run"):
+                                        r"cannot read sdd/sdd\.toml to judge this pull request: .*; re-run"):
                 guarded()
             approve = [rv("cyberskill-demo", "APPROVED", commit=head), rv("zintaen", "APPROVED", commit=head)]
             for author in ("zintaen", "someone"):
                 passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
                                                       lambda: approve, guarded)
                 self.assertFalse(passed)
-                self.assertIn("cannot read sdd/sdd.toml as this pull request would merge it", lines[0])
+                self.assertIn("cannot read sdd/sdd.toml to judge this pull request", lines[0])
                 self.assertIn("re-run this check", lines[-1])
             # a revision git cannot read is still "cannot tell" (the rule applies), not this failure
             self.assertIsNone(review_evidence.guarded_changes("HEAD", "f" * 40, clone))
@@ -768,7 +768,7 @@ class KitOff(unittest.TestCase):
                         unittest.mock.patch.object(review_evidence, "_git_bytes", no_ls_tree):
                     guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
                     with self.assertRaisesRegex(review_evidence.ConfigUnfetched,
-                                                r"cannot read sdd/sdd\.toml as this pull request would merge it: "
+                                                r"cannot read sdd/sdd\.toml to judge this pull request: "
                                                 r"git cannot list sdd/sdd\.toml in .*; re-run"):
                         guarded()
                     for author in ("zintaen", "someone"):
@@ -785,6 +785,11 @@ class KitOff(unittest.TestCase):
                     self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/sdd.toml"])
         with unittest.mock.patch.object(review_evidence, "_git_bytes", no_ls_tree):   # a revision git cannot read
             self.assertIsNone(review_evidence.guarded_changes("main", "f" * 40, self.root))
+            # _entry itself (guarded_changes stops before it on such a revision): ConfigUnreadable, never the
+            # BlobUnreadable that asks for a re-run (review round 8, L2)
+            with self.assertRaises(review_evidence.ConfigUnreadable) as caught:
+                review_evidence._entry(self.root, "f" * 40, "sdd/sdd.toml")
+            self.assertNotIsInstance(caught.exception, review_evidence.BlobUnreadable)
 
     def test_a_mode_change_of_sdd_toml_needs_the_approval(self):   # review round 6, H1
         # the exec bit set, or cleared again, with the same bytes: a change of sdd/sdd.toml other than the off setting
