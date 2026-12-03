@@ -3,7 +3,7 @@
 // protected store only; a job runs claim → stateless tool-free runtime call → editable proposal; a tool-call answer ends the job
 // failed with nothing proposed; a dropped connection after the server stored the result is retried with the same key and
 // yields one proposal; a revoked device loses its lease mid-job and posts nothing; a redirect off the loopback is refused.
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
@@ -57,12 +57,14 @@ function serverFetch(hook?: (path: string, r: Response) => Response | null): typ
   }) as typeof fetch;
 }
 
-/** A fake loopback LM Studio: token-enforced model list (/api/v0/models) and chat; records the chat calls it was sent. */
+/** A fake loopback LM Studio: token-enforced model list (/api/v0/models) and chat; records the chat calls it was sent, and whether
+ *  the worker aborted a delayed chat call (`aborted`). */
 const QWEN = { id: "qwen3-8b", object: "model", type: "llm", quantization: "Q4_K_M", state: "loaded", max_context_length: 32768 };
 const LM_TOKEN = "lm-test-token-123";
 function runtime(reply: (body: Record<string, unknown>) => unknown, opts: { delayMs?: number; status?: number; redirect?: boolean; models?: unknown[]; authOff?: boolean } = {}) {
   const seen: Array<{ url: string; init: RequestInit; body: Record<string, unknown> }> = [];
-  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const rt = { seen, fetchFn: undefined as unknown as typeof fetch, aborted: false };
+  rt.fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     if (url.pathname === "/api/v1/models") return new Response("{}", { status: 404 });   // older LM Studio: size and instance settings unknown
     if (url.pathname === "/api/v0/models") {
@@ -72,10 +74,10 @@ function runtime(reply: (body: Record<string, unknown>) => unknown, opts: { dela
     }
     const body = JSON.parse(String(init?.body)); seen.push({ url: String(input), init: init!, body });
     if (opts.redirect) { if (init?.redirect === "error") throw new TypeError("fetch failed: unexpected redirect"); return Response.redirect("https://cloud.example/v1/chat/completions", 307); }
-    if (opts.delayMs) await new Promise<void>((resolve, reject) => { const t = setTimeout(resolve, opts.delayMs); init?.signal?.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("aborted", "AbortError")); }); });
+    if (opts.delayMs) await new Promise<void>((resolve, reject) => { const t = setTimeout(resolve, opts.delayMs); init?.signal?.addEventListener("abort", () => { rt.aborted = true; clearTimeout(t); reject(new DOMException("aborted", "AbortError")); }); });
     return new Response(JSON.stringify(reply(body)), { status: opts.status ?? 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
-  return { seen, fetchFn };
+  return rt;
 }
 const notExposed = async () => ({ exposed: false, addresses: [] });
 const answer = (content: unknown, extra: Record<string, unknown> = {}) => () => ({ model: "qwen3-8b", choices: [{ index: 0, message: { role: "assistant", ...(typeof content === "string" ? { content } : content as object) }, finish_reason: "stop" }], usage: { prompt_tokens: 20, completion_tokens: 8, total_tokens: 28 }, ...extra });
@@ -97,6 +99,13 @@ beforeAll(async () => {
   profile = (await state.db!.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('lm-local', 'lmstudio', 'local', 'qwen3-8b', true, 'T1') returning id`)).rows[0].id;
   await state.db!.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, profile, U.stephen]);
   conversation = await newConversation("D");
+});
+// A test that fails before ending its job leaves it queued or claimed on the shared conversation, and every later request there
+// is answered 409 (one open job per conversation, 0030): end any such job after each test, as its requester, who may cancel it.
+afterEach(async () => {
+  if (!conversation) return;
+  const open = (await state.db!.query<{ id: string; created_by: string }>(`select id, created_by from inference_jobs where conversation_id = $1 and status in ('queued', 'claimed')`, [conversation])).rows;
+  for (const j of open) { as(j.created_by); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: j.id })))).status).toBe(200); }
 });
 async function newConversation(title: string): Promise<string> {
   as(U.demo);
@@ -237,8 +246,9 @@ describe("negative route tests (plan §4.6)", () => {
   // ERR_FORBIDDEN) ended `connector run` as "device refused"; it ends that job, and the device goes on claiming
   it("a 403 on the result of one job (membership ended) ends that job as lease lost; the next claim is answered, the device is not dropped", async () => {
     // its own conversation, and its held job ended in finally: a failure here leaves no open job for the later tests
-    const job = await queueJob(profile, await newConversation("403 on the result")); const c = await claimed();
+    const job = await queueJob(profile, await newConversation("403 on the result")); let c: Claimed | undefined;
     try {
+      c = await claimed();
       const base = serverFetch(); let failCalls = 0;
       const forbidding = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
         const p = new URL(String(input)).pathname; if (p.endsWith("/fail")) failCalls++;
@@ -250,7 +260,9 @@ describe("negative route tests (plan §4.6)", () => {
       const next = await server().claim();   // answered (this device still holds the job until its lease lapses), not refused
       expect(next.status).toBe("busy");
     } finally {
-      if ((await jobRow(job)).status === "claimed") await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());
+      const status = (await jobRow(job)).status;
+      if (status === "claimed" && c) await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());
+      else if (status === "queued" || status === "claimed") { as(U.demo); await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job }))); }   // the claim itself failed
     }
   });
   it("revoked pairing mid-job: the renewal fails, the runtime call is aborted, nothing is posted", async () => {
@@ -259,7 +271,7 @@ describe("negative route tests (plan §4.6)", () => {
     as(U.demo); expect((await res(revokeRoute(req("DELETE", undefined, `http://test.local/api/v1/devices/${dev}?requestId=${rid()}`), ctx({ deviceId: dev })))).status).toBe(200);
     const rt = runtime(answer(JSON.stringify({ proposal: { intent: "late" } })), { delayMs: REMOTE ? 5000 : 2000 });
     const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: RENEW_MS });
-    expect(o.kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
+    expect(o.kind).toBe("lease_lost"); expect(rt.aborted).toBe(true); expect(await proposalsFor(job)).toBe(0);
     expect((await jobRow(job)).status).toBe("claimed");   // the lease lapses on the server (0030 records it as an availability event)
     await expect(server().claim()).rejects.toThrow(/refused the device/);
     as(U.demo); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).body).toMatchObject({ status: "cancelled", was: "claimed" });
@@ -360,7 +372,7 @@ describe("sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-
     const rt = runtime(answer(JSON.stringify({ proposal: { intent: "too late" } })), { delayMs: REMOTE ? 5000 : 2000 });
     const run = go(c, rt.fetchFn, { renewEveryMs: RENEW_MS });
     as(U.demo); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).status).toBe(200);
-    expect((await run).kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
+    expect((await run).kind).toBe("lease_lost"); expect(rt.aborted).toBe(true); expect(await proposalsFor(job)).toBe(0);
     expect((await viewOf(job)).body).toMatchObject({ state: "cancelled" });
   });
   it("no workstation connected: the view states unavailable with its reason; a non-member gets 404; a second request on the conversation is 409", async () => {

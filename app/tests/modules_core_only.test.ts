@@ -1,6 +1,6 @@
 // T-MOD01-04 deciding evidence, the core alone (spec §24 REQ-MOD-05, AC-MOD-04; ADR-014 point 6; plan §6 row MOD-04): with `sdd`
 // off and `evolve` on, and with both off, the core works: a person signs in (the real callback, its users row and first-owner step
-// against PGlite), S admits a person and ends an admission (end_admission, the declared core writer, ends the SDD memberships), the
+// against the test database), S admits a person and ends an admission (end_admission, the declared core writer, ends the SDD memberships), the
 // Organization screen shows its core tabs (People, AI, Maintenance, Modules) with their content and no module-off statement, S adds
 // enables and disables an AI profile (set_profile_enabled skips expire_jobs, which writes SDD's inference_jobs, while SDD is off),
 // starts and ends recovery, and switches the modules through the Modules tab's route. EVOLVE's own screens are checked by revision
@@ -13,7 +13,7 @@ import { AUTH_COOKIE, FakeAuth, as, authEnv, boot, cookieHeader, ctx, makeSessio
 import { asRole, U } from "./db";
 import { refusalSentence } from "@/ui/refusal";
 
-// the routes and pages read the PGlite harness client; the sign-in callback alone (global flag) gets the real service client, whose
+// the routes and pages read the harness client against the test database; the sign-in callback alone (global flag) gets the real service client, whose
 // requests the stubbed fetch below answers against the same database, as tests/api/first_owner.test.ts does
 vi.mock("@/db/server", async (orig) => {
   const real = await orig<typeof import("@/db/server")>(); const fake = serverMock();
@@ -114,8 +114,9 @@ beforeAll(async () => {
 afterEach(() => { vi.restoreAllMocks(); as(U.stephen); });
 afterAll(async () => {
   if (SAVED.domain === undefined) delete process.env.GOOGLE_WORKSPACE_DOMAIN; else process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED.domain;
-  await setState("sdd", "on"); await setState("evolve", "off");
-  if (REMOTE && ids.length) await q(`delete from auth.users where id = any($1::uuid[])`, [ids]);
+  // the remote auth accounts go first: a setState that throws must not leave them behind
+  try { if (REMOTE && ids.length) await q(`delete from auth.users where id = any($1::uuid[])`, [ids]); }
+  finally { await setState("sdd", "on"); await setState("evolve", "off"); }
 });
 
 describe.each([
