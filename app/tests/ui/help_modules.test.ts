@@ -104,6 +104,8 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
       expect(role(h), String(sdd)).toContain(god.alone!.does);
       expect(role(h), String(sdd)).not.toContain(god.does);
       expect(role(h), String(sdd)).not.toMatch(/gate|screen|revision|delivery|project/i);
+      // the right is not said to wait for a module: a GOD act may set a module's refusal aside (review round 6, M1)
+      expect(god.alone!.does).not.toMatch(/while|is on/);
     }
     state.states = { sdd: "on", evolve: "off", rehearsal: "off" };
     expect(role(await html())).toContain(god.does);

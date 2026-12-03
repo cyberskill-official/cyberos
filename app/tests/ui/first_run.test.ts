@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import type { ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
-import { GATE_SCREEN, setupSteps } from "@/ui/FirstRun";
+import { setupSteps } from "@/ui/FirstRun";
+import { GATE_SCREEN, ROLES as ALL_ROLES, roleDoes } from "@/ui/roles";
 import { offeredIn } from "@/domain/modules";
 import { screenOff } from "@/ui/load";
 import { offScreen } from "@/ui/ModuleOff";
@@ -78,7 +79,8 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(part(html, "organization")).toContain("1 person waits for admission.");
     expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
     expect(html).toContain('data-first-run="rule-override"');
-    expect(html).toContain("Its control stays in the detail of a screen where a gate is blocked.");
+    expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!));
+    expect(html).toContain("its control stays in the detail of a screen where a gate is blocked.");
   });
   it("with SDD off, the owner's setup part gives the core-only sentence and no project step (review round 2, L1)", async () => {
     const off = (h: string) => h !== "/admin?tab=projects";
@@ -90,9 +92,11 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(html).not.toMatch(/href="\/help#term-/);
     expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner"));
   });
-  it("with SDD off, the rule-override holder is not told of a gate's screen no one is offered (review round 3, L-C)", async () => {
+  it("with SDD off, the rule-override holder is told the right in its core-only form, naming no gate's screen (review round 3, L-C; review round 6, L2)", async () => {
     const html = await render([], { owner: true, god: true, admin: { pending: [], projects: [] }, sdd: "off" });
-    expect(html).not.toContain('data-first-run="rule-override"');
+    const god = ALL_ROLES.find((r) => r.id === "rule-override")!;
+    expect(html).toContain('data-first-run="rule-override"');
+    expect(html).toContain(god.alone!.does);
     expect(html).not.toContain("where a gate is blocked");
     expect(offeredIn({ sdd: "on" }, GATE_SCREEN)).toBe(true);
     expect(offeredIn({ sdd: "off" }, GATE_SCREEN)).toBe(false);
