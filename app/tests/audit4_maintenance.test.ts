@@ -5,8 +5,10 @@
 //
 // Write function (the definition this file and migration 0060 share): a function in schema public, not a trigger, that
 // service_role may execute and whose body contains a data-changing statement (INSERT INTO, UPDATE ... SET, DELETE FROM).
-// Two are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set) and
-// authorize_object_access (it records a read in object_access_log; reads keep working). A function that writes only by
+// Three are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set),
+// authorize_object_access (it records a read in object_access_log; reads keep working) and use_god_act (revision v0.26.2; ADR-016
+// point 1a and task T-GOD02-03: it makes no maintenance check of its own, since its callers make the job's 503 checks, or their own
+// guard, before it). A function that writes only by
 // calling a write function is refused by its callee's guard.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -18,7 +20,7 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
   return (await db.query<{ r: T }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
 };
 const rid = () => randomUUID();
-const EXEMPT = ["authorize_object_access", "set_maintenance"];
+const EXEMPT = ["authorize_object_access", "set_maintenance", "use_god_act"];
 /** The 90 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
  *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
  *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin since 0110, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too; start_owner_recovery, cancel_owner_recovery and recover_owner since 0111; save, remove, mark-invalid and rotate of the provider keys since 0113 (reset_provider_keys writes only through drop_provider_keys); set_member_keys since 0115; end_admission since 0116; since 0114 the shared cores store_job_result, fail_held_job and job_renew and the server's cloud_claim, while connector_result and connector_fail write only through those cores; cloud_result and cloud_fail write themselves since 0117 (the key rechecks); since 0119 the cores of 0114 are no longer the service role's to call (review L1), so the sweep reads them through their callers); shell_handover_issue and shell_handover_take since 0120; set_full_separation since 0122; record_independent_review since 0123; remove_member_by_owner since 0124; export_review_bundle since 0128; set_module_state since 0143; register_service_identity, rotate_service_credential, retire_service_identity and grant_god's overload for an identity since 0147; propose_god_act, approve_god_act, cancel_god_act and create_direction_token since 0148; connector_claim's overload for an identity since 0147, revision v0.26.2, whose renew, result and fail overloads write only through the cores). */
@@ -134,7 +136,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     expect((await rpc<Record<string, unknown>>("maintenance_view", [U.demo])).history).toBeUndefined();   // history is S's
   });
 
-  it("every write function carries the guard as its first statement; the exemptions are exactly the two named", async () => {
+  it("every write function carries the guard as its first statement; the exemptions are exactly the three named", async () => {
     const fns = await writeFunctions();
     const names = fns.map((f) => f.proname);
     expect(names.filter((n) => EXEMPT.includes(n)).sort()).toEqual(EXEMPT);
