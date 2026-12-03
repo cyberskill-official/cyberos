@@ -24,7 +24,14 @@ import { CORE_WRITER, MIGRATION_DECLARED, dirSource, restoreExport } from "../..
 const APP = join(__dirname, "../..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 /** Each function of the snapshot with its final definition (the snapshot prints one per name). */
-const functionBodies = new Map([...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$;/gm)].map((m) => [m[1], m[2]]));
+/** Every function of the snapshot, overloads included, as (name, header, body): the header runs from the arguments to the body
+ *  (its clauses: SECURITY DEFINER, SET ...). The scans below read these, so an overload is never hidden behind its namesake
+ *  (review round 9, L1). */
+const functionDefs = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(([\s\S]*?)\$function\$([\s\S]*?)\$function\$;/gm)]
+  .map((m) => ({ name: m[1], header: m[2], body: m[3] }));
+const functionPairs = functionDefs.map((d) => [d.name, d.body] as [string, string]);
+/** By name, for the functions that have one definition (the checks below that name a function read it here). */
+const functionBodies = new Map(functionPairs);
 const CORE = MODULES.find((m) => m.id === "core")!;
 const declaredKinds = MODULES.flatMap((m) => m.recordKinds.map((k) => ({ record_kind: k, module: m.id }))).sort((a, b) => a.record_kind.localeCompare(b.record_kind));
 const switchableKinds = MODULES.filter((m) => m.switchable).flatMap((m) => m.recordKinds).sort();
@@ -258,7 +265,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
 describe("only the declared writers set the mark and only the acceptance reads it (DEC-248 clauses 2 and 3)", () => {
   const FLAG = "cyberos.core_write";
   it("module_write_allowed is the one function that reads the mark, and module_record_guard asks it alone", () => {
-    const readers = [...functionBodies].filter(([, b]) => b.includes(`current_setting('${FLAG}'`)).map(([n]) => n);
+    const readers = functionPairs.filter(([, b]) => b.includes(`current_setting('${FLAG}'`)).map(([n]) => n);
     expect(readers).toEqual(["module_write_allowed"]);
     expect(functionBodies.get("module_record_guard")).toMatch(/if not module_write_allowed\(v_module, tg_relid\) then/);
     expect(functionBodies.get("module_record_guard")).not.toContain(FLAG);
@@ -269,25 +276,32 @@ describe("only the declared writers set the mark and only the acceptance reads i
     expect(allowed).toMatch(/name = v_writer and kind = 'function'/);
   });
   it("the functions that set the mark are the declared function writers, each with its own name as a literal, nothing else", () => {
-    const setters = [...functionBodies].filter(([, b]) => b.includes(FLAG) && !b.includes(`current_setting('${FLAG}'`));
+    const setters = functionPairs.filter(([, b]) => b.includes(FLAG) && !b.includes(`current_setting('${FLAG}'`));
     expect(setters.map(([n]) => n).sort()).toEqual((CORE.coreWriters ?? []).filter((w) => w.by === "function").map((w) => w.name).sort());
     for (const [name, body] of setters) {
       const uses = body.split(FLAG).length - 1;
       expect([...body.matchAll(/set_config\('cyberos\.core_write', '([a-z_]+)', true\)/g)].map((m) => m[1]), name).toEqual(Array(uses).fill(name));
     }
   });
-  it("no function of the schema sets the session's role, which the owner-session way reads (review round 8, L2)", () => {
-    // PostgreSQL refuses a role change inside a security-definer function, but not in an invoker's function, nor through
-    // set_config on the role setting or a function's own role clause; none may exist, so no call moves a request to the owner's
-    // role. The probe strings are assembled so that privileges.test.ts's scan of the tests (F-09) does not read them as one.
+  it("every function of the snapshot is read as one (name, header, body), overloads included (review round 9, L1)", () => {
+    expect(functionDefs.length).toBe((snapshot.match(/^CREATE (?:OR REPLACE )?FUNCTION /gm) ?? []).length);
+    expect(functionDefs.length).toBeGreaterThan(functionBodies.size - 1);
+    expect(functionDefs.some((d) => /SET search_path TO 'public'/.test(d.header))).toBe(true);   // a header's clauses are what is read
+    expect(functionDefs.some((d) => d.body.includes("pg_advisory_xact_lock_shared"))).toBe(true);
+  });
+  it("no function of the schema sets the session's role, which the owner-session way reads (review round 8, L2; round 9, L1 and L2)", () => {
+    // PostgreSQL refuses any change of the role inside a security-definer function, whatever the means; only a function that runs
+    // as its invoker can change it, by a statement, by set_config on the role setting, or by its own role clause. None may exist in
+    // any function, so no call moves a request to the owner's role. The probe strings are assembled so that privileges.test.ts's
+    // scan of the tests (F-09) does not read them as one.
     const sets = /set_config\(\s*'role'|\bset\s+(local\s+|session\s+)?role\b|\breset\s+role\b/i;
     const sql = (b: string) => b.replace(/--.*$/gm, "");   // comments aside (module_write_allowed's names the statement)
-    expect([...functionBodies].filter(([, b]) => sets.test(sql(b))).map(([n]) => n)).toEqual([]);
-    const headers = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(([\s\S]*?)\$function\$/gm)];
-    expect(new Set(headers.map((m) => m[1])).size).toBe(functionBodies.size);   // every function, overloads included
-    expect(headers.some((m) => /SET search_path TO 'public'/.test(m[2]))).toBe(true);   // a header's clauses are what is read
-    expect(headers.filter((m) => /\bSET\s+role\b/i.test(m[2])).map((m) => m[1])).toEqual([]);
+    expect(functionDefs.filter((d) => sets.test(sql(d.body))).map((d) => d.name)).toEqual([]);
+    expect(functionDefs.filter((d) => /\bSET\s+role\b/i.test(d.header)).map((d) => d.name)).toEqual([]);
     expect(snapshot).not.toMatch(/\bALTER\s+FUNCTION\b[^;]*\bSET\s+role\b/i);
+    // dynamic SQL is what a text scan cannot read: the functions that run it are pinned, so a new one is read before it is added
+    // (export_snapshot, a security-definer function, which could not change the role, builds its reads of each table from the catalog)
+    expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name)).toEqual(["export_snapshot"]);
     // the scan is not blind
     const r = "ro" + "le";
     expect(sets.test(`perform set_config('${r}', 'postgres', true);`)).toBe(true);
@@ -444,7 +458,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     const sw = functionBodies.get("set_module_state")!;
     expect(takes(sw)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(sw.indexOf("pg_advisory_xact_lock")).toBeLessThan(sw.indexOf("module_state(p_module)"));
-    expect([...functionBodies].filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
+    expect(functionPairs.filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
       .toEqual(["module_record_guard", "set_module_state", "set_profile_enabled"]);
   });
   it("lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's", () => {
@@ -461,12 +475,12 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     // publish_event: the stream's lock only, so it is always the last one a transaction takes
     expect(keys(functionBodies.get("publish_event")!)).toEqual(["module:events"]);
     // no function takes the stream's lock and then the switch's
-    for (const [name, body] of functionBodies) {
+    for (const [name, body] of functionPairs) {
       const k = keys(body);
       if (k.includes("module:events") && k.includes("module:switch")) expect(k.indexOf("module:switch"), name).toBeLessThan(k.indexOf("module:events"));
     }
     // nothing takes a GOD record's lock before SDD-GOD-02 (ADR-016 point 3), which takes it first
-    expect([...functionBodies].filter(([, b]) => keys(b).some((x) => x.startsWith("god"))).map(([n]) => n)).toEqual([]);
+    expect(functionPairs.filter(([, b]) => keys(b).some((x) => x.startsWith("god"))).map(([n]) => n)).toEqual([]);
   });
   it("set_profile_enabled holds it shared when it disables a profile, whatever SDD's state", async () => {
     for (const sdd of ["on", "off"] as const) await withRollback(db, async () => {

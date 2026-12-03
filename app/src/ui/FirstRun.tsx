@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ROLES, projectRoles, roleDoes, roleSentence, type RoleId } from "@/ui/roles";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
@@ -46,7 +47,7 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   return (
     <details open={(p.recent?.length ?? 0) === 0} data-first-run={p.project_id}>
       <summary>{p.name}: you are {roles.map((r) => words(r).toLowerCase()).join(", ")}</summary>
-      <ul>{roles.map((r) => <li key={r}><strong><Term term={ROLES.find((x) => x.id === r)!.term}>{words(r)}</Term>.</strong> {roleSentence(r)}</li>)}</ul>
+      <ul>{roles.map((r) => <li key={r}><strong><Term term={ROLES.find((x) => x.id === r)!.term}>{words(r)}</Term>.</strong> {roleSentence(r, OWN_MODULE_SCREEN)}</li>)}</ul>
       <p>{p.is_approver ? "You are the project approver." : p.approver ? <><Term>Project approver</Term>: {p.approver}.</> : "No project approver is designated yet."}{" "}
         {one ? "While one person counts, no evidence reviewer is needed, except for a package that still counts more people." : p.is_evidence_reviewer ? "You are the evidence reviewer."
           : p.evidence_reviewer ? <><Term>Evidence reviewer</Term>: {p.evidence_reviewer}.</> : "No evidence reviewer is designated yet."}</p>

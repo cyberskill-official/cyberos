@@ -58,9 +58,14 @@ export const TERMS: Term[] = [
   { term: "Organization", explain: "The organization owner's administration: people, projects, AI, maintenance and modules.", replaces: ["Organization administration"] },
 ];
 
+/** Nothing offered: the default where a caller passes no `offered`, so a term or role left without the server's states is said in its
+ *  core-only form (fail closed; T-MOD01-08 audit, L-6). */
+export const NOTHING_OFFERED = (_href: string): boolean => false;
+/** Everything offered: for a switchable module's own screen alone, which is shown only while that module is on. */
+export const OWN_MODULE_SCREEN = (_href: string): boolean => true;
 /** The sentence a screen shows for a term: its core-only form while the address that form names is not offered (`offered`, the page
- *  loader's, read from the server's module states), its full one otherwise. */
-export const explainOf = (t: Term, offered: (href: string) => boolean = () => true): string =>
+ *  loader's, read from the server's module states), its full one otherwise. Left out, nothing is offered. */
+export const explainOf = (t: Term, offered: (href: string) => boolean = NOTHING_OFFERED): string =>
   t.alone && !offered(t.alone.unless) ? t.alone.explain : t.explain;
 
 /** Button names of one word that are clear on their own (REQ-UI-05 (3)); any other button names its act and its object. */

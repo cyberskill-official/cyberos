@@ -91,6 +91,16 @@ describe("the guard at the jobs, on its own (ADR-014 point 3, point 6)", () => {
     finally { await db.query(`alter function module_state_hidden(text) rename to module_state`); }
     expect(f).not.toHaveBeenCalled();
   });
+  // fail closed (T-MOD01-08 audit, L-6): a path no declaration entry names runs nothing
+  it("a path no entry declares: 500 and nothing runs, signed in or not (never treated as the core's)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const path of ["/api/v1/not-declared", "/api/v2/projects", "/x"]) {
+      expect(moduleOf(path, ["operations", "jobs"]), path).toBeNull();
+      const f = ran();
+      expect(await res(handle(cron(path), f)), path).toEqual({ status: 500, body: { error: "INTERNAL" } });
+      expect(f, path).not.toHaveBeenCalled();
+    }
+  });
 });
 
 describe("the shared readers (DEC-248 clauses 2 and 4)", () => {

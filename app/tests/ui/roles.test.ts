@@ -8,19 +8,23 @@ import { TERMS, explainOf } from "@/ui/terms";
 describe("the roles' declaration (REQ-DAY-01, REQ-DAY-02)", () => {
   it("six roles, each with words and its glossary sentence; the four new terms are in the glossary", () => {
     expect(ROLES.map((r) => r.id)).toEqual(["member", "project-approver", "evidence-reviewer", "approver-work-reviewer", "organization-owner", "rule-override"]);
-    for (const r of ROLES) { expect(r.words).toMatch(/^[A-Z]/); expect(roleSentence(r.id)).toBe(TERMS.find((x) => x.term === r.term)!.explain); }
+    for (const r of ROLES) { expect(r.words).toMatch(/^[A-Z]/); expect(roleSentence(r.id, () => true)).toBe(TERMS.find((x) => x.term === r.term)!.explain); }
     for (const t of ["Member", "Reviewer of the approver's work", "Independent review", "Full separation"]) expect(TERMS.some((x) => x.term === t)).toBe(true);
   });
   it("the organization owner's core-only forms, declared once beside the full ones, are chosen by what is offered (review round 2, L1)", () => {
     const sddOff = (href: string) => href !== "/admin?tab=projects";
     const term = TERMS.find((t) => t.term === "Organization owner")!;
     expect(term.alone!.unless).toBe("/admin?tab=projects");
-    expect(explainOf(term)).toBe(term.explain);
+    expect(explainOf(term, () => true)).toBe(term.explain);
+    // left out, nothing is offered (fail closed; T-MOD01-08 audit, L-6): the core-only forms
+    expect(explainOf(term)).toBe(term.alone!.explain);
+    expect(roleSentence("organization-owner")).toBe(term.alone!.explain);
+    expect(roleDoes(ROLES.find((r) => r.id === "organization-owner")!)).toBe(ROLES.find((r) => r.id === "organization-owner")!.alone!.does);
     expect(explainOf(term, sddOff)).toBe(term.alone!.explain);
     expect(roleSentence("organization-owner", sddOff)).toBe(term.alone!.explain);
     const owner = ROLES.find((r) => r.id === "organization-owner")!;
     expect(roleDoes(owner, sddOff)).toBe(owner.alone!.does);
-    expect(roleDoes(owner)).toBe(owner.does);
+    expect(roleDoes(owner, () => true)).toBe(owner.does);
     // the core-only forms name the core's parts only: people and their admission, the settings, the modules; no project
     for (const s of [term.alone!.explain, roleDoes(owner, sddOff)]) { expect(s).not.toMatch(/project|approver|reviewer/i); expect(s).toMatch(/admi/); expect(s).toMatch(/module/); }
     expect(layoutOf(owner, sddOff)).toEqual({ frame: ["My work"], organization: ["People", "Modules"] });
@@ -118,9 +122,9 @@ describe("one \"More\", opened by an address behind it (AC-77)", () => {
     expect(html).toContain('<a aria-current="page" href="/projects/p?tab=records">Records</a>');
   });
   it("the frame: My workstation behind More until a workstation profile is selected", () => {
-    expect(renderToStaticMarkup(createElement(Frame, { workstation: false }))).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary><a href="\/devices">My workstation<\/a><\/details>/);
-    expect(renderToStaticMarkup(createElement(Frame, { workstation: true }))).not.toContain("<details");
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], workstation: false }))).toMatch(/<details class="app-more" data-more="true"><summary>More<\/summary><a href="\/devices">My workstation<\/a><\/details>/);
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], workstation: true }))).not.toContain("<details");
     // on My workstation's own screen, More is open on it (review L-6)
-    expect(renderToStaticMarkup(createElement(Frame, { workstation: false, here: "/devices" }))).toMatch(/<details class="app-more" data-more="true" open="">/);
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], workstation: false, here: "/devices" }))).toMatch(/<details class="app-more" data-more="true" open="">/);
   });
 });

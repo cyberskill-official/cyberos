@@ -166,13 +166,14 @@ describe.each([
     expect(off).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
     expect(off.body.message).toBe("That person is the current approver of a project; switch SDD on, on the Organization screen's Modules tab, then appoint a replacement");
     expect(shown(off)).toBe(`${off.body.message}.`);
-    // SDD's state unread by the route (its module_state read fails): the refusal as with SDD on, never said as off
+    // SDD's state unread by the route (its module_state read fails): not on (shownState, the declared fallback; T-MOD01-08 audit,
+    // L-3), so the remedy leads with switching SDD on, since appointing a replacement alone could be refused
     const db = state.db!; const query = db.query.bind(db);
     db.query = (async (sql: string, p?: unknown[]) => /^select module_state\(p_module => \$1\) as r$/.test(sql) ? Promise.reject(new Error("connection terminated unexpectedly")) : query(sql, p)) as typeof db.query;
     try {
       const unread = await end();
       expect(unread).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
-      expect(shown(unread)).toBe(kept);
+      expect(shown(unread)).toBe(shown(off));
     } finally { db.query = query; }
     for (const r of [on, off]) expect(shown(r).split(/[.;] /).length, shown(r)).toBe(2);   // what happened; one remedy, no generic one
     expect(await q(`select admitted_at is not null as admitted from users where id = $1`, [approver])).toEqual([{ admitted: true }]);

@@ -13,7 +13,8 @@ import { POST as conversationsPost } from "@/app/api/v1/projects/[projectId]/con
 const T1 = { assurance: { tier: "T1" } };
 import { POST as inferencePost } from "@/app/api/v1/inference/requests/route";
 const rid = () => randomUUID();
-const auth = (token: string, body?: unknown) => new Request("http://test.local/x", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+/** A device-signed request to the connector route at `path` (each test names its route's own address, T-MOD01-08 audit, L-6). */
+const auth = (token: string, body?: unknown, path = "/api/v1/connector/claim") => new Request(`http://test.local${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
 beforeAll(boot);
 describe("connector over HTTP", () => {
   it("pair (201, token once) → claim (401 without token, 200 none/claimed) → result (200 stored, not applied); bad token 403", async () => {
@@ -29,8 +30,8 @@ describe("connector over HTTP", () => {
     const c = (await res(conversationsPost(req("POST", { draftId: d, intent: "i", requestId: rid() }), ctx({ projectId: state.project })))).body.conversation_id;
     const q = await res(inferencePost(req("POST", { conversationId: c, profileId: local, requestId: rid() }))); expect(q.status).toBe(202);
     const cl = await res(claim(auth(token))); expect(cl.body).toMatchObject({ status: "claimed", job_id: q.body.job_id });
-    const r = await res(result(auth(token, { requestId: rid(), claimId: cl.body.claim_id, observed: T1, proposal: { intent: "from local model" } }), ctx({ jobId: q.body.job_id })));
+    const r = await res(result(auth(token, { requestId: rid(), claimId: cl.body.claim_id, observed: T1, proposal: { intent: "from local model" } }, `/api/v1/connector/jobs/${q.body.job_id}/result`), ctx({ jobId: q.body.job_id })));
     expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: "stored", applied: false });
-    expect((await res(result(auth(token, { requestId: rid(), claimId: cl.body.claim_id, observed: T1, proposal: {} }), ctx({ jobId: q.body.job_id })))).status).toBe(412);   // no longer held
+    expect((await res(result(auth(token, { requestId: rid(), claimId: cl.body.claim_id, observed: T1, proposal: {} }, `/api/v1/connector/jobs/${q.body.job_id}/result`), ctx({ jobId: q.body.job_id })))).status).toBe(412);   // no longer held
   });
 });

@@ -64,7 +64,7 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
     as(null);
     expect((await orgKey(p, { key: KEY, requestId: randomUUID() })).status).toBe(401);
     as(U.stephen);
-    const inUrl = await orgKey(p, { key: KEY, requestId: randomUUID() }, "POST", `http://test.local/x?key=${KEY}`);
+    const inUrl = await orgKey(p, { key: KEY, requestId: randomUUID() }, "POST", `http://test.local/api/v1/admin/profiles/p/organization-key?key=${KEY}`);
     expect(inUrl.status).toBe(422);
     const bad = await orgKey(p, { key: "short key", requestId: randomUUID() });
     expect(bad.status).toBe(422);

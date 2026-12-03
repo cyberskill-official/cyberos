@@ -10,7 +10,7 @@ import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 import { arrange } from "@/ui/roles";
 import { More } from "@/ui/More";
 import { TurnCount } from "@/ui/TurnCount";
-import { PART_OPERATIONS } from "@/domain/modules";
+import { PART_OPERATIONS, offeredIn } from "@/domain/modules";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
@@ -25,11 +25,16 @@ export type FrameData = { account: string; owner: boolean; keys?: boolean; works
   /** The frame entry this screen is (review L-6): My workstation's own screen opens "More" on its link. */
   here?: string;
   /** The entries not offered, by the address each opens or polls (`/devices`, `/keys`, `/api/v1/me/turn`): those of a module
-   *  that is off (frameHidden in @/ui/load; REQ-MOD-09, AC-85). Left out, every entry is shown as before. */
+   *  that is off (frameHidden in @/ui/load; REQ-MOD-09, AC-85). Left out, every entry of a switchable module is hidden, as for a
+   *  module whose state was not read (fail closed; T-MOD01-08 audit, L-6). */
   hidden?: readonly string[] };
+/** The frame's entries that belong to a module, by the address each opens or polls: hidden while it is off. */
+export const FRAME_ENTRIES = ["/devices", "/keys", PART_OPERATIONS.turnCount] as const;
+/** What the frame hides when a screen passes no `hidden`: every entry of a switchable module (offeredIn with no state read). */
+export const FRAME_HIDDEN_UNREAD: readonly string[] = FRAME_ENTRIES.filter((h) => !offeredIn({}, h));
 /** `workstation`: a workstation profile is selected in one of the person's projects; until then My workstation is behind "More"
  *  (REQ-DAY-02, roles.ts; T-DAY01-03). Left out, it stays up front as before. */
-export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = [] }: Partial<FrameData>) => {
+export const Frame = ({ account = "", owner = false, keys = false, workstation = true, count, admitted = true, here, hidden = FRAME_HIDDEN_UNREAD }: Partial<FrameData>) => {
   const up = arrange("frame", ["member"], { workstation }).upFront;
   const shown = (href: string) => !hidden.includes(href);
   const ws = shown("/devices") ? <Link href="/devices">My workstation</Link> : null;

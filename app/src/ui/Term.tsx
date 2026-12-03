@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { offeredIn, type ModuleStates } from "@/domain/modules";
 import { termListed } from "@/ui/help";
-import { TERMS, explainOf, termHref } from "@/ui/terms";
+import { OWN_MODULE_SCREEN, TERMS, explainOf, termHref } from "@/ui/terms";
 // A glossary term's first use on a screen (REQ-DAY-08, REQ-UI-05 (1); T-DAY01-07): a link to the term's entry in help, with the
 // term's one sentence as the link's title. `term` names the glossary entry when the shown words differ from it; a word the
 // glossary does not hold is refused, so a screen cannot link to an entry help does not have. `states` (the page's one read of the
@@ -12,5 +12,5 @@ export function Term({ children, term = children, states }: { children: string; 
   const t = TERMS.find((x) => x.term === term);
   if (!t) throw new Error(`Term: "${term}" is not in the glossary`);
   if (states && !termListed(states, t.term)) return <>{children}</>;
-  return <Link href={termHref(t.term)} title={explainOf(t, states ? (href) => offeredIn(states, href) : undefined)}>{children}</Link>;
+  return <Link href={termHref(t.term)} title={explainOf(t, states ? (href) => offeredIn(states, href) : OWN_MODULE_SCREEN)}>{children}</Link>;
 }

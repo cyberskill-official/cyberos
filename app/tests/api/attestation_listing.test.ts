@@ -27,7 +27,7 @@ const pair = async (owner: string, name: string) =>
 const attest = async (device: string, owner: string) =>
   (await q("record_attestation", [device, "ollama", h(`cfg-${device}`), JSON.stringify(STATEMENTS), null, owner, randomUUID()])).attestation_id;
 const list = () => res(listRoute(req("GET")));
-const revoke = (id: string) => res(revokeRoute(req("DELETE", undefined, `http://test.local/x?requestId=${randomUUID()}`), ctx({ attestationId: id })));
+const revoke = (id: string) => res(revokeRoute(req("DELETE", undefined, `http://test.local/api/v1/attestations/${id}?requestId=${randomUUID()}`), ctx({ attestationId: id })));
 const byId = (rows: AttestationRow[]) => Object.fromEntries(rows.map((r) => [r.attestation_id, r]));
 const KEYS = ["attestation_id", "device_id", "device_name", "owner_id", "owner_email", "runtime", "config_sha256", "attested_at", "expires_at",
   "state", "revoked_at", "revoked_by", "revoked_by_email"];

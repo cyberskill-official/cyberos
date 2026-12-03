@@ -20,6 +20,8 @@ import AdminPage from "@/app/admin/page";
 import Help from "@/app/help/page";
 import { MODULES, moduleOf, moduleOffMessage, moduleOffStatement, offeredIn, type ModuleState } from "@/domain/modules";
 import { FRAME_ENTRIES, screenOff } from "@/ui/load";
+import { Frame } from "@/ui/Shell";
+import { createElement } from "react";
 import { refusalDetail, refusalSentence } from "@/ui/refusal";
 import { generateMetadata } from "@/app/layout";
 import { STAGES, TITLE } from "@/ui/steps";
@@ -97,6 +99,15 @@ describe("while SDD is off (REQ-MOD-04, AC-MOD-03, AC-85)", () => {
     for (const h of hrefs(html)) expect(offeredIn(OFF, h), `My work links ${h}`).toBe(true);
     for (const h of FRAME_ENTRIES) expect(html, h).not.toContain(`href="${h}"`);
     expect(html).not.toMatch(/data-turn-count|aria-label="Waiting for you/);
+  });
+  // fail closed (T-MOD01-08 audit, L-6): a frame built without the states' hidden list shows no entry of a switchable module
+  it("a frame given no hidden list hides every module entry, as for a state not read; given the list, it shows what is offered", () => {
+    const bare = renderToStaticMarkup(createElement(Frame, { account: "m@example.test", keys: true, count: 3 }));
+    for (const h of FRAME_ENTRIES) expect(bare, h).not.toContain(`href="${h}"`);
+    expect(bare).not.toContain("data-turn-count");
+    expect(bare).toContain('href="/">My work</a>');
+    const on = renderToStaticMarkup(createElement(Frame, { account: "m@example.test", keys: true, count: 3, hidden: [] }));
+    expect(on).toContain('href="/devices"'); expect(on).toContain('href="/keys"'); expect(on).toContain('data-turn-count="3"');
   });
   it("the Organization screen: no Projects tab, no attestation or recovery-import section; the tab's address shows the statement in its panel", async () => {
     const html = await admin();

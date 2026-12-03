@@ -244,7 +244,7 @@ describe("negative route tests (plan §4.6)", () => {
   it("revoked pairing mid-job: the renewal fails, the runtime call is aborted, nothing is posted", async () => {
     const job = await queueJob(); const c = await claimed();
     const dev = (await state.db!.query<{ id: string }>(`select device_id as id from inference_jobs where id = $1`, [job])).rows[0].id;
-    as(U.demo); expect((await res(revokeRoute(req("DELETE", undefined, `http://test.local/x?requestId=${rid()}`), ctx({ deviceId: dev })))).status).toBe(200);
+    as(U.demo); expect((await res(revokeRoute(req("DELETE", undefined, `http://test.local/api/v1/devices/${dev}?requestId=${rid()}`), ctx({ deviceId: dev })))).status).toBe(200);
     const rt = runtime(answer(JSON.stringify({ proposal: { intent: "late" } })), { delayMs: 2000 });
     const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: 50 });
     expect(o.kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
@@ -289,7 +289,7 @@ describe("route assurance end to end (AC-27; plan §4.6; V08 drift and revocatio
   });
   it("revocation: after the owner revokes the attestation, protected jobs are refused again", async () => {
     const att = (await state.db!.query<{ id: string }>(`select id from device_attestations where device_id = $1 and revoked_at is null and superseded_at is null`, [deviceId])).rows[0].id;
-    as(U.demo); expect((await res(revokeAttestationRoute(req("DELETE", undefined, `http://test.local/x?requestId=${rid()}`), ctx({ attestationId: att })))).status).toBe(200);
+    as(U.demo); expect((await res(revokeAttestationRoute(req("DELETE", undefined, `http://test.local/api/v1/attestations/${att}?requestId=${rid()}`), ctx({ attestationId: att })))).status).toBe(200);
     const rt = ok(); const { o } = await run(rt, protectedProfile);
     expect(o).toMatchObject({ kind: "failed", reason: "assurance_unmet" }); expect(rt.seen).toHaveLength(0);
   });

@@ -79,18 +79,18 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(part(html, "organization")).toContain("1 person waits for admission.");
     expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
     expect(html).toContain('data-first-run="rule-override"');
-    expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!));
+    expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!, () => true));
     expect(html).toContain("its control stays in the detail of a screen where a gate is blocked.");
   });
   it("with SDD off, the owner's setup part gives the core-only sentence and no project step (review round 2, L1)", async () => {
     const off = (h: string) => h !== "/admin?tab=projects";
     const html = await render([], { owner: true, admin: { pending: [{}], projects: [] }, sdd: "off" });
     expect(part(html, "organization")).toContain(roleSentence("organization-owner", off));
-    expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner"));
+    expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner", () => true));
     expect(part(html, "organization")).not.toMatch(/project/i);
     // the owner's term is SDD's, so help does not list it: My work links no term while SDD is off (review round 4, M-1)
     expect(html).not.toMatch(/href="\/help#term-/);
-    expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner"));
+    expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner", () => true));
   });
   it("with SDD off, the rule-override holder is told the right in its core-only form, naming no gate's screen (review round 3, L-C; review round 6, L2)", async () => {
     const html = await render([], { owner: true, god: true, admin: { pending: [], projects: [] }, sdd: "off" });

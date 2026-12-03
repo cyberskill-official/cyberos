@@ -31,8 +31,9 @@ export async function screenOff(screen: string): Promise<Hidden | null> {
   if (!(await currentUserId())) return null;
   return hiddenWhy(await moduleStatesNow(), m);
 }
-/** The frame's entries that belong to a module, by the address each opens or polls (Shell's Frame): hidden while it is off. */
-export const FRAME_ENTRIES = ["/devices", "/keys", PART_OPERATIONS.turnCount] as const;
+// the frame's entries that belong to a module are declared with the frame (Shell); re-exported for the screens that build one
+import { FRAME_ENTRIES } from "@/ui/Shell";
+export { FRAME_ENTRIES };
 /** `states`: the states the screen already read, so the frame does not read them again. */
 export async function frameHidden(states?: ModuleStates): Promise<string[]> {
   const ok = await offered(states);
