@@ -171,6 +171,10 @@ def _git_bytes(root, *args):
     return r.stdout if r.returncode == 0 else None
 
 
+class BlobUnreadable(ConfigUnreadable):
+    """`rev` is readable and names the file, but git cannot read its object (a failed lazy fetch in a partial clone)."""
+
+
 def _blob(root, rev, rel):
     """The bytes of `rel` as committed in `rev` (a commit or a tree), or None when `rev` has no such file. Bytes, never
     text decoded leniently: kit.py and sdd_config decode them strictly, as `kit.py install` reads the file, so a
@@ -181,11 +185,11 @@ def _blob(root, rev, rel):
         if _git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}") is None:
             raise ConfigUnreadable(f"git cannot read {rev} in {root}")
         if _git_bytes(root, "rev-parse", "--verify", "--quiet", f"{rev}:{rel}") is not None:
-            raise ConfigUnreadable(f"git cannot read {rev}:{rel}")   # named in the tree, its object missing
+            raise BlobUnreadable(f"git cannot read {rev}:{rel}")   # named in the tree, its object missing
         return None   # `rev` is readable and has no such path
     raw = _git_bytes(root, "cat-file", "blob", f"{rev}:{rel}")
     if raw is None:
-        raise ConfigUnreadable(f"git cannot read {rev}:{rel}")
+        raise BlobUnreadable(f"git cannot read {rev}:{rel}")
     return raw
 
 
@@ -306,6 +310,11 @@ class ReviewRefused(ConfigRefused):
     """The pull request would merge an sdd/sdd.toml whose [review] review_config refuses (review round 4, M1)."""
 
 
+class ConfigUnfetched(ConfigRefused):
+    """sdd/sdd.toml is among the changed paths but git cannot read its object (review round 5, M1): neither refusal
+    nor the off-line test can be judged, so the check fails and asks for a re-run; an approval does not change it."""
+
+
 def pin_refusal(before, after):
     """Why kit.py would refuse `after`, the bytes of sdd/sdd.toml a pull request would merge, when `before` (the base's
     bytes) holds a pin kit.py accepts; else None (text is taken too, as UTF-8). kit.py's own reader decides, on the
@@ -340,16 +349,19 @@ def pin_refusal(before, after):
 
 def review_refusal(before, after):
     """Why review_config would refuse `after`, the bytes of sdd/sdd.toml a pull request would merge (a [review] problem,
-    or a file it cannot read: not UTF-8, not TOML, or without tomllib outside the TOML subset), when `before` (the base's bytes) is one it reads; else None. After such a
-    merge every later run of review-evidence fails, the pull request that repairs it included (review round 4, M1)."""
-    if before is None or after is None:
-        return None   # no base configuration to keep, or a deletion (guarded, and refused by pin_refusal on a pin)
+    or a file it cannot read: not UTF-8, not TOML, or without tomllib outside the TOML subset; or no file at all), when
+    `before` (the base's bytes) is one it reads; else None. After such a merge every later run of review-evidence fails,
+    the pull request that repairs it included (review round 4, M1; round 5, L2)."""
+    if before is None:
+        return None   # no base configuration to keep (the pull request that adopts the kit)
     before, after = (t.encode("utf-8") if isinstance(t, str) else t for t in (before, after))
     with contextlib.redirect_stdout(io.StringIO()):   # its notes on problems outside [review] are not this check's
         try:
             _review_checked(before, "")
         except ConfigUnreadable:
             return None   # the base itself is refused: review_config fails this run before anything is judged
+        if after is None:
+            return "this pull request deletes sdd/sdd.toml"   # review round 5, L2: the next run would find no file
         try:
             _review_checked(after, CONFIG_REL)
         except ConfigUnreadable as e:
@@ -359,17 +371,23 @@ def review_refusal(before, after):
     return None
 
 
-def _guarded_in(root, changed, before_rev, after_rev):
+def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
     """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two).
     Raises ConfigRefused when the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal), or one whose
-    [review] review_config refuses (review_refusal). ConfigUnreadable when git cannot read a revision."""
+    [review] review_config refuses (review_refusal), both judged against the base tip `base_rev` (default
+    `before_rev`): the file that decides the next run (review round 5, L1). ConfigUnfetched when git cannot read the
+    object of either file; ConfigUnreadable when git cannot read a revision."""
     out = [p for p in KIT_GUARDED if p in changed]
     if CONFIG_REL in changed:
-        before, after = _blob(root, before_rev, CONFIG_REL), _blob(root, after_rev, CONFIG_REL)
-        refusal = pin_refusal(before, after)
+        try:
+            before, after = _blob(root, before_rev, CONFIG_REL), _blob(root, after_rev, CONFIG_REL)
+            base = before if base_rev in (None, before_rev) else _blob(root, base_rev, CONFIG_REL)
+        except BlobUnreadable as e:
+            raise ConfigUnfetched(f"cannot read {CONFIG_REL} as this pull request would merge it: {e}; re-run") from None
+        refusal = pin_refusal(base, after)
         if refusal:
             raise ConfigRefused(refusal)
-        refusal = review_refusal(before, after)
+        refusal = review_refusal(base, after)
         if refusal:
             raise ReviewRefused(refusal)
         if not only_off_changed(before, after):
@@ -416,7 +434,7 @@ def _guarded_changes(base, head, root):
         names = _git(root, "diff", "--name-only", "--no-renames", "-z", mb, head, "--")
         if names is None:
             return None
-        out.update(_guarded_in(root, {n for n in names.split("\0") if n}, mb, head))
+        out.update(_guarded_in(root, {n for n in names.split("\0") if n}, mb, head, tip))
     return sorted(out)
 
 
@@ -427,6 +445,10 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
         return decide(reviews(), author, head, exempt, approvers)
     try:
         g = guarded()
+    except ConfigUnfetched as e:
+        return False, [f"kit off since {since}, but review-evidence {e}",
+                       "review-evidence: failed — this pull request changes sdd/sdd.toml and git could not read the file, "
+                       "so whether it may merge cannot be judged; re-run this check (an approval does not change this)"]
     except ReviewRefused as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",
