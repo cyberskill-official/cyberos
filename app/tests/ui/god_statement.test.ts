@@ -16,6 +16,13 @@ import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+// a god_act_view row the test sets stands for the server's answer, for a statement the database would not write (review round 12, L5)
+const mocked = vi.hoisted(() => ({ view: null as Record<string, unknown> | null }));
+vi.mock("@/ui/load", async (orig) => {
+  const m = await orig<typeof import("@/ui/load")>();
+  return { ...m, loadView: async <T,>(fn: string, args: Record<string, unknown>) =>
+    fn === "god_act_view" && mocked.view !== null ? { actorId: String(args.p_act), data: mocked.view as T } : m.loadView<T>(fn, args) };
+});
 import GodActPage from "@/app/god/acts/[actId]/page";
 import { actStateMoved, approvedText, cancelledText } from "@/app/god/acts/[actId]/StatementActions";
 import { ACT_STATE_TEXT, isActState, nameSegments, shownLines, statementSections, unboundedNames } from "@/app/god/statement";
@@ -61,7 +68,7 @@ beforeAll(async () => {
 
 describe("the statement screen (PGlite)", () => {
   // each name bounded by the quoting the database wrote, never by its glyphs (review round 11, B-L1 and B-L2)
-  it("a right-to-left project name and member name render in order, each inside <bdi> in its own bounded span; a quote lookalike stays inside its span", async () => {
+  it("a right-to-left project name and member name render in their stored order, each inside <bdi> in its own bounded span; a quote lookalike stays inside its span", async () => {
     const hebrewProject = "\u05e4\u05e8\u05d5\u05d9\u05e7\u05d8", hebrewMember = "\u05d3\u05e0\u05d4";
     const lookalike = "Ann\u02ee, Bob\u02ee";   // U+02EE looks like a double quote and is not on god_quote's list
     const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
@@ -96,6 +103,59 @@ describe("the statement screen (PGlite)", () => {
     // the lookalike name whole inside one span: its comma and its quote-like characters never split it
     expect(part4.match(/<span data-statement-name="true">/g)!.length).toBe(names.length);
     expect(html).not.toContain("This statement lacks");
+  });
+  // each name shown exactly as god_quote wrote it, its inner quotes still doubled, inside one span (review round 12, M1, L4)
+  it("a name holding quotes shows as stored, each \"\" inside its one span, and every stored line is on the page", async () => {
+    const names = { member: 'Alice", "Bob', project: 'Team": "Mallory', holder: 'Ann", "Root', person: 'X" (an agent), "Y' };
+    const [{ name: before }] = (await state.db!.query<{ name: string }>(`select name from projects where id = $1`, [state.project])).rows;
+    const dn = async (u: string) => (await state.db!.query<{ dn: string }>(`select display_name as dn from users where id = $1`, [u])).rows[0].dn;
+    const was = { demo: await dn(U.demo), stephen: await dn(U.stephen), outsider: await dn(U.outsider) };
+    const setName = (u: string, n: string) => state.db!.query(`update users set display_name = $1 where id = $2`, [n, u]);
+    const span = (n: string) => `<span data-statement-name="true">"<bdi>${n.replaceAll('"', '""')}</bdi>"</span>`;
+    const stored = (statement: string) => { const { head, parts } = statementSections(statement); return [...head, ...parts.flatMap((p) => p.lines)].map((l) => l.replace(/^- /, "")); };
+    let other: string | null = null;
+    try {
+      await state.db!.query(`update projects set name = $1 where id = $2`, [names.project, state.project]);
+      await setName(U.demo, names.member); await setName(U.stephen, names.holder); await setName(U.outsider, names.person);
+      const psub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
+      const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, psub, "{}", null, null, U.stephen, randomUUID()]);
+      const usub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;
+      const g = await rpc("propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", U.outsider, usub, "{}", null, null, U.stephen, randomUUID()]);
+      other = g.act_id;
+      // the holder's name too, read live by the view for the Who acts panel, so the page is read before the names go back
+      for (const [act, inside] of [[d, [names.project, names.member, names.holder]], [g, [names.person, names.holder]]] as const) {
+        expect(statementSections(act.statement).missing).toEqual([]);
+        const html = unescape(await page(act.act_id));
+        for (const n of inside) expect(html).toContain(span(n));
+        expect(html).toContain(`Holder: ${span(names.holder)}</li>`);
+        const text = html.replace(/<[^>]+>/g, "");
+        for (const l of stored(act.statement)) expect(text).toContain(l);
+        expect(html).not.toContain("This statement lacks");
+      }
+    } finally {
+      await state.db!.query(`update projects set name = $1 where id = $2`, [before, state.project]);
+      await setName(U.demo, was.demo); await setName(U.stephen, was.stephen); await setName(U.outsider, was.outsider);
+      if (other !== null) await rpc("cancel_god_act", [other, U.stephen, randomUUID()]);
+    }
+  });
+  // a statement the database would not write, read through a mocked god_act_view row: no approval offered (review round 12, L5)
+  it("a statement whose first line or approver line does not parse says not to approve it and offers no Approve control", async () => {
+    const view = await rpc("god_act_view", [act.act_id, U.stephen]);
+    expect(view.can_approve).toBe(true);
+    const broken = {
+      first: act.statement.replace(/proposed by "/, "proposed by "),
+      approver: act.statement.replace(/^Approver: .*$/m, `Approver: The person directing this agent's session approves it, in their own signed-in session. That person: "Eve.`),
+    };
+    try {
+      for (const statement of Object.values(broken)) {
+        expect(statement).not.toBe(act.statement);
+        mocked.view = { ...view, statement };
+        const html = unescape(await page(act.act_id));
+        expect(html).toContain("Do not approve it");
+        expect(html).not.toContain(">Approve this statement and run the act</button>");
+        expect(html).toContain(">Cancel the act</button>");
+      }
+    } finally { mocked.view = null; }
   });
   it("a name line whose quoting does not parse is reported missing, so the screen says not to approve it", () => {
     const broken = act.statement.replace(/^People: .*$/m, 'People: the current members of the project "Team: "Ann".');

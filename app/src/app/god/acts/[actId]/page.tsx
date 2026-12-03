@@ -2,7 +2,7 @@ import { frameData, loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
-import { ACT_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, type StatementSection } from "../../statement";
+import { ACT_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
 export const dynamic = "force-dynamic";
 
@@ -30,8 +30,9 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       <p data-act-state={a.state}><strong>{isActState(a.state) ? ACT_STATE_TEXT[a.state] : `State: ${a.state}`}</strong></p>
       <Panel title="Who acts">
         <ul>
-          <li>Holder: {a.holder}{a.holder_kind === "service" ? ", an agent" : ""}</li>
-          <li>Approver: {a.approver ?? "the organization owner, through the standing statement"}</li>
+          {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
+          <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
+          <li>Approver: {a.approver === null ? "the organization owner, through the standing statement" : <Name text={a.approver} />}</li>
           {a.entry_seq !== null && <li>Override record entry: {a.entry_seq}</li>}
         </ul>
         {headLines.shown.map((l, i) => <p key={i}><Line title={null} text={l} /></p>)}
@@ -63,10 +64,19 @@ function Detail({ title, lines }: { title: StatementSection["title"] | null; lin
 
 /** One line of the statement. On a line that holds names, each name is bounded by the quoting the database wrote, never by its
  *  characters: inside a span between its quotes, its text isolated in <bdi>, so a right-to-left name or a character that looks like
- *  a quote cannot move the line's punctuation or leave its span; a `""` in a name shows as one `"` (review round 11, B-L1, B-L2).
- *  A name line that does not parse is reported missing by statementSections, and shown as the text it is. */
+ *  a quote cannot move the line's punctuation or leave its span (review round 11, B-L1, B-L2). A name line that does not parse is
+ *  reported missing by statementSections, and shown as the text it is. A value line of part 2 (the With line, a dependent's key)
+ *  has no name bound: its free text is only isolated in <bdi> (review round 12, L3). */
 function Line({ title, text }: { title: StatementSection["title"] | null; text: string }) {
+  const value = valueSegments(title, text);
+  if (value !== null) return <>{value.before}<bdi>{value.free}</bdi>{value.after}</>;
   const segments = isNameLine(title, text) ? nameSegments(text) : null;
   if (segments === null) return <>{text}</>;
-  return <>{segments.map((s, i) => s.name ? <span key={i} data-statement-name>&quot;<bdi>{s.text}</bdi>&quot;</span> : s.text)}</>;
+  return <>{segments.map((s, i) => s.name ? <Name key={i} text={s.text} /> : s.text)}</>;
+}
+
+/** One name exactly as god_quote wrote it, each `"` in it still written twice, between its quotes in a span with a visible edge
+ *  (globals.css), its text isolated in <bdi> (review round 12, M1, L1). */
+function Name({ text }: { text: string }) {
+  return <span data-statement-name>&quot;<bdi>{text.replaceAll('"', '""')}</bdi>&quot;</span>;
 }

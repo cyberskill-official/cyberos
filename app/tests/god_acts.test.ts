@@ -364,6 +364,13 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
   it("god_quote makes each of the 21 characters of its frozen lookalike list a plain quote, written twice, none surviving (review round 11, B-L4)", async () => {
     const lookalikes = ["\u201c", "\u201d", "\u201e", "\u201f", "\u2033", "\u02ba", "\u301d", "\u301e", "\u301f", "\u275d", "\u275e", "\u3003", "\uff02", "\u02dd", "\u05f4", "\u2036", "\u2e42", "\u2760", "\u{1f676}", "\u{1f677}", "\u{1f678}"];
     expect(lookalikes).toHaveLength(21);
+    // the list in the function is exactly this one: a character added to or removed from translate's arguments fails (review round 12, L6)
+    const [{ def }] = await q<{ def: string }>(`select pg_get_functiondef('god_quote'::regproc) as def`);
+    const args = /translate\(god_one_line\(p_text\), E'([^']*)', '([^']*)'\)/.exec(def);
+    expect(args, def).not.toBeNull();
+    const from = args![1].replace(/\\U([0-9a-fA-F]{8})|\\u([0-9a-fA-F]{4})/g, (_, l: string | undefined, s: string | undefined) => String.fromCodePoint(parseInt(l ?? s!, 16)));
+    expect([...from]).toEqual(lookalikes);
+    expect(args![2]).toBe('"'.repeat(21));
     for (const c of lookalikes) {
       const quoted = (await q<{ t: string }>(`select god_quote($1) as t`, [`a${c}b`]))[0].t;
       expect(quoted, c).toBe('"a""b"');
