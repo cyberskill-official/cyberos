@@ -597,7 +597,8 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # 8c. GOD rows of this repository (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off. From the decision row
 # enforcement.god_risks_from_dec names on, a decision row carrying override: (as 8b reads it), a one-person-mode gate
 # verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it
-# (directly after the path); a statement that names a file committed there, at the root or without an extension too,
+# (directly after the path; any word directly followed by a digest is this form, so a missing file fails, review round 6,
+# L-2); a statement that names a file committed there, at the root or without an extension too,
 # gives the file's SHA-256 right after it. A cited path is normalised as git names it (./, repeated slashes and an inner
 # .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file of a row the base
 # holds is read as committed where the row first appeared on the base's first-parent line (for a merged row, its merge
@@ -608,14 +609,17 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # tokens is never edited or removed, also on a branch not yet merged (DEC-178's correction does not apply): its text is
 # compared with its first appearance. That is read against the base (review round 4, H-1, H-2, M-1), every ref fully
 # qualified (refs/remotes/origin/<b>, refs/heads/<b>), so a tag of the same short name never stands in:
-# - in the gate's pull-request run (GITHUB_ACTIONS on its own checkout, GITHUB_EVENT_NAME pull_request) the first parent
-#   of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its first-parent line, and
-#   GITHUB_BASE_REF must be the working branch the base's sdd.toml names (review round 5, H-1);
+# - in the gate's pull-request run (GITHUB_ACTIONS on its own checkout, at GITHUB_WORKSPACE or inside it, GITHUB_EVENT_NAME
+#   pull_request) the first parent of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its
+#   first-parent line, and GITHUB_BASE_REF must be the working branch the base's sdd.toml names (review round 5, H-1),
+#   an unknown working branch failing too (review round 6, H-1);
 # - in the gate's push run, HEAD;
 # - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
 #   change whose sdd.toml names another branch fails (it cannot pass its own check: it is merged by an owner bypass and
 #   recorded by a decision row in an analyst session), and the base is found again from the base's value;
+# - when the base holds no readable sdd.toml, neither the working branch nor the key is taken from the change: every gate
+#   run fails (the same owner-bypass route) and a local run warns (review round 6, H-1);
 # - in every case the base lies on the first-parent line of refs/remotes/origin/<working> when that ref exists (the gate
 #   fails when it does not). When no ref of the working branch shares a commit with HEAD, the base is HEAD itself and a
 #   local run warns of it (the branch's own history before HEAD is then not told from its base); the gate fails.
@@ -689,9 +693,10 @@ def risks_problem(line, at="HEAD"):
     m = RISKS.search(line)
     if not m: return "states no risks (risks: followed by the statement, or by the path and SHA-256 of the file holding it)"
     text = m.group(1).strip()
-    w = RISK_WORD_FILE.match(text)
-    f = RISK_FILE.match(text) or (w if w and tracked(w.group(1), at) else None)
-    if f: return risk_file_problem(f.group(1), f.group(2), at)   # the file form: a path directly followed by its digest
+    # the file form: a path, or any word, directly followed by a digest; a file not committed at `at` fails (review round 6,
+    # L-2), so a deleted or missing file is never read as a statement
+    f = RISK_FILE.match(text) or RISK_WORD_FILE.match(text)
+    if f: return risk_file_problem(f.group(1), f.group(2), at)
     if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER:
         return f"has risks: with no statement after it ({short(text, 40)!r})"
     for p in RISK_WORD.finditer(text):   # a statement naming a file committed there gives its digest right after it
@@ -705,11 +710,17 @@ def risks_problem(line, at="HEAD"):
 CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
 def working_name(v): return v or (default.split("/", 1)[1] if default and "/" in default else "")   # implementation.branch, else origin's default
 WK = working_name(CFG["implementation"]["branch"])
-# The gate's own run (review round 4, H-1): GitHub Actions on the checkout the workflow made, so a fixture repository a
-# test builds under CI (another directory) is judged as a local run
+# The gate's own run (review round 4, H-1): GitHub Actions on the checkout the workflow made, at GITHUB_WORKSPACE or in a
+# directory inside it (actions/checkout with path:, review round 6, L-3), so a fixture repository a test builds under CI
+# (another directory) is judged as a local run, and says so
 _ws = os.environ.get("GITHUB_WORKSPACE", "")
-IN_CI = os.environ.get("GITHUB_ACTIONS") == "true" and bool(_ws) and Path(_ws).resolve() == ROOT.resolve()
+_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+IN_CI = _actions and bool(_ws) and ROOT.resolve().is_relative_to(Path(_ws).resolve())
 CI_EVENT = os.environ.get("GITHUB_EVENT_NAME", "") if IN_CI else ""
+if _actions and not IN_CI:
+    warn(f"GITHUB_ACTIONS is true, but this repository ({ROOT}) is not at or inside GITHUB_WORKSPACE ({_ws or 'unset'}): it is"
+         " judged as a local run, not as the gate's, so GOD rows and enforcement.god_risks_from_dec are judged against the"
+         " merge-base with the working branch, not against the event's base (C-32 v0.11)")
 _first_parent = {}
 def on_first_parent(commit, ref):
     """True when `commit` is the fully qualified `ref` or on its first-parent line, None when `ref` names no commit."""
@@ -719,15 +730,17 @@ def on_first_parent(commit, ref):
         _first_parent[ref] = set(line.split()) if line is not None else None
     return None if _first_parent[ref] is None else commit in _first_parent[ref]
 def branch_at(commit):
-    """implementation.branch as committed at `commit` (origin's default when unset), None when that commit holds no
-    readable sdd.toml."""
+    """implementation.branch as committed at `commit` ("" when unset), None when that commit holds no readable sdd.toml."""
     blob = git("cat-file", "blob", f"{commit}:{CONFIG_REL}", raw=True) if CONFIG_REL and commit else None
     if blob is None: return None
     try: data = sdd_config._toml_reader()[0](blob.decode("utf-8"))
     except Exception: return None
     impl = data.get("implementation") if isinstance(data.get("implementation"), dict) else {}
     v = impl.get("branch", "")
-    return working_name(v if isinstance(v, str) else "")
+    return v if isinstance(v, str) else ""
+def wk_source(v, where):
+    """Where the working branch came from, for a message (review round 6, L-1)."""
+    return f"implementation.branch {where}" if v else f"origin's default, as implementation.branch {where} is unset"
 def merge_base_of(wk):
     """The merge-base of HEAD with refs/remotes/origin/<wk>, else refs/heads/<wk> (fully qualified, so a tag or another
     ref of that short name never stands in, review round 4, H-2); None when neither resolves."""
@@ -765,22 +778,37 @@ def god_base():
         base = merge_base_of(WK)
         found = bool(base)
     wk, probe = WK, base or head   # no base: HEAD's committed sdd.toml, never the working tree's alone
-    at_base = branch_at(probe)
+    where = f"{'the base ' if base else 'HEAD '}{probe[:12]}"
+    raw = branch_at(probe)
+    at_base = working_name(raw) if raw is not None else None
+    source = (wk_source(raw, f"as committed at {where}") if raw is not None else
+              wk_source(CFG["implementation"]["branch"], "in this change's own sdd/sdd.toml"))
+    if raw is None and CONFIG_REL:
+        # neither the working branch nor the key is ever taken from the change (review round 6, H-1)
+        if CI_EVENT in ("pull_request", "push"):
+            fail(f"{where} holds no readable {CONFIG_REL}: the working branch and enforcement.god_risks_from_dec, which GOD"
+                 " rows are judged by, are read from the base's sdd/sdd.toml, never from the change's own, so this run cannot"
+                 f" judge them. A change that brings {CONFIG_REL} to a branch without one cannot pass its own check: it is"
+                 " merged by an owner bypass and recorded by a decision row in an analyst session (review round 6, H-1)")
+        else:
+            warn(f"{where} holds no readable {CONFIG_REL}: the working branch {WK or '(none)'} is taken from this change's own"
+                 f" configuration ({source}), and the gate fails such a change (C-32 v0.11)")
     if at_base is not None and at_base != WK:   # the working branch is read from the base, never from the change itself
         fail(f"configuration: implementation.branch names {WK or '(none)'} here but {at_base or '(none)'} as committed at"
-             f" {'the base ' if base else 'HEAD '}{probe[:12]}: the working branch, whose history GOD rows and"
+             f" {where}: the working branch, whose history GOD rows and"
              " enforcement.god_risks_from_dec are judged against, is read from that commit's sdd/sdd.toml, never from the"
              " change's own (review round 4, H-1). A change of implementation.branch cannot pass its own check: it is"
              " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
         wk = at_base
         if CI_EVENT not in ("pull_request", "push"):
             base = merge_base_of(wk); found = bool(base)
-    if CI_EVENT == "pull_request" and base and wk and os.environ.get("GITHUB_BASE_REF", "") != wk:
+    if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
         # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
-        # fewer rows held (review round 5, H-1); the gate does not re-run on a retarget, so a new push re-runs it
+        # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does
+        # not re-run on a retarget, so a new push re-runs it
         fail(f"a pull-request run into {os.environ.get('GITHUB_BASE_REF', '') or '(GITHUB_BASE_REF unset)'}, but the working"
-             f" branch the base {base[:12]}'s sdd/sdd.toml names is {wk or '(none)'}: GOD rows and enforcement.god_risks_from_dec"
-             " are judged only on a pull request into the working branch (C-32 v0.11)")
+             f" branch is {wk or '(none)'} ({source}): GOD rows and enforcement.god_risks_from_dec are judged only on a pull"
+             " request into the working branch (C-32 v0.11)")
     if not base:
         if wk:
             (fail if IN_CI else warn)(f"neither refs/remotes/origin/{wk} nor refs/heads/{wk} shares a commit with HEAD: GOD rows"

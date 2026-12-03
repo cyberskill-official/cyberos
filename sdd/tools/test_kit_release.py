@@ -235,7 +235,7 @@ class Release(unittest.TestCase):
         self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
         # kit-docs-audit 8: before the install, the records check warns that the pinned kit is not installed
-        env = {k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"}
+        env = {k: v for k, v in GIT_ENV.items() if k not in ("SDD_ROOT", "GITHUB_ACTIONS")}   # a local run, also in the gate (L-3)
         r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], cwd=self.tmp, capture_output=True, text=True,
                            env={**env, "SDD_ROOT": str(b)})
         self.assertIn(f"WARNING: the installed kit (.sdd/kit) is missing, the pin is 0.1.0 (sha256 {digest[:12]}, ghcr.io/{REPO}):"

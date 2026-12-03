@@ -1383,7 +1383,11 @@ class StatusCheck(unittest.TestCase):
                  ("root-level file with another digest", f"risks: AGENTS.md {'0' * 64}", r"names AGENTS.md under risks: with SHA-256 0000000000000000…"),
                  ("words that name no file", "risks: the sdd records stand; nothing in app is undone", None),
                  # L-2: only HEAD's blobs are read, never the checkout's files
-                 ("file in the checkout only", f"risks: sdd/records/evidence/god-risks-uncommitted.md {digest}", r"which is not a file committed at HEAD"))
+                 ("file in the checkout only", f"risks: sdd/records/evidence/god-risks-uncommitted.md {digest}", r"which is not a file committed at HEAD"),
+                 # L-2 (review round 6): a word directly followed by a digest is the file form whether or not the file is there
+                 ("missing root-level file", f"risks: RISKS {digest}", r"names RISKS under risks:, which is not a file committed at HEAD"),
+                 ("missing extensionless file", f"risks: sdd/records/evidence/RISKS {digest}", r"names sdd/records/evidence/RISKS under risks:, which is not a file committed at HEAD"),
+                 ("missing file in backticks", f"risks: `RISKS` (SHA-256 {digest})", r"names RISKS under risks:, which is not a file committed at HEAD"))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -2145,7 +2149,8 @@ class StatusCheck(unittest.TestCase):
         fails unless GITHUB_BASE_REF is the working branch the base names; into the working branch the key and the edit
         fail as usual."""
         dec = self.root / "sdd/records/decisions.md"
-        retarget = r"FAIL — a pull-request run into old-fixture, but the working branch the base [0-9a-f]{12}'s sdd/sdd\.toml names is impl/first-wave"
+        retarget = (r"FAIL — a pull-request run into old-fixture, but the working branch is impl/first-wave \(implementation\.branch as"
+                    r" committed at the base [0-9a-f]{12}\)")
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); t0 = g("rev-parse", "HEAD")
@@ -2167,6 +2172,44 @@ class StatusCheck(unittest.TestCase):
             finally:
                 if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
                 g("checkout", "-q", "-f", "feat/god-row-fixture")
+
+    def test_a_base_without_sdd_toml_never_lends_the_change_s_working_branch(self):   # round 6 H-1
+        """A pull request into a branch whose tip holds no sdd/sdd.toml, the head naming that branch as the working one: the
+        working branch and the key would come from the change itself, so every gate run on such a base fails, and a local
+        run warns."""
+        cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_bytes()
+        nobase = (r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch and"
+                  r" enforcement\.god_risks_from_dec, .* merged by an owner bypass and recorded by a decision row in an analyst session")
+        with self.fixture_branch() as g:
+            try:
+                cfg.unlink(); self.commit(g, "a branch without sdd/sdd.toml", "sdd/sdd.toml"); b0 = g("rev-parse", "HEAD")
+                cfg.write_bytes(kept); self.set_branch("old-fixture"); self.set_enforcement(god_risks_from_dec=0)
+                self.commit(g, "the head names its target as the working branch", "sdd/sdd.toml")
+                with self.refs_at(g, {"refs/remotes/origin/old-fixture": b0}):
+                    self.merge_onto(g, b0, "feat/god-row-fixture")
+                    self.assertFailsIn(nobase, self.gate(base_ref="old-fixture"))
+                    code, out = run(self.root)   # a local run of the same merge warns, naming where the branch came from
+                    self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch"
+                                          r" old-fixture is taken from this change's own configuration \(implementation\.branch in"
+                                          r" this change's own sdd/sdd\.toml\)")
+                    g("checkout", "-q", "-f", "--detach", b0)   # the push of such a commit: its own base holds none either
+                    self.assertFailsIn(nobase, self.gate("push", base_ref=""))
+            finally:
+                if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+                g("checkout", "-q", "-f", "feat/god-row-fixture"); cfg.write_bytes(kept)
+
+    def test_the_gate_s_checkout_is_the_workspace_or_inside_it(self):   # round 6 L-3
+        """ROOT at GITHUB_WORKSPACE or inside it is the gate's checkout; GitHub Actions elsewhere is a local run that says so."""
+        notmerge = r"FAIL — a pull-request run \(GITHUB_EVENT_NAME=pull_request\) whose HEAD is not the gate's merge ref"
+        local = r"WARNING: GITHUB_ACTIONS is true, but this repository \(.*\) is not at or inside GITHUB_WORKSPACE"
+        elsewhere = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, elsewhere, True)
+        for ws, gate_run in ((self.root, True), (self.root.parent, True), (self.root / "sdd", False), (elsewhere, False)):
+            with self.subTest(str(ws)):
+                code, out = run(self.root, {**self.gate(), "GITHUB_WORKSPACE": str(ws)})
+                if gate_run:   # HEAD is no merge ref: judged as the gate's pull-request run, it fails
+                    self.assertRegex(out, notmerge); self.assertNotRegex(out, local)
+                else:
+                    self.assertNotRegex(out, notmerge); self.assertRegex(out, local)
 
 def num(i): return int(re.search(r"(\d+)$", i).group(1))
 

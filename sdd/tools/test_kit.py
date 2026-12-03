@@ -35,7 +35,9 @@ T0 = "2099-01-01 10:0{} +0700"   # fixture rows sit after the scaffold's own row
 
 
 def tool(name, root, *args, tools_dir=HERE):
-    env = {k: v for k, v in os.environ.items() if k != "SDD_ROOT"}
+    # a fixture is judged as a local run, also when these tests run in the gate (status.py warns of GITHUB_ACTIONS outside
+    # GITHUB_WORKSPACE, review round 6, L-3)
+    env = {k: v for k, v in os.environ.items() if k not in ("SDD_ROOT", "GITHUB_ACTIONS")}
     if root is not None: env["SDD_ROOT"] = str(root)
     r = subprocess.run([sys.executable, "-B", str(tools_dir / name), *args], env=env, capture_output=True, text=True, timeout=120)
     return r.returncode, r.stdout + r.stderr
