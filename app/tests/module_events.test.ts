@@ -65,6 +65,7 @@ const moduleOf = (kind: string) => declared.find((d) => d.kind === kind)!.module
 const idOf = async (sql: string, p: unknown[]) => (await one<{ id: string }>(sql, p)).id;
 const membership = (user: string) => idOf(`select id from memberships where project_id = $1 and user_id = $2 order by created_at desc limit 1`, [project, user]);
 
+const ONCE = /ended_by is set only with the end it names/;
 const R = "00000000-0000-4000-8000-0000000000e1";   // the evidence reviewer
 const L = "00000000-0000-4000-8000-0000000000e2";   // a member who leaves while SDD is off
 beforeAll(async () => {
@@ -354,15 +355,50 @@ describe("memberships.ended_by: who ended a membership (T-MOD01-05)", () => {
     expect(writers).toEqual(["end_admission", "remove_member", "remove_member_by_owner"]);
     for (const w of writers) expect(functionBodies.get(w), w).toMatch(/update memberships set effective_to = now\(\), ended_by = p_actor where/);
   });
-  it("the range guard lets ended_by change once, from null, and no other way", async () => {
+  it("the range guard lets ended_by change once, from null, with the end, and no other way", async () => {
     await withRollback(db, async () => {
       const x = (await one<{ id: string }>(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) returning id`, [project, R, U.stephen])).id;
       await q(`update memberships set effective_to = now(), ended_by = $2 where id = $1`, [x, U.stephen]);
-      await expect(q(`update memberships set ended_by = $2 where id = $1`, [x, U.demo])).rejects.toThrow(/a range is only ever ended, once \(ended_by refused\)/);
+      expect(await q(`select ended_by from memberships where id = $1`, [x])).toEqual([{ ended_by: U.stephen }]);
+      await expect(q(`update memberships set ended_by = $2 where id = $1`, [x, U.demo])).rejects.toThrow(ONCE);
     });
     await withRollback(db, async () => {
       const x = (await one<{ id: string }>(`select id from memberships where ended_by is not null limit 1`)).id;
-      await expect(q(`update memberships set ended_by = null where id = $1`, [x])).rejects.toThrow(/ended_by refused/);
+      await expect(q(`update memberships set ended_by = null where id = $1`, [x])).rejects.toThrow(ONCE);
+    });
+    await withRollback(db, async () => {   // any other column stays refused by the range guard
+      const x = (await one<{ id: string }>(`select id from memberships where ended_by is not null limit 1`)).id;
+      await expect(q(`update memberships set user_id = $2 where id = $1`, [x, U.demo])).rejects.toThrow(/a range is only ever ended, once/);
+    });
+  });
+  // review round 2, L5: an actor names an end the membership has, and only the end it was ended with
+  it("a current membership cannot carry ended_by: the check memberships_ended_by_with_end refuses it, on insert and on update", async () => {
+    await withRollback(db, async () => {
+      await expect(q(`insert into memberships (project_id, user_id, created_by, ended_by) values ($1, $2, $3, $3)`, [project, R, U.stephen]))
+        .rejects.toThrow(/memberships_ended_by_with_end/);
+    });
+    await withRollback(db, async () => {
+      const x = (await one<{ id: string }>(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) returning id`, [project, R, U.stephen])).id;
+      await expect(q(`update memberships set ended_by = $2 where id = $1`, [x, U.stephen])).rejects.toThrow(/memberships_ended_by_with_end/);
+    });
+  });
+  it("a membership already ended without an actor (as before 0145) is never given one later", async () => {
+    await withRollback(db, async () => {
+      const x = (await one<{ id: string }>(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) returning id`, [project, R, U.stephen])).id;
+      await q(`update memberships set effective_to = now() where id = $1`, [x]);   // ended as a writer before 0145 ended it
+      await expect(q(`update memberships set ended_by = $2 where id = $1`, [x, U.stephen])).rejects.toThrow(ONCE);
+    });
+  });
+  it("the three writers still end a membership with their actor", async () => {
+    for (const w of ["remove_member", "remove_member_by_owner", "end_admission"] as const) await withRollback(db, async () => {
+      const x = randomUUID();
+      await q(`insert into users (id, email, admitted_at) values ($1, 'events.ended.synthetic@example.test', now())`, [x]);
+      for (const u of [R, x]) await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, u, U.stephen]);
+      // remove_member is the project approver's (appointed earlier in this file); the other two the organization owner's
+      const actor = w === "remove_member" ? (await one<{ u: string }>(`select user_id as u from approver_assignments where project_id = $1 and effective_to is null`, [project])).u : U.stephen;
+      const r = w === "end_admission" ? await rpc(w, [x, "left the organization", actor, rid()]) : await rpc(w, [project, x, actor, rid()]);
+      expect(r.status, w).toBe(w === "end_admission" ? "ended" : "removed");
+      expect(await q(`select ended_by from memberships where user_id = $1 and effective_to is not null`, [x]), w).toEqual([{ ended_by: actor }]);
     });
   });
 });
@@ -378,6 +414,11 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
     expect([...body.matchAll(/pg_advisory_xact_lock\(([^;]*)\);/g)].map((m) => m[1])).toEqual(["hashtextextended('module:events', 0)"]);
     expect([...functionBodies].filter(([, b]) => b.includes("'module:events'")).map(([n]) => n)).toEqual(["publish_event"]);
     expect([...functionBodies].filter(([, b]) => /\bgod_record\b/.test(b)).map(([n]) => n)).toEqual([]);
+  });
+  it("publish_event reads the module's state after it takes the stream's lock (review round 2, H1)", () => {
+    const body = functionBodies.get("publish_event")!;
+    expect(body.indexOf("'module:events'")).toBeGreaterThan(0);
+    expect(body.indexOf("'module:events'")).toBeLessThan(body.indexOf("module_state(p_module)"));
   });
   it("the trigger and set_module_state publish only through publish_event, set_module_state after its history row", () => {
     expect(functionBodies.get("module_event_trigger")).toMatch(/perform publish_event\(k\.module, k\.kind,/);

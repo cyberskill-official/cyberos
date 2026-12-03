@@ -32,6 +32,18 @@ const readersFunction = (modules: readonly ModuleEntry[]) => {
     language sql immutable set search_path = public as $$ ${rows.length ? `values ${rows.join(", ")}` : "select null::text, null::text where false"} $$`;
 };
 
+/** The rest of the probe module's mirror, as a migration would write it for a new switchable module: module_status knows its
+ *  default (off, as EVOLVE's) and the switch's history may name it. Used with readersFunction inside a rolled-back transaction. */
+const probeSwitchable = async () => {
+  const def = (await q<{ d: string }>(`select pg_get_functiondef('public.module_status(text)'::regprocedure) as d`))[0].d;
+  const withProbe = def.replace("when 'evolve' then 'off'", "when 'evolve' then 'off' when 'probe' then 'off'");
+  expect(withProbe).not.toBe(def);
+  await db.exec(withProbe);
+  await db.exec(`alter table module_switches drop constraint module_switches_module_check,
+    add constraint module_switches_module_check check (module in ('sdd', 'evolve', 'probe'))`);
+};
+const setProbe = (state: "on" | "off") => q(`select set_module_state('probe', $1, $2, $3)`, [state, U.stephen, randomUUID()]);
+
 type Ev = { seq: number; module: string; kind: string; occurred_at: string; actor_id: string | null; subject_id: string; record_sha256: string };
 let db: Db;
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
@@ -94,6 +106,38 @@ describe("the test reader probe (AC-MOD-05; ADR-015 points 3 and 5)", () => {
       await db.exec(readersFunction([...MODULES.map((m) => (m.id === "sdd" ? { ...m, streamReaders: ["probe"] } : m)), PROBE]));
       expect(await read("probe")).toEqual(await stream(["sdd"]));
     });
+  });
+});
+
+// review round 2, L7: a reader that is itself a switchable module reads nothing while it is off
+describe("a reader module that is off reads nothing (review round 2, L7)", () => {
+  it("probe, switchable and listed, is refused [module:probe:off] while off, and reads the same events once switched on", async () => {
+    const sdd = await stream(["sdd", "evolve"]);
+    await withRollback(db, async () => {
+      await db.exec(readersFunction(WITH_PROBE));
+      await probeSwitchable();
+      expect(await q(`select module_state('probe') as s`)).toEqual([{ s: "off" }]);   // its default, read through module_status
+      await db.exec("savepoint s");
+      const err = await read("probe").catch((e: Error) => e);
+      expect((err as Error).message).toMatch(/ERR_UNPROCESSABLE: \[module:probe:off\] this module is off on this installation/);
+      expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: "probe" });
+      await db.exec("rollback to savepoint s");
+      await setProbe("on");
+      expect(await read("probe")).toEqual(sdd);
+      await setProbe("off");
+      await db.exec("savepoint s");
+      await expect(read("probe")).rejects.toThrow(/\[module:probe:off\]/);
+      await db.exec("rollback to savepoint s");
+    });
+    expect(await q(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'module_switches_module_check'`))
+      .toEqual([{ d: "CHECK ((module = ANY (ARRAY['sdd'::text, 'evolve'::text])))" }]);   // the rollback took the mirror away
+  });
+  it("a reader the state function does not know is not switchable, so never off; the permission is checked first", async () => {
+    await withRollback(db, async () => {
+      await db.exec(readersFunction(WITH_PROBE));
+      expect(await read("probe")).toEqual(await stream(["sdd", "evolve"]));
+    });
+    await expect(read("probe")).rejects.toThrow(REFUSED);   // not listed: stream_not_permitted, whatever its state
   });
 });
 
