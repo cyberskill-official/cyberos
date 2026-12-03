@@ -3,6 +3,7 @@
 # when someone other than its author (and, when [review] approvers is set, one of them) has approved its current head
 # commit. The rule and the lists come from the BASE branch: its pin and installer (sdd/sdd.toml [kit], sdd/kit.py)
 # install the kit release that supplies review_evidence.py, so a pull request cannot change the rule that judges it.
+# Both are copied from the base commit (git show) before the install, so a .gitattributes filter cannot change them.
 # Two exceptions: while the base has no sdd/kit.py (before the kit is adopted) any pull request is judged by its own
 # installer, pin and [review] lists, with a notice saying so, so after the adoption merges re-run this check on every
 # other open pull request into the working branch; and a pull request can still edit this workflow itself, which only
@@ -70,7 +71,18 @@ jobs:
         env:
           SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -I sdd/kit.py install --root .
+        run: |
+          set -euo pipefail
+          # the base branch's installer and pin as committed, never as checked out: a .gitattributes line (such as a
+          # working-tree-encoding) cannot change the bytes kit.py runs and reads
+          src="$RUNNER_TEMP/kit-base"; mkdir -p "$src/sdd"
+          if git cat-file -e "HEAD:sdd/kit.py" 2>/dev/null; then
+            git show "HEAD:sdd/kit.py" > "$src/sdd/kit.py"
+            git show "HEAD:sdd/sdd.toml" > "$src/sdd/sdd.toml"
+          else
+            cp sdd/kit.py sdd/sdd.toml "$src/sdd/"   # the adopting pull request's, written by git show above
+          fi
+          python3 -I "$src/sdd/kit.py" install --root . --config "$src/sdd/sdd.toml"
       - name: Approval on the head commit, unless the author's approval is optional (or the kit is off)
         env:
           GH_TOKEN: ${{ github.token }}

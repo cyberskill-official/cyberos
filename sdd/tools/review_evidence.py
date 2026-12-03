@@ -119,11 +119,23 @@ OFF_SINCE = re.compile(r"off since ([0-9a-f]{40}|[0-9a-f]{64})")
 
 def _git(root, *args):
     """stdout of one git command in `root`, or None when it fails."""
+    out = _git_bytes(root, *args)
+    return None if out is None else out.decode("utf-8", "replace")
+
+
+def _git_bytes(root, *args):
     try:
         r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
     except (OSError, subprocess.SubprocessError):
         return None
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _blob(root, rev, rel):
+    """The bytes of `rel` as committed in `rev` (a commit or a tree), or None when it has no such file. Bytes, never
+    text decoded leniently: kit.py and sdd_config decode them strictly, as `kit.py install` reads the file, so a
+    byte that is not UTF-8 is read here as it will be read there."""
+    return _git_bytes(root, "cat-file", "blob", f"{rev}:{rel}")
 
 
 def _is_rev(rev):   # a revision git cannot read as an option
@@ -139,12 +151,12 @@ def kit_state(ref="HEAD", root=None):
     root = Path(root) if root else sdd_config.ROOT
     if not _is_rev(ref):
         return None, [f"kit: {ref!r} is not a revision: the kit is on"]
-    text = _git(root, "show", f"{ref}:{CONFIG_REL}")
-    if text is None:
+    raw = _blob(root, ref, CONFIG_REL)
+    if raw is None:
         return None, []   # no configuration there (the pull request that adopts the kit): on
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "sdd.toml"
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(raw)   # load() decodes strictly: a file that is not UTF-8 has a problem, so the kit is on
         cfg, problems = sdd_config.load(path)
     if not sdd_config.kit_off(cfg):
         return None, []
@@ -168,15 +180,30 @@ _OFF_LINE = re.compile(r"\s*off\s*=")
 
 
 def _without_off_lines(text):
+    """The text less every off line of [kit]. Lines are TOML's, as kit.py's _toml_lines has them: split on "\n"
+    alone (each kept with its end), so a U+2028 in a comment or a string is no line break here either."""
     out, table = [], None
-    for line in text.splitlines(keepends=True):
-        m = _TABLE.match(line)
+    for line in re.split(r"(?<=\n)", text):
+        bare = line[:-1] if line.endswith("\n") else line
+        bare = bare[:-1] if bare.endswith("\r") else bare
+        m = _TABLE.match(bare)
         if m:
             table = m.group(1)
-        elif table == "kit" and _OFF_LINE.match(line):
+        elif table == "kit" and _OFF_LINE.match(bare):
             continue
         out.append(line)
     return "".join(out)
+
+
+def _text(data):
+    """`data` (bytes, or text already) decoded strictly, as kit.py and sdd_config read the file; None when it is not
+    UTF-8 (or missing)."""
+    if isinstance(data, bytes):
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    return data
 
 
 def only_off_changed(before, after):
@@ -185,8 +212,9 @@ def only_off_changed(before, after):
     multi-line string, still counts as a change). Each text must also hold the setting in its one accepted form and
     value, `off = true` or nothing: a change to another value (false, a string, a table) is a change of the
     configuration the review rule covers, since it breaks the base's configuration for every later check. A missing
-    or unreadable text is a change."""
+    or unreadable text is a change, and so is one that is not UTF-8 (each may be given as the file's bytes)."""
     import sdd_config
+    before, after = _text(before), _text(after)
     if before is None or after is None or _without_off_lines(before) != _without_off_lines(after):
         return False
     loads = sdd_config._toml_reader()[0]
@@ -221,8 +249,10 @@ class ConfigRefused(Exception):
 
 
 def pin_refusal(before, after):
-    """Why kit.py would refuse `after`, the text of sdd/sdd.toml a pull request would merge, when `before` (the base's
-    text) holds a pin kit.py accepts; else None. kit.py's own reader decides (read_pin, which runs _parse_kit): every
+    """Why kit.py would refuse `after`, the bytes of sdd/sdd.toml a pull request would merge, when `before` (the base's
+    bytes) holds a pin kit.py accepts; else None (text is taken too, as UTF-8). kit.py's own reader decides, on the
+    bytes as committed (read_pin: a strict UTF-8 decode, then _parse_kit), so a byte that is not UTF-8 is refused here
+    as `kit.py install` refuses it: every
     later run of both checks installs the kit from the base branch's sdd/sdd.toml with the base's sdd/kit.py, so a
     pin or off setting it refuses stops them all at `kit.py install`, the pull request that repairs it included. A base
     with no pin kit.py accepts (the kit's own repository, which installs nothing) is not judged here."""
@@ -234,15 +264,16 @@ def pin_refusal(before, after):
         return None
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "sdd.toml"
+        as_bytes = lambda t: t.encode("utf-8") if isinstance(t, str) else t
         try:
-            path.write_text(before, encoding="utf-8")
+            path.write_bytes(as_bytes(before))
             kit.read_pin(path)
         except kit.KitError:
             return None
         if after is None:
             return "this pull request deletes sdd/sdd.toml"
         try:
-            path.write_text(after, encoding="utf-8")
+            path.write_bytes(as_bytes(after))
             kit.read_pin(path)
         except kit.KitError as e:
             return str(e).replace(str(path), CONFIG_REL)
@@ -254,8 +285,7 @@ def _guarded_in(root, changed, before_rev, after_rev):
     Raises ConfigRefused when the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal)."""
     out = [p for p in KIT_GUARDED if p in changed]
     if CONFIG_REL in changed:
-        before = _git(root, "show", f"{before_rev}:{CONFIG_REL}")
-        after = _git(root, "show", f"{after_rev}:{CONFIG_REL}")
+        before, after = _blob(root, before_rev, CONFIG_REL), _blob(root, after_rev, CONFIG_REL)
         refusal = pin_refusal(before, after)
         if refusal:
             raise ConfigRefused(refusal)
