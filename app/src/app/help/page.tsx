@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { currentUserId } from "@/db/server";
+import { currentUserId, transitionClient } from "@/db/server";
+import { MODULES, moduleStates, switchableIds } from "@/domain/modules";
+import { helpTerms } from "@/ui/help";
 import { frameData } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
 import { TERMS, termId } from "@/ui/terms";
@@ -13,7 +15,8 @@ export const dynamic = "force-dynamic";
 // appears here with no other edit: the glossary (TERMS, anchors #term-<id>), the journey (STAGES with their actors as a plain
 // stepper, `?stage=<id>` marking the current one, then QUEUE_KINDS and PRIMARY_ACTIONS; anchors #stage-<id>) and the roles
 // (ROLES and ROLE_LAYOUT; anchors #role-<id>). For every signed-in person, admitted or not; signed out, the sign-in screen. It
-// reads only the frame's values and writes nothing, on the server or in the browser.
+// reads only the frame's values and writes nothing, on the server or in the browser. The glossary lists the terms of the core and
+// of each module that is on, read from the module declaration (T-MOD01-01; REQ-MOD-02, AC-MOD-01).
 
 /** Each screen of the primary-action table in words (a screen added to `Screen` must be named here: the type says so). */
 const SCREEN: Record<Screen, string> = {
@@ -30,7 +33,8 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   const actorId = await currentUserId();
   const q = (await searchParams) ?? {};
   if (!actorId) return <Gate state="signed-out" signin={typeof q.signin === "string" ? q.signin : undefined} />;
-  const frame = await frameData();
+  const [frame, states] = await Promise.all([frameData(), moduleStates(transitionClient(), switchableIds(MODULES))]);
+  const terms = helpTerms(states);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
   return (
     <Shell frame={frame}>
@@ -39,7 +43,8 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
 
       <section aria-labelledby="help-glossary">
         <h2 id="help-glossary">Glossary</h2>
-        <dl>{TERMS.map((t) => <div key={t.term} id={`term-${termId(t.term)}`}><dt><strong>{t.term}</strong></dt><dd>{t.explain}</dd></div>)}</dl>
+        {states === null ? <p>Which modules are on could not be read just now, so their terms are not listed; try again shortly.</p> : null}
+        <dl>{terms.map((t) => <div key={t.term} id={`term-${termId(t.term)}`}><dt><strong>{t.term}</strong></dt><dd>{t.explain}</dd></div>)}</dl>
       </section>
 
       <section aria-labelledby="help-journey">
