@@ -32,7 +32,9 @@ function realRelease(version: string, upTo?: string): Release {
   const names = NAMES.filter((n) => !upTo || n.slice(0, 4) <= upTo);
   return release({ version, migrations: names, edit: (x) => {
     for (const n of names) x.files.set(`migrations/${n}.sql`, readFileSync(join(MIG, `${n}.sql`)));
-    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(PRIVILEGE_CATALOG) + "\n"));
+    // the release's own catalog: the entries of its migrations (a grant a later migration makes is not that release's to hold)
+    const catalog = PRIVILEGE_CATALOG.filter((e) => !upTo || !("since" in e) || !e.since || e.since <= upTo);
+    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalog) + "\n"));
     x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
   } });
 }

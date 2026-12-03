@@ -21,6 +21,9 @@ import Help from "@/app/help/page";
 import { MODULES, moduleOf, moduleOffMessage, moduleOffStatement, offeredIn, type ModuleState } from "@/domain/modules";
 import { FRAME_ENTRIES, screenOff } from "@/ui/load";
 import { refusalDetail, refusalSentence } from "@/ui/refusal";
+import { generateMetadata } from "@/app/layout";
+import { STAGES, TITLE } from "@/ui/steps";
+import { ROLES } from "@/ui/roles";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const APP = join(__dirname, "../..");
@@ -110,6 +113,25 @@ describe("while SDD is off (REQ-MOD-04, AC-MOD-03, AC-85)", () => {
     expect(html).not.toContain("/help/example");
     for (const h of hrefs(html)) expect(offeredIn(OFF, h), `help links ${h}`).toBe(true);
   });
+  // review round 1, L1: what the core's screens derive from SDD's records or declarations is not shown while SDD is off
+  it("the tab's title is the product name alone, with no waiting count (the frame hides its number too)", async () => {
+    expect(await generateMetadata()).toEqual({ title: TITLE });
+  });
+  it("the Organization screen's Maintenance tab shows no seed load panel (bootstrap_loads is SDD's)", async () => {
+    const html = await admin("maintenance");
+    expect(html).not.toContain("Seed load");
+    expect(html).toContain("Owner recovery");   // the tab's own core sections stay
+  });
+  it("help: the journey shows the statement in place of SDD's stages, waiting items and main actions, and no role is described", async () => {
+    const html = await help();
+    const journey = html.split('id="help-journey"')[1].split('aria-labelledby="help-roles"')[0];
+    expect(journey).toContain(`data-module-off="sdd"`); expect(journey).toContain(statement);
+    for (const s of Object.values(STAGES)) expect(journey).not.toContain(s.title);
+    expect(journey).not.toContain("What waits on My work"); expect(journey).not.toContain("Main action per screen");
+    const roles = html.split('id="help-roles"')[1];
+    for (const r of ROLES) expect(roles, r.id).not.toContain(`id="role-${r.id}"`);
+    expect(roles).toContain("No role is described while the modules that give the roles are off.");
+  });
 });
 
 describe("while SDD is on the same screens offer it (the checks above are not empty)", () => {
@@ -124,6 +146,15 @@ describe("while SDD is on the same screens offer it (the checks above are not em
     expect(a).toContain('id="attestations"'); expect(a).toContain('id="recovery-import"');
     expect(hrefs(x).some((u) => u.startsWith("/help/example"))).toBe(true);
     expect(await screenOff("/projects/[projectId]")).toBeNull();
+  });
+  it("the title carries the waiting count, the Maintenance tab the seed load, help the journey and every role", async () => {
+    expect((await generateMetadata()).title).toMatch(/^\((\d+|not known)\) /);
+    expect(await admin("maintenance")).toContain("Seed load (this product&#x27;s records, loaded once)");
+    const x = await help();
+    for (const s of Object.values(STAGES)) expect(x).toContain(s.title);
+    expect(x).toContain("What waits on My work");
+    for (const r of ROLES) expect(x, r.id).toContain(`id="role-${r.id}"`);
+    expect(x).not.toContain('data-module-off="sdd"');
   });
 });
 

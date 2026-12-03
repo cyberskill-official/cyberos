@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, type Db } from "../db";
+import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, type Db } from "../db";
 import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
@@ -70,13 +70,13 @@ describe("the database's declaration equals the file (AC-85; DEC-248 clause 1)",
 });
 
 describe("the trigger sits on every record kind of a switchable module and nowhere else (ADR-014 points 4 and 6)", () => {
-  it("one BEFORE INSERT OR UPDATE OR DELETE statement trigger per switchable record kind, calling module_record_guard", async () => {
+  it("one BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE statement trigger per switchable record kind, calling module_record_guard", async () => {
     const rows = await q<{ t: string; name: string; type: number; fn: string }>(`select c.relname as t, g.tgname as name, g.tgtype::int as type, p.proname as fn
       from pg_trigger g join pg_class c on c.oid = g.tgrelid join pg_proc p on p.oid = g.tgfoid where p.proname = 'module_record_guard' order by c.relname`);
     expect(rows.map((r) => r.t)).toEqual(switchableKinds);
     for (const r of rows) {
       expect(r.name).toBe(`${r.t}_module_guard`);
-      expect(r.type, r.t).toBe(2 | 4 | 8 | 16);   // BEFORE, INSERT, DELETE, UPDATE; bit 1 (FOR EACH ROW) clear: once per statement
+      expect(r.type, r.t).toBe(2 | 4 | 8 | 16 | 32);   // BEFORE, INSERT, DELETE, UPDATE, TRUNCATE; bit 1 (FOR EACH ROW) clear: once per statement
     }
   });
   it("the trigger refuses a table that is not a declared record kind of a switchable module, rather than letting it through", async () => {
@@ -232,5 +232,78 @@ describe("only the declared writers set the mark and only the acceptance reads i
     const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (code(readFileSync(p, "utf8")).includes(FLAG)) hits.push(p); } };
     walk(join(APP, "src"));
     expect(hits).toEqual([]);
+  });
+});
+
+// review round 1, L2: TRUNCATE is a write too. No client role holds it (0064), so only the database's owner can try; the trigger
+// refuses it while the module is off, except in the staging reset (tests/db.ts), which empties every table whatever the switch says
+describe("a TRUNCATE of an off module's record kind is refused, outside the staging reset", () => {
+  /** SDD's kinds no foreign key references and no other trigger guards against TRUNCATE: what reaches module_record_guard alone. */
+  const leaves = async () => (await q<{ t: string }>(`select k.record_kind as t from module_record_kinds k where k.module = 'sdd'
+      and not exists (select 1 from pg_constraint f where f.contype = 'f' and f.confrelid = ('public.' || k.record_kind)::regclass)
+      and not exists (select 1 from pg_trigger g join pg_proc p on p.oid = g.tgfoid where g.tgrelid = ('public.' || k.record_kind)::regclass
+                      and (g.tgtype::int & 32) <> 0 and p.proname <> 'module_record_guard')
+    order by 1`)).map((r) => r.t);
+  it("SDD off: each such kind refuses TRUNCATE [module:sdd:off] and keeps its rows; SDD on, and the staging reset while off, pass", async () => {
+    const kinds = await leaves();
+    expect(kinds.length).toBeGreaterThan(0);
+    for (const t of kinds) {
+      await setSdd("off");
+      try {
+        await expect(q(`truncate public."${t}"`), t).rejects.toThrow(OFF);
+        await expect(db.exec(`begin; set local cyberos.staging_reset = 'on'; truncate public."${t}"; rollback;`), t).resolves.toBeDefined();
+      } finally { await db.exec("rollback").catch(() => undefined); await setSdd("on"); }
+      await expect(db.exec(`begin; truncate public."${t}"; rollback;`), t).resolves.toBeDefined();
+    }
+  });
+});
+
+// review round 1, H2: a member's own session reads some record kinds under row-level security (the drafts and discovery screens,
+// the drafts route); while SDD is off a restrictive policy hides every row of each SDD kind from that session
+describe("while SDD is off a member's own session reads no row of SDD's record kinds (REQ-MOD-04)", () => {
+  it("every switchable record kind carries one restrictive SELECT policy for authenticated, asking module_readable for its module", async () => {
+    const rows = await q<{ t: string; name: string; permissive: string; roles: string[]; cmd: string; qual: string }>(`select tablename as t, policyname as name,
+      permissive, roles, cmd, qual from pg_policies where schemaname = 'public' and policyname like '%\\_module\\_readable' order by tablename`);
+    expect(rows.map((r) => r.t)).toEqual(switchableKinds);
+    const moduleOf = new Map(declaredKinds.map((k) => [k.record_kind, k.module]));
+    for (const r of rows) {
+      expect(r, r.t).toMatchObject({ name: `${r.t}_module_readable`, permissive: "RESTRICTIVE", roles: ["authenticated"], cmd: "SELECT" });
+      expect(r.qual, r.t).toContain(`module_readable('${moduleOf.get(r.t)}'::text)`);
+    }
+  });
+  it("as an authenticated member: SDD on, the readable kinds return rows; off, every SDD kind returns none; on again, the same rows", async () => {
+    const readable: string[] = [];
+    for (const t of switchableKinds)
+      if ((await q<{ ok: boolean }>(`select has_table_privilege('authenticated', $1, 'select') as ok`, [`public.${t}`]))[0].ok) readable.push(t);
+    expect(readable).toEqual(expect.arrayContaining(["projects", "memberships", "drafts", "packages", "inference_jobs", "devices"]));
+    const counts = () => asRole(db, "authenticated", async () => {
+      const out: Record<string, number> = {};
+      for (const t of readable) out[t] = (await q<{ n: number }>(`select count(*)::int as n from public."${t}"`))[0].n;
+      return out;
+    }, { sub: U.stephen });
+    const on = await counts();
+    expect(on.projects).toBeGreaterThan(0); expect(on.memberships).toBeGreaterThan(0);
+    await setSdd("off");
+    try { expect(await counts()).toEqual(Object.fromEntries(readable.map((t) => [t, 0]))); }
+    finally { await setSdd("on"); }
+    expect(await counts()).toEqual(on);
+  });
+  it("module_readable is callable by authenticated and says only whether a module is on; anon cannot call it", async () => {
+    expect((await q<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.module_readable(text)', 'execute') as ok`))[0].ok).toBe(true);
+    expect((await q<{ ok: boolean }>(`select has_function_privilege('anon', 'public.module_readable(text)', 'execute') as ok`))[0].ok).toBe(false);
+    expect(await asRole(db, "authenticated", () => q(`select module_readable('sdd') as r, module_readable('evolve') as e`), { sub: U.stephen })).toEqual([{ r: true, e: false }]);
+  });
+});
+
+// review round 1, L4: two changes with the same set_at are ordered by insertion (seq), so the newer one is the state
+describe("module_state orders two changes with the same time by insertion", () => {
+  it("of two rows with equal set_at the later insert decides, in either order of states", async () => {
+    for (const [first, second] of [["off", "on"], ["on", "off"]] as const) {
+      await withRollback(db, async () => {
+        for (const s of [first, second])
+          await q(`insert into module_switches (module, state, set_by, set_at, request_id) values ('sdd', $1, $2, '2999-01-01T00:00:00Z', $3)`, [s, U.stephen, randomUUID()]);
+        expect(await q(`select module_state('sdd') as s`), `${first} then ${second}`).toEqual([{ s: second }]);
+      });
+    }
   });
 });

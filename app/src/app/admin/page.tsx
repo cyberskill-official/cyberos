@@ -71,7 +71,13 @@ export default async function AdminPage(props?: AdminProps) {
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
   const kv = await loadView<KeysAdminView>("provider_keys_admin_view", {});
   const keys = "data" in kv ? kv.data : null;
-  const sl = await loadView<SeedLoad>("bootstrap_load_view", {});
+  // each switchable module's state as the server holds it, from module_state alone (REQ-MOD-03; DEC-248 clauses 2 and 4)
+  const switchable = MODULES.filter((m) => m.switchable);
+  const modules = await moduleStates(transitionClient(), switchable.map((m) => m.id));
+  // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
+  const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
+  const seedOff = !!seedModule && modules?.[seedModule.id] === "off";
+  const sl = seedOff ? null : await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
   const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
   const attestations = "data" in al ? al.data.attestations : null;
@@ -79,9 +85,6 @@ export default async function AdminPage(props?: AdminProps) {
   const recovery = "data" in or ? or.data : null;
   const sv = await loadView<SeparationView>("separation_view", {});   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
   const separation = "data" in sv ? sv.data : null;
-  // each switchable module's state as the server holds it, from module_state alone (REQ-MOD-03; DEC-248 clauses 2 and 4)
-  const switchable = MODULES.filter((m) => m.switchable);
-  const modules = await moduleStates(transitionClient(), switchable.map((m) => m.id));
   const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
     current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
@@ -207,7 +210,7 @@ export default async function AdminPage(props?: AdminProps) {
               {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
         </Panel>
       </section>}
-      {"data" in sl && <Panel title="Seed load">
+      {sl && "data" in sl && <Panel title="Seed load">
         <p>Seed load (this product&apos;s records, loaded once).</p>
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
           : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
