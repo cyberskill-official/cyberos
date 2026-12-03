@@ -21,10 +21,15 @@
 --                        text form orders the keys); the row is read as jsonb in UTC with the export's settings
 --                        (export_snapshot, 0091), so the digest does not depend on the session's time zone.
 -- publish_event          the one writer of the stream (ADR-015 point 2): refuses a kind the declaration does not list for the
---                        module; publishes nothing while a switchable module is off (module_state, the one state function;
---                        REQ-MOD-04), so a core writer's change to an off module's record is never published (REQ-MOD-07); the
---                        core is never off. Otherwise it takes the stream's advisory transaction lock `module:events`, sets seq
---                        to one above the maximum and inserts, so seq order is commit order and has no gap. Lock order (ADR-015
+--                        module; takes the stream's advisory transaction lock `module:events`; then publishes nothing while a
+--                        switchable module is off (module_state, the one state function, read under that lock; REQ-MOD-04), so a
+--                        core writer's change to an off module's record is never published (REQ-MOD-07); the core is never off.
+--                        Otherwise it sets seq to one above the maximum and inserts, so seq order is commit order and has no gap.
+--                        No event of a module follows its module_switched(off): every writer of its record kinds holds the
+--                        switch's lock shared from its first write to its commit (0144), and set_module_state takes that lock
+--                        exclusively before it appends module_switched (review round 2, H1). Lock order: `module:switch` before
+--                        `module:events` (both the record-kind guard, which fires before the publishing trigger, and
+--                        set_module_state take them in that order). With the GOD record (ADR-015
 --                        point 2, ADR-016 point 3): a transaction that will append a GOD record entry takes the GOD record's
 --                        lock first, before its first write of a record kind below (the trigger takes the stream's lock at that
 --                        write), so the stream's is always second; nothing here takes the GOD record's lock. Granted to no
@@ -38,12 +43,15 @@
 --                        changes no audited function.
 -- read_module_events     the one reader (ADR-015 point 3): the events of the modules whose declaration lists the reader, after
 --                        a seq, in seq order, at most 1000 at a time; a reader no module lists is refused
---                        `[module:stream_not_permitted]`. Granted to the service role only, and no route calls it: no request
+--                        `[module:stream_not_permitted]`, and a listed reader that is a switchable module and is off is refused
+--                        `[module:<reader>:off]` (code module_off, as the record-kind guard; review round 2, L7). Granted to the service role only, and no route calls it: no request
 --                        reads the stream or grants a reader (REQ-MOD-07).
 -- set_module_state       0143's definition with one addition: a change publishes `module_switched` (the core's, never off) with
 --                        S as actor, the history row as subject and its canonical digest; an unchanged answer publishes nothing.
 -- memberships.ended_by   who ended a membership, so membership_ended names its actor: a nullable column (no default; a foreign
---                        key to users as created_by has), which the range guard lets change once, from null, with effective_to.
+--                        key to users as created_by has), which the range guard lets change once, from null, with effective_to;
+--                        a check keeps it null while effective_to is (memberships_ended_by_with_end), and a trigger refuses to
+--                        set it on a membership already ended (memberships_ended_by_once; review round 2, L5).
 --                        end_admission (0144's definition), remove_member and remove_member_by_owner (0139's) set it to the
 --                        acting user where they set effective_to; each is otherwise unchanged, and no other function ends a
 --                        membership. A row ended before 0145 keeps ended_by null.
@@ -111,9 +119,11 @@ begin
   if not exists (select 1 from module_event_kinds() e where e.module = p_module and e.kind = p_kind) then
     raise exception 'ERR_UNPROCESSABLE: the module declaration lists no event kind % for module %', p_kind, p_module using errcode = 'P0001';
   end if;
-  -- a switchable module that is off publishes nothing, also for a declared core writer's change (REQ-MOD-04, REQ-MOD-07)
-  if p_module <> 'core' and module_state(p_module) = 'off' then return null; end if;
   perform pg_advisory_xact_lock(hashtextextended('module:events', 0));   -- held to commit: seq order is commit order
+  -- a switchable module that is off publishes nothing, also for a declared core writer's change (REQ-MOD-04, REQ-MOD-07); read
+  -- after the stream's lock (review round 2, H1), so no event of a module lands after its module_switched(off): the switch appends
+  -- that event under the same lock, and a writer of the module's records holds the switch's shared lock (0144) until it commits
+  if p_module <> 'core' and module_state(p_module) = 'off' then return null; end if;
   select coalesce(max(e.seq), 0) + 1 into v_seq from module_events e;
   insert into module_events (seq, module, kind, actor_id, subject_id, record_sha256) values (v_seq, p_module, p_kind, p_actor, p_subject, p_sha);
   return v_seq;
@@ -164,11 +174,18 @@ create or replace function read_module_events(p_reader text, p_after bigint, p_l
 returns table (seq bigint, module text, kind text, occurred_at timestamptz, actor_id uuid, subject_id uuid, record_sha256 text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
-declare v_modules text[];
+declare v_modules text[]; v_reader_state text;
 begin
   select array_agg(r.module order by r.module) into v_modules from module_stream_readers() r where r.reader = p_reader;
   if v_modules is null then
     raise exception 'ERR_FORBIDDEN: [module:stream_not_permitted] The module declaration permits this reader to read no module''s events.' using errcode = 'P0001';
+  end if;
+  -- a reader that is a switchable module reads nothing while it is off (review round 2, L7): module_state decides, and a reader
+  -- the state function does not know (ERR_NOT_FOUND) is not switchable, so never off
+  begin v_reader_state := module_state(p_reader); exception when no_data_found then v_reader_state := null; end;
+  if v_reader_state = 'off' then
+    raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', p_reader
+      using errcode = 'P0001';
   end if;
   if p_limit is null or p_limit < 1 or p_limit > 1000 then
     raise exception 'ERR_UNPROCESSABLE: limit must be 1 to 1000' using errcode = 'P0001';
@@ -207,8 +224,23 @@ end $$;
 -- memberships.ended_by: who ended the membership, set with effective_to by its three writers below (null on a row ended before
 -- 0145, and on a current row); the range guard lets it change once, from null, as it does effective_to
 alter table memberships add column ended_by uuid references users(id);
+-- an actor names an end (review round 2, L5): no ended_by on a current membership
+alter table memberships add constraint memberships_ended_by_with_end check (ended_by is null or effective_to is not null);
 drop trigger memberships_guard on memberships;
 create trigger memberships_guard before update or delete on memberships for each row execute function range_end_guard('effective_to', 'ended_by');
+
+-- ended_by is written with the end, never after it (review round 2, L5): a membership already ended (its effective_to set, by a
+-- writer before 0145 or by one of the three below) keeps the ended_by it was ended with, null included, so a later update cannot
+-- name an actor for an end it did not make. The range guard above still refuses any other change.
+create or replace function memberships_ended_by_guard() returns trigger language plpgsql set search_path = public as $$
+begin
+  if old.effective_to is not null and new.ended_by is distinct from old.ended_by then
+    raise exception 'ERR_UNPROCESSABLE: memberships rows are immutable; ended_by is set only with the end it names' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke execute on function memberships_ended_by_guard() from public, anon, authenticated;
+create trigger memberships_ended_by_once before update on memberships for each row execute function memberships_ended_by_guard();
 
 -- end_admission (0116, 0144): ended_by set with effective_to; otherwise unchanged
 create or replace function end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid) returns jsonb

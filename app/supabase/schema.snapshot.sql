@@ -1074,6 +1074,7 @@ CREATE TABLE public.memberships (
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   created_by uuid NOT NULL,
   ended_by uuid,
+  CONSTRAINT memberships_ended_by_with_end CHECK (((ended_by IS NULL) OR (effective_to IS NOT NULL))),
   CONSTRAINT memberships_role_check CHECK ((role = 'member'::text)),
   CONSTRAINT memberships_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id),
   CONSTRAINT memberships_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES users(id),
@@ -1086,6 +1087,7 @@ CREATE POLICY memberships_member_read ON public.memberships AS PERMISSIVE FOR SE
 CREATE POLICY memberships_module_readable ON public.memberships AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX memberships_current_idx ON public.memberships USING btree (project_id, user_id) WHERE (effective_to IS NULL);
 CREATE UNIQUE INDEX memberships_one_current ON public.memberships USING btree (project_id, user_id) WHERE (effective_to IS NULL);
+CREATE TRIGGER memberships_ended_by_once BEFORE UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION memberships_ended_by_guard();
 CREATE TRIGGER memberships_guard BEFORE DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to', 'ended_by');
 CREATE TRIGGER memberships_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER memberships_no_truncate BEFORE TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
@@ -2185,7 +2187,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (306 names, 307 signatures): final definitions after all migrations
+-- Functions (307 names, 308 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6169,6 +6171,20 @@ AS $function$
 $function$;
 GRANT EXECUTE ON FUNCTION public.member_keys_statement() TO service_role;
 
+-- memberships_ended_by_guard
+CREATE OR REPLACE FUNCTION public.memberships_ended_by_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if old.effective_to is not null and new.ended_by is distinct from old.ended_by then
+    raise exception 'ERR_UNPROCESSABLE: memberships rows are immutable; ended_by is set only with the end it names' using errcode = 'P0001';
+  end if;
+  return new;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.memberships_ended_by_guard() TO service_role;
+
 -- mirror_objects
 CREATE OR REPLACE FUNCTION public.mirror_objects(p_after text, p_limit integer, p_only text)
  RETURNS jsonb
@@ -7327,9 +7343,11 @@ begin
   if not exists (select 1 from module_event_kinds() e where e.module = p_module and e.kind = p_kind) then
     raise exception 'ERR_UNPROCESSABLE: the module declaration lists no event kind % for module %', p_kind, p_module using errcode = 'P0001';
   end if;
-  -- a switchable module that is off publishes nothing, also for a declared core writer's change (REQ-MOD-04, REQ-MOD-07)
-  if p_module <> 'core' and module_state(p_module) = 'off' then return null; end if;
   perform pg_advisory_xact_lock(hashtextextended('module:events', 0));   -- held to commit: seq order is commit order
+  -- a switchable module that is off publishes nothing, also for a declared core writer's change (REQ-MOD-04, REQ-MOD-07); read
+  -- after the stream's lock (review round 2, H1), so no event of a module lands after its module_switched(off): the switch appends
+  -- that event under the same lock, and a writer of the module's records holds the switch's shared lock (0144) until it commits
+  if p_module <> 'core' and module_state(p_module) = 'off' then return null; end if;
   select coalesce(max(e.seq), 0) + 1 into v_seq from module_events e;
   insert into module_events (seq, module, kind, actor_id, subject_id, record_sha256) values (v_seq, p_module, p_kind, p_actor, p_subject, p_sha);
   return v_seq;
@@ -7391,11 +7409,18 @@ CREATE OR REPLACE FUNCTION public.read_module_events(p_reader text, p_after bigi
  SET search_path TO 'public'
 AS $function$
 #variable_conflict use_column
-declare v_modules text[];
+declare v_modules text[]; v_reader_state text;
 begin
   select array_agg(r.module order by r.module) into v_modules from module_stream_readers() r where r.reader = p_reader;
   if v_modules is null then
     raise exception 'ERR_FORBIDDEN: [module:stream_not_permitted] The module declaration permits this reader to read no module''s events.' using errcode = 'P0001';
+  end if;
+  -- a reader that is a switchable module reads nothing while it is off (review round 2, L7): module_state decides, and a reader
+  -- the state function does not know (ERR_NOT_FOUND) is not switchable, so never off
+  begin v_reader_state := module_state(p_reader); exception when no_data_found then v_reader_state := null; end;
+  if v_reader_state = 'off' then
+    raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', p_reader
+      using errcode = 'P0001';
   end if;
   if p_limit is null or p_limit < 1 or p_limit > 1000 then
     raise exception 'ERR_UNPROCESSABLE: limit must be 1 to 1000' using errcode = 'P0001';
