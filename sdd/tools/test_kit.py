@@ -1034,6 +1034,19 @@ class KitOff(unittest.TestCase):
             self.write("# a ''' comment\n" + PIN_TOML + OFF_LINE)   # off with a triple quote anywhere: still refused
             with self.assertRaisesRegex(kit.KitError, "no multi-line string"):
                 kit.kit_off(self.toml)
+            # review round 2, security review: str.splitlines breaks lines where TOML does not; the fallback reader
+            # refuses every such character, so no off key can hide in or around a multi-line string with one
+            for c in kit._NOT_TOML_NEWLINES:
+                for name, text in {"in a comment": "# a" + c + "off = true\n" + PIN_TOML,
+                                   "around a multi-line string": '[docs]\nnote = """x' + c + '"""' + c + "[kit]" + c + "off = true\n" + PIN_TOML.replace("[kit]", "[kit2]"),
+                                   "inside a multi-line string": '[docs]\nnote = """' + c + '[kit]\noff = true\n"""\n',
+                                   "after the pin": PIN_TOML + "# x" + c + OFF_LINE}.items():
+                    with self.subTest(char=hex(ord(c)), case=name):
+                        self.write(text)
+                        with self.assertRaisesRegex(kit.KitError, "U\\+%04X" % ord(c)):
+                            kit.kit_off(self.toml)
+            self.write(PIN_TOML.replace("\n", "\r\n"))   # CRLF lines are lines
+            self.assertEqual(kit.read_pin(self.toml), PIN)
         self.assertFalse(kit._opens_triple('x = "a\\"\'\'\'"'))   # an escaped quote keeps the string open
         self.assertTrue(kit._opens_triple("x = '''"))
 
