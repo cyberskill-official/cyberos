@@ -139,6 +139,7 @@ CREATE UNIQUE INDEX approver_current_uq ON public.approver_assignments USING btr
 CREATE TRIGGER approver_assignments_guard BEFORE DELETE OR UPDATE ON public.approver_assignments FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to');
 CREATE TRIGGER approver_assignments_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.approver_assignments FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER approver_assignments_no_truncate BEFORE TRUNCATE ON public.approver_assignments FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
+CREATE TRIGGER approver_assignments_person_only BEFORE INSERT OR UPDATE OF user_id ON public.approver_assignments FOR EACH ROW EXECUTE FUNCTION role_holder_person_only();
 CREATE TRIGGER approver_assignments_publish AFTER INSERT OR UPDATE ON public.approver_assignments FOR EACH ROW EXECUTE FUNCTION module_event_trigger();
 GRANT SELECT ON TABLE public.approver_assignments TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.approver_assignments TO service_role;
@@ -620,6 +621,7 @@ CREATE INDEX evidence_reviewer_history ON public.evidence_reviewer_designations 
 CREATE UNIQUE INDEX evidence_reviewer_one_current ON public.evidence_reviewer_designations USING btree (project_id) WHERE (effective_to IS NULL);
 CREATE TRIGGER evidence_reviewer_designations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.evidence_reviewer_designations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER evidence_reviewer_designations_no_truncate BEFORE TRUNCATE ON public.evidence_reviewer_designations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
+CREATE TRIGGER evidence_reviewer_designations_person_only BEFORE INSERT OR UPDATE OF user_id ON public.evidence_reviewer_designations FOR EACH ROW EXECUTE FUNCTION role_holder_person_only();
 CREATE TRIGGER evidence_reviewer_designations_publish AFTER INSERT OR UPDATE ON public.evidence_reviewer_designations FOR EACH ROW EXECUTE FUNCTION module_event_trigger();
 CREATE TRIGGER evidence_reviewer_history_guard BEFORE DELETE OR UPDATE ON public.evidence_reviewer_designations FOR EACH ROW EXECUTE FUNCTION evidence_reviewer_history_guard();
 GRANT SELECT ON TABLE public.evidence_reviewer_designations TO authenticated;
@@ -1138,6 +1140,7 @@ CREATE TRIGGER memberships_ended_by_once BEFORE UPDATE ON public.memberships FOR
 CREATE TRIGGER memberships_guard BEFORE DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to', 'ended_by');
 CREATE TRIGGER memberships_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER memberships_no_truncate BEFORE TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
+CREATE TRIGGER memberships_person_only BEFORE INSERT OR UPDATE OF user_id ON public.memberships FOR EACH ROW EXECUTE FUNCTION role_holder_person_only();
 CREATE TRIGGER memberships_publish AFTER INSERT OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION module_event_trigger();
 GRANT SELECT ON TABLE public.memberships TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.memberships TO service_role;
@@ -1358,6 +1361,7 @@ CREATE UNIQUE INDEX org_admins_current_uq ON public.org_admins USING btree (user
 CREATE UNIQUE INDEX org_admins_one_current ON public.org_admins USING btree ((true)) WHERE (effective_to IS NULL);
 CREATE TRIGGER org_admins_guard BEFORE DELETE OR UPDATE ON public.org_admins FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to');
 CREATE TRIGGER org_admins_no_truncate BEFORE TRUNCATE ON public.org_admins FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
+CREATE TRIGGER org_admins_person_only BEFORE INSERT OR UPDATE OF user_id ON public.org_admins FOR EACH ROW EXECUTE FUNCTION role_holder_person_only();
 GRANT SELECT ON TABLE public.org_admins TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.org_admins TO service_role;
 
@@ -2275,7 +2279,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (320 names, 322 signatures): final definitions after all migrations
+-- Functions (321 names, 323 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3321,7 +3325,7 @@ begin
   perform maintenance_guard();
   lock table installation_settings in exclusive mode;
   v_resp := replay(p_request_id, 'cancel_owner_recovery', p_actor); if v_resp is not null then return v_resp; end if;
-  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
+  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- 0147, M3
   select email, decision_id into v_email, v_pending from owner_recovery_pending();
   if v_email is null then
     return jsonb_build_object('status', 'refused', 'reason',
@@ -4524,7 +4528,7 @@ begin
   perform maintenance_guard();
   perform set_config('cyberos.core_write', 'end_admission', true);   -- a declared core writer (0144, ADR-014 point 4)
   v_resp := replay(p_request_id, 'end_admission', p_actor); if v_resp is not null then return v_resp; end if;
-  if p_actor is null or not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
+  if p_actor is null or not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- M3
   if p_reason is null or btrim(p_reason) = '' or length(p_reason) > 1000 then
     raise exception 'ERR_UNPROCESSABLE: give the reason for ending this admission (1 to 1000 characters)' using errcode = 'P0001';
   end if;
@@ -5672,7 +5676,7 @@ begin
   -- the GOD record's lock next, before the rows locked below: end_admission takes it before the same rows (0147)
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
   v_resp := replay(p_request_id, 'hand_over_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
+  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- M3
   if p_to = p_actor then return jsonb_build_object('status', 'refused', 'reason', 'self'); end if;
   perform 1 from org_admins where effective_to is null for update;           -- end_admission's first row lock: waits for an end in flight (0135)
   if not is_admitted(p_to) then return jsonb_build_object('status', 'refused', 'reason', 'not-admitted'); end if;
@@ -6677,15 +6681,12 @@ begin
     returning id, decided_at into v_id, v_at;
   update installation_settings set owner_recovery_email = null, owner_recovery_started_at = null, owner_recovery_decision_id = null, updated_at = now()
     where id = 1 and owner_recovery_email is not null;
-  -- the outgoing owner's holding: on a handover they keep GOD as a holder until the new S revokes it (a row of their own when they
-  -- held it only as S); otherwise their holding as S ends with the role, and a row of their own stays until S revokes it
+  -- the outgoing owner's holding, on a handover and on an owner recovery alike (REQ-DIST-14, REQ-DIST-15: every GOD holding stays
+  -- as it is until the new owner revokes it): they keep GOD as a holder, a row of their own when they held it only as S, its
+  -- granter the outgoing S carrying their holding on in this act; a row they already had stays
   if v_from is not null and not exists (select 1 from god_holders where user_id = v_from and effective_to is null) then
-    if p_method = 'handover' then
-      insert into god_holders (user_id, granted_by) values (v_from, v_from) returning id into v_row;
-      perform god_holding_entry('grant', v_op, v_from, v_from, p_actor, 'god_holders', v_row);
-    else
-      perform god_holding_entry('revocation', v_op, v_from, null, p_actor, 'installation_decisions', v_id);
-    end if;
+    insert into god_holders (user_id, granted_by) values (v_from, v_from) returning id into v_row;
+    perform god_holding_entry('grant', v_op, v_from, v_from, p_actor, 'god_holders', v_row);
   end if;
   -- the new S holds GOD as S, without a grant (D-065, proposal 1)
   perform god_holding_entry('grant', v_op, p_to, null, p_actor, 'installation_decisions', v_id);
@@ -8588,8 +8589,10 @@ begin
   insert into service_credentials (identity, credential_sha256, expires_at, created_by) values (v_id, p_credential_sha256, p_expires_at, p_actor)
     returning id into v_cred;
   v_resp := jsonb_build_object('status', 'registered', 'identity_id', v_id, 'name', v_name, 'unattended', p_unattended,
-                               'credential_id', v_cred, 'expires_at', p_expires_at, 'credential_sha256', p_credential_sha256);
-  return log_and_return(p_request_id, 'register_service_identity', p_actor, v_resp);
+                               'credential_id', v_cred, 'expires_at', p_expires_at);
+  -- the digest only in this call's answer, never in request_log: a replay returns the logged answer, so the route shows no credential
+  perform log_and_return(p_request_id, 'register_service_identity', p_actor, v_resp);
+  return v_resp || jsonb_build_object('credential_sha256', p_credential_sha256);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.register_service_identity(p_name text, p_answerable uuid, p_unattended boolean, p_expires_at timestamp with time zone, p_credential_sha256 text, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -9402,6 +9405,20 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.revoke_god(p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
+-- role_holder_person_only
+CREATE OR REPLACE FUNCTION public.role_holder_person_only()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if exists (select 1 from users where id = new.user_id and kind = 'service') then
+    raise exception 'ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
+  end if;
+  return new;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.role_holder_person_only()
+
 -- rollback_adapter_migration
 CREATE OR REPLACE FUNCTION public.rollback_adapter_migration(p_project uuid, p_adapter text, p_probe jsonb, p_actor uuid, p_request_id uuid)
  RETURNS jsonb
@@ -9475,9 +9492,9 @@ begin
   -- a holder's rotation is a `credential` entry; the holding stays as it is (review round 2, N4)
   select * into h from god_holders where user_id = p_identity and effective_to is null;
   if found then perform god_holding_entry('credential', 'rotate_service_credential', p_identity, h.granted_by, p_actor, 'service_credentials', v_cred); end if;
-  v_resp := jsonb_build_object('status', 'rotated', 'identity_id', p_identity, 'credential_id', v_cred, 'expires_at', p_expires_at,
-                               'credential_sha256', p_credential_sha256);
-  return log_and_return(p_request_id, 'rotate_service_credential', p_actor, v_resp);
+  v_resp := jsonb_build_object('status', 'rotated', 'identity_id', p_identity, 'credential_id', v_cred, 'expires_at', p_expires_at);
+  perform log_and_return(p_request_id, 'rotate_service_credential', p_actor, v_resp);   -- the digest never in request_log (L1)
+  return v_resp || jsonb_build_object('credential_sha256', p_credential_sha256);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.rotate_service_credential(p_identity uuid, p_expires_at timestamp with time zone, p_credential_sha256 text, p_actor uuid, p_request_id uuid) TO service_role;
 
@@ -9656,7 +9673,8 @@ begin
   perform 1 from users where id = p_actor for share;
   if p_owner_kind = 'member' then perform 1 from profiles where id = p_profile for share; end if;
   if p_actor is null or not is_admitted(p_actor) or (p_owner_kind = 'organization' and not is_org_admin(p_actor)) then
-    return jsonb_build_object('status', 'refused', 'reason', 'not_owner');   -- REQ-KEY-03, REQ-KEY-04: nothing stored
+    return jsonb_build_object('status', 'refused', 'reason',   -- REQ-KEY-03, REQ-KEY-04: nothing stored (0147, M3)
+      case when p_actor is null or not is_admitted(p_actor) then 'core:not_admitted' else 'core:not_owner' end);
   end if;
   if not exists (select 1 from profiles where id = p_profile) then raise exception 'ERR_NOT_FOUND: no such profile' using errcode = 'P0001'; end if;
   v_provider := profile_key_provider(p_profile);
@@ -9988,7 +10006,7 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_member_keys', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
-    return jsonb_build_object('status', 'refused', 'reason', 'not_owner');   -- REQ-KEY-02: S only; nothing recorded
+    return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner');   -- REQ-KEY-02: S only; nothing recorded (0147, M3)
   end if;
   if p_allowed is null then raise exception 'ERR_UNPROCESSABLE: allowed must be true or false' using errcode = 'P0001'; end if;
   perform 1 from profiles where id = p_profile for update;   -- one decision at a time per profile

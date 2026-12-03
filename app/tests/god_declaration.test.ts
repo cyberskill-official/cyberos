@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { open, seed, type Db } from "./db";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
-  GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodRuleCode, type GodCode,
+  GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
 } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { TEAM_CODES } from "@/domain/team";
@@ -52,6 +52,35 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       expect(isGodCode(w.code), w.code).toBe(true);
       expect(w.text.startsWith(GOD_CODES[w.code as GodCode].sentence), `${w.code}: ${w.text}`).toBe(true);
     }
+  });
+  it("every [core:<code>] the functions raise is a GOD_CORE_CODES key, its text the declared sentence or the function's own words (review round 1, L3)", () => {
+    // the refusals patched by 0147 kept their own words after the code; each is accepted here by name, so a new one is seen
+    const OWN_WORDS = new Set([
+      "not_owner: not the organization owner",
+      "not_owner: only the organization owner adds a catalog entry (U-04)",
+      "not_owner: only the organization owner designates the evidence reviewer (DEC-073)",
+      "not_owner: only the organization owner enables or disables a profile (REQ-AI-01)",
+      "not_owner: only the organization owner loads the seed",
+      "not_owner: only the organization owner runs a recovery import",
+      "not_owner: only the organization owner sees the seed load",
+      "not_owner: only the organization owner starts or ends recovery (DEC-126)",
+    ]);
+    const written = [...snapshot.matchAll(/\[core:([a-z_]+)\]( ?)((?:[^']|'')*)'/g)].map((m) => ({ code: m[1], spaced: m[2], text: m[3].replace(/''/g, "'") }));
+    expect(written.map((w) => w.code)).toEqual(expect.arrayContaining(["not_owner", "not_admitted"]));
+    const own: string[] = [];
+    for (const w of written) {
+      expect(isGodCoreCode(w.code), w.code).toBe(true);
+      expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
+      const sentence = GOD_CORE_CODES[w.code as keyof typeof GOD_CORE_CODES];
+      if (w.text === sentence || w.text.startsWith(`${sentence.replace(/\.$/, "")}:`)) continue;   // the sentence, or it and a clause after it
+      own.push(`${w.code}: ${w.text}`);
+    }
+    expect(own.sort()).toEqual([...OWN_WORDS].sort());
+    // the status form's reasons (`'reason', 'core:<code>'`) are declared too
+    const reasons = [...snapshot.matchAll(/'core:([a-z_]+)'/g)].map((m) => m[1]);
+    expect(reasons.length).toBeGreaterThanOrEqual(5);
+    for (const r of reasons) expect(isGodCoreCode(r), r).toBe(true);
+    expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
   it("the codes never set aside are U-60 A's two and the record's own, qualified as god: codes (review round 1, M2)", () => {
     expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:god_record_append_only", "god:not_owner", "god:statement_not_approved"]);

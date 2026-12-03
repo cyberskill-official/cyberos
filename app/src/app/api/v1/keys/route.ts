@@ -2,7 +2,7 @@
 // allows member keys; DELETE {profileId, requestId} — they remove it (T-KEYS01-03; REQ-KEY-03, REQ-KEY-07, REQ-KEY-08; ADR-010
 // point 3). The owner is always the session's actor: no body field names another person, so nobody saves, replaces or removes
 // another person's key here. The key arrives once, in this body, never in the address; it is encrypted before it reaches the
-// database and never returned: the answer is the slot's state and time. 200 · 401 · 403 not_owner (not admitted) ·
+// database and never returned: the answer is the slot's state and time. 200 · 401 · 403 `core:not_admitted` on a save (not admitted), not_owner on a removal ·
 // 403 member_keys_not_allowed · 503 key_unavailable (no key-encryption key configured) · 404 · 422.
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

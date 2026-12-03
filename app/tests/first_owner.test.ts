@@ -452,7 +452,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
         ["an anonymous account", await admitted("anon", { anonymous: true }), "not-a-person"],
       );
       const before = await world();
-      expect(await handOver(heir, other), "a non-S").toEqual({ status: "refused", reason: "not-owner" });
+      expect(await handOver(heir, other), "a non-S").toEqual({ status: "refused", reason: "core:not_owner" });
       for (const [what, to, reason] of cases) expect(await handOver(to, s), what).toEqual({ status: "refused", reason });
       expect(await world()).toEqual(before);
     });
@@ -490,7 +490,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       await db.exec("rollback to savepoint former");
       await expect(rpc("grant_god", [heir, s, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
       await db.exec("rollback to savepoint former");
-      expect(await handOver(heir, s)).toEqual({ status: "refused", reason: "not-owner" });
+      expect(await handOver(heir, s)).toEqual({ status: "refused", reason: "core:not_owner" });
       expect(await rpc("is_admitted", [s])).toBe(true);
       expect(await handOver(heir, s, req)).toEqual(r);
       expect(await world()).toEqual(after);
@@ -508,7 +508,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       const a = await admitted("first.heir"); const b = await admitted("second.heir");
       const rs = await Promise.all([handOver(a, s), handOver(b, s)]);
       expect(rs.map((r) => r.status).sort()).toEqual(["moved", "refused"]);
-      expect(rs.find((r) => r.status === "refused")).toEqual({ status: "refused", reason: "not-owner" });
+      expect(rs.find((r) => r.status === "refused")).toEqual({ status: "refused", reason: "core:not_owner" });
       expect(await count(`org_admins where effective_to is null`)).toBe(1);
       expect(await count(`installation_decisions where method = 'handover'`)).toBe(1);
     });
@@ -562,7 +562,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
         await new Promise((r) => setTimeout(r, 50));
       }
       await sa.query("commit");
-      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "not-owner" });
+      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "core:not_owner" });
     });
     expect(await currentOwner()).toEqual([a]);
   });
@@ -771,7 +771,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       const email = await emailOf(heir);
       const started = await start(email);
       const before = await world();
-      for (const who of [member, heir, randomUUID()]) expect(await cancel(who, started.decision_id)).toEqual({ status: "refused", reason: "not-owner" });
+      for (const who of [member, heir, randomUUID()]) expect(await cancel(who, started.decision_id)).toEqual({ status: "refused", reason: "core:not_owner" });
       expect(await world()).toEqual(before);
       const req = randomUUID();
       const r = await cancel(s, started.decision_id, req);
@@ -871,7 +871,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
         await new Promise((r) => setTimeout(r, 50));
       }
       await sa.query("commit");
-      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "not-owner" });
+      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "core:not_owner" });
     });
     expect(await currentOwner()).toEqual([heir]);
     expect(await pending()).toMatchObject({ email: null });

@@ -141,6 +141,14 @@ export const GOD_CORE_CODES = {
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
+/** The core code a status-form refusal answers as its reason (`{status: 'refused', reason: 'core:not_owner'}`; migration 0147,
+ *  review round 1, M3), read against the declaration; null for any other reason. */
+export const coreReasonCode = (reason: unknown): GodCoreCode | null =>
+  typeof reason === "string" && reason.startsWith("core:") && isGodCoreCode(reason.slice(5)) ? (reason.slice(5) as GodCoreCode) : null;
+/** A status-form refusal with a core code, answered as the raised form is (_lib.ts, errors.ts): 403 FORBIDDEN, the qualified code
+ *  as the reason, and the message the database writes after the code, the declared sentence. */
+export const coreRefusalAnswer = (c: GodCoreCode) =>
+  ({ error: "FORBIDDEN", reason: `core:${c}`, message: `[core:${c}] ${GOD_CORE_CODES[c]}` }) as const;
 // Built on first use, not at load: errors.ts imports this file and modules.ts imports errors.ts, so modules.ts may still be loading
 // when this file is (the import cycle is safe only while each side reads the other inside functions).
 let ruleCodes: Readonly<Record<string, RuleText>> | null = null;

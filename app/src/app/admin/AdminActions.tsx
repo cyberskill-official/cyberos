@@ -112,13 +112,16 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
 /** S hands the organization owner role to an admitted person (REQ-DIST-14, AC-64; migration 0110): choose the person, then type
  *  their address to confirm; the button names them and stays disabled until the typed address is theirs. The people who may record
  *  rule overrides are listed beside it: they keep that right after the handover, and the new owner holds it as owner, without a grant
- *  (SPEC v0.18 REQ-GOD-01, superseding DEC-262 for who holds GOD).
+ *  (SPEC v0.18 REQ-GOD-01, superseding DEC-262 for who holds GOD). The list names every current holder, the agents and service
+ *  identities among them marked "(agent)" as the role list marks them (REQ-DIST-14: the handover screen names the current GOD
+ *  holders; review round 1, M2).
  *  On success the refreshed page no longer shows the owner's controls (the result is announced by the page's region). */
 /** The typed confirmation names the chosen person: their address, ignoring case and surrounding spaces. */
 export const confirmsName = (email: string, typed: string): boolean => typed.trim().toLowerCase() === email.trim().toLowerCase();
-export function OwnerHandover({ users }: { users: AdminUser[] }) {
+export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; identities?: AdminIdentity[] }) {
   const { run, region, busy } = useAdminAction();
-  const candidates = users.filter((u) => !u.is_org_admin); const holders = users.filter((u) => u.is_god).map((u) => u.email);
+  const candidates = users.filter((u) => !u.is_org_admin);
+  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...identities.filter((i) => i.is_god).map((i) => `${i.name} (agent)`)];
   // the person shown, named and sent is one value: the choice while it is listed, else the first listed (selectedDraft)
   const [chosen, setChosen] = useState(candidates[0]?.user_id ?? ""); const [typed, setTyped] = useState("");
   const toId = selectedDraft(chosen, candidates.map((c) => ({ id: c.user_id }))); const to = candidates.find((c) => c.user_id === toId);

@@ -115,7 +115,7 @@ export default async function AdminPage(props?: AdminProps) {
       </section>
       <Panel title="Rule override right">
         <p>Who may record an override of a process rule.</p>
-        <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
+        <details><summary>About this right</summary><small>The GOD role: the organization owner holds it while owner and grants it to a person or, on the owner&apos;s responsibility, an agent or service identity. A GOD act may set aside any rule, integrity rules included, once the statement of its risks is approved; each grant, revocation and act is an entry of the GOD record, which no act rewrites.</small></details>
         {/* the role list names every holder and marks which are agents (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner, holds it as owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} {!u.is_org_admin && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}
           {(v.identities ?? []).filter((i) => i.is_god).map((i) => <li key={i.user_id}>{i.name} (agent) — may record overrides</li>)}</ul>
@@ -142,7 +142,7 @@ export default async function AdminPage(props?: AdminProps) {
         <Panel title="Owner handover">
           <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
             with you, them and the time; your past actions stay as they are, and admissions, memberships, approvers and evidence reviewers do not change.</p>
-          <OwnerHandover users={v.users} />
+          <OwnerHandover users={v.users} identities={v.identities ?? []} />
         </Panel>
       </section>
       </>)}

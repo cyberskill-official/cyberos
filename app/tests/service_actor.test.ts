@@ -58,18 +58,20 @@ describe("the identity is the actor passed to the database (review round 2, N9)"
 });
 
 describe("it is stored as an actor where a person is (ADR-016 point 1)", () => {
-  it("every foreign key naming a person points at users(id), and no trigger limits those keys to persons", async () => {
+  it("every foreign key naming a person points at users(id), and no trigger limits those keys to persons as actors", async () => {
     const fks = (await state.db!.query<{ tbl: string; col: string }>(`
       select c.conrelid::regclass::text as tbl, a.attname as col
         from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
        where c.contype = 'f' and c.confrelid = 'public.users'::regclass`)).rows;
     expect(fks.length).toBeGreaterThan(40);
-    // a check constraint cannot read users, so a limit to persons would be a trigger reading the kind: the only one is the
-    // standing statement's check (REQ-GOD-03), which refuses a service holder's row without its statement, not an identity as actor
+    // a check constraint cannot read users, so a limit to persons would be a trigger reading the kind: the only ones are the
+    // standing statement's check (REQ-GOD-03), which refuses a service holder's row without its statement, and the role tables'
+    // check of the role's holder, never its actor (role_holder_person_only on org_admins, memberships, approver_assignments and
+    // evidence_reviewer_designations' user_id: never S, no membership or role; review round 1, L8)
     const limits = (await state.db!.query<{ fn: string }>(`
       select distinct p.proname as fn from pg_trigger t join pg_proc p on p.oid = t.tgfoid
        where not t.tgisinternal and p.prosrc ~ $1 order by 1`, ["\\mkind\\M[\\s\\S]*'(person|service)'"])).rows.map((x) => x.fn);
-    expect(limits).toEqual(["god_holders_service_statement"]);
+    expect(limits).toEqual(["god_holders_service_statement", "role_holder_person_only"]);
     // the identity's row satisfies them: a users row like any other, of kind service, never admitted
     expect((await state.db!.query(`select kind, admitted_at from users where id = $1`, [identity])).rows).toEqual([{ kind: "service", admitted_at: null }]);
   });

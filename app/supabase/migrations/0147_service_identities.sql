@@ -21,8 +21,11 @@
 --                       S's (`[core:not_owner]` for anyone else). Registration takes a credential's digest from the route and
 --                       stores it; rotation ends the current credential at once and stores the new one, and for an identity that
 --                       holds GOD appends a `credential` entry, the holding left as it is (review round 2, N4); retirement ends
---                       the credential and any holding, appending a revocation entry for a holding (REQ-GOD-01). Each takes the
---                       GOD record's lock before its first write (ADR-016 point 2; revision v0.26.1).
+--                       the credential and any holding, appending a revocation entry for a holding (REQ-GOD-01). Rotation and
+--                       retirement take the GOD record's lock before their first write (ADR-016 point 2; revision v0.26.1);
+--                       registration writes no holding and no entry, so it takes none. None of them writes the credential's digest
+--                       to request_log: the answer of the call that stored it carries the digest (the route shows the credential
+--                       only when the digest is its own), the logged answer, which a replay returns, does not (review round 1, L1).
 -- resolve_service_credential
 --                       the service role's lookup for _lib.ts: the identity, the stored digest (which _lib.ts compares with the
 --                       presented one in constant time) and whether the credential is still usable (not ended, not expired,
@@ -38,9 +41,11 @@
 -- is_current_god        S first (S holds GOD while S, REQ-GOD-01), then a current row whose holder is an admitted person or an
 --                       identity not retired.
 -- move_org_admin        D-065 and proposal 1 supersede DEC-262 for who holds GOD (REQ-GOD-01, REQ-DIST-14): the new S's holding
---                       as S is a `grant` entry with no granter; on a handover the outgoing owner keeps GOD as a holder, a row of
---                       their own (and a `grant` entry) when they held it only as S; on an owner recovery (REQ-DIST-15) the
---                       outgoing owner's holding as S ends, a revocation entry, and a row of their own stays until S revokes it.
+--                       as S is a `grant` entry with no granter; on a handover and on an owner recovery alike (REQ-DIST-15: every
+--                       GOD holding stays as it is until the new owner revokes it; AC-65) the outgoing owner keeps GOD as a holder,
+--                       a row of their own (and a `grant` entry) when they held it only as S, and a row they already had stays.
+--                       That row's granter is the outgoing S, whose holding as S it carries on in the same act; the entry's
+--                       approver is the act's actor (the outgoing S on a handover, the new S at the recovered sign-in).
 -- end_admission         0145's definition, taking the GOD record's lock before its first write and appending a revocation entry
 --                       when it ends a holding (REQ-GOD-01); its `only-god-holder` refusal is gone: S holds GOD while S, so no
 --                       other holder is ever the only one (spec §2 matrix, SPEC v0.18).
@@ -51,8 +56,16 @@
 --                       the refusals an identity meets for being neither S nor an admitted person raise these declared rule codes
 --                       (app/src/domain/god.ts, GOD_CORE_CODES; REQ-GOD-02): every function that refused with a bare or plain
 --                       `ERR_FORBIDDEN` after `not is_org_admin(p_actor)` or `not is_admitted(p_actor)` is patched below, its
---                       signature, body and grants otherwise unchanged. A refusal that answers not found stays uncoded (DEC-160);
+--                       signature, body and grants otherwise unchanged. A function that answers its refusal as a status
+--                       (`{status: 'refused', reason}`) answers the code as its reason, `core:not_owner` or `core:not_admitted`,
+--                       which the routes answer as the raised form is answered (review round 1, M3): end_admission,
+--                       hand_over_org_admin, cancel_owner_recovery, set_member_keys and save_provider_key (`core:not_admitted`
+--                       for an actor not admitted, `core:not_owner` for the organization's key by anyone but S), redefined below
+--                       with their signatures and grants unchanged. A refusal that answers not found stays uncoded (DEC-160);
 --                       the membership and role refusals come with T-GOD02-04.
+-- org_admins, memberships, approver_assignments, evidence_reviewer_designations
+--                       refuse a row naming a service identity, by any writer, the service role's direct write included
+--                       (ADR-016 point 1: never S, no membership or role; review round 1, L8): `[core:not_admitted]`.
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the identity as an actor
@@ -247,8 +260,10 @@ begin
   insert into service_credentials (identity, credential_sha256, expires_at, created_by) values (v_id, p_credential_sha256, p_expires_at, p_actor)
     returning id into v_cred;
   v_resp := jsonb_build_object('status', 'registered', 'identity_id', v_id, 'name', v_name, 'unattended', p_unattended,
-                               'credential_id', v_cred, 'expires_at', p_expires_at, 'credential_sha256', p_credential_sha256);
-  return log_and_return(p_request_id, 'register_service_identity', p_actor, v_resp);
+                               'credential_id', v_cred, 'expires_at', p_expires_at);
+  -- the digest only in this call's answer, never in request_log: a replay returns the logged answer, so the route shows no credential
+  perform log_and_return(p_request_id, 'register_service_identity', p_actor, v_resp);
+  return v_resp || jsonb_build_object('credential_sha256', p_credential_sha256);
 end $$;
 grant execute on function register_service_identity(text, uuid, boolean, timestamptz, text, uuid, uuid) to service_role;
 
@@ -278,9 +293,9 @@ begin
   -- a holder's rotation is a `credential` entry; the holding stays as it is (review round 2, N4)
   select * into h from god_holders where user_id = p_identity and effective_to is null;
   if found then perform god_holding_entry('credential', 'rotate_service_credential', p_identity, h.granted_by, p_actor, 'service_credentials', v_cred); end if;
-  v_resp := jsonb_build_object('status', 'rotated', 'identity_id', p_identity, 'credential_id', v_cred, 'expires_at', p_expires_at,
-                               'credential_sha256', p_credential_sha256);
-  return log_and_return(p_request_id, 'rotate_service_credential', p_actor, v_resp);
+  v_resp := jsonb_build_object('status', 'rotated', 'identity_id', p_identity, 'credential_id', v_cred, 'expires_at', p_expires_at);
+  perform log_and_return(p_request_id, 'rotate_service_credential', p_actor, v_resp);   -- the digest never in request_log (L1)
+  return v_resp || jsonb_build_object('credential_sha256', p_credential_sha256);
 end $$;
 grant execute on function rotate_service_credential(uuid, timestamptz, text, uuid, uuid) to service_role;
 
@@ -340,15 +355,12 @@ begin
     returning id, decided_at into v_id, v_at;
   update installation_settings set owner_recovery_email = null, owner_recovery_started_at = null, owner_recovery_decision_id = null, updated_at = now()
     where id = 1 and owner_recovery_email is not null;
-  -- the outgoing owner's holding: on a handover they keep GOD as a holder until the new S revokes it (a row of their own when they
-  -- held it only as S); otherwise their holding as S ends with the role, and a row of their own stays until S revokes it
+  -- the outgoing owner's holding, on a handover and on an owner recovery alike (REQ-DIST-14, REQ-DIST-15: every GOD holding stays
+  -- as it is until the new owner revokes it): they keep GOD as a holder, a row of their own when they held it only as S, its
+  -- granter the outgoing S carrying their holding on in this act; a row they already had stays
   if v_from is not null and not exists (select 1 from god_holders where user_id = v_from and effective_to is null) then
-    if p_method = 'handover' then
-      insert into god_holders (user_id, granted_by) values (v_from, v_from) returning id into v_row;
-      perform god_holding_entry('grant', v_op, v_from, v_from, p_actor, 'god_holders', v_row);
-    else
-      perform god_holding_entry('revocation', v_op, v_from, null, p_actor, 'installation_decisions', v_id);
-    end if;
+    insert into god_holders (user_id, granted_by) values (v_from, v_from) returning id into v_row;
+    perform god_holding_entry('grant', v_op, v_from, v_from, p_actor, 'god_holders', v_row);
   end if;
   -- the new S holds GOD as S, without a grant (D-065, proposal 1)
   perform god_holding_entry('grant', v_op, p_to, null, p_actor, 'installation_decisions', v_id);
@@ -368,7 +380,7 @@ begin
   -- the GOD record's lock next, before the rows locked below: end_admission takes it before the same rows (0147)
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
   v_resp := replay(p_request_id, 'hand_over_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
+  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- M3
   if p_to = p_actor then return jsonb_build_object('status', 'refused', 'reason', 'self'); end if;
   perform 1 from org_admins where effective_to is null for update;           -- end_admission's first row lock: waits for an end in flight (0135)
   if not is_admitted(p_to) then return jsonb_build_object('status', 'refused', 'reason', 'not-admitted'); end if;
@@ -377,7 +389,8 @@ begin
   return log_and_return(p_request_id, 'hand_over_org_admin', p_actor, v_resp);
 end $$;
 
--- 0145's end_admission: the GOD record's lock before the first write, a revocation entry for an ended holding, no only-holder refusal
+-- 0145's end_admission: the GOD record's lock before the first write, a revocation entry for an ended holding, no only-holder
+-- refusal, and its refusal of anyone but S coded `core:not_owner` (review round 1, M3)
 create or replace function end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; v_email text; v_admitted timestamptz; v_refusal text; v_decision uuid;
@@ -386,7 +399,7 @@ begin
   perform maintenance_guard();
   perform set_config('cyberos.core_write', 'end_admission', true);   -- a declared core writer (0144, ADR-014 point 4)
   v_resp := replay(p_request_id, 'end_admission', p_actor); if v_resp is not null then return v_resp; end if;
-  if p_actor is null or not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
+  if p_actor is null or not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- M3
   if p_reason is null or btrim(p_reason) = '' or length(p_reason) > 1000 then
     raise exception 'ERR_UNPROCESSABLE: give the reason for ending this admission (1 to 1000 characters)' using errcode = 'P0001';
   end if;
@@ -523,3 +536,47 @@ begin
   if patched = def then raise exception '0147: resume_view''s waiting count was not found'; end if;
   execute patched;
 end $patch$;
+
+-- the status-form refusals of anyone but S, and of an actor not admitted, answer the declared code as their reason (review round 1,
+-- M3): each redefined from its own definition, so signature, SECURITY DEFINER, search_path, body and grants are otherwise unchanged
+do $patch$
+declare f record; def text; patched text;
+begin
+  for f in select * from (values
+      ('public.cancel_owner_recovery(uuid, uuid, uuid)',
+       $a$if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;$a$,
+       $b$if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- 0147, M3$b$),
+      ('public.set_member_keys(uuid, boolean, text, uuid, uuid)',
+       $a$return jsonb_build_object('status', 'refused', 'reason', 'not_owner');   -- REQ-KEY-02: S only; nothing recorded$a$,
+       $b$return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner');   -- REQ-KEY-02: S only; nothing recorded (0147, M3)$b$),
+      ('public.save_provider_key(uuid, uuid, text, text, text, integer, uuid, uuid)',
+       $a$return jsonb_build_object('status', 'refused', 'reason', 'not_owner');   -- REQ-KEY-03, REQ-KEY-04: nothing stored$a$,
+       $b$return jsonb_build_object('status', 'refused', 'reason',   -- REQ-KEY-03, REQ-KEY-04: nothing stored (0147, M3)
+      case when p_actor is null or not is_admitted(p_actor) then 'core:not_admitted' else 'core:not_owner' end);$b$)
+    ) as t(fn, before, after) loop
+    def := pg_get_functiondef(f.fn::regprocedure);
+    patched := replace(def, f.before, f.after);
+    if patched = def or (length(patched) - length(def)) <> (length(f.after) - length(f.before)) then
+      raise exception '0147: % has not exactly one status refusal to code', f.fn;
+    end if;
+    execute patched;
+  end loop;
+end $patch$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- never S, no membership, no role (ADR-016 point 1; REQ-GOD-02; review round 1, L8): a row of these naming a service identity is
+-- refused whoever writes it, the service role's direct write included; the functions refuse it earlier, for not being admitted
+create or replace function role_holder_person_only() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if exists (select 1 from users where id = new.user_id and kind = 'service') then
+    raise exception 'ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke execute on function role_holder_person_only() from public, anon, authenticated, service_role;
+create trigger org_admins_person_only before insert or update of user_id on org_admins for each row execute function role_holder_person_only();
+create trigger memberships_person_only before insert or update of user_id on memberships for each row execute function role_holder_person_only();
+create trigger approver_assignments_person_only before insert or update of user_id on approver_assignments for each row execute function role_holder_person_only();
+create trigger evidence_reviewer_designations_person_only before insert or update of user_id on evidence_reviewer_designations
+  for each row execute function role_holder_person_only();

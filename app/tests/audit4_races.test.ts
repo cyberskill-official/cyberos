@@ -164,12 +164,12 @@ describe.skipIf(!REMOTE)("SDD-KEYS-01 races on real Postgres (staging): a member
     (await db.query(`select 1 from provider_keys where profile_id = $1 and owner_kind = 'member' and owner_user = $2`, [k.profile, k.user])).rows.length;
   const ok = (b: Settled) => { if (!b.ok) throw b.e; return b.r; };
 
-  it("a save waiting on an admission end is refused not_owner; nothing is stored", async () => {
+  it("a save waiting on an admission end is refused core:not_admitted; nothing is stored", async () => {
     const k = await keys();
     await withSessions(db, 2, async ([a, b]) => {
       const r = await race(a, b, endAdmission(k), save(k));
       expect(r.a.status).toBe("ended");
-      expect(ok(r.b)).toMatchObject({ status: "refused", reason: "not_owner" });
+      expect(ok(r.b)).toMatchObject({ status: "refused", reason: "core:not_admitted" });
     });
     expect(await memberKeys(k)).toBe(0);
   });

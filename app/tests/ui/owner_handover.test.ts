@@ -15,7 +15,7 @@ import { when } from "@/ui/ItemList";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
   forbidden: () => { throw new Error("403 forbidden page"); }, notFound: () => { throw new Error("404 page"); } }));
-import { OwnerHandover, OwnerRecoveryCancel, confirmsName, type AdminUser } from "@/app/admin/AdminActions";
+import { OwnerHandover, OwnerRecoveryCancel, confirmsName, type AdminIdentity, type AdminUser } from "@/app/admin/AdminActions";
 import AdminPage from "@/app/admin/page";
 import { POST as handover } from "@/app/api/v1/admin/owner/handover/route";
 import { POST as cancelRecovery } from "@/app/api/v1/admin/owner/recovery/cancel/route";
@@ -49,6 +49,17 @@ describe("the handover control (AC-64)", () => {
     expect(onScreen(renderToStaticMarkup(createElement(OwnerHandover, { users: [user(1, { is_org_admin: true }), user(2)] })))).toContain("rule overrides now: nobody.");
     expect(onScreen(html)).not.toMatch(/\bGOD\b/);
     expect(onScreen(html)).not.toMatch(RULE_IDS);
+  });
+  it("names every current holder, the agents and service identities among them marked as agents (REQ-DIST-14, REQ-GOD-01; review round 1, M2)", () => {
+    const identity = (n: number, is_god: boolean, retired_at: string | null = null): AdminIdentity => ({ user_id: `s${n}`, name: `nightly agent ${n}`, kind: "agent",
+      answerable_email: "person1@example.test", unattended: true, created_at: "2026-11-01T00:00:00Z", retired_at, credential_expires_at: null, is_god,
+      standing_statement_sha256: is_god ? "a".repeat(64) : null });
+    const withAgents = onScreen(renderToStaticMarkup(createElement(OwnerHandover, { users, identities: [identity(1, true), identity(2, false), identity(3, false, "2026-11-02T00:00:00Z")] })));
+    expect(withAgents).toContain("People who may record rule overrides now: person1@example.test, person3@example.test, nightly agent 1 (agent).");
+    expect(withAgents).not.toContain("nightly agent 2");
+    // only an agent holding it: it is named, so the list never reads "nobody" while an agent holds the right
+    expect(onScreen(renderToStaticMarkup(createElement(OwnerHandover, { users: [user(1, { is_org_admin: true }), user(2)], identities: [identity(1, true)] }))))
+      .toContain("rule overrides now: nightly agent 1 (agent).");
   });
 
   it("with nobody to take the role it says so and offers no button", () => {
@@ -86,9 +97,13 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen (
 
   it("shows S the section with the override-right holders; after the handover the former owner sees no owner control", async () => {
     as(U.stephen);
+    // an identity holding the right is named among the holders on the page as well (review round 1, M2)
+    const agent = (await state.db!.query<{ r: { identity_id: string } }>(`select register_service_identity('handover agent', $1, true, now() + interval '30 days', $2, $1, $3) as r`,
+      [U.stephen, "c".repeat(64), randomUUID()])).rows[0].r.identity_id;
+    await state.db!.query(`select grant_god($1, 'The risks of acting unattended (R-54).', $2, $3)`, [agent, U.stephen, randomUUID()]);
     const before = await admin();
     expect(before).toContain('<section id="owner-handover">');
-    expect(onScreen(before)).toContain("People who may record rule overrides now: approver.synthetic@example.test.");
+    expect(onScreen(before)).toContain("People who may record rule overrides now: approver.synthetic@example.test, handover agent (agent).");
     expect(before).toContain(`Hand over the organization owner role to `);
     expect(onScreen(before)).not.toMatch(RULE_IDS);
     expect((await res(handover(req("POST", { userId: heir, requestId: randomUUID() })))).status).toBe(200);

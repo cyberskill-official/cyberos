@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { InstallationConfigError, providerKeyEncryptionKeys, type ProviderKeks } from "@/config/installation";
 import { DomainError, fromPostgres } from "./errors";
+import { coreReasonCode, coreRefusalAnswer, type GodCoreCode } from "./god";
 
 /** A slot's states as every screen shows them (REQ-KEY-07): none and removed are the absence of a row (removed has its history). */
 export const SLOT_STATES = ["none", "saved", "invalid", "removed"] as const;
@@ -25,7 +26,10 @@ export const KEY_EVENTS = ["saved", "replaced", "removed", "marked_invalid"] as 
  *  operator's reset when the key-encryption key is lost. */
 export const REMOVAL_CAUSES = ["removed_by_owner", "withdrawn", "admission_ended", "removed_by_s", "restored", "kek_unavailable"] as const;
 export type RemovalCause = (typeof REMOVAL_CAUSES)[number];
-/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. */
+/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `not_owner` is remove_provider_key's (not
+ *  the key's owner); a save refused for an actor not admitted, or the organization's key saved by anyone but S, and S's member-key
+ *  permission refused to anyone but S answer the core codes instead (`core:not_admitted`, `core:not_owner`; migration 0147, review
+ *  round 1, M3), which keyAnswer answers as the raised form is. */
 export const KEY_REFUSALS = ["member_keys_not_allowed", "key_unavailable", "key_invalid", "not_owner"] as const;
 export type KeyRefusal = (typeof KEY_REFUSALS)[number];
 /** The reasons a request on a cloud profile is refused for its key or requester (REQ-KEY-06), among inference_jobs' refusal reasons
@@ -83,7 +87,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
-export type KeyRefused = { status: "refused"; reason: KeyRefusal };
+export type KeyRefused = { status: "refused"; reason: KeyRefusal | `core:${GodCoreCode}` };
 export type SaveKeyResult = { status: "saved" | "replaced"; state: "saved"; saved_at: string } | KeyRefused;
 /** Saves or replaces the organization's key (S) or the actor's own key for a cloud profile: a new row id, generated here before
  *  encrypting, bound into the ciphertext. Answers the slot's state and time only. */
@@ -130,7 +134,9 @@ export async function decryptForSend(db: SupabaseClient, keyId: string, keks: Pr
 /** The HTTP status of each refusal code; the body names the code (DEC-248 clause 4). */
 export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { not_owner: 403, member_keys_not_allowed: 403, key_invalid: 409, key_unavailable: 503 };
 /** A key action's answer: the refusal with its code and status, else the state and time with 200. Never a key. */
-export const keyAnswer = (r: { status: string; reason?: unknown }) => r.status === "refused"
+export const keyAnswer = (r: { status: string; reason?: unknown }) => r.status === "refused" && coreReasonCode(r.reason)
+  ? NextResponse.json({ ...r, ...coreRefusalAnswer(coreReasonCode(r.reason)!) }, { status: 403, headers: { "cache-control": "no-store" } })
+  : r.status === "refused"
   ? NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason as KeyRefusal] }, { status: KEY_REFUSAL_STATUS[r.reason as KeyRefusal] ?? 403, headers: { "cache-control": "no-store" } })
   : NextResponse.json(r, { headers: { "cache-control": "no-store" } });
 /** A key is accepted only in the body of one request, never in an address (REQ-KEY-08): a key route refuses any query string. */

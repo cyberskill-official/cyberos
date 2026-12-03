@@ -67,7 +67,7 @@ describe("AC-64 the handover route", () => {
     const service = randomUUID(); ids.push(service);
     await q(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [service, unique("agent")]);
     const cases: Array<[string, string, string, number, string]> = [
-      ["a non-S", U.demo, heir, 403, "not-owner"],
+      ["a non-S", U.demo, heir, 403, "core:not_owner"],
       ["oneself", U.stephen, U.stephen, 422, "self"],
       ["a person not admitted", U.stephen, await person("waiting", { admitted: false }), 422, "not-admitted"],
       ["an account with a password", U.stephen, pw, 422, "other-identity"],
@@ -82,7 +82,9 @@ describe("AC-64 the handover route", () => {
       as(actor);
       const r = await post({ userId: to, requestId: rid() });
       expect(r.status, what).toBe(status);
-      expect(r.body, what).toEqual({ error: status === 403 ? "FORBIDDEN" : "UNPROCESSABLE", reason, message: HANDOVER_REFUSALS[reason as keyof typeof HANDOVER_REFUSALS] });
+      // anyone but S: the declared core code, answered as the raised form is (0147, review round 1, M3)
+      const message = HANDOVER_REFUSALS[reason as keyof typeof HANDOVER_REFUSALS];
+      expect(r.body, what).toEqual({ error: status === 403 ? "FORBIDDEN" : "UNPROCESSABLE", reason, message: status === 403 ? `[core:not_owner] ${message}` : message });
     }
     as(null); expect((await post({ userId: heir, requestId: rid() })).status).toBe(401);
     as(U.stephen); expect((await post({ userId: "nope", requestId: rid() })).status).toBe(422);
@@ -123,7 +125,7 @@ describe("AC-64 the handover route", () => {
     expect((await res(admit(req("POST", { userId: U.pending, email: "pending@example.test", requestId: rid() })))).status).toBe(403);
     expect((await res(grants(req("POST", { userId: U.demo, requestId: rid() })))).status).toBe(403);
     const h = await post({ userId: U.demo, requestId: rid() });
-    expect(h.status).toBe(403); expect(h.body.reason).toBe("not-owner");
+    expect(h.status).toBe(403); expect(h.body.reason).toBe("core:not_owner");
     expect(await world()).toEqual(before);
     expect((await q(`select is_admitted($1) as a`, [U.stephen])).rows[0].a).toBe(true);
   });
@@ -133,7 +135,7 @@ describe("AC-64 the handover route", () => {
     const a = await person("next.a"); const b = await person("next.b");
     const rs = await Promise.all([post({ userId: a, requestId: rid() }), post({ userId: b, requestId: rid() })]);
     expect(rs.map((r) => r.status).sort()).toEqual([200, 403]);
-    expect(rs.find((r) => r.status === 403)!.body.reason).toBe("not-owner");
+    expect(rs.find((r) => r.status === 403)!.body.reason).toBe("core:not_owner");
     expect((await q(`select count(*)::int as n from org_admins where effective_to is null`)).rows[0].n).toBe(1);
   });
 

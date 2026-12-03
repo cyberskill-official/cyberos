@@ -2,6 +2,7 @@
 // Every write is a transition function; this module carries no authority.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import { GOD_CORE_CODES } from "./god";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function requireUuid(v: unknown, name: string): string {
@@ -51,7 +52,8 @@ export type OwnerRecoveryView = { pending: false }
   | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
 /** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
 export const OWNER_RECOVERY_CANCEL_REFUSALS = {
-  "not-owner": "Only the current organization owner can cancel an owner recovery",
+  // anyone but S: the declared core code and its sentence, answered as the raised form is (migration 0147, review round 1, M3)
+  "core:not_owner": GOD_CORE_CODES.not_owner,
   none: "No owner recovery is pending",
   lapsed: "The owner recovery has already lapsed; nothing is pending",
   replaced: "The operator replaced that owner recovery with a new one, which is still pending; check the one shown now and cancel it if you did not expect it",
@@ -74,7 +76,7 @@ export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId:
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`
 // and changes nothing; the sentence for each is here, the screen and the route read it.
 export const HANDOVER_REFUSALS = {
-  "not-owner": "Only the current organization owner can hand over the role",
+  "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   self: "You already hold the organization owner role; choose another person",
   "not-admitted": "That person is not admitted; admit them first",
   "not-a-person": "That account is not a person who signs in (an AI or service identity cannot hold the role)",
@@ -120,12 +122,11 @@ export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, a
 // act), ends their memberships, revokes a GOD holding of theirs and their paired devices, ends their queued and handed-out requests
 // refused, and removes their AI keys. A refusal names its state in `reason` and changes nothing; the sentence for each is here.
 export const ADMISSION_END_REFUSALS = {
-  "not-owner": "Only the organization owner can end a person's admission",
+  "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   "not-admitted": "That person is not admitted; nothing to end",
   owner: "That person is the organization owner; hand over the role first",
   approver: "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
   "evidence-reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
-  "only-god-holder": "That person is the only holder of the rule override right; revoke it by its own recorded act first",
 } as const;
 export type AdmissionEndRefusal = keyof typeof ADMISSION_END_REFUSALS;
 /** The refusals cleared by an act of SDD's (appointing an approver, designating an evidence reviewer), refused while SDD is off

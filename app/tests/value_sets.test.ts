@@ -82,7 +82,7 @@ describe("the handover's refusals equal the reasons its functions return (AC-64)
     return text.slice(at, text.indexOf("$function$;", at));
   };
   const reasons = (text = snapshot) => [...new Set([
-    ...[...`${body("hand_over_org_admin", text)}${body("move_org_admin", text)}`.matchAll(/'reason', '([a-z-]+)'/g)].map((m) => m[1]),
+    ...[...`${body("hand_over_org_admin", text)}${body("move_org_admin", text)}`.matchAll(/'reason', '([a-z:_-]+)'/g)].map((m) => m[1]),
     ...[...body("owner_identity_refusal", text).matchAll(/return '([a-z-]+)'/g)].map((m) => m[1]),
   ])].sort();
   it("HANDOVER_REFUSALS", () => {

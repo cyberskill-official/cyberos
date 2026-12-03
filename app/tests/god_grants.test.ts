@@ -3,17 +3,18 @@
 // standing statement and recorded with its digest, each grant and revocation one entry of the GOD record; a holder who is not S
 // grants and revokes nothing, `[god:not_owner]`; ending a holder's admission and retiring a holding identity each add a revocation
 // entry; rotating a holder's credential adds a `credential` entry, the holding unchanged; S holds GOD while S, and after a handover
-// the new S holds it with no grant and the outgoing owner keeps it until revoked, each an entry. The identity is a users row of kind
-// `service` that is never admitted, never in the waiting list or the people lists; the service role writes no holding row (L7); the
-// refusals an identity meets for being neither S nor admitted carry declared codes. The GOD act's refusals (AC-GOD-01's act part)
-// come with T-GOD02-03.
+// the new S holds it with no grant and the outgoing owner keeps it until revoked, each an entry, after an owner recovery as after a
+// handover (REQ-DIST-15; review round 1, M1). The identity is a users row of kind `service` that is never admitted, never in the
+// waiting list or the people lists, never S and in no membership or role, whoever writes the row (L8); the service role writes no
+// holding row (L7); the refusals an identity meets for being neither S nor admitted carry declared codes, raised or answered as a
+// status's reason (M3). The GOD act's refusals (AC-GOD-01's act part) come with T-GOD02-03.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { GOD_CODES, GOD_CORE_CODES } from "@/domain/god";
+import { GOD_CODES, GOD_CORE_CODES, isGodCoreCode } from "@/domain/god";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 let db: Db;
@@ -202,6 +203,41 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     expect(uncoded).toEqual([]);
     expect(snapshot.match(/\[core:not_owner\]/g)?.length).toBeGreaterThan(15);
     expect(snapshot.match(/\[core:not_admitted\]/g)?.length).toBeGreaterThanOrEqual(4);
+    // the status form (review round 1, M3): a refusal answered `{status: 'refused', reason}` right after the same checks names the code
+    const statusForm = [...snapshot.matchAll(/not is_(?:org_admin|admitted)\(p_actor\)[^;]*? then\s+return jsonb_build_object\('status', 'refused', 'reason',\s+(?:--[^\n]*\n\s*)?([\s\S]*?)\);/g)]
+      .map((m) => m[1]);
+    expect(statusForm.length).toBeGreaterThanOrEqual(5);
+    for (const reason of statusForm) expect(reason, reason).toMatch(/^(?:'core:(?:not_owner|not_admitted)'|case when .* then 'core:not_admitted' else 'core:not_owner' end)$/);
+  });
+  it("the status-form refusals answer the declared code as their reason, for an identity as for any actor (review round 1, M3)", async () => {
+    const { id } = await register();
+    const NOT_OWNER_STATUS = { status: "refused", reason: "core:not_owner" }, NOT_ADMITTED_STATUS = { status: "refused", reason: "core:not_admitted" };
+    expect(await rpc("end_admission", [U.demo, "Left the organization", id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
+    expect(await rpc("hand_over_org_admin", [U.demo, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
+    expect(await rpc("cancel_owner_recovery", [id, randomUUID(), randomUUID()])).toEqual(NOT_OWNER_STATUS);
+    expect(await rpc("set_member_keys", [randomUUID(), true, null, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
+    for (const kind of ["member", "organization"])
+      expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), kind, "A".repeat(40), "B".repeat(16), 1, id, randomUUID()]), kind).toEqual(NOT_ADMITTED_STATUS);
+    // an admitted person not S saving the organization's key is not the owner
+    expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), "organization", "A".repeat(40), "B".repeat(16), 1, U.demo, randomUUID()])).toEqual(NOT_OWNER_STATUS);
+    for (const c of ["not_owner", "not_admitted"]) expect(isGodCoreCode(c)).toBe(true);
+  });
+  it("an identity is never S and holds no membership or role, whoever writes the row, the service role's direct write included (L8)", async () => {
+    const { id } = await register();
+    const project = (await q<{ id: string }>(`select id from projects order by created_at limit 1`))[0].id;
+    const writes: Array<[string, unknown[]]> = [
+      [`insert into org_admins (user_id, created_by) values ($1, $2)`, [id, U.stephen]],
+      [`insert into memberships (project_id, user_id, created_by) values ($3, $1, $2)`, [id, U.stephen, project]],
+      [`insert into approver_assignments (project_id, user_id, created_by) values ($3, $1, $2)`, [id, U.stephen, project]],
+      [`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($3, $1, $2, gen_random_uuid())`, [id, U.stephen, project]],
+    ];
+    const REFUSED = /\[core:not_admitted\] Only an admitted person does this: an agent or service identity is never the organization owner/;
+    for (const [sql, params] of writes) await expect(q(sql, params), sql).rejects.toThrow(REFUSED);
+    await asRole(db, "service_role", async () => {
+      for (const [sql, params] of writes) await expect(db.query(sql, params), sql).rejects.toThrow(REFUSED);
+    });
+    for (const t of ["org_admins", "memberships", "approver_assignments", "evidence_reviewer_designations"])
+      expect((await q(`select count(*)::int as n from ${t} where user_id = $1`, [id]))[0], t).toEqual({ n: 0 });
   });
   it("the service role writes no holding row (T-GOD02-01 review round 1, L7); only the functions do, and they always record", async () => {
     await asRole(db, "service_role", async () => {
@@ -262,6 +298,30 @@ describe("ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-
     expect((await entries()).map((x) => [x.entry_kind, x.holder_id, x.approver_id])).toEqual([["revocation", s0, heir]]);
     // the outgoing owner, no longer S, grants nothing
     await expect(rpc("grant_god", [await person(), s0, randomUUID()])).rejects.toThrow(NOT_OWNER);
-    // (the last case of this file: S stays the heir)
+  });
+  it("after an owner recovery the outgoing S keeps GOD as a holder, as after a handover: a row and a grant entry, until revoked (M1)", async () => {
+    // the outgoing S is the heir of the case before, who holds GOD only as S
+    const [{ user_id: outgoing }] = await q<{ user_id: string }>(`select user_id from org_admins where effective_to is null`);
+    expect(await q(`select id from god_holders where user_id = $1 and effective_to is null`, [outgoing])).toEqual([]);
+    const named = await person();
+    const [{ email }] = await q<{ email: string }>(`select email from users where id = $1`, [named]);
+    expect((await rpc("start_owner_recovery", [email, "Pat Operator", "The owner can no longer sign in", randomUUID()])).status).toBe("started");
+    await entries();
+    const r = await rpc("recover_owner", [named, randomUUID()]);
+    expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: outgoing, to_user_id: named });
+    const e = await entries();
+    expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id, x.subject_kind])).toEqual([
+      ["grant", "owner_recovery_sign_in", outgoing, outgoing, named, "god_holders"],   // the outgoing S keeps it, a row of their own
+      ["grant", "owner_recovery_sign_in", named, null, named, "installation_decisions"],   // the new S holds it as S, with no grant
+    ]);
+    expect(e.some((x) => x.entry_kind === "revocation")).toBe(false);
+    expect(await q(`select granted_by from god_holders where user_id = $1 and effective_to is null`, [outgoing])).toEqual([{ granted_by: outgoing }]);
+    expect(await rpc("is_current_god", [outgoing])).toBe(true);
+    expect(await rpc("is_current_god", [named])).toBe(true);
+    // the new S revokes it: one revocation entry, and the outgoing owner holds nothing
+    expect((await rpc("revoke_god", [outgoing, named, randomUUID()])).status).toBe("revoked");
+    expect(await rpc("is_current_god", [outgoing])).toBe(false);
+    expect((await entries()).map((x) => [x.entry_kind, x.holder_id, x.approver_id])).toEqual([["revocation", outgoing, named]]);
+    // (the last case of this file: S stays the person the recovery named)
   });
 });

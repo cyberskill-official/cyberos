@@ -59,7 +59,7 @@ describe("AC-65 the cancel route", () => {
     for (const who of [U.demo, U.pending, U.outsider]) {
       as(who);
       const r = await post({ decisionId, requestId: rid() });
-      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "not-owner", message: OWNER_RECOVERY_CANCEL_REFUSALS["not-owner"] } });
+      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_owner", message: `[core:not_owner] ${OWNER_RECOVERY_CANCEL_REFUSALS["core:not_owner"]}` } });
     }
     expect(await world()).toEqual(before);
   });

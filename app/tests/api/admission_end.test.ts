@@ -94,9 +94,9 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     }
     if (reason === "evidence-reviewer") await q(`update evidence_reviewer_designations set effective_to = now(), ended_by = $1 where user_id = $2 and effective_to is null`, [U.stephen, u]);
   });
-  it("anyone but S is refused (403 not-owner) and nothing changes; a missing reason is 422; an unadmitted person is not-admitted", async () => {
+  it("anyone but S is refused (403 core:not_owner) and nothing changes; a missing reason is 422; an unadmitted person is not-admitted", async () => {
     as(U.stephen); const u = await person(); const before = await footprint(u);
-    for (const who of [U.demo, u, U.pending]) { as(who); expect(await end(u)).toMatchObject({ status: 403, body: { reason: "not-owner" } }); }
+    for (const who of [U.demo, u, U.pending]) { as(who); expect(await end(u)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_owner", message: "[core:not_owner] Only the organization owner does this." } }); }
     as(U.stephen);
     for (const bad of ["", "  ", null, "x".repeat(1001)]) expect((await end(u, bad)).status).toBe(422);
     expect(await footprint(u)).toEqual(before);

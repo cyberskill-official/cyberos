@@ -120,7 +120,7 @@ beforeAll(async () => {
   expect((await answer("body not JSON", orgKey(`key=${encodeURIComponent(KEY_ORG)}&raw=${KEY_ORG}`))).status).toBe(422);
   expect((await answer("request id not a UUID", orgKey({ key: KEY_ORG, requestId: KEY_ORG }))).status).toBe(422);
   as(U.demo);
-  expect((await answer("not_owner", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "not_owner" });
+  expect((await answer("not_owner", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "core:not_owner" });
   expect((await answer("own key in the address", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() }, `http://test.local/x?key=${KEY_MEMBER}`)))).status).toBe(422);
   expect((await answer("own key, bad shape", OwnKey.POST(req("POST", { profileId: profile, key: ` ${KEY_MEMBER}`, requestId: rid() })))).status).toBe(422);
   expect((await answer("removal of another's key, not S", MemberKey.DELETE(req("DELETE", { requestId: rid() }), ctx({ profileId: profile, userId: MEMBER3 })))).status).toBe(403);
