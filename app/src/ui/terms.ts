@@ -14,6 +14,9 @@ export type Term = {
   /** For a gate: the plain names a replaced number may stand beside (REQ-UI-05 (1)): "Gate 1" is allowed when one of these comes
    *  just before it in the same sentence, as in "plan approval, Gate 1". */
   beside?: string[];
+  /** The sentence while what the full one names is not offered (review round 2, L1): `explain` is shown while the address `unless`
+   *  is offered, this one otherwise. Chosen from the server's module states by the caller (explainOf), never by the term. */
+  alone?: { explain: string; unless: string };
 };
 
 export const TERMS: Term[] = [
@@ -25,7 +28,10 @@ export const TERMS: Term[] = [
   { term: "Version", explain: "One submission of a delivery; a new submission is a new version and the earlier ones stay." },
   { term: "Project approver", explain: "The person who approves a project's plans and accepts its deliveries." },
   { term: "Evidence reviewer", explain: "The person who assesses a delivery's evidence before it can be accepted." },
-  { term: "Organization owner", explain: "The person who admits people, creates projects and names their approvers.", replaces: ["S", "release authority"] },
+  { term: "Organization owner", explain: "The person who admits people, creates projects and names their approvers.", replaces: ["S", "release authority"],
+    // the core-only form, while the Projects tab (SDD's) is not offered (T-MOD01-03, review round 2, L1)
+    alone: { explain: "The person who admits people to the organization and ends their admission, keeps its settings and switches its modules on or off.",
+      unless: "/admin?tab=projects" } },
   { term: "Rule override", explain: "A recorded decision to set one rule aside, shown wherever it applies and never silent." },
   // the roles' and the team-size rules' terms (REQ-DAY-01, REQ-DAY-02; T-DAY01-01)
   { term: "Member", explain: "A person assigned to a project, who writes its drafts, plans and deliveries." },
@@ -49,6 +55,11 @@ export const TERMS: Term[] = [
   { term: "My AI keys", explain: "Your own provider keys for the AI profiles where the organization owner allows them; they are never shown again once saved." },
   { term: "Organization", explain: "The organization owner's administration: people, projects, AI and maintenance.", replaces: ["Organization administration"] },
 ];
+
+/** The sentence a screen shows for a term: its core-only form while the address that form names is not offered (`offered`, the page
+ *  loader's, read from the server's module states), its full one otherwise. */
+export const explainOf = (t: Term, offered: (href: string) => boolean = () => true): string =>
+  t.alone && !offered(t.alone.unless) ? t.alone.explain : t.explain;
 
 /** Button names of one word that are clear on their own (REQ-UI-05 (3)); any other button names its act and its object. */
 export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Remove", "Retry"] as const;

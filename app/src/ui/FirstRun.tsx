@@ -69,7 +69,7 @@ export function FirstRun({ projects, setup, god, children, offered = () => true 
         : projects.map((p) => <ProjectPart key={p.project_id} p={p} />)}
       {setup === "failed" ? <p>The organization&apos;s setup steps could not be read just now.</p>
         : setup ? <details open={steps.length > 0} data-first-run="organization"><summary>{words("organization-owner")}: {steps.length === 0 ? "nothing to set up" : `${steps.length} setup ${steps.length === 1 ? "step" : "steps"} open`}</summary>
-            <p>{roleSentence("organization-owner")}</p>
+            <p>{roleSentence("organization-owner", offered)}</p>
             {steps.length === 0 ? <p>Every setup step is done.</p> : <ul>{steps.map((s, i) => <li key={i}><Link href={s.href}>{s.text}</Link></li>)}</ul>}
           </details> : null}
       {children}

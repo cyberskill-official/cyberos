@@ -4,10 +4,10 @@ import { MODULES, offeredIn, shownState } from "@/domain/modules";
 import { helpTerms } from "@/ui/help";
 import { frameData, moduleStatesNow } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
-import { TERMS, termId } from "@/ui/terms";
+import { explainOf, termId } from "@/ui/terms";
 import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
-// a role's sentence is its glossary term's (as roleSentence; tests/ui/roles holds every role's term in the glossary)
-import { ROLES, ROLE_LAYOUT, type LayoutScreen } from "@/ui/roles";
+// a role's sentence is its glossary term's (roleSentence; tests/ui/roles holds every role's term in the glossary)
+import { ROLES, layoutOf, roleDoes, type LayoutScreen } from "@/ui/roles";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 // declarations the screens use, so help cannot say what the screens do not and a term, stage or role added to a declaration
 // appears here with no other edit: the glossary (TERMS, anchors #term-<id>), the journey (STAGES with their actors as a plain
 // stepper, `?stage=<id>` marking the current one, then QUEUE_KINDS and PRIMARY_ACTIONS; anchors #stage-<id>) and the roles
-// (ROLES and ROLE_LAYOUT; anchors #role-<id>). For every signed-in person, admitted or not; signed out, the sign-in screen. It
+// (ROLES and ROLE_LAYOUT through layoutOf; anchors #role-<id>). For every signed-in person, admitted or not; signed out, the sign-in screen. It
 // reads only the frame's values and writes nothing, on the server or in the browser. The glossary lists the terms of the core and
 // of each module that is on, read from the module declaration (T-MOD01-01; REQ-MOD-02, AC-MOD-01).
 
@@ -39,6 +39,8 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   const states = await moduleStatesNow();
   const frame = await frameData(states);
   const terms = helpTerms(states);
+  // a term's or a role's core-only form while what its full one names is not offered, from the same read (review round 2, L1)
+  const offer = (href: string) => offeredIn(states, href);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
   // the journey belongs to the module of help's example (REQ-MOD-02 gives both to SDD): listed only while that module is on, as its
   // terms are; a role is listed only while its glossary term is (every role's sentence is its term's), so an off module's roles
@@ -57,7 +59,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
       <section aria-labelledby="help-glossary">
         <h2 id="help-glossary">Glossary</h2>
         {failed ? <p>Which modules are on could not be read just now, so their terms are not listed; try again shortly.</p> : null}
-        <dl>{terms.map((t) => <div key={t.term} id={`term-${termId(t.term)}`}><dt><strong>{t.term}</strong></dt><dd>{t.explain}</dd></div>)}</dl>
+        <dl>{terms.map((t) => <div key={t.term} id={`term-${termId(t.term)}`}><dt><strong>{t.term}</strong></dt><dd>{explainOf(t, offer)}</dd></div>)}</dl>
       </section>
 
       <section aria-labelledby="help-journey">
@@ -85,9 +87,9 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
       <section aria-labelledby="help-roles">
         <h2 id="help-roles">The roles</h2>
         {roles.length === 0 ? (unread ?? <p>No role is described while the modules that give the roles are off.</p>) : null}
-        <dl>{roles.map((r) => { const up = Object.entries(ROLE_LAYOUT[r.id] ?? {}) as Array<[LayoutScreen, string[]]>;
+        <dl>{roles.map((r) => { const up = Object.entries(layoutOf(r, offer)) as Array<[LayoutScreen, string[]]>;
           return <div key={r.id} id={`role-${r.id}`}><dt><strong>{r.words}</strong></dt><dd>
-            <p>{TERMS.find((t) => t.term === r.term)?.explain} {r.does}</p>
+            <p>{explainOf(terms.find((t) => t.term === r.term)!, offer)} {roleDoes(r, offer)}</p>
             <p>{up.length ? `Shown first: ${up.map(([s, e]) => `${LAYOUT[s] ?? s}: ${e.join(", ")}`).join("; ")}. The rest is behind More on the same screen.`
               : "Shows what the person's other roles show."}</p>
           </dd></div>; })}</dl>
