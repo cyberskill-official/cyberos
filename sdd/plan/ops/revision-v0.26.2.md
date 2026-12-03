@@ -2,7 +2,7 @@
 id: REV-SDD-026-2
 title: Revision v0.26.2 - change manifest (a service identity on the routes that take their own bearer)
 date: 2026-12-03
-status: package candidate 13, review rounds 1 to 12 answered (§5); round 12 found nothing of medium or higher; brought to Gate 1; not approved
+status: approved at Gate 1 (DEC-369) on package candidate 13 (fe17afc8a); review rounds 1 to 12 answered (§5)
 derives_from: DEC-366 (Stephen: the credential is accepted on literally every route, device and job routes included); DEC-367 (Stephen: option B for the device routes); DEC-368 (Stephen: option A, the material at the claim and pairing by a used act); DEC-360 (Gate 1 of revision v0.26, Q-b); REQ-GOD-02
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/clarify-god02-identity-routes-2026-12-03
