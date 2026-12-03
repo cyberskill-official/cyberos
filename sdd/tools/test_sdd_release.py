@@ -85,6 +85,24 @@ class Builder(unittest.TestCase):
         self.assertEqual(manifest["schema_version"], migs[-1][:4])
         self.assertEqual((manifest["version"], manifest["candidate"], manifest["candidate_number"], manifest["format"]), ("1.0.0", True, 1, sdd_release.FORMAT))
 
+    def test_the_notes_name_the_kit_the_release_contains_and_the_shells_it_was_tested_with(self):   # T-MOD01-07, plan §6 MOD-06
+        # the generated notes carry the tested set read at the release's commit: the kit version is the one kit.json
+        # carries (one file, sdd/tools/kit-version), the shells' release the one release_notes.tested_set reads from the
+        # apps-v* tags (seeded tags: test_release_notes.py)
+        import release_notes
+        head = sdd_release.git("rev-parse", "HEAD").strip()
+        with mock.patch.object(release_notes, "tested_set", wraps=release_notes.tested_set) as seen:
+            notes = sdd_release.generated_notes(f"{head}~1", head, "Operator action: none.")
+        seen.assert_called_once_with(head)
+        files, _ = self.build(rev=head, notes=notes)
+        text = files["release-notes.md"][0].decode()
+        self.assertTrue(text.startswith("Operator action: none.\n\n# Release note"), text[:120])
+        kit_version = json.loads(files["kit.json"][0])["version"]
+        self.assertEqual(kit_version, (HERE / "kit-version").read_text().strip())
+        self.assertIn(f"## Tested set\n\n- Kit it contains: `sdd-kit {kit_version}` (sdd/tools/kit-version at `{head[:12]}`).\n", text)
+        shells = release_notes.tested_set(head)["shells"]
+        self.assertIn(f"- Shells it was tested with: `{shells}`," if shells else "- Shells it was tested with: none (", text)
+
     def test_release_json_digests_match_the_files_and_the_build_is_reproducible(self):
         files, data = self.build()
         got = archive_files(data)
