@@ -176,3 +176,93 @@ describe("the role guides' first-day sections name what exists (T-DAY01-13)", ()
     expect(quoted.filter((q) => !srcText.includes(q))).toEqual([]);
   });
 });
+
+// T-MOD01-08 (REQ-MOD-03, REQ-MOD-05, REQ-DIST-13 guide part): the guides' module parts name what exists. The organization owner's
+// Modules section names the tab, its buttons, its result, the refusals and the statements as the code words them; the operator's
+// section names each job by the module the declaration gives it, the job's skip log, the module_off answer the route layer gives,
+// the restore writer and the unread statement.
+describe("the guides' module parts name what exists (T-MOD01-08)", () => {
+  const docs = (f: string) => readFileSync(join(APP, "..", "docs", "guide", f), "utf8");
+  const code = (p: string) => readFileSync(join(APP, "src", p), "utf8");
+  const section = (g: string, heading: string) => { const at = g.indexOf(heading); expect(at, heading).toBeGreaterThan(-1); const rest = g.slice(at + heading.length); const end = rest.search(/\n## /); return end < 0 ? rest : rest.slice(0, end); };
+  it("the organization owner's guide: the Modules tab, its buttons and result, the refusals, the statements and what each module owns", async () => {
+    const { MODULES, MODULE_CODE_TEXT, moduleLabel, moduleOffCode, moduleOffStatement, moduleUnreadStatement } = await import("@/domain/modules");
+    const { moduleSwitched } = await import("@/app/admin/AdminActions");
+    const g = section(docs("org-admin.md"), "## Modules (SDD-MOD-01)");
+    const admin = code("app/admin/page.tsx"), actions = code("app/admin/AdminActions.tsx");
+    const sdd = MODULES.find((m) => m.id === "sdd")!, evolve = MODULES.find((m) => m.id === "evolve")!, core = MODULES.find((m) => m.id === "core")!;
+    // the tab: its address and its place after Maintenance
+    expect(g).toContain("Home > Organization > Modules (`/admin?tab=modules`), the tab after Maintenance");
+    expect(admin).toContain('["maintenance", "Maintenance"], ["modules", "Modules"]]');
+    // every switchable module is named as the screens name it, and the buttons and the result are the control's words
+    for (const m of MODULES.filter((x) => x.switchable)) expect(g, m.id).toContain(moduleLabel(m) === m.name ? m.name : moduleLabel(m));
+    expect(actions).toContain("`Switch ${name} ${next}`");
+    for (const b of [`Switch ${sdd.name} off`, `Switch ${evolve.name} on`]) expect(g, b).toContain(`"${b}"`);
+    expect(g).toContain(`"${moduleSwitched(sdd.name, { status: "set", state: "off" })}"`);
+    expect(g).toContain(`\`not_owner\` and the sentence "${MODULE_CODE_TEXT.not_owner.sentence}"`);
+    // the module-off statement and its code, as the screens show them (ModuleOff.tsx: "module_off {moduleOffCode(id)}")
+    expect(g).toContain(`"${moduleOffStatement(sdd)}"`);
+    expect(g).toContain(`\`module_off ${moduleOffCode(sdd.id)}\``);
+    expect(code("ui/ModuleOff.tsx")).toContain("<code>module_off {moduleOffCode(m.id)}</code>");
+    // the unread state: the Modules tab's line and the screens' statement
+    expect(g).toContain('"its state is unavailable right now; try again shortly."'); expect(admin).toContain("its state is unavailable right now; try again shortly.");
+    expect(g).toContain(`"${moduleUnreadStatement(sdd)}"`);
+    // what SDD owns and what stays: the screens, the Projects tab and the core's tabs, as the declaration gives them
+    for (const p of ["/devices", "/keys"]) { expect(sdd.screens, p).toContain(p); expect(g, p).toContain(`(\`${p}\`)`); }
+    expect(sdd.tabs).toEqual(["/admin?tab=projects"]); expect(g).toContain("the Organization screen's Projects tab");
+    expect(g).toContain("the People, AI, Maintenance and Modules tabs");
+    expect(core.screens).toEqual(expect.arrayContaining(["/", "/admin", "/help"]));
+    expect(sdd.jobs).toEqual(["/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"]);
+    expect(g).toContain("Its jobs are the AI requests, the email notices and the nightly journal check.");
+    expect(evolve.screens.length + evolve.jobs.length + evolve.recordKinds.length).toBe(0);
+    expect(g).toContain("EVOLVE holds only its name in this release");
+    expect(g).toContain("has SDD on and EVOLVE off");
+    // the stream's switch event and the help roles that stay
+    expect(core.eventKinds.map((e) => e.kind)).toContain("module_switched"); expect(g).toContain("`module_switched`");
+    expect(g).toContain("nothing is replayed"); expect(g).toContain("Switching off deletes nothing");
+  });
+  it("the operator's guide: each job by its module, the skip log, the module_off answer, the restore writer, the upgrade's limit and the unread state", async () => {
+    const { MODULES, moduleOffCode, moduleOffMessage, moduleOffStatement, moduleUnreadStatement } = await import("@/domain/modules");
+    const { DomainError } = await import("@/domain/errors");
+    const g = section(guide, "## 14. Modules switched off");
+    const sdd = MODULES.find((m) => m.id === "sdd")!, core = MODULES.find((m) => m.id === "core")!;
+    const jobs = (para: string) => [...para.matchAll(/`(\/api\/v1\/[a-z/-]+)`/g)].map((m) => m[1]);
+    const para = g.split("\n").find((l) => l.startsWith("**Jobs.**"))!;
+    const [coreText, sddText] = para.split("SDD's jobs");
+    expect(jobs(coreText).sort()).toEqual([...core.jobs].sort());
+    expect(jobs(sddText).sort()).toEqual([...sdd.jobs].sort());
+    // the skip log and the job's answer, as the route layer gives them
+    const lib = code("app/api/_lib.ts");
+    expect(lib).toContain("console.log(`skipped: module ${m.id} off`)");
+    expect(g).toContain(`\`skipped: module ${sdd.id} off\``);
+    // the refusal: status, error, reason, module and state, and the message's code and sentence
+    const e = new DomainError("UNPROCESSABLE", moduleOffMessage(sdd));
+    expect([e.status, e.code, e.reason, e.module]).toEqual([422, "UNPROCESSABLE", "module_off", sdd.id]);
+    expect(lib).toContain('{ module: e.module, state: "off" }');
+    expect(g).toContain(`status 422`);
+    for (const f of [`"error": "${e.code}"`, `"reason": "${e.reason}"`, `"module": "${sdd.id}"`, `"state": "off"`]) expect(g, f).toContain(`\`${f}\``);
+    expect(g).toContain(`\`${moduleOffCode(sdd.id)}\` followed by "${moduleOffStatement(sdd)}"`);
+    expect(new DomainError("FORBIDDEN", "[module:not_owner]").reason).toBe("not_owner");
+    expect(g).toContain('status 403 and `"reason": "not_owner"`');
+    // the restore is the core's declared writer; the guide says so
+    expect(core.coreWriters).toEqual(expect.arrayContaining([expect.objectContaining({ name: "restore", by: "script", path: "installer/restore-export.mjs" })]));
+    expect(g).toContain("it is the core's declared restore writer");
+    // the upgrade's known limit names the code the database raises while SDD is off
+    expect(g).toContain(`Known limit of this release: the upgrade does not switch SDD on for its migrations`);
+    expect(g).toContain(`refused by the database with \`${moduleOffCode(sdd.id)}\``);
+    // the unread state: the route answers 500 INTERNAL (_lib's guard throws a plain Error), the screens' statement
+    expect(lib).toContain('throw new Error(`module guard: the state of ${m.id} could not be read`)');
+    expect(lib).toContain('{ error: "INTERNAL" }, { status: 500 }');
+    expect(g).toContain('answer 500 (`"error": "INTERNAL"`)');
+    expect(g).toContain(`"${moduleUnreadStatement(sdd)}"`);
+  });
+  it("both guides keep one line per paragraph in their module sections (no hard wrap)", () => {
+    for (const [f, h] of [["org-admin.md", "## Modules (SDD-MOD-01)"], ["operator.md", "## 14. Modules switched off"]] as const) {
+      const s = section(docs(f), h);
+      const lines = s.split("\n").filter((l) => l.trim());
+      // a paragraph is one line: no line ends inside a sentence
+      expect(lines.filter((l) => !/[.:)"]$/.test(l.trim())), f).toEqual([]);
+      expect(s, f).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u00a0]/);
+    }
+  });
+});
