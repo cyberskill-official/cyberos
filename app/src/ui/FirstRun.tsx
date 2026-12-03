@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { GATE_SCREEN, ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
+import { ROLES, projectRoles, roleDoes, roleSentence, type RoleId } from "@/ui/roles";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
@@ -56,13 +56,11 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   );
 }
 
-/** A gate's screen, declared with the roles (@/ui/roles): the rule-override right's paragraph is shown only while it is offered. */
-export { GATE_SCREEN };
 
 /** The panel. `projects` null: the read failed, said as such, never shown as no role; undefined: the projects' module is off, so
  *  their part is left out (T-MOD01-03). `setup` null for a person who is not the organization owner; "failed" when the owner's read
- *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out, and so is the
- *  rule-override right's paragraph while no gate's screen is offered. */
+ *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out, and the
+ *  rule-override right's paragraph takes its core-only form while no gate's screen is offered (roleDoes). */
 export function FirstRun({ projects, setup, god, children, offered = () => true }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
   offered?: (href: string) => boolean }) {
   const steps = setup && setup !== "failed" ? setupSteps(setup).filter((s) => offered(s.href)) : [];
@@ -77,7 +75,8 @@ export function FirstRun({ projects, setup, god, children, offered = () => true 
             {steps.length === 0 ? <p>Every setup step is done.</p> : <ul>{steps.map((s, i) => <li key={i}><Link href={s.href}>{s.text}</Link></li>)}</ul>}
           </details> : null}
       {children}
-      {god && offered(GATE_SCREEN) ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override")} Its control stays in the detail of a screen where a gate is blocked.</p> : null}
+      {/* the right in the role's own words (roleDoes): its core-only form while no gate's screen is offered (review round 6, L2) */}
+      {god ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override", offered)} {roleDoes(ROLES.find((r) => r.id === "rule-override")!, offered)}</p> : null}
     </section>
   );
 }
