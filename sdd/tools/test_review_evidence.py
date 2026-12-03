@@ -706,6 +706,72 @@ class KitOff(unittest.TestCase):
                 with self.assertRaisesRegex(review_evidence.ReviewRefused, r"unknown key review\.surplus"):
                     review_evidence.guarded_changes("main", head, self.root)
 
+    def entry_commit(self, parent, entries, remove=()):
+        """A commit on `parent` whose tree differs in index entries only, made with a separate index and no checkout (a
+        symlink holding a whole file as its target cannot be checked out): entries [(mode, oid, path)]."""
+        import os, subprocess
+        env = {**os.environ, "GIT_INDEX_FILE": str(self.tmp / "entry-index")}
+        g = lambda *a: subprocess.run(["git", *IDENTITY, *a], cwd=self.root, env=env, capture_output=True, text=True,
+                                      check=True).stdout.strip()
+        g("read-tree", parent)
+        for path in remove:
+            g("update-index", "--force-remove", path)
+        for mode, oid, path in entries:
+            g("update-index", "--add", "--cacheinfo", f"{mode},{oid},{path}")
+        return g("commit-tree", g("write-tree"), "-p", parent, "-m", "entries")
+
+    def fallbacks(self):
+        """(name, _git_rc) for the merge-tree path and for a git without merge-tree --write-tree (before 2.38)."""
+        real = review_evidence._git_rc
+        return (("merge-tree", real),
+                ("fallback", lambda root, *a: (129, "") if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)))
+
+    def test_a_symlink_directory_or_submodule_at_sdd_toml_is_refused(self):   # review round 6, H1 and L1
+        # a symlink holding the file's exact bytes as its target, a directory, or a submodule at sdd/sdd.toml: refused
+        # whatever the approvals, read from the tree entry before any blob, so a directory or a submodule is never
+        # "cannot read, re-run"
+        since = self.turn_off()
+        blob = self.git("rev-parse", "main:sdd/sdd.toml")
+        cases = {"symlink, the same bytes": ([("120000", blob, "sdd/sdd.toml")], (), "mode 120000 blob"),
+                 "directory": ([("100644", blob, "sdd/sdd.toml/x")], ("sdd/sdd.toml",), "mode 040000 tree"),
+                 "submodule": ([("160000", "1" * 40, "sdd/sdd.toml")], (), "mode 160000 commit")}
+        approve = [rv("cyberskill-demo", "APPROVED"), rv("zintaen", "APPROVED")]
+        for name, (entries, remove, kind) in cases.items():
+            head = self.entry_commit("main", entries, remove)
+            for path, patch in self.fallbacks():
+                with self.subTest(name, path=path), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
+                    guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                    with self.assertRaisesRegex(review_evidence.NotRegular,
+                                                "sdd/sdd.toml is not a regular file \\(" + re.escape(kind)):
+                        guarded()
+                    for author in ("zintaen", "someone"):
+                        passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                              lambda: approve, guarded)
+                        self.assertFalse(passed)
+                        self.assertIn("sdd/sdd.toml is not a regular file", lines[0])
+                        self.assertIn("make it a regular file", lines[-1])
+                        self.assertNotIn("re-run", "\n".join(lines))
+
+    def test_a_mode_change_of_sdd_toml_needs_the_approval(self):   # review round 6, H1
+        # the exec bit set, or cleared again, with the same bytes: a change of sdd/sdd.toml other than the off setting
+        since = self.turn_off()
+        blob = self.git("rev-parse", "main:sdd/sdd.toml")
+        exec_on = self.entry_commit("main", [("100755", blob, "sdd/sdd.toml")])
+        self.git("merge", "-q", "--ff-only", exec_on)   # a base whose sdd/sdd.toml has the exec bit set
+        exec_off = self.entry_commit("main", [("100644", blob, "sdd/sdd.toml")])
+        (self.tmp / "on.toml").write_text(self.base_toml, encoding="utf-8")
+        on_blob = self.git("hash-object", "-w", str(self.tmp / "on.toml"))
+        off_too = self.entry_commit("main", [("100644", on_blob, "sdd/sdd.toml")])   # exec bit cleared, kit turned on
+        for path, patch in self.fallbacks():
+            with self.subTest(path=path), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
+                self.assertEqual(review_evidence.guarded_changes(f"{exec_on}~1", exec_on, self.root), ["sdd/sdd.toml"])
+                for head in (exec_off, off_too):
+                    self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/sdd.toml"])
+                    guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                    self.assertFalse(review_evidence.judge(since, "zintaen", head, ["zintaen"], [], lambda: [], guarded)[0])
+                    approve = [rv("cyberskill-demo", "APPROVED", commit=head)]
+                    self.assertTrue(review_evidence.judge(since, "zintaen", head, ["zintaen"], [], lambda: approve, guarded)[0])
+
     def test_bytes_that_are_not_utf8_are_judged_as_install_reads_them(self):   # review round 3, H1 and L3
         # git's output was decoded leniently and written back as UTF-8, while `kit.py install` decodes the committed
         # file strictly: a pull request changing only the off line's comment to an invalid byte passed with no
