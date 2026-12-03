@@ -596,10 +596,13 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 
 # 8c. GOD rows of this repository (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off. From the decision row
 # enforcement.god_risks_from_dec names on, a decision row carrying override: (as 8b reads it), a one-person-mode gate
-# verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it
-# (directly after the path; any word directly followed by a digest is this form, so a missing file fails, review round 6,
-# L-2); a statement that names a file committed there, at the root or without an extension too,
-# gives the file's SHA-256 right after it. A cited path is normalised as git names it (./, repeated slashes and an inner
+# verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it.
+# Every maximal run of exactly 64 hex digits in the risks text is a citation, bound to the nearest word before it with
+# only non-word characters on the same line and an optional SHA-256 label (sha-?256, any case, an optional colon, an
+# optional backtick before the digest) between them; the bound word must name a file committed there whose SHA-256 is
+# that run, else the row fails, naming the word, or the run when no word precedes it. A hex run of another length (a
+# SHA-512, a 65-hex key) is no citation; a text with no 64-hex run is a statement, and a file committed there that it
+# names, at the root or without an extension too, fails without its SHA-256 (review round 9, M-1). A cited path is normalised as git names it (./, repeated slashes and an inner
 # .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file of a row the base
 # holds is read as committed where the row first appeared on the base's first-parent line (for a merged row, its merge
 # commit), so a later edit of the file does not break it (review round 4, M-2); a cited file of any other row is read at
@@ -654,11 +657,12 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     tip holds no sdd.toml the change names the working branch, and a commit setting the key reachable only through the
 #     base's non-first parents is not read (review round 8, L-1). The kit's own gate template (sdd/tools/templates/
 #     sdd-gate.yml) closes this with a base-branch check and pull_request types including edited, so a retarget re-runs
-#     it; this repository's .github/workflows/sdd-gate.yml lacks both today, an open item that needs a code owner's
-#     review (review round 8, M-2).
-# (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") is not
-#     read as one path: its digest cites the part after that character, or nothing; a path followed by a colon and then
-#     a digest (`see x.md: <hex>`) reads as a statement (review round 8, L-3).
+#     it (a vendored copy restricts pull_request to the working branch instead of the check step); this repository's
+#     .github/workflows/sdd-gate.yml lacks both today, an open item that needs a code owner's review (review rounds 8
+#     and 9, M-2, L-4).
+# (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") binds
+#     only its part after that character to the digest; a digest written directly after a word ending in a hex digit
+#     (`x.md<hex>`) makes a longer hex run, no citation (review rounds 8 and 9, L-3, M-1).
 SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
@@ -686,15 +690,13 @@ def risk_bytes(rel_, at="HEAD"):
 GOD_RISKS = CFG["enforcement"]["god_risks_from_dec"]
 RISKS = re.compile(r"(?<![\w-])risks:[ \t]*((?:\\\||[^|])*)", re.I)   # to the end of its cell; \| is a literal pipe
 RISKS_OF = re.compile(r"(?<![\w-])risks-of:(DEC-\d+)(?!\d)")   # a correction stating the risks of that GOD row
-PATH_ = r"`?((?:[\w.-]+/+)+[\w.-]+\.[A-Za-z0-9]+)`?"   # a nested path with a file extension: a path even when no file is there
 WORD_ = r"`?((?:[\w.-]+/+)*[\w.-]*\w)`?"   # any word: a path when the commit holds that file, at the root or without an extension too (L-1)
-DIGEST_ = r"[ \t]*\(?[ \t]*(?:sha-?256[ \t]*:?[ \t]*)?`?([0-9a-fA-F]{64})(?![0-9a-zA-Z])"   # a backtick may open it (L-3)
-RISK_FILE = re.compile(PATH_ + DIGEST_, re.I)
-RISK_WORD_FILE = re.compile(WORD_ + DIGEST_, re.I)
 RISK_WORD = re.compile(r"(?<![\w./-])" + WORD_)
-RISK_HEX = re.compile(r"[0-9a-fA-F]+")   # a digest or other hex string: never a cited path mid-text (review round 8, L-2)
-RISK_LABEL = re.compile(r"sha-?256", re.I)   # a SHA-256 label: the citation is of the word before it (review round 8, L-2)
-RISK_LABEL_GAP = re.compile(r"[ \t]*[,;:]?[ \t]*\(?[ \t]*")   # what may stand between a cited word and its label
+# Every maximal run of exactly 64 hex digits is a citation (review round 9, M-1): it binds to the nearest word before it,
+# with only non-word characters on the same line and an optional SHA-256 label between them
+RISK_RUN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+RISK_BIND = re.compile(r"(?<![\w./-])" + WORD_ + r"[^\w\n]*(?:sha-?256[^\w\n]*)?$", re.I)
+RISK_LABEL = re.compile(r"sha-?256", re.I)   # a label bound alone names no file: the run is named instead
 RISK_PLACEHOLDER = {"none", "n/a", "na", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026"}
 def at_name(at): return "HEAD" if at == "HEAD" else f"commit {at[:12]}"
 def risk_file_problem(rel_, digest, at="HEAD"):
@@ -709,34 +711,24 @@ def risks_problem(line, at="HEAD"):
     m = RISKS.search(line)
     if not m: return "states no risks (risks: followed by the statement, or by the path and SHA-256 of the file holding it)"
     text = m.group(1).strip()
-    # the file form: a path, or any word, directly followed by a digest; a file not committed at `at` fails (review round 6,
-    # L-2), so a deleted or missing file is never read as a statement
-    f = RISK_FILE.match(text) or RISK_WORD_FILE.match(text)
-    if f: return risk_file_problem(f.group(1), f.group(2), at)
     if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER:
         return f"has risks: with no statement after it ({short(text, 40)!r})"
-    # a statement naming a file committed there gives its digest right after it; any word directly followed by a digest
-    # mid-text is a citation too, so a missing or uncommitted file fails there as at the start (review round 7, L-1)
-    # A hex word is never a path (a SHA-512 or a longer key is no citation); a SHA-256 label directly followed by a digest
-    # cites the word before it (`see x.md, SHA-256 <hex>`), never itself (review round 8, L-2)
-    end, before = 0, None
+    # One rule for the file form and a statement alike (review round 9, M-1): every maximal run of exactly 64 hex digits
+    # is a citation, bound to the nearest word before it with only non-word characters on the same line and an optional
+    # SHA-256 label between them; the bound word must name a file committed at `at` whose SHA-256 is that run, so a
+    # missing, deleted or uncommitted file fails wherever it stands. A longer or shorter hex run (a SHA-512, a 65-hex
+    # key) is no citation. A word naming a file committed there, not bound to a run, fails for want of its digest.
+    bound = set()
+    for r in RISK_RUN.finditer(text):
+        w = RISK_BIND.search(text, 0, r.start())
+        if not w or RISK_LABEL.fullmatch(w.group(1)):
+            return f"gives the SHA-256 {r.group(0)[:16].lower()}… under risks: with no file named before it"
+        why = risk_file_problem(w.group(1), r.group(0), at)
+        if why: return why
+        bound.add(w.start(1))
     for p in RISK_WORD.finditer(text):
-        prev, before = before, p
-        if p.start() < end: continue   # inside a citation already read (its digest, a SHA-256 label)
-        if RISK_HEX.fullmatch(p.group(1)): continue
-        cited = RISK_WORD_FILE.match(text, p.start())
-        if RISK_LABEL.fullmatch(p.group(1)):
-            if cited and prev and prev.start() >= end and not RISK_HEX.fullmatch(prev.group(1)) \
-                    and RISK_LABEL_GAP.fullmatch(text, prev.end(), p.start()):
-                why = risk_file_problem(prev.group(1), cited.group(2), at)
-                if why: return why
-            if cited: end = cited.end()
-            continue
-        if cited:
-            why = risk_file_problem(cited.group(1), cited.group(2), at)
-            if why: return why
-            end = cited.end(); continue
-        if tracked(p.group(1), at): return f"cites {p.group(1)} under risks: without the file's SHA-256 directly after it"
+        if p.start(1) not in bound and tracked(p.group(1), at):
+            return f"cites {p.group(1)} under risks: without the file's SHA-256 directly after it"
     return None
 CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
 def working_name(v): return v or (default.split("/", 1)[1] if default and "/" in default else "")   # implementation.branch, else origin's default
@@ -802,13 +794,16 @@ def first_key_set(*revs):
         if blob is None: continue
         try: data = loads(blob.decode("utf-8"))
         except Exception:
-            # a version that does not parse sets the key when any line of it does, in any table (fail closed, review
-            # round 8, L-4)
+            # a version that does not parse sets the key when any line of it gives the key a value other than 0, in any
+            # table, the key bare or quoted, dotted or in an inline table; a value that does not read as an integer counts
+            # as 1 (fail closed, review rounds 8 and 9, L-4, L-2)
             t = blob.decode("utf-8", "replace")
-            k = re.search(r"(?m)^\s*god_risks_from_dec\s*=\s*([1-9][0-9]*)", t)
+            k = re.search(r"(?m)^[^#\n]*[\"']?god_risks_from_dec[\"']?\s*=\s*(?!0*\s*(?:[#,}]|$))(\S+)", t)
             if k:
+                try: v = int(k[1].strip("'\"").rstrip(",}").strip("'\"").replace("_", ""), 0)
+                except ValueError: v = 1
                 d = re.search(r"(?m)^\s*decisions\s*=\s*[\"']([^\"'\n]*)[\"']", t)
-                return int(k[1]), c, d[1] if d else sdd_config.KIT_DEFAULTS["paths"]["decisions"]
+                return max(v, 1), c, d[1] if d else sdd_config.KIT_DEFAULTS["paths"]["decisions"]
             continue
         v = (data.get("enforcement") or {}).get("god_risks_from_dec") if isinstance(data.get("enforcement"), dict) else None
         if type(v) is int and v > 0:
@@ -888,7 +883,8 @@ def god_base():
     if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
         # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
         # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does
-        # not re-run on a retarget, so a new push re-runs it
+        # not re-run on a retarget in a workflow without the edited trigger, as this repository's today, so a new push
+        # re-runs it (review round 9, M-2)
         fail(f"a pull-request run into {os.environ.get('GITHUB_BASE_REF', '') or '(GITHUB_BASE_REF unset)'}, but the working"
              f" branch is {wk or '(none)'} ({source}): GOD rows and enforcement.god_risks_from_dec are judged only on a pull"
              " request into the working branch (C-32 v0.11)")

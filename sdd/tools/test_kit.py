@@ -817,6 +817,27 @@ class Kit(unittest.TestCase):
                               r" are this change's own here .*; adopt with 0 and set the key in a later pull request")
         self.assertNotIn("owner bypass", out)
 
+    def test_an_unparseable_sdd_toml_sets_the_key_however_it_is_spelt(self):   # T-GOD02-07 review round 9, L-2
+        """The fail-closed reading of a version that does not parse: the key bare or quoted, dotted or in an inline table,
+        its value in hex, with a sign, an underscore or in quotes; a value that does not read as an integer counts as 1."""
+        for name, line, value in (("hex", "god_risks_from_dec = 0x7", 7), ("plus", "god_risks_from_dec = +7", 7),
+                                  ("leading zero", "god_risks_from_dec = 07", 1), ("quoted value", 'god_risks_from_dec = "7"', 7),
+                                  ("quoted key", '"god_risks_from_dec" = 7', 7), ("dotted", "enforcement.god_risks_from_dec = 7", 7),
+                                  ("inline", "enforcement = { god_risks_from_dec = 7 }", 7), ("underscore", "god_risks_from_dec = 1_000", 1000)):
+            with self.subTest(name):
+                kept = {}
+                def broken(repo):
+                    cfg = repo / "sdd/sdd.toml"; kept["t"] = cfg.read_text(encoding="utf-8")
+                    cfg.write_text(kept["t"] + f"\n{line}\nthis is = = not toml\n", encoding="utf-8")
+                    return "the key set, the file not TOML"
+                def fixed(repo):
+                    (repo / "sdd/sdd.toml").write_text(kept["t"], encoding="utf-8")
+                    return "the file as adopted again"
+                code, out, (bad, _) = self.adopting_merge("unparseable-" + name.replace(" ", "-"), (broken, fixed))
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — the base [0-9a-f]{{12}} holds no readable sdd/sdd\.toml, but commit {bad[:12]} since it"
+                                      rf" sets enforcement\.god_risks_from_dec = {value}:")
+
     def test_the_whole_repository_may_be_the_implementation(self):   # DEC-115: gam's implementation is its root
         self.assertEqual(sdd_init.parse("dir_root", "."), "."); self.assertEqual(sdd_init.parse("dir_root", "./"), ".")
         self.assertEqual(sdd_init.parse("dir_root", "./src/"), "src")

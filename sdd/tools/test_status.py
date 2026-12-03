@@ -1354,7 +1354,8 @@ class StatusCheck(unittest.TestCase):
         loose = self.root / "sdd/records/evidence/god-risks-uncommitted.md"   # in the checkout only: no file HEAD holds (L-2)
         cases = (("statement", self.RISKS_TEXT, None),
                  ("statement, the word in capitals", self.RISKS_TEXT.replace("risks:", "RISKS:"), None),
-                 ("statement that starts with a path", "risks: sdd/records/evidence/not-a-file.md would hold stale text: " + "e" * 64, None),
+                 # M-1 (review round 9): every 64-hex run binds to the word before it, a colon between them too
+                 ("statement whose last word is followed by a colon and a digest", "risks: sdd/records/evidence/not-a-file.md would hold stale text: " + "e" * 64, r"names text under risks:, which is not a file committed at HEAD"),
                  # L-1 (review round 7): a word directly followed by a digest is a citation anywhere in the text
                  ("statement whose last word is directly followed by a digest", "risks: sdd/records/evidence/not-a-file.md would hold stale text " + "e" * 64, r"names text under risks:, which is not a file committed at HEAD"),
                  ("statement citing a file with its digest", f"risks: as {rel} {digest} states", None),
@@ -1400,7 +1401,20 @@ class StatusCheck(unittest.TestCase):
                  ("statement giving a 65-hex key", f"risks: the key {'a' * 65} is rotated after the override", None),
                  ("statement citing a missing path, a comma before its label", f"risks: see missing/x.md, SHA-256 {digest}", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),
                  # L-3 (review round 8): a backtick may open the digest
-                 ("missing path with its digest in backticks", f"risks: missing/x.md `{digest}`", r"names missing/x\.md under risks:, which is not a file committed at HEAD"))
+                 ("missing path with its digest in backticks", f"risks: missing/x.md `{digest}`", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),
+                 # M-1 (review round 9): one rule for every 64-hex run, whatever non-word characters stand before its label
+                 ("missing path, a dash before the label", f"risks: see missing/x.md - SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path in quotes, a label", f'risks: see "missing/x.md" SHA-256 {digest}', r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, the label in brackets", f"risks: see missing/x.md [SHA-256 {digest}]", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, = before the label", f"risks: see missing/x.md = SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, a no-break space before the label", f"risks: see missing/x.md\u00a0SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, a comma and a label with a colon", f"risks: see missing/x.md, SHA-256: {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("file, a comma and a label with a colon", f"risks: see {rel}, SHA-256: {digest}", None),
+                 ("file, a comma before its label", f"risks: see {rel}, SHA-256 {digest}", None),
+                 ("file, a dash before the label, another digest", f"risks: see {rel} - SHA-256 {'0' * 64}", r"with SHA-256 0000000000000000…, but the file's is"),
+                 ("file with its digest, then a missing path with a digest", f"risks: {rel} {digest}, and missing/y.md {digest}", r"names missing/y\.md under risks:, which is not"),
+                 ("a digest with no word before it", f"risks: SHA-256 {digest} of the pack", r"gives the SHA-256 [0-9a-f]{16}… under risks: with no file named before it"),
+                 ("a second digest bound to the first", f"risks: {rel} {digest} SHA-256 {'0' * 64} noted", rf"names {digest} under risks:, which is not"))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -2187,12 +2201,12 @@ class StatusCheck(unittest.TestCase):
                 if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
                 g("checkout", "-q", "-f", "feat/god-row-fixture")
 
-    def test_a_base_without_sdd_toml_never_lends_the_change_s_working_branch(self):   # round 6 H-1, round 7 H-1
+    def test_on_a_base_without_sdd_toml_a_change_that_sets_the_key_fails_the_gate(self):   # rounds 6-9: H-1, M-1, L-6
         """A pull request into a branch whose tip holds no sdd/sdd.toml, the head naming that branch as the working one: the
-        working branch and the key come from the change itself. With no commit since the base setting
-        enforcement.god_risks_from_dec above 0 (the kit's adoption, the key off by default) every run warns; once a commit
-        in the range sets it (a head descended from a line that enforced the key), every gate run fails and a local run
-        warns."""
+        working branch and the key are the change's own. With no commit between the base and HEAD setting
+        enforcement.god_risks_from_dec above 0 (the adopting pull request, the key 0 by default) every run warns; once a
+        commit in that range sets it (a change from a line that set it, or an adoption that sets it: adopt with 0 and set
+        the key in a later pull request) a gate run fails, naming the commit, and a local run warns."""
         cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_bytes()
         nobase = r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml"
         keyset = (r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml, but commit ([0-9a-f]{12}) since it sets"
