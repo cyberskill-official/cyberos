@@ -2,8 +2,8 @@
 id: PLAN-ARCH-001
 title: PLAN-01 detailed architecture proposals (T-PLAN01-01 … 08)
 version: 0.4
-approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header, the title line and, in 0.3, §8's generation contract, isolation and exit conditions for the cloud routes (DEC-227), and in 0.4, §7's pairing, jobs and result lines for a service identity (revision v0.26.2; DEC-366, DEC-367)
-derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024; DEC-213, DEC-227; DEC-366, DEC-367 and ADR-016 point 1a (0.4)
+approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header, the title line and, in 0.3, §8's generation contract, isolation and exit conditions for the cloud routes (DEC-227), and in 0.4, §7's pairing, jobs, claim and result lines for a service identity (revision v0.26.2; DEC-366, DEC-367, DEC-368)
+derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024; DEC-213, DEC-227; DEC-366, DEC-367, DEC-368 and ADR-016 point 1a (0.4)
 ---
 
 # PLAN-01 detailed architecture proposals v0.4
@@ -96,7 +96,7 @@ Pins for the first fixtures: Spec Kit at the research commit `2c0a57ab` (source 
 
 ## 7. Inference job model and connector (T-PLAN01-06, P)
 
-- **Pairing:** member generates a one-time code in the GUI; the connector exchanges it for a device token stored in the OS keychain; `devices` row bound to user + device; revocation immediate on the next claim. A service identity is never paired: it is its own connector, using its credential in place of a device token (ADR-016 point 1a; revision v0.26.2).
+- **Pairing:** member generates a one-time code in the GUI; the connector exchanges it for a device token stored in the OS keychain; `devices` row bound to user + device; revocation immediate on the next claim. A service identity is not paired (refused with a declared code that a GOD act may set aside): it is its own connector, using its credential in place of a device token (ADR-016 point 1a; revision v0.26.2).
 - **Jobs:** `inference_jobs` created by the GUI with the neutral request (spec §10), profile, context hashes, allowance reservation (cap USD 0 → local profiles only), expiry **10 min**. A service identity's job is created instead by its `queue_inference` GOD act, which the workstation connector run with the identity's credential proposes with its `queue` command for a request its own configuration names; the job's material is read and returned when the identity's connector claims the job, using that act once (ADR-016 points 1a and 4; DEC-367, DEC-368).
 - **Claim:** connector polls `POST /connector/claim` every 2–5 s while the GUI has an open request (backs off otherwise; a service identity's connector, with no GUI request to follow, polls at the backed-off rate); lease **60 s**, renewable; one active job per device by default.
 - **Execute:** connector calls the configured runtime endpoint only (LM Studio `/v1/chat/completions` or `/api/v1/chat` with `store:false`; Ollama `/v1/chat/completions` or `/api/chat`), never forwards tool fields, rejects tool-call outputs, records observed endpoint/model/usage, classifies route (loopback + local model) → tier T1 observations.
