@@ -234,13 +234,23 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
       [`insert into approver_assignments (project_id, user_id, created_by) values ($3, $1, $2)`, [id, U.stephen, project]],
       [`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($3, $1, $2, gen_random_uuid())`, [id, U.stephen, project]],
     ];
-    const REFUSED = /\[core:not_admitted\] Only an admitted person does this: an agent or service identity is never the organization owner/;
+    const REFUSED = /ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity is never the organization owner/;
     for (const [sql, params] of writes) await expect(q(sql, params), sql).rejects.toThrow(REFUSED);
     await asRole(db, "service_role", async () => {
       for (const [sql, params] of writes) await expect(db.query(sql, params), sql).rejects.toThrow(REFUSED);
     });
     for (const t of ["org_admins", "memberships", "approver_assignments", "evidence_reviewer_designations"])
       expect((await q(`select count(*)::int as n from ${t} where user_id = $1`, [id]))[0], t).toEqual({ n: 0 });
+  });
+  it("no GOD act sets the role tables' person check aside: role_holder_person_only calls no god_set_aside and its four triggers stand (REQ-GOD-02, REQ-DIST-07; review round 2, M-a)", async () => {
+    // an identity is never admitted, so never S and never a member or role holder; T-GOD02-04 wraps guards in god_set_aside, never this one
+    const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'role_holder_person_only'`);
+    expect(src).toMatch(/\[core:not_admitted\]/);
+    expect(src).not.toMatch(/god_set_aside|god_act|is_current_god/);
+    const triggers = await q<{ tbl: string; enabled: string }>(`select t.tgrelid::regclass::text as tbl, t.tgenabled::text as enabled from pg_trigger t
+      join pg_proc p on p.oid = t.tgfoid where p.proname = 'role_holder_person_only' and not t.tgisinternal order by 1`);
+    expect(triggers.map((t) => t.tbl)).toEqual(["approver_assignments", "evidence_reviewer_designations", "memberships", "org_admins"]);
+    for (const t of triggers) expect(t.enabled, t.tbl).not.toBe("D");
   });
   it("the service role writes no holding row (T-GOD02-01 review round 1, L7); only the functions do, and they always record", async () => {
     await asRole(db, "service_role", async () => {

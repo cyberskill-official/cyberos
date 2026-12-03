@@ -67,7 +67,11 @@
 --                       the membership and role refusals come with T-GOD02-04.
 -- org_admins, memberships, approver_assignments, evidence_reviewer_designations
 --                       refuse a row naming a service identity, by any writer, the service role's direct write included
---                       (ADR-016 point 1: never S, no membership or role; review round 1, L8): `[core:not_admitted]`.
+--                       (ADR-016 point 1: never S, no membership or role; review round 1, L8): `[core:not_admitted]`. These
+--                       four triggers are never wrapped by god_set_aside (T-GOD02-04) and no GOD act sets them aside: an
+--                       identity is never admitted, so never S and never a member or role holder (REQ-GOD-02, REQ-DIST-07;
+--                       review round 2, M-a). tests/god_grants.test.ts checks that role_holder_person_only calls no
+--                       god_set_aside.
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the identity as an actor
@@ -576,7 +580,7 @@ create or replace function role_holder_person_only() returns trigger
 language plpgsql set search_path = public as $$
 begin
   if exists (select 1 from users where id = new.user_id and kind = 'service') then
-    raise exception 'ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
   end if;
   return new;
 end $$;

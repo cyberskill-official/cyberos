@@ -9414,7 +9414,7 @@ CREATE OR REPLACE FUNCTION public.role_holder_person_only()
 AS $function$
 begin
   if exists (select 1 from users where id = new.user_id and kind = 'service') then
-    raise exception 'ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
   end if;
   return new;
 end $function$;

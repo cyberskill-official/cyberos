@@ -134,7 +134,11 @@ const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
 type RuleText = { sentence: string; undo: string };
 /** The core's refusals for not being S or not an admitted person, the ones a service identity meets as an actor (REQ-GOD-02;
  *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`). A GOD act may set them aside like any
- *  other rule (D-065); the membership and role refusals come with T-GOD02-04. Read by errors.ts as `[core:<code>]`. */
+ *  other rule (D-065); the membership and role refusals come with T-GOD02-04. Read by errors.ts as `[core:<code>]`.
+ *  One exception: the four role_holder_person_only triggers (0147, on org_admins, memberships, approver_assignments and
+ *  evidence_reviewer_designations) raise `[core:not_admitted]` for a row naming a service identity, and they are never wrapped by
+ *  god_set_aside in T-GOD02-04 and never set aside by a GOD act: an identity is never admitted, so never S and never a member or
+ *  role holder (REQ-GOD-02, REQ-DIST-07; review round 2, M-a). tests/god_grants.test.ts checks the trigger calls no god_set_aside. */
 export const GOD_CORE_CODES = {
   not_owner: "Only the organization owner does this.",
   not_admitted: "Only an admitted person does this.",

@@ -175,4 +175,16 @@ describe("the credential is never logged (REQ-GOD-02)", () => {
       expect(lines.filter((l) => l.includes(c.slice("cyos_svc_".length))), "log lines (the secret part)").toEqual([]);
     }
   });
+  it("request_log keeps no credential digest: the registration's and rotation's logged answers have no credential_sha256 (review round 1, L1)", async () => {
+    const logged = (await state.db!.query<{ operation: string; response: Record<string, unknown> }>(
+      `select operation, response from request_log where operation in ('register_service_identity', 'rotate_service_credential')`)).rows;
+    expect(new Set(logged.map((x) => x.operation))).toEqual(new Set(["register_service_identity", "rotate_service_credential"]));
+    const digests = (await state.db!.query<{ d: string }>(`select credential_sha256 as d from service_credentials`)).rows.map((x) => x.d);
+    expect(digests.length).toBeGreaterThan(3);
+    for (const x of logged) {
+      expect(Object.hasOwn(x.response, "credential_sha256"), x.operation).toBe(false);
+      const text = JSON.stringify(x.response);
+      for (const d of digests) expect(text.includes(d), x.operation).toBe(false);
+    }
+  });
 });
