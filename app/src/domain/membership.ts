@@ -128,6 +128,17 @@ export const ADMISSION_END_REFUSALS = {
   "only-god-holder": "That person is the only holder of the rule override right; revoke it by its own recorded act first",
 } as const;
 export type AdmissionEndRefusal = keyof typeof ADMISSION_END_REFUSALS;
+/** The refusals cleared by an act of SDD's (appointing an approver, designating an evidence reviewer), refused while SDD is off
+ *  (review round 3, L-D). */
+export const ADMISSION_END_SDD_ACTS: readonly AdmissionEndRefusal[] = ["approver", "evidence-reviewer"];
+/** A refusal's sentence. `sddState` is SDD's state as the server answered it for this request (module_state; null when it could not
+ *  be read): only while it is off does a refusal cleared by an SDD act add that SDD must be switched on first. */
+export function admissionEndMessage(reason: AdmissionEndRefusal, sddState: "on" | "off" | null): string {
+  const base = ADMISSION_END_REFUSALS[reason];
+  return sddState === "off" && ADMISSION_END_SDD_ACTS.includes(reason)
+    ? `${base}. SDD is off on this installation: switch it on, on the Organization screen's Modules tab, to do that`
+    : base;
+}
 export type AdmissionEndResult =
   | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; requests_ended: number; keys_removed: number }
   | { status: "refused"; reason: AdmissionEndRefusal };

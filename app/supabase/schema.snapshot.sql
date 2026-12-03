@@ -6315,7 +6315,9 @@ begin
   if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
   -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
   -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
-  -- after it waits for the switch's commit and reads its result. Lock order: the switch's lock before the stream's (0145)
+  -- after it waits for the switch's commit and reads its result. Lock order (review round 3, M-A): the GOD record's lock first
+  -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
+  -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
   perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
   if not module_write_allowed(v_module) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module

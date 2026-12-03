@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
-import { FRAME_ENTRIES, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
+import { FRAME_ENTRIES, hiddenWhy, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
 import { PART_OPERATIONS, moduleOf } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
@@ -31,8 +31,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // what a module that is off does not offer here (REQ-MOD-04, REQ-MOD-09, AC-85): its frame entries, its projects and their
   // queue items, its notice setting; the module-off statement says why (T-MOD01-03)
   // of a module that is off nothing is read either (review round 2, L3); the states are read once for the page (L4)
-  const ok = await offered(await moduleStatesNow());
+  const states = await moduleStatesNow(); const ok = await offered(states);
   const projectsOff = ok("/projects/[projectId]") ? null : moduleOf("/projects/[projectId]", ["screens"]);
+  const projectsUnread = !!projectsOff && hiddenWhy(states, projectsOff)?.why === "unread";   // hidden as off, said as unread (review round 3, L-E)
   const db = transitionClient();
   const { data, error } = projectsOff ? { data: [], error: null } : await db.rpc("my_projects", { p_actor: actorId });
   if (error) console.error("home: my_projects failed:", error.message);
@@ -83,7 +84,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     <main>
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
-      {projectsOff && <ModuleOffStatement module={projectsOff} />}
+      {projectsOff && <ModuleOffStatement module={projectsOff} unread={projectsUnread} />}
       <FirstRun projects={projectsOff ? undefined : rvError ? null : resume.projects} setup={setup} god={god === true} offered={ok}>
         {notices && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
       </FirstRun>

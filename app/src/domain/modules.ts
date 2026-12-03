@@ -35,6 +35,10 @@ export const moduleLabel = (m: Pick<ModuleEntry, "name" | "fullName">) => (m.ful
  *  switches it on. The screen shows it with the code in the detail; a route answers it after the code. */
 export const moduleOffStatement = (m: Pick<ModuleEntry, "name" | "fullName">) =>
   `${moduleLabel(m)} is off on this installation. The organization owner switches it on, on the Organization screen's Modules tab.`;
+/** What a screen says in place of a module's part when the module's state could not be read (review round 3, L-E): the part is
+ *  hidden as for an off module (shownState), but the module is not said to be off and no module_off code is shown. */
+export const moduleUnreadStatement = (m: Pick<ModuleEntry, "name" | "fullName">) =>
+  `Whether ${moduleLabel(m)} is on could not be read just now; try again shortly.`;
 /** A refusal of an off module as the route and the database word it: the code first, naming the module and its state (AC-85). */
 export const moduleOffMessage = (m: Pick<ModuleEntry, "id" | "name" | "fullName">) => `${moduleOffCode(m.id)} ${moduleOffStatement(m)}`;
 /** The module a module-off code names (`[module:<id>:off]` first in a message), or null. */

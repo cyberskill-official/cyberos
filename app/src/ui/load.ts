@@ -19,15 +19,21 @@ export async function offered(states?: ModuleStates): Promise<(href: string) => 
   const s = states ?? await moduleStatesNow();
   return (href: string) => offeredIn(s, href);
 }
+/** Why a module's part is not shown: it is off, or its state could not be read (review round 3, L-E). */
+export type Hidden = { module: ModuleEntry; why: "off" | "unread" };
+/** Why a module's part is hidden, from the states read (null while it is on): a state that could not be read is hidden as off
+ *  (shownState) but said as unread, never as off. */
+export const hiddenWhy = (states: ModuleStates, m: ModuleEntry): Hidden | null =>
+  shownState(states, m.id) === "on" ? null : { module: m, why: states[m.id] == null ? "unread" : "off" };
 /** The page loader's gate, every page's first step (`offScreen` in @/ui/ModuleOff renders it): for a signed-in person on a
- *  screen of a switchable module that is off, that module; null otherwise, so a signed-out person still gets the sign-in screen
- *  (the gate comes after sign-in and before any other read). A state that cannot be read is treated as off (shownState): the
- *  screen shows the module-off statement and reads nothing of the module. */
-export async function screenOff(screen: string): Promise<ModuleEntry | null> {
+ *  screen of a switchable module that is off, or whose state could not be read, that module and which; null otherwise, so a
+ *  signed-out person still gets the sign-in screen (the gate comes after sign-in and before any other read). Either way the screen
+ *  reads nothing of the module; it shows the module-off statement, or that the state could not be read (review round 3, L-E). */
+export async function screenOff(screen: string): Promise<Hidden | null> {
   const m = moduleOf(screen, ["screens"]);
   if (!m || !m.switchable) return null;   // the core's screens are never guarded (ADR-014 point 6)
   if (!(await currentUserId())) return null;
-  return shownState(await moduleStatesNow(), m.id) === "off" ? m : null;
+  return hiddenWhy(await moduleStatesNow(), m);
 }
 /** The frame's entries that belong to a module, by the address each opens or polls (Shell's Frame): hidden while it is off. */
 export const FRAME_ENTRIES = ["/devices", "/keys", PART_OPERATIONS.turnCount] as const;

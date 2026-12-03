@@ -56,9 +56,14 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   );
 }
 
+/** A gate's screen (the revision's, where plan approval is decided; the delivery's is SDD's too): the rule-override right's
+ *  paragraph names a gate's screen, so it is shown only while that screen is offered (review round 3, L-C). */
+export const GATE_SCREEN = "/projects/[projectId]/packages/[packageId]/revisions/[revisionId]";
+
 /** The panel. `projects` null: the read failed, said as such, never shown as no role; undefined: the projects' module is off, so
  *  their part is left out (T-MOD01-03). `setup` null for a person who is not the organization owner; "failed" when the owner's read
- *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out. */
+ *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out, and so is the
+ *  rule-override right's paragraph while no gate's screen is offered. */
 export function FirstRun({ projects, setup, god, children, offered = () => true }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
   offered?: (href: string) => boolean }) {
   const steps = setup && setup !== "failed" ? setupSteps(setup).filter((s) => offered(s.href)) : [];
@@ -73,7 +78,7 @@ export function FirstRun({ projects, setup, god, children, offered = () => true 
             {steps.length === 0 ? <p>Every setup step is done.</p> : <ul>{steps.map((s, i) => <li key={i}><Link href={s.href}>{s.text}</Link></li>)}</ul>}
           </details> : null}
       {children}
-      {god ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override")} Its control stays in the detail of a screen where a gate is blocked.</p> : null}
+      {god && offered(GATE_SCREEN) ? <p data-first-run="rule-override"><strong>{words("rule-override")}.</strong> {roleSentence("rule-override")} Its control stays in the detail of a screen where a gate is blocked.</p> : null}
     </section>
   );
 }

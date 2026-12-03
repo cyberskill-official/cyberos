@@ -149,6 +149,23 @@ describe.each([
     expect(await q(`select count(*)::int as n from memberships where user_id = $1 and effective_to is null`, [member])).toEqual([{ n: 0 }]);
   });
 
+  it("end of admission refused for a current approver: while SDD is off the refusal adds that SDD must be switched on first (review round 3, L-D)", async () => {
+    const approver = randomUUID();
+    await setState("sdd", "on");
+    await q(`insert into users (id, email, admitted_at, admitted_by) values ($1, $2, now(), $3)`, [approver, `approver.${approver.slice(0, 6)}@${DOMAIN}`, U.stephen]);
+    await q(`select create_project($1, $2, $3, $4)`, [`core-only-${approver.slice(0, 8)}`, approver, U.stephen, randomUUID()]);
+    const end = () => res(endAdmission(req("DELETE", { reason: "Left the organization", requestId: randomUUID() }), ctx({ userId: approver })));
+    const on = await end();
+    expect(on).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
+    expect(on.body.message).toBe("That person is the current approver of a project; appoint a replacement first, so no project is left without one");
+    await setState("sdd", "off");
+    const off = await end();
+    expect(off).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
+    expect(off.body.message).toBe("That person is the current approver of a project; appoint a replacement first, so no project is left without one. "
+      + "SDD is off on this installation: switch it on, on the Organization screen's Modules tab, to do that");
+    expect(await q(`select admitted_at is not null as admitted from users where id = $1`, [approver])).toEqual([{ admitted: true }]);
+  });
+
   it("the Organization screen: the People, AI, Maintenance and Modules tabs show their content, none the module-off statement; Projects is not offered", async () => {
     for (const [tab, label, shows] of [[undefined, "People", /admission|Admit/i], ["ai", "AI", /profile/i], ["maintenance", "Maintenance", /recovery/i],
       ["modules", "Modules", /<ul aria-label="Modules">/]] as const) {
