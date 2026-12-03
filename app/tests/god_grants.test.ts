@@ -245,8 +245,9 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
       expect((await q(`select count(*)::int as n from ${t} where user_id = $1`, [id]))[0], t).toEqual({ n: 0 });
   });
   it("no GOD act makes an identity S: owner_never_service calls no god_set_aside; the four triggers stand, in origin mode, as defined (REQ-GOD-02, REQ-DIST-07; review round 4, L-d)", async () => {
-    // never set aside: an identity is never admitted and never S, so T-GOD02-04 never wraps the org_admins trigger. The other three
-    // (no membership or project role) are a rule a GOD act may set aside (spec section 2 matrix, revision v0.26): -04 may wrap them.
+    // not set aside: an identity "can never ... be S" (REQ-GOD-02, the section 2 matrix row), pending the analyst on REQ-GOD-05, so
+    // T-GOD02-04 does not wrap the org_admins trigger until that decision is recorded (review round 5, M1). The other three
+    // (no membership or project role) are a rule a GOD act may set aside (spec section 2 matrix, revision v0.26): -04 wraps them.
     const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'owner_never_service'`);
     expect(src).toMatch(/\[core:not_admitted\]/);
     expect(src).not.toMatch(/god_set_aside|god_act|is_current_god/);

@@ -303,7 +303,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "function", object: "public.users_kind_fixed()", since: "0147",
     reason: "the trigger function that keeps a users row's kind fixed: a person never becomes an identity, nor an identity a person" },
   { kind: "function", object: "public.owner_never_service()", since: "0147",
-    reason: "the trigger function that refuses a service identity as S, never set aside (ADR-016 point 1; REQ-GOD-02, REQ-DIST-07; review round 4, L-d)" },
+    reason: "the trigger function that refuses a service identity as S, not set aside (REQ-GOD-02 'can never ... be S'; the section 2 matrix row; pending the analyst on REQ-GOD-05)" },
   { kind: "function", object: "public.role_holder_person_only()", since: "0147",
     reason: "the trigger function that refuses a service identity as a member, an approver or an evidence reviewer (ADR-016 point 1; review round 1, L8)" },
 ];

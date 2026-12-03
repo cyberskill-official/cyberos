@@ -136,11 +136,13 @@ type RuleText = { sentence: string; undo: string };
  *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`). A GOD act may set them aside like any
  *  other rule (D-065); the membership and role refusals come with T-GOD02-04. Read by errors.ts as `[core:<code>]`.
  *  One exception: the org_admins trigger (owner_never_service, 0147) raises `[core:not_admitted]` for a row naming a service
- *  identity, and it is never wrapped by god_set_aside in T-GOD02-04 and never set aside by a GOD act: an identity is never
- *  admitted and never S (REQ-GOD-02, REQ-DIST-07). So a GOD act's statement naming core:not_admitted never covers a write to
+ *  identity, and it is not wrapped by god_set_aside and not set aside by a GOD act. The exemption rests on REQ-GOD-02 (an identity
+ *  "can never sign in, be admitted or be S") and the spec's section 2 matrix row ("the identity is never S"), and it is pending an
+ *  analyst decision on REQ-GOD-05, which lets every declared-code refusal be set aside: T-GOD02-04 must not treat this raise until
+ *  that decision is recorded (review round 5, M1). So a GOD act's statement naming core:not_admitted does not cover a write to
  *  org_admins; tests/god_grants.test.ts checks owner_never_service calls no god_set_aside. The same code raised for a row of
  *  memberships, approver_assignments or evidence_reviewer_designations naming an identity (role_holder_person_only) is a rule a
- *  GOD act may set aside, which T-GOD02-04 may wrap: the spec's section 2 matrix says holding no membership or project role is
+ *  GOD act may set aside, which T-GOD02-04 wraps: the spec's section 2 matrix says holding no membership or project role is
  *  such a rule (revision v0.26; review round 4, L-d, correcting round 2, M-a and round 3, L3). */
 export const GOD_CORE_CODES = {
   not_owner: "Only the organization owner does this.",
