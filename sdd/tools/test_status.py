@@ -1417,7 +1417,39 @@ class StatusCheck(unittest.TestCase):
                  ("file, a dash before the label, another digest", f"risks: see {rel} - SHA-256 {'0' * 64}", r"with SHA-256 0000000000000000…, but the file's is"),
                  ("file with its digest, then a missing path with a digest", f"risks: {rel} {digest}, and missing/y.md {digest}", r"names missing/y\.md under risks:, which is not"),
                  ("a digest with no word before it", f"risks: SHA-256 {digest} of the pack", r"gives the SHA-256 [0-9a-f]{16}… under risks: with no file named before it"),
-                 ("a second digest bound to the first", f"risks: {rel} {digest} SHA-256 {'0' * 64} noted", rf"names {digest} under risks:, which is not"))
+                 ("a second digest bound to the first", f"risks: {rel} {digest} SHA-256 {'0' * 64} noted", rf"names {digest} under risks:, which is not"),
+                 # review round 10, M-1 a: every word holding a "/" is a citation, bound to its file's SHA-256
+                 ("lone missing path", "risks: sdd/records/evidence/no-such-risks.md", r"cites sdd/records/evidence/no-such-risks\.md under risks: \(a word holding"),
+                 ("statement citing a missing path", "risks: see sdd/records/evidence/no-such-risks.md", r"cites sdd/records/evidence/no-such-risks\.md under risks: \(a word holding"),
+                 ("file with 63 hex digits", f"risks: {rel} {digest[:63]}", r"cites sdd/records/evidence/god-risks-fixture\.md under risks: without the file's SHA-256"),
+                 ("statement naming the decision log with its directory", "risks: rewriting sdd/records/decisions.md row DEC-100 loses its history", r"cites sdd/records/decisions\.md under risks: without the file's SHA-256"),
+                 ("file with a trailing slash", f"risks: {rel}/ {digest}", r"cites sdd/records/evidence/god-risks-fixture\.md/ under risks: \(a word holding"),
+                 ("a URL holding a missing path", "risks: see https://github.com/o/r/blob/main/sdd/records/evidence/no-such-risks.md", r"cites https://github\.com/\S+ under risks: \(a word holding"),
+                 ("statement naming the decision log without its directory", "risks: rewriting decisions.md row DEC-100 loses its history", None),
+                 # review round 10, M-1 b: a SHA-256 label is followed by exactly 64 hex digits (L-4: "SHA 256" too)
+                 ("missing file, 16 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:16]}", r"has the label 'SHA-256' under risks: without a run of exactly 64 hex digits"),
+                 ("missing file, 63 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:63]}", r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("missing file, 128 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest}{digest}", r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("missing file, a Cyrillic letter in the digest", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "a" * 30 + "\u0430" + "a" * 33, r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("missing file, the digest grouped", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + " ".join(digest[k:k + 8] for k in range(0, 64, 8)), r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("missing file, the digest in colon pairs", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + ":".join(digest[k:k + 2] for k in range(0, 64, 2)), r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("missing file, the digest full-width", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "".join(chr(ord(ch) + 0xFEE0) for ch in digest), r"has the label 'SHA-256' under risks: without a run of exactly 64"),
+                 ("file, a word between the label and the digest", f"risks: {rel} SHA-256 digest {digest}", r"names digest under risks:, which is not"),
+                 ("file, its digest labelled SHA 256", f"risks: {rel} SHA 256 {digest}", None),
+                 ("missing file, its digest labelled SHA 256", f"risks: missing/x.md SHA 256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("a digest labelled SHA 256 with no word before it", f"risks: SHA 256 {digest} of the pack", r"gives the SHA-256 [0-9a-f]{16}… under risks: with no file named before it"),
+                 # review round 10, M-1 c: a format character inside a path or a digest fails
+                 ("missing file, a zero-width space in the digest", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:30]}\u200b{digest[30:]}", r"holds the format character U\+200B \(Unicode Cf\) under risks:"),
+                 ("missing file, a soft hyphen in the digest", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:30]}\u00ad{digest[30:]}", r"holds the format character U\+00AD \(Unicode Cf\) under risks:"),
+                 ("file, a zero-width space in the digest", f"risks: {rel} {digest[:30]}\u200b{digest[30:]}", r"holds the format character U\+200B"),
+                 ("file, a zero-width space in its path", f"risks: sdd/records/\u200bevidence/god-risks-fixture.md {digest}", r"holds the format character U\+200B"),
+                 # review round 10, L-1: a placeholder in quotes or brackets, or followed by more placeholder words
+                 ("placeholder in quotes", 'risks: "none"', r"has risks: with no statement after it"),
+                 ("placeholder in brackets", "risks: (none)", r"has risks: with no statement after it"),
+                 ("placeholder in square brackets", "risks: [TBD]", r"has risks: with no statement after it"),
+                 ("placeholder followed by yet", "risks: none yet", r"has risks: with no statement after it"),
+                 ("placeholder in backticks, then for now", "risks: `n/a` for now", r"has risks: with no statement after it"),
+                 ("statement starting with none", "risks: none of the evidence reviewer's checks is undone", None))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -1449,6 +1481,53 @@ class StatusCheck(unittest.TestCase):
                 self.assertNotIn(f"{row} carries override:", out)
             finally:
                 f.unlink(missing_ok=True)
+
+    def test_every_risks_of_a_row_is_judged(self):   # review round 10, L-2: a second risks: is judged by the same rule
+        dec = self.root / "sdd/records/decisions.md"
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        self.set_god(num(row))
+        text = dec.read_text(encoding="utf-8")
+        line = next(x for x in text.split("\n") if x.startswith(f"| {row} |"))
+        self.assertTrue(line.endswith(" fixture |"))
+        dec.write_text(text.replace(line, line.removesuffix(" fixture |") + f" risks: sdd/records/evidence/no-such-risks.md {'e' * 64} |"), encoding="utf-8")
+        self.assertFails(rf"FAIL — {row} carries override: tokens but names sdd/records/evidence/no-such-risks\.md under risks:, which is not a file committed at HEAD")
+
+    def test_a_committed_symlink_is_no_risks_file(self):   # review round 10, L-6: only modes 100644 and 100755 are files
+        rel = "sdd/records/evidence/god-risks-link.md"; link = self.root / rel
+        with self.fixture_branch() as g:
+            try:
+                link.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink("god-risks-fixture.md", link)
+                self.commit(g, "risks symlink", rel)
+                self.assertEqual(subprocess.run(["git", "ls-tree", "HEAD", rel], cwd=self.root, capture_output=True, text=True).stdout.split(" ")[0], "120000")
+                digest = hashlib.sha256(b"god-risks-fixture.md").hexdigest()   # the blob of a symlink is its target
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} risks: {rel} {digest}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — {row} carries override: tokens but names sdd/records/evidence/god-risks-link\.md under risks:, which is not a file committed at HEAD")
+            finally:
+                link.unlink(missing_ok=True)
+
+    def test_a_decision_line_whose_id_cell_is_not_exact_fails(self):   # review round 10, H-1
+        dec = self.root / "sdd/records/decisions.md"
+        for start in ("|  DEC-{n} |", "|DEC-{n}|", " | DEC-{n} |"):
+            with self.subTest(start):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                with open(dec, "a", encoding="utf-8") as f:
+                    f.write(start.format(n=num(row) + 1) + f" 2099-01-01 10:07 +07 | **Fixture override.** override:C-11 subject:{'e' * 40} | Stephen Cheng (verdict) | fixture |\n")
+                lineno = len(dec.read_text(encoding="utf-8").split("\n")) - 1
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno} begins like a decision row but not with \"\| DEC-<digits> \|\"")
+
+    def test_a_decision_row_hiding_an_override_token_fails(self):   # review round 10, M-2: Cf or a character NFKC changes
+        for token, what in (("over\u200bride:C-11", r"the format character U\+200B \(Unicode Cf\)"),
+                            ("override\uff1aC-11", r"U\+FF1A, which NFKC changes"),
+                            ("\uff4fverride:C-11", r"U\+FF4F, which NFKC changes")):
+            with self.subTest(token):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** {token} subject:{'d' * 40}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — {row} holds {what}: from DEC-\d+ on a decision row holds no invisible character")
 
     EDITED = rf"FAIL — {{row}} is a GOD row \(or the correction of one\) and its text differs from its first appearance"
 
@@ -1892,10 +1971,13 @@ class StatusCheck(unittest.TestCase):
         finally:
             head.write_text(saved, encoding="utf-8")
 
-    def test_a_line_break_other_than_newline_in_the_decision_log_fails(self):   # L2
-        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT} more")
-        self.set_god(num(row))
-        self.assertFails(r"FAIL — sdd/records/decisions.md holds a line break other than \\n")
+    def test_a_line_break_other_than_newline_in_the_decision_log_fails(self):   # L2; a lone CR too (review round 10, L-5)
+        for brk in ("\u2028", "\r", "\r\n"):
+            with self.subTest(repr(brk)):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}{brk}more")
+                self.set_god(num(row))
+                self.assertFails(r"FAIL — sdd/records/decisions.md holds a line break other than \\n")
 
     def test_agent_account_must_be_exempt_from_approval(self):   # C-37 v0.11 (DEC-342 answer 3 A)
         # no real value is pinned: the account is set in sdd.toml before the adoption (review round 2, M-b)
