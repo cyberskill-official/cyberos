@@ -171,3 +171,65 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
   return ruleCodes;
 }
 export const isGodRuleCode = (c: unknown): c is string => typeof c === "string" && Object.hasOwn(godRuleCodes(), c);
+
+// ---------- The GOD act: its operations and the statement of the risks, declared once (T-GOD02-03; spec SPEC v0.18 §26 REQ-GOD-04,
+// REQ-GOD-05, REQ-GOD-09, REQ-GOD-11, AC-GOD-02 statement and states part, AC-GOD-04; ADR-016 point 3; plan §24 clause 1; migration
+// 0148). propose_god_act builds the statement in the database from these texts, which the migration writes as god_operations(),
+// god_rule_texts() and its fixed sentences, tested equal (tests/god_acts.test.ts). T-GOD02-04 and T-GOD02-05 add their operations here.
+
+/** What an operation changes, which the statement and the entry say: nothing of the subject (`none`), the subject (`change`, the
+ *  entry keeps the digest of what was there before) or the subject and its dependents (`delete`, the entry says the content is gone). */
+export const GOD_CHANGE_KINDS = ["none", "change", "delete"] as const;
+export type GodChangeKind = (typeof GOD_CHANGE_KINDS)[number];
+type GodOperation = {
+  /** The database function the act runs, with the holder as its actor and the act's id as its request id. */
+  fn: string;
+  /** The record kind its subject must be, or null for any declared record kind (a delete). */
+  subjectKind: string | null;
+  /** The function's parameter that receives the subject's id, and the one that receives its kind (a delete only). */
+  idArg: string; kindArg?: string;
+  change: GodChangeKind;
+  /** What will change, in plain words (the statement's second part), and whether and how it can be undone (its third part). */
+  effect: string; undo: string;
+};
+/** The operations a GOD act may run (REQ-GOD-05): each a protected operation of the application, run inside the act's transaction.
+ *  `god_delete` is declared with its statement (the dependents and what stays) here; its runner, the function god_delete, comes
+ *  with T-GOD02-05, and until then an approved delete is refused as not available, changing nothing. */
+export const GOD_OPERATIONS = {
+  gate2_accept: { fn: "gate2_accept", subjectKind: "submissions", idArg: "p_submission", change: "none",
+    effect: "Records Gate 2's acceptance of the delivered version named as the subject.",
+    undo: "A recorded verdict is never changed; it is not undone, and only a later act can add to the record." },
+  god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
+    effect: "Deletes the subject record and every record listed below that depends on it.",
+    undo: "It cannot be undone in the application: the GOD record keeps only digests, so the content comes back only by restoring a backup made before the act." },
+  grant_god: { fn: "grant_god", subjectKind: "users", idArg: "p_user", change: "none",
+    effect: "Grants GOD to the person or identity named as the subject.",
+    undo: "The organization owner revokes the grant, which is a new entry; the grant's entry stays." },
+  revoke_god: { fn: "revoke_god", subjectKind: "users", idArg: "p_user", change: "none",
+    effect: "Revokes GOD from the person or identity named as the subject.",
+    undo: "The organization owner grants it again, which is a new entry; the revocation's entry stays." },
+} as const satisfies Record<string, GodOperation>;
+export type GodOperationName = keyof typeof GOD_OPERATIONS;
+export const isGodOperation = (o: unknown): o is GodOperationName => typeof o === "string" && Object.hasOwn(GOD_OPERATIONS, o);
+
+/** The statement of the risks (REQ-GOD-04): its five parts, in this order, each under its heading, and its fixed sentences. */
+export const GOD_STATEMENT_PARTS = [
+  "The rules set aside",
+  "What will change",
+  "Whether it can be undone, and how",
+  "Who and what it affects",
+  "What the GOD record will keep",
+] as const;
+export const GOD_STATEMENT_TEXT = {
+  keeps: "One entry naming this act, the rules it sets aside, the approver, the holder (for an agent, also the person who granted it the role), the time, the subject by its digest, and this statement with its digest. It keeps no copy of the content.",
+  keepsBefore: "The entry also keeps the digest of what was there before, and says that the act deleted the content.",
+  noDependents: "No other record depends on it.",
+  dependents: "Also deleted, each named with its digest:",
+  stays: "What stays: copies already outside the database stay as they are, the backups made before, the mirror of stored files and the exports made before.",
+  journalStays: "The chained copy of this decision in the decision journal stays.",
+  approverPerson: "The holder approves it, in their own session.",
+  approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
+  approverUnattended: "No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.",
+} as const;
+/** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
+export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";

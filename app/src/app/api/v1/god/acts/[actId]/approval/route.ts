@@ -1,0 +1,21 @@
+// POST /api/v1/god/acts/:actId/approval {statementSha256, requestId} — the act's approver approves the statement of the risks by
+// naming its digest, which runs the act in one transaction (spec SPEC v0.18 REQ-GOD-04; ADR-016 point 3; T-GOD02-03): 200 {status:
+// applied, entry_seq, result}. 403 `statement_not_approved` for anyone but the approver (the holder of a person's act, the person
+// directing an agent's), 422 `statement_not_approved` for another digest; 412 `statement_stale` when the holding or the subject
+// changed since the statement, the act then stale; 409 for an act no longer proposed; 404 for anyone not concerned. A refusal the
+// operation raises changes nothing: the act stays proposed.
+import { NextResponse } from "next/server";
+import { transitionClient } from "@/db/server";
+import { DomainError } from "@/domain/errors";
+import { approveGodAct } from "@/domain/godActs";
+import { requireUuid } from "@/domain/membership";
+import { actor, handle, json } from "../../../../../_lib";
+
+type Ctx = { params: Promise<{ actId: string }> };
+
+export const POST = (req: Request, ctx: Ctx) => handle(req, async () => {
+  const actorId = await actor(); const b = await json(req); const { actId } = await ctx.params;
+  if (typeof b.statementSha256 !== "string") throw new DomainError("UNPROCESSABLE", "statementSha256 must name the statement's digest");
+  return NextResponse.json(await approveGodAct(transitionClient(), { actId: requireUuid(actId, "actId"), statementSha256: b.statementSha256,
+    actorId, requestId: requireUuid(b.requestId, "requestId") }), { headers: { "cache-control": "no-store" } });
+});

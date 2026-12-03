@@ -1,0 +1,331 @@
+// T-GOD02-03 deciding evidence, the database part (plan §6 row GOD-02, the statement and states part of AC-GOD-02; spec SPEC v0.18
+// §26 REQ-GOD-04, REQ-GOD-05, REQ-GOD-11; ADR-016 point 3; migration 0148). A holder starts the three acts AC-GOD-02 names, each a
+// rule forbids: accepting a delivery with a required criterion unsatisfied, deleting a decision, and deleting a project's
+// attachment. Before anything runs, the statement names the rules, the change, whether and how it can be undone, who and what it
+// affects, and what the record keeps, each part from the declaration's texts (god.ts, equal to the database's); a delete's statement
+// lists its dependents with their digests and what stays. A cancelled act and a stale one change nothing and add no entry; an
+// approval naming another digest, or by anyone but the approver, runs nothing; an applied act is one entry with every field of
+// D-066 the act has; a refusal the operation raises rolls the approval back, the act still proposed. Only the act functions change
+// an act's state, along the declared transitions (review round 2, N6); a direct write is refused.
+//
+// Setting the rules aside is T-GOD02-04 (god_set_aside in every guard), and the delete's runner is T-GOD02-05 (god_delete): until
+// they land, approving the first act is refused by the acceptance's own rule and approving a delete is refused as not available,
+// each changing nothing (checked below); the badge and an applied act of AC-GOD-02 come with them. The agents' acts (AC-GOD-04) are
+// tests/god_agent_acts.test.ts.
+//
+// Also here, because this build makes them testable (AC-GOD-01's act part; not T-GOD02-03's deciding check): a holder who is not S
+// granting GOD, or revoking S's holding, by a GOD act whose statement it approved is refused `[god:not_owner]` by the operation,
+// nothing stored; an act naming a code no act sets aside is refused with that code.
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import { asRole, open, seed, U, withRollback, type Db } from "./db";
+import { teamFixtures, rid } from "./team-fixtures";
+import {
+  GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_OPERATIONS, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+} from "@/domain/god";
+
+let db: Db;
+let f: ReturnType<typeof teamFixtures>;
+const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const digest = async (kind: string, id: string) => (await q<{ s: string }>(`select god_subject_sha256($1, $2) as s`, [kind, id]))[0].s;
+const head = async () => Number((await q<{ s: string }>(`select coalesce(max(seq), 0) as s from god_record`))[0].s);
+const actRow = async (id: string) => (await q<{ state: GodActState; applying_txid: string | null; approved_by: string | null; decided_at: string | null }>(
+  `select state, applying_txid, approved_by, decided_at from god_acts where id = $1`, [id]))[0];
+type Propose = { op: keyof typeof GOD_OPERATIONS | string; codes: string[]; kind: string; id: string; sha?: string; args?: Record<string, unknown>; actor: string; token?: string | null; session?: string | null };
+const propose = async (p: Propose) => rpc("propose_god_act", [p.op, JSON.stringify(p.codes), p.kind, p.id, p.sha ?? await digest(p.kind, p.id),
+  JSON.stringify(p.args ?? {}), p.token ?? null, p.session ?? null, p.actor, rid()]);
+const approve = (act: string, statementSha: string, actor: string) => rpc("approve_god_act", [act, statementSha, actor, rid()]);
+const cancel = (act: string, actor: string) => rpc("cancel_god_act", [act, actor, rid()]);
+/** The lines of one part of a statement, by its declared heading. */
+const part = (statement: string, i: number) => {
+  const lines = statement.split("\n"); const at = lines.indexOf(`${i + 1}. ${GOD_STATEMENT_PARTS[i]}`);
+  const end = i + 1 < GOD_STATEMENT_PARTS.length ? lines.indexOf(`${i + 2}. ${GOD_STATEMENT_PARTS[i + 1]}`) : lines.length;
+  return lines.slice(at + 1, end).filter((l) => l.trim());
+};
+
+let holder: string;          // a person holding GOD who is not S
+let approver: string;        // the project's approver
+let member: string;          // a member who contributes and submits
+let project: string;
+let sub: { id: string; sha: string };
+let decision: string;
+let binding: string;
+let objectSha: string;
+
+beforeAll(async () => {
+  db = await open(); await seed(db);
+  f = teamFixtures(() => db);
+  holder = await f.person("Holder Person"); approver = await f.person("Approver Person"); member = await f.person("Member Person");
+  await rpc("grant_god", [holder, U.stephen, rid()]);
+  ({ project } = await f.project(approver, [member]).then(async (p) => {
+    const rev = await f.revision(p.pkg, member);
+    decision = (await f.approve(rev, approver)).decision_id;
+    sub = await f.submit(p.pkg, rev, member);          // AC-1 not assessed: the required criterion is unsatisfied
+    return p;
+  }));
+  objectSha = "7".repeat(64);
+  await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 7, 'text/plain', 'attachments/seven', $2)`, [objectSha, member]);
+  binding = (await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [objectSha, project, member]))[0].id;
+}, 120_000);
+
+describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", () => {
+  it("the act's states are god.ts's five, checked by the table", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'god_acts_state_check'`))[0].d;
+    expect([...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort()).toEqual([...GOD_ACT_STATES].sort());
+  });
+  it("the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes()", async () => {
+    const rows = await q<{ code: string; sentence: string; undo: string }>(`select code, sentence, undo from god_rule_texts() order by code`);
+    expect(Object.fromEntries(rows.map((r) => [r.code, { sentence: r.sentence, undo: r.undo }]))).toEqual({ ...godRuleCodes() });
+  });
+  it("the operations an act runs, with their function, subject, change, effect and undo note, are god.ts's GOD_OPERATIONS", async () => {
+    const rows = await q<{ name: string; fn: string; subject_kind: string | null; id_arg: string; kind_arg: string | null; change: string; effect: string; undo: string }>(
+      `select * from god_operations() order by name`);
+    expect(Object.fromEntries(rows.map((r) => [r.name, { fn: r.fn, subjectKind: r.subject_kind, idArg: r.id_arg, ...(r.kind_arg ? { kindArg: r.kind_arg } : {}),
+      change: r.change, effect: r.effect, undo: r.undo }]))).toEqual(GOD_OPERATIONS);
+  });
+  it("the statement's fixed sentences and headings are god.ts's, each in the function that builds it", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('god_statement(uuid, text, text[], text, uuid, text, jsonb, uuid, boolean)'::regprocedure) as d`))[0].d.replace(/''/g, "'");
+    GOD_STATEMENT_PARTS.forEach((h, i) => expect(def, h).toContain(`'${i + 1}. ${h}'`));
+    for (const [k, t] of Object.entries(GOD_STATEMENT_TEXT)) expect(def, k).toContain(t);
+  });
+});
+
+describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05)", () => {
+  it("accepting a delivery with a required criterion unsatisfied: the five parts, from the declared texts", async () => {
+    const before = await head();
+    const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+      args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
+    expect(r).toMatchObject({ status: "proposed", state: "proposed", operation: "gate2_accept", rule_codes: ["C-12"], subject_kind: "submissions",
+      subject_id: sub.id, approver_id: holder });
+    const s: string = r.statement;
+    expect(r.statement_sha256).toBe(sha(s));
+    // the parts in their declared order
+    const at = GOD_STATEMENT_PARTS.map((h, i) => s.indexOf(`\n${i + 1}. ${h}\n`));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(s).toContain(`proposed by Holder Person.`);
+    expect(s).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverPerson}`);
+    expect(part(s, 0)).toEqual([`- C-12: ${godRuleCodes()["C-12"].sentence}`]);
+    expect(part(s, 1)).toContain(GOD_OPERATIONS.gate2_accept.effect);
+    expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, digest ${await digest("submissions", sub.id)}.`);
+    expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`]);
+    expect(part(s, 3)[0]).toBe("Records: submissions.");
+    expect(part(s, 3)[1]).toMatch(/^People: the current members of the project 'Team': Approver Person, Member Person\.$/);
+    expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps]);
+    // nothing changed and nothing was added: the act waits for its approver
+    expect(await head()).toBe(before);
+    expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
+    expect(await actRow(r.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null, decided_at: null });
+  });
+
+  it("deleting a decision: the statement lists what depends on it with each digest, and what stays, the journal's chained copy included", async () => {
+    const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "decisions", id: decision, actor: holder });
+    const s: string = r.statement;
+    const deps = (await q<{ d: Array<{ kind: string; key: string; sha256: string }> }>(`select god_dependents('decisions', $1) as d`, [decision]))[0].d;
+    const listed = part(s, 1).slice(part(s, 1).indexOf(deps.length ? GOD_STATEMENT_TEXT.dependents : GOD_STATEMENT_TEXT.noDependents) + 1);
+    expect(listed).toEqual(deps.map((d) => `- ${d.kind} ${d.key}: ${d.sha256}`));
+    for (const d of deps) expect(d.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(part(s, 1)).toContain(GOD_OPERATIONS.god_delete.effect);
+    expect(part(s, 2)[0]).toBe(GOD_OPERATIONS.god_delete.undo);
+    expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays, GOD_STATEMENT_TEXT.journalStays]);
+    expect(await f.count(`decisions where id = $1`, [decision])).toBe(1);
+  });
+
+  it("deleting a project's attachment: the stored file it names is listed with its digest; what stays is said", async () => {
+    const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+    const s: string = r.statement;
+    expect(part(s, 1)).toContain(GOD_STATEMENT_TEXT.dependents);
+    expect(part(s, 1)).toContain(`- objects attachments/seven: ${objectSha}`);
+    expect(part(s, 3)[0]).toBe("Records: object_bindings, objects.");
+    expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays]);
+    // a file another attachment also names is not the delete's
+    const p2 = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen]))[0].id;
+    await withRollback(db, async () => {
+      await q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [objectSha, p2, member]);
+      const d = (await q<{ d: Array<{ kind: string }> }>(`select god_dependents('object_bindings', $1) as d`, [binding]))[0].d;
+      expect(d.filter((x) => x.kind === "objects")).toEqual([]);
+    });
+  });
+});
+
+describe("states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11)", () => {
+  it("a cancelled act changes nothing and adds no entry; it cannot be approved after", async () => {
+    const before = await head();
+    const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+    expect(await cancel(r.act_id, holder)).toMatchObject({ status: "cancelled", state: "cancelled" });
+    const row = await actRow(r.act_id);
+    expect(row.state).toBe("cancelled"); expect(row.decided_at).not.toBeNull(); expect(row.applying_txid).toBeNull();
+    expect(await head()).toBe(before);
+    expect(await f.count(`object_bindings where id = $1`, [binding])).toBe(1);
+    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_CONFLICT: this GOD act is cancelled/);
+    await expect(cancel(r.act_id, holder)).rejects.toThrow(/ERR_CONFLICT: this GOD act is cancelled/);
+  });
+
+  it("stale when the subject changed after the statement: nothing else changes and no entry", async () => {
+    const before = await head();
+    const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+    await withRollback(db, async () => {
+      await q(`update object_bindings set tombstoned_at = now() where id = $1`, [binding]);
+      const a = await approve(r.act_id, r.statement_sha256, holder);
+      expect(a).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+      expect((await actRow(r.act_id)).state).toBe("stale");
+      expect(await head()).toBe(before);
+    });
+  });
+
+  it("stale when the holding changed after the statement (revoked and granted again): nothing else changes and no entry", async () => {
+    const before = await head();
+    const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+    await rpc("revoke_god", [holder, U.stephen, rid()]); await rpc("grant_god", [holder, U.stephen, rid()]);
+    const h = await head();
+    expect(h).toBe(before + 2);   // the revocation and the grant, nothing of the act
+    expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale" });
+    expect(await actRow(r.act_id)).toMatchObject({ state: "stale", applying_txid: null, approved_by: null });
+    expect(await head()).toBe(h);
+    expect(await f.count(`object_bindings where id = $1`, [binding])).toBe(1);
+  });
+
+  it("an approval naming another digest, or by anyone but its approver, runs nothing; a stranger is told nothing", async () => {
+    const before = await head();
+    const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+      args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
+    await expect(approve(r.act_id, "0".repeat(64), holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[god:statement_not_approved\] A GOD act runs only once its approver approves/);
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_FORBIDDEN: \[god:statement_not_approved\]/);   // S reads it, but is not its approver
+    await expect(approve(r.act_id, r.statement_sha256, approver)).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(cancel(r.act_id, approver)).rejects.toThrow(/ERR_NOT_FOUND/);
+    expect((await actRow(r.act_id)).state).toBe("proposed");
+    expect(await head()).toBe(before);
+  });
+
+  it("approved, a refusal the operation raises rolls everything back: the act stays proposed, nothing stored (setting the rule aside is T-GOD02-04)", async () => {
+    const before = await head();
+    const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+      args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
+    // the holder is no member of the project: the acceptance's own first check answers not found, as for any non-member (DEC-160)
+    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_/);
+    expect(await actRow(r.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
+    expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
+    expect(await head()).toBe(before);
+    // a delete is refused as not available until its runner exists (T-GOD02-05), changing nothing
+    const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "decisions", id: decision, actor: holder });
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
+    expect((await actRow(d.act_id)).state).toBe("proposed");
+    expect(await f.count(`decisions where id = $1`, [decision])).toBe(1);
+  });
+
+  it("applied: the operation runs as the holder, then one entry with every field the act has, in the same transaction", async () => {
+    const someone = await f.person("Someone");
+    const before = await head();
+    const r = await propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: someone, actor: U.stephen });
+    expect(part(r.statement, 3)[1]).toBe("People: the person or identity named: Someone.");
+    const a = await approve(r.act_id, r.statement_sha256, U.stephen);
+    expect(a).toMatchObject({ status: "applied", state: "applied", approved_by: U.stephen, result: { status: "granted", user_id: someone } });
+    const entries = await q<Record<string, unknown>>(`select * from god_record where seq > $1 order by seq`, [before]);
+    // the operation's own entry (the grant), then the act's
+    expect(entries.map((e) => [e.entry_kind, e.operation])).toEqual([["grant", "grant_god"], ["act", "grant_god"]]);
+    const e = entries[1];
+    expect(Number(e.seq)).toBe(a.entry_seq);
+    expect(e).toMatchObject({ act_id: r.act_id, rule_codes: ["C-26"], approver_id: U.stephen, holder_id: U.stephen, holder_kind: "person",
+      granter_id: null, subject_kind: "users", subject_id: someone, subject_sha256: r.subject_sha256, statement: r.statement,
+      statement_sha256: r.statement_sha256, before_sha256: null, content_gone: false, cites_seq: null });
+    const row = await actRow(r.act_id);
+    expect(row.state).toBe("applied"); expect(row.applying_txid).not.toBeNull(); expect(row.approved_by).toBe(U.stephen);
+    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [someone])).toHaveLength(1);
+    // the operation's request names the holder as its actor
+    expect((await q<{ actor_id: string }>(`select actor_id from request_log where request_id = $1`, [r.act_id]))[0].actor_id).toBe(U.stephen);
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: this GOD act is applied/);
+    await rpc("revoke_god", [someone, U.stephen, rid()]);
+  });
+
+  it("the approval takes the GOD record's lock before it reads or writes the act (ADR-016 point 3)", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid)'::regprocedure) as d`))[0].d;
+    const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
+    expect(lock).toBeGreaterThan(0);
+    expect(lock).toBeLessThan(def.indexOf("from god_acts where id = p_act for update"));
+  });
+});
+
+describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11)", () => {
+  const count = () => f.count(`god_acts`);
+  it("a proposer without GOD is refused not_god_holder", async () => {
+    const n = await count();
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: member })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_god_holder\] Only a current GOD holder proposes a GOD act\./);
+    expect(await count()).toBe(n);
+  });
+  it("an undeclared operation, rule code, argument or kind, a repeated code, or a subject digest not the record's now", async () => {
+    const n = await count();
+    await expect(propose({ op: "drop_everything", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/is not an operation a GOD act runs/);
+    await expect(propose({ op: "grant_god", codes: ["C-99"], kind: "users", id: member, actor: holder })).rejects.toThrow(/C-99 is not a declared rule code/);
+    await expect(propose({ op: "grant_god", codes: [], kind: "users", id: member, actor: holder })).rejects.toThrow(/at least one/);
+    await expect(propose({ op: "grant_god", codes: ["C-26", "C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/named once/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_actor: U.stephen } })).rejects.toThrow(/p_actor is not an argument of grant_god/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_nothing: 1 } })).rejects.toThrow(/p_nothing is not an argument/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "projects", id: project, actor: holder })).rejects.toThrow(/grant_god acts on a record of kind users/);
+    await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "god_record", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/god_record is not one/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject digest does not match/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
+    expect(await count()).toBe(n);
+  });
+  it("a code no act sets aside is refused naming that code (U-60 A, D-066)", async () => {
+    await expect(propose({ op: "grant_god", codes: ["C-26", "god:not_owner"], kind: "users", id: member, actor: holder })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner grants or revokes GOD/);
+    await expect(propose({ op: "grant_god", codes: ["god:statement_not_approved"], kind: "users", id: member, actor: holder })).rejects.toThrow(/\[god:statement_not_approved\]/);
+    await expect(propose({ op: "grant_god", codes: ["god:god_record_append_only"], kind: "users", id: member, actor: holder })).rejects.toThrow(/\[god:god_record_append_only\]/);
+  });
+});
+
+describe("AC-GOD-01's act part (made testable here; not T-GOD02-03's deciding check)", () => {
+  it("a holder who is not S granting GOD, or revoking S's holding, by an act whose statement it approved, is refused not_owner; nothing stored", async () => {
+    const before = await head();
+    const g = await propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder });
+    await expect(approve(g.act_id, g.statement_sha256, holder)).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner grants or revokes GOD, also not by a GOD act\./);
+    const v = await propose({ op: "revoke_god", codes: ["C-26"], kind: "users", id: U.stephen, actor: holder });
+    await expect(approve(v.act_id, v.statement_sha256, holder)).rejects.toThrow(/\[god:not_owner\]/);
+    expect([(await actRow(g.act_id)).state, (await actRow(v.act_id)).state]).toEqual(["proposed", "proposed"]);
+    expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [member])).toHaveLength(0);
+    expect(await head()).toBe(before);
+  });
+});
+
+describe("only the act functions change an act's state (review round 2, N6; round 3, P3)", () => {
+  let act: string;
+  beforeAll(async () => { act = (await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder })).act_id; });
+  it("a direct update of state or applying_txid, a delete, a truncate or an insert by the database's owner is refused", async () => {
+    await expect(q(`update god_acts set state = 'applied' where id = $1`, [act])).rejects.toThrow(/only along its declared transitions/);
+    await expect(q(`update god_acts set applying_txid = txid_current() where id = $1`, [act])).rejects.toThrow(/only along its declared transitions/);
+    await expect(q(`update god_acts set statement = 'x' where id = $1`, [act])).rejects.toThrow(/only a GOD act's state changes/);
+    await expect(q(`delete from god_acts where id = $1`, [act])).rejects.toThrow(/never deleted/);
+    await expect(q(`truncate god_acts`)).rejects.toThrow(/never deleted/);
+    await expect(q(`insert into god_acts (holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, request_id)
+      values ($1, 'owner', 'grant_god', '{C-26}', 'users', $1, $2, 's', $3, $4)`, [U.stephen, "0".repeat(64), sha("s"), randomUUID()])).rejects.toThrow(/proposed only by propose_god_act/);
+    expect((await actRow(act)).state).toBe("proposed");
+  });
+  it("the service role holds no privilege on the acts or the tokens: its direct write is refused before the trigger", async () => {
+    await expect(asRole(db, "service_role", () => q(`update god_acts set state = 'cancelled' where id = $1`, [act]))).rejects.toThrow(/permission denied/);
+    await expect(asRole(db, "service_role", () => q(`select * from god_direction_tokens`))).rejects.toThrow(/permission denied/);
+  });
+  it("each declared transition, and no other, is accepted for its own act function's flag; applying holds only in its own transaction", async () => {
+    await withRollback(db, async () => {
+      const tryMove = async (fn: string, to: string, extra = "") => {
+        await db.exec("savepoint t");
+        try { await q(`select set_config('cyberos.god_act_fn', $1, true)`, [fn]); await q(`update god_acts set state = $2${extra} where id = $1`, [act, to]); await db.exec("release savepoint t"); return true; }
+        catch { await db.exec("rollback to savepoint t"); return false; }
+      };
+      const decided = ", decided_at = now()";
+      expect(await tryMove("cancel_god_act", "applied", `, applying_txid = txid_current(), approved_by = '${holder}'${decided}`)).toBe(false);
+      expect(await tryMove("approve_god_act", "cancelled", decided)).toBe(false);
+      expect(await tryMove("propose_god_act", "applying", `, applying_txid = txid_current(), approved_by = '${holder}'`)).toBe(false);   // not unattended
+      expect(await tryMove("", "stale", decided)).toBe(false);
+      expect(await tryMove("approve_god_act", "applying", `, applying_txid = 1, approved_by = '${holder}'`)).toBe(false);   // not this transaction's
+      expect(await tryMove("cancel_god_act", "cancelled", decided)).toBe(true);
+      expect(await tryMove("approve_god_act", "proposed", ", decided_at = null")).toBe(false);   // no way back
+    });
+    // the declared transitions are god.ts's
+    expect(Object.entries(GOD_ACT_TRANSITIONS).flatMap(([a, b]) => b.map((t) => `${a}>${t}`)).sort())
+      .toEqual(["applying>applied", "proposed>applying", "proposed>cancelled", "proposed>stale"]);
+    expect((await actRow(act)).state).toBe("proposed");
+  });
+});

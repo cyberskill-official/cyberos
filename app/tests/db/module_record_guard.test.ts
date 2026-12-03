@@ -376,7 +376,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     }
     // the GOD record's lock (0146, ADR-016 point 3): taken first wherever it is taken, before any other lock and any publish
     const god = [...functionBodies].filter(([, b]) => keys(b).some((x) => x.startsWith("god")));
-    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "retire_service_identity", "revoke_god", "rotate_service_credential"]);   // 0147: the holding's writers
+    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "retire_service_identity", "revoke_god", "rotate_service_credential"]);   // 0147: the holding's writers; 0148: the GOD act functions
     for (const [name, body] of god) {
       expect(keys(body)[0], name).toBe("god:record");
       if (body.includes("publish_event(")) expect(body.indexOf("'god:record'"), name).toBeLessThan(body.indexOf("publish_event("));

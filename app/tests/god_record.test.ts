@@ -156,7 +156,8 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     const writing = [...functionBodies].filter(([, b]) => /(insert\s+into|update|delete\s+from|truncate)\s+(public\.)?god_record\b/i.test(b)).map(([n]) => n);
     expect(writing).toEqual(["append_god_entry"]);
     const naming = [...functionBodies].filter(([, b]) => /\bgod_record\b/.test(b.replace(/--.*$/gm, ""))).map(([n]) => n).sort();
-    expect(naming).toEqual(["append_god_entry", "god_record_head", "verify_god_chain"]);
+    // 0148: the act functions read it (the grant entry an unattended act cites, an act's entry) and name it as a kind no act names
+    expect(naming).toEqual(["append_god_entry", "god_act_view", "god_dependents", "god_kind_named", "god_record_head", "propose_god_act", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
     const body = functionBodies.get("append_god_entry")!.replace(/--.*$/gm, "");
@@ -164,8 +165,8 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     expect(statements[0]).toBe("perform pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     expect([...body.matchAll(/pg_advisory_xact_lock\(([^;]*)\);/g)].map((m) => m[1])).toEqual(["hashtextextended('god:record', 0)"]);
     expect(body.indexOf("insert into god_record")).toBeLessThan(body.indexOf("perform publish_event('core', 'god_record_entry'"));
-    // besides it, the holding's writers of 0147 take the GOD record's lock before their first write (tests/god_grants.test.ts)
-    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "retire_service_identity", "revoke_god", "rotate_service_credential"]);
+    // besides it, the holding's writers of 0147 and the GOD act functions of 0148 (propose_god_act for an unattended act, approve_god_act) take the GOD record's lock before their first write (tests/god_grants.test.ts)
+    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "retire_service_identity", "revoke_god", "rotate_service_credential"]);
   });
   it("both locks are held until the transaction ends, the GOD record's and then the stream's", async () => {
     const held = (key: string) => `select count(*)::int as n from pg_locks where locktype = 'advisory' and coalesce(pid, pg_backend_pid()) = pg_backend_pid()
