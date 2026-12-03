@@ -17,9 +17,11 @@ REAL = sdd_config.ROOT / "sdd/sdd.toml"
 
 
 def load_with(edit, fallback=False):
-    """(config, problems) of the repository's sdd.toml with `edit` applied to its text, read by tomllib or the subset parser."""
+    """(config, problems) of the repository's sdd.toml, without the two keys whatever it sets them to (the setup and the
+    adoption set them; review round 2, M-b), with `edit` applied to its text, read by tomllib or the subset parser."""
+    text = re.sub(r"(?m)^(?:agent_account|god_risks_from_dec)\s*=.*\n", "", REAL.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as d:
-        p = Path(d) / "sdd.toml"; p.write_text(edit(REAL.read_text(encoding="utf-8")), encoding="utf-8")
+        p = Path(d) / "sdd.toml"; p.write_text(edit(text), encoding="utf-8")
         with mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1" if fallback else "0"}):
             return sdd_config.load(p)
 

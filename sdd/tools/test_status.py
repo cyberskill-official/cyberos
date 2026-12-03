@@ -802,6 +802,7 @@ class StatusCheck(unittest.TestCase):
     def set_enforcement(self, **kv):
         cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
         self.assertEqual(text.count("\n[enforcement]\n"), 1)
+        for k in kv: text = re.sub(rf"(?m)^{k}\s*=.*\n", "", text)   # a key the file sets already is replaced, not repeated (review round 2, M-b)
         cfg.write_text(text.replace("\n[enforcement]\n", "\n[enforcement]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())), encoding="utf-8")
 
     def archive_records(self, progress=True, standing=False):
@@ -1294,28 +1295,44 @@ class StatusCheck(unittest.TestCase):
 
     RECORDS = ("sdd/records/decisions.md", "sdd/records/standing.md", "sdd/records/progress.md")
 
+    def floor(self):
+        """enforcement.god_risks_from_dec as committed at the fixture's HEAD (0 when unset): once a commit sets it, status.py
+        holds every later value to it, so the tests judge from it instead of their own row (review round 2, M-b)."""
+        t = subprocess.run(["git", "show", "HEAD:sdd/sdd.toml"], cwd=self.root, capture_output=True, text=True).stdout
+        m = re.search(r"(?m)^god_risks_from_dec\s*=\s*(\d+)", t)
+        return int(m[1]) if m else 0
+
+    def set_god(self, n):
+        self.set_enforcement(god_risks_from_dec=self.floor() or n)
+
     def commit(self, g, msg, *paths):
         ps = paths or self.RECORDS
         g("add", *ps)
-        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", msg, "--only", *ps)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", msg, "--only", *ps)
+
+    def try_git(self, *a):   # cleanup that may find nothing to undo
+        subprocess.run(["git", *a], cwd=self.root, capture_output=True)
 
     RISKS_TEXT = "risks: the evidence reviewer's check of this subject is set aside; it cannot be undone; it affects SDD-GOD-02"
 
     def test_a_god_row_states_the_risks_from_the_row_the_configuration_names_on(self):
         before, after = self.analyst_session("**Fixture override.** override:C-11 subject:" + "a" * 40,
                                              "**Fixture override.** override:C-11 subject:" + "b" * 40)
-        code, out = run(self.root)   # the key is off (0) by default: no row is judged
-        self.assertEqual(code, 0, out[-3000:])
-        self.assertNotIn("GOD rows (from", out)
-        self.set_enforcement(god_risks_from_dec=num(after))
+        floor = self.floor()
+        if not floor:   # off (0): no row is judged
+            self.set_enforcement(god_risks_from_dec=0)
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertNotIn("GOD rows (from", out)
+        self.set_god(num(after))
         self.assertFails(rf"FAIL — {after} carries override: tokens but states no risks")
         code, out = run(self.root)
-        self.assertNotIn(f"{before} carries override:", out)   # not before the row the configuration names
+        if not floor: self.assertNotIn(f"{before} carries override:", out)   # not before the row the configuration names
 
     def test_a_one_person_mode_verdict_row_states_the_risks(self):
         verdict = f"**Fixture gate.** gate:1 verdict:approve subject:{self.head} override:C-11 override:C-12 override:C-35 override:C-36 override:C-40"
         bare, stated = self.analyst_session(verdict, verdict + " " + self.RISKS_TEXT)
-        self.set_enforcement(god_risks_from_dec=num(bare))
+        self.set_god(num(bare))
         self.assertFails(rf"FAIL — {bare} carries override: tokens but states no risks")
         code, out = run(self.root)
         self.assertNotIn(f"{stated} carries override:", out)
@@ -1346,7 +1363,7 @@ class StatusCheck(unittest.TestCase):
                     self.tearDown(); self.setUp()
                     f.parent.mkdir(parents=True, exist_ok=True); f.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
                     (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} {risks}")
-                    self.set_enforcement(god_risks_from_dec=num(row))
+                    self.set_god(num(row))
                     if needle: self.assertFails(rf"FAIL — {row} carries override: tokens but .*{needle}")
                     else:
                         code, out = run(self.root)
@@ -1363,14 +1380,14 @@ class StatusCheck(unittest.TestCase):
                 digest = hashlib.sha256(f.read_bytes()).hexdigest()
                 self.commit(g, "risks file", rel)
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} risks: {rel} {digest}")
-                self.set_enforcement(god_risks_from_dec=num(row))
+                self.set_god(num(row))
                 f.write_text("Risks changed in the checkout only.\n", encoding="utf-8")
                 code, out = run(self.root)
                 self.assertNotIn(f"{row} carries override:", out)
             finally:
                 f.unlink(missing_ok=True)
 
-    EDITED = rf"FAIL — {{row}} is a GOD row \(or states the risks of one\) and its text differs from its first appearance"
+    EDITED = rf"FAIL — {{row}} is a GOD row \(or the correction of one\) and its text differs from its first appearance"
 
     def assertEditFails(self, row, where="in commit"):
         self.assertFails(self.EDITED.format(row=row) + rf"(?: on \S+)? {where}")
@@ -1379,7 +1396,7 @@ class StatusCheck(unittest.TestCase):
         dec = self.root / "sdd/records/decisions.md"
         with self.fixture_branch() as g:
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-            self.set_enforcement(god_risks_from_dec=num(row))
+            self.set_god(num(row))
             self.commit(g, "god row")   # on this branch only: never merged
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-3000:])
@@ -1397,7 +1414,7 @@ class StatusCheck(unittest.TestCase):
             self.assertEqual(code, 0, out[-3000:])
             lines = original.splitlines(keepends=True)
             dec.write_text("".join(x for x in lines if not x.startswith(f"| {row} |")), encoding="utf-8")   # removed
-            self.assertFails(rf"FAIL — {row} is a GOD row first recorded in commit [0-9a-f]{{12}} and is no longer in")
+            self.assertFails(rf"FAIL — {row} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} and is no longer in")
             dec.write_text(original, encoding="utf-8")
             (fix,) = self.analyst_session(f"**Fixture correction of {row}.** It affects SDD-GOD-03, not SDD-GOD-02; {row} stands as written.", hour="11")
             code, out = run(self.root)   # a correction is a new row citing it
@@ -1418,7 +1435,7 @@ class StatusCheck(unittest.TestCase):
                 g("checkout", "-q", "feat/god-row-fixture")
                 g("merge", "-q", "--no-ff", "--no-commit", "side-fixture")
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-                self.set_enforcement(god_risks_from_dec=num(row))
+                self.set_god(num(row))
                 g("add", *self.RECORDS)
                 g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "merge with a god row")
                 self.assertEqual(len(g("rev-parse", "HEAD^@").split()), 2)
@@ -1436,7 +1453,7 @@ class StatusCheck(unittest.TestCase):
         with self.fixture_branch() as g:
             try:
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-                self.set_enforcement(god_risks_from_dec=num(row))
+                self.set_god(num(row))
                 self.commit(g, "god row")
                 g("update-ref", "refs/remotes/origin/feat/god-row-fixture", "HEAD")   # as a push leaves it
                 g("branch", "-q", "--set-upstream-to=origin/feat/god-row-fixture")
@@ -1445,14 +1462,14 @@ class StatusCheck(unittest.TestCase):
                 g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit", "--no-verify")
                 self.assertFails(self.EDITED.format(row=row) + r" on origin/feat/god-row-fixture in commit")
             finally:
-                g("update-ref", "-d", "refs/remotes/origin/feat/god-row-fixture")
-                g("config", "--unset", "branch.feat/god-row-fixture.remote"); g("config", "--unset", "branch.feat/god-row-fixture.merge")
+                self.try_git("update-ref", "-d", "refs/remotes/origin/feat/god-row-fixture")
+                self.try_git("config", "--unset", "branch.feat/god-row-fixture.remote"); self.try_git("config", "--unset", "branch.feat/god-row-fixture.merge")
 
     def test_a_row_that_gained_its_tokens_later_is_never_removed(self):   # L7
         dec = self.root / "sdd/records/decisions.md"
         with self.fixture_branch() as g:
             (row,) = self.analyst_session("**Fixture decision.** plain")
-            self.set_enforcement(god_risks_from_dec=num(row))
+            self.set_god(num(row))
             self.commit(g, "plain row")
             original = dec.read_text(encoding="utf-8")
             dec.write_text(original.replace("**Fixture decision.** plain", f"**Fixture decision.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}"), encoding="utf-8")
@@ -1460,48 +1477,57 @@ class StatusCheck(unittest.TestCase):
             self.assertEditFails(row)   # a GOD act recorded by editing a row is an edit too
             lines = dec.read_text(encoding="utf-8").splitlines(keepends=True)
             dec.write_text("".join(x for x in lines if not x.startswith(f"| {row} |")), encoding="utf-8")
-            self.assertFails(rf"FAIL — {row} is a GOD row first recorded in commit [0-9a-f]{{12}} and is no longer in")
+            self.assertFails(rf"FAIL — {row} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} and is no longer in")
 
     def test_a_god_row_without_risks_is_corrected_by_a_later_row_citing_it(self):   # M3: AC-87, a correction is a new row
         dec = self.root / "sdd/records/decisions.md"
         with self.fixture_branch() as g:
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40}")
-            self.set_enforcement(god_risks_from_dec=num(row))
+            self.set_god(num(row))
             self.commit(g, "god row without risks")
-            self.assertFails(rf"FAIL — {row} carries override: tokens but states no risks .*and no later decision row citing {row} states them")
-            (other,) = self.analyst_session(f"**Fixture.** Not about {row}0. {self.RISKS_TEXT}", hour="11")   # DEC-3610 is not DEC-361
-            self.assertFails(rf"and no later decision row citing {row} states them")
-            (fix,) = self.analyst_session(f"**Risks of {row}.** {self.RISKS_TEXT}", hour="12")
+            missing = rf"FAIL — {row} carries override: tokens but states no risks .*and no later decision row carrying risks-of:{row} states them"
+            self.assertFails(missing)
+            (other,) = self.analyst_session(f"**Fixture.** risks-of:{row}0 {self.RISKS_TEXT}", hour="11")   # DEC-3610 is not DEC-361
+            self.assertFails(missing)
+            # E1: another GOD act that only mentions the row, with risks of its own, corrects nothing
+            (act,) = self.analyst_session(f"**Fixture override.** override:C-12 subject:{'e' * 40}; follows {row}. {self.RISKS_TEXT}", hour="12")
+            self.assertFails(missing)
+            (fix,) = self.analyst_session(f"**Risks of {row}.** risks-of:{row} {self.RISKS_TEXT}", hour="13")
+            (fix2,) = self.analyst_session(f"**Risks of {row}, again.** risks-of:{row} {self.RISKS_TEXT}", hour="14")
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-3000:])
-            self.commit(g, "the correction")
-            dec.write_text(dec.read_text(encoding="utf-8").replace(f"**Risks of {row}.** risks: the", f"**Risks of {row}.** risks: a"), encoding="utf-8")
-            self.assertEditFails(fix)   # the row that states the risks is held like the GOD row
+            self.commit(g, "the corrections")
+            original = dec.read_text(encoding="utf-8")
+            dec.write_text(original.replace(f"**Risks of {row}.** risks-of:{row} risks: the", f"**Risks of {row}.** risks-of:{row} risks: a"), encoding="utf-8")
+            self.assertEditFails(fix)   # E2: each correction is held like the GOD row, the second one standing or not
+            dec.write_text("".join(x for x in original.splitlines(keepends=True) if not x.startswith(f"| {fix} |")), encoding="utf-8")
+            self.assertFails(rf"FAIL — {fix} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} and is no longer in")
 
     def test_an_override_on_a_progress_row_fails_from_the_cut_over(self):   # M4: the decision log is the GOD record
         (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
         early = self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:01 +07")
         late = self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:07 +07")
-        self.set_enforcement(god_risks_from_dec=num(row))
+        self.set_god(num(row))
         self.assertFails(rf"FAIL — {late} is a progress row carrying override: tokens at or after {row}'s time")
-        code, out = run(self.root)
-        self.assertNotIn(f"FAIL — {early} is a progress row", out)
+        if not self.floor():   # with a committed cut-over its row's time is the real one, before every fixture row
+            code, out = run(self.root)
+            self.assertNotIn(f"FAIL — {early} is a progress row", out)
 
     def test_the_god_key_once_set_is_never_switched_off(self):   # M1: one sdd.toml edit does not switch the check off
         cfg = self.root / "sdd/sdd.toml"
         with self.fixture_branch() as g:
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-            self.set_enforcement(god_risks_from_dec=num(row))
+            self.set_god(num(row)); cut = self.floor() or num(row)
             self.commit(g, "god row and key", *self.RECORDS, "sdd/sdd.toml")
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-3000:])
             text = cfg.read_text(encoding="utf-8")
-            for v in (0, num(row) + 1):
+            for v in (0, cut + 1):
                 with self.subTest(v=v):
-                    cfg.write_text(text.replace(f"god_risks_from_dec = {num(row)}\n", f"god_risks_from_dec = {v}\n"), encoding="utf-8")
-                    self.assertFails(rf"FAIL — configuration: enforcement.god_risks_from_dec = {v}, but commit [0-9a-f]{{12}} set it to {num(row)}")
-            cfg.write_text(text.replace(f"god_risks_from_dec = {num(row)}\n", ""), encoding="utf-8")   # the key deleted reads as 0
-            self.assertFails(rf"enforcement.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to {num(row)}")
+                    cfg.write_text(text.replace(f"god_risks_from_dec = {cut}\n", f"god_risks_from_dec = {v}\n"), encoding="utf-8")
+                    self.assertFails(rf"FAIL — configuration: enforcement.god_risks_from_dec = {v}, but commit [0-9a-f]{{12}} set it to {cut}")
+            cfg.write_text(text.replace(f"god_risks_from_dec = {cut}\n", ""), encoding="utf-8")   # the key deleted reads as 0
+            self.assertFails(rf"enforcement.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to {cut}")
             moved = self.root / "sdd/records/decisions-moved.md"
             try:
                 moved.write_text((self.root / "sdd/records/decisions.md").read_text(encoding="utf-8"), encoding="utf-8")
@@ -1510,9 +1536,148 @@ class StatusCheck(unittest.TestCase):
             finally:
                 moved.unlink(missing_ok=True)
 
+    # H-1 (review round 2): a collision renumbered after both rows were committed, the way AGENTS.md has it done
+    def collide(self, g):
+        """main (the fixture branch) and two branches from it: B commits a plain row, A a GOD row, both under the next id;
+        main merges A; B merges main, keeps A's row and renumbers its own to the id after; main merges B. Returns
+        (A's id, B's new id)."""
+        texts = lambda: {p: (self.root / p).read_text(encoding="utf-8") for p in self.RECORDS}
+        write = lambda t: [(self.root / p).write_text(v, encoding="utf-8") for p, v in t.items()]
+        self.commit(g, "main base"); base = texts()
+        g("checkout", "-q", "-b", "b-fixture")
+        (plain,) = self.analyst_session("**Fixture decision of B.** plain", hour="12"); tb = texts()
+        self.commit(g, "B: plain row")
+        g("checkout", "-q", "-b", "a-fixture", "feat/god-row-fixture")
+        (god,) = self.analyst_session(f"**Fixture override of A.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", hour="11"); ta = texts()
+        self.assertEqual(plain, god)
+        self.set_god(num(god))
+        self.commit(g, "A: god row")
+        g("checkout", "-q", "feat/god-row-fixture")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "a-fixture")
+        g("checkout", "-q", "b-fixture")
+        merged = {}
+        for p in self.RECORDS:   # A's file, then B's own lines with its ids moved past A's
+            mine = tb[p][len(base[p]):]
+            n_dec, n_prg = num(god) + 1, max(int(x) for x in re.findall(r"(?m)^\| PRG-(\d+) ", ta["sdd/records/progress.md"])) + 1
+            mine = mine.replace(f"| {plain} |", f"| DEC-{n_dec:03d} |").replace(f"fixture {plain}\n", f"fixture DEC-{n_dec:03d}\n")
+            for k, old in enumerate(re.findall(r"(?m)^\| (PRG-\d+) ", mine)): mine = mine.replace(f"| {old} |", f"| PRG-{n_prg + k:03d} |", 1)
+            merged[p] = ta[p] + mine
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-commit", "feat/god-row-fixture"],
+                       cwd=self.root, capture_output=True, text=True)   # conflicts in the three files, resolved below
+        write(merged); g("add", *self.RECORDS)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B merges main, renumbers its row")
+        g("checkout", "-q", "feat/god-row-fixture")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "b-fixture")
+        return god, f"DEC-{num(god) + 1:03d}"
+
+    def drop_collision_branches(self, g):
+        for b in ("a-fixture", "b-fixture"): self.try_git("branch", "-q", "-D", b)
+
+    def test_a_collision_renumbered_after_commit_is_no_edit(self):
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                god, moved = self.collide(g)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+                self.assertIn(f"{moved} | 2099-01-01 12:05 +07 | **Fixture decision of B.** plain", dec.read_text(encoding="utf-8"))
+                dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                self.assertEditFails(god)   # A's row is still held
+            finally:
+                self.drop_collision_branches(g)
+
+    def test_a_god_row_renumbered_away_from_the_working_branch_is_an_edit(self):   # a row merged there stays under its id
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "god row")
+            was = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/remotes/origin/impl/first-wave"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+            try:
+                g("update-ref", "refs/remotes/origin/impl/first-wave", "HEAD")   # merged: the working branch holds it
+                text = dec.read_text(encoding="utf-8")
+                dec.write_text(text.replace(f"| {row} |", f"| DEC-{num(row) + 1:03d} |"), encoding="utf-8")
+                self.assertFails(rf"FAIL — {row} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} and is no longer in")
+            finally:
+                g("update-ref", "refs/remotes/origin/impl/first-wave", was) if was else g("update-ref", "-d", "refs/remotes/origin/impl/first-wave")
+
+    def test_a_collision_renumbered_by_a_rewrite_after_a_push_is_no_edit(self):   # the upstream variant of H-1
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                self.commit(g, "main base")
+                start = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "b-fixture")
+                (plain,) = self.analyst_session("**Fixture decision of B.** plain", hour="12")
+                self.commit(g, "B: plain row")
+                g("update-ref", "refs/remotes/origin/b-fixture", "HEAD")   # B pushed it
+                g("branch", "-q", "--set-upstream-to=origin/b-fixture")
+                b_rows = {p: (self.root / p).read_text(encoding="utf-8") for p in self.RECORDS}
+                g("checkout", "-q", "-b", "a-fixture", start)
+                (god,) = self.analyst_session(f"**Fixture override of A.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", hour="11")
+                self.set_god(num(god))
+                self.commit(g, "A: god row")
+                a_rows = {p: (self.root / p).read_text(encoding="utf-8") for p in self.RECORDS}
+                g("checkout", "-q", "b-fixture")
+                g("reset", "-q", "a-fixture")   # B rebases onto A and renumbers its row: the pushed commit is rewritten
+                n = num(god) + 1
+                dec.write_text(a_rows["sdd/records/decisions.md"] + f"| DEC-{n:03d} | 2099-01-01 12:05 +07 | **Fixture decision of B.** plain | Stephen Cheng (verdict); Claude (record, analyst) | fixture |\n", encoding="utf-8")
+                (self.root / "sdd/records/standing.md").write_text(a_rows["sdd/records/standing.md"] + f"\n- fixture DEC-{n:03d}\n", encoding="utf-8")
+                (self.root / "sdd/records/progress.md").write_text(a_rows["sdd/records/progress.md"], encoding="utf-8")
+                self.commit(g, "B rebased: its row renumbered")
+                code, out = run(self.root)
+                self.assertNotIn("is a GOD row (or the correction of one)", out)
+                self.assertNotIn(f"{plain} is a GOD row", out)
+                dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                self.assertEditFails(god)
+            finally:
+                self.try_git("checkout", "-q", "--", *self.RECORDS)   # tearDown restores them
+                g("checkout", "-q", "feat/god-row-fixture")
+                self.try_git("update-ref", "-d", "refs/remotes/origin/b-fixture")
+                self.try_git("config", "--unset", "branch.b-fixture.remote"); self.try_git("config", "--unset", "branch.b-fixture.merge")
+                self.drop_collision_branches(g)
+
+    def test_a_pushed_god_row_removed_by_an_amend_fails(self):   # M-c
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                self.commit(g, "base")
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.commit(g, "god row")
+                g("update-ref", "refs/remotes/origin/feat/god-row-fixture", "HEAD")
+                g("branch", "-q", "--set-upstream-to=origin/feat/god-row-fixture")
+                dec.write_text("".join(x for x in dec.read_text(encoding="utf-8").splitlines(keepends=True) if not x.startswith(f"| {row} |")), encoding="utf-8")
+                g("add", *self.RECORDS)
+                g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit", "--no-verify")
+                self.assertFails(rf"FAIL — {row} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} and is no longer in")
+            finally:
+                self.try_git("update-ref", "-d", "refs/remotes/origin/feat/god-row-fixture")
+                self.try_git("config", "--unset", "branch.feat/god-row-fixture.remote"); self.try_git("config", "--unset", "branch.feat/god-row-fixture.merge")
+
+    def test_a_statement_citing_a_file_with_a_wrong_digest_fails(self):   # L-a
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: as sdd/sdd.toml {'0' * 64} states")
+        self.set_god(num(row))
+        self.assertFails(rf"FAIL — {row} carries override: tokens but names sdd/sdd.toml under risks: with SHA-256 0000000000000000…")
+
+    def fake_git(self, refuse):
+        """A git on PATH that fails the calls whose arguments include `refuse` and runs the real git otherwise."""
+        real = shutil.which("git"); d = self.tmp / "fake-git"; d.mkdir(exist_ok=True)
+        (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" {refuse} "*) exit 1;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
+        (d / "git").chmod(0o755)
+        return {**os.environ, "SDD_ROOT": str(self.root), "PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+    def test_an_unreadable_configuration_history_fails(self):   # L-b
+        for refuse, needle in (("--full-history", r"FAIL — the history of sdd/sdd.toml could not be read"),
+                               ("--batch", r"FAIL — the versions of sdd/sdd.toml could not be read \(0 of \d+\)")):
+            with self.subTest(refuse=refuse):
+                r = subprocess.run([sys.executable, str(TOOL), "--check"], env=self.fake_git(refuse), capture_output=True, text=True, timeout=300)
+                self.assertEqual(r.returncode, 1, (r.stdout + r.stderr)[-3000:])
+                self.assertRegex(r.stdout, needle)
+
     def test_an_unreadable_history_fails(self):   # L1
         (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-        self.set_enforcement(god_risks_from_dec=num(row))
+        self.set_god(num(row))
         head = self.root / ".git/HEAD"; saved = head.read_text(encoding="utf-8")
         try:
             head.write_text("ref: refs/heads/no-such-branch-fixture\n", encoding="utf-8")   # git log has nothing to read
@@ -1522,20 +1687,24 @@ class StatusCheck(unittest.TestCase):
 
     def test_a_line_break_other_than_newline_in_the_decision_log_fails(self):   # L2
         (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT} more")
-        self.set_enforcement(god_risks_from_dec=num(row))
+        self.set_god(num(row))
         self.assertFails(r"FAIL — sdd/records/decisions.md holds a line break other than \\n")
 
     def test_agent_account_must_be_exempt_from_approval(self):   # C-37 v0.11 (DEC-342 answer 3 A)
+        # no real value is pinned: the account is set in sdd.toml before the adoption (review round 2, M-b)
         cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
-        self.assertEqual(text.count('\ngod = ["Stephen Cheng"]\n'), 1)
-        self.assertEqual(text.count('\napproval_optional_authors = ["zintaen"]\n'), 1)
-        code, out = run(self.root)   # empty (the default): passes
+        text = re.sub(r"(?m)^agent_account\s*=.*\n", "", text)
+        self.assertEqual(len(re.findall(r"(?m)^\[roles\]\n", text)), 1); self.assertEqual(len(re.findall(r"(?m)^approval_optional_authors = .*$", text)), 1)
+        def config(account, exempt):
+            t = re.sub(r"(?m)^approval_optional_authors = .*$", "approval_optional_authors = " + exempt, text)
+            cfg.write_text(t.replace("\n[roles]\n", f'\n[roles]\nagent_account = "{account}"\n'), encoding="utf-8")
+        config("", '["zintaen"]')
+        code, out = run(self.root)   # empty: passes
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn("agent sessions' GitHub account: (not set)", out)
-        unlisted = text.replace('\ngod = ["Stephen Cheng"]\n', '\ngod = ["Stephen Cheng"]\nagent_account = "cyberos-agent"\n')
-        cfg.write_text(unlisted, encoding="utf-8")
+        config("cyberos-agent", '["zintaen"]')
         self.assertFails(r"FAIL — configuration: roles.agent_account: cyberos-agent is not in review.approval_optional_authors")
-        cfg.write_text(unlisted.replace('\napproval_optional_authors = ["zintaen"]\n', '\napproval_optional_authors = ["zintaen", "cyberos-agent"]\n'), encoding="utf-8")
+        config("cyberos-agent", '["zintaen", "cyberos-agent"]')
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn("agent sessions' GitHub account: cyberos-agent", out)
