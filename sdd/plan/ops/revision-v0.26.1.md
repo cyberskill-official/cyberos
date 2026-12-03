@@ -2,7 +2,7 @@
 id: REV-SDD-026-1
 title: Revision v0.26.1 - change manifest (the operator's upgrade a declared core writer; the lock order stated)
 date: 2026-12-03
-status: package candidate 6, review rounds 1 to 5 answered (§5); not approved
+status: package candidate 7, review rounds 1 to 6 answered (§5); not approved
 derives_from: DEC-361 (Stephen: fix now, through a revision, MOD-01 review round 6 M2); DEC-360 (Gate 1 of revision v0.26); SDD-MOD-01 review round 3 M-A (lock order); REQ-MOD-05
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0261-2026-12-03
@@ -44,7 +44,7 @@ Why the upgrade has no mark of its own (the analyst's choice, departing from the
 
 What it costs, stated in plan §22's residual risks. Every session that runs as the owner's role or as a superuser (the platform's administrator role), the operator's own SQL sessions included (the hosting provider's SQL editor, psql), and every job the owner schedules in the database, writes an off module's records unrefused. Such a session can already disable any trigger, so the switch never limited the operator.
 
-What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`'s `coreWriters` gains `upgrade` and a kind per entry; migration 0144 (not yet on staging) mirrors the kind in `module_core_writers` and `module_write_allowed` applies the two ways; the guard's refusal cases move to the role `service_role` (one through a security-definer function; the staging race through `withSessions` given a role option inside the F-09 helper), one marks such a write `upgrade` and expects `[module:sdd:off]`, the TRUNCATE case is restated, the guard's staging-reset exit (0144 line 127) is removed and its comment (line 125, which says no client role holds the privilege) corrected, a case under `service_role` with `cyberos.staging_reset` on expects the TRUNCATE refused, the owner-session branch applies only while the table lists such a writer, and a staging check shows each guarded table's owner is the migrations' role; the upgrade test applies, with `sdd` off, a migration that inserts, updates and deletes SDD rows; `docs/guide/operator.md`'s "The upgrade with SDD off" drops its known limit. `apply.mjs` needs no change.
+What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`'s `coreWriters` gains `upgrade` and a kind per entry; migration 0144 (not yet on staging) mirrors the kind in `module_core_writers` and `module_write_allowed` applies the two ways; the guard's refusal cases move to the role `service_role` (one through a security-definer function; the staging race through `withSessions` given a role option inside the F-09 helper), one marks such a write `upgrade` and expects `[module:sdd:off]`, the TRUNCATE case is restated, the guard's staging-reset exit (0144 line 127) is removed and its comments (lines 125-126, which say no client role holds the privilege, and the header at line 25) corrected to say the reset passes by the owner-session way, a case under `service_role` with `cyberos.staging_reset` on expects the TRUNCATE refused, the owner-session branch applies only while the table lists such a writer, and a staging check shows each guarded table's owner is the migrations' role; the upgrade test applies, with `sdd` off, a migration that inserts, updates and deletes SDD rows; `docs/guide/operator.md`'s "The upgrade with SDD off" drops its known limit. `apply.mjs` needs no change.
 
 ## 3. Facts checked (2026-12-03)
 
@@ -110,6 +110,13 @@ What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`
 |---|---|
 | M-1 the guard's staging-reset exit lets any role through | The exit is removed; the reset passes as the owner's role; a case under `service_role` with `cyberos.staging_reset` on expects the refusal; the build list names the exit and the line 125 comment. ADR-014 point 4, row MOD-03, T-MOD01-03, §2 |
 | L-1 "while SDD is off" missing | Added in T-MOD01-03 and §2 |
+
+**Round 6** (confirmation, separate agent, on 0b4b04913; round-6.md): round 5 fixed; the staging reset still passes both triggers as the owner's role (db.ts:54-58), PGlite never takes the reset path; nothing of medium or higher open; 2 low. Answered in candidate 7:
+
+| Finding | Answer |
+|---|---|
+| L-1 the build list names only part of the stale 0144 comments | Lines 125-126 and the header at line 25 named. §2, T-MOD01-03 |
+| L-2 "only the operator's scripts run as the owner" against the staging suite | "On an installation", the staging suite named. ADR-014 point 4 |
 
 ## 6. Risks of approving in one-person mode (DEC-350)
 
