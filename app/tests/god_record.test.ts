@@ -164,8 +164,8 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     expect(statements[0]).toBe("perform pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     expect([...body.matchAll(/pg_advisory_xact_lock\(([^;]*)\);/g)].map((m) => m[1])).toEqual(["hashtextextended('god:record', 0)"]);
     expect(body.indexOf("insert into god_record")).toBeLessThan(body.indexOf("perform publish_event('core', 'god_record_entry'"));
-    // nothing else takes the GOD record's lock yet; the later tasks' functions take it before their first write of a declared kind
-    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n)).toEqual(["append_god_entry"]);
+    // besides it, the holding's writers of 0147 take the GOD record's lock before their first write (tests/god_grants.test.ts)
+    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "retire_service_identity", "revoke_god", "rotate_service_credential"]);
   });
   it("both locks are held until the transaction ends, the GOD record's and then the stream's", async () => {
     const held = (key: string) => `select count(*)::int as n from pg_locks where locktype = 'advisory' and coalesce(pid, pg_backend_pid()) = pg_backend_pid()

@@ -102,6 +102,14 @@ describe("the installer's upgrade carries the GOD history into the record (AC-88
     expect(head.seq).toBe(5);
     expect((await db.query(`select verify_god_chain($1, $2) as v`, [head.seq, head.sha])).rows).toEqual([{ v: null }]);
     const after = await tableRows(db, [...FLAG_TABLES, "module_events"]);
-    for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
+    // every row kept, held to the columns it had: 0147's god_holders statement columns are null, users.kind is person
+    for (const [t, rows] of Object.entries(before)) {
+      const old = rows as Record<string, unknown>[]; const cols = old.length ? Object.keys(old[0]) : [];
+      const now = (after[t] as Record<string, unknown>[]).map((r) => {
+        for (const [k, v] of Object.entries(r)) if (cols.length && !cols.includes(k)) expect(v, `${t}.${k}`).toBe(k === "kind" ? "person" : null);
+        return cols.length ? Object.fromEntries(cols.map((k) => [k, r[k]])) : r;
+      });
+      expect(now, t).toEqual(rows);
+    }
   });
 });

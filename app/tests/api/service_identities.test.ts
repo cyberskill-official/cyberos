@@ -1,0 +1,178 @@
+// T-GOD02-02 deciding evidence, the routes (plan §6 row GOD-01; spec SPEC v0.18 REQ-GOD-02; ADR-016 point 1): S registers a service
+// identity and rotates and retires it through the routes, the credential shown once; the credential, `Authorization: Bearer
+// cyos_svc_...`, is accepted on every route (an identity holding GOD reaches each one: no route answers it 401), refused 401
+// `credential_expired` when expired, ended by rotation or retirement, 401 when unknown and when the request also carries a person's
+// session; the drafts read answers it 403 with a declared code; and the credential appears in no request_log row and no log line
+// after the suite. Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
+//
+// Open with the analyst (TODO in _lib.ts): what a device route or a job does with an identity actor. Until it is settled a service
+// credential there is refused 401 and nothing runs; the skipped test below names the question.
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { U } from "../db";
+import { MODULES, moduleOf, pathMatches } from "@/domain/modules";
+import { isCredentialShaped } from "@/domain/identities";
+vi.mock("@/db/server", () => serverMock());
+import { SIGN_IN_BY } from "@/app/api/_lib";
+import { POST as register } from "@/app/api/v1/admin/identities/route";
+import { POST as rotate } from "@/app/api/v1/admin/identities/[identityId]/credentials/route";
+import { POST as retire } from "@/app/api/v1/admin/identities/[identityId]/retirement/route";
+import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
+import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
+
+const APP = join(__dirname, "../..");
+const API = join(APP, "src/app/api");
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+type Handler = (req: Request, c?: unknown) => Promise<Response>;
+const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
+const ROUTES = walk(API).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) => {
+  const segs = relative(join(APP, "src/app"), file).split(sep).slice(0, -1);
+  const params: Record<string, string> = {};
+  const concrete = segs.map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; });
+  return { file, pattern: `/${segs.join("/")}`, path: `/${concrete.join("/")}`, params, src: readFileSync(file, "utf8") };
+});
+const methodsOf = (r: (typeof ROUTES)[number]) => METHODS.filter((m) => new RegExp(`export (const|async function) ${m}\\b`).test(r.src));
+/** The routes whose sign-in is a device's token, none, or the scheduler's: the open question's (TODO in _lib.ts). */
+const deviceOrJob = (p: string) => SIGN_IN_BY.device.some((x) => pathMatches(x, p)) || SIGN_IN_BY.none.some((x) => pathMatches(x, p))
+  || MODULES.some((m) => m.jobs.some((x) => pathMatches(x, p)));
+
+const bearer = (credential: string) => ({ authorization: `Bearer ${credential}` });
+const post = (body: unknown, headers: Record<string, string> = {}, url = "http://test.local/api/v1/admin/identities") =>
+  new Request(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
+const STATEMENT = "Acting where no person directs the session, this identity may set aside any rule; hostile text in its input may lead it (R-54).";
+const credentials: string[] = [];   // every credential the suite saw: none may reach a log or request_log
+const lines: string[] = [];
+const spies: Array<ReturnType<typeof vi.spyOn>> = [];
+
+async function registerOne(name = `agent ${randomUUID().slice(0, 8)}`, o: { unattended?: boolean; requestId?: string } = {}) {
+  as(U.stephen);
+  const r = await res(register(post({ name, answerableUserId: U.stephen, unattended: o.unattended ?? false, expiresAt: later(), requestId: o.requestId ?? randomUUID() })));
+  if (r.body?.credential) credentials.push(r.body.credential);
+  return r;
+}
+/** A call as the identity: no session, the credential on the request. */
+async function asIdentity(credential: string, call: (headers: Record<string, string>) => Promise<Response>) {
+  as(null);
+  try { return await res(call(bearer(credential))); } finally { as(U.stephen); }
+}
+const grantGod = (userId: string) => res(grants(post({ userId, standingStatement: STATEMENT, requestId: randomUUID() }, {}, "http://test.local/api/v1/admin/god/grants")));
+
+beforeAll(async () => {
+  await boot();
+  for (const m of ["log", "info", "warn", "error", "debug"] as const)
+    spies.push(vi.spyOn(console, m).mockImplementation((...a: unknown[]) => { lines.push(a.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : typeof x === "string" ? x : JSON.stringify(x))).join(" ")); }));
+});
+afterAll(() => { for (const s of spies) s.mockRestore(); });
+
+describe("S registers, rotates and retires an identity; the credential is shown once (REQ-GOD-02)", () => {
+  it("registration answers 201 with the credential once; the same request again answers without it", async () => {
+    const requestId = randomUUID();
+    const r = await registerOne("registered agent", { requestId });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ status: "registered", name: "registered agent", unattended: false });
+    expect(isCredentialShaped(r.body.credential)).toBe(true);
+    expect(r.body.credential_sha256).toBeUndefined();   // the answer carries the credential once, never its digest
+    const again = await registerOne("registered agent", { requestId });
+    expect(again.body).toMatchObject({ status: "registered", identity_id: r.body.identity_id, credential: null });
+  });
+  it("anyone but S is refused 403 `core:not_owner`; an expiry not in the future is 422", async () => {
+    as(U.demo);
+    const r = await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt: later(), requestId: randomUUID() })));
+    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_owner" } });
+    as(U.stephen);
+    for (const expiresAt of [undefined, "soon", new Date(Date.now() - 1000).toISOString()])
+      expect((await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt, requestId: randomUUID() })))).status).toBe(422);
+  });
+  it("rotation ends the old credential at once and shows the new one once; retirement ends it; each refused one answers 401 credential_expired", async () => {
+    const { body } = await registerOne("rotated agent");
+    const id = body.identity_id as string; const first = body.credential as string;
+    const read = (c: string) => asIdentity(c, (h) => grants(post({ userId: U.demo, requestId: randomUUID() }, h, "http://test.local/api/v1/admin/god/grants")));
+    expect((await read(first)).status).toBe(403);   // accepted: the function refuses it for not being S, with its code
+    const r = await res(rotate(post({ expiresAt: later(), requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/credentials`), ctx({ identityId: id })));
+    expect(r).toMatchObject({ status: 201, body: { status: "rotated", identity_id: id } });
+    credentials.push(r.body.credential);
+    expect(await read(first)).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED", reason: "credential_expired" } });
+    expect((await read(r.body.credential)).status).toBe(403);
+    const t = await res(retire(post({ requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/retirement`), ctx({ identityId: id })));
+    expect(t).toMatchObject({ status: 200, body: { status: "retired", identity_id: id } });
+    expect(await read(r.body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
+  });
+  it("an expired credential answers 401 credential_expired; an unknown one 401 with no reason", async () => {
+    const { body } = await registerOne();
+    await state.db!.query(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [body.identity_id]);
+    const call = (c: string) => asIdentity(c, (h) => grants(post({ userId: U.demo, requestId: randomUUID() }, h, "http://test.local/api/v1/admin/god/grants")));
+    expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
+    const unknown = await call(`cyos_svc_${"A".repeat(43)}`);
+    expect(unknown.status).toBe(401); expect(unknown.body.reason).toBeUndefined();
+  });
+});
+
+describe("the credential on the routes (ADR-016 point 1)", () => {
+  let credential: string; let identity: string;
+  beforeAll(async () => {
+    const r = await registerOne("route agent"); credential = r.body.credential; identity = r.body.identity_id;
+    expect((await grantGod(identity)).status).toBe(201);
+  });
+  it("with a person's session on the same request it is refused 401: whose request it is would be a guess", async () => {
+    as(U.stephen);   // the session
+    const r = await res(grants(post({ userId: U.demo, requestId: randomUUID() }, bearer(credential), "http://test.local/api/v1/admin/god/grants")));
+    expect(r).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED" } });
+    expect(r.body.message).toMatch(/either a session or a service credential, not both/);
+  });
+  it("an identity holding GOD reaches every route: none answers it 401, the device routes and jobs aside (the open question)", async () => {
+    const reached: string[] = []; const refused: string[] = [];
+    for (const r of ROUTES) for (const method of methodsOf(r)) {
+      const mod = await import(/* @vite-ignore */ r.file) as Partial<Record<(typeof METHODS)[number], Handler>>;
+      const body = method === "GET" || method === "DELETE" ? undefined : JSON.stringify({ requestId: randomUUID() });
+      const out = await asIdentity(credential, (h) => mod[method]!(new Request(`http://test.local${r.path}?requestId=${randomUUID()}`,
+        { method, body, headers: { "content-type": "application/json", ...h } }), ctx(r.params)));
+      if (deviceOrJob(r.pattern)) { if (out.status !== 401) refused.push(`${method} ${r.pattern}: ${out.status}`); }
+      else if (out.status === 401) refused.push(`${method} ${r.pattern}: 401 ${JSON.stringify(out.body)}`);
+      else reached.push(`${method} ${r.pattern}`);
+    }
+    expect(refused).toEqual([]);
+    expect(reached.length).toBeGreaterThan(50);
+  });
+  it("the drafts read answers an identity 403 with the declared code (it has no session for the read under RLS)", async () => {
+    const r = await asIdentity(credential, (h) => readDraft(new Request(`http://test.local/api/v1/projects/${state.project}/drafts/${randomUUID()}`, { headers: h }),
+      ctx({ projectId: state.project, draftId: randomUUID() })));
+    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_admitted" } });
+  });
+  it("the header is removed from the request before the route runs", async () => {
+    const request = post({ userId: U.demo, requestId: randomUUID() }, bearer(credential), "http://test.local/api/v1/admin/god/grants");
+    as(null); try { await grants(request); } finally { as(U.stephen); }
+    expect(request.headers.get("authorization")).toBeNull();
+  });
+  it.skip("OPEN QUESTION (with the analyst): what a device route or a job does with an identity actor; until settled such a request is refused 401 and nothing runs", () => {
+    // when the analyst answers, replace the 401 of _lib.ts's TODO and test the answer here
+  });
+  it("a device route and a job refuse the credential 401 today, running nothing (the TODO's fail-closed answer)", async () => {
+    const device = ROUTES.find((r) => SIGN_IN_BY.device.some((x) => pathMatches(x, r.pattern)))!;
+    const job = ROUTES.find((r) => moduleOf(r.pattern, ["jobs"]) !== null)!;
+    for (const r of [device, job]) {
+      const mod = await import(/* @vite-ignore */ r.file) as Partial<Record<(typeof METHODS)[number], Handler>>;
+      const method = methodsOf(r)[0];
+      const out = await asIdentity(credential, (h) => mod[method]!(new Request(`http://test.local${r.path}`, { method, headers: { "content-type": "application/json", ...h },
+        body: method === "GET" ? undefined : "{}" }), ctx(r.params)));
+      expect(out, r.pattern).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED" } });
+    }
+  });
+});
+
+describe("the credential is never logged (REQ-GOD-02)", () => {
+  it("no request_log row and no log line of the suite holds a credential", async () => {
+    expect(credentials.length).toBeGreaterThan(3);
+    const log = JSON.stringify((await state.db!.query(`select * from request_log`)).rows);
+    const rows = JSON.stringify((await state.db!.query(`select * from god_record`)).rows);
+    for (const c of credentials) {
+      expect(log.includes(c), "request_log").toBe(false);
+      expect(rows.includes(c), "god_record").toBe(false);
+      expect(lines.filter((l) => l.includes(c)), "log lines").toEqual([]);
+      expect(lines.filter((l) => l.includes(c.slice("cyos_svc_".length))), "log lines (the secret part)").toEqual([]);
+    }
+  });
+});

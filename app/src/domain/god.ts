@@ -29,8 +29,12 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 
-export const grantGod = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
-  call<{ status: "granted" | "unchanged"; user_id: string; holder_id?: string }>(db, "grant_god", { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+/** S grants GOD (REQ-GOD-01): to a person without a statement; to an agent or service identity with the standing statement S
+ *  approves with the grant (REQ-GOD-03, the overload of migration 0147), its digest returned and kept in the grant's entry. */
+export const grantGod = (db: SupabaseClient, a: { userId: string; standingStatement?: string; actorId: string; requestId: string }) =>
+  call<{ status: "granted" | "unchanged"; user_id: string; holder_id?: string; standing_statement_sha256?: string }>(db, "grant_god",
+    a.standingStatement === undefined ? { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId }
+      : { p_user: a.userId, p_standing_statement: a.standingStatement, p_actor: a.actorId, p_request_id: a.requestId });
 
 export const revokeGod = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
   call<{ status: "revoked" | "unchanged"; user_id: string }>(db, "revoke_god", { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
@@ -128,6 +132,15 @@ const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
   "C-06-membership": "This needs an admitted member of the project.",
 };
 type RuleText = { sentence: string; undo: string };
+/** The core's refusals for not being S or not an admitted person, the ones a service identity meets as an actor (REQ-GOD-02;
+ *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`). A GOD act may set them aside like any
+ *  other rule (D-065); the membership and role refusals come with T-GOD02-04. Read by errors.ts as `[core:<code>]`. */
+export const GOD_CORE_CODES = {
+  not_owner: "Only the organization owner does this.",
+  not_admitted: "Only an admitted person does this.",
+} as const;
+export type GodCoreCode = keyof typeof GOD_CORE_CODES;
+export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
 // Built on first use, not at load: errors.ts imports this file and modules.ts imports errors.ts, so modules.ts may still be loading
 // when this file is (the import cycle is safe only while each side reads the other inside functions).
 let ruleCodes: Readonly<Record<string, RuleText>> | null = null;
@@ -136,6 +149,7 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...OVERRIDE_RULES.map((r) => [r, { sentence: OVERRIDE_RULE_SENTENCES[r], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(TEAM_CODES) as TeamCode[]).map((c) => [`team:${c}`, { sentence: TEAM_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
     ...MODULE_CODES.map((c) => [`module:${c}`, { sentence: MODULE_REFUSAL_SENTENCES[c], undo: GOD_UNDO_RECORDED }] as const),
+    ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
   ]));
   return ruleCodes;
 }

@@ -54,8 +54,9 @@ function fromTable(rls: boolean) {
 }
 
 /** The functions returning a table that the application reads row by row, answered as PostgREST answers them (an array of rows);
- *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts. */
-export const ROW_FUNCTIONS = new Set(["module_status"]);
+ *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts;
+ *  resolve_service_credential: migration 0147, read by src/domain/identities.ts. */
+export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential"]);
 
 function fakeClient(rls = false) {
   return {

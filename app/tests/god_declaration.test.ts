@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { open, seed, type Db } from "./db";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
-  GOD_NEVER_SET_ASIDE, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodRuleCode, type GodCode,
+  GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodRuleCode, type GodCode,
 } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { TEAM_CODES } from "@/domain/team";
@@ -62,7 +62,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(keys).toEqual(expect.arrayContaining(["team:not_owner", "module:not_owner"]));
     for (const k of keys) expect((GOD_NEVER_SET_ASIDE as readonly string[]).includes(k), k).toBe(false);
     // every rule code is qualified by its declaration, except the override rules, kept as recorded; none is a bare code name
-    for (const k of keys) expect(/^(team|module):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
+    for (const k of keys) expect(/^(team|module|core):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
     expect(keys.filter((k) => k === "not_owner")).toEqual([]);
   });
   it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
@@ -74,10 +74,11 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   it("the holding's states are granted and revoked", () => {
     expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
   });
-  it("the rule codes are the override rules, every team-size code and every module code, each with its sentence and undo note (M3)", async () => {
+  it("the rule codes are the override rules, every team-size code, every module code and the core's owner and admission codes, each with its sentence and undo note (M3; 0147)", async () => {
     const codes = godRuleCodes();
     const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
-    expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`)].sort());
+    expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
+      ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.undo, code).toBe(GOD_UNDO_RECORDED);
@@ -110,7 +111,7 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
     expect([e.code, e.reason]).toEqual(["UNPROCESSABLE", undefined]);
   });
   it("errors.ts declares no GOD code of its own: it imports the check from god.ts", () => {
-    expect(errorsSource).toMatch(/import \{ isGodCode \} from "\.\/god";/);
+    expect(errorsSource).toMatch(/import \{ isGodCode, isGodCoreCode \} from "\.\/god";/);
     const code = errorsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments aside
     for (const c of Object.keys(GOD_CODES)) expect(new RegExp(`["'\`]${c}["'\`]`).test(code), c).toBe(false);
   });

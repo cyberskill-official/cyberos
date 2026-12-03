@@ -1,0 +1,267 @@
+// T-GOD02-02 deciding evidence, the database part (plan §6 row GOD-01; spec SPEC v0.18 REQ-GOD-01 to REQ-GOD-03, AC-GOD-01; ADR-016
+// points 1 and 2; migration 0147): S grants GOD to a person and to a service identity, the identity's grant refused without the
+// standing statement and recorded with its digest, each grant and revocation one entry of the GOD record; a holder who is not S
+// grants and revokes nothing, `[god:not_owner]`; ending a holder's admission and retiring a holding identity each add a revocation
+// entry; rotating a holder's credential adds a `credential` entry, the holding unchanged; S holds GOD while S, and after a handover
+// the new S holds it with no grant and the outgoing owner keeps it until revoked, each an entry. The identity is a users row of kind
+// `service` that is never admitted, never in the waiting list or the people lists; the service role writes no holding row (L7); the
+// refusals an identity meets for being neither S nor admitted carry declared codes. The GOD act's refusals (AC-GOD-01's act part)
+// come with T-GOD02-03.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { asRole, open, seed, U, type Db } from "./db";
+import { credentialDigest, newCredential } from "@/domain/identities";
+import { GOD_CODES, GOD_CORE_CODES } from "@/domain/god";
+
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+let db: Db;
+const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
+const rpc = async (fn: string, args: unknown[]) => {
+  const ph = args.map((_, i) => `$${i + 1}`).join(",");
+  return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;   // eslint-disable-line @typescript-eslint/no-explicit-any
+};
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
+const STATEMENT = "Acting where no person directs the session, this identity may set aside any rule; hostile text in its input may lead it (R-54).";
+const NOT_OWNER = /\[god:not_owner\] Only the organization owner grants or revokes GOD/;
+let head = 0;
+/** The entries appended since the last call, oldest first. */
+async function entries() {
+  const rows = await q<{ seq: string; entry_kind: string; operation: string; holder_id: string; holder_kind: string; granter_id: string | null;
+    approver_id: string; subject_kind: string; subject_id: string; statement: string | null; statement_sha256: string | null }>(
+    `select seq, entry_kind, operation, holder_id, holder_kind, granter_id, approver_id, subject_kind, subject_id, statement, statement_sha256
+       from god_record where seq > $1 order by seq`, [head]);
+  if (rows.length) head = Number(rows[rows.length - 1].seq);
+  return rows;
+}
+async function register(o: { name?: string; unattended?: boolean; expires?: string; actor?: string } = {}) {
+  const credential = newCredential();
+  const r = await rpc("register_service_identity", [o.name ?? `agent ${randomUUID().slice(0, 8)}`, U.stephen, o.unattended ?? false,
+    o.expires ?? later(), credentialDigest(credential), o.actor ?? U.stephen, randomUUID()]);
+  return { id: r.identity_id as string, credential, r };
+}
+const resolve = async (credential: string) => (await q<{ identity: string; usable: boolean }>(
+  `select identity, usable from resolve_service_credential($1)`, [credentialDigest(credential)]))[0];
+
+// Supabase provides auth.users and auth.identities; PGlite gets the stand-in tests/api/owner_handover.test.ts uses
+const ids: string[] = [];
+async function person(admitted = true) {
+  const id = randomUUID(); const email = `p.${id.slice(0, 8)}@god-grants.example.test`; ids.push(id);
+  await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [id, email]);
+  await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+    [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
+  await q(`insert into users (id, email, admitted_at) values ($1, $2, ${admitted ? "now()" : "null"})`, [id, email]);
+  return id;
+}
+
+beforeAll(async () => {
+  db = await open(); await seed(db);
+  if (!REMOTE) await db.exec(`
+    create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+      is_anonymous boolean not null default false, role text default 'authenticated', encrypted_password text);
+    create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
+      user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
+  await entries();
+});
+afterAll(async () => { if (REMOTE && ids.length) await q(`delete from auth.users where id = any($1::uuid[])`, [ids]); });
+
+describe("AC-GOD-01: S grants GOD to a person and to a service identity, each one entry", () => {
+  it("the person's grant, then the identity's: refused without the standing statement, recorded with it and its digest", async () => {
+    const p = await person(); const { id } = await register({ name: "nightly agent" });
+    await entries();
+    expect((await rpc("grant_god", [p, U.stephen, randomUUID()])).status).toBe("granted");
+    // without the statement, by either form, the grant to the identity is refused naming the rule, and nothing is written
+    await expect(rpc("grant_god", [id, U.stephen, randomUUID()])).rejects.toThrow(/\[god:standing_statement_missing\]/);
+    await expect(rpc("grant_god", [id, "   ", U.stephen, randomUUID()])).rejects.toThrow(/\[god:standing_statement_missing\]/);
+    expect(GOD_CODES.standing_statement_missing.sentence).toMatch(/^A grant of GOD to an agent or service identity needs the standing statement/);
+    const g = await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()]);
+    expect(g).toMatchObject({ status: "granted", standing_statement_sha256: sha(STATEMENT) });
+    const e = await entries();
+    expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.holder_kind, x.granter_id, x.approver_id])).toEqual([
+      ["grant", "grant_god", p, "person", U.stephen, U.stephen],
+      ["grant", "grant_god", id, "service", U.stephen, U.stephen],
+    ]);
+    expect([e[0].statement, e[0].statement_sha256]).toEqual([null, null]);
+    expect([e[1].statement, e[1].statement_sha256]).toEqual([STATEMENT, sha(STATEMENT)]);
+    expect((await q(`select standing_statement, standing_statement_sha256 from god_holders where user_id = $1 and effective_to is null`, [id]))[0])
+      .toEqual({ standing_statement: STATEMENT, standing_statement_sha256: sha(STATEMENT) });
+    // the statement is for an identity: a person's grant with one is refused
+    await expect(rpc("grant_god", [await person(), STATEMENT, U.stephen, randomUUID()])).rejects.toThrow(/goes with a grant to an agent or service identity/);
+    // the role list names both and marks the identity as an agent
+    const v = await rpc("org_admin_view", [U.stephen]);
+    expect(v.users.find((u: { user_id: string }) => u.user_id === p)).toMatchObject({ is_god: true });
+    expect(v.identities.find((i: { user_id: string }) => i.user_id === id)).toMatchObject({ name: "nightly agent", kind: "agent", is_god: true,
+      standing_statement_sha256: sha(STATEMENT) });
+    // S revokes the identity: at its next request it holds nothing, and the revocation is one more entry
+    expect((await rpc("revoke_god", [id, U.stephen, randomUUID()])).status).toBe("revoked");
+    expect(await rpc("is_current_god", [id])).toBe(false);
+    expect((await entries()).map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id]))
+      .toEqual([["revocation", "revoke_god", id, U.stephen, U.stephen]]);
+  });
+  it("a holder who is not S grants nothing and revokes nobody's holding, S's included: [god:not_owner], nothing written", async () => {
+    const holder = await person(); const other = await person();
+    await rpc("grant_god", [holder, U.stephen, randomUUID()]); await rpc("grant_god", [other, U.stephen, randomUUID()]);
+    await entries();
+    await expect(rpc("grant_god", [await person(), holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
+    const { id } = await register();
+    await expect(rpc("grant_god", [id, STATEMENT, holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
+    await expect(rpc("revoke_god", [other, holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
+    await expect(rpc("revoke_god", [U.stephen, holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
+    expect(await entries()).toEqual([]);
+    expect(await rpc("is_current_god", [other])).toBe(true);
+    expect(await rpc("is_current_god", [U.stephen])).toBe(true);
+    expect(GOD_CODES.not_owner.sentence).toBe("Only the organization owner grants or revokes GOD, also not by a GOD act.");
+  });
+  it("S holds GOD while S, with no row; revoking S ends only a row of S's own", async () => {
+    expect(await rpc("is_current_god", [U.stephen])).toBe(true);
+    expect((await rpc("revoke_god", [U.stephen, U.stephen, randomUUID()])).status).toMatch(/^(revoked|unchanged)$/);
+    expect(await rpc("is_current_god", [U.stephen])).toBe(true);
+    await entries();
+  });
+});
+
+describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", () => {
+  it("rotation ends the old credential at once; for a holder it is a `credential` entry and the holding stays", async () => {
+    const { id, credential } = await register({ name: "rotating agent" });
+    await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()]); await entries();
+    expect(await resolve(credential)).toEqual({ identity: id, usable: true });
+    const next = newCredential();
+    const r = await rpc("rotate_service_credential", [id, later(60), credentialDigest(next), U.stephen, randomUUID()]);
+    expect(r).toMatchObject({ status: "rotated", identity_id: id });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: false });   // ended at once
+    expect(await resolve(next)).toEqual({ identity: id, usable: true });
+    const e = await entries();
+    expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.holder_kind, x.granter_id, x.approver_id, x.subject_kind, x.subject_id]))
+      .toEqual([["credential", "rotate_service_credential", id, "service", U.stephen, U.stephen, "service_credentials", r.credential_id]]);
+    expect(await rpc("is_current_god", [id])).toBe(true);
+    expect((await q(`select count(*)::int as n from god_holders where user_id = $1`, [id]))[0]).toEqual({ n: 1 });
+    // a rotation of an identity that holds nothing adds no entry
+    const plain = await register(); await entries();
+    await rpc("rotate_service_credential", [plain.id, later(), credentialDigest(newCredential()), U.stephen, randomUUID()]);
+    expect(await entries()).toEqual([]);
+  });
+  it("an expired credential and a retired identity's are refused; retiring a holder ends the holding, a revocation entry", async () => {
+    const short = await register();
+    await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [short.id]);
+    expect(await resolve(short.credential)).toEqual({ identity: short.id, usable: false });
+    const { id, credential } = await register({ name: "retiring agent" });
+    await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()]); await entries();
+    expect(await rpc("retire_service_identity", [id, U.stephen, randomUUID()])).toEqual({ status: "retired", identity_id: id, god_revoked: true });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: false });
+    expect(await rpc("is_current_god", [id])).toBe(false);
+    expect((await entries()).map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id]))
+      .toEqual([["revocation", "retire_service_identity", id, U.stephen, U.stephen]]);
+    await expect(rpc("rotate_service_credential", [id, later(), credentialDigest(newCredential()), U.stephen, randomUUID()])).rejects.toThrow(/retired/);
+    await expect(rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()])).rejects.toThrow(/retired/);
+    expect((await rpc("retire_service_identity", [id, U.stephen, randomUUID()])).status).toBe("unchanged");
+    // an unknown digest answers nothing
+    expect(await resolve(newCredential())).toBeUndefined();
+  });
+  it("the expiry is required and in the future, at registration and at rotation; S alone registers, rotates and retires", async () => {
+    const digest = credentialDigest(newCredential());
+    for (const bad of [null, new Date(Date.now() - 1000).toISOString()])
+      await expect(rpc("register_service_identity", ["x", U.stephen, false, bad, digest, U.stephen, randomUUID()])).rejects.toThrow(/expiry in the future/);
+    const { id } = await register();
+    await expect(rpc("rotate_service_credential", [id, new Date(Date.now() - 1000).toISOString(), digest, U.stephen, randomUUID()])).rejects.toThrow(/expiry in the future/);
+    // no upper bound: the text sets none
+    expect((await register({ expires: new Date(Date.now() + 50 * 365 * 864e5).toISOString() })).r.status).toBe("registered");
+    const notOwner = new RegExp(`\\[core:not_owner\\] ${GOD_CORE_CODES.not_owner.replace(".", "\\.")}`);
+    await expect(rpc("register_service_identity", ["x", U.stephen, false, later(), digest, U.demo, randomUUID()])).rejects.toThrow(notOwner);
+    await expect(rpc("rotate_service_credential", [id, later(), digest, U.demo, randomUUID()])).rejects.toThrow(notOwner);
+    await expect(rpc("retire_service_identity", [id, U.demo, randomUUID()])).rejects.toThrow(notOwner);
+    // the answerable person is an admitted person, never an identity
+    await expect(rpc("register_service_identity", ["x", id, false, later(), digest, U.stephen, randomUUID()])).rejects.toThrow(/admitted person/);
+    // only the digest is stored: the credential appears in no table
+    const { credential } = await register();
+    const dump = JSON.stringify(await q(`select (select jsonb_agg(c) from service_credentials c) as c, (select jsonb_agg(r) from request_log r) as r`));
+    expect(dump.includes(credential)).toBe(false);
+  });
+});
+
+describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
+  it("never admitted, never in the waiting list or the people lists; its kind never changes; it has the synthetic address", async () => {
+    const { id } = await register({ name: "listed agent" });
+    expect(await q(`select email, kind, admitted_at from users where id = $1`, [id])).toEqual([{ email: `${id}@service.invalid`, kind: "service", admitted_at: null }]);
+    await expect(rpc("admit_user", [id, `${id}@service.invalid`, U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(q(`update users set admitted_at = now(), admitted_by = $2 where id = $1`, [id, U.stephen])).rejects.toThrow(/users_service_never_admitted/);
+    await expect(q(`update users set kind = 'person' where id = $1`, [id])).rejects.toThrow(/never becomes/);
+    const v = await rpc("org_admin_view", [U.stephen]);
+    for (const list of [v.pending, v.users]) expect(list.some((u: { user_id: string }) => u.user_id === id)).toBe(false);
+    expect(v.identities.some((i: { user_id: string }) => i.user_id === id)).toBe(true);
+    const waiting = (await rpc("resume_view", [U.stephen])).admission as Array<{ subject: string }>;
+    expect(waiting.some((w) => w.subject === `${id}@service.invalid`)).toBe(false);
+    expect(waiting.length).toBe((await q<{ n: number }>(`select count(*)::int as n from users where kind = 'person' and admitted_at is null`))[0].n);
+  });
+  it("the refusals it meets for being neither S nor admitted carry declared codes, in every function that raises them", async () => {
+    const { id } = await register();
+    await expect(rpc("org_admin_view", [id])).rejects.toThrow(/\[core:not_owner\]/);
+    const snapshot = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8");
+    const uncoded = snapshot.match(/not is_(org_admin|admitted)\(p_actor\) then\s+raise exception 'ERR_FORBIDDEN(?!: \[(core|team|module|god):)[^']*'/g) ?? [];
+    expect(uncoded).toEqual([]);
+    expect(snapshot.match(/\[core:not_owner\]/g)?.length).toBeGreaterThan(15);
+    expect(snapshot.match(/\[core:not_admitted\]/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+  it("the service role writes no holding row (T-GOD02-01 review round 1, L7); only the functions do, and they always record", async () => {
+    await asRole(db, "service_role", async () => {
+      await expect(db.query(`insert into god_holders (user_id, granted_by) values ($1, $1)`, [U.demo])).rejects.toThrow(/permission denied/);
+      await expect(db.query(`update god_holders set revoked_by = $1`, [U.demo])).rejects.toThrow(/permission denied/);
+      await expect(db.query(`delete from god_holders`)).rejects.toThrow(/permission denied/);
+      for (const t of ["service_identities", "service_credentials"])
+        await expect(db.query(`select 1 from ${t} limit 1`)).rejects.toThrow(/permission denied/);
+    });
+    // a service holder's row without the statement is refused even by a direct write
+    const { id } = await register();
+    await expect(q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [id, U.stephen])).rejects.toThrow(/\[god:standing_statement_missing\]/);
+  });
+  it("each holding writer takes the GOD record's lock before its first write (ADR-016 point 2; revision v0.26.1)", () => {
+    const snapshot = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8");
+    const body = (fn: string) => { const m = new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(([^)]*)\\)[\\s\\S]*?\\$function\\$;`, "g");
+      return [...snapshot.matchAll(m)].map((x) => x[0]); };
+    for (const fn of ["grant_god", "revoke_god", "rotate_service_credential", "retire_service_identity", "end_admission", "move_org_admin", "hand_over_org_admin"]) {
+      const bodies = body(fn); expect(bodies.length, fn).toBeGreaterThan(0);
+      for (const b of bodies) {
+        const lock = b.indexOf("hashtextextended('god:record', 0)");
+        const write = b.search(/\n\s*(insert into|update [a-z_]+ set|for \w+ in update)|for update;/);
+        expect(lock, fn).toBeGreaterThan(0);
+        expect(lock < write, `${fn}: the lock before the first write or row lock`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-14, REQ-DIST-15)", () => {
+  it("ending a holder's admission revokes the holding, a revocation entry; being the only other holder refuses nothing, as S holds GOD", async () => {
+    const p = await person();
+    await q(`update god_holders set effective_to = now(), revoked_by = $1 where effective_to is null and user_id <> $2`, [U.stephen, p]);   // fixture: the only row
+    await rpc("grant_god", [p, U.stephen, randomUUID()]); await entries();
+    const r = await rpc("end_admission", [p, "Left the organization", U.stephen, randomUUID()]);
+    expect(r).toMatchObject({ status: "ended", god_revoked: true });
+    expect((await entries()).map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id]))
+      .toEqual([["revocation", "end_admission", p, U.stephen, U.stephen]]);
+  });
+  it("after a handover the new S holds GOD with no grant and the outgoing owner keeps it until revoked, each an entry", async () => {
+    const heir = await person();
+    const s0 = U.stephen;
+    await q(`update god_holders set effective_to = now(), revoked_by = $1 where user_id = $1 and effective_to is null`, [s0]);   // S held it only as S
+    await entries();
+    const r = await rpc("hand_over_org_admin", [heir, s0, randomUUID()]);
+    expect(r).toMatchObject({ status: "moved", from_user_id: s0, to_user_id: heir });
+    const e = await entries();
+    expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id])).toEqual([
+      ["grant", "handover", s0, s0, s0],      // the outgoing owner keeps it as a holder, a row of their own
+      ["grant", "handover", heir, null, s0],  // the new S holds it as S, with no grant
+    ]);
+    expect(await q(`select user_id from god_holders where user_id = $1 and effective_to is null`, [heir])).toEqual([]);
+    expect(await rpc("is_current_god", [heir])).toBe(true);
+    expect(await rpc("is_current_god", [s0])).toBe(true);
+    // the new S revokes the outgoing owner's holding: one revocation entry, and the outgoing owner holds nothing
+    expect((await rpc("revoke_god", [s0, heir, randomUUID()])).status).toBe("revoked");
+    expect(await rpc("is_current_god", [s0])).toBe(false);
+    expect((await entries()).map((x) => [x.entry_kind, x.holder_id, x.approver_id])).toEqual([["revocation", s0, heir]]);
+    // the outgoing owner, no longer S, grants nothing
+    await expect(rpc("grant_god", [await person(), s0, randomUUID()])).rejects.toThrow(NOT_OWNER);
+    // (the last case of this file: S stays the heir)
+  });
+});

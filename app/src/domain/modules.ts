@@ -115,6 +115,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/users/*",            // admission and its end
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
+    "/api/v1/admin/identities/*",       // service identities: registration, credential rotation, retirement (REQ-GOD-02)
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
@@ -133,6 +134,7 @@ const CORE: ModuleEntry = {
     "module_record_kinds", "module_core_writers",   // the declaration's mirror in the database (migration 0144)
     "module_events",                    // the stream (migration 0145; ADR-015 point 1)
     "god_record",                       // the GOD record, append-only and chained (migration 0146; ADR-016 point 5)
+    "service_identities", "service_credentials",   // service identities and their credentials (migration 0147; ADR-016 point 1)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },

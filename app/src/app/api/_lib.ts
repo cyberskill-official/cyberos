@@ -13,6 +13,7 @@ import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
 import { bearer, deviceTokenValid } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
+import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { cronAuthorized } from "@/ops/alerts";
 
@@ -24,8 +25,9 @@ export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } 
   none: ["/api/v1/connector/pair"],
 };
 
-/** The session's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null }>();
+/** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `service` is set
+ *  when the actor is a service identity signed in by its credential (REQ-GOD-02; serviceActor below). */
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; service?: true }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -33,6 +35,42 @@ export async function actor(): Promise<string> {
   if (store) store.actor = id;
   if (!id) throw new DomainError("UNAUTHENTICATED");
   return id;
+}
+/** True while the request's actor is a service identity (its credential, not a person's session). */
+export const actorIsService = (): boolean => signedIn.getStore()?.service === true;
+
+/** A service identity's credential on the request: `Authorization: Bearer cyos_svc_...` (identities.ts), else null. */
+function presentedCredential(req: Request): string | null {
+  const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.get("authorization") ?? "");
+  return m && m[1].startsWith(CREDENTIAL_PREFIX) ? m[1] : null;
+}
+/** Removes the credential from the request before anything can log it (REQ-GOD-02: never in request_log or any log); a request
+ *  whose headers cannot change keeps it, and nothing in the application logs a request's headers. */
+function stripCredential(req: Request) {
+  try { req.headers.delete("authorization"); } catch { /* immutable headers: nothing here logs them */ }
+}
+
+/** The service identity's sign-in (REQ-GOD-02; ADR-016 point 1; T-GOD02-02): its credential is accepted on every route, as a
+ *  person's session is, and the actor is the identity's users row, passed to the database function, which makes every check: no
+ *  admission or membership check is made here for an identity (review round 2, N9). Refused 401: with a person's session on the
+ *  same request (ambiguous: whose act it is would be a guess); an unknown credential; an expired or ended one, or one of a retired
+ *  identity, `[god:credential_expired]`. Returns whether the request was signed in this way. */
+async function serviceActor(req: Request): Promise<boolean> {
+  const credential = presentedCredential(req);
+  if (!credential) return false;
+  stripCredential(req);
+  const path = servedPath(req.url);
+  // TODO(T-GOD02-02, open with the analyst): what a device route or a job does with an identity actor is not settled by the text
+  // (the device routes act for the device's person; a job for the scheduler). Until it is, a service credential there is refused
+  // 401 and nothing runs (tests/api/service_identities.test.ts holds the skipped test that names the question).
+  if (SIGN_IN_BY.device.some((p) => pathMatches(p, path)) || SIGN_IN_BY.none.some((p) => pathMatches(p, path))
+      || moduleOf(path, ["jobs"]) !== null)
+    throw new DomainError("UNAUTHENTICATED", "a service credential is not accepted on a device route or a job yet");
+  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", "a request carries either a session or a service credential, not both");
+  const id = await resolveCredential(transitionClient(), credential);
+  const store = signedIn.getStore();
+  if (store) { store.actor = id; store.service = true; }
+  return true;
 }
 export async function json(req: Request): Promise<Record<string, unknown>> {
   const b = await req.json().catch(() => null);
@@ -66,9 +104,10 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));
 }
 
-/** Every route's wrapper: the module guard, then the route, its errors answered with the fixed codes. */
+/** Every route's wrapper: a service identity's sign-in by its credential, the module guard, then the route, its errors answered
+ *  with the fixed codes. */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return signedIn.run({}, async () => (await moduleGuard(req)) ?? (await fn())).catch((e: unknown) => {
+  return signedIn.run({}, async () => { await serviceActor(req); return (await moduleGuard(req)) ?? (await fn()); }).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before

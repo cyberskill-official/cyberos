@@ -99,7 +99,8 @@ function kept(after: unknown, before: unknown): unknown {
   if (!Array.isArray(after) || old.length === 0) return after;
   const cols = Object.keys(old[0]);
   return (after as Record<string, unknown>[]).map((r) => {
-    for (const [k, v] of Object.entries(r)) if (!cols.includes(k)) expect(v, `added column ${k}`).toBeNull();
+    // 0147's users.kind is the one added column with a value: every existing row is a person
+    for (const [k, v] of Object.entries(r)) if (!cols.includes(k)) expect(v, `added column ${k}`).toBe(k === "kind" ? "person" : null);
     return Object.fromEntries(cols.map((k) => [k, r[k]]));
   });
 }

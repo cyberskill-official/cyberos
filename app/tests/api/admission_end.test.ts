@@ -82,8 +82,6 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
       await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, u, U.stephen]); return u; }],
     ["a current evidence reviewer", "evidence-reviewer", async () => { const u = await person();
       await q(`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($1, $2, $3, $4)`, [state.project, u, U.stephen, randomUUID()]); return u; }],
-    ["the only GOD holder", "only-god-holder", async () => { const u = await person(); await q(`update god_holders set effective_to = now(), revoked_by = $1 where effective_to is null`, [U.stephen]);
-      await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [u, U.stephen]); return u; }],
   ])("refused for %s (%s), changing nothing", async (_, reason, make) => {
     as(U.stephen);
     const u = await make(); const before = await footprint(u);

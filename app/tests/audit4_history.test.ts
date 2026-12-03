@@ -17,7 +17,9 @@ const rpc = async <T = Record<string, string>>(fn: string, args: unknown[]): Pro
 const IMMUTABLE = /immutable|only ever ended|only its mirror status|tombstoned once/;
 const refusedBoth = async (sql: string) => {
   await expect(db.query(sql)).rejects.toThrow(IMMUTABLE);
-  await expect(asRole(db, "service_role", () => db.query(sql))).rejects.toThrow(IMMUTABLE);
+  // since 0147 the service role holds no insert, update or delete on god_holders at all (T-GOD02-01 review round 1, L7)
+  const asService = /god_holders/.test(sql) ? new RegExp(`${IMMUTABLE.source}|permission denied for table god_holders`) : IMMUTABLE;
+  await expect(asRole(db, "service_role", () => db.query(sql))).rejects.toThrow(asService);
 };
 
 beforeAll(async () => {

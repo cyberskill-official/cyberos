@@ -10,7 +10,7 @@ import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
@@ -27,6 +27,7 @@ const PURPOSE_ALONE = "The organization owner's administration: people, AI, main
 type View = {
   pending: Array<{ user_id: string; email: string; created_at: string }>;
   users: AdminUser[];
+  identities: AdminIdentity[];
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
     members: Array<{ user_id: string; email: string }>; team: TeamStatementView }>;   // team: 0129, higher-case packages by identifier only
 };
@@ -115,11 +116,25 @@ export default async function AdminPage(props?: AdminProps) {
       <Panel title="Rule override right">
         <p>Who may record an override of a process rule.</p>
         <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
-        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
+        {/* the role list names every holder and marks which are agents (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
+        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner, holds it as owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} {!u.is_org_admin && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}
+          {(v.identities ?? []).filter((i) => i.is_god).map((i) => <li key={i.user_id}>{i.name} (agent) — may record overrides</li>)}</ul>
       </Panel>
+      <section id="identities">
+        <Panel title="Agents and service identities">
+          <p>An agent or service identity acts through its credential, never by signing in, and is never admitted or the owner. Everything it writes names it.
+            Its credential is shown once, when you register the identity or rotate the credential.</p>
+          {(v.identities ?? []).length === 0 ? <p>No identity is registered.</p> : (
+            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email};
+              {i.unattended ? " runs unattended" : " directed by a person"};{" "}
+              {i.retired_at ? `retired ${when(i.retired_at)}` : `credential expires ${i.credential_expires_at ? when(i.credential_expires_at) : "(none)"}`}
+              {i.is_god ? "; may record overrides" : ""}<IdentityControls identity={i} /></li>)}</ul>)}
+          <IdentityRegister people={v.users} />
+        </Panel>
+      </section>
       <section id="admission-end">
         <Panel title="End an admission">
-          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the only override holder.</p>
+          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner or a current approver or evidence reviewer.</p>
           <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
         </Panel>
       </section>
