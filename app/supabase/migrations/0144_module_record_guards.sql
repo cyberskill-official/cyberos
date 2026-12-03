@@ -28,7 +28,11 @@
 --                       it exclusively, so a switch waits until every transaction that has written a switchable module's record
 --                       kind has ended, and a write after the switch waits for its commit and reads its result. A writer that
 --                       passed the guard therefore commits before the switch takes effect, or is refused after it; never both.
---                       Lock order: `module:switch` before the stream's `module:events` (0145), in every function.
+--                       Lock order, one order in every function (review round 3, M-A): the GOD record's lock first (ADR-016
+--                       point 3, when SDD-GOD-02 lands; nothing here takes it), then `module:switch` (shared here and in
+--                       set_profile_enabled, exclusive in set_module_state), then the stream's `module:events` (publish_event,
+--                       0145) last. Any function that takes the GOD record's lock takes it before its first write of a
+--                       switchable module's record kind, since this trigger takes the switch's lock at that write.
 -- module_readable       the read side: a restrictive SELECT policy for `authenticated` on every declared record kind
 --                       (`<table>_module_readable`) that hides every row while the table's module is off, so a member's own
 --                       session (PostgREST under row-level security) reads nothing of an off module. module_state decides.
@@ -123,7 +127,9 @@ begin
   if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
   -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
   -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
-  -- after it waits for the switch's commit and reads its result. Lock order: the switch's lock before the stream's (0145)
+  -- after it waits for the switch's commit and reads its result. Lock order (review round 3, M-A): the GOD record's lock first
+  -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
+  -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
   perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
   if not module_write_allowed(v_module) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module

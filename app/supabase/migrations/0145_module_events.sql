@@ -27,13 +27,15 @@
 --                        Otherwise it sets seq to one above the maximum and inserts, so seq order is commit order and has no gap.
 --                        No event of a module follows its module_switched(off): every writer of its record kinds holds the
 --                        switch's lock shared from its first write to its commit (0144), and set_module_state takes that lock
---                        exclusively before it appends module_switched (review round 2, H1). Lock order: `module:switch` before
---                        `module:events` (both the record-kind guard, which fires before the publishing trigger, and
---                        set_module_state take them in that order). With the GOD record (ADR-015
---                        point 2, ADR-016 point 3): a transaction that will append a GOD record entry takes the GOD record's
---                        lock first, before its first write of a record kind below (the trigger takes the stream's lock at that
---                        write), so the stream's is always second; nothing here takes the GOD record's lock. Granted to no
---                        role: only the functions below call it, and the server cannot write an event of its own.
+--                        exclusively before it appends module_switched (review round 2, H1). Lock order, one order in every
+--                        function (review round 3, M-A): the GOD record's lock first (ADR-016 point 3, when SDD-GOD-02 lands;
+--                        nothing in 0143-0145 takes it), then `module:switch` (shared in module_record_guard and
+--                        set_profile_enabled, exclusive in set_module_state), then `module:events` (publish_event) last. The
+--                        record-kind guard fires before the publishing trigger, and set_module_state takes the switch's lock
+--                        before it publishes, so both take the switch's before the stream's. Any function that takes the GOD
+--                        record's lock takes it before its first write of a switchable module's record kind (where the guard
+--                        takes the switch's lock) and before its first publish (where this function takes the stream's).
+--                        Granted to no role: only the functions below call it, and the server cannot write an event of its own.
 -- module_event_trigger   the publishing trigger: AFTER INSERT OR UPDATE, FOR EACH ROW, on every record kind an event kind of the
 --                        declaration names (`<table>_publish`). For each kind declared on the table it publishes only the insert
 --                        (with the declared column values) or the change of state the declaration names (a column changed to

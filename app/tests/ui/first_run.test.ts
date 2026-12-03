@@ -8,7 +8,10 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import type { ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
-import { setupSteps } from "@/ui/FirstRun";
+import { GATE_SCREEN, setupSteps } from "@/ui/FirstRun";
+import { offeredIn } from "@/domain/modules";
+import { screenOff } from "@/ui/load";
+import { offScreen } from "@/ui/ModuleOff";
 
 type S = { view: unknown; viewError: boolean; owner: boolean; god: boolean; admin: unknown; adminError: boolean; writes: string[]; sdd: string };
 const st = vi.hoisted(() => ({ view: null, viewError: false, owner: false, god: false, admin: null, adminError: false, writes: [] as string[], sdd: "on" }) as S);
@@ -84,6 +87,35 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner"));
     expect(part(html, "organization")).not.toMatch(/project/i);
     expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner"));
+  });
+  it("with SDD off, the rule-override holder is not told of a gate's screen no one is offered (review round 3, L-C)", async () => {
+    const html = await render([], { owner: true, god: true, admin: { pending: [], projects: [] }, sdd: "off" });
+    expect(html).not.toContain('data-first-run="rule-override"');
+    expect(html).not.toContain("where a gate is blocked");
+    expect(offeredIn({ sdd: "on" }, GATE_SCREEN)).toBe(true);
+    expect(offeredIn({ sdd: "off" }, GATE_SCREEN)).toBe(false);
+  });
+  it("SDD's state unread: My work hides the projects as for off, but says the state could not be read, with no module_off code (review round 3, L-E)", async () => {
+    const html = await render([], { sdd: "maybe" });   // an answer outside on and off reads as unread (moduleStates)
+    expect(html).toContain('<div role="status" data-module-unread="sdd"><p>Whether SDD (Spec-Driven Delivery) is on could not be read just now; try again shortly.</p></div>');
+    expect(html).not.toContain("data-module-off");
+    expect(html).not.toContain("module_off");
+    expect(html).not.toContain("is off on this installation");
+    expect(html).not.toContain("Your projects");
+    const off = await render([], { sdd: "off" });
+    expect(off).toContain('data-module-off="sdd"'); expect(off).toContain("module_off [module:sdd:off]");
+  });
+  it("an SDD screen with SDD's state unread: the gate hides it and says unread, never off (review round 3, L-E)", async () => {
+    Object.assign(st, { sdd: "maybe" });
+    expect(await screenOff("/projects/[projectId]")).toMatchObject({ module: { id: "sdd" }, why: "unread" });
+    const html = renderToStaticMarkup((await offScreen("/projects/[projectId]"))!);
+    expect(html).toContain("<h1>SDD (Spec-Driven Delivery)</h1>");
+    expect(html).toContain('data-module-unread="sdd"');
+    expect(html).not.toContain("module_off");
+    Object.assign(st, { sdd: "off" });
+    expect(await screenOff("/projects/[projectId]")).toMatchObject({ module: { id: "sdd" }, why: "off" });
+    Object.assign(st, { sdd: "on" });
+    expect(await screenOff("/projects/[projectId]")).toBeNull();
   });
   it("neither owner nor holder: no setup part, no right said", async () => {
     const html = await render([project()]);

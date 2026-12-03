@@ -1,5 +1,5 @@
 import { arrange } from "@/ui/roles";
-import { loadView, frameData, moduleStatesNow, offered } from "@/ui/load";
+import { loadView, frameData, hiddenWhy, moduleStatesNow, offered } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -64,7 +64,7 @@ export default async function AdminPage(props?: AdminProps) {
   const ok = await offered(states);
   const tabModule = (k: string) => (ok(tabHref(k)) ? null : MODULES.find((x) => x.tabs?.includes(tabHref(k))) ?? null);
   const panel = (k: string, label: string, children: ReactNode) => { const off = tabModule(k);
-    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} /> : children}</div>; };
+    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} unread={hiddenWhy(states, off)?.why === "unread"} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
   // a part of a module that is off is neither shown nor read (review round 2, L3): the recovery imports, the attestations and the
