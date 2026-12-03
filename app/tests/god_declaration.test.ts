@@ -44,16 +44,19 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
-      for (const t of (c as { also?: readonly string[] }).also ?? []) expect(t, code).toMatch(/^[A-Z].*\.$/);
+      for (const a of (c as { also?: readonly { sentence: string; clears: string }[] }).also ?? []) {
+        expect(a.sentence, code).toMatch(/^[A-Z].*\.$/);
+        expect(a.clears, code).toMatch(/^[A-Z].*\.$/);
+      }
     }
   });
-  it("every [god:<code>] the functions raise is declared, and its text starts with that code's declared sentence", () => {
+  it("every [god:<code>] the functions raise is declared, and its text starts with one of that code's declared sentences (its sentence or an `also` sentence)", () => {
     const written = [...snapshot.matchAll(/\[god:([a-z_]+)\] ((?:[^']|'')*)'/g)].map((m) => ({ code: m[1], text: m[2].replace(/''/g, "'") }));
     expect(written.map((w) => w.code)).toContain("god_record_append_only");
     for (const w of written) {
       expect(isGodCode(w.code), w.code).toBe(true);
-      const c: { sentence: string; also?: readonly string[] } = GOD_CODES[w.code as GodCode];
-      expect([c.sentence, ...(c.also ?? [])].some((t) => w.text.startsWith(t)), `${w.code}: ${w.text}`).toBe(true);
+      const c: { sentence: string; also?: readonly { sentence: string }[] } = GOD_CODES[w.code as GodCode];
+      expect([c.sentence, ...(c.also ?? []).map((a) => a.sentence)].some((t) => w.text.startsWith(t)), `${w.code}: ${w.text}`).toBe(true);
     }
   });
   it("every [core:<code>] the functions raise is a GOD_CORE_CODES key, its text the declared sentence or the function's own words (review round 1, L3)", () => {

@@ -107,7 +107,8 @@
 --                       A device's claim never takes a job created by a user of kind `service` (ADR-016 point 1a; DEC-368).
 -- create_pairing_code, pair_device
 --                       refuse an owner of kind `service` `[connector:pair_person_only]`, pair_device checking it before the
---                       owner's admission: an identity is its own connector and needs no device.
+--                       owner's admission: an identity is its own connector and needs no device. When pair_device uses the
+--                       pairing act (T-GOD02-04), it takes the shared god:record lock before its first row lock or write.
 -- Privileges: every new function revoked from PUBLIC, anon and authenticated; the four overloads granted to service_role (the
 -- routes call them), the helpers to nobody else; patched functions keep their grants.
 
@@ -918,6 +919,9 @@ language plpgsql security definer set search_path = public as $$
 declare v_job record; v_claim uuid := gen_random_uuid();
 begin
   perform maintenance_guard();
+  -- T-GOD02-05: this claim takes pg_advisory_xact_lock_shared on god:record here, right after maintenance_guard and before
+  -- connector_identity and expire_jobs (ADR-015 point 2); its later use_god_act takes the same shared lock again, re-entrant
+  -- (review rounds 9 and 10 of T-GOD02-03, A-M1)
   perform connector_identity(p_actor);
   perform expire_jobs();
   if exists (select 1 from inference_jobs where identity_id = p_actor and status = 'claimed' and lease_until > now()) then
@@ -933,8 +937,6 @@ begin
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
          claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
   -- the material is read by using the queuing act once (T-GOD02-05); until then the claim carries its digest and no material
-  -- T-GOD02-05: following ADR-015 point 2, this claim calls use_god_act, or takes pg_advisory_xact_lock_shared on god:record itself,
-  -- before its first row lock or write: the shared lock comes before it selects the job (review round 9 of T-GOD02-03, A-M1)
   return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
     'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
     'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256,

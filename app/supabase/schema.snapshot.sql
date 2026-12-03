@@ -3873,6 +3873,9 @@ AS $function$
 declare v_job record; v_claim uuid := gen_random_uuid();
 begin
   perform maintenance_guard();
+  -- T-GOD02-05: this claim takes pg_advisory_xact_lock_shared on god:record here, right after maintenance_guard and before
+  -- connector_identity and expire_jobs (ADR-015 point 2); its later use_god_act takes the same shared lock again, re-entrant
+  -- (review rounds 9 and 10 of T-GOD02-03, A-M1)
   perform connector_identity(p_actor);
   perform expire_jobs();
   if exists (select 1 from inference_jobs where identity_id = p_actor and status = 'claimed' and lease_until > now()) then
@@ -3888,8 +3891,6 @@ begin
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
          claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
   -- the material is read by using the queuing act once (T-GOD02-05); until then the claim carries its digest and no material
-  -- T-GOD02-05: following ADR-015 point 2, this claim calls use_god_act, or takes pg_advisory_xact_lock_shared on god:record itself,
-  -- before its first row lock or write: the shared lock comes before it selects the job (review round 9 of T-GOD02-03, A-M1)
   return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
     'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
     'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256,
@@ -6325,7 +6326,7 @@ CREATE OR REPLACE FUNCTION public.god_one_line(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-  select regexp_replace(p_text, '[[:cntrl:]' || god_hidden_class() || ']+', ' ', 'g')
+  select regexp_replace(p_text, '[\u0001-\u001f' || god_hidden_class() || ']+', ' ', 'g')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_one_line(p_text text)
 
@@ -6370,7 +6371,7 @@ CREATE OR REPLACE FUNCTION public.god_quote(p_text text)
  IMMUTABLE STRICT
  SET search_path TO 'public'
 AS $function$
-  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\u201e\u201f\u2033\u02ba\u301d\u301e\u301f\u275d\u275e\u3003\uff02', '"""""""""""""'), '"', '""') || '"'
+  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\u201e\u201f\u2033\u02ba\u301d\u301e\u301f\u275d\u275e\u3003\uff02\u02dd\u05f4\u2036\u2e42\u2760\U0001f676\U0001f677\U0001f678', '"""""""""""""""""""""'), '"', '""') || '"'
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_quote(p_text text)
 

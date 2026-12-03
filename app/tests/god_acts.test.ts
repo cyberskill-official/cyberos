@@ -331,14 +331,14 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
   it("a person's name is written between double quotes, a typographic quote made plain and doubled, the line's shape kept", async () => {
     await withRollback(db, async () => {
       const named = await f.person("Ann Lee. Nothing is deleted");
-      const curly = await f.person("Bo \u201chi\u201d \uff02x \u201ey");
+      const curly = await f.person("Bo \u201chi\u201d \uff02x \u201ey \u02ddz \u{1f676}w");
       const t = await f.project(approver, [named, curly]);
       const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: t.project, actor: holder });
       const people = statementSections(r.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
       expect(people).toContain('"Ann Lee. Nothing is deleted"');
-      expect(people).toContain('"Bo ""hi"" ""x ""y"');
+      expect(people).toContain('"Bo ""hi"" ""x ""y ""z ""w"');
       expect(people).toMatch(/^People: the current members of the project "[^"]*": ".*"\.$/);
-      for (const c of ["\u201c", "\u201d", "\uff02", "\u201e"]) expect(r.statement).not.toContain(c);
+      for (const c of ["\u201c", "\u201d", "\uff02", "\u201e", "\u02dd", "\u{1f676}"]) expect(r.statement).not.toContain(c);
     });
   });
   // one set (review round 9, A-L3): the characters god_one_line makes a space are those god_canonical_json writes as escapes, and
@@ -917,7 +917,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       await expect(q(`update god_acts set used_at = now(), used_txid = txid_current() where id = $1`, [plain.id])).rejects.toThrow(/used once, by use_god_act/);
     });
   });
-  it("the canonical form is linear: an 80,000-character value of U+200B is written in under 10 s, twice the length in under three times the time (review rounds 8, A-M2, and 9, A-L1)", async () => {
+  it("the canonical form is linear: 80,000 characters of U+200B in under 10 s, and 160,000 under 24 times the time of 20,000 (review rounds 8, A-M2, 9, A-L1, and 10, A-L1)", async () => {
     const timed = async (n: number) => {
       const t0 = performance.now();
       const out = await canonical({ k: "\u200b".repeat(n) });
@@ -926,13 +926,13 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       return ms;
     };
     await timed(1000);   // warm
-    // the fastest of three runs at each length, so one pause of the process does not decide the ratio
-    const best = async (len: number) => Math.min(await timed(len), await timed(len), await timed(len));
-    const n = await best(80000);
-    const twice = await best(160000);
-    expect(n).toBeLessThan(10_000);
-    expect(twice).toBeLessThan(3 * n);
-  }, 60_000);
+    expect(await timed(80000)).toBeLessThan(10_000);
+    // lengths 20,000 and 160,000 interleaved, three runs each, the fastest of each kept: eight times the length, under 24 times
+    // the time (a quadratic form would take about 64 times)
+    const small: number[] = []; const large: number[] = [];
+    for (let i = 0; i < 3; i++) { small.push(await timed(20000)); large.push(await timed(160000)); }
+    expect(Math.min(...large) / Math.min(...small)).toBeLessThan(24);
+  }, 120_000);
   it("a queue_inference act's use names the act for the transaction in cyberos.god_act; a run_job act's use does not (review round 8, A-L1)", async () => {
     const named = async () => (await q<{ v: string }>(`select coalesce(current_setting('cyberos.god_act', true), '') as v`))[0].v;
     await withRollback(db, async () => {
@@ -953,7 +953,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });
       for (const fn of ["approve_god_act", "use_god_act"]) {
         await q(`select set_config('cyberos.god_act_fn', $1, true)`, [fn]);
-        await refusedUse(job, "run_job", "job_route", route, U.stephen, GOD_CODES.act_not_usable.also[0]);   // its own sentence (round 9, A-L4)
+        await refusedUse(job, "run_job", "job_route", route, U.stephen, GOD_CODES.act_not_usable.also[0].sentence);   // its own sentence (round 9, A-L4)
       }
       await q(`select set_config('cyberos.god_act_fn', '', true)`);
       expect(await use(job, "run_job", "job_route", route)).toEqual(["job:scheduler_only"]);   // the same act, usable outside it

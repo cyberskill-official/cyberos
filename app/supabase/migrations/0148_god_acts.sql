@@ -124,7 +124,8 @@
 --                       with T-GOD02-04 and -05, and run_job waits on an analyst answer on its GOD record entry's subject; until then
 --                       no act it accepts is made but by a fixture. Following ADR-015 point 2, a caller calls use_god_act, or takes
 --                       pg_advisory_xact_lock_shared on god:record itself, before its first row lock or write: the identity's claim
---                       takes the shared lock before it selects the job (review round 9, A-M1). The subject kinds are the table
+--                       takes the shared lock right after maintenance_guard, before connector_identity and expire_jobs, and its
+--                       later use_god_act takes the same shared lock again, re-entrant (review rounds 9 and 10, A-M1). The subject kinds are the table
 --                       names god_kind_names() uses ('conversations', 'users'), which ADR-016 point 1a writes as `conversation` and
 --                       `user`; the analyst is asked to align the ADR (review round 9, A-M2). A flag set on entry is refused under
 --                       act_not_usable with its own sentence, that the act is used inside another GOD act's work (A-L4).
@@ -596,19 +597,22 @@ revoke execute on function god_canonical_json(jsonb) from public, anon, authenti
 -- a stored free-text value as the statement writes it: on one line, each run of control characters (a line break included, and the
 -- Unicode line and paragraph separators) one space, so no name starts a line or puts a heading into the statement (review round 6, M1),
 -- and each run of god_hidden_class's characters too (the C1 controls, every format character and every default-ignorable one), so
--- no name reorders or hides the text around it (review rounds 7, L2, 8, A-L2, and 9, A-L3)
+-- no name reorders or hides the text around it (review rounds 7, L2, 8, A-L2, and 9, A-L3). The C0 controls are named by code
+-- (U+0001 to U+001F; U+007F is in god_hidden_class), never by [[:cntrl:]], so the result does not depend on the database's locale
+-- (review round 10, A-L2)
 create or replace function god_one_line(p_text text) returns text
 language sql immutable set search_path = public as $$
-  select regexp_replace(p_text, '[[:cntrl:]' || god_hidden_class() || ']+', ' ', 'g')
+  select regexp_replace(p_text, '[\u0001-\u001f' || god_hidden_class() || ']+', ' ', 'g')
 $$;
 revoke execute on function god_one_line(text) from public, anon, authenticated, service_role;
 
 -- a stored name as the statement quotes it: on one line, between double quotes, each typographic double quote and its lookalikes
--- (U+201C to U+201F, U+2033, U+02BA, U+301D to U+301F, U+275D, U+275E, U+3003, U+FF02; review round 9, A-L2) made a plain one and each double quote in it written twice, so a name cannot close the quotes and add text that reads as
--- the statement's own (review rounds 7 and 8, A-L3)
+-- (U+201C to U+201F, U+2033, U+02BA, U+301D to U+301F, U+275D, U+275E, U+3003, U+FF02; review round 9, A-L2; U+02DD, U+05F4,
+-- U+2036, U+2E42, U+2760, U+1F676 to U+1F678; review round 10, A-L5) made a plain one and each double quote in it written twice,
+-- so a name cannot close the quotes and add text that reads as the statement's own (review rounds 7 and 8, A-L3)
 create or replace function god_quote(p_text text) returns text
 language sql immutable strict set search_path = public as $$
-  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\u201e\u201f\u2033\u02ba\u301d\u301e\u301f\u275d\u275e\u3003\uff02', '"""""""""""""'), '"', '""') || '"'
+  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\u201e\u201f\u2033\u02ba\u301d\u301e\u301f\u275d\u275e\u3003\uff02\u02dd\u05f4\u2036\u2e42\u2760\U0001f676\U0001f677\U0001f678', '"""""""""""""""""""""'), '"', '""') || '"'
 $$;
 revoke execute on function god_quote(text) from public, anon, authenticated, service_role;
 
