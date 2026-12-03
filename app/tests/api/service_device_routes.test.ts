@@ -231,6 +231,18 @@ describe("the identity's overloads make a device's other checks too (review roun
     expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
     expect(await job(id)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable", identity_id: null });
   });
+  it("REQ-AI-13: a job whose profile is no longer selected for the project is not handed out; it ends refused (review round 3, B-L1)", async () => {
+    // a profile of its own, enabled and selected, so only the deselection refuses the job (the disabled one above stays disabled)
+    const deselected = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier)
+      values ('local-t1-deselected', 'ollama', 'local', 'm', true, 'T1') returning id`)).rows[0].id;
+    await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, deselected, U.stephen]);
+    const id = await identityJob(deselected);
+    await q(`delete from project_profiles where project_id = $1 and profile_id = $2`, [state.project, deselected]);
+    try {
+      expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
+      expect(await job(id)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable", identity_id: null });
+    } finally { await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, deselected, U.stephen]); }
+  });
   it("REQ-AI-13: a job of a project whose AI is paused is not handed out; it ends refused paused (review round 2, B-L3)", async () => {
     const id = await identityJob();
     await q(`insert into project_settings (project_id, ai_paused, paused_reason) values ($1, true, 'paused for the test')
