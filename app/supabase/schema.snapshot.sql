@@ -6488,6 +6488,7 @@ CREATE OR REPLACE FUNCTION public.notice_people(p_now timestamp with time zone D
 AS $function$
   select coalesce(jsonb_agg(jsonb_build_object('user_id', u.id, 'email', lower(btrim(u.email)),
       'email_on', coalesce(s.email_on, true), 'last_count', coalesce(o.last_count, 0), 'observed_at', o.observed_at,
+      'member_from', (select min(m.effective_from) from memberships m where m.user_id = u.id and m.effective_to is null),
       'sent_recently', exists (select 1 from sent_notices n where n.recipient = lower(btrim(u.email)) and n.outcome = 'sent'
                                  and n.sent_at > coalesce(p_now, now()) - interval '60 minutes'))
     order by o.observed_at asc nulls first, u.id), '[]'::jsonb)

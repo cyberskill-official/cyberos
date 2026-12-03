@@ -55,6 +55,9 @@
 --                        end_admission (0144's definition), remove_member and remove_member_by_owner (0139's) set it to the
 --                        acting user where they set effective_to; each is otherwise unchanged, and no other function ends a
 --                        membership. A row ended before 0145 keeps ended_by null.
+-- notice_people          0137's definition with one value more per person, member_from: the start of their earliest current
+--                        membership, which the notice job reads to tell a person never reached who was reachable before SDD was
+--                        switched on (T-MOD01-04; review round 2, M1).
 --
 -- The restore path (installer/restore-export.mjs) loads with session_replication_role = replica, under which the publishing
 -- trigger does not fire: a restore publishes nothing and the restored stream is the backup's (REQ-MOD-06: nothing is replayed).
@@ -349,3 +352,18 @@ begin
   return log_and_return(p_request_id, 'remove_member_by_owner', p_actor,
     jsonb_build_object('status', case when v_n > 0 then 'removed' else 'unchanged' end, 'project_id', p_project, 'user_id', p_user));
 end $function$;
+
+-- notice_people (0137): each person also with member_from, the start of their earliest current membership (null for a person in
+-- no project), so the notice job tells a person never reached who was reachable before SDD was switched on from one added after
+-- it (T-MOD01-04, review round 2, M1; REQ-MOD-06, ADR-014 point 5). Otherwise unchanged: same signature, order and grant.
+create or replace function notice_people(p_now timestamptz default now()) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', u.id, 'email', lower(btrim(u.email)),
+      'email_on', coalesce(s.email_on, true), 'last_count', coalesce(o.last_count, 0), 'observed_at', o.observed_at,
+      'member_from', (select min(m.effective_from) from memberships m where m.user_id = u.id and m.effective_to is null),
+      'sent_recently', exists (select 1 from sent_notices n where n.recipient = lower(btrim(u.email)) and n.outcome = 'sent'
+                                 and n.sent_at > coalesce(p_now, now()) - interval '60 minutes'))
+    order by o.observed_at asc nulls first, u.id), '[]'::jsonb)
+  from users u left join person_notice_settings s on s.user_id = u.id left join notice_observations o on o.user_id = u.id
+  where u.admitted_at is not null and u.email is not null;
+$$;
