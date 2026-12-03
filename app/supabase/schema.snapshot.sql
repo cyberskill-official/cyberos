@@ -1073,8 +1073,10 @@ CREATE TABLE public.memberships (
   effective_to timestamp with time zone,
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   created_by uuid NOT NULL,
+  ended_by uuid,
   CONSTRAINT memberships_role_check CHECK ((role = 'member'::text)),
   CONSTRAINT memberships_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id),
+  CONSTRAINT memberships_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES users(id),
   CONSTRAINT memberships_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id),
   CONSTRAINT memberships_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT memberships_pkey PRIMARY KEY (id)
@@ -1084,7 +1086,7 @@ CREATE POLICY memberships_member_read ON public.memberships AS PERMISSIVE FOR SE
 CREATE POLICY memberships_module_readable ON public.memberships AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX memberships_current_idx ON public.memberships USING btree (project_id, user_id) WHERE (effective_to IS NULL);
 CREATE UNIQUE INDEX memberships_one_current ON public.memberships USING btree (project_id, user_id) WHERE (effective_to IS NULL);
-CREATE TRIGGER memberships_guard BEFORE DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to');
+CREATE TRIGGER memberships_guard BEFORE DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to', 'ended_by');
 CREATE TRIGGER memberships_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER memberships_no_truncate BEFORE TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER memberships_publish AFTER INSERT OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION module_event_trigger();
@@ -4421,7 +4423,7 @@ begin
   insert into installation_decisions (method, actor_id, email, request_id, reason, subject_user)
     values ('admission-ended', p_actor, v_email, p_request_id, btrim(p_reason), p_user) returning id into v_decision;
   update users set admitted_at = null, admitted_by = null where id = p_user;
-  update memberships set effective_to = now() where user_id = p_user and effective_to is null;
+  update memberships set effective_to = now(), ended_by = p_actor where user_id = p_user and effective_to is null;
   get diagnostics v_members = row_count;
   update god_holders set effective_to = now(), revoked_by = p_actor where user_id = p_user and effective_to is null;
   get diagnostics v_god = row_count;
@@ -6223,7 +6225,7 @@ AS $function$
     ('sdd', 'review_finding_resolved', '{"recordKind": "review_finding_resolutions", "on": {"insert": true}, "actor": "actor_id"}'::jsonb),
     ('sdd', 'release_recorded', '{"recordKind": "releases", "on": {"insert": true}, "actor": "actor_id", "digest": "content_sha256"}'::jsonb),
     ('sdd', 'membership_started', '{"recordKind": "memberships", "on": {"insert": true}, "actor": "created_by"}'::jsonb),
-    ('sdd', 'membership_ended', '{"recordKind": "memberships", "on": {"column": "effective_to", "set": true}, "actor": null}'::jsonb),
+    ('sdd', 'membership_ended', '{"recordKind": "memberships", "on": {"column": "effective_to", "set": true}, "actor": "ended_by"}'::jsonb),
     ('sdd', 'approver_assigned', '{"recordKind": "approver_assignments", "on": {"insert": true}, "actor": "created_by"}'::jsonb),
     ('sdd', 'evidence_reviewer_designated', '{"recordKind": "evidence_reviewer_designations", "on": {"insert": true}, "actor": "designated_by"}'::jsonb),
     ('sdd', 'evidence_reviewer_ended', '{"recordKind": "evidence_reviewer_designations", "on": {"column": "effective_to", "set": true}, "actor": "ended_by"}'::jsonb)
@@ -8264,7 +8266,7 @@ begin
   if v_current ? p_user::text and jsonb_array_length(v_current) in (2, 3) then
     raise exception 'ERR_UNPROCESSABLE: [team:removal_lowers_case] This removal would lower the case the project''s current members make. Only the organization owner makes it, from the Organization screen.' using errcode = 'P0001';
   end if;
-  update memberships set effective_to = now() where project_id = p_project and user_id = p_user and effective_to is null;
+  update memberships set effective_to = now(), ended_by = p_actor where project_id = p_project and user_id = p_user and effective_to is null;
   get diagnostics v_n = row_count;
   update evidence_reviewer_designations set effective_to = now(), ended_by = p_actor   -- a designation never outlives membership (F-047)
    where project_id = p_project and user_id = p_user and effective_to is null;
@@ -8293,7 +8295,7 @@ begin
   if exists (select 1 from approver_assignments where project_id = p_project and user_id = p_user and effective_to is null) then
     raise exception 'ERR_UNPROCESSABLE: the current approver cannot be removed; appoint a replacement first' using errcode = 'P0001';
   end if;
-  update memberships set effective_to = now() where project_id = p_project and user_id = p_user and effective_to is null;
+  update memberships set effective_to = now(), ended_by = p_actor where project_id = p_project and user_id = p_user and effective_to is null;
   get diagnostics v_n = row_count;
   update evidence_reviewer_designations set effective_to = now(), ended_by = p_actor   -- a designation never outlives membership (F-047)
    where project_id = p_project and user_id = p_user and effective_to is null;
