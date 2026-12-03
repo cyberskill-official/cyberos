@@ -791,7 +791,7 @@ CREATE TABLE public.god_acts (
   args jsonb DEFAULT '{}'::jsonb NOT NULL,
   rule_codes text[] NOT NULL,
   subject_kind text NOT NULL,
-  subject_id uuid NOT NULL,
+  subject_id text NOT NULL,
   subject_sha256 text NOT NULL,
   statement text NOT NULL,
   statement_sha256 text NOT NULL,
@@ -806,17 +806,22 @@ CREATE TABLE public.god_acts (
   run_request_id uuid DEFAULT gen_random_uuid() NOT NULL,
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   decided_at timestamp with time zone,
+  used_at timestamp with time zone,
+  used_txid bigint,
+  operation_input jsonb,
   CONSTRAINT god_acts_applied_by CHECK (((state = ANY (ARRAY['applying'::text, 'applied'::text])) = ((applying_txid IS NOT NULL) AND (approved_by IS NOT NULL)))),
   CONSTRAINT god_acts_args_check CHECK ((jsonb_typeof(args) = 'object'::text)),
   CONSTRAINT god_acts_decided CHECK (((state = ANY (ARRAY['proposed'::text, 'applying'::text])) = (decided_at IS NULL))),
   CONSTRAINT god_acts_direction CHECK ((((direction_token IS NULL) = (session_id IS NULL)) AND ((session_id IS NULL) = (directing_user_id IS NULL)))),
   CONSTRAINT god_acts_operation_check CHECK ((operation ~ '^[a-z][a-z0-9_]*$'::text)),
+  CONSTRAINT god_acts_operation_input_check CHECK (((operation_input IS NULL) OR (jsonb_typeof(operation_input) = 'object'::text))),
   CONSTRAINT god_acts_rule_codes_check CHECK ((cardinality(rule_codes) >= 1)),
   CONSTRAINT god_acts_state_check CHECK ((state = ANY (ARRAY['proposed'::text, 'applying'::text, 'applied'::text, 'cancelled'::text, 'stale'::text]))),
   CONSTRAINT god_acts_statement_digest CHECK ((statement_sha256 = encode(sha256(convert_to(statement, 'UTF8'::name)), 'hex'::text))),
   CONSTRAINT god_acts_statement_sha256_check CHECK ((statement_sha256 ~ '^[0-9a-f]{64}$'::text)),
   CONSTRAINT god_acts_subject_sha256_check CHECK ((subject_sha256 ~ '^[0-9a-f]{64}$'::text)),
   CONSTRAINT god_acts_unattended_undirected CHECK ((NOT (unattended AND (direction_token IS NOT NULL)))),
+  CONSTRAINT god_acts_used CHECK ((((used_at IS NULL) = (used_txid IS NULL)) AND ((used_at IS NULL) OR (state = 'applied'::text)))),
   CONSTRAINT god_acts_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES users(id),
   CONSTRAINT god_acts_directing_user_id_fkey FOREIGN KEY (directing_user_id) REFERENCES users(id),
   CONSTRAINT god_acts_direction_token_fkey FOREIGN KEY (direction_token) REFERENCES god_direction_tokens(id),
@@ -2353,7 +2358,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (348 names, 356 signatures): final definitions after all migrations
+-- Functions (352 names, 360 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2781,8 +2786,8 @@ begin
   -- would let the two deadlock (review rounds 2, M-A, and 3, L1). A transaction never conflicts with its own locks, so the act's
   -- own insert is not the reason.
   execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
-                 a.subject_kind) using a.subject_id;
-  v_sha := god_subject_sha256(a.subject_kind, a.subject_id);
+                 a.subject_kind) using a.subject_id::uuid;
+  v_sha := god_subject_sha256(a.subject_kind, a.subject_id::uuid);
   -- the holding, the subject and the statement as they are now (spec section 6, REQ-GOD-05): changed since the statement, the act
   -- is stale and nothing else changes. A subject gone since the statement is a change like any other (review round 3, M1).
   -- The statement is built again for every operation and compared whole (review round 4, M-1): every line of it, the people it
@@ -2790,7 +2795,7 @@ begin
   -- its dependents, each with its fingerprint, and the stored files it removes (review round 3, M3). This comes before the
   -- operation runs, so a stale delete answers stale even while god_delete is not yet on the installation.
   if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is null or v_sha is distinct from a.subject_sha256
-     or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
+     or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id::uuid, v_sha, a.args,
                       a.directing_user_id, a.unattended) is distinct from a.statement then
     update god_acts set state = 'stale', decided_at = now() where id = p_act;
     return god_act_fn_done(log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
@@ -5819,6 +5824,17 @@ begin
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_act_fn_done(p_resp jsonb)
 
+-- god_act_use_window
+CREATE OR REPLACE FUNCTION public.god_act_use_window()
+ RETURNS interval
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select interval '15 minutes'   -- god.ts's, compared by the declaration test (T-GOD02-04)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_act_use_window()
+
 -- god_act_view
 CREATE OR REPLACE FUNCTION public.god_act_view(p_act uuid, p_actor uuid)
  RETURNS jsonb
@@ -5868,7 +5884,7 @@ CREATE OR REPLACE FUNCTION public.god_acts_guard()
  SET search_path TO 'public'
 AS $function$
 declare v_fn text := coalesce(current_setting('cyberos.god_act_fn', true), ''); v_ok boolean;
-        v_fixed text[] := array['state', 'applying_txid', 'approved_by', 'decided_at'];
+        v_fixed text[] := array['state', 'applying_txid', 'approved_by', 'decided_at', 'used_at', 'used_txid'];
 begin
   if tg_op = 'DELETE' then
     raise exception 'ERR_UNPROCESSABLE: a GOD act is never deleted; it ends applied, cancelled or stale' using errcode = 'P0001';
@@ -5888,13 +5904,28 @@ begin
         return new;
       end if;
     end if;
-    if v_fn <> 'propose_god_act' or new.state <> 'proposed' or new.applying_txid is not null or new.approved_by is not null or new.decided_at is not null then
+    if v_fn <> 'propose_god_act' or new.state <> 'proposed' or new.applying_txid is not null or new.approved_by is not null or new.decided_at is not null
+       or new.used_at is not null or new.used_txid is not null then
       raise exception 'ERR_UNPROCESSABLE: a GOD act is proposed only by propose_god_act, as proposed' using errcode = 'P0001';
     end if;
     return new;
   end if;
   if (to_jsonb(new) - v_fixed) is distinct from (to_jsonb(old) - v_fixed) then
     raise exception 'ERR_UNPROCESSABLE: only a GOD act''s state changes, by the act functions' using errcode = 'P0001';
+  end if;
+  -- the one change to an applied act: use_god_act sets used_at, from null to now, with used_txid, on an applied run_job,
+  -- queue_inference or create_pairing_code act, once, and nothing else (revision v0.26.2; ADR-016 points 1a and 3; DEC-368)
+  if v_fn = 'use_god_act' then
+    if not (old.state = 'applied' and new.state = 'applied' and old.operation in ('run_job', 'queue_inference', 'create_pairing_code')
+            and old.used_at is null and new.used_at = now() and new.used_txid = txid_current()
+            and new.applying_txid is not distinct from old.applying_txid and new.approved_by is not distinct from old.approved_by
+            and new.decided_at is not distinct from old.decided_at) then
+      raise exception 'ERR_UNPROCESSABLE: an applied GOD act is used once, by use_god_act, and nothing else of it changes' using errcode = 'P0001';
+    end if;
+    return new;
+  end if;
+  if new.used_at is distinct from old.used_at or new.used_txid is distinct from old.used_txid then
+    raise exception 'ERR_UNPROCESSABLE: an applied GOD act is used once, by use_god_act, and nothing else of it changes' using errcode = 'P0001';
   end if;
   v_ok := case v_fn
     when 'approve_god_act' then (old.state = 'proposed' and new.state in ('applying', 'stale')) or (old.state = 'applying' and new.state = 'applied')
@@ -5952,6 +5983,42 @@ begin
                             'result', v_result);
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_apply_act(p_act uuid, p_approver uuid, p_cites_seq bigint)
+
+-- god_canonical_json
+CREATE OR REPLACE FUNCTION public.god_canonical_json(p jsonb)
+ RETURNS text
+ LANGUAGE plpgsql
+ IMMUTABLE STRICT
+ SET search_path TO 'public'
+AS $function$
+begin
+  return case jsonb_typeof(p)
+    when 'object' then '{' || coalesce((select string_agg(god_canonical_json_string(e.k) || ':' || god_canonical_json(e.v), ',' order by convert_to(e.k, 'UTF8'))
+                                          from jsonb_each(p) e(k, v)), '') || '}'
+    when 'array' then '[' || coalesce((select string_agg(god_canonical_json(e.v), ',' order by e.n) from jsonb_array_elements(p) with ordinality e(v, n)), '') || ']'
+    when 'string' then god_canonical_json_string(p #>> '{}')
+    else p::text end;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_canonical_json(p jsonb)
+
+-- god_canonical_json_string
+CREATE OR REPLACE FUNCTION public.god_canonical_json_string(p text)
+ RETURNS text
+ LANGUAGE plpgsql
+ IMMUTABLE STRICT
+ SET search_path TO 'public'
+AS $function$
+declare v text := to_json(p)::text; o text := ''; c text; i integer;
+begin
+  if v !~ '[\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]' then return v; end if;
+  for i in 1 .. char_length(v) loop
+    c := substr(v, i, 1);
+    o := o || case when c ~ '[\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]'
+                   then '\u' || lpad(to_hex(ascii(c)), 4, '0') else c end;
+  end loop;
+  return o;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_canonical_json_string(p text)
 
 -- god_dependents
 CREATE OR REPLACE FUNCTION public.god_dependents(p_kind text, p_id uuid)
@@ -6390,7 +6457,7 @@ begin
 
   v := v || E'\n' || '2. What will change' || E'\n' || op.effect || E'\n'
          || 'Subject: ' || p_kind || ' ' || p_id || ', fingerprint ' || p_sha256 || '.' || E'\n';
-  if p_args <> '{}'::jsonb then v := v || 'With: ' || p_args::text || E'\n'; end if;
+  if p_args <> '{}'::jsonb then v := v || 'With: ' || god_canonical_json(p_args) || E'\n'; end if;   -- the canonical form, on one line
   if op.change = 'delete' then
     v_deps := god_dependents(p_kind, p_id);
     if jsonb_array_length(v_deps) = 0 then
@@ -8513,7 +8580,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.propose(p_conversation uuid, p_base_version integer, p_content jsonb, p_source text, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- propose_god_act
-CREATE OR REPLACE FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id uuid, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id text, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -8521,7 +8588,7 @@ CREATE OR REPLACE FUNCTION public.propose_god_act(p_operation text, p_rule_codes
 AS $function$
 declare v_resp jsonb; op record; v_codes text[]; c text; v_never text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
         v_sha text; v_kind text; s service_identities; t god_direction_tokens; v_unattended boolean := false; v_statement text;
-        v_id uuid; v_ref text; v_owner uuid; v_grant_seq bigint; v_applied jsonb;
+        v_id uuid; v_ref text; v_owner uuid; v_grant_seq bigint; v_applied jsonb; v_sid uuid := try_uuid(p_subject_id);
 begin
   perform maintenance_guard();
   perform set_config('cyberos.god_act_fn', 'propose_god_act', true);   -- the act function of this transaction (N6, P3)
@@ -8559,7 +8626,11 @@ begin
   if op.change in ('change', 'delete') and p_subject_kind = any(god_owner_record_kinds()) then
     raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act. Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.' using errcode = 'P0001';
   end if;
-  v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
+  -- a record of a declared kind is named by its id (god_acts.subject_id is text: revision v0.26.2, ADR-016 point 1a)
+  if v_sid is null then
+    raise exception 'ERR_UNPROCESSABLE: a GOD act names a record of a declared kind by its id' using errcode = 'P0001';
+  end if;
+  v_sha := god_subject_sha256(p_subject_kind, v_sid);
   if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if p_subject_sha256 is distinct from v_sha then
     raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
@@ -8609,21 +8680,21 @@ begin
     -- insert is not the reason. A delete takes FOR UPDATE, so no foreign-key insert naming the subject comes between the
     -- dependents its statement lists and the delete (review round 3, M3; as in approve_god_act)
     execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
-                   p_subject_kind) using p_subject_id;
-    v_sha := god_subject_sha256(p_subject_kind, p_subject_id);
+                   p_subject_kind) using v_sid;
+    v_sha := god_subject_sha256(p_subject_kind, v_sid);
     if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
     if v_sha is distinct from p_subject_sha256 then
       raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
     end if;
   end if;
-  v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, p_subject_id, v_sha, v_args, t.person, v_unattended);
+  v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, v_sid, v_sha, v_args, t.person, v_unattended);
   insert into god_acts (holder, holder_ref, operation, args, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
                         direction_token, session_id, directing_user_id, unattended, request_id)
-    values (p_actor, v_ref, p_operation, v_args, v_codes, p_subject_kind, p_subject_id, v_sha, v_statement,
+    values (p_actor, v_ref, p_operation, v_args, v_codes, p_subject_kind, v_sid::text, v_sha, v_statement,
             encode(sha256(convert_to(v_statement, 'UTF8')), 'hex'), t.id, t.session_id, t.person, v_unattended, p_request_id)
     returning id into v_id;
   v_resp := jsonb_build_object('status', 'proposed', 'act_id', v_id, 'state', 'proposed', 'operation', p_operation, 'rule_codes', to_jsonb(v_codes),
-    'subject_kind', p_subject_kind, 'subject_id', p_subject_id, 'subject_sha256', v_sha, 'statement', v_statement,
+    'subject_kind', p_subject_kind, 'subject_id', v_sid, 'subject_sha256', v_sha, 'statement', v_statement,
     'statement_sha256', encode(sha256(convert_to(v_statement, 'UTF8')), 'hex'),
     'approver_id', case when v_unattended then null else coalesce(t.person, p_actor) end);
   if v_unattended then
@@ -8638,7 +8709,7 @@ begin
   end if;
   return god_act_fn_done(log_and_return(p_request_id, 'propose_god_act', p_actor, v_resp));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id uuid, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id text, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- provider_key_secret
 CREATE OR REPLACE FUNCTION public.provider_key_secret(p_key_id uuid)
@@ -11941,6 +12012,34 @@ AS $function$
      and not exists (select 1 from review_finding_resolutions x where x.review_id = rv.id and x.seq = f.seq);
 $function$;
 GRANT EXECUTE ON FUNCTION public.unresolved_blocking_findings(p_revision uuid, p_sha text) TO service_role;
+
+-- use_god_act
+CREATE OR REPLACE FUNCTION public.use_god_act(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid)
+ RETURNS text[]
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_codes text[];
+begin
+  -- no maintenance check of its own: the job gate makes the job's 503 checks before it, and pair_device and the claim make theirs
+  perform set_config('cyberos.god_act_fn', 'use_god_act', true);   -- the act function of this transaction (N6, P3)
+  update god_acts a set used_at = now(), used_txid = txid_current()
+   where a.id = p_act and a.state = 'applied' and a.used_at is null
+     and p_operation in ('run_job', 'queue_inference', 'create_pairing_code') and a.operation = p_operation
+     and a.holder = p_actor and a.subject_kind = p_subject_kind and a.subject_id = p_subject_id
+     -- the rule-code condition: job:scheduler_only for run_job; none for the other two, whose codes are what the use sets aside
+     and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
+     and a.decided_at > now() - god_act_use_window() and is_current_god(a.holder)
+  returning a.rule_codes into v_codes;
+  perform set_config('cyberos.god_act_fn', '', true);
+  if v_codes is null then
+    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
+      using errcode = 'P0001';
+  end if;
+  return v_codes;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.use_god_act(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid) TO service_role;
 
 -- users_kind_fixed
 CREATE OR REPLACE FUNCTION public.users_kind_fixed()
