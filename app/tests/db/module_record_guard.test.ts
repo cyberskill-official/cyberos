@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, type Db } from "../db";
+import { AUTH_STAND_IN, open, openLocal, seed, U, asRole, withRollback, withSessions, type Db } from "../db";
 import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
@@ -305,5 +305,136 @@ describe("module_state orders two changes with the same time by insertion", () =
         expect(await q(`select module_state('sdd') as s`), `${first} then ${second}`).toEqual([{ s: second }]);
       });
     }
+  });
+});
+
+// review round 2, H1: a switch and the writes of a switchable module's record kinds are ordered by the switch's advisory lock
+// `module:switch`. set_module_state takes it exclusively; the record-kind guard takes it shared before it reads the state and holds
+// it to commit; set_profile_enabled takes it shared before it reads SDD's state. So a writer that passed the guard commits before
+// the switch-off takes effect, or waits for it and is refused; and no SDD event lands after module_switched(sdd, off) (0145).
+describe("the switch waits for the writers it would refuse, and the writers after it read its result (review round 2, H1)", () => {
+  /** The advisory locks on a key this backend holds, by mode (PGlite's one backend shows its locks with no pid). */
+  const held = (key: string) => q<{ mode: string }>(`select mode from pg_locks where locktype = 'advisory' and objsubid = 1
+      and coalesce(pid, pg_backend_pid()) = pg_backend_pid()
+      and classid = ((hashtextextended($1, 0) >> 32) & 4294967295)::oid and objid = (hashtextextended($1, 0) & 4294967295)::oid order by mode`, [key]);
+  const takes = (body: string) => [...body.matchAll(/(pg_advisory_xact_lock(?:_shared)?)\(hashtextextended\('([a-z:]+)', 0\)\)/g)].map((m) => `${m[1]} ${m[2]}`);
+
+  it("a write of an SDD record kind holds the switch's lock shared until its transaction ends; a core kind's write takes none", async () => {
+    await withRollback(db, async () => {
+      expect(await held("module:switch")).toEqual([]);
+      await q(`update public.users set email = email where false`);   // a core kind: no guard, no lock
+      expect(await held("module:switch")).toEqual([]);
+      await q(`update public.packages set title = title where false`);   // a zero-row statement still meets the per-statement guard
+      expect(await held("module:switch")).toEqual([{ mode: "ShareLock" }]);
+      await q(`insert into memberships (project_id, user_id, created_by) select $1, $2, $3 where false`, [project, U.outsider, U.stephen]);
+      expect(await held("module:switch")).toEqual([{ mode: "ShareLock" }]);   // taken again by the same transaction: still one lock
+    });
+    expect(await held("module:switch")).toEqual([]);   // released with the transaction
+  });
+  it("a declared core writer's write while SDD is off holds it shared too; set_module_state holds it exclusively", async () => {
+    await withRollback(db, async () => {
+      await q(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+      expect(await held("module:switch")).toEqual([{ mode: "ExclusiveLock" }]);
+    });
+    await withRollback(db, async () => {
+      await q(`insert into module_switches (module, state, set_by, request_id) values ('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+      await db.exec(`select set_config('cyberos.core_write', 'end_admission', true)`);
+      await q(`update memberships set effective_to = effective_to where false`);
+      expect(await held("module:switch")).toEqual([{ mode: "ShareLock" }]);
+    });
+  });
+  it("the guard takes the lock before it reads the state; set_profile_enabled before it reads SDD's; only the switch takes it exclusively", () => {
+    const guard = functionBodies.get("module_record_guard")!;
+    expect(takes(guard)).toEqual(["pg_advisory_xact_lock_shared module:switch"]);
+    expect(guard.indexOf("pg_advisory_xact_lock_shared")).toBeLessThan(guard.indexOf("module_write_allowed(v_module)"));
+    const profile = functionBodies.get("set_profile_enabled")!;
+    expect(takes(profile)).toEqual(["pg_advisory_xact_lock_shared module:switch"]);
+    expect(profile.indexOf("pg_advisory_xact_lock_shared")).toBeLessThan(profile.indexOf("module_state('sdd')"));
+    const sw = functionBodies.get("set_module_state")!;
+    expect(takes(sw)).toEqual(["pg_advisory_xact_lock module:switch"]);
+    expect(sw.indexOf("pg_advisory_xact_lock")).toBeLessThan(sw.indexOf("module_state(p_module)"));
+    expect([...functionBodies].filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
+      .toEqual(["module_record_guard", "set_module_state", "set_profile_enabled"]);
+  });
+  it("lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's", () => {
+    const sw = functionBodies.get("set_module_state")!;
+    expect(sw.indexOf("'module:switch'")).toBeLessThan(sw.indexOf("publish_event("));
+    expect(functionBodies.get("publish_event")).not.toContain("'module:switch'");   // a writer reaches the stream holding it already
+  });
+  it("set_profile_enabled holds it shared when it disables a profile, whatever SDD's state", async () => {
+    for (const sdd of ["on", "off"] as const) await withRollback(db, async () => {
+      const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('switch-lock-local', 'ollama', 'local', 'm', true, 'T1') returning id`))[0].id;
+      if (sdd === "off") await q(`insert into module_switches (module, state, set_by, request_id) values ('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+      expect(await held("module:switch"), sdd).toEqual([]);
+      const r = await q<{ r: { status: string } }>(`select set_profile_enabled($1, false, null, $2, $3) as r`, [profile, U.stephen, randomUUID()]);
+      expect(r[0].r.status, sdd).toBe("disabled");
+      expect(await held("module:switch"), sdd).toEqual([{ mode: "ShareLock" }]);
+    });
+  });
+
+  // two sessions on the staging branch (PGlite is one connection, so nothing interleaves there): the remote suite runs these
+  const remote = !process.env.STAGING_DATABASE_URL;
+  const switched = async (state: "on" | "off") => (await q<{ seq: number }>(`select seq::int as seq from module_events where module = 'core' and kind = 'module_switched'
+      and subject_id = (select id from module_switches where module = 'sdd' and state = $1 order by set_at desc, seq desc limit 1)`, [state]))[0].seq;
+  const sddAfter = async (seq: number) => (await q<{ n: number }>(`select count(*)::int as n from module_events where module = 'sdd' and seq > $1`, [seq]))[0].n;
+  const waitsOnAdvisory = async (pid: number) => {
+    for (let i = 0; i < 100; i++) {
+      if ((await q<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [pid]))[0]?.w === "advisory") return true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
+  };
+  it.skipIf(remote)("a writer past the guard before the switch commits first: the switch waits for it, and its event precedes module_switched", async () => {
+    const x = randomUUID();
+    await q(`insert into users (id, email, admitted_at) values ($1, 'switch.race.a@example.test', now())`, [x]);
+    try {
+      await withSessions(db, 2, async ([writer, owner]) => {
+        await writer.query("begin");
+        await writer.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, x, U.stephen]);   // past the guard
+        const off = owner.query(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+        expect(await waitsOnAdvisory(owner.pid)).toBe(true);   // the switch waits for the writer
+        await writer.query("commit"); await off;
+      });
+      expect(await q(`select count(*)::int as n from memberships where user_id = $1 and effective_to is null`, [x])).toEqual([{ n: 1 }]);
+      const seq = await switched("off");
+      expect(await sddAfter(seq)).toBe(0);
+      const started = await q<{ seq: number }>(`select seq::int as seq from module_events where kind = 'membership_started'
+          and subject_id = (select id from memberships where user_id = $1)`, [x]);
+      expect(started.length).toBe(1); expect(started[0].seq).toBeLessThan(seq);
+    } finally { await setSdd("on"); }
+  });
+  it.skipIf(remote)("a writer after the switch waits for its commit and is refused [module:sdd:off]; nothing of SDD is published after it", async () => {
+    const x = randomUUID();
+    await q(`insert into users (id, email, admitted_at) values ($1, 'switch.race.b@example.test', now())`, [x]);
+    try {
+      await withSessions(db, 2, async ([owner, writer]) => {
+        await owner.query("begin");
+        await owner.query(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+        await writer.query("begin");
+        const write = writer.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, x, U.stephen])
+          .then(() => null, (e: Error) => e);
+        expect(await waitsOnAdvisory(writer.pid)).toBe(true);   // the writer waits for the switch
+        await owner.query("commit");
+        const err = await write;
+        expect(err?.message).toMatch(OFF);
+        await writer.query("rollback");
+      });
+      expect(await q(`select count(*)::int as n from memberships where user_id = $1`, [x])).toEqual([{ n: 0 }]);
+      expect(await sddAfter(await switched("off"))).toBe(0);
+    } finally { await setSdd("on"); }
+  });
+});
+
+// review round 2, L2: is_member_here, which the member-read policies and the attachments' storage policy call as the session,
+// answers false while SDD is off
+describe("is_member_here says nothing of SDD's memberships while SDD is off (review round 2, L2)", () => {
+  it("as the member: true while on, false while off, true again when on", async () => {
+    const asMember = () => asRole(db, "authenticated", () => q<{ m: boolean }>(`select is_member_here($1) as m`, [project]), { sub: U.stephen });
+    expect(await asMember()).toEqual([{ m: true }]);
+    await setSdd("off");
+    try { expect(await asMember()).toEqual([{ m: false }]); }
+    finally { await setSdd("on"); }
+    expect(await asMember()).toEqual([{ m: true }]);
+    expect(functionBodies.get("is_member_here")).toMatch(/module_readable\('sdd'\) and is_current_member\(p_project, auth\.uid\(\)\)/);
   });
 });

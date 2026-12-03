@@ -23,14 +23,22 @@
 --                       the table's module is off and module_write_allowed refuses, it raises `ERR_UNPROCESSABLE:
 --                       [module:<id>:off]` (code module_off; AC-85) and nothing is stored, so a request that passed the route's
 --                       guard before S switched off stores nothing. A TRUNCATE passes in the staging reset only (as forbid_truncate).
---                       The core's record kinds carry no such trigger (ADR-014 point 6).
+--                       The core's record kinds carry no such trigger (ADR-014 point 6). Before it reads the state it takes the
+--                       switch's advisory lock `module:switch` shared, held to commit (review round 2, H1): set_module_state takes
+--                       it exclusively, so a switch waits until every transaction that has written a switchable module's record
+--                       kind has ended, and a write after the switch waits for its commit and reads its result. A writer that
+--                       passed the guard therefore commits before the switch takes effect, or is refused after it; never both.
+--                       Lock order: `module:switch` before the stream's `module:events` (0145), in every function.
 -- module_readable       the read side: a restrictive SELECT policy for `authenticated` on every declared record kind
 --                       (`<table>_module_readable`) that hides every row while the table's module is off, so a member's own
 --                       session (PostgREST under row-level security) reads nothing of an off module. module_state decides.
 -- device_token_valid    whether a device bearer token's hash names a device not revoked: the device routes sign in with it
 --                       before the module guard says a module is off (app/src/app/api/_lib.ts), so an unknown token learns nothing.
 -- set_profile_enabled   redefined: disabling a profile ends SDD's queued requests only while SDD is on (expire_jobs writes
---                       inference_jobs, an SDD kind), so S disables and enables a profile whatever the switch says.
+--                       inference_jobs, an SDD kind), so S disables and enables a profile whatever the switch says. It reads the
+--                       state under the switch's shared lock, as the guard does.
+-- is_member_here        redefined (review round 2, L2): false while SDD is off (module_readable), so no policy or storage rule
+--                       that calls it as the session reads SDD's memberships then.
 --
 -- The core writers' flag. end_admission and hand_over_org_admin set `cyberos.core_write` to their own name with
 -- set_config(..., true): the setting lasts until their transaction ends, and the route that calls them runs one function per
@@ -110,6 +118,10 @@ begin
   -- TRUNCATE (review round 1, L2): no client role holds the privilege (0064), so only the database's owner reaches here; the
   -- staging reset (tests/db.ts) empties every table in one statement whatever the switch says, as forbid_truncate allows it
   if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
+  -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
+  -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
+  -- after it waits for the switch's commit and reads its result. Lock order: the switch's lock before the stream's (0145)
+  perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
   if not module_write_allowed(v_module) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
@@ -129,6 +141,14 @@ begin
 end $$;
 revoke execute on function module_readable(text) from public, anon;
 grant execute on function module_readable(text) to authenticated, service_role;
+
+-- is_member_here (0047): the membership helper every member-read policy and the attachments' storage policy call as the session;
+-- it answers false while SDD is off (review round 2, L2), so a session learns nothing of SDD's memberships through it either.
+-- Otherwise unchanged: answers only for auth.uid(), granted to authenticated as before
+create or replace function is_member_here(p_project uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select module_readable('sdd') and is_current_member(p_project, auth.uid());
+$$;
 
 do $$
 declare t record;
@@ -177,8 +197,13 @@ begin
     perform set_config('sdd.profile_enable', 'on', true);   -- profile_enable_guard lets this update through
     update profiles set enabled = p_enabled where id = p_profile;
     perform set_config('sdd.profile_enable', '', true);
-    -- REQ-AI-13: its queued requests end refused now (0105); SDD's requests, so only while SDD is on (0144)
-    if not p_enabled and module_state('sdd') = 'on' then perform expire_jobs(); end if;
+    -- REQ-AI-13: its queued requests end refused now (0105); SDD's requests, so only while SDD is on (0144). The state is read
+    -- under the switch's shared lock (review round 2, H1), as the record-kind guard reads it, so a switch cannot land between
+    -- this read and expire_jobs's write
+    if not p_enabled then
+      perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
+      if module_state('sdd') = 'on' then perform expire_jobs(); end if;
+    end if;
     insert into profile_enablements (profile_id, enabled, conditions, conditions_sha256, actor_id, request_id)
       values (p_profile, p_enabled, case when p_enabled then v_text end,
               case when p_enabled then v_sha end, p_actor, p_request_id);

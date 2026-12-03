@@ -135,7 +135,8 @@ describe("(a) no function a core route or job calls writes an SDD record kind, u
     expect(called.flatMap((f) => sddWrites(f))).toEqual([]);
   });
   it("the walk is not blind: without the SDD-on condition it finds set_profile_enabled's write through expire_jobs (round 1, H1)", () => {
-    expect(fns.get("set_profile_enabled")!.body).toMatch(/if not p_enabled and module_state\('sdd'\) = 'on' then perform expire_jobs\(\); end if;/);
+    // under the switch's shared lock (review round 2, H1)
+    expect(fns.get("set_profile_enabled")!.body).toMatch(/if not p_enabled then\s+perform pg_advisory_xact_lock_shared\(hashtextextended\('module:switch', 0\)\);\s+if module_state\('sdd'\) = 'on' then perform expire_jobs\(\); end if;\s+end if;/);
     expect(sddWrites("set_profile_enabled", false)).toEqual(expect.arrayContaining([expect.stringMatching(/^set_profile_enabled > expire_jobs writes inference_jobs$/)]));
     expect(sddWrites("end_admission", false)).toEqual([]);   // a declared core writer is not walked
     expect(sddWrites("create_package").length).toBeGreaterThan(0);   // an SDD transition is found writing SDD's kinds
