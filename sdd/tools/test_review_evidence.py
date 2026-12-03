@@ -92,19 +92,19 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
             p.write_bytes(b"[review]\napproval_optional_authors = [\"zintaen\"] # \xff\n")
             with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "utf-8"):   # not UTF-8
                 optional_authors(p)
-            p.write_text("[review]\napproval_optional_authors = \"zintaen\"\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # wrong type
-            p.write_text("[review]\napproval_optional_authors = []\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # explicitly empty
-            p.write_text("[project]\nname = \"x\"\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # section absent
-            p.write_text("[review]\napproval_optional_authors = [\"zintaen\"]\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # incomplete file (project values missing)
             full = REPO_TOML.read_text(encoding="utf-8")
+            # a problem in [review] fails the check too (round 3, coordinator ruling): no list is dropped
+            for name, text, problem in (
+                    ("wrong type", "[review]\napproval_optional_authors = \"zintaen\"\n", "must be a list of strings"),
+                    ("approvers missing", "[review]\napproval_optional_authors = []\n", "missing review.approvers"),
+                    ("section absent", "[project]\nname = \"x\"\n", "missing review.approval_optional_authors"),
+                    ("exempt author not an approver", with_approvers(full, '["cyberskill-demo"]'), "review.approvers")):
+                with self.subTest(name):
+                    p.write_text(text, encoding="utf-8")
+                    with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*" + re.escape(problem)):
+                        optional_authors(p)
             p.write_text(full, encoding="utf-8")
             self.assertEqual(optional_authors(p), ["zintaen"])                         # complete file, explicit list
-            p.write_text(with_approvers(full, '["cyberskill-demo"]'), encoding="utf-8")
-            self.assertEqual(review_config(p), ([], []))                               # invalid: the exempt author is not an approver
             p.write_text(with_approvers(full, '["zintaen", "cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), (["zintaen"], ["zintaen", "cyberskill-demo"]))
 
@@ -119,10 +119,20 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
                 self.assertIn(edit[0], full)
                 p.write_text(full.replace(*edit, 1), encoding="utf-8")
                 self.assertEqual(review_config(p), ([], ["zintaen", "cyberskill-demo"]), edit)   # exemptions off, approvers kept
-            for edit in (('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["not a login"]'),
-                         ('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = "zintaen"')):
-                p.write_text(full.replace(*edit, 1), encoding="utf-8")
-                self.assertEqual(review_config(p), ([], []), edit)   # [review] itself is broken: nothing to keep
+            # [review] itself is broken: the check fails, whatever the approvals, naming sdd_config's own problem
+            # (round 3, coordinator ruling: a string list, a non-string entry, an unknown key, [review] not a table)
+            no_table = "review = 1\n" + full.replace("\n[review]\n", "\n[review_was]\n", 1)
+            for text, problem in ((full.replace('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["not a login"]', 1), "review.approvers"),
+                                  (full.replace('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = "zintaen"', 1), "review.approvers must be a list of strings"),
+                                  (full.replace('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["zintaen", 1]', 1), "review.approvers must be a list of strings"),
+                                  (full.replace('approval_optional_authors = ["zintaen"]', 'approval_optional_authors = "zintaen"', 1), "review.approval_optional_authors must be a list of strings"),
+                                  (full.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1), "unknown key review.surplus"),
+                                  (no_table, "unknown section [review]")):
+                with self.subTest(problem=problem):
+                    self.assertNotEqual(text, full)
+                    p.write_text(text, encoding="utf-8")
+                    with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*" + re.escape(problem)):
+                        review_config(p)
             out = io.StringIO()
             p.write_text(full.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'), encoding="utf-8")
             with contextlib.redirect_stdout(out): review_evidence.review_config(p)
@@ -179,7 +189,25 @@ class ReviewConfigFromHead(unittest.TestCase):
                         unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[rv("x", "APPROVED")]), \
                         contextlib.redirect_stdout(out):
                     self.assertEqual(review_evidence.main([]), 1)
-                self.assertIn("cannot be read, so neither its approvers nor its exempt authors are known", out.getvalue())
+                self.assertIn("cannot be read, or its [review] has a problem, so neither its approvers nor its exempt "
+                              "authors are known", out.getvalue())
+
+    def test_a_wrong_review_value_at_head_fails_the_check(self):   # round 3, coordinator ruling
+        import os
+        (self.root / "sdd/sdd.toml").write_text(self.full.replace('approvers = ["zintaen", "cyberskill-demo"]',
+                                                                  'approvers = "zintaen"', 1), encoding="utf-8")
+        self.git("add", "-A"); self.git("commit", "-q", "-m", "approvers as a string")
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*review\.approvers must be a list"):
+            self.config()
+        env = {"REPO": "o/r", "PR": "1", "AUTHOR": "zintaen", "HEAD": "0" * 40}   # an exempt author, approved: still fails
+        out = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch("sdd_config.ROOT", self.root), \
+                unittest.mock.patch("sdd_config.CONFIG_FILE", self.root / "sdd/sdd.toml"), \
+                unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[rv("cyberskill-demo", "APPROVED")]), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(review_evidence.main([]), 1)
+        self.assertIn("review.approvers must be a list of strings", out.getvalue())
+        self.assertIn("review-evidence: failed", out.getvalue())
 
     def test_with_no_blob_the_adopting_pull_requests_file_is_read(self):
         self.git("rm", "-q", "--cached", "sdd/sdd.toml"); self.git("commit", "-q", "-m", "no config at HEAD")
