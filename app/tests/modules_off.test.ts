@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
-import { boot, state, serverMock, res } from "./api/_harness";
+import { as, boot, state, serverMock, res } from "./api/_harness";
 import { U } from "./db";
 import { MODULES, PART_OPERATIONS, moduleOf, moduleOffIn, moduleOffMessage, moduleOffStatement, offeredIn, servedPath } from "@/domain/modules";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -18,6 +18,9 @@ import { handle } from "@/app/api/_lib";
 import { GET as inferenceJob } from "@/app/api/v1/cron/inference/route";
 import { GET as noticesJob } from "@/app/api/v1/cron/notices/route";
 import { GET as journalCheckJob } from "@/app/api/v1/ops/journal-check/route";
+import { GET as projectsRoute } from "@/app/api/v1/projects/route";
+import { transitionClient } from "@/db/server";
+import { mailDigest, runNotices, type DigestParams, type NoticeMessage } from "@/domain/notices";
 
 /** SDD's job routes, by the path the declaration names (the first test checks the two lists are the same). */
 const JOB_ROUTES: Record<string, (r: Request) => Promise<Response>> = {
@@ -141,5 +144,118 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
     // any other refusal keeps its own text
     expect(fromPostgres({ message: "ERR_UNPROCESSABLE: body must be a JSON object" })).toMatchObject({ message: "body must be a JSON object" });
     expect(fromPostgres({ message: "ERR_UNPROCESSABLE: [module:core:off] x" })).toMatchObject({ message: "[module:core:off] x" });   // not a switchable module
+  });
+});
+
+// T-MOD01-04 deciding evidence, switching on (spec §24 REQ-MOD-06, AC-MOD-03 switching-on part; ADR-014 point 5; plan §6 row MOD-03):
+// nothing is replayed. Every SDD table reads the same before S switches SDD off and after S switches it on, and its routes answer
+// as before; an inference job whose expiry or lease passed while SDD was off is left as stored by the skipped job and then ends by
+// its stored times, no deadline recomputed; the notice job's run after switching on sends nothing when nothing grew.
+// Known gap, shown as it is (reported by T-MOD01-04; ADR-014 point 5 asks the kept counts to advance on the first run after
+// switching on "as on any run with no growth"): runNotices cannot tell its first run after switching on, since no function the job
+// may call reads the time of the switch (module_state answers the state alone, DEC-248 clause 2, and this task adds no migration).
+// So growth that came before the switch off, or through the core while SDD was off (a person waiting for admission), is notified on
+// the first run after switching on. The two KNOWN GAP cases below assert today's behaviour and fail once the gap is closed.
+describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point 5)", () => {
+  const SDD_KINDS = [...SDD.recordKinds].sort();
+  const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
+  /** Every SDD table's row count and the digest of its rows, read in one order. */
+  const digests = async () => {
+    const out: Record<string, [number, string]> = {};
+    for (const t of SDD_KINDS) {
+      const r = (await q<{ n: number; h: string }>(`select count(*)::int as n, md5(coalesce(string_agg(x::text, E'\\n' order by x::text collate "C"), '')) as h from public."${t}" x`))[0];
+      out[t] = [r.n, r.h];
+    }
+    return out;
+  };
+  const projectsRead = async () => res(projectsRoute(new Request("http://test.local/api/v1/projects")));
+
+  it("every SDD table is equal before switching off and after switching on; the switch adds two history rows; routes answer as before", async () => {
+    as(U.stephen);
+    const before = await digests(); const read = await projectsRead();
+    expect(read.status).toBe(200);
+    expect(before.projects[0]).toBeGreaterThan(0); expect(before.memberships[0]).toBeGreaterThan(0);
+    const switches = (await q<{ n: number }>(`select count(*)::int as n from module_switches`))[0].n;
+    await setSdd("off");
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    for (const path of SDD.jobs) expect((await res(JOB_ROUTES[path](cron(path)))).body.skipped, path).toBe("module sdd off");   // the runs skipped while off
+    expect((await projectsRead()).body.reason).toBe("module_off");
+    await setSdd("on");
+    expect(await digests()).toEqual(before);
+    expect((await q<{ n: number }>(`select count(*)::int as n from module_switches`))[0].n).toBe(switches + 2);
+    expect(await projectsRead()).toEqual(read);
+  });
+
+  it("an inference job whose expiry or lease passed while SDD was off stays as stored while off, then ends by its stored times", async () => {
+    const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256, enabled) values ($1, 'cloud:anthropic', 'cloud', 'm', repeat('a', 64), true) returning id`, [`c-${randomUUID()}`]))[0].id;
+    await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, profile, U.stephen]);   // selected: no refusal ends the jobs
+    const draft = (await q<{ r: { draft_id: string } }>(`select create_draft($1, 'Switching on', $2, $3) as r`, [state.project, U.stephen, randomUUID()]))[0].r.draft_id;
+    const conv = (await q<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [state.project, draft, U.stephen]))[0].id;
+    const job = async (status: string, expires: string, lease: string | null) => (await q<{ id: string }>(`insert into inference_jobs (project_id, conversation_id, profile_id, status,
+      request, request_sha256, expires_at, lease_until, claim_id, request_id, created_by) values ($1, $2, $3, $4, '{}', repeat('0', 64), now() + $5::interval,
+      now() + $6::interval, case when $4 = 'claimed' then gen_random_uuid() end, $7, $8) returning id`, [state.project, conv, profile, status, expires, lease, randomUUID(), U.stephen]))[0].id;
+    // the times as they will have passed while SDD is off: one job's expiry, another's lease with its expiry still ahead
+    const expired = await job("queued", "-1 minute", null), lapsed = await job("claimed", "10 minutes", "-1 minute");
+    const stored = async () => q<{ id: string; status: string; expires_at: string }>(`select id, status, expires_at::text from inference_jobs where id = any($1) order by id`, [[expired, lapsed]]);
+    const asStored = await stored();
+    await setSdd("off");
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body.skipped).toBe("module sdd off");
+    await expect(state.db!.query(`select expire_jobs()`)).rejects.toThrow(/\[module:sdd:off\]/);   // nothing ends them while off
+    expect(await stored()).toEqual(asStored);
+    await setSdd("on");
+    expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body).toMatchObject({ attempted: 0 });   // the expired job is never sent
+    await q(`select expire_jobs()`);   // as every reader of a job runs it first (inference_job_view, the connector's claim)
+    const after = await stored();
+    const by = (id: string) => after.find((x) => x.id === id)!, was = (id: string) => asStored.find((x) => x.id === id)!;
+    expect(by(expired)).toEqual({ ...was(expired), status: "expired" });
+    expect(by(lapsed)).toEqual({ ...was(lapsed), status: "queued" });   // the lease lapsed; its expiry stays the stored one
+  });
+
+  describe("the notice job", () => {
+    const PARAMS: DigestParams = { N: 1024, r: 8, p: 1, keylen: 32 };
+    const ENV = { NOTICE_SMTP_HOST: "127.0.0.1", NOTICE_SMTP_PORT: "587", NOTICE_SMTP_USER: "notices", NOTICE_SMTP_PASSWORD: "pppppppp",
+      NOTICE_FROM: "sdd@example.test", ORGANIZATION_NAME: "Example Organization", APP_ORIGIN: "https://sdd.example.test" };
+    const S_EMAIL = "approver.synthetic@example.test";
+    let clock = Date.parse("2026-12-03T08:00:00Z");
+    const sent: NoticeMessage[] = [];
+    /** One run of the notice job two hours after the last (outside the hourly limit); what it sends is recorded, nothing goes out. */
+    const run = async () => {
+      clock += 2 * 60 * 60 * 1000;
+      const before = sent.length;
+      const r = await runNotices(transitionClient(), { env: ENV, now: () => new Date(clock), notifier: { notify: async () => undefined },
+        send: async (m) => { sent.push(m); return "sent"; } });
+      expect(r.state).toBe("verified");
+      return sent.slice(before).map((m) => m.to);
+    };
+    const waiting = () => q(`insert into users (id, email) values ($1, $2)`, [randomUUID(), `waiting.${randomUUID().slice(0, 6)}@example.test`]);
+    const kept = () => q(`select user_id, last_count from notice_observations order by user_id`);
+    beforeAll(async () => {
+      const salt = "ab".repeat(16);
+      await q(`select record_mail_verification($1, $2, $3, $4, $5, $6, $7)`, [ENV.NOTICE_SMTP_HOST, 587, ENV.NOTICE_SMTP_USER, ENV.NOTICE_FROM,
+        mailDigest({ host: ENV.NOTICE_SMTP_HOST, port: ENV.NOTICE_SMTP_PORT, user: ENV.NOTICE_SMTP_USER, password: ENV.NOTICE_SMTP_PASSWORD, from: ENV.NOTICE_FROM }, salt, PARAMS),
+        salt, JSON.stringify(PARAMS)]);
+      await run();   // the kept counts as they are now
+    });
+
+    it("with nothing grown, the first run after switching on sends nothing and keeps the counts", async () => {
+      const before = await kept();
+      await setSdd("off"); await setSdd("on");
+      expect(await run()).toEqual([]);
+      expect(await kept()).toEqual(before);
+    });
+
+    it("KNOWN GAP: growth before the switch off, with no run in between, is notified on the first run after switching on", async () => {
+      await waiting();   // one more person waiting for admission: S's turn grows
+      await setSdd("off"); await setSdd("on");
+      expect(await run()).toEqual([S_EMAIL]);   // ADR-014 point 5 asks for none
+    });
+
+    it("KNOWN GAP: growth through the core while SDD was off (a person waiting for admission) is notified on the first run after switching on", async () => {
+      await setSdd("off");
+      await waiting();   // the core's write: users is not an SDD record kind
+      await setSdd("on");
+      expect(await run()).toEqual([S_EMAIL]);   // REQ-MOD-06 asks for none: a notice that would have been sent while off is sent later
+    });
   });
 });
