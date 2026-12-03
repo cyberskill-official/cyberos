@@ -18,11 +18,19 @@
 --                       name module_core_writers lists. Any other name, or none, is refused. SDD-GOD-02 (migration 0149, T-GOD02)
 --                       adds its one further case here and nowhere else: a GOD act that sets the switch aside is applying in the
 --                       transaction (ADR-014 point 4, ADR-016).
--- module_record_guard   the trigger: BEFORE INSERT OR UPDATE OR DELETE, FOR EACH STATEMENT, on every declared record kind of a
---                       switchable module (`<table>_module_guard`), so module_state is read once per statement. While the
---                       table's module is off and module_write_allowed refuses, it raises `ERR_UNPROCESSABLE: [module:<id>:off]`
---                       (code module_off; AC-85) and nothing is stored, so a request that passed the route's guard before S
---                       switched off stores nothing. The core's record kinds carry no such trigger (ADR-014 point 6).
+-- module_record_guard   the trigger: BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE, FOR EACH STATEMENT, on every declared record
+--                       kind of a switchable module (`<table>_module_guard`), so module_state is read once per statement. While
+--                       the table's module is off and module_write_allowed refuses, it raises `ERR_UNPROCESSABLE:
+--                       [module:<id>:off]` (code module_off; AC-85) and nothing is stored, so a request that passed the route's
+--                       guard before S switched off stores nothing. A TRUNCATE passes in the staging reset only (as forbid_truncate).
+--                       The core's record kinds carry no such trigger (ADR-014 point 6).
+-- module_readable       the read side: a restrictive SELECT policy for `authenticated` on every declared record kind
+--                       (`<table>_module_readable`) that hides every row while the table's module is off, so a member's own
+--                       session (PostgREST under row-level security) reads nothing of an off module. module_state decides.
+-- device_token_valid    whether a device bearer token's hash names a device not revoked: the device routes sign in with it
+--                       before the module guard says a module is off (app/src/app/api/_lib.ts), so an unknown token learns nothing.
+-- set_profile_enabled   redefined: disabling a profile ends SDD's queued requests only while SDD is on (expire_jobs writes
+--                       inference_jobs, an SDD kind), so S disables and enables a profile whatever the switch says.
 --
 -- The core writers' flag. end_admission and hand_over_org_admin set `cyberos.core_write` to their own name with
 -- set_config(..., true): the setting lasts until their transaction ends, and the route that calls them runs one function per
@@ -99,6 +107,9 @@ begin
   if v_module is null then
     raise exception 'module_record_guard: % is not a declared record kind of a switchable module', tg_table_name;
   end if;
+  -- TRUNCATE (review round 1, L2): no client role holds the privilege (0064), so only the database's owner reaches here; the
+  -- staging reset (tests/db.ts) empties every table in one statement whatever the switch says, as forbid_truncate allows it
+  if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
   if not module_write_allowed(v_module) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
@@ -108,13 +119,74 @@ end $$;
 revoke execute on function module_record_guard() from public, anon, authenticated;
 grant execute on function module_record_guard() to service_role;
 
+-- the read side (review round 1, H2): a member's own session reads some record kinds under row-level security (the drafts and
+-- discovery screens, the drafts route); while the module is off, a restrictive policy hides every row of its kinds from that
+-- session, so nothing of an off module is read past the route and screen guards
+create or replace function module_readable(p_module text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return module_state(p_module) = 'on';
+end $$;
+revoke execute on function module_readable(text) from public, anon;
+grant execute on function module_readable(text) to authenticated, service_role;
+
 do $$
 declare t record;
 begin
-  for t in select record_kind from module_record_kinds order by record_kind loop
-    execute format('create trigger %I before insert or update or delete on %I for each statement execute function module_record_guard()',
+  for t in select record_kind, module from module_record_kinds order by record_kind loop
+    execute format('create trigger %I before insert or update or delete or truncate on %I for each statement execute function module_record_guard()',
                    t.record_kind || '_module_guard', t.record_kind);
+    execute format('create policy %I on %I as restrictive for select to authenticated using ((select module_readable(%L)))',
+                   t.record_kind || '_module_readable', t.record_kind, t.module);
   end loop;
+end $$;
+
+-- the device routes' sign-in before the module guard answers (review round 1, M1): whether a bearer token's hash names a device
+-- that is not revoked, read only; the routes' own functions answer an unknown token as before (`unknown or revoked device`)
+create or replace function device_token_valid(p_token_hash text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from devices where token_hash = p_token_hash and revoked_at is null);
+$$;
+revoke execute on function device_token_valid(text) from public, anon, authenticated;
+grant execute on function device_token_valid(text) to service_role;
+
+-- set_profile_enabled (0140): disabling a profile ends its queued requests (expire_jobs, 0105), which writes inference_jobs, an
+-- SDD record kind; with SDD off there are no SDD requests to end and the write would be refused, so S could not disable a
+-- profile. It runs expire_jobs only while SDD is on (review round 1, H1); set_profile_enabled is not a declared core writer
+-- (REQ-MOD-09 names three). Otherwise unchanged.
+create or replace function set_profile_enabled(p_profile uuid, p_enabled boolean, p_conditions_sha256 text, p_actor uuid, p_request_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb; v_prev boolean; v_text text := profile_conditions(); v_sha text := encode(sha256(convert_to(profile_conditions(), 'UTF8')), 'hex');
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'set_profile_enabled', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only the organization owner enables or disables a profile (REQ-AI-01)' using errcode = 'P0001'; end if;
+  if p_enabled is null then raise exception 'ERR_UNPROCESSABLE: enabled must be true or false' using errcode = 'P0001'; end if;
+  select enabled into v_prev from profiles where id = p_profile for update;
+  if not found then raise exception 'ERR_NOT_FOUND: no such profile' using errcode = 'P0001'; end if;
+  if p_enabled and exists (select 1 from profiles where id = p_profile and evaluation_sha256 is null) then
+    raise exception 'ERR_UNPROCESSABLE: this profile has no evaluation record; add it to the catalog with its evaluation (REQ-AI-03, AC-06)' using errcode = 'P0001';
+  end if;
+  if p_enabled and p_conditions_sha256 is distinct from v_sha then
+    raise exception 'ERR_UNPROCESSABLE: confirm the D-022 conditions as currently shown (no provider training, retention of 30 days or less) to enable a profile; reload the page if they changed' using errcode = 'P0001';
+  end if;
+  if v_prev = p_enabled then
+    v_resp := jsonb_build_object('status', 'unchanged', 'profile_id', p_profile, 'enabled', p_enabled);
+  else
+    perform set_config('sdd.profile_enable', 'on', true);   -- profile_enable_guard lets this update through
+    update profiles set enabled = p_enabled where id = p_profile;
+    perform set_config('sdd.profile_enable', '', true);
+    -- REQ-AI-13: its queued requests end refused now (0105); SDD's requests, so only while SDD is on (0144)
+    if not p_enabled and module_state('sdd') = 'on' then perform expire_jobs(); end if;
+    insert into profile_enablements (profile_id, enabled, conditions, conditions_sha256, actor_id, request_id)
+      values (p_profile, p_enabled, case when p_enabled then v_text end,
+              case when p_enabled then v_sha end, p_actor, p_request_id);
+    v_resp := jsonb_build_object('status', case when p_enabled then 'enabled' else 'disabled' end, 'profile_id', p_profile, 'enabled', p_enabled,
+                                 'conditions_sha256', case when p_enabled then v_sha end);
+  end if;
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'set_profile_enabled', p_actor, v_resp);
+  return v_resp;
 end $$;
 
 -- end_admission (0116): the core writer's flag after the maintenance guard; otherwise unchanged

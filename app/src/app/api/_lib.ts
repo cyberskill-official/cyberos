@@ -2,7 +2,7 @@
 // route and job (T-MOD01-03; spec REQ-MOD-04, REQ-MOD-09, AC-MOD-03, AC-85; ADR-014 point 3; DEC-248 clauses 2 and 4).
 //
 // The guard: `handle(req, fn)` looks the request's path up in the module declaration (app/src/domain/modules.ts). For a path of a
-// switchable module it first signs the caller in as the route does (a session; for the connector's device routes a device token;
+// switchable module it first signs the caller in as the route does (a session; for the connector's device routes a paired device's token;
 // for a job the scheduler's secret), then reads the module's state from module_state, the one state function, and only then runs
 // the route. While the module is off a route answers 422 `[module:<id>:off]` (reason `module_off`, with the module and its state)
 // and runs nothing; a job logs `skipped: module <id> off` and answers 200, so the scheduler does not retry. A state that cannot be
@@ -11,7 +11,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
-import { bearer } from "@/domain/connector";
+import { bearer, deviceTokenValid } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
 import { moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { cronAuthorized } from "@/ops/alerts";
@@ -48,7 +48,13 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   const job = m.jobs.some((p) => pathMatches(p, path));
   // sign-in first: an anonymous caller learns nothing of the module's state
   if (job) { if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED"); }
-  else if (SIGN_IN_BY.device.some((p) => pathMatches(p, path))) bearer(req);   // the device token's presence; its function verifies it
+  else if (SIGN_IN_BY.device.some((p) => pathMatches(p, path))) {
+    // the device token verified, as the route's own function would (403 `unknown or revoked device`, the same answer whatever
+    // the module's state), so a caller without a paired device learns nothing of the state
+    if (!(await deviceTokenValid(transitionClient(), bearer(req)))) throw new DomainError("FORBIDDEN", "unknown or revoked device");
+  }
+  // pairing (SIGN_IN_BY.none) has no sign-in before its one-time code is checked, so it answers the module's state to anyone, by
+  // design: the state it tells is that the connector cannot be paired now, which the code exchange would tell in any case
   else if (!SIGN_IN_BY.none.some((p) => pathMatches(p, path))) await actor();
   const states = await moduleStates(transitionClient(), [m.id]);
   if (!states) throw new Error(`module guard: the state of ${m.id} could not be read`);   // 500, nothing run

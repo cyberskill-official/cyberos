@@ -8,7 +8,7 @@ import { TERMS, termId } from "@/ui/terms";
 import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
 // a role's sentence is its glossary term's (as roleSentence; tests/ui/roles holds every role's term in the glossary)
 import { ROLES, ROLE_LAYOUT, type LayoutScreen } from "@/ui/roles";
-import { offScreen } from "@/ui/ModuleOff";
+import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 // Help (T-DAY01-07; REQ-DAY-07, REQ-DAY-08; plan §19 "Help and example"): one page in three parts, each generated from the
@@ -40,6 +40,13 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   const frame = await frameData(states);
   const terms = helpTerms(states);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
+  // the journey belongs to the module of help's example (REQ-MOD-02 gives both to SDD): listed only while that module is on, as its
+  // terms are; a role is listed only while its glossary term is (every role's sentence is its term's), so an off module's roles
+  // say nothing (T-MOD01-03, review round 1, L1)
+  const journeyModule = MODULES.find((m) => m.screens.includes("/help/example"));
+  const journey = !journeyModule || !journeyModule.switchable || states?.[journeyModule.id] === "on";
+  const roles = ROLES.filter((r) => terms.some((t) => t.term === r.term));
+  const unread = states === null ? <p>Which modules are on could not be read just now, so what belongs to them is not shown; try again shortly.</p> : null;
   return (
     <Shell frame={frame}>
       <h1>Help</h1>
@@ -53,6 +60,7 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
 
       <section aria-labelledby="help-journey">
         <h2 id="help-journey">The journey</h2>
+        {!journey ? (unread ?? (journeyModule && <ModuleOffStatement module={journeyModule} />)) : <>
         <p>A package moves through these stages in this order; each says what happens next and who acts.</p>
         <ol className="cs-stepper" data-orientation="vertical">
           {Object.entries(STAGES).map(([id, s]) => (
@@ -69,11 +77,13 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
           <thead><tr><th scope="col">Screen</th><th scope="col">Who</th><th scope="col">When</th><th scope="col">Main action</th></tr></thead>
           <tbody>{PRIMARY_ACTIONS.map((r, i) => <tr key={i}><td>{SCREEN[r.screen]}</td><td>{cap(r.viewer)}</td><td>{cap(r.when)}</td><td>{r.action ?? "None in this state"}</td></tr>)}</tbody>
         </table>
+        </>}
       </section>
 
       <section aria-labelledby="help-roles">
         <h2 id="help-roles">The roles</h2>
-        <dl>{ROLES.map((r) => { const up = Object.entries(ROLE_LAYOUT[r.id] ?? {}) as Array<[LayoutScreen, string[]]>;
+        {roles.length === 0 ? (unread ?? <p>No role is described while the modules that give the roles are off.</p>) : null}
+        <dl>{roles.map((r) => { const up = Object.entries(ROLE_LAYOUT[r.id] ?? {}) as Array<[LayoutScreen, string[]]>;
           return <div key={r.id} id={`role-${r.id}`}><dt><strong>{r.words}</strong></dt><dd>
             <p>{TERMS.find((t) => t.term === r.term)?.explain} {r.does}</p>
             <p>{up.length ? `Shown first: ${up.map(([s, e]) => `${LAYOUT[s] ?? s}: ${e.join(", ")}`).join("; ")}. The rest is behind More on the same screen.`

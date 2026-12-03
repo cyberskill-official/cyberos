@@ -39,8 +39,9 @@ CREATE TABLE public.adapter_configs (
 );
 ALTER TABLE public.adapter_configs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY adapter_configs_member_read ON public.adapter_configs AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY adapter_configs_module_readable ON public.adapter_configs AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER adapter_configs_immutable BEFORE DELETE OR UPDATE ON public.adapter_configs FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER adapter_configs_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.adapter_configs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER adapter_configs_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.adapter_configs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER adapter_configs_no_truncate BEFORE TRUNCATE ON public.adapter_configs FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.adapter_configs TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.adapter_configs TO service_role;
@@ -68,10 +69,11 @@ CREATE TABLE public.adapter_migrations (
 );
 ALTER TABLE public.adapter_migrations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY adapter_migrations_member_read ON public.adapter_migrations AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY adapter_migrations_module_readable ON public.adapter_migrations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX adapter_migrations_project_seq ON public.adapter_migrations USING btree (project_id, adapter, seq DESC);
 CREATE UNIQUE INDEX adapter_migrations_seq_key ON public.adapter_migrations USING btree (seq);
 CREATE TRIGGER adapter_migrations_immutable BEFORE DELETE OR UPDATE ON public.adapter_migrations FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER adapter_migrations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.adapter_migrations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER adapter_migrations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.adapter_migrations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER adapter_migrations_no_truncate BEFORE TRUNCATE ON public.adapter_migrations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.adapter_migrations TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.adapter_migrations TO service_role;
@@ -94,7 +96,8 @@ CREATE TABLE public.allowance_reservations (
   CONSTRAINT allowance_reservations_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.allowance_reservations ENABLE ROW LEVEL SECURITY;
-CREATE TRIGGER allowance_reservations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.allowance_reservations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY allowance_reservations_module_readable ON public.allowance_reservations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER allowance_reservations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.allowance_reservations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.allowance_reservations TO service_role;
 
 CREATE TABLE public.answers (
@@ -111,7 +114,8 @@ CREATE TABLE public.answers (
 );
 ALTER TABLE public.answers ENABLE ROW LEVEL SECURITY;
 CREATE POLICY answers_member_read ON public.answers AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER answers_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.answers FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY answers_module_readable ON public.answers AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER answers_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.answers FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.answers TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.answers TO service_role;
 
@@ -129,10 +133,11 @@ CREATE TABLE public.approver_assignments (
   CONSTRAINT approver_assignments_pkey PRIMARY KEY (id)
 );
 ALTER TABLE public.approver_assignments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY approver_assignments_module_readable ON public.approver_assignments AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY approver_member_read ON public.approver_assignments AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
 CREATE UNIQUE INDEX approver_current_uq ON public.approver_assignments USING btree (project_id) WHERE (effective_to IS NULL);
 CREATE TRIGGER approver_assignments_guard BEFORE DELETE OR UPDATE ON public.approver_assignments FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to');
-CREATE TRIGGER approver_assignments_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.approver_assignments FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER approver_assignments_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.approver_assignments FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER approver_assignments_no_truncate BEFORE TRUNCATE ON public.approver_assignments FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.approver_assignments TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.approver_assignments TO service_role;
@@ -160,9 +165,10 @@ CREATE TABLE public.assessments (
 );
 ALTER TABLE public.assessments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY assessments_member_read ON public.assessments AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY assessments_module_readable ON public.assessments AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX assessments_submission ON public.assessments USING btree (submission_id, criterion_id, version DESC);
 CREATE TRIGGER assessments_immutable BEFORE DELETE OR UPDATE ON public.assessments FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER assessments_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.assessments FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER assessments_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.assessments FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER assessments_no_truncate BEFORE TRUNCATE ON public.assessments FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.assessments TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.assessments TO service_role;
@@ -186,7 +192,8 @@ CREATE TABLE public.assumptions (
 );
 ALTER TABLE public.assumptions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY assumptions_member_read ON public.assumptions AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER assumptions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.assumptions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY assumptions_module_readable ON public.assumptions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER assumptions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.assumptions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.assumptions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.assumptions TO service_role;
 
@@ -207,10 +214,11 @@ CREATE TABLE public.authorizations (
 );
 ALTER TABLE public.authorizations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY authorizations_member_read ON public.authorizations AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY authorizations_module_readable ON public.authorizations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX authorizations_package_seq_idx ON public.authorizations USING btree (package_id, seq DESC);
 CREATE UNIQUE INDEX authorizations_seq_key ON public.authorizations USING btree (seq);
 CREATE TRIGGER authorizations_immutable BEFORE DELETE OR UPDATE ON public.authorizations FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER authorizations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.authorizations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER authorizations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.authorizations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER authorizations_no_truncate BEFORE TRUNCATE ON public.authorizations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.authorizations TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.authorizations TO service_role;
@@ -232,9 +240,10 @@ CREATE TABLE public.bootstrap_loads (
   CONSTRAINT bootstrap_loads_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.bootstrap_loads ENABLE ROW LEVEL SECURITY;
+CREATE POLICY bootstrap_loads_module_readable ON public.bootstrap_loads AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE UNIQUE INDEX bootstrap_loads_once ON public.bootstrap_loads USING btree ((true));
 CREATE TRIGGER bootstrap_loads_immutable BEFORE DELETE OR UPDATE ON public.bootstrap_loads FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER bootstrap_loads_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.bootstrap_loads FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER bootstrap_loads_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.bootstrap_loads FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER bootstrap_loads_no_truncate BEFORE TRUNCATE ON public.bootstrap_loads FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.bootstrap_loads TO service_role;
 
@@ -258,8 +267,9 @@ CREATE TABLE public.bootstrap_provenance (
   CONSTRAINT bootstrap_provenance_row_table_row_id_key UNIQUE (row_table, row_id)
 );
 ALTER TABLE public.bootstrap_provenance ENABLE ROW LEVEL SECURITY;
+CREATE POLICY bootstrap_provenance_module_readable ON public.bootstrap_provenance AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER bootstrap_provenance_immutable BEFORE DELETE OR UPDATE ON public.bootstrap_provenance FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER bootstrap_provenance_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.bootstrap_provenance FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER bootstrap_provenance_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.bootstrap_provenance FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER bootstrap_provenance_no_truncate BEFORE TRUNCATE ON public.bootstrap_provenance FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.bootstrap_provenance TO service_role;
 
@@ -286,9 +296,10 @@ CREATE TABLE public.capability_reconciliations (
   CONSTRAINT capability_reconciliations_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.capability_reconciliations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY capability_reconciliations_module_readable ON public.capability_reconciliations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY reconciliations_member_read ON public.capability_reconciliations AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
 CREATE INDEX reconciliations_capability ON public.capability_reconciliations USING btree (project_id, capability_id, version);
-CREATE TRIGGER capability_reconciliations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.capability_reconciliations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER capability_reconciliations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.capability_reconciliations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER capability_reconciliations_no_truncate BEFORE TRUNCATE ON public.capability_reconciliations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER reconciliations_immutable BEFORE DELETE OR UPDATE ON public.capability_reconciliations FOR EACH ROW EXECUTE FUNCTION forbid_change();
 GRANT SELECT ON TABLE public.capability_reconciliations TO authenticated;
@@ -312,8 +323,9 @@ CREATE TABLE public.context_selections (
 );
 ALTER TABLE public.context_selections ENABLE ROW LEVEL SECURITY;
 CREATE POLICY context_member_read ON public.context_selections AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY context_selections_module_readable ON public.context_selections AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX context_selections_conv_idx ON public.context_selections USING btree (conversation_id) WHERE (removed_at IS NULL);
-CREATE TRIGGER context_selections_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.context_selections FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER context_selections_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.context_selections FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.context_selections TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.context_selections TO service_role;
 
@@ -336,8 +348,9 @@ CREATE TABLE public.contributions (
 );
 ALTER TABLE public.contributions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY contributions_member_read ON public.contributions AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY contributions_module_readable ON public.contributions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER contributions_immutable BEFORE DELETE OR UPDATE ON public.contributions FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER contributions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.contributions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER contributions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.contributions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER contributions_no_truncate BEFORE TRUNCATE ON public.contributions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.contributions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.contributions TO service_role;
@@ -358,7 +371,8 @@ CREATE TABLE public.conversations (
 );
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY conversations_member_read ON public.conversations AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER conversations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.conversations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY conversations_module_readable ON public.conversations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER conversations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.conversations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.conversations TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.conversations TO service_role;
 
@@ -382,10 +396,11 @@ CREATE TABLE public.coverage_units (
 );
 ALTER TABLE public.coverage_units ENABLE ROW LEVEL SECURITY;
 CREATE POLICY coverage_member_read ON public.coverage_units AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY coverage_units_module_readable ON public.coverage_units AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE UNIQUE INDEX coverage_units_seq_key ON public.coverage_units USING btree (seq);
 CREATE INDEX coverage_units_unit_seq_idx ON public.coverage_units USING btree (project_id, unit, seq DESC);
 CREATE TRIGGER coverage_units_immutable BEFORE DELETE OR UPDATE ON public.coverage_units FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER coverage_units_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.coverage_units FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER coverage_units_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.coverage_units FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER coverage_units_no_truncate BEFORE TRUNCATE ON public.coverage_units FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.coverage_units TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.coverage_units TO service_role;
@@ -424,10 +439,11 @@ CREATE TABLE public.decisions (
 );
 ALTER TABLE public.decisions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY decisions_member_read ON public.decisions AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY decisions_module_readable ON public.decisions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE UNIQUE INDEX decisions_gate1_one_per_revision ON public.decisions USING btree (revision_id) WHERE (gate = 1);
 CREATE UNIQUE INDEX decisions_gate2_one_per_submission ON public.decisions USING btree (submission_id) WHERE (gate = 2);
 CREATE TRIGGER decisions_immutable BEFORE DELETE OR UPDATE ON public.decisions FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER decisions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.decisions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER decisions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.decisions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER decisions_no_truncate BEFORE TRUNCATE ON public.decisions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.decisions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.decisions TO service_role;
@@ -447,7 +463,8 @@ CREATE TABLE public.deliveries (
 );
 ALTER TABLE public.deliveries ENABLE ROW LEVEL SECURITY;
 CREATE POLICY deliveries_member_read ON public.deliveries AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
-CREATE TRIGGER deliveries_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.deliveries FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY deliveries_module_readable ON public.deliveries AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER deliveries_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.deliveries FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.deliveries TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE public.deliveries TO service_role;
 
@@ -473,9 +490,10 @@ CREATE TABLE public.device_attestations (
   CONSTRAINT device_attestations_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.device_attestations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY device_attestations_module_readable ON public.device_attestations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE UNIQUE INDEX device_attestations_current_uq ON public.device_attestations USING btree (device_id) WHERE ((superseded_at IS NULL) AND (revoked_at IS NULL));
 CREATE TRIGGER device_attestations_guard BEFORE DELETE OR UPDATE ON public.device_attestations FOR EACH ROW EXECUTE FUNCTION range_end_guard('superseded_at', 'revoked_at', 'revoked_by');
-CREATE TRIGGER device_attestations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.device_attestations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER device_attestations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.device_attestations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER device_attestations_no_truncate BEFORE TRUNCATE ON public.device_attestations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.device_attestations TO service_role;
 
@@ -492,8 +510,9 @@ CREATE TABLE public.devices (
   CONSTRAINT devices_token_hash_key UNIQUE (token_hash)
 );
 ALTER TABLE public.devices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY devices_module_readable ON public.devices AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY devices_self_read ON public.devices AS PERMISSIVE FOR SELECT TO PUBLIC USING ((user_id = auth.uid()));
-CREATE TRIGGER devices_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.devices FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER devices_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.devices FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.devices TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.devices TO service_role;
 
@@ -517,10 +536,11 @@ CREATE TABLE public.draft_versions (
 );
 ALTER TABLE public.draft_versions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY draft_versions_member_read ON public.draft_versions AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY draft_versions_module_readable ON public.draft_versions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE UNIQUE INDEX draft_versions_accepted_uq ON public.draft_versions USING btree (draft_id, version) WHERE (kind = 'accepted'::text);
 CREATE INDEX draft_versions_draft_idx ON public.draft_versions USING btree (draft_id, created_at);
 CREATE TRIGGER draft_versions_immutable BEFORE DELETE OR UPDATE ON public.draft_versions FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER draft_versions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.draft_versions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER draft_versions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.draft_versions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER draft_versions_no_truncate BEFORE TRUNCATE ON public.draft_versions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.draft_versions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.draft_versions TO service_role;
@@ -538,7 +558,8 @@ CREATE TABLE public.drafts (
 );
 ALTER TABLE public.drafts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY drafts_member_read ON public.drafts AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER drafts_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.drafts FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY drafts_module_readable ON public.drafts AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER drafts_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.drafts FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.drafts TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.drafts TO service_role;
 
@@ -561,11 +582,12 @@ CREATE TABLE public.evidence_items (
   CONSTRAINT evidence_items_pkey PRIMARY KEY (id)
 );
 ALTER TABLE public.evidence_items ENABLE ROW LEVEL SECURITY;
+CREATE POLICY evidence_items_module_readable ON public.evidence_items AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY evidence_member_read ON public.evidence_items AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
 CREATE INDEX evidence_submission ON public.evidence_items USING btree (submission_id);
 CREATE TRIGGER evidence_bind_record BEFORE INSERT ON public.evidence_items FOR EACH ROW EXECUTE FUNCTION evidence_bind_record_check();
 CREATE TRIGGER evidence_immutable BEFORE DELETE OR UPDATE ON public.evidence_items FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER evidence_items_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.evidence_items FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER evidence_items_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.evidence_items FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER evidence_items_no_truncate BEFORE TRUNCATE ON public.evidence_items FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.evidence_items TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.evidence_items TO service_role;
@@ -589,10 +611,11 @@ CREATE TABLE public.evidence_reviewer_designations (
   CONSTRAINT evidence_reviewer_designations_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.evidence_reviewer_designations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY evidence_reviewer_designations_module_readable ON public.evidence_reviewer_designations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY evidence_reviewer_member_read ON public.evidence_reviewer_designations AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
 CREATE INDEX evidence_reviewer_history ON public.evidence_reviewer_designations USING btree (project_id, effective_from DESC);
 CREATE UNIQUE INDEX evidence_reviewer_one_current ON public.evidence_reviewer_designations USING btree (project_id) WHERE (effective_to IS NULL);
-CREATE TRIGGER evidence_reviewer_designations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.evidence_reviewer_designations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER evidence_reviewer_designations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.evidence_reviewer_designations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER evidence_reviewer_designations_no_truncate BEFORE TRUNCATE ON public.evidence_reviewer_designations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER evidence_reviewer_history_guard BEFORE DELETE OR UPDATE ON public.evidence_reviewer_designations FOR EACH ROW EXECUTE FUNCTION evidence_reviewer_history_guard();
 GRANT SELECT ON TABLE public.evidence_reviewer_designations TO authenticated;
@@ -651,9 +674,10 @@ CREATE TABLE public.exports (
 );
 ALTER TABLE public.exports ENABLE ROW LEVEL SECURITY;
 CREATE POLICY exports_member_read ON public.exports AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY exports_module_readable ON public.exports AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER exports_immutable BEFORE DELETE OR UPDATE ON public.exports FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER exports_keep_archive_files AFTER INSERT ON public.exports FOR EACH ROW WHEN ((new.kind = 'project-archive'::text)) EXECUTE FUNCTION keep_archive_files();
-CREATE TRIGGER exports_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.exports FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER exports_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.exports FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER exports_no_truncate BEFORE TRUNCATE ON public.exports FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.exports TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.exports TO service_role;
@@ -679,9 +703,10 @@ CREATE TABLE public.finding_resolutions (
   CONSTRAINT finding_resolutions_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.finding_resolutions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY finding_resolutions_module_readable ON public.finding_resolutions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY resolutions_member_read ON public.finding_resolutions AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
 CREATE INDEX resolutions_finding ON public.finding_resolutions USING btree (finding_id, version DESC);
-CREATE TRIGGER finding_resolutions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.finding_resolutions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER finding_resolutions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.finding_resolutions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER finding_resolutions_no_truncate BEFORE TRUNCATE ON public.finding_resolutions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER resolutions_immutable BEFORE DELETE OR UPDATE ON public.finding_resolutions FOR EACH ROW EXECUTE FUNCTION forbid_change();
 GRANT SELECT ON TABLE public.finding_resolutions TO authenticated;
@@ -710,9 +735,10 @@ CREATE TABLE public.findings (
 );
 ALTER TABLE public.findings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY findings_member_read ON public.findings AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY findings_module_readable ON public.findings AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX findings_submission ON public.findings USING btree (submission_id, seq);
 CREATE TRIGGER findings_immutable BEFORE DELETE OR UPDATE ON public.findings FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER findings_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.findings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER findings_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.findings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER findings_no_truncate BEFORE TRUNCATE ON public.findings FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.findings TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.findings TO service_role;
@@ -741,8 +767,9 @@ CREATE TABLE public.generation_contracts (
 );
 ALTER TABLE public.generation_contracts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY contracts_member_read ON public.generation_contracts AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY generation_contracts_module_readable ON public.generation_contracts AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER generation_contracts_immutable BEFORE DELETE OR UPDATE ON public.generation_contracts FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER generation_contracts_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.generation_contracts FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER generation_contracts_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.generation_contracts FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER generation_contracts_no_truncate BEFORE TRUNCATE ON public.generation_contracts FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.generation_contracts TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.generation_contracts TO service_role;
@@ -801,9 +828,10 @@ CREATE TABLE public.handoffs (
 );
 ALTER TABLE public.handoffs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY handoffs_member_read ON public.handoffs AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY handoffs_module_readable ON public.handoffs AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX handoffs_package ON public.handoffs USING btree (package_id, created_at DESC);
 CREATE TRIGGER handoffs_immutable BEFORE DELETE OR UPDATE ON public.handoffs FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER handoffs_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.handoffs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER handoffs_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.handoffs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER handoffs_no_truncate BEFORE TRUNCATE ON public.handoffs FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.handoffs TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.handoffs TO service_role;
@@ -837,9 +865,10 @@ CREATE TABLE public.independent_reviews (
   CONSTRAINT independent_reviews_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.independent_reviews ENABLE ROW LEVEL SECURITY;
+CREATE POLICY independent_reviews_module_readable ON public.independent_reviews AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX independent_reviews_subject ON public.independent_reviews USING btree (subject_kind, subject_id, subject_sha256, recorded_at DESC);
 CREATE TRIGGER independent_reviews_immutable BEFORE DELETE OR UPDATE ON public.independent_reviews FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER independent_reviews_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.independent_reviews FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER independent_reviews_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.independent_reviews FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER independent_reviews_no_truncate BEFORE TRUNCATE ON public.independent_reviews FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.independent_reviews TO service_role;
 
@@ -885,8 +914,9 @@ CREATE TABLE public.inference_jobs (
   CONSTRAINT inference_jobs_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.inference_jobs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY inference_jobs_module_readable ON public.inference_jobs AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY jobs_member_read ON public.inference_jobs AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER inference_jobs_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.inference_jobs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER inference_jobs_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.inference_jobs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER inference_jobs_one_in_flight BEFORE INSERT ON public.inference_jobs FOR EACH ROW EXECUTE FUNCTION inference_jobs_one_in_flight();
 GRANT SELECT ON TABLE public.inference_jobs TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.inference_jobs TO service_role;
@@ -975,8 +1005,9 @@ CREATE TABLE public.journal (
   CONSTRAINT journal_decision_id_key UNIQUE (decision_id)
 );
 ALTER TABLE public.journal ENABLE ROW LEVEL SECURITY;
+CREATE POLICY journal_module_readable ON public.journal AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER journal_immutable BEFORE DELETE OR UPDATE ON public.journal FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER journal_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.journal FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER journal_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.journal FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER journal_no_truncate BEFORE TRUNCATE ON public.journal FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT INSERT, SELECT ON TABLE public.journal TO service_role;
 
@@ -1000,7 +1031,8 @@ CREATE TABLE public.lessons (
 );
 ALTER TABLE public.lessons ENABLE ROW LEVEL SECURITY;
 CREATE POLICY lessons_member_read ON public.lessons AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER lessons_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.lessons FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY lessons_module_readable ON public.lessons AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER lessons_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.lessons FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.lessons TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.lessons TO service_role;
 
@@ -1042,10 +1074,11 @@ CREATE TABLE public.memberships (
 );
 ALTER TABLE public.memberships ENABLE ROW LEVEL SECURITY;
 CREATE POLICY memberships_member_read ON public.memberships AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY memberships_module_readable ON public.memberships AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX memberships_current_idx ON public.memberships USING btree (project_id, user_id) WHERE (effective_to IS NULL);
 CREATE UNIQUE INDEX memberships_one_current ON public.memberships USING btree (project_id, user_id) WHERE (effective_to IS NULL);
 CREATE TRIGGER memberships_guard BEFORE DELETE OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to');
-CREATE TRIGGER memberships_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER memberships_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER memberships_no_truncate BEFORE TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.memberships TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.memberships TO service_role;
@@ -1097,14 +1130,16 @@ CREATE TABLE public.module_switches (
   set_by uuid NOT NULL,
   set_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
   request_id uuid NOT NULL,
+  seq bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
   CONSTRAINT module_switches_module_check CHECK ((module = ANY (ARRAY['sdd'::text, 'evolve'::text]))),
   CONSTRAINT module_switches_state_check CHECK ((state = ANY (ARRAY['on'::text, 'off'::text]))),
   CONSTRAINT module_switches_set_by_fkey FOREIGN KEY (set_by) REFERENCES users(id),
   CONSTRAINT module_switches_pkey PRIMARY KEY (id),
-  CONSTRAINT module_switches_request_id_key UNIQUE (request_id)
+  CONSTRAINT module_switches_request_id_key UNIQUE (request_id),
+  CONSTRAINT module_switches_seq_key UNIQUE (seq)
 );
 ALTER TABLE public.module_switches ENABLE ROW LEVEL SECURITY;
-CREATE INDEX module_switches_module_set_at ON public.module_switches USING btree (module, set_at DESC);
+CREATE INDEX module_switches_module_set_at ON public.module_switches USING btree (module, set_at DESC, seq DESC);
 CREATE TRIGGER module_switches_immutable BEFORE DELETE OR UPDATE ON public.module_switches FOR EACH ROW EXECUTE FUNCTION forbid_change();
 CREATE TRIGGER module_switches_no_truncate BEFORE TRUNCATE ON public.module_switches FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 
@@ -1117,7 +1152,8 @@ CREATE TABLE public.notice_observations (
   CONSTRAINT notice_observations_pkey PRIMARY KEY (user_id)
 );
 ALTER TABLE public.notice_observations ENABLE ROW LEVEL SECURITY;
-CREATE TRIGGER notice_observations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.notice_observations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY notice_observations_module_readable ON public.notice_observations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER notice_observations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.notice_observations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.notice_observations TO service_role;
 
 CREATE TABLE public.object_access_log (
@@ -1131,8 +1167,9 @@ CREATE TABLE public.object_access_log (
   CONSTRAINT object_access_log_pkey PRIMARY KEY (id)
 );
 ALTER TABLE public.object_access_log ENABLE ROW LEVEL SECURITY;
+CREATE POLICY object_access_log_module_readable ON public.object_access_log AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER object_access_log_immutable BEFORE DELETE OR UPDATE ON public.object_access_log FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER object_access_log_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.object_access_log FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER object_access_log_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.object_access_log FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER object_access_log_no_truncate BEFORE TRUNCATE ON public.object_access_log FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_access_log TO service_role;
 
@@ -1151,8 +1188,9 @@ CREATE TABLE public.object_bindings (
 );
 ALTER TABLE public.object_bindings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY object_bindings_member_read ON public.object_bindings AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY object_bindings_module_readable ON public.object_bindings AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER object_bindings_guard BEFORE DELETE OR UPDATE ON public.object_bindings FOR EACH ROW EXECUTE FUNCTION range_end_guard('tombstoned_at');
-CREATE TRIGGER object_bindings_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.object_bindings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER object_bindings_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.object_bindings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER object_bindings_no_truncate BEFORE TRUNCATE ON public.object_bindings FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.object_bindings TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_bindings TO service_role;
@@ -1198,8 +1236,9 @@ CREATE TABLE public.object_uploads (
   CONSTRAINT object_uploads_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.object_uploads ENABLE ROW LEVEL SECURITY;
+CREATE POLICY object_uploads_module_readable ON public.object_uploads AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX object_uploads_project ON public.object_uploads USING btree (project_id, sha256);
-CREATE TRIGGER object_uploads_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.object_uploads FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER object_uploads_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.object_uploads FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.object_uploads TO service_role;
 
 CREATE TABLE public.objects (
@@ -1283,9 +1322,10 @@ CREATE TABLE public.overrides (
 );
 ALTER TABLE public.overrides ENABLE ROW LEVEL SECURITY;
 CREATE POLICY overrides_member_read ON public.overrides AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY overrides_module_readable ON public.overrides AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX overrides_project_idx ON public.overrides USING btree (project_id, created_at DESC);
 CREATE INDEX overrides_subject_idx ON public.overrides USING btree (subject_kind, subject_id);
-CREATE TRIGGER overrides_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.overrides FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER overrides_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.overrides FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER overrides_no_truncate BEFORE TRUNCATE ON public.overrides FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER overrides_no_update BEFORE DELETE OR UPDATE ON public.overrides FOR EACH ROW EXECUTE FUNCTION overrides_immutable();
 GRANT SELECT ON TABLE public.overrides TO authenticated;
@@ -1314,9 +1354,10 @@ CREATE TABLE public.package_revisions (
   CONSTRAINT package_revisions_package_id_rev_key UNIQUE (package_id, rev)
 );
 ALTER TABLE public.package_revisions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY package_revisions_module_readable ON public.package_revisions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY revisions_member_read ON public.package_revisions AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
 CREATE TRIGGER package_revisions_guard BEFORE DELETE OR UPDATE ON public.package_revisions FOR EACH ROW EXECUTE FUNCTION package_revision_guard();
-CREATE TRIGGER package_revisions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.package_revisions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER package_revisions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.package_revisions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER package_revisions_no_truncate BEFORE TRUNCATE ON public.package_revisions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.package_revisions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.package_revisions TO service_role;
@@ -1335,7 +1376,8 @@ CREATE TABLE public.packages (
 );
 ALTER TABLE public.packages ENABLE ROW LEVEL SECURITY;
 CREATE POLICY packages_member_read ON public.packages AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER packages_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.packages FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY packages_module_readable ON public.packages AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER packages_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.packages FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.packages TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.packages TO service_role;
 
@@ -1349,7 +1391,8 @@ CREATE TABLE public.pairing_codes (
   CONSTRAINT pairing_codes_pkey PRIMARY KEY (code)
 );
 ALTER TABLE public.pairing_codes ENABLE ROW LEVEL SECURITY;
-CREATE TRIGGER pairing_codes_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.pairing_codes FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY pairing_codes_module_readable ON public.pairing_codes AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER pairing_codes_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.pairing_codes FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.pairing_codes TO service_role;
 
 CREATE TABLE public.pairing_failures (
@@ -1358,8 +1401,9 @@ CREATE TABLE public.pairing_failures (
   CONSTRAINT pairing_failures_n_check CHECK ((n > 0))
 );
 ALTER TABLE public.pairing_failures ENABLE ROW LEVEL SECURITY;
+CREATE POLICY pairing_failures_module_readable ON public.pairing_failures AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE UNIQUE INDEX pairing_failures_minute ON public.pairing_failures USING btree (at);
-CREATE TRIGGER pairing_failures_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.pairing_failures FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER pairing_failures_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.pairing_failures FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.pairing_failures TO service_role;
 
 CREATE TABLE public.person_notice_settings (
@@ -1371,7 +1415,8 @@ CREATE TABLE public.person_notice_settings (
   CONSTRAINT person_notice_settings_pkey PRIMARY KEY (user_id)
 );
 ALTER TABLE public.person_notice_settings ENABLE ROW LEVEL SECURITY;
-CREATE TRIGGER person_notice_settings_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.person_notice_settings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY person_notice_settings_module_readable ON public.person_notice_settings AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER person_notice_settings_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.person_notice_settings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.person_notice_settings TO service_role;
 
 CREATE TABLE public.profile_enablements (
@@ -1451,8 +1496,9 @@ CREATE TABLE public.progress_reports (
 );
 ALTER TABLE public.progress_reports ENABLE ROW LEVEL SECURITY;
 CREATE POLICY progress_member_read ON public.progress_reports AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY progress_reports_module_readable ON public.progress_reports AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER progress_reports_immutable BEFORE DELETE OR UPDATE ON public.progress_reports FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER progress_reports_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.progress_reports FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER progress_reports_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.progress_reports FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER progress_reports_no_truncate BEFORE TRUNCATE ON public.progress_reports FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.progress_reports TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.progress_reports TO service_role;
@@ -1469,9 +1515,10 @@ CREATE TABLE public.project_profiles (
   CONSTRAINT project_profiles_pkey PRIMARY KEY (project_id, profile_id)
 );
 ALTER TABLE public.project_profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY project_profiles_module_readable ON public.project_profiles AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY project_profiles_read ON public.project_profiles AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
 CREATE UNIQUE INDEX project_profiles_one_default ON public.project_profiles USING btree (project_id) WHERE is_default;
-CREATE TRIGGER project_profiles_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.project_profiles FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER project_profiles_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.project_profiles FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.project_profiles TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.project_profiles TO service_role;
 
@@ -1487,7 +1534,8 @@ CREATE TABLE public.project_settings (
 );
 ALTER TABLE public.project_settings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY project_settings_member_read ON public.project_settings AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER project_settings_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.project_settings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY project_settings_module_readable ON public.project_settings AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER project_settings_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.project_settings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.project_settings TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.project_settings TO service_role;
 
@@ -1523,10 +1571,11 @@ CREATE TABLE public.projections (
 );
 ALTER TABLE public.projections ENABLE ROW LEVEL SECURITY;
 CREATE POLICY projections_member_read ON public.projections AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY projections_module_readable ON public.projections AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX projections_revision ON public.projections USING btree (revision_id, created_at DESC);
 CREATE UNIQUE INDEX projections_seq_key ON public.projections USING btree (seq);
 CREATE TRIGGER projections_immutable BEFORE DELETE OR UPDATE ON public.projections FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER projections_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.projections FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER projections_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.projections FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER projections_no_truncate BEFORE TRUNCATE ON public.projections FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.projections TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.projections TO service_role;
@@ -1541,7 +1590,8 @@ CREATE TABLE public.projects (
 );
 ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 CREATE POLICY projects_member_read ON public.projects AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(id));
-CREATE TRIGGER projects_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.projects FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY projects_module_readable ON public.projects AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER projects_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.projects FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.projects TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.projects TO service_role;
 
@@ -1563,10 +1613,11 @@ CREATE TABLE public.proofs (
 );
 ALTER TABLE public.proofs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY proofs_member_read ON public.proofs AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY proofs_module_readable ON public.proofs AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX proofs_run_seq_idx ON public.proofs USING btree (run_manifest_id, seq DESC);
 CREATE UNIQUE INDEX proofs_seq_key ON public.proofs USING btree (seq);
 CREATE TRIGGER proofs_immutable BEFORE DELETE OR UPDATE ON public.proofs FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER proofs_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.proofs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER proofs_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.proofs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER proofs_no_truncate BEFORE TRUNCATE ON public.proofs FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.proofs TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.proofs TO service_role;
@@ -1595,7 +1646,8 @@ CREATE TABLE public.proposals (
 );
 ALTER TABLE public.proposals ENABLE ROW LEVEL SECURITY;
 CREATE POLICY proposals_member_read ON public.proposals AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER proposals_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.proposals FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY proposals_module_readable ON public.proposals AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER proposals_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.proposals FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.proposals TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.proposals TO service_role;
 
@@ -1672,7 +1724,8 @@ CREATE TABLE public.questions (
 );
 ALTER TABLE public.questions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY questions_member_read ON public.questions AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
-CREATE TRIGGER questions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.questions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE POLICY questions_module_readable ON public.questions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
+CREATE TRIGGER questions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.questions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 GRANT SELECT ON TABLE public.questions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.questions TO service_role;
 
@@ -1704,10 +1757,11 @@ CREATE TABLE public.recovery_claims (
   CONSTRAINT recovery_claims_seq UNIQUE (import_id, seq)
 );
 ALTER TABLE public.recovery_claims ENABLE ROW LEVEL SECURITY;
+CREATE POLICY recovery_claims_module_readable ON public.recovery_claims AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX recovery_claims_events ON public.recovery_claims USING btree (project_id, request_id) WHERE (kind = 'event'::text);
 CREATE INDEX recovery_claims_records ON public.recovery_claims USING btree (project_id, record_type, record_id) WHERE (kind = 'record'::text);
 CREATE TRIGGER recovery_claims_immutable BEFORE DELETE OR UPDATE ON public.recovery_claims FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER recovery_claims_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.recovery_claims FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER recovery_claims_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.recovery_claims FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER recovery_claims_no_truncate BEFORE TRUNCATE ON public.recovery_claims FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.recovery_claims TO service_role;
 
@@ -1737,8 +1791,9 @@ CREATE TABLE public.recovery_imports (
   CONSTRAINT recovery_imports_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.recovery_imports ENABLE ROW LEVEL SECURITY;
+CREATE POLICY recovery_imports_module_readable ON public.recovery_imports AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER recovery_imports_immutable BEFORE DELETE OR UPDATE ON public.recovery_imports FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER recovery_imports_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.recovery_imports FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER recovery_imports_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.recovery_imports FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER recovery_imports_no_truncate BEFORE TRUNCATE ON public.recovery_imports FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.recovery_imports TO service_role;
 
@@ -1755,9 +1810,10 @@ CREATE TABLE public.release_items (
 );
 ALTER TABLE public.release_items ENABLE ROW LEVEL SECURITY;
 CREATE POLICY release_items_member_read ON public.release_items AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY release_items_module_readable ON public.release_items AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX release_items_submission ON public.release_items USING btree (submission_id);
 CREATE TRIGGER release_items_immutable BEFORE DELETE OR UPDATE ON public.release_items FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER release_items_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.release_items FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER release_items_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.release_items FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER release_items_no_truncate BEFORE TRUNCATE ON public.release_items FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.release_items TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.release_items TO service_role;
@@ -1788,8 +1844,9 @@ CREATE TABLE public.releases (
 );
 ALTER TABLE public.releases ENABLE ROW LEVEL SECURITY;
 CREATE POLICY releases_member_read ON public.releases AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY releases_module_readable ON public.releases AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER releases_immutable BEFORE DELETE OR UPDATE ON public.releases FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER releases_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.releases FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER releases_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.releases FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER releases_no_truncate BEFORE TRUNCATE ON public.releases FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.releases TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.releases TO service_role;
@@ -1831,8 +1888,9 @@ CREATE TABLE public.review_finding_resolutions (
 );
 ALTER TABLE public.review_finding_resolutions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY review_finding_resolutions_member_read ON public.review_finding_resolutions AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY review_finding_resolutions_module_readable ON public.review_finding_resolutions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER review_finding_resolutions_immutable BEFORE DELETE OR UPDATE ON public.review_finding_resolutions FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER review_finding_resolutions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.review_finding_resolutions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER review_finding_resolutions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.review_finding_resolutions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER review_finding_resolutions_no_truncate BEFORE TRUNCATE ON public.review_finding_resolutions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.review_finding_resolutions TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.review_finding_resolutions TO service_role;
@@ -1854,8 +1912,9 @@ CREATE TABLE public.reviews (
 );
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 CREATE POLICY reviews_member_read ON public.reviews AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE POLICY reviews_module_readable ON public.reviews AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER reviews_immutable BEFORE DELETE OR UPDATE ON public.reviews FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER reviews_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.reviews FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER reviews_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.reviews FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER reviews_no_truncate BEFORE TRUNCATE ON public.reviews FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.reviews TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.reviews TO service_role;
@@ -1889,10 +1948,11 @@ CREATE TABLE public.run_manifests (
   CONSTRAINT run_manifests_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.run_manifests ENABLE ROW LEVEL SECURITY;
+CREATE POLICY run_manifests_module_readable ON public.run_manifests AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY runs_member_read ON public.run_manifests AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
 CREATE INDEX run_manifests_project_output ON public.run_manifests USING btree (project_id, output_commit);
 CREATE TRIGGER run_manifests_immutable BEFORE DELETE OR UPDATE ON public.run_manifests FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER run_manifests_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.run_manifests FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER run_manifests_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.run_manifests FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER run_manifests_no_truncate BEFORE TRUNCATE ON public.run_manifests FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER run_manifests_shape BEFORE INSERT ON public.run_manifests FOR EACH ROW EXECUTE FUNCTION run_manifest_shape();
 GRANT SELECT ON TABLE public.run_manifests TO authenticated;
@@ -1910,9 +1970,10 @@ CREATE TABLE public.sent_notices (
   CONSTRAINT sent_notices_pkey PRIMARY KEY (id)
 );
 ALTER TABLE public.sent_notices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY sent_notices_module_readable ON public.sent_notices AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX sent_notices_recipient_sent ON public.sent_notices USING btree (recipient, sent_at) WHERE (outcome = 'sent'::text);
 CREATE TRIGGER sent_notices_immutable BEFORE DELETE OR UPDATE ON public.sent_notices FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER sent_notices_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.sent_notices FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER sent_notices_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.sent_notices FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER sent_notices_no_truncate BEFORE TRUNCATE ON public.sent_notices FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.sent_notices TO service_role;
 
@@ -1927,8 +1988,9 @@ CREATE TABLE public.separation_settings (
   CONSTRAINT separation_settings_request_id_key UNIQUE (request_id)
 );
 ALTER TABLE public.separation_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY separation_settings_module_readable ON public.separation_settings AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER separation_settings_immutable BEFORE DELETE OR UPDATE ON public.separation_settings FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER separation_settings_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.separation_settings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER separation_settings_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.separation_settings FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER separation_settings_no_truncate BEFORE TRUNCATE ON public.separation_settings FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.separation_settings TO service_role;
 
@@ -1965,9 +2027,10 @@ CREATE TABLE public.submission_declarations (
 );
 ALTER TABLE public.submission_declarations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY declarations_member_read ON public.submission_declarations AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY submission_declarations_module_readable ON public.submission_declarations AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX declarations_submission ON public.submission_declarations USING btree (submission_id);
 CREATE TRIGGER declarations_immutable BEFORE DELETE OR UPDATE ON public.submission_declarations FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER submission_declarations_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.submission_declarations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER submission_declarations_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.submission_declarations FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER submission_declarations_no_truncate BEFORE TRUNCATE ON public.submission_declarations FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.submission_declarations TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.submission_declarations TO service_role;
@@ -1990,8 +2053,9 @@ CREATE TABLE public.submission_reviews (
 );
 ALTER TABLE public.submission_reviews ENABLE ROW LEVEL SECURITY;
 CREATE POLICY submission_reviews_member_read ON public.submission_reviews AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY submission_reviews_module_readable ON public.submission_reviews AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE TRIGGER submission_reviews_immutable BEFORE DELETE OR UPDATE ON public.submission_reviews FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER submission_reviews_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.submission_reviews FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER submission_reviews_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.submission_reviews FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER submission_reviews_no_truncate BEFORE TRUNCATE ON public.submission_reviews FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.submission_reviews TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.submission_reviews TO service_role;
@@ -2007,9 +2071,10 @@ CREATE TABLE public.submission_runs (
 );
 ALTER TABLE public.submission_runs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY submission_runs_member_read ON public.submission_runs AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY submission_runs_module_readable ON public.submission_runs AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX submission_runs_run ON public.submission_runs USING btree (run_manifest_id);
 CREATE TRIGGER submission_runs_immutable BEFORE DELETE OR UPDATE ON public.submission_runs FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER submission_runs_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.submission_runs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER submission_runs_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.submission_runs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER submission_runs_no_truncate BEFORE TRUNCATE ON public.submission_runs FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.submission_runs TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.submission_runs TO service_role;
@@ -2046,9 +2111,10 @@ CREATE TABLE public.submissions (
 );
 ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY submissions_member_read ON public.submissions AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE POLICY submissions_module_readable ON public.submissions AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE INDEX submissions_delivery ON public.submissions USING btree (delivery_id, version);
 CREATE TRIGGER submissions_immutable BEFORE DELETE OR UPDATE ON public.submissions FOR EACH ROW EXECUTE FUNCTION forbid_change();
-CREATE TRIGGER submissions_module_guard BEFORE INSERT OR DELETE OR UPDATE ON public.submissions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
+CREATE TRIGGER submissions_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.submissions FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER submissions_no_truncate BEFORE TRUNCATE ON public.submissions FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.submissions TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.submissions TO service_role;
@@ -2074,16 +2140,17 @@ GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.users TO service_role;
 -- ==============================================================================================================
 
 -- ==============================================================================================================
--- Sequences (5)
+-- Sequences (6)
 -- ==============================================================================================================
 CREATE SEQUENCE public.adapter_migrations_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY adapter_migrations.seq;
 CREATE SEQUENCE public.authorizations_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY authorizations.seq;
 CREATE SEQUENCE public.coverage_units_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY coverage_units.seq;
+CREATE SEQUENCE public.module_switches_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY module_switches.seq;
 CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY projections.seq;
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (297 names, 298 signatures): final definitions after all migrations
+-- Functions (299 names, 300 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -4238,6 +4305,17 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
+-- device_token_valid
+CREATE OR REPLACE FUNCTION public.device_token_valid(p_token_hash text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (select 1 from devices where token_hash = p_token_hash and revoked_at is null);
+$function$;
+GRANT EXECUTE ON FUNCTION public.device_token_valid(p_token_hash text) TO service_role;
+
 -- discard_proposal
 CREATE OR REPLACE FUNCTION public.discard_proposal(p_proposal uuid, p_actor uuid, p_request_id uuid)
  RETURNS jsonb
@@ -6089,6 +6167,19 @@ AS $function$
 $function$;
 GRANT EXECUTE ON FUNCTION public.mirror_parity_last() TO service_role;
 
+-- module_readable
+CREATE OR REPLACE FUNCTION public.module_readable(p_module text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  return module_state(p_module) = 'on';
+end $function$;
+GRANT EXECUTE ON FUNCTION public.module_readable(p_module text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.module_readable(p_module text) TO service_role;
+
 -- module_record_guard
 CREATE OR REPLACE FUNCTION public.module_record_guard()
  RETURNS trigger
@@ -6102,6 +6193,9 @@ begin
   if v_module is null then
     raise exception 'module_record_guard: % is not a declared record kind of a switchable module', tg_table_name;
   end if;
+  -- TRUNCATE (review round 1, L2): no client role holds the privilege (0064), so only the database's owner reaches here; the
+  -- staging reset (tests/db.ts) empties every table in one statement whatever the switch says, as forbid_truncate allows it
+  if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
   if not module_write_allowed(v_module) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
@@ -6121,7 +6215,7 @@ declare v_default text; v_state text;
 begin
   v_default := case p_module when 'sdd' then 'on' when 'evolve' then 'off' end;   -- the defaults by absence (plan §22, ADR-014 point 2)
   if v_default is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  select state into v_state from module_switches where module = p_module order by set_at desc limit 1;
+  select state into v_state from module_switches where module = p_module order by set_at desc, seq desc limit 1;
   return coalesce(v_state, v_default);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.module_state(p_module text) TO service_role;
@@ -9378,7 +9472,8 @@ begin
     perform set_config('sdd.profile_enable', 'on', true);   -- profile_enable_guard lets this update through
     update profiles set enabled = p_enabled where id = p_profile;
     perform set_config('sdd.profile_enable', '', true);
-    if not p_enabled then perform expire_jobs(); end if;   -- REQ-AI-13: its queued requests end refused now (0105)
+    -- REQ-AI-13: its queued requests end refused now (0105); SDD's requests, so only while SDD is on (0144)
+    if not p_enabled and module_state('sdd') = 'on' then perform expire_jobs(); end if;
     insert into profile_enablements (profile_id, enabled, conditions, conditions_sha256, actor_id, request_id)
       values (p_profile, p_enabled, case when p_enabled then v_text end,
               case when p_enabled then v_sha end, p_actor, p_request_id);

@@ -132,4 +132,14 @@ describe("the shared readers (DEC-248 clauses 2 and 4)", () => {
     expect(new DomainError("FORBIDDEN", "[module:not_owner] Only the organization owner switches a module on or off.")).toMatchObject({ reason: "not_owner" });
     expect(new DomainError("FORBIDDEN", "[module:not_owner] x").module).toBeUndefined();
   });
+  it("one module-off sentence: the database's refusal reaches the person worded as the route's guard words it (review round 1, L3)", () => {
+    // the trigger's text as migration 0144 raises it, read from the migration itself
+    const raised = /raise exception '(ERR_UNPROCESSABLE: \[module:%:off\][^']*(?:''[^']*)*)'/.exec(readFileSync(join(__dirname, "../supabase/migrations/0144_module_record_guards.sql"), "utf8"))![1]
+      .replace("%", "sdd").replace(/''/g, "'");
+    const e = fromPostgres({ message: `${raised}\nCONTEXT: PL/pgSQL function module_record_guard() line 12 at RAISE` });
+    expect(e).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: "sdd", message: moduleOffMessage(SDD) });
+    // any other refusal keeps its own text
+    expect(fromPostgres({ message: "ERR_UNPROCESSABLE: body must be a JSON object" })).toMatchObject({ message: "body must be a JSON object" });
+    expect(fromPostgres({ message: "ERR_UNPROCESSABLE: [module:core:off] x" })).toMatchObject({ message: "[module:core:off] x" });   // not a switchable module
+  });
 });

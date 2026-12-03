@@ -70,6 +70,8 @@ export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
   ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}`, since: m })),
   { grantee: "authenticated", kind: "function", object: "public.is_member_here(uuid)", privilege: "EXECUTE",
     reason: "RLS policies evaluate is_member_here() as the calling role; security definer, stable, answers only for auth.uid() (0047, REC-AUDIT-004 F-037; replaces the 0012 grant on is_current_member(uuid, uuid), whose user argument was the caller's choice)", since: "0047" },
+  { grantee: "authenticated", kind: "function", object: "public.module_readable(text)", privilege: "EXECUTE",
+    reason: "the restrictive SELECT policy on every switchable module's record kind evaluates module_readable() as the calling role, so no member's session reads an off module's rows; security definer, stable, answers only whether a module is on (0144, T-MOD01-03)", since: "0144" },
   ...PLATFORM_DEFAULTS,
 ];
 
@@ -252,4 +254,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the declared core writers, equal to modules.ts's coreWriters (ADR-014 point 4); immutable, read only by module_write_allowed" },
   { kind: "function", object: "public.module_write_allowed(text)", since: "0144",
     reason: "the one acceptance of a write to a module's record kinds (on, or a declared core writer's transaction); read by the module guard trigger" },
+  { kind: "function", object: "public.device_token_valid(text)", since: "0144",
+    reason: "the module guard's sign-in of a device route (a token hash names a device not revoked), called as the service role before the state is told" },
 ];

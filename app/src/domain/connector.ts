@@ -15,6 +15,11 @@ export function bearer(req: Request): string {
   if (!a.startsWith("Bearer ") || a.length < 20) throw new DomainError("UNAUTHENTICATED", "device token required");
   return hashToken(a.slice(7));
 }
+/** Whether a device token's hash names a paired device that is not revoked (device_token_valid, migration 0144): the module guard
+ *  signs a device route's caller in with it before it says anything of a module's state. Read only; a failed read throws. */
+export async function deviceTokenValid(db: SupabaseClient, tokenHash: string): Promise<boolean> {
+  return (await call<boolean>(db, "device_token_valid", { p_token_hash: tokenHash })) === true;
+}
 export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<{ status: "issued"; code: string; expires_in_seconds: number }>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
 /** A refused exchange (wrong, used or expired code; or, past the ceiling of 0065, a wrong code answered as locked) is returned by the database so
  *  the failure is recorded; it is 403 here, as before. */
