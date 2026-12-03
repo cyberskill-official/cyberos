@@ -39,11 +39,11 @@ CONFIG_SHA = '5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca'
 # version is called by its resolved path and pinned by hash: no download while the guard runs.
 CLI = Path('/opt/homebrew/Cellar/supabase/2.119.0/bin/supabase')
 CLI_SHA = '460ed2c417614cc9dfb21f11049b887316349cbc46159bc0469b24ed50613f62'
-# list: the CLI's migration list, read only. readonly: scripts/readonly-checks.mjs, one READ ONLY transaction, nothing written.
+# validate: the offline checks only (pins, branch, env file line), no network. list: the CLI's migration list, read only. readonly: scripts/readonly-checks.mjs, one READ ONLY transaction, nothing written.
 # suite: the unit suite in remote mode against staging, after a read-only check that staging is at 0145 with nothing pending.
 # No push and no dry-run: there is nothing to push. No module-check: its 0143 checks (no module_switches row, the default
 # states) hold only on a freshly pushed database, and staging keeps the rows the suite runs leave.
-MODES = {'list', 'readonly', 'suite'}
+MODES = {'validate', 'list', 'readonly', 'suite'}
 # Functions anon or authenticated may execute at 0145 (app/tests/privilege-catalog.ts): is_member_here (0047) and module_readable
 # (0144), both for authenticated only. Since 80439bd02 (in this head) scripts/readonly-checks.mjs reads that catalog through
 # scripts/privilege-catalog.mjs, so both are reported ok and its run is expected to end clean; readonly mode also holds the
@@ -129,7 +129,7 @@ def run(ctx, args, *, env=None):
                                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = []
     for line in process.stdout:
-        for secret in (ctx['password'], quote(ctx['password'], safe=''), ctx['url']):
+        for secret in (ctx['password'], quote(ctx['password'], safe=''), urlsplit(ctx['url']).password, ctx['url']):
             line = line.replace(secret, '[REDACTED]')
         lines.append(line)
         print(line, end='', flush=True)
@@ -174,6 +174,8 @@ def main():
     print('Supabase CLI 2.119.0 ' + CLI_SHA, flush=True)
     for name, value in FILES.items():
         print(value + '  ' + name, flush=True)
+    if mode == 'validate':
+        return
     env = {k: v for k, v in ctx['env'].items() if not k.startswith('PG')}
     env.update(STAGING_DATABASE_URL=ctx['url'], SUPABASE_CA_FILE=str(ctx['ca']))
     if mode == 'list':
