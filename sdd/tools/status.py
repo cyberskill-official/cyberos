@@ -598,33 +598,44 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # enforcement.god_risks_from_dec names on, a decision row carrying override: (as 8b reads it), a one-person-mode gate
 # verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it.
 #
-# The diff bound (review round 12, R1). The line rules below judge only the lines a change adds relative to its base
-# (see god_base() below): the merge ref's first parent in the gate's pull-request run, HEAD in its push run, otherwise
-# the merge-base with the working branch. When no ref of the working branch shares a commit with HEAD there is no base:
-# the whole decision log from the cut-over line counts as added, and the progress rows dated at or after the cut-over
-# row's time, or whose time cell does not parse, are judged (the rows before it are history). The cut-over line is the
-# first decision row numbered the cut-over or later, past the last row when none is (the cut-over row not written yet).
+# The diff bound (review rounds 12 and 13, R1, M-1). The line rules below judge only the lines a change adds relative to
+# its base (see god_base() below): the merge ref's first parent in the gate's pull-request run, github.event.before in its
+# push run (HEAD for a tag's push, which adds no line), otherwise the merge-base with the working branch. When no ref of
+# the working branch shares a commit with HEAD there is no base: the whole decision log from the cut-over line counts as
+# added, and the progress rows dated at or after the cut-over row's time, or whose time cell does not parse, are judged
+# (the rows before it are history). The cut-over line is the first decision row numbered the cut-over or later, past the
+# last row when none is (the cut-over row not written yet).
 # - Once the base holds the key, every line of the decision log the base holds stays byte for byte, and every added line
 #   is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered the cut-over or later, above every row before
-#   it in the file, its number in the form DEC-{n:03d}. While the base does not hold the key (the adopting change) the
-#   same holds for the added lines from the cut-over line on.
-# - Every judged line (an added decision line from the cut-over, a judged progress line) holds no HTML ("<" followed by a
-#   letter, "/", "!" or "?"; "&" followed by "#" or a letter and ending with ";"), no Markdown link or image ("](", "!["),
-#   no backslash other than the "\|" cell escape, and shows no override: token a reader sees that is not written as one
-#   (R2): its token view (the line without "*", "_", "`" and "~", Markdown links reduced to their text) is searched with a
-#   pattern in which each letter of "override" is that ASCII letter in any case or any non-ASCII character, any run of
-#   non-ASCII characters may stand between them, then an optional run of non-word ASCII characters, then ":" or a
-#   non-ASCII character. Every match is ASCII "override:" followed by a rule id; the rule ids (printable ASCII up to the
-#   next space) and the subject: tokens (printable ASCII up to the next space) of the matches equal those of the line as
-#   written. Non-ASCII text is allowed elsewhere (a quoted answer in Vietnamese, a section sign, an em dash).
-# - A progress row the base does not hold carrying override: fails, whatever its time cell says (R3): the decision log is
-#   the GOD record; a progress row the base holds fails from the cut-over row's time on; an added line of the progress
-#   log that is no row fails when its token view holds "override".
+#   it in the file and every row after it that the change does not add, its number in the form DEC-{n:03d}. While the
+#   base does not hold the key (the adopting change) the same holds for the added lines from the cut-over line on, and
+#   every added line passes the line rules below (review round 13, L-4, L-6).
+# - Every judged line (an added decision line, a judged progress line) holds no HTML ("<" followed by a letter, "/", "!"
+#   or "?"; "&" followed by "#" or a letter and ending with ";"), no Markdown link or image ("](", "!["), no backslash
+#   other than the "\|" cell escape, and every subject: on it is directly followed by 7 to 64 lower-case hex digits and
+#   nothing else up to the next space (review round 13, L-1). Every override: on it is followed by a rule id of printable
+#   ASCII up to the next space, which is the rule 8b lists once one trailing ".", ",", ";" or ")" is taken off, so a list
+#   ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2). It shows no override: token a reader sees that is not written
+#   as one (R2): its token view (the line without "*", "_", "`", "~", "[" and "]", so no form of Markdown link joins a
+#   token, a shortcut reference "over[ride]:" included, M-3) is searched with a pattern in which each letter of "override"
+#   is that ASCII letter in any case or any non-ASCII character, any run of non-ASCII characters may stand between them,
+#   then an optional run of non-word ASCII characters, then ":" or a non-ASCII character. Every match is ASCII "override:"
+#   followed by a rule id; the rule ids (printable ASCII up to the next space) and the subject: tokens of the matches
+#   equal those of the line as written. Non-ASCII text is allowed elsewhere (a quoted answer in Vietnamese, a section
+#   sign, an em dash).
+# - The progress log and every progress archive are read as bytes: a line break other than \n fails, as in the decision
+#   log, and their rows are judged as git splits them, on "\n" only (review round 13, H-1). A progress row the base does
+#   not hold carrying override: fails, whatever its time cell says (R3): the decision log is the GOD record; a progress
+#   row the base holds fails from the cut-over row's time on when it carries override: as 8b reads a progress row (L-3).
+#   An added line of the progress log is blank or a row starting exactly "| PRG-<ASCII digits> |" (M-3); a line of a
+#   progress archive the base does not hold is one the base's progress log holds (moved verbatim) or a line of the
+#   archive's fixed header (M-4).
 # - A row the base holds that ever carried override: or risks-of: is never edited or removed: its text is compared with
 #   its first appearance on the base's first-parent line (each commit, merges as their first-parent diff). A row the base
 #   does not hold yet is corrected freely before it is merged (AC-87, DEC-178); after the merge only a new row corrects it.
 #
-# The risks text (R4, rounds 9 to 12) is printable ASCII only, without a backslash or "%2F". Every maximal run of exactly
+# The risks text (R4, rounds 9 to 13) is printable ASCII only, without a backslash or "%2F", and its first word is not
+# "tbd", "todo" or "tba" in any case (review round 13, L-7). Every maximal run of exactly
 # 64 hex digits in it is a citation, bound to the nearest word before it with only non-word characters on the same line
 # and an optional SHA-256 label (sha[- ]?256, any case, "digest", "hash" or "checksum" directly after it part of it)
 # between them; the bound word must name a regular file (mode 100644 or 100755, never a symlink) committed there whose
@@ -650,7 +661,9 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   pull_request) the first parent of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its
 #   first-parent line, and GITHUB_BASE_REF must be the working branch the base's sdd.toml names, an unknown working
 #   branch failing too;
-# - in the gate's push run, HEAD;
+# - in the gate's push run, github.event.before from the JSON at GITHUB_EVENT_PATH, which must be HEAD or on HEAD's
+#   first-parent line: a missing or all-zero value, or one off that line (a force push), fails (review round 13, M-1); a
+#   tag's push (GITHUB_REF under refs/tags/) adds no line, and its base is HEAD;
 # - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
 #   change whose sdd.toml names another branch fails (it is merged by an owner bypass and recorded by a decision row in an
@@ -685,14 +698,15 @@ SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85  ])")   # st
 NON_ASCII_ = r"[^\x00-\x7f]"
 OVERRIDE_SEEN = re.compile("".join(f"(?:{c}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid") + f"(?:e|{NON_ASCII_})"
                            + r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]*?" + f"(?::|{NON_ASCII_})", re.I)
-MD_LINK = re.compile(r"!?\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)|!?\[([^\]]*)\]\[[^\]]*\]")
 HTML_MARK = re.compile(r"<[A-Za-z/!?]|&[#A-Za-z][^\s&;]*;")
 SUBJECT_TOKEN = re.compile(r"subject:(\S*)")
+SUBJECT_HEX = re.compile(r"[0-9a-f]{7,64}")   # what 8b reads as a subject (review round 13, L-1)
 NEXT_WORD = re.compile(r"\S*")
 PRINTABLE = re.compile(r"[\x21-\x7e]*")
 def token_view(line):
-    """The line as a reader takes its tokens (R2 c): "*", "_", "`" and "~" removed, Markdown links reduced to their text."""
-    return MD_LINK.sub(lambda m: (m.group(1) or "") + (m.group(2) or ""), re.sub(r"[*_`~]", "", line))
+    """The line as a reader takes its tokens (R2 c): "*", "_", "`", "~", "[" and "]" removed, so neither emphasis nor any
+    form of Markdown link (inline, reference or shortcut reference, review round 13, M-3) joins or splits a token."""
+    return re.sub(r"[*_`~\[\]]", "", line)
 def line_problem(line):
     """None when a judged line of the GOD record shows every override: token as it is written, else the reason (R2)."""
     if m := HTML_MARK.search(line):
@@ -702,13 +716,20 @@ def line_problem(line):
     if "\\" in line.replace("\\|", ""):
         return "holds a backslash other than the \\| cell escape"
     subjects = SUBJECT_TOKEN.findall(line)
-    if bad := next((s for s in subjects if not PRINTABLE.fullmatch(s)), None):
-        return f"holds subject:{bad} that is not printable ASCII"
+    if (bad := next((s for s in subjects if not SUBJECT_HEX.fullmatch(s)), None)) is not None:   # review round 13, L-1
+        return (f"holds subject:{bad[:24]!r}, which is not 7 to 64 lower-case hex digits directly after the colon"
+                " (the subject 8b lists)")
     written = []
     for m in OVERRIDE.finditer(line):
         rule = NEXT_WORD.match(line, m.end()).group(0)
         if not rule or not PRINTABLE.fullmatch(rule):
             return f"holds override: without a rule id of printable ASCII directly after it ({short(rule, 20)!r})"
+        # the written rule id is the one 8b lists, one trailing ".", ",", ";" or ")" aside (review round 13, M-2): a
+        # list ("C-11,C-12", "C-11/C-12", "C-11+C-12", "C-11(C-12)") would show the reader an override 8b does not list
+        cap = OVERRIDE_RULE.match(line, m.end())
+        if not cap or cap.group(1) != (rule[:-1] if rule[-1] in ".,;)" else rule):
+            return (f"holds override:{short(rule, 30)} but 8b lists the rule {cap.group(1) if cap else '?'!r}: write one"
+                    " override: token per rule, the rule id alone after the colon")
         written.append(rule)
     view = token_view(line)
     seen = []
@@ -718,8 +739,10 @@ def line_problem(line):
         seen.append(NEXT_WORD.match(view, m.end()).group(0))
     sv = tuple(sorted(SUBJECT_TOKEN.findall(view))); sw = tuple(sorted(subjects))
     if collections.Counter((r, sw) for r in written) != collections.Counter((r, sv) for r in seen):
+        what = (f"subjects written {list(sw) or 'none'}, seen {list(sv) or 'none'}"   # review round 13, L-2
+                if sorted(written) == sorted(seen) else f"written {written or 'none'}, seen {seen or 'none'}")
         return ("shows a reader other override: tokens than it holds as written (Markdown emphasis or code in a token, its"
-                f" rule id or its subject): written {written or 'none'}, seen {seen or 'none'}")
+                f" rule id or its subject): {what}")
     return None
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
@@ -804,6 +827,8 @@ def risks_text_problem(text, at="HEAD"):
     """None when one risks text is a statement, or cites each file with its SHA-256, else what is wrong."""
     if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER or risk_placeholder(text):
         return f"has risks: with no statement after it ({short(text, 40)!r})"
+    if (fw := re.search(r"[A-Za-z0-9]+", text)) and fw.group(0).casefold() in ("tbd", "todo", "tba"):   # review round 13, L-7
+        return f"has risks: whose first word is {fw.group(0)!r}, a placeholder: the risks are stated, not promised"
     cf = next((ch for ch in text if unicodedata.category(ch) == "Cf"), None)
     if cf:   # an invisible character inside a path or a digest hides what it cites (review round 10, M-1 c)
         return f"holds the format character U+{ord(cf):04X} (Unicode Cf) under risks:; remove it"
@@ -945,6 +970,14 @@ def merge_base_of(wk):
         b = git("merge-base", ref, "HEAD")
         if b: return b
     return None
+def push_before():
+    """github.event.before of the gate's push run, read from the JSON at GITHUB_EVENT_PATH; None when it cannot be read
+    or is not a full object id (review round 13, M-1)."""
+    try:
+        with open(os.environ.get("GITHUB_EVENT_PATH", ""), encoding="utf-8") as f: v = json.load(f).get("before")
+    except Exception:
+        return None
+    return v if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", v) else None
 def god_base():
     """(commit, found, working branch) of the base GOD rows and the key are judged against (see 8c); commit None when
     HEAD names no commit. Never a silent fallback (review round 4, M-1)."""
@@ -969,8 +1002,20 @@ def god_base():
                 fail(f"a pull-request run: the merge ref's first parent {parents[0][:12]} is not refs/remotes/origin/{to} nor on its"
                      " first-parent line, so it is not the base branch's tip (C-32 v0.11)")
             base, found = parents[0], True
-    elif CI_EVENT == "push":   # a push to the working branch: HEAD is the base
-        base, found = head, True
+    elif CI_EVENT == "push" and os.environ.get("GITHUB_REF", "").startswith("refs/tags/"):
+        base, found = head, True   # a release tag adds no line: its commit must lie on the working branch's line (below)
+    elif CI_EVENT == "push":   # a push to the working branch: the tip before it (review round 13, M-1)
+        before = push_before()
+        line_ = git("rev-list", "--first-parent", head)
+        if not before or re.fullmatch(r"0+", before):
+            fail(f"a push run whose event names no previous tip (github.event.before is {before or 'missing'} in"
+                 f" GITHUB_EVENT_PATH {os.environ.get('GITHUB_EVENT_PATH') or '(unset)'}): the lines the push adds cannot be"
+                 " judged (C-32 v0.11)")
+        elif line_ is None or before not in line_.split():
+            fail(f"a push run whose previous tip {before[:12]} (github.event.before) is not on HEAD's first-parent line (a"
+                 " force push, or a tip not fetched): the lines the push adds cannot be judged (C-32 v0.11)")
+        else:
+            base, found = before, True
     if base is None:   # a local run (and any other CI event): the merge-base with the working branch
         base = merge_base_of(WK)
         found = bool(base)
@@ -1104,31 +1149,42 @@ if GOD_RISKS:
             fail(f"{rel_dec}: line {k + 1} of the base {base_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
                  " holds enforcement.god_risks_from_dec every line it holds stays as written; a row is corrected by a new row"
                  " (C-32 v0.11, AC-87)")
-    before = []   # the highest row number before each line
+    before, later = [], [None] * len(all_lines)   # the highest row number before each line; of a held row after it
     top = None
     for ln in all_lines:
         before.append(top)
         if m := DEC_START.match(ln): top = int(m[1]) if top is None else max(top, int(m[1]))
+    top, add_set = None, set(add)
+    for n in range(len(all_lines) - 1, -1, -1):
+        later[n] = top
+        if n not in add_set and (m := DEC_START.match(all_lines[n])): top = int(m[1]) if top is None else max(top, int(m[1]))
     for n in add:   # R1, R2: the added lines from the cut-over on (every added line once the base holds the key)
         ln = all_lines[n]
-        if not (key_on_base or n >= cut_line) or not ln.strip(): continue
+        if not ln.strip(): continue
         m = DEC_START.match(ln)
-        if not m:
-            fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
-                 " exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
-            continue
-        v, d = int(m[1]), m[1]
-        if v < GOD_RISKS:
-            fail(f"{rel_dec}:{n + 1}: DEC-{d} is added below the cut-over DEC-{GOD_RISKS:03d}: a row added from the cut-over on"
-                 " is numbered the cut-over or later (C-32 v0.11)")
-        if d != f"{v:03d}":
-            fail(f"{rel_dec}:{n + 1}: DEC-{d} is not written DEC-{v:03d}: an added row's number has three digits at least and"
-                 " no other leading zero (C-32 v0.11)")
-        if before[n] is not None and v <= before[n]:
-            fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{before[n]:03d}: an added row is numbered above every row before"
-                 " it, so no row is slipped in among earlier ones (C-32 v0.11)")
+        if key_on_base or n >= cut_line:   # the row form and the numbering start at the cut-over line
+            if not m:
+                fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
+                     " exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
+                continue
+            v, d = int(m[1]), m[1]
+            if v < GOD_RISKS:
+                fail(f"{rel_dec}:{n + 1}: DEC-{d} is added below the cut-over DEC-{GOD_RISKS:03d}: a row added from the cut-over on"
+                     " is numbered the cut-over or later (C-32 v0.11)")
+            if d != f"{v:03d}":
+                fail(f"{rel_dec}:{n + 1}: DEC-{d} is not written DEC-{v:03d}: an added row's number has three digits at least and"
+                     " no other leading zero (C-32 v0.11)")
+            if before[n] is not None and v <= before[n]:
+                fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{before[n]:03d}: an added row is numbered above every row before"
+                     " it, so no row is slipped in among earlier ones (C-32 v0.11)")
+            if later[n] is not None and v <= later[n]:   # review round 13, L-6: above every row of the file
+                fail(f"{rel_dec}:{n + 1}: DEC-{d} is not above DEC-{later[n]:03d} after it: an added row is numbered above every"
+                     " row in the file (C-32 v0.11)")
+        elif not base_c:
+            continue   # no base: the lines before the cut-over line are history
+        # every added line, in the adopting change too, passes the line rules (review round 13, L-4)
         if why := line_problem(ln):
-            fail(f"{rel_dec}:{n + 1} DEC-{d} {why} (C-32 v0.11)")
+            fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} {why} (C-32 v0.11)")
     lines_now = [ln for ln in all_lines if DEC_START.match(ln)]
     current = {}   # id -> its line, split on "\n" only, as git splits the history
     for ln in lines_now: current.setdefault(row_id(ln), ln)
@@ -1170,36 +1226,62 @@ if GOD_RISKS:
                 fail(f"{i} carries override: tokens but {why}, and no later decision row carrying risks-of:{i} states them (constitution v0.11 C-32, AC-87)")
     # R3 (review round 12): the GOD record is the decision log. The cut-over time is the time of the first row numbered
     # the cut-over or later, as cut_line reads it; a progress row the base does not hold is judged whatever its time cell
-    # says; without a base, the rows dated at or after the cut-over time and those whose time does not parse are
+    # says; without a base, the rows dated at or after the cut-over time and those whose time does not parse are judged
     cut = next((when(all_lines[n].split("|")[2].strip()) for n, v, _ in rows_at if v >= GOD_RISKS and all_lines[n].count("|") > 2), None)
     rel_prg = PROGRESS.relative_to(ROOT).as_posix()
+    # the progress log and every progress archive, read as bytes and split as git splits them, on "\n" only (review round
+    # 13, H-1): a lone CR, a form feed or U+2028 inside a row would hide the rest of it from rows() and so from 8b and 8c
+    p_files = sorted(f_ for f_ in ARCHIVE.glob("progress-*.md") if re.fullmatch(r"progress-\d{4}-\d\d\.md", f_.name)) + [PROGRESS]
+    p_text = {}
+    for f_ in p_files:
+        if not f_.is_file(): continue
+        raw_p = f_.read_bytes().decode("utf-8")
+        rel_f = f_.relative_to(ROOT).as_posix()
+        if SEPARATORS.search(raw_p):
+            fail(f"{rel_f} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
+                 " rows are judged as git splits them, so remove it")
+        p_text[rel_f] = lf(raw_p).split("\n")
     held_prg = None   # the progress lines the base holds, its archive included
     if base_c:
-        held_prg = set((base_blob(rel_prg) or "").split("\n"))
+        base_prg = (base_blob(rel_prg) or "").split("\n")
+        base_held = set(base_prg); held_prg = set(base_held)
         rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
+        base_arch = {}
         for f_ in (git("ls-tree", "-r", "--name-only", base_c, "--", rel_arch + "/") or "").split("\n"):
-            if f_.endswith(".md"): held_prg |= set(lf(git("cat-file", "blob", f"{base_c}:{f_}") or "").split("\n"))
-    for i, c, line in prg:
-        t = when(c[1])
-        if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
-            if cut and t and t >= cut and OVERRIDE.search(line):
-                fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
-            continue
-        if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
-        if OVERRIDE.search(line):
-            fail(f"{i} is a progress row carrying override: tokens that the base does not hold: a GOD act is a decision row (C-32 v0.11)")
-        elif why := line_problem(line):
-            fail(f"{i} is a progress row that {why} (C-32 v0.11)")
-    if held_prg is not None and PROGRESS.is_file():   # R3: an added line of the progress log that is no row
-        p_lines = lf(PROGRESS.read_bytes().decode("utf-8")).split("\n")
-        p_add, _ = added_lines((base_blob(rel_prg) or "").split("\n"), p_lines)
-        for n in p_add:
-            ln = p_lines[n]
-            if PRG_START.match(ln) or not ln.strip(): continue
-            if "override" in token_view(ln).casefold():
-                fail(f"{rel_prg}:{n + 1} holds \"override\" but is not a progress row ({short(ln, 30)!r}): a GOD act is a decision row (C-32 v0.11)")
-            elif why := line_problem(ln):
-                fail(f"{rel_prg}:{n + 1} {why} (C-32 v0.11)")
+            if f_.endswith(".md"): base_arch[f_] = lf(git("cat-file", "blob", f"{base_c}:{f_}") or "").split("\n"); held_prg |= set(base_arch[f_])
+    for rel_f, p_lines in p_text.items():
+        for line in p_lines:
+            if not line.startswith("| PRG-"): continue
+            c = sdd_config.cells(line, 6); i = c[0]; t = when(c[1]) if len(c) > 1 else None
+            if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
+                if cut and t and t >= cut and OVERRIDE_PRG.search(line):   # 8b's reading of a progress row (review round 13, L-3)
+                    fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
+                continue
+            if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
+            if OVERRIDE.search(line):
+                fail(f"{i} is a progress row carrying override: tokens that the base does not hold: a GOD act is a decision row (C-32 v0.11)")
+            elif why := line_problem(line):
+                fail(f"{i} is a progress row that {why} (C-32 v0.11)")
+    if held_prg is not None:   # R3: the added lines that are no row (review round 13, M-3, M-4)
+        for rel_f, p_lines in p_text.items():
+            if rel_f == rel_prg:   # an added line of the progress log is blank or a row, as in the decision log
+                p_add, _ = added_lines(base_prg, p_lines)
+                for n in p_add:
+                    ln = p_lines[n]
+                    if PRG_START.match(ln) or not ln.strip(): continue
+                    fail(f"{rel_prg}:{n + 1} is not a progress row ({short(ln, 30)!r}): an added line of the progress log is blank or"
+                         " begins exactly \"| PRG-<digits> |\", so no GOD act is recorded outside a row (C-32 v0.11)")
+                continue
+            # an archive holds only lines moved verbatim from the base's progress log and its fixed header
+            month = re.fullmatch(r".*/progress-(\d{4}-\d\d)\.md", rel_f)[1]
+            head = {f"# Progress archive {month}", "", f"These rows were moved verbatim from {rel_prg} under DEC-155; the SHA-256 of"
+                    " this file is recorded in MANIFEST.md beside it."}
+            a_add, _ = added_lines(base_arch.get(rel_f, []), p_lines)
+            for n in a_add:
+                ln = p_lines[n]
+                if ln in head or ln in base_held: continue
+                fail(f"{rel_f}:{n + 1} ({short(ln, 30)!r}) is a line the base does not hold and not one moved verbatim from"
+                     f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 

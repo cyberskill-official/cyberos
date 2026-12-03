@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import contextlib, datetime, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -36,10 +36,12 @@ class StatusCheck(unittest.TestCase):
         cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
         # the gate's checkout (a detached merge ref) has no local branches, so its clone lacks origin's working branch that
         # a clone of a person's repository has: it is mirrored from the checkout's own remote-tracking ref (review round 4)
+        # A person's clone mirrors it too: the copy's origin/* refs are the repository's local branches, and a stale local
+        # branch would give the copy an older base than status.py reads in the repository itself, which judges every
+        # record line added since as added (review round 13, L-4)
         wk = "refs/remotes/origin/impl/first-wave"
-        if not subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=cls.root, capture_output=True, text=True).stdout.strip():
-            src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
-            if src: subprocess.run(["git", "update-ref", wk, src], cwd=cls.root, check=True)
+        src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
+        if src: subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
@@ -1541,7 +1543,11 @@ class StatusCheck(unittest.TestCase):
                      'see <a href="sdd/records/x">the risks</a>', "see <a href='docs/guide/kit.md'>r</a>", "see [r](risks-400.md)",
                      "see [r](god-risks.md)", "see [r](<sdd/records/x.md>)", "see [r]( docs/guide/kit.md )", "see ![r](sdd/x.png)",
                      "see [r](sdd/records/x)", "see [r](#anchor)", "see sdd/records/evidence/god/risks-400", "see SDD/x")),
-                 ("round 12 input that states the risks", "risks: data may be lost; risks-400.md holds the detail", None))
+                 ("round 12 input that states the risks", "risks: data may be lost; risks-400.md holds the detail", None),
+                 # review round 13, L-7: a statement whose first word is tbd, todo or tba, in any case
+                 *((f"first word {t.split()[0]!r}", f"risks: {t}", r"has risks: whose first word is") for t in (
+                     "TBD: we will add the full risks statement in a later row", "todo - the reviewer writes the risks statement here later",
+                     "(Tba) the risks statement of this subject follows in another row")))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
@@ -1684,6 +1690,12 @@ class StatusCheck(unittest.TestCase):
             with self.subTest(f"before the cut-over, the base holding the key: {name}"), self.god_on_base():
                 self.assertFails(self.NOT_ROW.format(n=self.line_at(5, line)))
         self.tearDown(); self.setUp()
+        with self.subTest("before the cut-over, the base not holding the key: the line rules still apply (review round 13, L-4)"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            n = self.line_at(5, f"a note: over*ride:C-12 subject:{'e' * 40}")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{n} (?:holds|shows)")
+        self.tearDown(); self.setUp()
         with self.subTest("before the cut-over, the base not holding the key (the adopting change, a known limit)"):
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
             self.set_god(num(row))
@@ -1729,6 +1741,15 @@ class StatusCheck(unittest.TestCase):
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
             self.set_god(num(row))
             self.assertFails(self.NOT_ROW.format(n=self.append_dec(self.HIDDEN.format(id="DEC-١"))))
+        self.tearDown(); self.setUp()
+        with self.subTest("a row added above a later row the base holds (review round 13, L-6)"), self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            hi = num(row) + 5
+            self.append_dec(f"| DEC-{hi:03d} | 2099-01-01 10:07 +07 | **Plain.** a plain note | Stephen Cheng (verdict); Claude (record, analyst) | fixture |")
+            self.set_god(num(row)); self.commit(g, "rows and the key", *self.RECORDS, "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                lineno = self.line_at(0, f"| DEC-{num(row) + 3:03d} | 2099-01-01 10:07 +07 | **Plain.** a plain note | Stephen Cheng (verdict); Claude (record, analyst) | fixture |")
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno}: DEC-{num(row) + 3:03d} is not above DEC-{hi:03d} after it")
         with self.subTest("a number skipped ahead is a plain row"):   # probes3: DEC-<n+1>0
             self.tearDown(); self.setUp()
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
@@ -1772,8 +1793,8 @@ class StatusCheck(unittest.TestCase):
                 ("S-A", f"<!-- override:C-11 subject:{'d' * 40} --> override&#58;C-12 subject:{'e' * 40}", r"holds HTML \('<!'"),
                 ("a no-break hyphen in the rule", "override:C‑11", r"holds override: without a rule id of printable ASCII"),
                 ("an Arabic-Indic digit in the rule", "override:C-1٢", r"holds override: without a rule id of printable ASCII"),
-                ("a full-width subject", "override:C-11 subject:" + "ｄ" * 40, r"holds subject:\S+ that is not printable ASCII"),
-                ("a Cyrillic subject", "override:C-11 subject:" + "а" * 40, r"holds subject:\S+ that is not printable ASCII"),
+                ("a full-width subject", "override:C-11 subject:" + "ｄ" * 40, r"holds subject:'\S+', which is not 7 to 64 lower-case hex digits"),
+                ("a Cyrillic subject", "override:C-11 subject:" + "а" * 40, r"holds subject:'\S+', which is not 7 to 64 lower-case hex digits"),
                 ("a backslash", "override:C-11 subject:" + "d" * 40 + " a \\n b", r"holds a backslash other than the \\\| cell escape")):
             with self.subTest(name):
                 self.tearDown(); self.setUp()
@@ -1906,7 +1927,7 @@ class StatusCheck(unittest.TestCase):
             (other,) = self.analyst_session(f"**Fixture.** risks-of:{row}0 {self.RISKS_TEXT}", hour="11")   # DEC-3610 is not DEC-361
             self.assertFails(missing)
             # E1: another GOD act that only mentions the row, with risks of its own, corrects nothing
-            (act,) = self.analyst_session(f"**Fixture override.** override:C-12 subject:{'e' * 40}; follows {row}. {self.RISKS_TEXT}", hour="12")
+            (act,) = self.analyst_session(f"**Fixture override.** override:C-12 subject:{'e' * 40} which follows {row}. {self.RISKS_TEXT}", hour="12")
             self.assertFails(missing)
             (fix,) = self.analyst_session(f"**Risks of {row}.** risks-of:{row} {self.RISKS_TEXT}", hour="13")
             (fix2,) = self.analyst_session(f"**Risks of {row}, again.** risks-of:{row} {self.RISKS_TEXT}", hour="14")
@@ -1947,11 +1968,167 @@ class StatusCheck(unittest.TestCase):
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
                 self.set_god(num(row))
                 with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f: f.write(line + "\n")
-                self.assertFails(r"FAIL — sdd/records/progress\.md:\d+ holds \"override\" but is not a progress row")
+                self.assertFails(r"FAIL — sdd/records/progress\.md:\d+ is not a progress row")
         self.tearDown(); self.setUp()
         with self.subTest("a row the base holds is judged from the cut-over row's time"), self.god_on_base() as (g, (row,)):
             code, out = run(self.root)   # the session rows the base holds, before and after: no override in them
             self.assertEqual(code, 0, out[-3000:])
+
+    GOD_ROW = "**Fixture override.** override:C-11 subject:" + "d" * 40 + " " + RISKS_TEXT
+    SEPARATOR_CHARS = {"a lone CR": "\r", "U+2028": " ", "a form feed": "\f", "U+0085": "\x85", "a vertical tab": "\v"}
+
+    def test_a_line_break_other_than_newline_in_the_progress_log_fails(self):   # review round 13, H-1 (probes P1, P2, P10)
+        """progress.md and every progress archive are read as bytes: a line break other than \\n fails, as in the decision
+        log, and a row is judged as git splits it, so the override: token after the break is seen too."""
+        log = self.root / "sdd/records/progress.md"
+        brk = r"FAIL — sdd/records/progress\.md holds a line break other than \\n"
+        def row(n, sep):
+            return f"| PRG-{n:03d} | 2099-01-01 10:08 +07 | plain note | reported complete | Claude (analyst) | next: none |{sep}override:C-12 subject:{'e' * 40}\n".encode()
+        for name, sep in self.SEPARATOR_CHARS.items():
+            with self.subTest(f"a new row: {name}"):
+                self.tearDown(); self.setUp()
+                (god,) = self.analyst_session(self.GOD_ROW)
+                self.set_god(num(god))
+                n = self.next_id("PRG")
+                with open(log, "ab") as f: f.write(row(n, sep))
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, brk)
+                self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens that the base does not hold")
+            with self.subTest(f"a row the base holds: {name}"):
+                self.tearDown(); self.setUp()
+                with self.fixture_branch() as g:
+                    (god,) = self.analyst_session(self.GOD_ROW)
+                    n = self.next_id("PRG")
+                    with open(log, "ab") as f: f.write(row(n, sep))
+                    self.set_god(num(god)); self.commit(g, "a held row with a line break", *self.RECORDS, "sdd/sdd.toml")
+                    with self.working_branch_at(g, "HEAD"):
+                        code, out = run(self.root)
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, brk)
+                        self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens at or after DEC-\d+'s time")
+        self.tearDown(); self.setUp()
+        with self.subTest("an archive"):
+            (god,) = self.analyst_session(self.GOD_ROW)
+            self.set_god(num(god))
+            a = next((self.root / "sdd/records/archive").glob("progress-*.md"))
+            self.rehash(a, a.read_text(encoding="utf-8") + "x\fy\n")
+            self.assertFails(rf"FAIL — sdd/records/archive/{a.name} holds a line break other than \\n")
+        self.tearDown(); self.setUp()
+        with self.subTest("the gate's pull-request run (P10)"), self.god_on_base() as (g, _):
+            base = g("rev-parse", "HEAD")
+            try:
+                g("checkout", "-q", "-b", "side-fixture")
+                n = self.next_id("PRG")
+                with open(log, "ab") as f: f.write(row(n, "\r"))
+                self.commit(g, "a row with a CR")
+                self.merge_onto(g, base, "side-fixture")
+                code, out = run(self.root, self.gate())
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, brk)
+                self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens that the base does not hold")
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_a_written_rule_id_is_the_one_8b_lists(self):   # review round 13, M-2, L-1, L-2 (probes P5, P11)
+        d, e = "d" * 40, "e" * 40
+        for name, text, needle in (
+                ("a comma list", f"override:C-11,C-12 subject:{d}", r"holds override:C-11,C-12 but 8b lists the rule 'C-11'"),
+                ("a slash list", f"override:C-11/C-12 subject:{d}", r"holds override:C-11/C-12 but 8b lists the rule 'C-11'"),
+                ("a plus list", f"override:C-11+C-12 subject:{d}", r"holds override:C-11\+C-12 but 8b lists the rule 'C-11'"),
+                ("a rule then a parenthesis", f"override:C-11(C-12) subject:{d}", r"holds override:C-11\(C-12\) but 8b lists the rule 'C-11'"),
+                ("two trailing marks", f"override:C-11). subject:{d}", r"holds override:C-11\)\. but 8b lists the rule 'C-11'"),
+                ("an upper-case subject", f"override:C-11 subject:{d.upper()}", r"holds subject:'D{24}', which is not 7 to 64 lower-case hex digits"),
+                ("subject: then a space", f"override:C-11 subject: {d}", r"holds subject:'', which is not 7 to 64 lower-case hex digits"),
+                ("subject: then a code span", f"override:C-11 subject:`{d}`", r"holds subject:'`d{23}', which is not"),
+                ("a short subject", f"override:C-11 subject:abc12", r"holds subject:'abc12', which is not"),
+                ("a subject in prose", f"override:C-11 subject:{d} as the subject: package commit", r"holds subject:'', which is not"),
+                ("a full stop after the subject", f"override:C-11 subject:{d}.", rf"holds subject:'{d[:24]}', which is not"),
+                ("only the subjects differ (L-2)", f"override:C-11 subject:{d} *subject*:{e}",
+                 rf"shows a reader other override: tokens than it holds as written .*: subjects written \['{d}'\], seen \['{d}', '{e}'\]")):
+            with self.subTest(name):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+        for name, text in (("a trailing full stop", f"override:C-11. subject:{d}"), ("in parentheses", f"(override:C-11) subject:{d}"),
+                           ("trailing comma and semicolon", f"override:C-11, override:C-12; subject:{d}")):
+            with self.subTest(f"passes: {name}"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_shortcut_reference_link_hides_no_token(self):   # review round 13, M-3 (probes P12)
+        """"over[ride]:C-12" with a "[ride]: url" definition shows a reader override:C-12: the token view drops "[" and "]",
+        and the definition is an added progress line that is not blank and no row."""
+        for keyed in (False, True):
+            self.tearDown(); self.setUp()
+            with self.subTest(f"the base holding the key: {keyed}"), (self.god_on_base() if keyed else contextlib.nullcontext()):
+                if not keyed:
+                    (god,) = self.analyst_session(self.GOD_ROW); self.set_god(num(god))
+                n = self.next_id("PRG")
+                with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
+                    f.write(f"| PRG-{n:03d} | 2099-01-01 10:08 +07 | **Note.** over[ride]:C-12 subject:{'e' * 40} | reported complete | Stephen Cheng (verdict) | next: none |\n\n[ride]: https://example.com/x\n")
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row that shows a reader other override: tokens .*written none, seen \['C-12'\]")
+                self.assertRegex(out, r"FAIL — sdd/records/progress\.md:\d+ is not a progress row \('\[ride\]: https")
+        self.tearDown(); self.setUp()
+        with self.subTest("a decision row"):
+            row, hid = self.analyst_session(self.GOD_ROW, f"**Hidden.** over[ride]:C-12 subject:{'e' * 40}")
+            self.set_god(num(row))
+            self.assertFails(self.HIDING.format(row=hid))
+
+    def test_an_archive_holds_only_moved_rows_and_its_header(self):   # review round 13, M-4 (probes P7)
+        with self.god_on_base():
+            a = self.root / "sdd/records/archive/progress-2026-10.md"; m = self.root / "sdd/records/archive/MANIFEST.md"
+            p = self.root / "sdd/records/progress.md"
+            old = hashlib.sha256(a.read_bytes()).hexdigest()
+            a.write_bytes(a.read_bytes() + f"override:C-12 subject:{'e' * 40} (a line of the archive that is no row)\n".encode())
+            new = hashlib.sha256(a.read_bytes()).hexdigest()
+            for f in (m, p): f.write_text(f.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")   # the custody rehashed
+            self.assertFails(r"FAIL — sdd/records/archive/progress-2026-10\.md:\d+ \('override:C-12 .*'\) is a line the base does not hold and not one moved verbatim")
+        self.tearDown(); self.setUp()
+        with self.subTest("a month records_archive.py moves"), self.god_on_base():
+            self.archive_records()
+            code, out = run(self.root)
+            self.assertNotRegex(out, r"is a line the base does not hold|is not a progress row", out[-3000:])
+
+    def test_a_progress_row_the_base_holds_is_read_as_8b_reads_it(self):   # review round 13, L-3 and L-8
+        """A progress row the base holds fails from the cut-over row's time on when it carries override: as 8b reads a
+        progress row (archived PRG-086, PRG-089, PRG-134, PRG-561 mention the token in prose and pass)."""
+        for name, subject, actor, fails in (("prose", "Fixture note: the `override:` token and record_override: a are prose", "Claude (analyst)", False),
+                                            ("an override", f"**Late.** override:C-12 subject:{'e' * 40}", "Stephen Cheng (verdict)", True)):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.fixture_branch() as g:
+                (god,) = self.analyst_session(self.GOD_ROW)
+                held = self.prg(subject, "reported complete", actor, "next: none", t="2099-01-01 10:08 +07")
+                self.set_god(num(god)); self.commit(g, "held rows", *self.RECORDS, "sdd/sdd.toml")
+                with self.working_branch_at(g, "HEAD"):
+                    code, out = run(self.root)
+                    (self.assertRegex if fails else self.assertNotRegex)(out, rf"FAIL — {held} is a progress row carrying override: tokens at or after DEC-\d+'s time")
+
+    def test_moved_duplicated_or_whitespace_changed_base_lines_fail(self):   # review round 13, L-8 (probes P4)
+        dec = self.root / "sdd/records/decisions.md"
+        def line50(lines): return next(k for k, x in enumerate(lines) if x.startswith("| DEC-050 |"))
+        def moved(ls): k = line50(ls); x = ls.pop(k); ls.insert(k + 3, x); return ls
+        def dup_next(ls): k = line50(ls); ls.insert(k + 1, ls[k]); return ls
+        def dup_end(ls): k = line50(ls); ls.insert(len(ls) - 1, ls[k]); return ls
+        def trailing(ls): k = line50(ls); ls[k] += " "; return ls
+        def blank(ls): k = next(k for k, x in enumerate(ls) if x == "" and k > 0); ls[k] = "  "; return ls
+        for name, edit, needles in (("moved", moved, [self.CHANGED, r"DEC-050 is added below the cut-over"]),
+                                    ("duplicated next to itself", dup_next, [r"decisions\.md:\d+: DEC-050 is added below the cut-over"]),
+                                    ("duplicated at the end", dup_end, [r"decisions\.md:\d+: DEC-050 is added below the cut-over", r"DEC-050 does not follow"]),
+                                    ("a trailing space", trailing, [self.CHANGED]),
+                                    ("a blank line made spaces", blank, [self.CHANGED])):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.god_on_base():
+                dec.write_text("\n".join(edit(dec.read_text(encoding="utf-8").split("\n"))), encoding="utf-8")
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:])
+                for nd in needles: self.assertRegex(out, nd)
 
     @contextlib.contextmanager
     def working_branch_at(self, g, rev):
@@ -2302,9 +2479,19 @@ class StatusCheck(unittest.TestCase):
     WK_REF = "refs/remotes/origin/impl/first-wave"
     KEY0 = r"FAIL — configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{12} set it to"
 
-    def gate(self, event="pull_request", base_ref="impl/first-wave"):
-        """The variables of the gate's run on this fixture: GitHub Actions on its own checkout."""
-        return {"GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": str(self.root), "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base_ref}
+    def gate(self, event="pull_request", base_ref="impl/first-wave", before=None, ref="refs/heads/impl/first-wave"):
+        """The variables of the gate's run on this fixture: GitHub Actions on its own checkout. A push run's event file
+        holds github.event.before when `before` is given (a commit, or a literal value), and no before key otherwise
+        (review round 13, M-1)."""
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": str(self.root), "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base_ref,
+               "GITHUB_REF": ref}
+        if event == "push":
+            ev = self.tmp / f"event-{len(list(self.tmp.glob('event-*.json')))}.json"
+            if before is not None and not re.fullmatch(r"[0-9a-f]{40}|0+", before):
+                before = subprocess.run(["git", "rev-parse", before], cwd=self.root, capture_output=True, text=True).stdout.strip()
+            ev.write_text(json.dumps({} if before is None else {"before": before}), encoding="utf-8")
+            env["GITHUB_EVENT_PATH"] = str(ev)
+        return env
 
     def set_branch(self, name):
         """implementation.branch in the working tree's sdd.toml: the change's own configuration."""
@@ -2446,18 +2633,30 @@ class StatusCheck(unittest.TestCase):
             finally:
                 self.leave_merge_ref(g)
 
-    def test_the_gate_takes_its_base_from_the_event(self):   # H-1: a push's HEAD, a pull request's merge ref
+    def test_the_gate_takes_its_base_from_the_event(self):   # H-1: a pull request's merge ref; round 13 M-1: a push's previous tip
+        """A push run's base is github.event.before, which must lie on HEAD's first-parent line: a missing or all-zero value,
+        or one off that line, fails, and a push that adds a bad line fails (the lines it adds are judged). A tag's push adds
+        no line: its base is HEAD. A pull-request run's base is the merge ref's first parent, origin's base branch tip."""
         with self.fixture_branch() as g:
             try:
+                self.own_commit(g); prev = g("rev-parse", "HEAD")
                 self.own_commit(g); tip = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "side-fixture", tip); self.own_commit(g); side = g("rev-parse", "HEAD")
+                g("checkout", "-q", "feat/god-row-fixture")
                 with self.refs_at(g, {self.WK_REF: tip}):
-                    code, out = run(self.root, self.gate("push"))   # a push: HEAD is the base, on the working branch's line
+                    code, out = run(self.root, self.gate("push", before=prev))   # the tip before the push, on HEAD's line
                     self.assertEqual(code, 0, out[-3000:])
-                    off = r"FAIL — the base [0-9a-f]{12} that GOD rows and enforcement\.god_risks_from_dec are judged against is not on the first-parent line of refs/remotes/origin/impl/first-wave"
-                    self.own_commit(g); ahead = g("rev-parse", "HEAD")   # a commit origin's working branch does not hold
-                    self.assertFailsIn(off, self.gate("push"))
+                    code, out = run(self.root, self.gate("push", ref="refs/tags/sdd-v9.9.9"))   # a tag: HEAD, no before needed
+                    self.assertEqual(code, 0, out[-3000:])
+                    for name, before, needle in (
+                            ("no before", None, r"github\.event\.before is missing in GITHUB_EVENT_PATH"),
+                            ("an all-zero before (a branch's first push)", "0" * 40, r"github\.event\.before is 0{40} in"),
+                            ("a before off HEAD's first-parent line (a force push)", side,
+                             rf"FAIL — a push run whose previous tip {side[:12]} \(github\.event\.before\) is not on HEAD's first-parent line")):
+                        with self.subTest(name):
+                            self.assertFailsIn(needle, self.gate("push", before=before))
                     self.assertFailsIn(r"FAIL — a pull-request run \(GITHUB_EVENT_NAME=pull_request\) whose HEAD is not the gate's merge ref", self.gate())
-                    g("checkout", "-q", "-b", "side-fixture", tip); self.own_commit(g)
+                    self.own_commit(g); ahead = g("rev-parse", "HEAD")   # a commit origin's working branch does not hold
                     g("checkout", "-q", "--detach", ahead)   # a merge whose first parent is not origin's base branch
                     g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "side-fixture")
                     self.assertFailsIn(rf"FAIL — a pull-request run: the merge ref's first parent {ahead[:12]} is not refs/remotes/origin/impl/first-wave nor on its first-parent line", self.gate())
@@ -2468,6 +2667,28 @@ class StatusCheck(unittest.TestCase):
                     self.assertFailsIn(r"FAIL — a pull-request run: refs/remotes/origin/no-such-fixture names no commit", self.gate(base_ref="no-such-fixture"))
             finally:
                 self.leave_merge_ref(g)
+
+    def test_a_push_that_adds_a_bad_line_fails(self):   # review round 13, M-1 and L-8 (probes P3, P9, P9c)
+        """Each push is judged against the tip before it, so what it adds fails as in a pull request: a line that is no row,
+        an edit of the GOD row or of an older row the base holds, a progress row carrying override:."""
+        dec, log = self.root / "sdd/records/decisions.md", self.root / "sdd/records/progress.md"
+        with self.god_on_base() as (g, (row,)):
+            kept = {f: f.read_text(encoding="utf-8") for f in (dec, log)}
+            n = self.next_id("PRG")
+            for name, f, edit, needle in (
+                    ("a line that is no row, hiding a token", dec, lambda t: t + f"Note: over*ride:C-12 subject:{'e' * 40} (no row)\n",
+                     r"FAIL — sdd/records/decisions\.md:\d+ is not a decision row \('Note: over"),
+                    ("the GOD row edited", dec, lambda t: t.replace("it affects SDD-GOD-02", "it affects SDD-GOD-09"), self.EDITED.format(row=row)),
+                    ("an older row edited", dec, lambda t: t.replace("| DEC-050 | ", "| DEC-050 | x ", 1), self.CHANGED),
+                    ("a progress row carrying override:", log, lambda t: t + f"| PRG-{n:03d} | 2099-01-01 10:08 +07 | **Late.** override:C-12 subject:{'e' * 40} | reported complete | Stephen Cheng (verdict) | next: none |\n",
+                     rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens that the base does not hold")):
+                with self.subTest(name):
+                    for f_, t in kept.items(): f_.write_text(t, encoding="utf-8")
+                    self.commit(g, "the tip before the push"); prev = g("rev-parse", "HEAD")
+                    self.assertNotEqual(edit(kept[f]), kept[f]); f.write_text(edit(kept[f]), encoding="utf-8")
+                    self.commit(g, f"pushed: {name}")
+                    with self.working_branch_at(g, "HEAD"):   # origin's working branch is the pushed tip
+                        self.assertFailsIn(needle, self.gate("push", before=prev))
 
     def cite_agents(self, d):
         return f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"
@@ -2505,12 +2726,12 @@ class StatusCheck(unittest.TestCase):
                         code, out = run(self.root, self.gate())
                         self.assertEqual(code, 0, out[-3000:])
                     with self.refs_at(g, {self.WK_REF: m}):
-                        code, out = run(self.root, self.gate("push"))
+                        code, out = run(self.root, self.gate("push", before=start))
                         self.assertEqual(code, 0, out[-3000:])
                         agents.write_bytes(kept + b"\ntrunk line\n"); self.commit(g, "the working branch edits AGENTS.md", "AGENTS.md")
                         t2 = g("rev-parse", "HEAD")
                     with self.refs_at(g, {self.WK_REF: t2}):
-                        code, out = run(self.root, self.gate("push"))
+                        code, out = run(self.root, self.gate("push", before=m))
                         self.assertEqual(code, 0, out[-3000:])
                         g("checkout", "-q", "-b", "next-fixture", t2); self.own_commit(g)
                         self.merge_onto(g, t2, "next-fixture")   # a later, unrelated pull request
@@ -2612,8 +2833,8 @@ class StatusCheck(unittest.TestCase):
                     for env in (self.gate(base_ref="old-fixture"), {}):   # the gate's run and a local run warn alike
                         code, out = run(self.root, env)
                         self.assertNotRegex(out, nobase); self.assertRegex(out, adopted)
-                    g("checkout", "-q", "-f", "--detach", b0)   # the push of such a commit: its own base holds none either
-                    code, out = run(self.root, self.gate("push", base_ref=""))
+                    g("checkout", "-q", "-f", "--detach", b0); self.own_commit(g)   # a push onto such a commit: its base holds none either
+                    code, out = run(self.root, self.gate("push", base_ref="", before=b0))
                     self.assertNotRegex(out, nobase); self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable")
                     g("checkout", "-q", "-f", "feat/god-row-fixture")   # a commit in the range sets the key, the next one clears it
                     self.set_enforcement(god_risks_from_dec=7); self.commit(g, "the key set", "sdd/sdd.toml"); k = g("rev-parse", "HEAD")
