@@ -295,12 +295,12 @@ def only_off_changed(before, after):
 
 
 def _git_rc(root, *args):
-    """(exit code, stdout) of one git command in `root`; (None, "") when it cannot run."""
+    """(exit code, stdout, stderr) of one git command in `root`; (None, "", "") when it cannot run."""
     try:
         r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=120)
     except (OSError, subprocess.SubprocessError):
-        return None, ""
-    return r.returncode, r.stdout.decode("utf-8", "replace")
+        return None, "", ""
+    return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
 
 
 class ConfigRefused(Exception):
@@ -443,15 +443,15 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
 
 def guarded_changes(base, head, root=None):
     """The paths the review rule still covers while the kit is off that merging the pull request would change on the
-    base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the
-    base tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change; a
-    conflict (exit 1) or any other failure of it (such as 128) gives None. On a git without --write-tree (before 2.38, whose merge-tree
-    exits 129 with a usage error), a guarded path counts as changed when head's copy differs from its copy at
-    any merge base, and the refusals (kit.py's, review_config's, a path that is not a regular file) judge head's own
-    sdd/sdd.toml, not the file the merge would land: a change the base branch made since the merge base that the
-    merge would combine with head's is not seen by them (review round 6, L3). Raises ConfigRefused when the
-    sdd/sdd.toml that would land (head's, on the fallback) is one kit.py, or review_config, refuses, or is not a
-    regular file."""
+    base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the base
+    tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change; a conflict
+    (exit 1) or any other failure of it gives None. On a git without --write-tree (before 2.38, whose merge-tree reads
+    --write-tree as a revision and exits 128 with `unknown rev --write-tree`), a guarded path counts as changed when
+    head's copy differs from its copy at any merge base, and the refusals (kit.py's, review_config's, a path that is not
+    a regular file) judge head's own sdd/sdd.toml, not the file the merge would land: a change the base branch made
+    since the merge base that the merge would combine with head's is not seen by them (review round 6, L3). Raises
+    ConfigRefused when the sdd/sdd.toml that would land (head's, on the fallback) is one kit.py, or review_config,
+    refuses, or is not a regular file."""
     import sdd_config
     root = Path(root) if root else sdd_config.ROOT
     try:
@@ -467,16 +467,17 @@ def _guarded_changes(base, head, root):
     if tip is None or _git(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}") is None:
         return None
     tip = tip.strip()
-    rc, out = _git_rc(root, "merge-tree", "--write-tree", tip, head)
+    rc, out, err = _git_rc(root, "merge-tree", "--write-tree", tip, head)
     if rc == 0:
         tree = out.split("\n", 1)[0].strip()
         names = _git(root, "diff", "--name-only", "--no-renames", "-z", tip, tree, "--")
         if not tree or names is None:
             return None
         return sorted(_guarded_in(root, {n for n in names.split("\0") if n}, tip, tree))
-    if rc != 129:
-        # a conflict (1), no git (None) or a failure of a git that has --write-tree (such as 128): the rule applies;
-        # only 129, the usage error of a git before 2.38 that lacks --write-tree, takes the fallback (review round 10, L2)
+    if rc != 128 or not err.strip().startswith("fatal: unknown rev --write-tree"):
+        # a conflict (1), no git (None) or any other failure (a 128 with another message, such as a failed lazy
+        # fetch, included): the rule applies; only a git before 2.38, which reads --write-tree as a revision and
+        # exits 128 with `unknown rev --write-tree`, takes the fallback (review round 10, L2; round 11, M1)
         return None
     bases = (_git(root, "merge-base", "--all", tip, head) or "").split()
     if not bases:

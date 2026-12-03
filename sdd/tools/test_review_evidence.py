@@ -346,6 +346,8 @@ class Workflows(unittest.TestCase):
 
 IDENTITY = ["-c", "user.name=kit-test", "-c", "user.email=kit@test.invalid", "-c", "commit.gpgsign=false"]
 OFF = "off = true\n"   # appended to the fixture's configuration, which ends with its [kit] table
+# what git before 2.38 gives for `git merge-tree --write-tree <tip> <head>` (git 2.37.0, review round 11, M1)
+OLD_GIT = (128, "", "fatal: unknown rev --write-tree\n")
 
 
 class KitOff(unittest.TestCase):
@@ -515,7 +517,7 @@ class KitOff(unittest.TestCase):
         self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/kit.py"])
         real = review_evidence._git_rc   # a git without merge-tree --write-tree: every merge base is asked
         def old_git(root, *args):
-            return (129, "") if args[:2] == ("merge-tree", "--write-tree") else real(root, *args)
+            return OLD_GIT if args[:2] == ("merge-tree", "--write-tree") else real(root, *args)
         with unittest.mock.patch.object(review_evidence, "_git_rc", old_git):
             self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/kit.py"])
             self.assertEqual(review_evidence.guarded_changes("main", self.branch("plain", {"README.md": "y\n"}), self.root), [])
@@ -525,14 +527,22 @@ class KitOff(unittest.TestCase):
         self.write("README.md", "main\n"); self.commit("main moves")
         self.assertIsNone(review_evidence.guarded_changes("main", a, self.root))
 
-    def test_only_a_usage_error_takes_the_fallback(self):   # review round 10, L2
-        # git before 2.38 exits 129 on --write-tree; any other failure (128: a git that has it, failing) is no old git:
-        # it cannot tell, so the rule applies and the refusals are not judged
+    def test_only_an_unknown_rev_write_tree_takes_the_fallback(self):   # review round 10, L2; round 11, M1
+        # git before 2.38 reads --write-tree as a revision and exits 128 with `unknown rev --write-tree`; any other
+        # failure (a 128 with another message, such as a failed lazy fetch, a 129, a 2) is no old git: it cannot
+        # tell, so the rule applies and the refusals are not judged
         head = self.branch("installer", {"sdd/kit.py": "# installer v2\n"})
         real = review_evidence._git_rc
-        for rc, expected in ((129, ["sdd/kit.py"]), (128, None), (2, None)):
-            failing = lambda root, *a, rc=rc: (rc, "") if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
-            with self.subTest(rc=rc), unittest.mock.patch.object(review_evidence, "_git_rc", failing):
+        cases = ((OLD_GIT, ["sdd/kit.py"]),
+                 ((128, "", "  fatal: unknown rev --write-tree  \n\n"), ["sdd/kit.py"]),
+                 ((128, "", "fatal: could not fetch 0123abcd from promisor remote\n"), None),
+                 ((128, "", ""), None),
+                 ((129, "", "usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>\n"), None),
+                 ((129, "", "fatal: unknown rev --write-tree\n"), None),
+                 ((2, "", ""), None))
+        for result, expected in cases:
+            failing = lambda root, *a, r=result: r if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
+            with self.subTest(result=result), unittest.mock.patch.object(review_evidence, "_git_rc", failing):
                 self.assertEqual(review_evidence.guarded_changes("main", head, self.root), expected)
 
     def test_kit_py_and_kit_state_differ_only_toward_writing_nothing(self):   # review round 1, M1
@@ -710,7 +720,7 @@ class KitOff(unittest.TestCase):
         head = self.branch("adds-surplus", {"sdd/sdd.toml": broken.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1)})
         self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("base repaired")
         real = review_evidence._git_rc
-        fallback = lambda root, *a: (129, "") if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
+        fallback = lambda root, *a: OLD_GIT if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
         for name, patch in (("merge-tree", real), ("fallback", fallback)):
             with self.subTest(name), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
                 with self.assertRaisesRegex(review_evidence.ReviewRefused, r"unknown key review\.surplus"):
@@ -734,7 +744,7 @@ class KitOff(unittest.TestCase):
         """(name, _git_rc) for the merge-tree path and for a git without merge-tree --write-tree (before 2.38)."""
         real = review_evidence._git_rc
         return (("merge-tree", real),
-                ("fallback", lambda root, *a: (129, "") if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)))
+                ("fallback", lambda root, *a: OLD_GIT if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)))
 
     def test_a_symlink_directory_or_submodule_at_sdd_toml_is_refused(self):   # review round 6, H1 and L1
         # a symlink holding the file's exact bytes as its target, a directory, or a submodule at sdd/sdd.toml: refused
