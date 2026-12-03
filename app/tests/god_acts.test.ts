@@ -176,6 +176,64 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       expect(part(s, 3)[0]).toBe("Records: object bindings, objects, projects.");
     });
   });
+
+  // every foreign key to the stored files counts, read from the catalog (review round 5, M1): a kind whose row is about the file
+  // alone (object_mirror_log) goes with it, listed with its digests; any other (an evidence item) keeps the file while a row of it
+  // outside the delete names it
+  it("deleting an attachment whose file an evidence item outside the delete also names: the file stays, and the statement does not say it goes", async () => {
+    await withRollback(db, async () => {
+      const t = await f.project(approver, [member]);
+      const rev = await f.revision(t.pkg, member);
+      await f.approve(rev, approver);
+      const twelve = "c".repeat(64);
+      await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 12, 'text/plain', 'attachments/twelve', $2)`, [twelve, member]);
+      const b = (await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [twelve, t.project, member]))[0].id;
+      // the file alone is the delete's, before the evidence item names it
+      expect((await q<{ d: Array<{ kind: string; key: string }> }>(`select god_dependents('object_bindings', $1) as d`, [b]))[0].d
+        .filter((x) => x.kind === "objects")).toEqual([expect.objectContaining({ key: "attachments/twelve" })]);
+      // a delivery's evidence item names the file through its attachment; the evidence item depends on the submission, not on the
+      // attachment, so it is outside the delete
+      await rpc("submit_delivery", [t.pkg, null, "Delivery with a file", rev.id, rev.sha, "commit F", "d".repeat(64), "Claude Code",
+        JSON.stringify([{ human_id: member, role: "contributor" }]),
+        JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok", object_sha256: twelve, performer: "Member Person", observed_at: new Date().toISOString() }]),
+        null, member, rid(), "[]"]);
+      expect(await f.count(`evidence_items where object_sha256 = $1`, [twelve])).toBe(1);
+      const d = (await q<{ d: Array<{ kind: string }> }>(`select god_dependents('object_bindings', $1) as d`, [b]))[0].d;
+      expect(d.filter((x) => x.kind === "objects")).toEqual([]);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: b, actor: holder });
+      const s: string = r.statement;
+      expect(s).not.toContain("attachments/twelve");
+      expect(s).not.toContain(twelve);
+      expect(part(s, 1)).toContain(GOD_STATEMENT_TEXT.noDependents);
+      expect(part(s, 3)[0]).toBe("Records: object bindings.");
+    });
+  });
+
+  it("deleting an attachment whose file has mirror log rows: the file is listed, then those rows with their digests; a new row makes the act stale", async () => {
+    await withRollback(db, async () => {
+      const p = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Mirrored', $1) returning id`, [U.stephen]))[0].id;
+      const eleven = "b".repeat(64);
+      await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 11, 'text/plain', 'attachments/eleven', $2)`, [eleven, member]);
+      const b = (await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [eleven, p, member]))[0].id;
+      for (const [from, to] of [["pending", "failed"], ["failed", "mirrored"]]) {
+        await q(`insert into object_mirror_log (sha256, from_status, to_status, detail) values ($1, $2, $3, 'test')`, [eleven, from, to]);
+      }
+      const logs = await q<{ id: string; sha: string }>(`select t.id, module_record_sha256(t) as sha from object_mirror_log t where t.sha256 = $1 order by t.id::text`, [eleven]);
+      expect(logs).toHaveLength(2);
+      const deps = (await q<{ d: Array<{ kind: string; key: string; sha256: string }> }>(`select god_dependents('object_bindings', $1) as d`, [b]))[0].d;
+      expect(deps).toEqual([{ kind: "objects", key: "attachments/eleven", sha256: eleven },
+        ...logs.map((l) => ({ kind: "object_mirror_log", key: l.id, sha256: l.sha }))]);
+      for (const d of deps) expect(d.sha256).toMatch(/^[0-9a-f]{64}$/);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: b, actor: holder });
+      const s: string = r.statement;
+      const listed = part(s, 1).slice(part(s, 1).indexOf(GOD_STATEMENT_TEXT.dependents) + 1);
+      expect(listed).toEqual([`- objects attachments/eleven: ${eleven}`, ...logs.map((l) => `- object_mirror_log ${l.id}: ${l.sha}`)]);
+      expect(part(s, 3)[0]).toBe("Records: object bindings, object mirror log, objects.");
+      // the mirror job appends a row while the delete waits: the statement built again lists one more, so the act is stale
+      await q(`insert into object_mirror_log (sha256, from_status, to_status, detail) values ($1, 'mirrored', 'failed', 'test')`, [eleven]);
+      expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+    });
+  });
 });
 
 describe("states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11)", () => {

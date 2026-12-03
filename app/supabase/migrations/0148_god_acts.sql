@@ -52,8 +52,9 @@
 -- god_dependents        for a delete, the records that depend on the subject, each with its kind, key and digest: every row of
 --                       schema public whose single-column foreign key names a listed record's id, followed to their own
 --                       dependents, and for each attachment (object_bindings) the delete removes, the subject or a dependent,
---                       the stored file it names when no attachment outside the delete names it (ADR-016 point 4; review round 4,
---                       M-2). Never the GOD record, an act or a token.
+--                       the stored file it names when no row outside the delete keeps it, through any foreign key to the files,
+--                       followed by the rows that go with the file (object_mirror_log), each with its digest (ADR-016 point 4;
+--                       review round 4, M-2; review round 5, M1). Never the GOD record, an act or a token.
 -- god_statement         builds the statement of the risks from the declared texts (REQ-GOD-04): who proposes and who approves,
 --                       then the five parts of god.ts's GOD_STATEMENT_PARTS: each rule set aside with its sentence; what will
 --                       change (the operation's effect, the subject and its digest, the arguments, for a delete each dependent
@@ -302,6 +303,7 @@ create or replace function god_dependents(p_kind text, p_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_out jsonb := '[]'::jsonb; v_queue jsonb := jsonb_build_array(jsonb_build_object('kind', p_kind, 'id', p_id));
         v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_obj record; v_gone uuid[];
+        v_keeps boolean; v_found boolean; v_with jsonb;
 begin
   while jsonb_array_length(v_queue) > 0 loop
     cur := v_queue->0; v_queue := v_queue - 0;
@@ -326,16 +328,54 @@ begin
       end loop;
     end loop;
   end loop;
-  -- an attachment names a stored file, removed with it when no attachment outside the delete names it (ADR-016 point 4): the
-  -- subject when it is an attachment, and every attachment among its dependents (review round 4, M-2). Each file once, in a fixed
-  -- order, so the statement built again at approval reads the same list when nothing changed
+  -- an attachment names a stored file, removed with it (ADR-016 point 4): the subject when it is an attachment, and every attachment
+  -- among its dependents (review round 4, M-2). Every foreign key that references the stored files is read from the catalog
+  -- (review round 5, M1), and each referencing kind either keeps the file or goes with it:
+  --   - it goes with the file when its row is about the file alone: the foreign key is a single column, not null, the kind's only
+  --     foreign key, and no foreign key references the kind, so removing its rows removes nothing else (object_mirror_log, the
+  --     mirror job's log of the file);
+  --   - any other referencing kind keeps the file: a row of it outside the delete (neither the subject nor a dependent) still names
+  --     the file, so the file stays and is not listed (an attachment of another project, an evidence item, which also names its
+  --     submission and project). Rows of such a kind inside the delete do not keep it.
+  -- A file is listed when no row outside the delete keeps it, followed by the rows that go with it, each with its digest. Each file
+  -- once and everything in a fixed order, so the statement built again at approval reads the same list when nothing changed. A
+  -- pending delete of a file goes stale when the mirror job appends an object_mirror_log row for it meanwhile: the statement then
+  -- lists one more row, and approve_god_act compares the statement whole.
   v_gone := case when p_kind = 'object_bindings' then array[p_id] else '{}'::uuid[] end
             || array(select (x->>'key')::uuid from jsonb_array_elements(v_out) x where x->>'kind' = 'object_bindings');
-  for v_obj in select o.sha256, o.storage_path from objects o
+  for v_obj in select to_jsonb(o) as j, o.sha256, o.storage_path from objects o
                 where o.sha256 in (select b.sha256 from object_bindings b where b.id = any(v_gone))
-                  and not exists (select 1 from object_bindings b2 where b2.sha256 = o.sha256 and b2.id <> all(v_gone))
                 order by o.storage_path, o.sha256 loop
-    v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256));
+    v_keeps := false; v_with := '[]'::jsonb;
+    for fk in select n.nspname::text as nsp, cl.relname::text as kind, a.attname::text as col, ra.attname::text as refcol,
+                     (cardinality(c.conkey) = 1 and a.attnotnull
+                      and (select count(*) from pg_constraint c2 where c2.conrelid = c.conrelid and c2.contype = 'f') = 1
+                      and not exists (select 1 from pg_constraint c3 where c3.confrelid = c.conrelid and c3.contype = 'f')) as goes
+                from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
+                join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+                join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
+                join pg_class rc on rc.oid = c.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
+               where c.contype = 'f' and rn.nspname = 'public' and rc.relname = 'objects'
+               order by 2, 3, 1 loop
+      if fk.goes then
+        for r in execute format('select j, sha from (select to_jsonb(t) as j, module_record_sha256(t) as sha from %I.%I t where t.%I::text = $1) x'
+                                || ' order by coalesce(j->>''id'', j->>''seq'', sha)', fk.nsp, fk.kind, fk.col)
+                   using v_obj.j->>fk.refcol loop
+          v_key := coalesce(r.j->>'id', r.j->>'seq', r.sha);
+          if (fk.kind || ':' || v_key) = any(v_seen) then continue; end if;
+          v_with := v_with || jsonb_build_array(jsonb_build_object('kind', fk.kind, 'key', v_key, 'sha256', r.sha));
+        end loop;
+      else
+        -- a multi-column key is matched on its first column only, which errs towards keeping the file
+        execute format('select exists (select 1 from %I.%I t where t.%I::text = $1 and (%L || '':'' || coalesce(to_jsonb(t)->>''id'','
+                       || ' to_jsonb(t)->>''seq'', module_record_sha256(t))) <> all($2))', fk.nsp, fk.kind, fk.col, fk.kind)
+          into v_found using v_obj.j->>fk.refcol, v_seen;
+        if v_found then v_keeps := true; exit; end if;
+      end if;
+    end loop;
+    if v_keeps then continue; end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256)) || v_with;
+    v_seen := v_seen || array(select (x->>'kind') || ':' || (x->>'key') from jsonb_array_elements(v_with) x);
   end loop;
   return v_out;
 end $$;
