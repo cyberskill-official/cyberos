@@ -84,9 +84,14 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sdd.toml"
-            self.assertEqual(optional_authors(p), [])                                  # missing file
+            with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "not found"):   # missing file: the check fails
+                optional_authors(p)
             p.write_text("[review]\napproval_optional_authors = [\"zintaen\"\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # malformed TOML
+            with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "not valid TOML|subset"):   # malformed TOML
+                optional_authors(p)
+            p.write_bytes(b"[review]\napproval_optional_authors = [\"zintaen\"] # \xff\n")
+            with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "utf-8"):   # not UTF-8
+                optional_authors(p)
             p.write_text("[review]\napproval_optional_authors = \"zintaen\"\n", encoding="utf-8")
             self.assertEqual(optional_authors(p), [])                                  # wrong type
             p.write_text("[review]\napproval_optional_authors = []\n", encoding="utf-8")
@@ -122,6 +127,66 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
             p.write_text(full.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'), encoding="utf-8")
             with contextlib.redirect_stdout(out): review_evidence.review_config(p)
             self.assertIn("docs.constitution_id", out.getvalue()); self.assertIn("approvers kept", out.getvalue())
+
+
+class ReviewConfigFromHead(unittest.TestCase):
+    """review_config reads sdd/sdd.toml as committed at HEAD, never the checked-out file (T-KITOFF01 review round 3,
+    coordinator ruling): a working-tree-encoding line cannot drop the approvers or the exempt authors."""
+
+    def setUp(self):
+        import tempfile, shutil
+        self.root = Path(tempfile.mkdtemp(prefix="sdd-review-config-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.full = with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]')
+        self.git("init", "-q", "-b", "main")
+        (self.root / "sdd").mkdir()
+        (self.root / "sdd/sdd.toml").write_text(self.full, encoding="utf-8")
+        self.git("add", "-A"); self.git("commit", "-q", "-m", "config")
+
+    def git(self, *args):
+        import subprocess
+        return subprocess.run(["git", *IDENTITY, *args], cwd=self.root, capture_output=True, text=True, check=True).stdout
+
+    def config(self):
+        with unittest.mock.patch("sdd_config.CONFIG_FILE", self.root / "sdd/sdd.toml"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.review_config(root=self.root)
+
+    def test_a_working_tree_encoding_cannot_drop_the_lists(self):
+        import sdd_config
+        (self.root / ".gitattributes").write_text("sdd/sdd.toml working-tree-encoding=UTF-16\n", encoding="utf-8")
+        self.git("add", ".gitattributes"); self.git("commit", "-q", "-m", "attributes")
+        (self.root / "sdd/sdd.toml").unlink(); self.git("checkout", "--", "sdd/sdd.toml")   # checked out again: UTF-16
+        checked_out = (self.root / "sdd/sdd.toml").read_bytes()
+        self.assertTrue(checked_out.startswith((b"\xff\xfe", b"\xfe\xff")), checked_out[:8])
+        _, problems = sdd_config.load(self.root / "sdd/sdd.toml")   # the checked-out file reads as no configuration
+        self.assertTrue(any("defaults used" in p for p in problems), problems)
+        self.assertEqual(self.config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))   # HEAD's blob: both lists
+
+    def test_an_unreadable_blob_fails_the_check(self):
+        import os
+        for name, data in (("not UTF-8", self.full.encode() + b"# \xff\n"), ("not TOML", b"[review\n")):
+            with self.subTest(name):
+                (self.root / "sdd/sdd.toml").write_bytes(data)
+                self.git("add", "-A"); self.git("commit", "-q", "-m", name)
+                (self.root / "sdd/sdd.toml").write_text(self.full, encoding="utf-8")   # the working file is fine
+                with self.assertRaises(review_evidence.ConfigUnreadable):
+                    self.config()
+                env = {"REPO": "o/r", "PR": "1", "AUTHOR": "someone", "HEAD": "0" * 40}
+                out = io.StringIO()
+                with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch("sdd_config.ROOT", self.root), \
+                        unittest.mock.patch("sdd_config.CONFIG_FILE", self.root / "sdd/sdd.toml"), \
+                        unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[rv("x", "APPROVED")]), \
+                        contextlib.redirect_stdout(out):
+                    self.assertEqual(review_evidence.main([]), 1)
+                self.assertIn("cannot be read, so neither its approvers nor its exempt authors are known", out.getvalue())
+
+    def test_with_no_blob_the_adopting_pull_requests_file_is_read(self):
+        self.git("rm", "-q", "--cached", "sdd/sdd.toml"); self.git("commit", "-q", "-m", "no config at HEAD")
+        self.assertEqual(self.config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))   # the file written out
+        (self.root / "sdd/sdd.toml").unlink()
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "not found"):   # neither: the check fails
+            self.config()
 
 
 class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an empty list counts any non-author

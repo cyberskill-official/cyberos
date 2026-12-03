@@ -78,23 +78,44 @@ def decide(reviews, author, head, optional_authors, approvers=()):
     return False, lines + [f"review-evidence: waiting for an approval on the head commit, {who}"]
 
 
-def review_config(path=None):
-    """(exempt authors, approvers), read from sdd/sdd.toml as on the base branch (the workflow checks out the base branch).
-    Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody. A problem outside [review]
-    keeps the approver list, so a broken base never widens who may approve (REC-AUDIT-004 F-137); only when [review]
-    itself is unreadable (the file is missing or not TOML, or a [review] value is wrong) is the list not applied (any
-    non-author approval counts): a broken base configuration must not block the pull request that repairs it, and a
-    pull request cannot break it on the base, because its own records check fails first."""
+class ConfigUnreadable(Exception):
+    """sdd/sdd.toml on the base branch cannot be read or parsed: no approval can be judged (fail closed)."""
+
+
+def review_config(path=None, root=None):
+    """(exempt authors, approvers), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
+    branch): the blob's bytes, decoded strictly, never the checked-out file, so a .gitattributes line (such as a
+    working-tree-encoding) cannot change what is read. With no such blob (the pull request that adopts the kit, whose
+    own sdd/sdd.toml the workflow writes out with git show) the file in the working tree is read; `path` reads that
+    file instead (tests). Raises ConfigUnreadable when there is no file, or it is not UTF-8 or not TOML: the check then
+    fails, rather than letting any non-author approval count. Otherwise it fails closed as before (RV6-F3): any
+    configuration problem exempts nobody; a problem outside [review] keeps the approver list, so a broken base never
+    widens who may approve (REC-AUDIT-004 F-137); only a wrong [review] value leaves the list unapplied (any
+    non-author approval counts), so that a pull request can repair it."""
     import sdd_config
-    path = Path(path) if path else sdd_config.CONFIG_FILE
-    if not path.exists():
-        print(f"config: {path.name} not found — no author is exempt from the approval; any non-author approval counts"); return [], []
-    cfg, problems = sdd_config.load(path)
+    if path is None:
+        raw = _blob(Path(root) if root else sdd_config.ROOT, "HEAD", CONFIG_REL)
+        path = sdd_config.CONFIG_FILE
+        where = f"HEAD:{CONFIG_REL}"
+    else:
+        path, raw = Path(path), None
+        where = str(path)
+    if raw is None:
+        try:
+            raw = path.read_bytes()
+        except OSError as e:
+            raise ConfigUnreadable(f"{where}: not found or unreadable ({e.strerror or e})") from None
+    with tempfile.TemporaryDirectory() as d:
+        copy = Path(d) / "sdd.toml"
+        copy.write_bytes(raw)   # load() decodes strictly, as kit.py install does
+        cfg, problems = sdd_config.load(copy)
+    unread = [p for p in problems if "defaults used" in p]
+    if unread:
+        raise ConfigUnreadable(f"{where}: {unread[0]}")
     problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
     if problems:
         for p in problems: print(f"config: {p}")
-        review_broken = [p for p in problems if "review." in p or "defaults used" in p]
-        if review_broken:
+        if [p for p in problems if "review." in p]:
             print("config: [review] itself has a problem — no author is exempt from the approval; any non-author approval counts"); return [], []
         approvers = list(cfg["review"]["approvers"])
         print("config: problems outside [review] — no author is exempt from the approval; approvers kept: "
@@ -370,7 +391,14 @@ def main(argv=None):
     repo, pr, author, head = (os.environ[k] for k in ("REPO", "PR", "AUTHOR", "HEAD"))
     since, notes = kit_state("HEAD")   # the workflow checks out the base branch: its configuration and history
     for n in notes: print(n)
-    exempt, approvers = review_config()
+    try:
+        exempt, approvers = review_config()
+    except ConfigUnreadable as e:
+        print(f"config: {e}")
+        print("review-evidence: failed — sdd/sdd.toml on the base branch cannot be read, so neither its approvers nor "
+              "its exempt authors are known and no approval can be judged; repair it on the base branch (a merge "
+              "that bypasses this check is the only way in)")
+        return 1
     passed, lines = judge(since, author, head, exempt, approvers, lambda: fetch_reviews(repo, pr),
                           lambda: guarded_changes("HEAD", head))
     for line in lines: print(line)
