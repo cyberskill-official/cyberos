@@ -2,7 +2,7 @@
 id: ADR-003
 title: Durable inference jobs with an authenticated outbound polling workstation connector
 status: proposed (Gate 1 review)
-derives_from: SPEC-SDD-001 §10; baseline §8; U-03
+derives_from: SPEC-SDD-001 §10; baseline §8; U-03; DEC-366 and SPEC v0.20 (revision v0.26.2: the recheck for a service identity)
 ---
 
 # ADR-003 — Workstation inference boundary
