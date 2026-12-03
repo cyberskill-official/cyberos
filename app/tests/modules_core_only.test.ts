@@ -214,6 +214,15 @@ describe.each([
     const off = await res(enablement(req("POST", { enabled: false, requestId: randomUUID() }), ctx({ profileId: id })));
     expect(off).toMatchObject({ status: 200, body: { status: "disabled", enabled: false } });
     expect(await q(`select enabled from profiles where id = $1`, [id])).toEqual([{ enabled: false }]);
+    // a cloud profile puts a key slot on the AI tab: its Organization is plain text with the states the page read, never a link to
+    // an entry help does not list (review round 5, Low-1: the page must pass its states to Term)
+    const cloud = await res(addProfile(req("POST", { name: `core-only-cloud-${randomUUID().slice(0, 8)}`, routeClass: "cloud", adapter: "anthropic",
+      endpoint: "https://api.anthropic.com/v1/messages", modelId: "claude-model-for-tests", tier: "T2", estCostUsd: 0.05,
+      evaluationRef: "sdd/records/evidence/eval/x.json", evaluationSha256: "c".repeat(64), evaluatedAt: "2026-11-20T00:00:00Z", requestId: randomUUID() })));
+    expect(cloud.status, JSON.stringify(cloud.body)).toBe(201);
+    const ai = panel(await admin("ai"), "AI");
+    expect(ai).toContain("<p>Organization key: ");
+    expect(ai).not.toContain('href="/help#term-organization"');
   });
 
   it("the Maintenance tab: S starts recovery and ends it", async () => {
