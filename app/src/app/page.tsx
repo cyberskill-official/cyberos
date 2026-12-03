@@ -12,6 +12,7 @@ import { TERMS } from "@/ui/terms";
 import { TeamLabel } from "@/ui/TeamLabel";
 import { FirstRun, type FirstRunProject, type SetupView } from "@/ui/FirstRun";
 import { NoticeSetting } from "@/ui/NoticeSetting";
+import { HELP_PART_WORDS, helpShows, listWords } from "@/ui/help";
 
 type Resume = { projects: Array<Omit<FirstRunProject, "recent"> & { is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 // a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
@@ -55,10 +56,13 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     count={notAdmitted ? 0 : rvError ? null : turnCount(resume)} admitted={!notAdmitted} hidden={FRAME_ENTRIES.filter((h) => !ok(h))} />;
   // signed in but not admitted (REQ-J01-07 (2)): one statement in place of the work queue, no project list; every refusal elsewhere
   // is unchanged. Unknown (a failed read) is not "not admitted": the queue is shown as before.
+  // what help explains, named from the parts help shows under the same states (helpShows, the one decider; review round 5, Low-2)
+  const helpParts = helpShows(states).parts;
+  const helpSays = helpParts.length === 0 ? null : <> <Link href="/help">Help</Link> explains {listWords(helpParts.map((p) => HELP_PART_WORDS[p].short))}.</>;
   if (notAdmitted) return (<>{frame}
     <main>
       <h1>My work</h1>
-      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted. <Link href="/help">Help</Link> explains the terms, the journey and the roles.</p>
+      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.{helpSays}</p>
     </main></>
   );
   // My work (REQ-J01-06, T-UX01-04): every item of the home view in three groups, one sentence each (composed in @/ui/steps from the

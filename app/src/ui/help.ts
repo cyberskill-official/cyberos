@@ -5,7 +5,8 @@
 // the others are listed as read. termListed is the one decider of whether a term has an entry in help: a screen links a term to
 // help only while it does (Term), so no link names an entry help does not show (T-MOD01-02, review round 4, M-1).
 import type { Term } from "@/ui/terms";
-import { MODULES, shownState, type ModuleEntry, type ModuleStates } from "@/domain/modules";
+import { MODULES, offeredIn, shownState, type ModuleEntry, type ModuleStates } from "@/domain/modules";
+import { ROLES, coreOnly, type Role } from "@/ui/roles";
 
 /** The terms help lists: a core entry's always, a switchable module's only while its state is `on`. */
 export function helpTerms(states: ModuleStates, modules: readonly ModuleEntry[] = MODULES): Term[] {
@@ -15,3 +16,25 @@ export function helpTerms(states: ModuleStates, modules: readonly ModuleEntry[] 
 /** Whether help lists the term under these states (helpTerms, the same read help renders from). */
 export const termListed = (states: ModuleStates, term: string, modules: readonly ModuleEntry[] = MODULES): boolean =>
   helpTerms(states, modules).some((t) => t.term === term);
+
+/** The parts help shows, in its order, under these states (review round 5, Low-2): the one decider for help's own purpose line and
+ *  for any sentence elsewhere that says what help explains. The glossary while it lists a term (helpTerms); the journey while the
+ *  module of help's example is on; the roles while one is listed, by its glossary term or in its core-only form (coreOnly). */
+export type HelpPart = "terms" | "journey" | "roles";
+export function helpShows(states: ModuleStates, modules: readonly ModuleEntry[] = MODULES): { terms: Term[]; journey: boolean; roles: Role[]; parts: HelpPart[] } {
+  const terms = helpTerms(states, modules);
+  const journeyModule = modules.find((m) => m.screens.includes("/help/example"));
+  const journey = !journeyModule?.switchable || shownState(states, journeyModule.id) === "on";
+  const offer = (href: string) => offeredIn(states, href, modules);
+  const roles = ROLES.filter((r) => terms.some((t) => t.term === r.term) || coreOnly(r, offer));
+  const parts = ([["terms", terms.length > 0], ["journey", journey], ["roles", roles.length > 0]] as const).filter(([, on]) => on).map(([p]) => p);
+  return { terms, journey, roles, parts };
+}
+/** Words in a list, as help's purpose line has always joined them: "a", "a and b", "a, b, and c". */
+export const listWords = (xs: readonly string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")}${xs.length > 2 ? "," : ""} and ${xs[xs.length - 1]}`;
+/** Each part as help's purpose line names it, and as a sentence that points to help names it. */
+export const HELP_PART_WORDS: Record<HelpPart, { purpose: string; short: string }> = {
+  terms: { purpose: "the words the screens use", short: "the terms" },
+  journey: { purpose: "the stages a package goes through with who acts at each", short: "the journey" },
+  roles: { purpose: "what each role does", short: "the roles" },
+};

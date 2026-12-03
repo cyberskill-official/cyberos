@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { currentUserId } from "@/db/server";
 import { MODULES, offeredIn } from "@/domain/modules";
-import { helpTerms } from "@/ui/help";
+import { HELP_PART_WORDS, helpShows, listWords } from "@/ui/help";
 import { frameData, hiddenWhy, moduleStatesNow } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
 import { explainOf, termId } from "@/ui/terms";
 import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, type Screen } from "@/ui/steps";
 // a role's sentence is its glossary term's (roleSentence; tests/ui/roles holds every role's term in the glossary)
-import { ROLES, coreOnly, layoutOf, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
+import { layoutOf, roleDoes, roleSentence, type LayoutScreen } from "@/ui/roles";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
@@ -39,26 +39,23 @@ export default async function Help({ searchParams }: { searchParams?: Promise<{ 
   // the states read once (DEC-248 clause 2): help's terms, its example links and the frame's entries all use this read
   const states = await moduleStatesNow();
   const frame = await frameData(states);
-  const terms = helpTerms(states);
+  // the parts help shows, decided once (helpShows; review round 5, Low-2): the terms of the modules that are on; the journey, which
+  // belongs to the module of help's example (REQ-MOD-02 gives both to SDD), while that module is on; a role while its glossary term
+  // is listed (every role's sentence is its term's) or while it is in its core-only form, which the roles part, the core's, describes
+  // whatever the states (T-MOD01-03, review round 1, L1; review round 4, M-1)
+  const { terms, roles, parts } = helpShows(states);
   // a term's or a role's core-only form while what its full one names is not offered, from the same read (review round 2, L1)
   const offer = (href: string) => offeredIn(states, href);
   const current = typeof q.stage === "string" && Object.hasOwn(STAGES, q.stage) ? q.stage : null;
-  // the journey belongs to the module of help's example (REQ-MOD-02 gives both to SDD): listed only while that module is on, as its
-  // terms are; a role is listed while its glossary term is (every role's sentence is its term's), or while it is in its core-only
-  // form, which the roles part, the core's, describes whatever the states (T-MOD01-03, review round 1, L1; review round 4, M-1)
   const journeyModule = MODULES.find((m) => m.screens.includes("/help/example"));
   const journeyHidden = journeyModule?.switchable ? hiddenWhy(states, journeyModule) : null;
-  const journey = journeyHidden === null;
-  const roles = ROLES.filter((r) => terms.some((t) => t.term === r.term) || coreOnly(r, offer));
   // a module whose state could not be read is treated as off (shownState); help says so, and lists the others as read. Off or
   // unread is decided by hiddenWhy, as on every other screen (review round 4, L-2)
   const failed = MODULES.some((m) => m.switchable && hiddenWhy(states, m)?.why === "unread");
   const unread = failed ? <p>Which modules are on could not be read just now, so what belongs to them is not shown; try again shortly.</p> : null;
   // the purpose line names only the parts the page shows (review round 4, L-3)
-  const parts = [terms.length > 0 && "the words the screens use", journey && "the stages a package goes through with who acts at each",
-    roles.length > 0 && "what each role does"].filter((x): x is string => !!x);
   const purpose = parts.length === 0 ? "What each part describes, once the modules that give it are on."
-    : cap(parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")}${parts.length > 2 ? "," : ""} and ${parts[parts.length - 1]}`) + ".";
+    : cap(listWords(parts.map((p) => HELP_PART_WORDS[p].purpose))) + ".";
   return (
     <Shell frame={frame}>
       <h1>Help</h1>
