@@ -2,7 +2,7 @@
 id: REV-SDD-026-1
 title: Revision v0.26.1 - change manifest (the operator's upgrade a declared core writer; the lock order stated)
 date: 2026-12-03
-status: package candidate 4, review rounds 1 to 3 answered (§5); not approved
+status: package candidate 5, review rounds 1 to 4 answered (§5); not approved
 derives_from: DEC-361 (Stephen: fix now, through a revision, MOD-01 review round 6 M2); DEC-360 (Gate 1 of revision v0.26); SDD-MOD-01 review round 3 M-A (lock order); REQ-MOD-05
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0261-2026-12-03
@@ -38,7 +38,7 @@ The settled rule (ADR-014 point 4). A core writer is accepted in one of two ways
 
 Why no request can take that role. The deployed application reaches the database only through PostgREST, which logs in as `authenticator` and sets the role `service_role` for each request. A security-definer function changes `current_user` but not the `role` setting, and PostgreSQL refuses `SET ROLE` inside one, so no function a route calls can move its session to the owner's role. The application holds no owner credential: in `app/`, only the installer (`app/installer/*.mjs`) and the operator's scripts (`app/scripts/bootstrap-load.mjs`, `readonly-checks.mjs`, `schema-snapshot.mjs`) open direct connections, all with the database password the operator supplies (checked 2026-12-03 on `impl/sdd-mod-01` at 572aed501).
 
-Why the rule reads the role setting and not only `session_user`. The staging suite logs in as the owner; a rule on `session_user` alone could only be tested there with a second login. With the role setting, a test stands for a route by setting the role `service_role`, as PostgREST does, with no new login. The existing backstop tests do not do that yet: they write as the login role (the owner on staging, a superuser on PGlite), which the new rule accepts, so the build moves them to `service_role` (review round 1, M1; T-MOD01-03, plan row MOD-03). The TRUNCATE case changes meaning: the owner's role passes it, and every other role is refused by PostgreSQL before any trigger: by privilege, and on `deliveries`, where `service_role` keeps the privilege (0016, 0073), by the foreign key from `submissions` (with CASCADE, by privilege on `submissions`). Every other test expecting `[module:sdd:off]` from the database moves to `service_role` as well.
+Why the rule reads the role setting and not only `session_user`. The staging suite logs in as the owner; a rule on `session_user` alone could only be tested there with a second login. With the role setting, a test stands for a route by setting the role `service_role`, as PostgREST does, with no new login. The existing backstop tests do not do that yet: they write as the login role (the owner on staging, a superuser on PGlite), which the new rule accepts, so the build moves them to `service_role` (review round 1, M1; T-MOD01-03, plan row MOD-03). The TRUNCATE case changes meaning: the owner's role passes the module guard (`forbid_truncate` still applies on the tables 0064 and 0073 guard), and under `service_role` a TRUNCATE of every guarded table is refused and leaves the table unchanged, by the guard where the role holds the privilege or by PostgreSQL before it (privilege, or a foreign key such as `submissions`' to `deliveries`); the test asserts the refusal, not which layer gave it, because privileges differ between PGlite and the hosted platform. Every other test expecting `[module:sdd:off]` from the database moves to `service_role` as well.
 
 Why the upgrade has no mark of its own (the analyst's choice, departing from the wording first proposed). The proposal was that the apply transaction set `cyberos.core_write = 'upgrade'`. The installer's apply step pushes the release's migrations through the pinned Supabase CLI (ADR-009, `app/installer/apply.mjs`, step "push"), which opens its own transactions; apply cannot add a statement to them without changing the migration files, whose bytes the signed release fixes and apply checks by SHA-256 just before the push. Passing the setting as a startup option of the CLI's connection would depend on the connection pooler forwarding it, which nothing here proves. The owner's role is what makes either mark unforgeable, so the rule rests on it alone; the restore keeps the mark it already sets, which changes nothing the trigger decides. The upgrade's entry stays in `coreWriters` so that the declaration lists every writer.
 
@@ -96,6 +96,13 @@ What the build changes after Gate 1 (SDD-MOD-01, not this package). `modules.ts`
 | L-b TRUNCATE in the trigger's events | ADR-014 point 4 |
 | L-c the owner passes the module guard only | `forbid_truncate` still applies, in the three places |
 | L-d ADR-015's citation | ADR-016 points 2, 3 and 5 |
+
+**Round 4** (confirmation, separate agent, on 3254a3919; round-4.md): round 3 fixed except the new privilege claim; no high, 1 medium, 1 low. Answered in candidate 5:
+
+| Finding | Answer |
+|---|---|
+| M-1 `service_role` holds TRUNCATE on most guarded tables on the platform | Restated without per-environment privilege claims: under `service_role` every guarded table's TRUNCATE is refused and the table unchanged, by the guard or before it. ADR-014 point 4, row MOD-03, T-MOD01-03, §2. The 0144 comment is the build's to correct |
+| L-1 §2's qualifier | Added |
 
 ## 6. Risks of approving in one-person mode (DEC-350)
 
