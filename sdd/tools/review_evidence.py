@@ -310,6 +310,12 @@ class ReviewRefused(ConfigRefused):
     """The pull request would merge an sdd/sdd.toml whose [review] review_config refuses (review round 4, M1)."""
 
 
+class NotRegular(ConfigRefused):
+    """The pull request would merge something at sdd/sdd.toml that is not a regular file: a symlink (mode 120000, a blob
+    to git holding its target string), a directory or a submodule (review round 6, H1, L1). Every later run reads the
+    file from the base checkout, so it is refused whatever the approvals, as governed_paths.py refuses one."""
+
+
 class ConfigUnfetched(ConfigRefused):
     """sdd/sdd.toml is among the changed paths but git cannot read its object (review round 5, M1): neither refusal
     nor the off-line test can be judged, so the check fails and asks for a re-run; an approval does not change it."""
@@ -371,17 +377,46 @@ def review_refusal(before, after):
     return None
 
 
+REGULAR = ("100644", "100755")
+
+
+def _entry(root, rev, rel):
+    """(mode, type) of `rel`'s tree entry in `rev` (a commit or a tree), as `git ls-tree` names them, or None when `rev`
+    has no such path. Read from the tree alone, so a blob a partial clone cannot fetch still shows here. Raises
+    ConfigUnreadable when git cannot read `rev`."""
+    out = _git_bytes(root, "ls-tree", "-z", "--full-tree", rev, "--", rel)
+    if out is None:
+        raise ConfigUnreadable(f"git cannot read {rev} in {root}")
+    for rec in out.split(b"\0"):
+        meta, _, name = rec.partition(b"\t")
+        if name.decode("utf-8", "replace") == rel:
+            mode, kind = meta.decode("ascii", "replace").split()[:2]
+            return mode, kind
+    return None
+
+
 def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
-    """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two).
-    Raises ConfigRefused when the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal), or one whose
-    [review] review_config refuses (review_refusal), both judged against the base tip `base_rev` (default
-    `before_rev`): the file that decides the next run (review round 5, L1). ConfigUnfetched when git cannot read the
-    object of either file; ConfigUnreadable when git cannot read a revision."""
+    """The guarded paths among `changed` (sdd/sdd.toml only when more than its off line changed between the two, its
+    mode included: 100644 to 100755 is a change). Raises NotRegular when what `after_rev` holds at sdd/sdd.toml is not
+    a regular file (a symlink, a directory, a submodule), read from its tree entry before any blob; ConfigRefused when
+    the sdd/sdd.toml of `after_rev` is one kit.py refuses (pin_refusal), or one whose [review] review_config refuses
+    (review_refusal), both judged against the base tip `base_rev` (default `before_rev`): the file that decides the
+    next run (review round 5, L1). ConfigUnfetched when git cannot read the object of a regular file it names;
+    ConfigUnreadable when git cannot read a revision. A directory or a submodule at sdd/sdd.toml in `before_rev` or
+    `base_rev` reads as no file there."""
     out = [p for p in KIT_GUARDED if p in changed]
     if CONFIG_REL in changed:
+        after_entry = _entry(root, after_rev, CONFIG_REL)
+        if after_entry is not None and (after_entry[1] != "blob" or after_entry[0] not in REGULAR):
+            mode, kind = after_entry
+            raise NotRegular(f"{CONFIG_REL} is not a regular file (mode {mode} {kind})")
+        before_entry = _entry(root, before_rev, CONFIG_REL)
+        base_same = base_rev in (None, before_rev)
+        base_entry = before_entry if base_same else _entry(root, base_rev, CONFIG_REL)
+        read = lambda rev, entry: _blob(root, rev, CONFIG_REL) if entry is not None and entry[1] == "blob" else None
         try:
-            before, after = _blob(root, before_rev, CONFIG_REL), _blob(root, after_rev, CONFIG_REL)
-            base = before if base_rev in (None, before_rev) else _blob(root, base_rev, CONFIG_REL)
+            before, after = read(before_rev, before_entry), read(after_rev, after_entry)
+            base = before if base_same else read(base_rev, base_entry)
         except BlobUnreadable as e:
             raise ConfigUnfetched(f"cannot read {CONFIG_REL} as this pull request would merge it: {e}; re-run") from None
         refusal = pin_refusal(base, after)
@@ -390,7 +425,7 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
         refusal = review_refusal(base, after)
         if refusal:
             raise ReviewRefused(refusal)
-        if not only_off_changed(before, after):
+        if before_entry != after_entry or not only_off_changed(before, after):
             out.append(CONFIG_REL)
     return out
 
@@ -400,8 +435,11 @@ def guarded_changes(base, head, root=None):
     base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the
     base tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change. On a
     git without --write-tree (before 2.38), a guarded path counts as changed when head's copy differs from its copy at
-    any merge base. Raises ConfigRefused when the sdd/sdd.toml that would land is one kit.py, or review_config,
-    refuses."""
+    any merge base, and the refusals (kit.py's, review_config's, a path that is not a regular file) judge head's own
+    sdd/sdd.toml, not the file the merge would land: a change the base branch made since the merge base that the
+    merge would combine with head's is not seen by them (review round 6, L3). Raises ConfigRefused when the
+    sdd/sdd.toml that would land (head's, on the fallback) is one kit.py, or review_config, refuses, or is not a
+    regular file."""
     import sdd_config
     root = Path(root) if root else sdd_config.ROOT
     try:
@@ -449,6 +487,12 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
         return False, [f"kit off since {since}, but review-evidence {e}",
                        "review-evidence: failed — this pull request changes sdd/sdd.toml and git could not read the file, "
                        "so whether it may merge cannot be judged; re-run this check (an approval does not change this)"]
+    except NotRegular as e:
+        return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
+                       f"merge it: {e}",
+                       "review-evidence: failed — every later run of the gate and of review-evidence reads sdd/sdd.toml "
+                       "from the base branch as a regular file, and a symlink, a directory or a submodule there is not "
+                       "one; make it a regular file in this pull request (an approval does not change this)"]
     except ReviewRefused as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",
