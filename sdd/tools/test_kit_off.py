@@ -20,9 +20,12 @@ approval, passes with one; exempt author: passes with none) and merges; the upda
 request that breaks a records rule passes `gate` and `review-evidence` with no approval, both logs naming the commit
 that turned the kit off, and merges; each protected change (a [kit] pin key, sdd/kit.py, each of the three workflow
 files, an [enforcement], [roles] and [review] value, custody.baselines, approved.paths) still fails `review-evidence`
-without an approval and passes with one, for a non-exempt and an exempt author; the pull request that turns the kit on
-again changes only the off setting and passes with no approval; the first push after its merge runs every check and
-fails on the broken row. Every record, the pin and the installer are compared byte for byte, and no run writes a file.
+without an approval and passes with one, for a non-exempt and an exempt author; a pull request that would merge an
+sdd/sdd.toml kit.py refuses (off = false, a broken pin) fails `review-evidence` even approved; a pull request opened
+while off passes both; the pull request that turns the kit on again changes only the off setting and passes with no
+approval; the first push after its merge runs every check and fails on the broken row, and the pull request opened
+while off, re-run, is checked in full by both. The `review-evidence` checkout is a partial clone (--filter=blob:none),
+as actions/checkout makes one for a sparse checkout. Every record, the pin and the installer are compared byte for byte, and no run writes a file.
 
   python3 -m unittest sdd/tools/test_kit_off.py
   SDD_FORCE_TOML_FALLBACK=1 python3 -m unittest sdd/tools/test_kit_off.py   # as on Python 3.10 (no tomllib)
@@ -210,6 +213,7 @@ class Host:
                            capture_output=True, text=True, timeout=300, env=self.env())
         if r.returncode != 0: raise RuntimeError(f"sdd_init init failed:\n{r.stdout}{r.stderr}")
         git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        git(self.origin, "config", "uploadpack.allowFilter", "true")   # the partial clone of a sparse checkout
         git(work, "init", "-q", "-b", "main")
         git(work, "add", "-A"); git(work, "commit", "-q", "-m", "sdd: kit")
         git(work, "push", "-q", str(self.origin), "main")
@@ -270,23 +274,26 @@ class Host:
     def checkout(self, ref=None, merge=None, sparse=None):
         self.runs += 1
         d = self.tmp / f"run-{self.runs}"
-        git(self.tmp, "clone", "-q", "--no-checkout", str(self.origin), str(d))
-        if sparse:
+        if sparse:   # actions/checkout with sparse-checkout makes a partial clone: blobs are fetched when read
+            git(self.tmp, "clone", "-q", "--no-checkout", "--filter=blob:none", self.origin.as_uri(), str(d))
             git(d, "sparse-checkout", "set", "--no-cone", *sparse)
+        else:
+            git(self.tmp, "clone", "-q", "--no-checkout", str(self.origin), str(d))
         git(d, "checkout", "-q", "--detach", ref)
         if merge:   # refs/pull/N/merge: the head merged into the base
             git(d, "merge", "-q", "--no-ff", "-m", "merge", merge)
         return d
 
-    def pr_context(self, n):
+    def pr_context(self, n, base=None):
         pr = self.prs[n]
-        base = self.main_sha()
+        base = base or self.main_sha()
         return {"event_name": "pull_request", "base_ref": "main", "repository": PROJECT["repository"], "token": "fake-token",
                 "event": {"pull_request": {"number": str(n), "user": {"login": pr["author"]},
                                            "base": {"ref": "main", "sha": base}, "head": {"sha": pr["head"]}}}}
 
-    def gate_pr(self, n):
-        ctx = self.pr_context(n)
+    def gate_pr(self, n, base=None):
+        """`base`: the base commit the event recorded (a re-run keeps it; the gate's kit step reads the branch's tip)."""
+        ctx = self.pr_context(n, base)
         co = self.checkout(ctx["event"]["pull_request"]["base"]["sha"], merge=self.prs[n]["head"])
         ctx["sha"] = git(co, "rev-parse", "HEAD")
         return self.run("sdd-gate.yml", "gate", ctx, co, extra={"GITHUB_BASE_REF": "main"})
@@ -487,6 +494,21 @@ class KitOffSequence(unittest.TestCase):
                 h.review(n, APPROVER)   # neither author is the approver
                 cls.protected[(name, author)] = (without, h.review_evidence(n))
 
+        # 3b. a pull request kit.py would refuse after the merge fails whatever its approvals (review round 2, M1)
+        cls.refused = {}
+        for name, edit in {"off = false": _sub(OFF, "off = false\n"), "broken pin": _sub(PIN["sha256"], "xyz")}.items():
+            h.branch("refused-" + name.replace(" ", "-").replace("=", "is"), {"sdd/sdd.toml": edit})
+            n = h.open_pr(WRITER, "refused-" + name.replace(" ", "-").replace("=", "is"))
+            h.review(n, APPROVER)
+            cls.refused[name] = h.review_evidence(n)
+
+        # 3c. a pull request opened while off, still open when the kit is turned on again (review round 2, L2)
+        h.branch("pending", {"docs/pending.md": "opened while the kit is off\n"})
+        pending = h.open_pr(WRITER, "pending")
+        cls.pending_base = h.main_sha()
+        r["pending gate, off"] = h.gate_pr(pending)
+        r["pending review, off"] = h.review_evidence(pending)
+
         # 4. the pull request that turns the kit on again changes only the off setting
         h.branch("turn-on", {"sdd/sdd.toml": lambda t: t.replace(OFF, "", 1)})
         on = h.open_pr(WRITER, "turn-on")
@@ -495,6 +517,9 @@ class KitOffSequence(unittest.TestCase):
         cls.before_on = h.main_sha()
         cls.on_merge = h.merge(on)
         cls.kept_after = kept(h, "main")
+        # the pull request opened while off, re-run after the merge: both checks run in full
+        r["pending gate, re-run"] = h.gate_pr(pending, base=cls.pending_base)
+        r["pending review, re-run"] = h.review_evidence(pending)
 
         # 5. the first push after it runs every check in full
         r["first push"] = h.gate_push()
@@ -575,7 +600,31 @@ class KitOffSequence(unittest.TestCase):
             self.assertRun(self.r[key], True)
             self.assertIn(self.since(), self.r[key].text)
         self.assertIn("changes nothing the review rule still covers", self.r["on review"].text)
-        self.assertEqual(self.host.prs[max(self.host.prs)]["reviews"], [])   # merged with no review at all
+        on = [n for n, pr in self.host.prs.items() if pr["branch"] == "turn-on"]
+        self.assertEqual([self.host.prs[n]["reviews"] for n in on], [[]])   # merged with no review at all
+
+    def test_a_configuration_kit_py_refuses_fails_while_off_even_approved(self):   # review round 2, M1
+        self.assertEqual(sorted(self.refused), ["broken pin", "off = false"])
+        for name, run in self.refused.items():
+            with self.subTest(name):
+                self.assertRun(run, False)
+                self.assertIn(self.since(), run.text)
+                self.assertIn("kit.py refuses sdd/sdd.toml as this pull request would merge it", run.text)
+                self.assertIn("would stop at `kit.py install`", run.text)
+
+    def test_a_pull_request_opened_while_off_is_checked_in_full_when_re_run_after_turning_on(self):   # round 2, L2
+        for key in ("pending gate, off", "pending review, off"):
+            self.assertRun(self.r[key], True)
+            self.assertIn(self.since(), self.r[key].text)
+        gate, review = self.r["pending gate, re-run"], self.r["pending review, re-run"]
+        self.assertNotEqual(self.pending_base, self.on_merge)   # the re-run keeps the base the event recorded
+        for run in (gate, review):
+            self.assertRun(run, False)
+            self.assertNotIn("kit off since", run.text)
+        self.assertIn("kit: on", gate.text)
+        self.assertEqual(gate.outcomes["Records check"], "failure")
+        self.assertRegex(gate.text, r"FAIL: decisions not in the standing register.*DEC-001")
+        self.assertIn("waiting for an approval on the head commit", review.text)
 
     def test_the_first_push_after_turning_on_runs_every_check_and_fails_on_the_broken_row(self):
         run = self.r["first push"]
@@ -607,7 +656,7 @@ class KitOffSequence(unittest.TestCase):
         self.assertEqual(self.host.show(self.before_on, "sdd/sdd.toml"), self.host.show(self.start, "sdd/sdd.toml") + OFF.encode())
 
     def test_no_run_writes_a_file(self):
-        runs = list(self.r.values()) + [x for pair in self.protected.values() for x in pair]
+        runs = list(self.r.values()) + [x for pair in self.protected.values() for x in pair] + list(self.refused.values())
         for run in runs:
             with self.subTest(run=f"{run.workflow} {run.event}"):
                 installed = {k for k in run.after if k.startswith(".sdd/kit/")}
