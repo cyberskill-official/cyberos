@@ -21,9 +21,11 @@
 # would merge an sdd/sdd.toml whose pin or off setting kit.py refuses fails whatever its approvals: every later run
 # of both checks would stop at `kit.py install`. So does one that would merge an sdd/sdd.toml whose [review] this
 # check would refuse (a [review] problem, or a file it cannot read), or that deletes sdd/sdd.toml or puts anything but
-# a regular file there (a symlink, a directory, a submodule): every later run of review-evidence would fail on it (on a
-# symlink, the runs that read it the other way). When git cannot read the pull request's sdd/sdd.toml at all,
-# the check fails and asks for a re-run. A run made while the
+# a regular file there (a symlink, a directory, a submodule): every later run that reads it would fail (for a symlink,
+# the runs that read the checkout or those that read with git show, depending on its target). When git reads the pull
+# request's head and the merge but cannot read sdd/sdd.toml in them (in CI, a failed fetch of the file in the partial
+# clone), the check fails and asks for a re-run. When git cannot fetch or read the head, the review rule applies with
+# no author exempt and the refusals above are not judged. A run made while the
 # kit was off stays green until it runs again: after the pull request that turns the kit on again merges, re-run
 # review-evidence and the gate on every open pull request into the working branch.
 # It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;

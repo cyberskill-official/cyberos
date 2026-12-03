@@ -316,9 +316,10 @@ class NotRegular(ConfigRefused):
     to git holding its target string), a directory or a submodule (review round 6, H1, L1). git show reads a symlink as
     its target string and the checkout reads the file it points to, so the two disagree: a symlink whose target is the
     file's text breaks what reads the checkout (the gate on a push, the weekly kit-update job, local tools), and one
-    that points at a copy breaks what reads with git show (review-evidence, the gate's install on a pull request)
-    (review round 8, L1). For a directory or a submodule git show fails too. So it is refused whatever the approvals,
-    as governed_paths.py refuses one (review round 7, L2)."""
+    that points at a copy breaks what reads with git show (review-evidence, and the gate's install and kit-state
+    steps) (review round 8, L1; review round 9, L4). For a directory or a submodule there is no file to read (git show
+    prints a tree listing or fails) (review round 9, L2). So it is refused whatever the approvals, as governed_paths.py
+    refuses one (review round 7, L2)."""
 
 
 class ConfigUnfetched(ConfigRefused):
@@ -503,9 +504,10 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
                        "review-evidence: failed — git show reads a symlink as its target string and the checkout reads "
                        "the file it points to, so the two disagree: a symlink whose target is the file's text breaks what "
                        "reads the checkout (the gate on a push, the weekly kit-update job, local tools), and one that "
-                       "points at a copy breaks what reads with git show (review-evidence, the gate's install on a pull "
-                       "request); git show cannot read a directory or a submodule at all; make it a regular file in this "
-                       "pull request (an approval does not change this)"]
+                       "points at a copy breaks what reads with git show (review-evidence, and the gate's install and "
+                       "kit-state steps); for a directory or a submodule there is no file to read (git show prints a "
+                       "tree listing or fails); make it a regular file in this pull request (an approval does not "
+                       "change this)"]
     except ReviewRefused as e:
         return False, [f"kit off since {since}, but review-evidence refuses sdd/sdd.toml as this pull request would "
                        f"merge it: {e}",
