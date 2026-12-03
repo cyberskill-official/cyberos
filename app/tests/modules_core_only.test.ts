@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { ReactElement } from "react";
 import { AUTH_COOKIE, FakeAuth, as, authEnv, boot, cookieHeader, ctx, makeSession, req, res, serverMock, state } from "./api/_harness";
 import { asRole, U } from "./db";
+import { refusalSentence } from "@/ui/refusal";
 
 // the routes and pages read the PGlite harness client; the sign-in callback alone (global flag) gets the real service client, whose
 // requests the stubbed fetch below answers against the same database, as tests/api/first_owner.test.ts does
@@ -149,20 +150,31 @@ describe.each([
     expect(await q(`select count(*)::int as n from memberships where user_id = $1 and effective_to is null`, [member])).toEqual([{ n: 0 }]);
   });
 
-  it("end of admission refused for a current approver: while SDD is off the refusal adds that SDD must be switched on first (review round 3, L-D)", async () => {
+  it("end of admission refused for a current approver: one sentence with one remedy, which while SDD is off leads with switching SDD on (review round 3, L-D; review round 4, L-1)", async () => {
     const approver = randomUUID();
     await setState("sdd", "on");
     await q(`insert into users (id, email, admitted_at, admitted_by) values ($1, $2, now(), $3)`, [approver, `approver.${approver.slice(0, 6)}@${DOMAIN}`, U.stephen]);
     await q(`select create_project($1, $2, $3, $4)`, [`core-only-${approver.slice(0, 8)}`, approver, U.stephen, randomUUID()]);
     const end = () => res(endAdmission(req("DELETE", { reason: "Left the organization", requestId: randomUUID() }), ctx({ userId: approver })));
+    const shown = (r: { status: number; body: unknown }) => refusalSentence({ ok: false, status: r.status, data: r.body });
+    const kept = "That person is the current approver of a project; appoint a replacement first, so no project is left without one.";
     const on = await end();
     expect(on).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
-    expect(on.body.message).toBe("That person is the current approver of a project; appoint a replacement first, so no project is left without one");
+    expect(shown(on)).toBe(kept);
     await setState("sdd", "off");
     const off = await end();
     expect(off).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
-    expect(off.body.message).toBe("That person is the current approver of a project; appoint a replacement first, so no project is left without one. "
-      + "SDD is off on this installation: switch it on, on the Organization screen's Modules tab, to do that");
+    expect(off.body.message).toBe("That person is the current approver of a project; switch SDD on, on the Organization screen's Modules tab, then appoint a replacement");
+    expect(shown(off)).toBe(`${off.body.message}.`);
+    // SDD's state unread by the route (its module_state read fails): the refusal as with SDD on, never said as off
+    const db = state.db!; const query = db.query.bind(db);
+    db.query = (async (sql: string, p?: unknown[]) => /^select module_state\(p_module => \$1\) as r$/.test(sql) ? Promise.reject(new Error("connection terminated unexpectedly")) : query(sql, p)) as typeof db.query;
+    try {
+      const unread = await end();
+      expect(unread).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
+      expect(shown(unread)).toBe(kept);
+    } finally { db.query = query; }
+    for (const r of [on, off]) expect(shown(r).split(/[.;] /).length, shown(r)).toBe(2);   // what happened; one remedy, no generic one
     expect(await q(`select admitted_at is not null as admitted from users where id = $1`, [approver])).toEqual([{ admitted: true }]);
   });
 

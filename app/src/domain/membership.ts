@@ -129,15 +129,19 @@ export const ADMISSION_END_REFUSALS = {
 } as const;
 export type AdmissionEndRefusal = keyof typeof ADMISSION_END_REFUSALS;
 /** The refusals cleared by an act of SDD's (appointing an approver, designating an evidence reviewer), refused while SDD is off
- *  (review round 3, L-D). */
-export const ADMISSION_END_SDD_ACTS: readonly AdmissionEndRefusal[] = ["approver", "evidence-reviewer"];
-/** A refusal's sentence. `sddState` is SDD's state as the server answered it for this request (module_state; null when it could not
- *  be read): only while it is off does a refusal cleared by an SDD act add that SDD must be switched on first. */
+ *  (review round 3, L-D), each with that act as its remedy. */
+export const ADMISSION_END_SDD_ACTS: Partial<Record<AdmissionEndRefusal, string>> = {
+  approver: "appoint a replacement",
+  "evidence-reviewer": "designate a replacement",
+};
+/** A refusal's sentence, one sentence with one remedy (review round 4, L-1). `sddState` is SDD's state as the server answered it for
+ *  this request (module_state; null when it could not be read): only while it is off does a refusal cleared by an SDD act lead
+ *  with switching SDD on, then that act. */
 export function admissionEndMessage(reason: AdmissionEndRefusal, sddState: "on" | "off" | null): string {
-  const base = ADMISSION_END_REFUSALS[reason];
-  return sddState === "off" && ADMISSION_END_SDD_ACTS.includes(reason)
-    ? `${base}. SDD is off on this installation: switch it on, on the Organization screen's Modules tab, to do that`
-    : base;
+  const act = ADMISSION_END_SDD_ACTS[reason];
+  return sddState === "off" && act
+    ? `${ADMISSION_END_REFUSALS[reason].split(";")[0]}; switch SDD on, on the Organization screen's Modules tab, then ${act}`
+    : ADMISSION_END_REFUSALS[reason];
 }
 export type AdmissionEndResult =
   | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; requests_ended: number; keys_removed: number }
