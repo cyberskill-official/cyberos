@@ -32,6 +32,11 @@ import { configDigest } from "../../connector/assurance.ts";
 const SERVER = "https://sdd.test";
 const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "qwen3-8b" };
 const rid = () => randomUUID();
+// Against hosted Postgres each route call is a few network round trips, run one at a time (the harness's serial queue): a
+// renewal every 50 ms would queue faster than it drains and hold up the calls after the job. Renew each second there, and keep
+// the runtime call long enough for at least two renewals.
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+const RENEW_MS = REMOTE ? 1000 : 50;
 type Handler = (r: Request) => Promise<Response>;
 
 /** Route the connector's server calls to the real handlers; `hook` may observe or drop a response. */
@@ -78,9 +83,9 @@ const answer = (content: unknown, extra: Record<string, unknown> = {}) => () => 
 let profile: string; let conversation: string;
 const store = memoryStore();
 const server = (hook?: (path: string, r: Response) => Response | null) => serverClient(SERVER, () => store.get(SERVER), serverFetch(hook));
-async function queueJob(profileId = profile): Promise<string> {
+async function queueJob(profileId = profile, conversationId = conversation): Promise<string> {
   as(U.demo);
-  const q = await res(inferencePost(req("POST", { conversationId: conversation, profileId, requestId: rid() }))); expect(q.status).toBe(202);
+  const q = await res(inferencePost(req("POST", { conversationId, profileId, requestId: rid() }))); expect(q.status).toBe(202);
   return q.body.job_id;
 }
 async function claimed(): Promise<Claimed> { const c = await server().claim(); expect(c.status).toBe("claimed"); return c as Claimed; }
@@ -91,10 +96,13 @@ beforeAll(async () => {
   await boot();
   profile = (await state.db!.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('lm-local', 'lmstudio', 'local', 'qwen3-8b', true, 'T1') returning id`)).rows[0].id;
   await state.db!.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, profile, U.stephen]);
-  as(U.demo);
-  const d = (await res(draftsPost(req("POST", { title: "D", requestId: rid() }), ctx({ projectId: state.project })))).body.draft_id;
-  conversation = (await res(conversationsPost(req("POST", { draftId: d, intent: "i", requestId: rid() }), ctx({ projectId: state.project })))).body.conversation_id;
+  conversation = await newConversation("D");
 });
+async function newConversation(title: string): Promise<string> {
+  as(U.demo);
+  const d = (await res(draftsPost(req("POST", { title, requestId: rid() }), ctx({ projectId: state.project })))).body.draft_id;
+  return (await res(conversationsPost(req("POST", { draftId: d, intent: "i", requestId: rid() }), ctx({ projectId: state.project })))).body.conversation_id;
+}
 
 describe("pairing through the connector client", () => {
   it("exchanges the one-time code; the device token goes to the protected store and nowhere else", async () => {
@@ -220,33 +228,37 @@ describe("negative route tests (plan §4.6)", () => {
     const job = await queueJob(); const c = await claimed();
     let renews = 0;
     const blip = server((path, r) => (path.endsWith("/renew") && renews++ === 0 ? new Response(JSON.stringify({ error: "UNAVAILABLE", message: "try again" }), { status: 503 }) : r));
-    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "kept" } })), { delayMs: 300 });
-    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: blip, runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: 50, sleep: async () => {} });
+    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "kept" } })), { delayMs: REMOTE ? 2500 : 300 });
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: blip, runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: RENEW_MS, sleep: async () => {} });
     expect(o.kind).toBe("stored"); expect(renews).toBeGreaterThan(1);
     expect((await jobRow(job)).status).toBe("completed");
   });
   // REC-AUDIT-005 db-discovery-ai-3#4: a 403 about one held job (connector_held_job refuses a membership that ended with
   // ERR_FORBIDDEN) ended `connector run` as "device refused"; it ends that job, and the device goes on claiming
   it("a 403 on the result of one job (membership ended) ends that job as lease lost; the next claim is answered, the device is not dropped", async () => {
-    const job = await queueJob(); const c = await claimed();
-    const base = serverFetch(); let failCalls = 0;
-    const forbidding = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const p = new URL(String(input)).pathname; if (p.endsWith("/fail")) failCalls++;
-      return p.endsWith("/result") ? new Response(JSON.stringify({ error: "FORBIDDEN", message: "FORBIDDEN" }), { status: 403 }) : base(input, init);
-    }) as typeof fetch);
-    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: forbidding, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
-    expect(o).toMatchObject({ kind: "lease_lost", jobId: job }); expect((o as { detail: string }).detail).toMatch(/refused the device \(403/);
-    expect(failCalls).toBe(0); expect(await proposalsFor(job)).toBe(0);
-    const next = await server().claim();   // answered (this device still holds the job until its lease lapses), not refused
-    expect(next.status).toBe("busy");
-    await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());
+    // its own conversation, and its held job ended in finally: a failure here leaves no open job for the later tests
+    const job = await queueJob(profile, await newConversation("403 on the result")); const c = await claimed();
+    try {
+      const base = serverFetch(); let failCalls = 0;
+      const forbidding = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const p = new URL(String(input)).pathname; if (p.endsWith("/fail")) failCalls++;
+        return p.endsWith("/result") ? new Response(JSON.stringify({ error: "FORBIDDEN", message: "FORBIDDEN" }), { status: 403 }) : base(input, init);
+      }) as typeof fetch);
+      const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: forbidding, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
+      expect(o).toMatchObject({ kind: "lease_lost", jobId: job }); expect((o as { detail: string }).detail).toMatch(/refused the device \(403/);
+      expect(failCalls).toBe(0); expect(await proposalsFor(job)).toBe(0);
+      const next = await server().claim();   // answered (this device still holds the job until its lease lapses), not refused
+      expect(next.status).toBe("busy");
+    } finally {
+      if ((await jobRow(job)).status === "claimed") await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());
+    }
   });
   it("revoked pairing mid-job: the renewal fails, the runtime call is aborted, nothing is posted", async () => {
     const job = await queueJob(); const c = await claimed();
     const dev = (await state.db!.query<{ id: string }>(`select device_id as id from inference_jobs where id = $1`, [job])).rows[0].id;
     as(U.demo); expect((await res(revokeRoute(req("DELETE", undefined, `http://test.local/api/v1/devices/${dev}?requestId=${rid()}`), ctx({ deviceId: dev })))).status).toBe(200);
-    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "late" } })), { delayMs: 2000 });
-    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: 50 });
+    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "late" } })), { delayMs: REMOTE ? 5000 : 2000 });
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: RENEW_MS });
     expect(o.kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
     expect((await jobRow(job)).status).toBe("claimed");   // the lease lapses on the server (0030 records it as an availability event)
     await expect(server().claim()).rejects.toThrow(/refused the device/);
@@ -345,8 +357,8 @@ describe("sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-
   });
   it("the requester cancels while the workstation is generating: the lease is lost, the call aborted, nothing posted", async () => {
     const job = await queueJob(); const c = await claimed();
-    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "too late" } })), { delayMs: 2000 });
-    const run = go(c, rt.fetchFn, { renewEveryMs: 50 });
+    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "too late" } })), { delayMs: REMOTE ? 5000 : 2000 });
+    const run = go(c, rt.fetchFn, { renewEveryMs: RENEW_MS });
     as(U.demo); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).status).toBe(200);
     expect((await run).kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
     expect((await viewOf(job)).body).toMatchObject({ state: "cancelled" });
