@@ -414,8 +414,10 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
     expect([...body.matchAll(/pg_advisory_xact_lock\(([^;]*)\);/g)].map((m) => m[1])).toEqual(["hashtextextended('module:events', 0)"]);
     expect([...functionBodies].filter(([, b]) => b.includes("'module:events'")).map(([n]) => n)).toEqual(["publish_event"]);
     // the GOD record's lock (0146) is taken by append_god_entry, before it publishes (tests/god_record.test.ts), and by the holding's
-    // writers of 0147 before their first write (tests/god_grants.test.ts)
-    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential"]);
+    // writers of 0147 before their first write (tests/god_grants.test.ts), by 0148's act functions: propose_god_act and
+    // approve_god_act whole, use_god_act in its shared form, each before its first row lock or write (ADR-015 point 2), and by
+    // 0150's record_god_restore before it reads the head it appends after
+    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential", "use_god_act"]);
   });
   it("publish_event reads the module's state after it takes the stream's lock (review round 2, H1)", () => {
     const body = functionBodies.get("publish_event")!;

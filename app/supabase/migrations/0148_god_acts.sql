@@ -71,9 +71,14 @@
 --                       A person's or an identity's name is quoted the same way (god_quote, through god_statement_label), the
 --                       marker " (an agent)" outside the quotes, each typographic double quote made a plain one first (review
 --                       rounds 8, A-L3, and 9, A-L2 and A-L6). god_quote's list of quote lookalikes is frozen as it is and is
---                       defence in depth only: no such list can be complete, and the control is the screen's structural bound,
---                       which splits each name line at the exact quoting god_quote writes and isolates each name in its own
---                       bounded span, a line that does not parse reported missing (review round 11, B-L1 and B-L2).
+--                       defence in depth only: no such list can be complete. The control is the screen's structural bound, which
+--                       splits each name line at the exact quoting god_quote writes and shows each name as written, its inner
+--                       quotes still doubled, in its own span: the bound covers the markup (a name stays inside its span), the
+--                       direction (its text isolated in <bdi>) and a visible edge (the span outlined), and a line that does not
+--                       parse is reported missing (review rounds 11, B-L1 and B-L2, and 12, M1 and L1). The residual is accepted:
+--                       inside one name, a character that looks like a quote still reads as one. The value lines (part 2's With
+--                       line and each dependent's key) are plain text with no name bound; the screen only isolates their free
+--                       text in <bdi> (review round 12, L3).
 -- god_kind_names()      each record kind the statement may name (any subject kind, any kind god_dependents may list) with its name in
 --                       plain words: god.ts's GOD_RECORD_KIND_NAMES (tested equal, and tested to cover every kind the foreign keys
 --                       reach). A kind without one is refused when the statement is built, never written by its table name (review
@@ -98,12 +103,13 @@
 --                       act waits for that person. A change or delete of a holding's or the owner's record kind is refused
 --                       `[god:not_owner]` (god_owner_record_kinds).
 -- approve_god_act       the GOD record's lock first (ADR-016 point 3; the stream's lock is taken after it, by append_god_entry),
---                       then the act's row, then the subject's row (review round 1, M1); the approver checked (the holder for a person's act, the directing person for an agent's, each an admitted
---                       person; else `[god:statement_not_approved]`) and the statement's digest named (else the same code); the
---                       holding, the subject's digest and the statement built again checked, else the act becomes stale
---                       (`statement_stale`) and nothing else changes; then applying with applying_txid = txid_current() and `cyberos.god_act` naming the act for
---                       the transaction while the operation runs as the holder, the entry appended and the act applied, all in
---                       one transaction. A refusal raised by the operation rolls everything back: the act stays proposed.
+--                       then the act's row, then the subject's row (review round 1, M1); the approver checked (the holder for a
+--                       person's act, the directing person for an agent's, each an admitted person; else
+--                       `[god:statement_not_approved]`) and the statement's digest named (else the same code); the holding, the
+--                       subject's digest and the statement built again checked, else the act becomes stale (`statement_stale`)
+--                       and nothing else changes; then applying with applying_txid = txid_current() and `cyberos.god_act` naming
+--                       the act for the transaction while the operation runs as the holder, the entry appended and the act
+--                       applied, all in one transaction. A refusal raised by the operation rolls everything back: the act stays proposed.
 -- cancel_god_act        the holder or the directing person cancels a proposed act: it changes nothing else and adds no entry.
 -- god_act_view          the act as its holder, its approver and S read it, with what the reader may do.
 -- god_canonical_json    the canonical form of an act's inputs (revision v0.26.2; ADR-016 point 1a): keys in byte order, no whitespace,
@@ -554,10 +560,11 @@ revoke execute on function god_dependents(text, uuid) from public, anon, authent
 
 -- the canonical form of an act's inputs (revision v0.26.2; ADR-016 point 1a): JSON with each object's keys in the byte order of
 -- their UTF-8, no whitespace, arrays in their order, numbers, true, false and null as jsonb writes them, and each string as JSON
--- writes it (to_json) with god_hidden_class's characters, the ones god_one_line removes, also written as \uXXXX (lowercase hexadecimal), so the text is on one line, holds no character
--- that reorders or hides the text around it, and is the same for the same inputs whatever the order they were given in. propose_god_act
--- and approve_god_act write an act's arguments in it on the statement's With line (god_statement), so the statement built again at
--- approval compares equal; T-GOD02-05's queue_inference digests its inputs (god_acts.operation_input) in it.
+-- writes it (to_json) with god_hidden_class's characters, the ones god_one_line removes, also written as \uXXXX (lowercase
+-- hexadecimal), so the text is on one line, holds no character that reorders or hides the text around it, and is the same for the
+-- same inputs whatever the order they were given in. propose_god_act and approve_god_act write an act's arguments in it on the
+-- statement's With line (god_statement), so the statement built again at approval compares equal; T-GOD02-05's
+-- queue_inference digests its inputs (god_acts.operation_input) in it.
 -- the characters a stored text never shows as itself (review round 9, A-L3): the C1 controls (U+007F to U+009F), the Unicode line
 -- and paragraph separators, every format character (general category Cf) and every Default_Ignorable_Code_Point, as Unicode 17
 -- lists them. One class, so god_one_line (each run one space) and god_canonical_json_string (each an escape) treat the same set
@@ -946,7 +953,8 @@ revoke execute on function propose_god_act(text, jsonb, text, text, text, jsonb,
 grant execute on function propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
--- approve (REQ-GOD-04): the GOD record's lock first; approver, holding, subject fingerprint and a delete's statement checked again, else stale
+-- approve (REQ-GOD-04): the GOD record's lock first; approver, holding, subject fingerprint and a delete's statement checked
+-- again, else stale
 create or replace function approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text;

@@ -114,7 +114,7 @@ export const GOD_CODES = {
     clears: "The holder proposes a new act, and its approver approves it.",
     // the use made while another act function's flag is set: the act itself may be usable (review round 9, A-L4)
     also: [{ sentence: "This GOD act cannot be used here: it is used inside another GOD act's work.",
-      clears: "The calling function uses the act outside another GOD act's function." }] },
+      clears: "Nobody at the screen: the code that calls the act calls it outside another GOD act's work." }] },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);

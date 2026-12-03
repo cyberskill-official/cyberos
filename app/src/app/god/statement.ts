@@ -46,7 +46,8 @@ export function isNameLine(title: StatementSection["title"] | null, line: string
 export type NameSegment = { text: string; name: boolean };
 /** A name line split at the exact quoting god_quote writes (review round 11, B-L1 and B-L2): a `"`, then any run of `""` or of
  *  characters other than `"`, then the closing `"`; each name with its `""` read as one `"`. The screen bounds each name by this
- *  structure, never by what its characters look like. A lone `"` outside a name, or a name never closed, does not parse: null. */
+ *  structure, never by what its characters look like. A `"` never closed (the line holds an odd count of `"`) does not parse:
+ *  null. */
 export function nameSegments(line: string): NameSegment[] | null {
   const out: NameSegment[] = [];
   let plain = "", i = 0;
@@ -65,6 +66,16 @@ export function nameSegments(line: string): NameSegment[] | null {
   }
   if (plain) out.push({ text: plain, name: false });
   return out;
+}
+
+/** A value line of part 2 split around its free text (review round 12, L3): the With line's arguments, or a dependent's key between
+ *  its kind and its fingerprint (`<kind> <key>: <sha256>`, as the detail shows it). These lines carry no name bound; the screen only
+ *  isolates the free text in <bdi>. Null for any other line. */
+export function valueSegments(title: StatementSection["title"] | null, line: string): { before: string; free: string; after: string } | null {
+  if (title !== GOD_STATEMENT_PARTS[1]) return null;
+  if (line.startsWith(GOD_STATEMENT_LINE_PREFIXES.with)) return { before: GOD_STATEMENT_LINE_PREFIXES.with, free: line.slice(GOD_STATEMENT_LINE_PREFIXES.with.length), after: "" };
+  const dep = /^(\S+ )(.*)(: [0-9a-f]{64})$/.exec(line);
+  return dep ? { before: dep[1], free: dep[2], after: dep[3] } : null;
 }
 
 /** One part's lines as the screen shows them (AC-55, AC-70; review round 1, H2): `shown` the plain sentences, `detail` the lines

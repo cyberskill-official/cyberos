@@ -68,7 +68,11 @@ describe("the defaults by absence (REQ-MOD-03, AC-MOD-02; plan §22)", () => {
   });
   it("nothing but module_status decides the default: no other function reads module_switches, module_state is its state column, and set_module_state only writes it", () => {
     const readers = [...functionBodies].filter(([, body]) => /\bmodule_switches\b/.test(body)).map(([name]) => name).sort();
-    expect(readers).toEqual(["module_status", "set_module_state"]);
+    // god_kind_names (0148) names the kind and does not read the table: module_switches is one key of its literal map of record
+    // kinds to plain words, and nothing else of its body names it
+    expect(readers).toEqual(["god_kind_names", "module_status", "set_module_state"]);
+    expect([...functionBodies.get("god_kind_names")!.matchAll(/\bmodule_switches\b[^\n]*/g)].map((m) => m[0])).toEqual(['module_switches": "module switches",']);
+    expect(functionBodies.get("god_kind_names")).not.toMatch(/\bfrom\b|\bjoin\b|\bexecute\b/i);
     expect(functionBodies.get("module_state")?.trim()).toBe("select state from module_status(p_module);");
     expect(functionBodies.get("set_module_state")).not.toMatch(/\bfrom\s+module_switches\b/i);
     expect(functionBodies.get("set_module_state")).toMatch(/v_current := module_state\(p_module\)/);
@@ -137,5 +141,31 @@ describe("the history is append-only and the server's alone (ADR-014 point 2)", 
     finally { await q(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]); }
     expect(await count()).toBe(n);
     expect(await state("sdd")).toBe("on");   // reads keep working
+  });
+});
+
+describe("god_dependents reads module_switches only to list a user's dependents (0148; ADR-014 point 2)", () => {
+  // god_dependents reads module_switches through dynamic SQL, never by name: it walks every foreign key to the subject from the
+  // catalog, and module_switches.set_by references users, so a user's dependents include the switch rows that user set. It lists
+  // each row's kind, key and digest and never decides a module's state; the textual guard above cannot see this read, so it is
+  // held here.
+  it("its body never names the table, a module state column or a function that decides a module's state", () => {
+    const body = functionBodies.get("god_dependents")!;
+    expect(body).toMatch(/execute format\('select j, sha from \(select to_jsonb\(t\) as j, module_record_sha256\(t\) as sha from public\.%I t/);
+    expect(body).not.toMatch(/\bmodule_switches\b|\bstate\b|\bmodule_state\b|\bmodule_status\b/);
+    // what it lists of a row is its kind, its key and its digest
+    const listed = [...body.matchAll(/v_(?:out|with) := v_(?:out|with) \|\| jsonb_build_array\(jsonb_build_object\(([^\n]*?)\)\)/g)];
+    expect(listed).toHaveLength(3);
+    for (const m of listed) expect(m[1], m[0]).toMatch(/^'kind', [^,]+, 'key', [^,]+, 'sha256', [a-z_.0-9]+$/);
+  });
+  it("a user's switch rows (written last in this file, after the history checks) are listed as kind, key and digest only, with no state", async () => {
+    const actor = randomUUID();
+    await q(`insert into users (id, email, admitted_at) values ($1, 'switcher@example.test', now())`, [actor]);
+    await q(`insert into module_switches (module, state, set_by, request_id) values ('evolve', 'off', $1, $2)`, [actor, randomUUID()]);
+    const d = (await q<{ d: Array<Record<string, unknown>> }>(`select god_dependents('users', $1) as d`, [actor]))[0].d;
+    const rows = d.filter((x) => x.kind === "module_switches");
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0]).sort()).toEqual(["key", "kind", "sha256"]);
+    expect(JSON.stringify(d)).not.toMatch(/"state"|"off"|"on"/);
   });
 });
