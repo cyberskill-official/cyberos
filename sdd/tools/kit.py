@@ -113,6 +113,20 @@ def _opens_triple(line: str) -> bool:
 
 
 _NOT_TOML_NEWLINES = "\v\f\x1c\x1d\x1e\x85\u2028\u2029"   # str.splitlines breaks on these; TOML does not
+_BARE_CR = re.compile(r"\r(?!\n)")                             # nor is a carriage return outside "\r\n" a newline
+
+
+def _toml_lines(text: str, where) -> list[str]:
+    """The lines of an sdd.toml where TOML has them: split on "\n" alone, one trailing "\r" dropped. A character
+    str.splitlines (or another reader) might break a line on, but TOML does not, is refused, so every line reader here
+    and in sdd_config (_kit_off_problems, loads_subset; test_sdd_config.py holds them equal) sees the same lines."""
+    odd = sorted({c for c in text if c in _NOT_TOML_NEWLINES} | ({"\r"} if _BARE_CR.search(text) else set()))
+    if odd:
+        raise KitError(f"{where}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character outside a \"\\r\\n\" line end "
+                       "is not taken in sdd.toml")
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
 _KIT_HEADER_LIKE = re.compile(r"""\s*\[\[?\s*["']?kit["']?\s*(?:[.\]])""")
 _OFF_KEY_LIKE = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*)?["']?off["']?\s*=""")
 
@@ -123,16 +137,11 @@ def _read_kit_table(text: str, where: str) -> dict | None:
     # or an off line inside a multi-line string as the real thing, so once a line's code (not its comment, not a
     # one-line string) opens one, any later [kit] header or off key is refused. A multi-line string inside [kit]
     # itself is refused below as a line that is not `key = "string"`.
-    # Lines are what TOML calls lines: split on "\n" alone (one trailing "\r" dropped). A character str.splitlines
-    # also breaks on is refused, so this reader never sees a line boundary, or a comment's end, that tomllib does not.
-    odd = sorted({c for c in text if c in _NOT_TOML_NEWLINES})
-    if odd:
-        raise KitError(f"{where}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character is outside what this reader "
-                       "takes (Python 3.10 without tomllib)")
+    # Lines are what TOML calls lines (_toml_lines), so this reader never sees a line boundary, or a comment's end,
+    # that tomllib does not.
     opened = False
     table, inside = None, False
-    for n, line in enumerate(text.split("\n"), 1):
-        line = line[:-1] if line.endswith("\r") else line
+    for n, line in enumerate(_toml_lines(text, where), 1):
         s = line.strip()
         if opened and (_KIT_HEADER_LIKE.match(line) or _OFF_KEY_LIKE.match(line)):
             raise KitError(f"{where}:{n}: a [kit] header or an off key after a multi-line string is outside what this "
@@ -180,7 +189,7 @@ def _off_lines(text: str, where) -> int:
     """How many bare `off = true` lines stand directly under a [kit] header; any other way of writing the setting
     (a quoted key, a dotted key, an inline table) is refused."""
     bare, table = 0, None
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, line in enumerate(_toml_lines(text, where), 1):
         s = line.strip()
         if s.startswith("["):
             m = _HEADER.match(line)
@@ -226,7 +235,7 @@ def _parse_kit(text: str, where) -> dict | None:
 
 def _read_text(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_bytes().decode("utf-8")   # no newline translation: a lone "\r" stays one (_toml_lines)
     except (OSError, UnicodeDecodeError) as e:
         raise KitError(f"cannot read {path}: {e}") from None
 

@@ -1047,6 +1047,27 @@ class KitOff(unittest.TestCase):
                             kit.kit_off(self.toml)
             self.write(PIN_TOML.replace("\n", "\r\n"))   # CRLF lines are lines
             self.assertEqual(kit.read_pin(self.toml), PIN)
+        # a carriage return outside "\r\n" is no TOML newline either: refused by kit.py with both parsers and by
+        # sdd_config's readers (the subset parser and the off-line check), so all three see the same lines
+        bare_cr = {"before an off key": PIN_TOML + "# note\roff = true\n",
+                   "in a comment before [kit]": PIN_TOML.replace("[kit]", "# x\r[kit]", 1),
+                   "around a multi-line string": '[docs]\nnote = """x\r"""\r[kit]\roff = true\n'}
+        for force in self.parsers():
+            for name, text in bare_cr.items():
+                with self.subTest(force=force, case=name), \
+                        unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                    self.write(text)
+                    with self.assertRaisesRegex(kit.KitError, "U\\+000D"):
+                        kit.kit_off(self.toml)
+                    cfg, problems = sdd_config.load(self.toml)
+                    self.assertFalse(sdd_config.kit_off(cfg))
+                    self.assertTrue([p for p in problems if "U+000D" in p or "TOML" in p or "invalid character" in p], problems)
+        for c in kit._NOT_TOML_NEWLINES + "\r":   # sdd_config's off-line check refuses the same characters
+            text = PIN_TOML + "# x" + c + OFF_LINE
+            self.assertTrue(sdd_config._kit_off_problems({"kit": {"off": True}}, self.toml, text), hex(ord(c)))
+            with self.assertRaises(sdd_config.TomlSubsetError):
+                sdd_config.loads_subset(text)
+        self.assertEqual(kit._NOT_TOML_NEWLINES, sdd_config.NOT_TOML_NEWLINES)
         self.assertFalse(kit._opens_triple('x = "a\\"\'\'\'"'))   # an escaped quote keeps the string open
         self.assertTrue(kit._opens_triple("x = '''"))
 

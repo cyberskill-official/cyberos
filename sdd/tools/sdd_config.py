@@ -266,8 +266,22 @@ class _Subset:
                 cur[k] = self.value(); self.eol()
 
 
+# str.splitlines breaks lines on these, and a carriage return outside "\r\n" is no TOML newline: refused by the subset
+# parser and by _kit_off_problems, as kit.py's _toml_lines refuses them (test_sdd_config.py holds the two equal)
+NOT_TOML_NEWLINES = "\v\f\x1c\x1d\x1e\x85\u2028\u2029"
+_BARE_CR = re.compile(r"\r(?!\n)")
+
+
+def _odd_line_breaks(text):
+    return sorted({c for c in text if c in NOT_TOML_NEWLINES} | ({"\r"} if _BARE_CR.search(text) else set()))
+
+
 def loads_subset(text):
     """Parse the kit's TOML subset (see the module docstring); raises TomlSubsetError outside it."""
+    odd = _odd_line_breaks(text)
+    if odd:
+        raise TomlSubsetError(f"a {', '.join(f'U+{ord(c):04X}' for c in odd)} character outside a \"\\r\\n\" line end is outside "
+                              "the supported TOML subset")
     return _Subset(text).parse()
 
 
@@ -295,7 +309,7 @@ def load(path=CONFIG_FILE):
         return cfg, [f"{path.name} not found — every project value is missing; create it with python3 {TOOLS_REL}/sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8")   # no newline translation: a lone "\r" stays one, as tomllib sees it
         data = loads(text)
     except TomlSubsetError as e:
         return cfg, [f"{path.name}: outside the TOML subset read without tomllib ({e}) — defaults used"]
@@ -450,8 +464,11 @@ def _kit_off_problems(data, path, text=""):
     """[kit] off is true or absent; `off = false` (or any other value) is refused, and so is any way of writing it but
     one bare `off = true` line under [kit] in a file with no multi-line string; the kit then stays on (REQ-KITOFF-01)."""
     kit = data.get("kit") if isinstance(data.get("kit"), dict) else {}
+    odd = _odd_line_breaks(text)
+    if odd:   # lines as TOML has them, or none: no reader may see a line boundary another does not
+        return [f"{path.name}: a {', '.join(f'U+{ord(c):04X}' for c in odd)} character outside a \"\\r\\n\" line end is not taken in sdd.toml"]
     bare, table, other = 0, None, False
-    for line in text.splitlines():
+    for line in (l[:-1] if l.endswith("\r") else l for l in text.split("\n")):
         s = line.strip()
         if s.startswith("["):
             m = _TABLE_HEADER.match(line)
