@@ -2777,14 +2777,15 @@ begin
   execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
                  a.subject_kind) using a.subject_id;
   v_sha := god_subject_sha256(a.subject_kind, a.subject_id);
-  -- the holding, the subject and, for a delete, the statement as they are now (spec section 6, REQ-GOD-05): changed since the statement,
-  -- the act is stale and nothing else changes. A subject gone since the statement is a change like any other (review round 3, M1).
-  -- A delete's statement is built again and compared whole: its dependents, each with its fingerprint, and the stored file it
-  -- names (review round 3, M3). This comes before the operation runs, so a stale delete answers stale even while god_delete is
-  -- not yet on the installation.
+  -- the holding, the subject and the statement as they are now (spec section 6, REQ-GOD-05): changed since the statement, the act
+  -- is stale and nothing else changes. A subject gone since the statement is a change like any other (review round 3, M1).
+  -- The statement is built again for every operation and compared whole (review round 4, M-1): every line of it, the people it
+  -- names (the project's current members, or the person the subject is) and their labels, the approver it names, and for a delete
+  -- its dependents, each with its fingerprint, and the stored files it removes (review round 3, M3). This comes before the
+  -- operation runs, so a stale delete answers stale even while god_delete is not yet on the installation.
   if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is null or v_sha is distinct from a.subject_sha256
-     or (op.change = 'delete' and god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
-                                                a.directing_user_id, a.unattended) is distinct from a.statement) then
+     or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
+                      a.directing_user_id, a.unattended) is distinct from a.statement then
     update god_acts set state = 'stale', decided_at = now() where id = p_act;
     return god_act_fn_done(log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
       'state', 'stale', 'reason', 'statement_stale')));
@@ -5849,7 +5850,7 @@ CREATE OR REPLACE FUNCTION public.god_dependents(p_kind text, p_id uuid)
  SET search_path TO 'public'
 AS $function$
 declare v_out jsonb := '[]'::jsonb; v_queue jsonb := jsonb_build_array(jsonb_build_object('kind', p_kind, 'id', p_id));
-        v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_sha text; v_obj record;
+        v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_obj record; v_gone uuid[];
 begin
   while jsonb_array_length(v_queue) > 0 loop
     cur := v_queue->0; v_queue := v_queue - 0;
@@ -5874,13 +5875,17 @@ begin
       end loop;
     end loop;
   end loop;
-  -- an attachment names a stored file, removed with it when no other attachment names it (ADR-016 point 4)
-  if p_kind = 'object_bindings' then
-    select o.sha256, o.storage_path into v_obj from object_bindings b join objects o on o.sha256 = b.sha256 where b.id = p_id;
-    if found and not exists (select 1 from object_bindings b2 where b2.sha256 = v_obj.sha256 and b2.id <> p_id) then
-      v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256));
-    end if;
-  end if;
+  -- an attachment names a stored file, removed with it when no attachment outside the delete names it (ADR-016 point 4): the
+  -- subject when it is an attachment, and every attachment among its dependents (review round 4, M-2). Each file once, in a fixed
+  -- order, so the statement built again at approval reads the same list when nothing changed
+  v_gone := case when p_kind = 'object_bindings' then array[p_id] else '{}'::uuid[] end
+            || array(select (x->>'key')::uuid from jsonb_array_elements(v_out) x where x->>'kind' = 'object_bindings');
+  for v_obj in select o.sha256, o.storage_path from objects o
+                where o.sha256 in (select b.sha256 from object_bindings b where b.id = any(v_gone))
+                  and not exists (select 1 from object_bindings b2 where b2.sha256 = o.sha256 and b2.id <> all(v_gone))
+                order by o.storage_path, o.sha256 loop
+    v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256));
+  end loop;
   return v_out;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_dependents(p_kind text, p_id uuid)

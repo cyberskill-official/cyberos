@@ -223,7 +223,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       standing_statement_missing: ["A grant of the override right to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
         "The organization owner approves the standing statement with the grant."],
       statement_not_approved: ["An override act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.", "The act's approver approves the statement as it was shown."],
-      statement_stale: ["The statement no longer describes the act: the holding or the subject changed after it was stated.", "The holder proposes the act again, and its approver approves the new statement."],
+      statement_stale: ["The statement no longer describes the act: the holding, the subject or what the statement lists changed after it was stated.", "The holder proposes the act again, and its approver approves the new statement."],
       not_god_holder: ["Only a current override-right holder proposes an override act.", "The organization owner grants the override right first."],
       direction_missing: [GOD_CODES.direction_missing.sentence, GOD_CODES.direction_missing.clears],
       credential_expired: [GOD_CODES.credential_expired.sentence, GOD_CODES.credential_expired.clears],

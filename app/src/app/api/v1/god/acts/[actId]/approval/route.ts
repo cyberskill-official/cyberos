@@ -1,8 +1,8 @@
 // POST /api/v1/god/acts/:actId/approval {statementSha256, requestId} — the act's approver approves the statement of the risks by
 // naming its digest, which runs the act in one transaction (spec SPEC v0.18 REQ-GOD-04; ADR-016 point 3; T-GOD02-03): 200 {status:
 // applied, entry_seq, result}. 403 `statement_not_approved` for anyone but the approver (the holder of a person's act, the person
-// directing an agent's), 422 `statement_not_approved` for another digest; 412 `statement_stale` when the holding or the subject
-// changed since the statement, the act then stale; 409 for an act no longer proposed; 404 for anyone not concerned. A refusal the
+// directing an agent's), 422 `statement_not_approved` for another digest; 412 `statement_stale` when the holding, the subject or what the
+// statement lists changed after it was stated, the act then stale; 409 for an act no longer proposed; 404 for anyone not concerned. A refusal the
 // operation raises changes nothing: the act stays proposed.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

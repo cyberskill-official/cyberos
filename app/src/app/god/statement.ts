@@ -46,6 +46,6 @@ export const ACT_STATE_TEXT: Record<GodActState, string> = {
   applying: "Being applied now.",
   applied: "Applied: the act ran and its entry is in the override record.",
   cancelled: "Cancelled: nothing changed and no entry was added.",
-  stale: "Stale: the holding or the subject changed after the statement was made, so nothing changed and no entry was added. Propose the act again to approve a new statement.",
+  stale: "Stale: the holding, the subject or what the statement lists changed after the statement was made, so nothing changed and no entry was added. Propose the act again to approve a new statement.",
 };
 export const isActState = (s: unknown): s is GodActState => typeof s === "string" && (GOD_ACT_STATES as readonly string[]).includes(s);

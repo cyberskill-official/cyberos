@@ -94,7 +94,7 @@ export const GOD_CODES = {
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
     clears: "The act's approver approves the statement as it was shown." },
-  statement_stale: { sentence: "The statement no longer describes the act: the holding or the subject changed after it was stated.",
+  statement_stale: { sentence: "The statement no longer describes the act: the holding, the subject or what the statement lists changed after it was stated.",
     clears: "The holder proposes the act again, and its approver approves the new statement." },
   not_god_holder: { sentence: "Only a current GOD holder proposes a GOD act.",
     clears: "The organization owner grants GOD first." },

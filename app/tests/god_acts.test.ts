@@ -157,6 +157,25 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       expect(d.filter((x) => x.kind === "objects")).toEqual([]);
     });
   });
+
+  it("deleting a project: the stored file of an attachment it removes is listed, unless an attachment it keeps names it (review round 4, M-2)", async () => {
+    await withRollback(db, async () => {
+      const p = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Removed', $1) returning id`, [U.stephen]))[0].id;
+      const ten = "a".repeat(64);
+      await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 10, 'text/plain', 'attachments/ten', $2)`, [ten, member]);
+      // one of the project's attachments names the file ten, which nothing else names; the other names the file seven, which the
+      // first project's attachment also names
+      for (const h of [ten, objectSha]) await q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [h, p, member]);
+      const deps = (await q<{ d: Array<{ kind: string; key: string; sha256: string }> }>(`select god_dependents('projects', $1) as d`, [p]))[0].d;
+      expect(deps.filter((x) => x.kind === "object_bindings")).toHaveLength(2);
+      expect(deps.filter((x) => x.kind === "objects")).toEqual([{ kind: "objects", key: "attachments/ten", sha256: ten }]);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
+      const s: string = r.statement;
+      expect(part(s, 1)).toContain(`- objects attachments/ten: ${ten}`);
+      expect(s).not.toContain(`attachments/seven`);
+      expect(part(s, 3)[0]).toBe("Records: object bindings, objects, projects.");
+    });
+  });
 });
 
 describe("states: proposed, cancelled, stale, applied; nothing changes until approved (REQ-GOD-04, REQ-GOD-11)", () => {
@@ -378,6 +397,29 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
     await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
+  });
+
+  it("any act's statement is checked again at approval: a project member renamed or removed since makes it stale (review round 4, M-1)", async () => {
+    // the subject, a submission, keeps its fingerprint; only the people its statement names change (spec section 6)
+    const staleAfter = async (change: () => Promise<unknown>) => {
+      await withRollback(db, async () => {
+        const extra = await f.person("Extra Person");
+        await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, extra, U.stephen]);
+        const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+          args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
+        expect(part(r.statement, 3)[1]).toContain("Extra Person");
+        await q(`select set_config('test.extra', $1, true)`, [extra]);
+        await change();
+        expect(await digest("submissions", sub.id)).toBe(r.subject_sha256);
+        const before = await head();
+        expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+        expect(await actRow(r.act_id)).toMatchObject({ state: "stale", applying_txid: null, approved_by: null });
+        expect(await head()).toBe(before);
+        expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
+      });
+    };
+    await staleAfter(() => q(`update users set display_name = 'Renamed Person' where id = current_setting('test.extra')::uuid`));
+    await staleAfter(() => q(`update memberships set effective_to = now() where project_id = $1 and user_id = current_setting('test.extra')::uuid`, [project]));
   });
 });
 

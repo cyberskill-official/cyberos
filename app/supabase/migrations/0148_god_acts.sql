@@ -51,8 +51,9 @@
 --                       REQ-GOD-05 (every declared-code refusal may be set aside) and REQ-GOD-01 (only S grants and revokes GOD).
 -- god_dependents        for a delete, the records that depend on the subject, each with its kind, key and digest: every row of
 --                       schema public whose single-column foreign key names a listed record's id, followed to their own
---                       dependents, and for an attachment (object_bindings) the stored file it names when no other attachment
---                       names it (ADR-016 point 4). Never the GOD record, an act or a token.
+--                       dependents, and for each attachment (object_bindings) the delete removes, the subject or a dependent,
+--                       the stored file it names when no attachment outside the delete names it (ADR-016 point 4; review round 4,
+--                       M-2). Never the GOD record, an act or a token.
 -- god_statement         builds the statement of the risks from the declared texts (REQ-GOD-04): who proposes and who approves,
 --                       then the five parts of god.ts's GOD_STATEMENT_PARTS: each rule set aside with its sentence; what will
 --                       change (the operation's effect, the subject and its digest, the arguments, for a delete each dependent
@@ -75,8 +76,8 @@
 -- approve_god_act       the GOD record's lock first (ADR-016 point 3; the stream's lock is taken after it, by append_god_entry),
 --                       then the act's row, then the subject's row (review round 1, M1); the approver checked (the holder for a person's act, the directing person for an agent's, each an admitted
 --                       person; else `[god:statement_not_approved]`) and the statement's digest named (else the same code); the
---                       holding and the subject's digest checked again, else the act becomes stale (`statement_stale`) and nothing
---                       else changes; then applying with applying_txid = txid_current() and `cyberos.god_act` naming the act for
+--                       holding, the subject's digest and the statement built again checked, else the act becomes stale
+--                       (`statement_stale`) and nothing else changes; then applying with applying_txid = txid_current() and `cyberos.god_act` naming the act for
 --                       the transaction while the operation runs as the holder, the entry appended and the act applied, all in
 --                       one transaction. A refusal raised by the operation rolls everything back: the act stays proposed.
 -- cancel_god_act        the holder or the directing person cancels a proposed act: it changes nothing else and adds no entry.
@@ -300,7 +301,7 @@ revoke execute on function god_owner_record_kinds() from public, anon, authentic
 create or replace function god_dependents(p_kind text, p_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_out jsonb := '[]'::jsonb; v_queue jsonb := jsonb_build_array(jsonb_build_object('kind', p_kind, 'id', p_id));
-        v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_sha text; v_obj record;
+        v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_obj record; v_gone uuid[];
 begin
   while jsonb_array_length(v_queue) > 0 loop
     cur := v_queue->0; v_queue := v_queue - 0;
@@ -325,13 +326,17 @@ begin
       end loop;
     end loop;
   end loop;
-  -- an attachment names a stored file, removed with it when no other attachment names it (ADR-016 point 4)
-  if p_kind = 'object_bindings' then
-    select o.sha256, o.storage_path into v_obj from object_bindings b join objects o on o.sha256 = b.sha256 where b.id = p_id;
-    if found and not exists (select 1 from object_bindings b2 where b2.sha256 = v_obj.sha256 and b2.id <> p_id) then
-      v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256));
-    end if;
-  end if;
+  -- an attachment names a stored file, removed with it when no attachment outside the delete names it (ADR-016 point 4): the
+  -- subject when it is an attachment, and every attachment among its dependents (review round 4, M-2). Each file once, in a fixed
+  -- order, so the statement built again at approval reads the same list when nothing changed
+  v_gone := case when p_kind = 'object_bindings' then array[p_id] else '{}'::uuid[] end
+            || array(select (x->>'key')::uuid from jsonb_array_elements(v_out) x where x->>'kind' = 'object_bindings');
+  for v_obj in select o.sha256, o.storage_path from objects o
+                where o.sha256 in (select b.sha256 from object_bindings b where b.id = any(v_gone))
+                  and not exists (select 1 from object_bindings b2 where b2.sha256 = o.sha256 and b2.id <> all(v_gone))
+                order by o.storage_path, o.sha256 loop
+    v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256));
+  end loop;
   return v_out;
 end $$;
 revoke execute on function god_dependents(text, uuid) from public, anon, authenticated, service_role;
@@ -683,14 +688,15 @@ begin
   execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
                  a.subject_kind) using a.subject_id;
   v_sha := god_subject_sha256(a.subject_kind, a.subject_id);
-  -- the holding, the subject and, for a delete, the statement as they are now (spec section 6, REQ-GOD-05): changed since the statement,
-  -- the act is stale and nothing else changes. A subject gone since the statement is a change like any other (review round 3, M1).
-  -- A delete's statement is built again and compared whole: its dependents, each with its fingerprint, and the stored file it
-  -- names (review round 3, M3). This comes before the operation runs, so a stale delete answers stale even while god_delete is
-  -- not yet on the installation.
+  -- the holding, the subject and the statement as they are now (spec section 6, REQ-GOD-05): changed since the statement, the act
+  -- is stale and nothing else changes. A subject gone since the statement is a change like any other (review round 3, M1).
+  -- The statement is built again for every operation and compared whole (review round 4, M-1): every line of it, the people it
+  -- names (the project's current members, or the person the subject is) and their labels, the approver it names, and for a delete
+  -- its dependents, each with its fingerprint, and the stored files it removes (review round 3, M3). This comes before the
+  -- operation runs, so a stale delete answers stale even while god_delete is not yet on the installation.
   if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is null or v_sha is distinct from a.subject_sha256
-     or (op.change = 'delete' and god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
-                                                a.directing_user_id, a.unattended) is distinct from a.statement) then
+     or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
+                      a.directing_user_id, a.unattended) is distinct from a.statement then
     update god_acts set state = 'stale', decided_at = now() where id = p_act;
     return god_act_fn_done(log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
       'state', 'stale', 'reason', 'statement_stale')));
