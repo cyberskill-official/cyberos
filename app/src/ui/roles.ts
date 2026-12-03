@@ -36,13 +36,17 @@ export const ROLES: Role[] = [
 type Offered = (href: string) => boolean;
 const all: Offered = () => true;
 const alone = (r: Role, offered: Offered) => r.alone && !offered(r.alone.unless) ? r.alone : null;
+/** Whether a role is in its core-only form: it has one, and what its full one names is not offered. Help's roles part, the core's,
+ *  describes such a role even while its glossary term, a module's, is not listed (review round 4, M-1). */
+export const coreOnly = (r: Role, offered: Offered = all): boolean => alone(r, offered) !== null;
 const role = (id: RoleId) => ROLES.find((x) => x.id === id)!;
 
-/** The sentence of a role, taken from the glossary (throws when the glossary lacks the term: a test holds them together). */
-export function roleSentence(id: RoleId, offered: Offered = all): string {
-  const r = role(id);
+/** The sentence of a role, taken from the glossary (throws when the glossary lacks the term: a test holds them together). It takes
+ *  the role or its id, so help's roles part, which passes the role itself, needs no other edit for a role added to the declaration. */
+export function roleSentence(id: RoleId | Role, offered: Offered = all): string {
+  const r = typeof id === "string" ? role(id) : id;
   const t = TERMS.find((x) => x.term === r.term);
-  if (!t) throw new Error(`role ${id}: no glossary term ${r.term}`);
+  if (!t) throw new Error(`role ${r.id}: no glossary term ${r.term}`);
   return explainOf(t, offered);
 }
 /** What a role does, for help's roles part: its core-only form while what the full one names is not offered. It takes the role

@@ -89,16 +89,12 @@ export type ModuleEntry = {
    *  the modules that list it. The declaration changes only with a release, so no screen and no request grants a reader. None in
    *  the first release (D-048): the test reader `probe` is declared only in tests/module_events_reader.test.ts. */
   streamReaders: readonly string[];
-  /** Help's glossary terms of this module, listed only while it is on (REQ-MOD-02); the core's always. */
+  /** Help's glossary terms of this module, listed only while it is on (REQ-MOD-02). The core gives none: every term of the
+   *  glossary is SDD's, so while SDD is off help lists no term. */
   terms: readonly Term[];
   /** The core only: the writers the record-kind trigger accepts while a module is off. */
   coreWriters?: readonly CoreWriter[];
 };
-
-/** The glossary terms that are the core's: the organization owner's role and the Organization screen are the core's (admission,
- *  the AI, maintenance and modules tabs, the module switch), so help keeps them while SDD is off (review round 3, L-B: a core tab
- *  links "Organization"). Each term of src/ui/terms.ts is the core's or SDD's, never both. The glossary has no GOD holder term. */
-const CORE_TERMS: readonly string[] = ["Organization owner", "Organization"];
 
 const CORE: ModuleEntry = {
   id: "core", name: "Core", switchable: false,
@@ -130,7 +126,7 @@ const CORE: ModuleEntry = {
   ],
   eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
   streamReaders: [],
-  terms: TERMS.filter((t) => CORE_TERMS.includes(t.term)),
+  terms: [],                           // every glossary term is SDD's (REQ-MOD-02); the roles part of help's frame is the core's
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
@@ -192,7 +188,7 @@ const SDD: ModuleEntry = {
     { kind: "evidence_reviewer_ended", source: { recordKind: "evidence_reviewer_designations", on: { column: "effective_to", set: true }, actor: "ended_by" } },
   ],
   streamReaders: [],
-  terms: TERMS.filter((t) => !CORE_TERMS.includes(t.term)),
+  terms: TERMS,                        // help's glossary terms (REQ-MOD-02), listed only while SDD is on (AC-MOD-01)
 };
 
 // Until revision v0.27 EVOLVE holds its identifier and name and nothing else (REQ-MOD-02).

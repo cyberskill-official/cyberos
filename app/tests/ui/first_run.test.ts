@@ -86,6 +86,8 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(part(html, "organization")).toContain(roleSentence("organization-owner", off));
     expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner"));
     expect(part(html, "organization")).not.toMatch(/project/i);
+    // the owner's term is SDD's, so help does not list it: My work links no term while SDD is off (review round 4, M-1)
+    expect(html).not.toMatch(/href="\/help#term-/);
     expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner"));
   });
   it("with SDD off, the rule-override holder is not told of a gate's screen no one is offered (review round 3, L-C)", async () => {

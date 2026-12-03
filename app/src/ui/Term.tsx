@@ -1,11 +1,16 @@
 import Link from "next/link";
+import { offeredIn, type ModuleStates } from "@/domain/modules";
+import { termListed } from "@/ui/help";
 import { TERMS, explainOf, termHref } from "@/ui/terms";
 // A glossary term's first use on a screen (REQ-DAY-08, REQ-UI-05 (1); T-DAY01-07): a link to the term's entry in help, with the
 // term's one sentence as the link's title. `term` names the glossary entry when the shown words differ from it; a word the
-// glossary does not hold is refused, so a screen cannot link to an entry help does not have. `offered` (the page loader's, read
-// from the server's module states): the title is the term's core-only sentence while what its full one names is not offered.
-export function Term({ children, term = children, offered }: { children: string; term?: string; offered?: (href: string) => boolean }) {
+// glossary does not hold is refused, so a screen cannot link to an entry help does not have. `states` (the page's one read of the
+// server's module states, REQ-MOD-09): a core screen, reachable while a module is off, passes them, and the term is then plain text,
+// with no link and no title, while help does not list it (termListed, help's own decider; REQ-MOD-02, review round 4, M-1); the
+// title is chosen from the same states. A module's own screen is shown only while the module is on, and passes none.
+export function Term({ children, term = children, states }: { children: string; term?: string; states?: ModuleStates }) {
   const t = TERMS.find((x) => x.term === term);
   if (!t) throw new Error(`Term: "${term}" is not in the glossary`);
-  return <Link href={termHref(t.term)} title={explainOf(t, offered)}>{children}</Link>;
+  if (states && !termListed(states, t.term)) return <>{children}</>;
+  return <Link href={termHref(t.term)} title={explainOf(t, states ? (href) => offeredIn(states, href) : undefined)}>{children}</Link>;
 }
