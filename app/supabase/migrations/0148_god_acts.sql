@@ -103,13 +103,19 @@
 -- god_canonical_json    the canonical form of an act's inputs (revision v0.26.2; ADR-016 point 1a): keys in byte order, no whitespace,
 --                       each string as JSON writes it with the C1 controls, the line and paragraph separators and the format and
 --                       direction characters also escaped. The statement's With line writes an act's arguments in it, so the
---                       statement propose_god_act builds and the one approve_god_act builds again compare equal.
+--                       statement propose_god_act builds and the one approve_god_act builds again compare equal. The canonical
+--                       form and any digest of it are computed in SQL only; no client or connector computes them (review round 8,
+--                       A-L8). Linear in the text's length (review round 8, A-M2).
 -- use_god_act           an applied act used once where no act can be applying (revision v0.26.2; ADR-016 points 1a, 3 and 4;
 --                       DEC-368): one conditional update sets used_at and used_txid = txid_current() on an act applied, of the
 --                       operation its caller names (run_job, queue_inference or create_pairing_code), not used yet, of the caller
 --                       as holder and the subject the caller names, carrying job:scheduler_only for run_job, decided within the
 --                       last 15 minutes (god_act_use_window), its holder a current GOD holder by the holding the act was
---                       proposed under (holder_ref, as approve_god_act checks it); it returns the act's rule codes.
+--                       proposed under (holder_ref, as approve_god_act checks it); each operation only with its own subject kind
+--                       (run_job with job_route, queue_inference with conversations, create_pairing_code with users); it returns
+--                       the act's rule codes, and for queue_inference names the act in `cyberos.god_act` for the transaction. It
+--                       takes the GOD record's advisory lock in its shared form first, so it serializes with grants, revocations
+--                       and approvals, which take it whole, and it refuses a call made while another act function's flag is set.
 --                       No row matched is `[god:act_not_usable]`. No maintenance check of its own. Its callers (the job gate,
 --                       pair_device, the identity's claim) and the operations run_job, queue_inference and the pairing act come
 --                       with T-GOD02-04 and -05, and run_job waits on an analyst answer on its GOD record entry's subject; until then
@@ -268,7 +274,7 @@ language sql immutable set search_path = public as $$
     ('team:assessor_not_allowed', 'The case of this package does not allow this person to record its assessments.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:proof_not_allowed', 'The case of this package does not allow this person to record the regeneration proof.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:removal_lowers_case', 'This removal would lower the case the project''s current members make.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from a project.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member on the organization screen.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:module_off', 'This module is off on this installation.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:not_owner', 'Only the organization owner switches a module on or off.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:stream_not_permitted', 'The module declaration permits this reader to read no module''s events.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -540,18 +546,22 @@ revoke execute on function god_dependents(text, uuid) from public, anon, authent
 -- that reorders or hides the text around it, and is the same for the same inputs whatever the order they were given in. propose_god_act
 -- and approve_god_act write an act's arguments in it on the statement's With line (god_statement), so the statement built again at
 -- approval compares equal; T-GOD02-05's queue_inference digests its inputs (god_acts.operation_input) in it.
+-- one character as a JSON escape: \uXXXX in lowercase hexadecimal, a character above U+FFFF as its UTF-16 surrogate pair
+create or replace function god_json_escape_char(c text) returns text
+language sql immutable strict set search_path = public as $$
+  select case when ascii(c) < 65536 then '\u' || lpad(to_hex(ascii(c)), 4, '0')
+              else '\u' || to_hex(55296 + ((ascii(c) - 65536) >> 10)) || '\u' || to_hex(56320 + ((ascii(c) - 65536) & 1023)) end
+$$;
+revoke execute on function god_json_escape_char(text) from public, anon, authenticated, service_role;
+
+-- linear in the text's length: one pass over its characters, only when it holds one to escape (review round 8, A-M2)
 create or replace function god_canonical_json_string(p text) returns text
-language plpgsql immutable strict set search_path = public as $$
-declare v text := to_json(p)::text; o text := ''; c text; i integer;
-begin
-  if v !~ '[\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]' then return v; end if;
-  for i in 1 .. char_length(v) loop
-    c := substr(v, i, 1);
-    o := o || case when c ~ '[\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]'
-                   then '\u' || lpad(to_hex(ascii(c)), 4, '0') else c end;
-  end loop;
-  return o;
-end $$;
+language sql immutable strict set search_path = public as $$
+  select case when x.v !~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then x.v
+              else (select string_agg(case when t.c ~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then god_json_escape_char(t.c) else t.c end, '' order by t.n)
+                      from regexp_split_to_table(x.v, '') with ordinality t(c, n)) end
+    from (select to_json(p)::text as v) x
+$$;
 revoke execute on function god_canonical_json_string(text) from public, anon, authenticated, service_role;
 
 create or replace function god_canonical_json(p jsonb) returns text
@@ -568,22 +578,46 @@ revoke execute on function god_canonical_json(jsonb) from public, anon, authenti
 
 -- a stored free-text value as the statement writes it: on one line, each run of control characters (a line break included, and the
 -- Unicode line and paragraph separators) one space, so no name starts a line or puts a heading into the statement (review round 6, M1),
--- and each run of the format and direction characters too (U+061C, U+200B to U+200F, U+202A to U+202E, U+2066 to U+2069, U+FEFF), so
--- no name reorders or hides the text around it (review round 7, L2)
+-- and each run of the C1 controls (U+0080 to U+009F) and the format and direction characters too (U+00AD, U+061C, U+180E, U+200B to
+-- U+200F, U+202A to U+202E, U+2060 to U+2064, U+2066 to U+206F, U+FEFF, U+FFF9 to U+FFFB, U+E0000 to U+E007F), so no name reorders
+-- or hides the text around it (review rounds 7, L2, and 8, A-L2)
 create or replace function god_one_line(p_text text) returns text
 language sql immutable set search_path = public as $$
-  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+', ' ', 'g')
+  select regexp_replace(p_text, '[[:cntrl:]\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]+', ' ', 'g')
 $$;
 revoke execute on function god_one_line(text) from public, anon, authenticated, service_role;
 
--- a person or an identity as the statement names it, on one line
-create or replace function god_actor_label(p_user uuid) returns text
+-- a stored name as the statement quotes it: on one line, between double quotes, each typographic double quote (U+201C, U+201D,
+-- U+FF02) made a plain one and each double quote in it written twice, so a name cannot close the quotes and add text that reads as
+-- the statement's own (review rounds 7 and 8, A-L3)
+create or replace function god_quote(p_text text) returns text
+language sql immutable strict set search_path = public as $$
+  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\uff02', '"""'), '"', '""') || '"'
+$$;
+revoke execute on function god_quote(text) from public, anon, authenticated, service_role;
+
+-- a person's or an identity's name, on one line
+create or replace function god_actor_name(p_user uuid) returns text
 language sql stable security definer set search_path = public as $$
-  select god_one_line(case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name) || ' (an agent)'
+  select god_one_line(case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name)
                            else coalesce(nullif(btrim(u.display_name), ''), u.email) end)
     from users u where u.id = p_user
 $$;
+revoke execute on function god_actor_name(uuid) from public, anon, authenticated, service_role;
+
+-- a person or an identity as the act's view names it (god_act_view; the screen shows it as text)
+create or replace function god_actor_label(p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select god_actor_name(p_user) || case when u.kind = 'service' then ' (an agent)' else '' end from users u where u.id = p_user
+$$;
 revoke execute on function god_actor_label(uuid) from public, anon, authenticated, service_role;
+
+-- a person or an identity as the statement names it: the name quoted (god_quote), an identity marked after the quotes
+create or replace function god_statement_label(p_user uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select god_quote(god_actor_name(p_user)) || case when u.kind = 'service' then ' (an agent)' else '' end from users u where u.id = p_user
+$$;
+revoke execute on function god_statement_label(uuid) from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the statement of the risks, from the declared texts (REQ-GOD-04)
@@ -593,14 +627,14 @@ language plpgsql stable security definer set search_path = public as $$
 declare op record; v text; c text; d jsonb; v_deps jsonb; v_row jsonb; v_project uuid; v_people text; v_kinds text[]; v_standing text;
 begin
   select * into op from god_operations() o where o.name = p_operation;
-  v := 'GOD act: ' || p_operation || ' on ' || p_kind || ' ' || p_id || ', proposed by ' || god_actor_label(p_holder) || '.' || E'\n';
+  v := 'GOD act: ' || p_operation || ' on ' || p_kind || ' ' || p_id || ', proposed by ' || god_statement_label(p_holder) || '.' || E'\n';
   if p_unattended then
     select h.standing_statement_sha256 into v_standing from god_holders h where h.user_id = p_holder and h.effective_to is null;
     v := v || 'Approver: No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.'
            || E'\n' || 'Standing statement fingerprint: ' || coalesce(v_standing, 'none') || '.' || E'\n';
   elsif p_directing is not null then
     v := v || 'Approver: The person directing this agent''s session approves it, in their own signed-in session. That person: '
-           || god_actor_label(p_directing) || '.' || E'\n';
+           || god_statement_label(p_directing) || '.' || E'\n';
   else
     v := v || 'Approver: The holder approves it, in their own session.' || E'\n';
   end if;
@@ -638,12 +672,12 @@ begin
   select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
   if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce('"' || replace(god_one_line(p.name), '"', '""') || '"', 'named') || ': '
-           || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
+    select 'the current members of the project ' || coalesce(god_quote(p.name), 'named') || ': '
+           || coalesce((select string_agg(god_statement_label(m.user_id), ', ' order by god_statement_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;
   elsif p_kind = 'users' then
-    v_people := 'the person or identity named: ' || coalesce(god_actor_label(p_id), 'unknown');
+    v_people := 'the person or identity named: ' || coalesce(god_statement_label(p_id), 'unknown');
   end if;
   v := v || E'\n' || '4. Who and what it affects' || E'\n'
          || 'Records: ' || array_to_string(array(select distinct god_kind_names()->>k collate "C" from unnest(v_kinds) k order by 1), ', ') || '.' || E'\n'
@@ -986,10 +1020,20 @@ language plpgsql security definer set search_path = public as $$
 declare v_codes text[];
 begin
   -- no maintenance check of its own: the job gate makes the job's 503 checks before it, and pair_device and the claim make theirs
+  -- never inside another act function's work: a flag already set on entry is refused (review round 8, A-L4)
+  if coalesce(current_setting('cyberos.god_act_fn', true), '') <> '' then
+    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
+      using errcode = 'P0001';
+  end if;
+  -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one
+  -- another (review round 8, A-L6)
+  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
   perform set_config('cyberos.god_act_fn', 'use_god_act', true);   -- the act function of this transaction (N6, P3)
   update god_acts a set used_at = now(), used_txid = txid_current()
    where a.id = p_act and a.state = 'applied' and a.used_at is null
-     and p_operation in ('run_job', 'queue_inference', 'create_pairing_code') and a.operation = p_operation
+     -- each operation with its own subject kind (ADR-016 point 1a; review round 8, A-L5)
+     and (p_operation, p_subject_kind) in (('run_job', 'job_route'), ('queue_inference', 'conversations'), ('create_pairing_code', 'users'))
+     and a.operation = p_operation
      and a.holder = p_actor and a.subject_kind = p_subject_kind and a.subject_id = p_subject_id
      -- the rule-code condition: job:scheduler_only for run_job; none for the other two, whose codes are what the use sets aside
      and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
@@ -1003,6 +1047,8 @@ begin
     raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
       using errcode = 'P0001';
   end if;
+  -- a queuing act's use names the act for the transaction, so god_read finds it (ADR-016 points 1a and 4; review round 8, A-L1)
+  if p_operation = 'queue_inference' then perform set_config('cyberos.god_act', p_act::text, true); end if;
   return v_codes;
 end $$;
 revoke execute on function use_god_act(uuid, text, text, text, uuid) from public, anon, authenticated;

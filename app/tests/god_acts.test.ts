@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
-import { asRole, open, seed, U, withRollback, type Db } from "./db";
+import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_OWNER_RECORDS_TEXT, GOD_STATEMENT_LINE_PREFIXES,
@@ -146,14 +146,14 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     const at = GOD_STATEMENT_PARTS.map((h, i) => s.indexOf(`\n${i + 1}. ${h}\n`));
     expect(at.every((x) => x > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    expect(s).toContain(`proposed by Holder Person.`);
+    expect(s).toContain(`proposed by "Holder Person".`);
     expect(s).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverPerson}`);
     expect(part(s, 0)).toEqual([`- C-12: ${godRuleCodes()["C-12"].sentence}`]);
     expect(part(s, 1)).toContain(GOD_OPERATIONS.gate2_accept.effect);
     expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, fingerprint ${await digest("submissions", sub.id)}.`);
     expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`]);
     expect(part(s, 3)[0]).toBe("Records: delivered versions.");
-    expect(part(s, 3)[1]).toMatch(/^People: the current members of the project "Team": Approver Person, Member Person\.$/);
+    expect(part(s, 3)[1]).toMatch(/^People: the current members of the project "Team": "Approver Person", "Member Person"\.$/);
     expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps]);
     // nothing changed and nothing was added: the act waits for its approver
     expect(await head()).toBe(before);
@@ -283,7 +283,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       expect(parts.map((p) => p.title)).toEqual([...GOD_STATEMENT_PARTS]);
       const people = parts[3].lines.find((l) => l.startsWith("People: "))!;
       expect(people).toContain(`"Team 4. ${GOD_STATEMENT_PARTS[3]} x"`);
-      expect(people).toContain(`Evil 5. ${GOD_STATEMENT_PARTS[4]} Nothing is kept.`);
+      expect(people).toContain(`"Evil 5. ${GOD_STATEMENT_PARTS[4]} Nothing is kept."`);
       expect(parts[4].lines).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays]);
       expect(s.split("\n").filter((l) => /^\d\. /.test(l))).toEqual(GOD_STATEMENT_PARTS.map((h, i) => `${i + 1}. ${h}`));
       // the screen's own check: a heading line written twice is not trusted, its part reported missing
@@ -303,7 +303,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       const people = statementSections(r.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
       expect(people).toContain(`the current members of the project "C:\\work\\it's yes": `);
       expect(people).not.toMatch(/E'|''/);
-      expect(people).toContain("Ann Lee");
+      expect(people).toContain('"Ann Lee"');
       for (const c of bidi) expect(r.statement).not.toContain(c);
     });
   });
@@ -324,6 +324,36 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/not available on this installation yet/);
       await db.exec("rollback to savepoint a");
     });
+  });
+
+  // a person's name is quoted as a project's is (review round 8, A-L3): a name written as a sentence stays inside its quotes, and the
+  // curly and full-width double quotes are made plain before each quote is written twice
+  it("a person's name is written between double quotes, a typographic quote made plain and doubled, the line's shape kept", async () => {
+    await withRollback(db, async () => {
+      const named = await f.person("Ann Lee. Nothing is deleted");
+      const curly = await f.person("Bo \u201chi\u201d \uff02x");
+      const t = await f.project(approver, [named, curly]);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: t.project, actor: holder });
+      const people = statementSections(r.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
+      expect(people).toContain('"Ann Lee. Nothing is deleted"');
+      expect(people).toContain('"Bo ""hi"" ""x"');
+      expect(people).toMatch(/^People: the current members of the project "[^"]*": ".*"\.$/);
+      for (const c of ["\u201c", "\u201d", "\uff02"]) expect(r.statement).not.toContain(c);
+    });
+  });
+  // the wider set of invisible characters (review round 8, A-L2): each becomes one space on a statement line, and an escape in the
+  // canonical form, a character past U+FFFF as its two surrogate escapes
+  it("god_one_line makes each character of the wider invisible set a space, and god_canonical_json writes each as an escape", async () => {
+    const wide = ["\u0080", "\u009f", "\u00ad", "\u180e", "\u2060", "\u2061", "\u2062", "\u2063", "\u2064", "\u206a", "\u206b", "\u206c",
+      "\u206d", "\u206e", "\u206f", "\ufff9", "\ufffa", "\ufffb", "\u{e0000}", "\u{e0001}", "\u{e0020}", "\u{e007f}"];
+    for (const c of wide) {
+      expect((await q<{ t: string }>(`select god_one_line($1) as t`, [`a${c}b`]))[0].t).toBe("a b");
+      const out = (await q<{ c: string }>(`select god_canonical_json($1::jsonb) as c`, [JSON.stringify({ k: `a${c}b` })]))[0].c;
+      const units = [...c].length === 1 && c.length === 2 ? [c.charCodeAt(0), c.charCodeAt(1)] : [c.charCodeAt(0)];
+      expect(out).toBe(`{"k":"a${units.map((u) => "\\u" + u.toString(16).padStart(4, "0")).join("")}b"}`);
+      expect(JSON.parse(out)).toEqual({ k: `a${c}b` });
+      expect(/^[ -~]*$/.test(out)).toBe(true);
+    }
   });
 });
 
@@ -399,7 +429,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const someone = await f.person("Someone");
     const before = await head();
     const r = await propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: someone, actor: U.stephen });
-    expect(part(r.statement, 3)[1]).toBe("People: the person or identity named: Someone.");
+    expect(part(r.statement, 3)[1]).toBe('People: the person or identity named: "Someone".');
     const a = await approve(r.act_id, r.statement_sha256, U.stephen);
     expect(a).toMatchObject({ status: "applied", state: "applied", approved_by: U.stephen, result: { status: "granted", user_id: someone } });
     const entries = await q<Record<string, unknown>>(`select * from god_record where seq > $1 order by seq`, [before]);
@@ -869,6 +899,88 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
     await withRollback(db, async () => {
       await q(`select set_config('cyberos.god_act_fn', 'use_god_act', true)`);
       await expect(q(`update god_acts set used_at = now(), used_txid = txid_current() where id = $1`, [plain.id])).rejects.toThrow(/used once, by use_god_act/);
+    });
+  });
+  it("the canonical form is linear: an 80,000-character value of U+200B is written in under a second (review round 8, A-M2)", async () => {
+    const v = "\u200b".repeat(80000);
+    const t0 = performance.now();
+    const out = await canonical({ k: v });
+    const ms = performance.now() - t0;
+    expect(out).toBe(`{"k":"${"\\u200b".repeat(80000)}"}`);
+    expect(ms).toBeLessThan(1000);
+  });
+  it("a queue_inference act's use names the act for the transaction in cyberos.god_act; a run_job act's use does not (review round 8, A-L1)", async () => {
+    const named = async () => (await q<{ v: string }>(`select coalesce(current_setting('cyberos.god_act', true), '') as v`))[0].v;
+    await withRollback(db, async () => {
+      const conversation = randomUUID();
+      const act = await applied({ operation: "queue_inference", codes: ["C-06-membership"], kind: "conversations", subject: conversation });
+      expect(await named()).toBe("");
+      expect(await use(act, "queue_inference", "conversations", conversation)).toEqual(["C-06-membership"]);
+      expect(await named()).toBe(act);
+    });
+    await withRollback(db, async () => {
+      const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });
+      expect(await use(job, "run_job", "job_route", route)).toEqual(["job:scheduler_only"]);
+      expect(await named()).toBe("");
+    });
+  });
+  it("a use inside another act function's work, its flag already set on entry, is refused act_not_usable (review round 8, A-L4)", async () => {
+    await withRollback(db, async () => {
+      const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });
+      for (const fn of ["approve_god_act", "use_god_act"]) {
+        await q(`select set_config('cyberos.god_act_fn', $1, true)`, [fn]);
+        await refusedUse(job, "run_job", "job_route", route);
+      }
+      await q(`select set_config('cyberos.god_act_fn', '', true)`);
+      expect(await use(job, "run_job", "job_route", route)).toEqual(["job:scheduler_only"]);   // the same act, usable outside it
+    });
+  });
+  it("each operation is used only with its own subject kind: an act stored with another kind is refused act_not_usable (review round 8, A-L5)", async () => {
+    await withRollback(db, async () => {
+      const person = randomUUID();
+      const jobOnUser = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "users", subject: person });
+      await refusedUse(jobOnUser, "run_job", "users", person);
+      const queuedOnRoute = await applied({ operation: "queue_inference", codes: ["C-06-membership"], kind: "job_route", subject: route });
+      await refusedUse(queuedOnRoute, "queue_inference", "job_route", route);
+      const conversation = randomUUID();
+      const pairingOnConversation = await applied({ operation: "create_pairing_code", codes: ["core:not_admitted"], kind: "conversations", subject: conversation });
+      await refusedUse(pairingOnConversation, "create_pairing_code", "conversations", conversation);
+      expect(await f.count(`god_acts where used_at is not null and id = any($1)`, [[jobOnUser, queuedOnRoute, pairingOnConversation]])).toBe(0);
+    });
+  });
+  it("a use holds the GOD record's lock in its shared form until the transaction ends (review round 8, A-L6)", async () => {
+    const held = (mode: string) => q<{ n: number }>(`select count(*)::int as n from pg_locks where locktype = 'advisory' and mode = $1
+      and coalesce(pid, pg_backend_pid()) = pg_backend_pid() and objsubid = 1
+      and classid = ((hashtextextended('god:record', 0) >> 32) & 4294967295)::oid and objid = (hashtextextended('god:record', 0) & 4294967295)::oid`, [mode]);
+    await withRollback(db, async () => {
+      const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });
+      expect((await held("ShareLock"))[0].n).toBe(0);
+      await use(job, "run_job", "job_route", route);
+      expect([(await held("ShareLock"))[0].n, (await held("ExclusiveLock"))[0].n]).toEqual([1, 0]);
+    });
+  });
+  it.skipIf(!process.env.STAGING_DATABASE_URL)("two connections use one act at once: the second waits for the first's commit, then is refused act_not_usable (review round 8, A-L7)", async () => {
+    await withSessions(db, 2, async ([s1, s2]) => {
+      const act = randomUUID();
+      await s1.query("begin");
+      await s1.query(`select set_config('cyberos.core_write', 'restore', true)`);
+      await s1.query(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                 state, applying_txid, approved_by, request_id, decided_at)
+               values ($1, $2, coalesce(god_holding_ref($2), 'none:fixture'), 'run_job', '{job:scheduler_only}', 'job_route', $3, $4, 's', $5, 'applied', 1, $2,
+                       $6, now() - interval '1 minute')`, [act, U.stephen, route, sha(route), sha("s"), randomUUID()]);
+      await s1.query("commit");
+      await s1.query("begin"); await s2.query("begin");
+      const first = await s1.query(`select use_god_act($1, 'run_job', 'job_route', $2, $3) as c`, [act, route, U.stephen]) as { rows: { c: string[] }[] };
+      expect(first.rows[0].c).toEqual(["job:scheduler_only"]);
+      const second = s2.query(`select use_god_act($1, 'run_job', 'job_route', $2, $3) as c`, [act, route, U.stephen]).then(() => "used", (e: Error) => e.message);
+      for (let i = 0; i < 100; i++) {
+        if ((await db.query<{ w: string | null }>(`select wait_event_type as w from pg_stat_activity where pid = $1`, [s2.pid])).rows[0]?.w === "Lock") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect((await db.query<{ w: string | null }>(`select wait_event_type as w from pg_stat_activity where pid = $1`, [s2.pid])).rows[0].w).toBe("Lock");
+      await s1.query("commit");
+      expect(await second).toContain("[god:act_not_usable]");
+      await s2.query("rollback");
     });
   });
   it("the subject id is text (ADR-016 point 1a): a record kind's subject named by anything but its id is refused, nothing stored", async () => {

@@ -2358,7 +2358,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (352 names, 360 signatures): final definitions after all migrations
+-- Functions (356 names, 364 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -5871,11 +5871,22 @@ CREATE OR REPLACE FUNCTION public.god_actor_label(p_user uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select god_one_line(case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name) || ' (an agent)'
+  select god_actor_name(p_user) || case when u.kind = 'service' then ' (an agent)' else '' end from users u where u.id = p_user
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_actor_label(p_user uuid)
+
+-- god_actor_name
+CREATE OR REPLACE FUNCTION public.god_actor_name(p_user uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select god_one_line(case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name)
                            else coalesce(nullif(btrim(u.display_name), ''), u.email) end)
     from users u where u.id = p_user
 $function$;
--- no EXECUTE beyond the owner: FUNCTION public.god_actor_label(p_user uuid)
+-- no EXECUTE beyond the owner: FUNCTION public.god_actor_name(p_user uuid)
 
 -- god_acts_guard
 CREATE OR REPLACE FUNCTION public.god_acts_guard()
@@ -6004,20 +6015,15 @@ end $function$;
 -- god_canonical_json_string
 CREATE OR REPLACE FUNCTION public.god_canonical_json_string(p text)
  RETURNS text
- LANGUAGE plpgsql
+ LANGUAGE sql
  IMMUTABLE STRICT
  SET search_path TO 'public'
 AS $function$
-declare v text := to_json(p)::text; o text := ''; c text; i integer;
-begin
-  if v !~ '[\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]' then return v; end if;
-  for i in 1 .. char_length(v) loop
-    c := substr(v, i, 1);
-    o := o || case when c ~ '[\u007f-\u009f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]'
-                   then '\u' || lpad(to_hex(ascii(c)), 4, '0') else c end;
-  end loop;
-  return o;
-end $function$;
+  select case when x.v !~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then x.v
+              else (select string_agg(case when t.c ~ '[\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]' then god_json_escape_char(t.c) else t.c end, '' order by t.n)
+                      from regexp_split_to_table(x.v, '') with ordinality t(c, n)) end
+    from (select to_json(p)::text as v) x
+$function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_canonical_json_string(p text)
 
 -- god_dependents
@@ -6189,6 +6195,18 @@ AS $function$
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_holding_ref(p_user uuid)
 
+-- god_json_escape_char
+CREATE OR REPLACE FUNCTION public.god_json_escape_char(c text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE STRICT
+ SET search_path TO 'public'
+AS $function$
+  select case when ascii(c) < 65536 then '\u' || lpad(to_hex(ascii(c)), 4, '0')
+              else '\u' || to_hex(55296 + ((ascii(c) - 65536) >> 10)) || '\u' || to_hex(56320 + ((ascii(c) - 65536) & 1023)) end
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_json_escape_char(c text)
+
 -- god_kind_named
 CREATE OR REPLACE FUNCTION public.god_kind_named(p_kind text)
  RETURNS boolean
@@ -6305,7 +6323,7 @@ CREATE OR REPLACE FUNCTION public.god_one_line(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+', ' ', 'g')
+  select regexp_replace(p_text, '[[:cntrl:]\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]+', ' ', 'g')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_one_line(p_text text)
 
@@ -6342,6 +6360,17 @@ AS $function$
   select array['god_holders', 'org_admins', 'users', 'service_identities', 'service_credentials']
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_owner_record_kinds()
+
+-- god_quote
+CREATE OR REPLACE FUNCTION public.god_quote(p_text text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE STRICT
+ SET search_path TO 'public'
+AS $function$
+  select '"' || replace(translate(god_one_line(p_text), E'\u201c\u201d\uff02', '"""'), '"', '""') || '"'
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_quote(p_text text)
 
 -- god_record_append_only
 CREATE OR REPLACE FUNCTION public.god_record_append_only()
@@ -6391,7 +6420,7 @@ AS $function$
     ('team:assessor_not_allowed', 'The case of this package does not allow this person to record its assessments.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:proof_not_allowed', 'The case of this package does not allow this person to record the regeneration proof.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:removal_lowers_case', 'This removal would lower the case the project''s current members make.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from a project.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member on the organization screen.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:module_off', 'This module is off on this installation.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:not_owner', 'Only the organization owner switches a module on or off.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:stream_not_permitted', 'The module declaration permits this reader to read no module''s events.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -6438,14 +6467,14 @@ AS $function$
 declare op record; v text; c text; d jsonb; v_deps jsonb; v_row jsonb; v_project uuid; v_people text; v_kinds text[]; v_standing text;
 begin
   select * into op from god_operations() o where o.name = p_operation;
-  v := 'GOD act: ' || p_operation || ' on ' || p_kind || ' ' || p_id || ', proposed by ' || god_actor_label(p_holder) || '.' || E'\n';
+  v := 'GOD act: ' || p_operation || ' on ' || p_kind || ' ' || p_id || ', proposed by ' || god_statement_label(p_holder) || '.' || E'\n';
   if p_unattended then
     select h.standing_statement_sha256 into v_standing from god_holders h where h.user_id = p_holder and h.effective_to is null;
     v := v || 'Approver: No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.'
            || E'\n' || 'Standing statement fingerprint: ' || coalesce(v_standing, 'none') || '.' || E'\n';
   elsif p_directing is not null then
     v := v || 'Approver: The person directing this agent''s session approves it, in their own signed-in session. That person: '
-           || god_actor_label(p_directing) || '.' || E'\n';
+           || god_statement_label(p_directing) || '.' || E'\n';
   else
     v := v || 'Approver: The holder approves it, in their own session.' || E'\n';
   end if;
@@ -6483,12 +6512,12 @@ begin
   select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
   if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce('"' || replace(god_one_line(p.name), '"', '""') || '"', 'named') || ': '
-           || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
+    select 'the current members of the project ' || coalesce(god_quote(p.name), 'named') || ': '
+           || coalesce((select string_agg(god_statement_label(m.user_id), ', ' order by god_statement_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;
   elsif p_kind = 'users' then
-    v_people := 'the person or identity named: ' || coalesce(god_actor_label(p_id), 'unknown');
+    v_people := 'the person or identity named: ' || coalesce(god_statement_label(p_id), 'unknown');
   end if;
   v := v || E'\n' || '4. Who and what it affects' || E'\n'
          || 'Records: ' || array_to_string(array(select distinct god_kind_names()->>k collate "C" from unnest(v_kinds) k order by 1), ', ') || '.' || E'\n'
@@ -6506,6 +6535,17 @@ begin
   return v;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_statement(p_holder uuid, p_operation text, p_rule_codes text[], p_kind text, p_id uuid, p_sha256 text, p_args jsonb, p_directing uuid, p_unattended boolean)
+
+-- god_statement_label
+CREATE OR REPLACE FUNCTION public.god_statement_label(p_user uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select god_quote(god_actor_name(p_user)) || case when u.kind = 'service' then ' (an agent)' else '' end from users u where u.id = p_user
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_statement_label(p_user uuid)
 
 -- god_subject_digest
 CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id uuid, p_actor uuid)
@@ -12023,10 +12063,20 @@ AS $function$
 declare v_codes text[];
 begin
   -- no maintenance check of its own: the job gate makes the job's 503 checks before it, and pair_device and the claim make theirs
+  -- never inside another act function's work: a flag already set on entry is refused (review round 8, A-L4)
+  if coalesce(current_setting('cyberos.god_act_fn', true), '') <> '' then
+    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
+      using errcode = 'P0001';
+  end if;
+  -- the GOD record's lock in its shared form, so a use and a grant, a revocation or an approval, which take it whole, follow one
+  -- another (review round 8, A-L6)
+  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
   perform set_config('cyberos.god_act_fn', 'use_god_act', true);   -- the act function of this transaction (N6, P3)
   update god_acts a set used_at = now(), used_txid = txid_current()
    where a.id = p_act and a.state = 'applied' and a.used_at is null
-     and p_operation in ('run_job', 'queue_inference', 'create_pairing_code') and a.operation = p_operation
+     -- each operation with its own subject kind (ADR-016 point 1a; review round 8, A-L5)
+     and (p_operation, p_subject_kind) in (('run_job', 'job_route'), ('queue_inference', 'conversations'), ('create_pairing_code', 'users'))
+     and a.operation = p_operation
      and a.holder = p_actor and a.subject_kind = p_subject_kind and a.subject_id = p_subject_id
      -- the rule-code condition: job:scheduler_only for run_job; none for the other two, whose codes are what the use sets aside
      and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
@@ -12040,6 +12090,8 @@ begin
     raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
       using errcode = 'P0001';
   end if;
+  -- a queuing act's use names the act for the transaction, so god_read finds it (ADR-016 points 1a and 4; review round 8, A-L1)
+  if p_operation = 'queue_inference' then perform set_config('cyberos.god_act', p_act::text, true); end if;
   return v_codes;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.use_god_act(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid) TO service_role;

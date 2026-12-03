@@ -185,7 +185,7 @@ export const routeRefusalMessage = (c: GodRouteCode) => `[${c}] ${GOD_ROUTE_CODE
  *  statement page shows a rule's sentence as running text and links no term in it, so the sentence names no glossary term
  *  (REQ-DAY-08, AC-70; review round 7, L3). The refusal itself keeps team.ts's sentence. */
 export const GOD_TEAM_SENTENCES: Partial<Record<TeamCode, string>> = {
-  not_owner: "Only the organization owner may do this: turn \"Require full separation\" on or off, or remove a member from a project.",
+  not_owner: "Only the organization owner may do this: turn \"Require full separation\" on or off, or remove a member on the organization screen.",
 };
 // Built on first use, not at load: errors.ts imports this file and modules.ts imports errors.ts, so modules.ts may still be loading
 // when this file is (the import cycle is safe only while each side reads the other inside functions).
