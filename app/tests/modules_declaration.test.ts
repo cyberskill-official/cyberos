@@ -1,0 +1,146 @@
+// T-MOD01-01 deciding evidence, plan §6 rows MOD-01 and 85 (declaration part; spec REQ-MOD-01, REQ-MOD-02, REQ-MOD-09, AC-MOD-01,
+// AC-85; ADR-014 point 1; DEC-248 clause 1): the modules are declared once in app/src/domain/modules.ts; every page file, route
+// file and `vercel.json` job matches exactly one entry, and every entry matches something; the record kinds are the schema's tables,
+// each declared once; the event kinds name declared record kinds and their columns; the core writers exist. The database's ids,
+// record-kind triggers and core writers' table are compared with this file by T-MOD01-02 and T-MOD01-03, whose migrations add them.
+import { describe, it, expect } from "vitest";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { MODULES, MODULE_CODES, MODULE_STATES, entriesOf, moduleOf, moduleOffCode, pathMatches, switchableIds, type EntryKind, type ModuleEntry } from "@/domain/modules";
+import { TERMS } from "@/ui/terms";
+
+const APP = join(__dirname, "..");
+const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
+const tables = new Map([...snapshot.matchAll(/^CREATE TABLE public\.([a-z_0-9]+) \(\n([\s\S]*?)^\);/gm)].map((m) => [m[1], m[2]]));
+const functions = new Set([...snapshot.matchAll(/^CREATE (?:OR REPLACE )?FUNCTION public\.([a-z_0-9]+)\(/gm)].map((m) => m[1]));
+
+const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]);
+const appDir = join(APP, "src/app");
+/** A page or route file's path as the router serves it: route groups dropped, `[name]` segments kept. */
+const served = (file: string) => "/" + relative(appDir, file).split(sep).slice(0, -1).filter((s) => !/^\(.*\)$/.test(s)).join("/");
+const files = walk(appDir);
+const pages = files.filter((f) => /\/page\.tsx?$/.test(f)).map(served);
+const routes = files.filter((f) => /\/route\.ts$/.test(f)).map(served);
+const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: Array<{ path: string }> }).crons.map((c) => c.path);
+const patterns = (kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES) => modules.flatMap((m) => kinds.flatMap((k) => m[k].map((p) => ({ module: m.id, kind: k, p }))));
+
+describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
+  it("are the core, sdd and evolve; the core is never switchable; each identifier is its name in lower case", () => {
+    expect(MODULES.map((m) => m.id)).toEqual(["core", "sdd", "evolve"]);
+    expect(switchableIds()).toEqual(["sdd", "evolve"]);
+    for (const m of MODULES.filter((x) => x.switchable)) expect(m.id, m.name).toBe(m.name.toLowerCase());
+    expect(MODULES.find((m) => m.id === "sdd")!.fullName).toBe("Spec-Driven Delivery");
+  });
+  it("evolve holds its identifier and name and nothing else until revision v0.27", () => {
+    const e = MODULES.find((m) => m.id === "evolve")!;
+    expect([e.screens, e.operations, e.jobs, e.recordKinds, e.eventKinds, e.readsStreamOf, e.terms, e.coreWriters ?? []].every((x) => x.length === 0)).toBe(true);
+  });
+  it("declares the states on and off and the codes module_off, not_owner and stream_not_permitted (AC-85)", () => {
+    expect([...MODULE_STATES]).toEqual(["on", "off"]);
+    expect([...MODULE_CODES]).toEqual(["module_off", "not_owner", "stream_not_permitted"]);
+    expect(moduleOffCode("sdd")).toBe("[module:sdd:off]");
+  });
+  it("help's glossary terms are SDD's (REQ-MOD-02)", () => {
+    expect(MODULES.find((m) => m.id === "sdd")!.terms).toBe(TERMS);
+    expect(MODULES.filter((m) => m.id !== "sdd").flatMap((m) => m.terms)).toEqual([]);
+  });
+  it("no module reads another's stream in the first release, and only declared modules could be named (D-048)", () => {
+    const ids = MODULES.map((m) => m.id);
+    for (const m of MODULES) { expect(m.readsStreamOf).toEqual([]); for (const r of m.readsStreamOf) expect(ids).toContain(r); }
+  });
+});
+
+describe("a path pattern", () => {
+  it("is exact segment by segment, `[name]` matching any one segment, and `/*` covering the path and everything below", () => {
+    expect(pathMatches("/", "/")).toBe(true);
+    expect(pathMatches("/", "/admin")).toBe(false);
+    expect(pathMatches("/help", "/help/example")).toBe(false);
+    expect(pathMatches("/projects/*", "/projects")).toBe(true);
+    expect(pathMatches("/projects/*", "/projects/abc/packages/def")).toBe(true);
+    expect(pathMatches("/projects/*", "/projectsx")).toBe(false);
+    expect(pathMatches("/api/v1/projects/[projectId]/members", "/api/v1/projects/0f/members")).toBe(true);
+    expect(pathMatches("/api/v1/projects/[projectId]/members", "/api/v1/projects/0f/members/1")).toBe(false);
+  });
+});
+
+describe("every page, route and job is declared to exactly one entry (AC-85, REQ-MOD-02)", () => {
+  it("finds the application's pages, routes and jobs", () => {
+    expect(pages.length).toBeGreaterThanOrEqual(15);
+    expect(routes.length).toBeGreaterThanOrEqual(100);
+    expect(crons).toHaveLength(6);
+  });
+  it("each page file matches exactly one screen pattern", () => {
+    for (const p of pages) expect(patterns(["screens"]).filter((x) => pathMatches(x.p, p)).map((x) => `${x.module}:${x.p}`), p).toHaveLength(1);
+  });
+  it("each route file matches exactly one operation or job pattern, and no screen pattern", () => {
+    for (const r of routes) {
+      expect(patterns(["operations", "jobs"]).filter((x) => pathMatches(x.p, r)).map((x) => `${x.module}:${x.p}`), r).toHaveLength(1);
+      expect(entriesOf(r, ["screens"]), r).toEqual([]);
+    }
+  });
+  it("each vercel.json job matches exactly one job pattern, which serves it as a route", () => {
+    for (const c of crons) {
+      expect(patterns(["jobs"]).filter((x) => pathMatches(x.p, c)).map((x) => `${x.module}:${x.p}`), c).toHaveLength(1);
+      expect(routes, c).toContain(c);
+    }
+    for (const j of patterns(["jobs"])) expect(crons, j.p).toContain(j.p);
+  });
+  it("every declared pattern matches a page, a route or a job, so the declaration names nothing that does not exist", () => {
+    for (const x of patterns(["screens"])) expect(pages.some((p) => pathMatches(x.p, p)), x.p).toBe(true);
+    for (const x of patterns(["operations"])) expect(routes.some((r) => pathMatches(x.p, r)), x.p).toBe(true);
+  });
+  it("a path no entry declares fails, and one two entries declare is seen as two", () => {
+    expect(moduleOf("/nowhere", ["screens", "operations", "jobs"])).toBeNull();
+    const twice: ModuleEntry = { ...MODULES[2], id: "twice", name: "TWICE", screens: ["/keys"] };
+    expect(entriesOf("/keys", ["screens"], [...MODULES, twice]).map((m) => m.id)).toEqual(["sdd", "twice"]);
+  });
+  it("assigns as REQ-MOD-02 says: SDD's screens, routes and jobs, the core's sign-in, admission, owner, GOD, AI tab, operator and backup", () => {
+    const of = (p: string) => moduleOf(p, ["screens", "operations", "jobs"])?.id;
+    for (const p of ["/projects/[projectId]", "/devices", "/keys", "/help/example", "/api/v1/exports", "/api/v1/admin/projects/[projectId]/members/[userId]",
+      "/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"]) expect(of(p), p).toBe("sdd");
+    for (const p of ["/", "/admin", "/help", "/auth/signin", "/api/v1/admin/users/[userId]/admission", "/api/v1/admin/owner/handover",
+      "/api/v1/admin/god/grants", "/api/v1/admin/maintenance", "/api/v1/admin/profiles", "/api/v1/health", "/api/v1/cron/export",
+      "/api/v1/cron/mirror", "/api/v1/ops/health-check"]) expect(of(p), p).toBe("core");
+  });
+});
+
+describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, ADR-015 point 2)", () => {
+  it("each record kind is a table of the schema, declared to one module only", () => {
+    const all = MODULES.flatMap((m) => m.recordKinds);
+    expect(new Set(all).size).toBe(all.length);
+    for (const k of all) expect(tables.has(k), k).toBe(true);
+  });
+  it("each event kind is declared once; a record kind's event names a kind of its own module and columns of its table", () => {
+    const kinds = MODULES.flatMap((m) => m.eventKinds.map((e) => e.kind));
+    expect(new Set(kinds).size).toBe(kinds.length);
+    for (const m of MODULES) for (const e of m.eventKinds) {
+      if (!("recordKind" in e.source)) { expect(e.source.fn, e.kind).toMatch(/^[a-z_]+$/); continue; }
+      expect(m.recordKinds, e.kind).toContain(e.source.recordKind);
+      const body = tables.get(e.source.recordKind)!;
+      const on = e.source.on;
+      const cols = "insert" in on ? Object.keys(on.where ?? {}) : [on.column];
+      for (const c of cols) expect(body, `${e.kind}: ${c}`).toMatch(new RegExp(`^  ${c} `, "m"));
+    }
+  });
+  it("the core publishes module_switched from set_module_state, and SDD the kinds of REQ-MOD-08", () => {
+    expect(MODULES.find((m) => m.id === "core")!.eventKinds).toEqual([{ kind: "module_switched", source: { fn: "set_module_state" } }]);
+    const sdd = MODULES.find((m) => m.id === "sdd")!.eventKinds.map((e) => e.kind);
+    for (const k of ["revision_ready", "gate1_verdict", "gate2_verdict", "delivery_submitted", "assessment_recorded", "regeneration_proof_recorded",
+      "review_recorded", "independent_review_recorded", "finding_raised", "finding_resolution_recorded", "release_recorded",
+      "membership_started", "membership_ended", "approver_assigned", "evidence_reviewer_designated"]) expect(sdd).toContain(k);
+  });
+  it("the core writers are the core's alone: end_admission, the owner's handover and the restore path, each existing", () => {
+    expect(MODULES.filter((m) => m.coreWriters?.length).map((m) => m.id)).toEqual(["core"]);
+    const w = MODULES.find((m) => m.id === "core")!.coreWriters!;
+    expect(w.map((x) => x.name)).toEqual(["end_admission", "hand_over_org_admin", "restore"]);
+    for (const x of w) if (x.by === "function") expect(functions.has(x.name), x.name).toBe(true); else expect(existsSync(join(APP, x.path)), x.path).toBe(true);
+  });
+});
+
+describe("a module added to the declaration (AC-MOD-01)", () => {
+  it("is in the list of switchable modules with no other edit", () => {
+    const synthetic: ModuleEntry = { id: "rehearsal", name: "REHEARSAL", switchable: true, screens: [], operations: [], jobs: [], recordKinds: [],
+      eventKinds: [], readsStreamOf: [], terms: [] };
+    expect(switchableIds([...MODULES, synthetic])).toEqual(["sdd", "evolve", "rehearsal"]);
+  });
+});
