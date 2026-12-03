@@ -74,6 +74,9 @@ class GodKeys(unittest.TestCase):
                                                     " — list it there (C-37 v0.11) or leave agent_account empty"])
         listed = copy.deepcopy(unlisted); listed["review"]["approval_optional_authors"] = ["zintaen", "CyberOS-Agent"]
         self.assertEqual(agent_problems(listed), [])   # GitHub logins are compared without case
+        approver = copy.deepcopy(listed); approver["review"]["approvers"] = ["zintaen", "cyberskill-demo", "cyberos-agent"]
+        self.assertEqual(agent_problems(approver), ["roles.agent_account: cyberos-agent is in review.approvers — an agent session's"
+                                                    " account never approves (C-37 v0.11); remove it there"])
         for bad in ("cyberos agent", "-cyberos", "cyberos--agent", " cyberos-agent", "a" * 40, "zintaen@example.invalid"):
             with self.subTest(bad=bad):
                 cfg = copy.deepcopy(listed); cfg["roles"]["agent_account"] = bad

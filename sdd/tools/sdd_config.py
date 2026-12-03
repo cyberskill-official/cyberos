@@ -394,6 +394,8 @@ def check_values(cfg, missing=()):
     if agent and not LOGIN.fullmatch(agent): problems.append(f"roles.agent_account: {agent!r} is not a GitHub login")
     elif agent and agent.casefold() not in exempt:
         problems.append(f"roles.agent_account: {agent} is not in review.approval_optional_authors — list it there (C-37 v0.11) or leave agent_account empty")
+    if agent and agent.casefold() in approvers:   # the agent approves nothing (C-08, C-37 v0.11)
+        problems.append(f"roles.agent_account: {agent} is in review.approvers — an agent session's account never approves (C-37 v0.11); remove it there")
     if not approvers:
         if given("review.approvers"): notes.append("review.approvers is empty: an approval by any non-author counts (list the approvers to restrict it)")
     else:
