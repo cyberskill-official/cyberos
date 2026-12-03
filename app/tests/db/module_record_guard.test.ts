@@ -386,8 +386,9 @@ describe("a TRUNCATE of an off module's record kind passes for the owner's role 
 // the drafts route); while SDD is off a restrictive policy hides every row of each SDD kind from that session
 describe("while SDD is off a member's own session reads no row of SDD's record kinds (REQ-MOD-04)", () => {
   it("every switchable record kind carries one restrictive SELECT policy for authenticated, asking module_readable for its module", async () => {
+    // roles is name[]: node-postgres has no parser for it (OID 1003) and hands back the text '{authenticated}'; as text[] it parses
     const rows = await q<{ t: string; name: string; permissive: string; roles: string[]; cmd: string; qual: string }>(`select tablename as t, policyname as name,
-      permissive, roles, cmd, qual from pg_policies where schemaname = 'public' and policyname like '%\\_module\\_readable' order by tablename`);
+      permissive, roles::text[] as roles, cmd, qual from pg_policies where schemaname = 'public' and policyname like '%\\_module\\_readable' order by tablename`);
     expect(rows.map((r) => r.t)).toEqual(switchableKinds);
     const moduleOf = new Map(declaredKinds.map((k) => [k.record_kind, k.module]));
     for (const r of rows) {
