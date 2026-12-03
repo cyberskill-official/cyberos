@@ -20,8 +20,8 @@ import GodActPage from "@/app/god/acts/[actId]/page";
 import { actStateMoved, approvedText, cancelledText } from "@/app/god/acts/[actId]/StatementActions";
 import { ACT_STATE_TEXT, isActState, shownLines, statementSections } from "@/app/god/statement";
 import { GOD_ACT_STATES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT } from "@/domain/god";
-import { SHOWN_VALUE_ATTR } from "@/ui/terms";
-import { wordingProblems } from "../../e2e/support/wording";
+import { SHOWN_VALUE_ATTR, TERMS, termId, termUses } from "@/ui/terms";
+import { NOT_A_USE, wordingProblems } from "../../e2e/support/wording";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const page = async (actId: string) => renderToStaticMarkup(await GodActPage({ params: Promise.resolve({ actId }) }));
@@ -34,6 +34,21 @@ let act: { act_id: string; statement: string; statement_sha256: string };
 /** The page as a person sees it: a closed details counts for its summary only, a shown value is left out (as the walks read it). */
 const onScreen = (html: string) => unescape(html.replace(new RegExp(`<(\\w+)[^>]*${SHOWN_VALUE_ATTR}="[^"]*"[^>]*>[\\s\\S]*?</\\1>`, "g"), " ")
   .replace(/<details(?![^>]*\sopen)[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 "));
+/** The glossary terms the page uses, as pageTermUses (e2e/support/wording.ts) reads them in a browser, on the static markup: the
+ *  first use of each term in the running text onScreen keeps, in document order, a link into help counting for the term it names and
+ *  the other places where no link can stand (NOT_A_USE) left out (REQ-DAY-08, AC-70; review round 7, L3). */
+const NOT_A_USE_TAGS = NOT_A_USE.filter((s) => /^[a-z0-9]+$/.test(s));
+const pageTerms = (seen: string) => {
+  let h = seen.replace(/<a\b[^>]*href="\/help(?:\?[^"#]*)?#term-([^"]+)"[^>]*>[\s\S]*?<\/a>/g, "\u0000$1\u0000");
+  for (const t of NOT_A_USE_TAGS) h = h.replace(new RegExp(`<${t}\\b[^>]*>[\\s\\S]*?</${t}>`, "g"), " ");
+  h = h.replace(/<(\w+)[^>]*role="(?:status|alert)"[^>]*>[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ");
+  const out = new Map<string, boolean>();
+  h.split("\u0000").forEach((part, i) => {
+    if (i % 2 === 1) { const own = TERMS.find((x) => termId(x.term) === part)?.term; if (own && !out.has(own)) out.set(own, true); return; }
+    for (const term of termUses(part)) if (!out.has(term)) out.set(term, false);
+  });
+  return [...out].map(([term, linked]) => ({ term, linked }));
+};
 const tags = (html: string, tag: string) => [...html.matchAll(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 /** AC-55: a rule or record identifier of the SDD process (tests/ui/plain_language.test.ts's pattern). */
 const RULE_IDS = /\b(?:C|DEC|AC|U|D|F|J|T|PRG|ADR|LSN|SPEC|REV)-\d[\w-]*|\bREQ-[A-Z0-9][\w-]*|\bREC-[A-Z][\w-]*/g;
@@ -80,7 +95,8 @@ describe("the statement screen (PGlite)", () => {
     for (const html of pages) {
       const main = html.slice(html.indexOf("<h1>"));
       const seen = onScreen(main);
-      const w = { headings: tags(seen, "h[1-6]"), buttons: tags(seen, "button"), text: seen.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
+      const w = { headings: tags(seen, "h[1-6]"), buttons: tags(seen, "button"), text: seen.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+                  terms: pageTerms(seen) };
       expect(wordingProblems(w)).toEqual([]);
       expect(w.text.match(RULE_IDS) ?? []).toEqual([]);
       expect(w.text).not.toMatch(/\bdigest/i);

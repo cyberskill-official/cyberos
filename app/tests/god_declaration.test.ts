@@ -11,10 +11,11 @@ import { join } from "node:path";
 import { open, seed, type Db } from "./db";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
-  GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
+  GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
 } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { TEAM_CODES } from "@/domain/team";
+import { termUses } from "@/ui/terms";
 import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "@/domain/modules";
 
 const APP = join(__dirname, "..");
@@ -114,7 +115,10 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       expect(isGodRuleCode(code)).toBe(true);
     }
     expect(GOD_UNDO_RECORDED).toMatch(/stays recorded; this act does not undo it\.$/);
-    for (const [c, t] of Object.entries(TEAM_CODES)) expect(codes[`team:${c}`].sentence).toBe(t.sentence);
+    // team.ts's sentence, except where the statement rewords one to name no glossary term (GOD_TEAM_SENTENCES; review round 7, L3)
+    for (const [c, t] of Object.entries(TEAM_CODES)) expect(codes[`team:${c}`].sentence).toBe(GOD_TEAM_SENTENCES[c as keyof typeof TEAM_CODES] ?? t.sentence);
+    // the statement page shows each sentence as running text and links no term in it: no sentence names a glossary term (AC-70)
+    for (const [code, c] of Object.entries(codes)) expect(termUses(c.sentence), code).toEqual([]);
     expect(isGodRuleCode("C-32")).toBe(false);
     expect(isGodRuleCode("not_owner")).toBe(false);
   });

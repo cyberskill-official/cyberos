@@ -181,13 +181,19 @@ export type GodRouteCode = keyof typeof GOD_ROUTE_CODES;
 export const isGodRouteCode = (c: unknown): c is GodRouteCode => typeof c === "string" && Object.hasOwn(GOD_ROUTE_CODES, c);
 /** A route code's refusal as the database and the job gate write it: `[<code>] <sentence>`. */
 export const routeRefusalMessage = (c: GodRouteCode) => `[${c}] ${GOD_ROUTE_CODES[c].sentence}`;
+/** A team-size code's sentence as the statement of the risks says it, where team.ts's names a screen by a glossary term: the
+ *  statement page shows a rule's sentence as running text and links no term in it, so the sentence names no glossary term
+ *  (REQ-DAY-08, AC-70; review round 7, L3). The refusal itself keeps team.ts's sentence. */
+export const GOD_TEAM_SENTENCES: Partial<Record<TeamCode, string>> = {
+  not_owner: "Only the organization owner may do this: turn \"Require full separation\" on or off, or remove a member from a project.",
+};
 // Built on first use, not at load: errors.ts imports this file and modules.ts imports errors.ts, so modules.ts may still be loading
 // when this file is (the import cycle is safe only while each side reads the other inside functions).
 let ruleCodes: Readonly<Record<string, RuleText>> | null = null;
 export function godRuleCodes(): Readonly<Record<string, RuleText>> {
   ruleCodes ??= Object.freeze(Object.fromEntries([
     ...OVERRIDE_RULES.map((r) => [r, { sentence: OVERRIDE_RULE_SENTENCES[r], undo: GOD_UNDO_RECORDED }] as const),
-    ...(Object.keys(TEAM_CODES) as TeamCode[]).map((c) => [`team:${c}`, { sentence: TEAM_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
+    ...(Object.keys(TEAM_CODES) as TeamCode[]).map((c) => [`team:${c}`, { sentence: GOD_TEAM_SENTENCES[c] ?? TEAM_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
     ...MODULE_CODES.map((c) => [`module:${c}`, { sentence: MODULE_REFUSAL_SENTENCES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
   ]));
@@ -268,7 +274,7 @@ export const GOD_RECORD_KIND_NAMES = {
   approver_assignments: "approver assignments",
   assessments: "evidence assessments",
   assumptions: "assumptions",
-  authorizations: "work authorizations",
+  authorizations: "external work settings",
   bootstrap_loads: "starting record imports",
   bootstrap_provenance: "origins of imported starting records",
   capability_reconciliations: "capability reconciliations",

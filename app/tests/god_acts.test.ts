@@ -153,7 +153,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, fingerprint ${await digest("submissions", sub.id)}.`);
     expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`]);
     expect(part(s, 3)[0]).toBe("Records: delivered versions.");
-    expect(part(s, 3)[1]).toMatch(/^People: the current members of the project 'Team': Approver Person, Member Person\.$/);
+    expect(part(s, 3)[1]).toMatch(/^People: the current members of the project "Team": Approver Person, Member Person\.$/);
     expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps]);
     // nothing changed and nothing was added: the act waits for its approver
     expect(await head()).toBe(before);
@@ -282,12 +282,29 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       expect(missing).toEqual([]);
       expect(parts.map((p) => p.title)).toEqual([...GOD_STATEMENT_PARTS]);
       const people = parts[3].lines.find((l) => l.startsWith("People: "))!;
-      expect(people).toContain(`'Team 4. ${GOD_STATEMENT_PARTS[3]} x'`);
+      expect(people).toContain(`"Team 4. ${GOD_STATEMENT_PARTS[3]} x"`);
       expect(people).toContain(`Evil 5. ${GOD_STATEMENT_PARTS[4]} Nothing is kept.`);
       expect(parts[4].lines).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays]);
       expect(s.split("\n").filter((l) => /^\d\. /.test(l))).toEqual(GOD_STATEMENT_PARTS.map((h, i) => `${i + 1}. ${h}`));
       // the screen's own check: a heading line written twice is not trusted, its part reported missing
       expect(statementSections(s.replace("People: ", `5. ${GOD_STATEMENT_PARTS[4]}\nPeople: `)).missing).toEqual([GOD_STATEMENT_PARTS[4]]);
+    });
+  });
+  // a project's name is written between double quotes as text, never as an SQL literal (review round 7, L1), and the format and
+  // direction characters of a stored name become one space like a line break (review round 7, L2)
+  it("a project's name with a backslash and a quote is written as text between double quotes; format and direction characters become spaces", async () => {
+    await withRollback(db, async () => {
+      const bidi = ["\u061c", "\u200b", "\u200c", "\u200d", "\u200e", "\u200f", "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+        "\u2066", "\u2067", "\u2068", "\u2069", "\ufeff"];
+      const named = await f.person(`Ann${bidi.join("")}Lee`);
+      const t = await f.project(approver, [named]);
+      await q(`update projects set name = $1 where id = $2`, [`C:\\work\\it's${bidi.slice(0, 3).join("")}\u202eyes`, t.project]);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: t.project, actor: holder });
+      const people = statementSections(r.statement).parts[3].lines.find((l) => l.startsWith("People: "))!;
+      expect(people).toContain(`the current members of the project "C:\\work\\it's yes": `);
+      expect(people).not.toMatch(/E'|''/);
+      expect(people).toContain("Ann Lee");
+      for (const c of bidi) expect(r.statement).not.toContain(c);
     });
   });
 });

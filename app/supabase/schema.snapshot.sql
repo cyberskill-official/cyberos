@@ -6151,7 +6151,7 @@ AS $function$
     "approver_assignments": "approver assignments",
     "assessments": "evidence assessments",
     "assumptions": "assumptions",
-    "authorizations": "work authorizations",
+    "authorizations": "external work settings",
     "bootstrap_loads": "starting record imports",
     "bootstrap_provenance": "origins of imported starting records",
     "capability_reconciliations": "capability reconciliations",
@@ -6238,7 +6238,7 @@ CREATE OR REPLACE FUNCTION public.god_one_line(p_text text)
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029]+', ' ', 'g')
+  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+', ' ', 'g')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_one_line(p_text text)
 
@@ -6324,7 +6324,7 @@ AS $function$
     ('team:assessor_not_allowed', 'The case of this package does not allow this person to record its assessments.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:proof_not_allowed', 'The case of this package does not allow this person to record the regeneration proof.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:removal_lowers_case', 'This removal would lower the case the project''s current members make.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from the Organization screen.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from a project.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:module_off', 'This module is off on this installation.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:not_owner', 'Only the organization owner switches a module on or off.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:stream_not_permitted', 'The module declaration permits this reader to read no module''s events.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -6416,7 +6416,7 @@ begin
   select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
   if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce(quote_literal(god_one_line(p.name)), 'named') || ': '
+    select 'the current members of the project ' || coalesce('"' || god_one_line(p.name) || '"', 'named') || ': '
            || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;

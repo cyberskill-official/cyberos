@@ -59,7 +59,9 @@
 --                       (review round 6, L1); evidence_object indexes evidence_items (object_sha256) for that check.
 -- god_one_line          a stored free-text value (a name, a label, a storage path) as the statement writes it: each run of control
 --                       characters, a line break included, becomes one space, so a value never starts a line of its own, and no
---                       name can put a heading into the statement (review round 6, M1).
+--                       name can put a heading into the statement (review round 6, M1); each run of format and direction characters
+--                       too, so no name reorders or hides the text around it (review round 7, L2). A project's name is written
+--                       between double quotes, as text, never as an SQL literal (review round 7, L1).
 -- god_kind_names()      each record kind the statement may name (any subject kind, any kind god_dependents may list) with its name in
 --                       plain words: god.ts's GOD_RECORD_KIND_NAMES (tested equal, and tested to cover every kind the foreign keys
 --                       reach). A kind without one is refused when the statement is built, never written by its table name (review
@@ -227,7 +229,7 @@ language sql immutable set search_path = public as $$
     ('team:assessor_not_allowed', 'The case of this package does not allow this person to record its assessments.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:proof_not_allowed', 'The case of this package does not allow this person to record the regeneration proof.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:removal_lowers_case', 'This removal would lower the case the project''s current members make.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from the Organization screen.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('team:not_owner', 'Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from a project.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:module_off', 'This module is off on this installation.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:not_owner', 'Only the organization owner switches a module on or off.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('module:stream_not_permitted', 'The module declaration permits this reader to read no module''s events.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -278,7 +280,7 @@ language sql immutable set search_path = public as $$
     "approver_assignments": "approver assignments",
     "assessments": "evidence assessments",
     "assumptions": "assumptions",
-    "authorizations": "work authorizations",
+    "authorizations": "external work settings",
     "bootstrap_loads": "starting record imports",
     "bootstrap_provenance": "origins of imported starting records",
     "capability_reconciliations": "capability reconciliations",
@@ -493,10 +495,12 @@ end $$;
 revoke execute on function god_dependents(text, uuid) from public, anon, authenticated, service_role;
 
 -- a stored free-text value as the statement writes it: on one line, each run of control characters (a line break included, and the
--- Unicode line and paragraph separators) one space, so no name starts a line or puts a heading into the statement (review round 6, M1)
+-- Unicode line and paragraph separators) one space, so no name starts a line or puts a heading into the statement (review round 6, M1),
+-- and each run of the format and direction characters too (U+061C, U+200B to U+200F, U+202A to U+202E, U+2066 to U+2069, U+FEFF), so
+-- no name reorders or hides the text around it (review round 7, L2)
 create or replace function god_one_line(p_text text) returns text
 language sql immutable set search_path = public as $$
-  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029]+', ' ', 'g')
+  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+', ' ', 'g')
 $$;
 revoke execute on function god_one_line(text) from public, anon, authenticated, service_role;
 
@@ -562,7 +566,7 @@ begin
   select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
   if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce(quote_literal(god_one_line(p.name)), 'named') || ': '
+    select 'the current members of the project ' || coalesce('"' || god_one_line(p.name) || '"', 'named') || ': '
            || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;
