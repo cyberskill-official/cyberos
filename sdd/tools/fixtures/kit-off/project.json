@@ -1,0 +1,27 @@
+{
+  "values": {
+    "name": "Kit Off Pilot",
+    "owner": "Kit Owner",
+    "approver": "Kit Owner",
+    "evidence_reviewer": "Kit Reviewer",
+    "god": "none",
+    "approvers": "kit-owner,kit-reviewer",
+    "exempt": "kit-owner",
+    "branch": "main",
+    "impl_dir": "none",
+    "migrations": "none"
+  },
+  "pin": {
+    "package": "ghcr.io/kit-off-pilot/sdd-kit",
+    "version": "1.2.3",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "signer": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1Ea sdd-kit"
+  },
+  "logins": {
+    "exempt": "kit-owner",
+    "non_exempt": "kit-writer",
+    "approver": "kit-reviewer"
+  },
+  "repository": "kit-off-pilot/project",
+  "off_line": "off = true\n"
+}
