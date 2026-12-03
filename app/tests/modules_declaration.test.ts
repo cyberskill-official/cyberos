@@ -6,7 +6,8 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { MODULES, MODULE_CODES, MODULE_STATES, entriesOf, moduleOf, moduleOffCode, pathMatches, switchableIds, type EntryKind, type ModuleEntry } from "@/domain/modules";
+import { MODULES, MODULE_CODES, MODULE_CODE_TEXT, MODULE_STATES, entriesOf, moduleOf, moduleOffCode, moduleOffMessage, pathMatches, switchableIds, type EntryKind, type ModuleEntry } from "@/domain/modules";
+import { fromPostgres } from "@/domain/errors";
 import { TERMS } from "@/ui/terms";
 
 const APP = join(__dirname, "..");
@@ -39,6 +40,32 @@ describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
     expect([...MODULE_STATES]).toEqual(["on", "off"]);
     expect([...MODULE_CODES]).toEqual(["module_off", "not_owner", "stream_not_permitted"]);
     expect(moduleOffCode("sdd")).toBe("[module:sdd:off]");
+  });
+  // audit M-1 (T-MOD01-08 audit): plan section 22 clause 1, the raised codes are tested equal to the declaration
+  it("the codes the database raises are the declared codes, in both directions, and each module-off text is the declared one", () => {
+    const raises = [...snapshot.matchAll(/raise exception '([^']*(?:''[^']*)*)'([^;]*);/g)].map((m) => ({ text: m[1].replace(/''/g, "'"), rest: m[2] }));
+    const coded = raises.filter((r) => r.text.includes("[module:"));
+    // every module code anywhere in the schema sits in one of these raises
+    expect(coded.length).toBe([...snapshot.matchAll(/\[module:/g)].length);
+    const codeOf = (t: string) => {
+      const m = /^ERR_[A-Z_]+: \[module:(?:(%):off|([a-z_]+))\] /.exec(t);
+      expect(m, t).not.toBeNull();
+      return m![1] ? "module_off" : m![2];
+    };
+    expect([...new Set(coded.map((r) => codeOf(r.text)))].sort()).toEqual([...MODULE_CODES].sort());
+    // the module-off raises: the same text in every place (0144's guard, 0145's read_module_events), and reaching a person as
+    // the declared message of each switchable module
+    const off = coded.filter((r) => codeOf(r.text) === "module_off");
+    expect(off.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(off.map((r) => r.text)).size).toBe(1);
+    for (const m of MODULES.filter((x) => x.switchable)) {
+      const e = fromPostgres({ message: off[0].text.replace("%", m.id) });
+      expect(e, m.id).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: m.id, message: moduleOffMessage(m) });
+    }
+    // not_owner carries its declared sentence wherever it is raised
+    const owner = coded.filter((r) => codeOf(r.text) === "not_owner");
+    expect(owner.length).toBeGreaterThan(0);
+    for (const r of owner) expect(r.text).toBe(`ERR_FORBIDDEN: [module:not_owner] ${MODULE_CODE_TEXT.not_owner.sentence}`);
   });
   it("help's glossary terms: every term is SDD's, the core gives none, each term once (REQ-MOD-02, AC-MOD-01; review round 4, M-1)", () => {
     const of = (id: string) => MODULES.find((m) => m.id === id)!.terms;
