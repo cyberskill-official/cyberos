@@ -599,21 +599,23 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it
 # (directly after the path); a statement that names a file committed there, at the root or without an extension too,
 # gives the file's SHA-256 right after it. A cited path is normalised as git names it (./, repeated slashes and an inner
-# .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file is read as committed
-# at the commit where the row first appeared: on the base's first-parent line for an id the base holds (for a merged
-# row, the merge commit), else on the branch; HEAD for a row first seen in the working tree. So a later edit of the file
-# does not break the row (review round 4, M-2); a row new on the branch whose file has changed since warns, because its
-# merge commit will carry HEAD's copy. A row that lacks the risks is corrected by a later decision row carrying
+# .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file of a row the base
+# holds is read as committed where the row first appeared on the base's first-parent line (for a merged row, its merge
+# commit), so a later edit of the file does not break it (review round 4, M-2); a cited file of any other row is read at
+# HEAD, which in the gate's pull-request run is the merge commit the row will first appear in, so a row that would fail
+# once merged fails before (review round 5, H-2). A row that lacks the risks is corrected by a later decision row carrying
 # `risks-of:DEC-<n>` and the risks (AC-87: a correction is a new row). A row that ever carried override: or risks-of:
 # tokens is never edited or removed, also on a branch not yet merged (DEC-178's correction does not apply): its text is
 # compared with its first appearance. That is read against the base (review round 4, H-1, H-2, M-1), every ref fully
 # qualified (refs/remotes/origin/<b>, refs/heads/<b>), so a tag of the same short name never stands in:
 # - in the gate's pull-request run (GITHUB_ACTIONS on its own checkout, GITHUB_EVENT_NAME pull_request) the first parent
-#   of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its first-parent line;
+#   of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its first-parent line, and
+#   GITHUB_BASE_REF must be the working branch the base's sdd.toml names (review round 5, H-1);
 # - in the gate's push run, HEAD;
 # - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
-#   change whose sdd.toml names another branch fails, and the base is found again from the base's value;
+#   change whose sdd.toml names another branch fails (it cannot pass its own check: it is merged by an owner bypass and
+#   recorded by a decision row in an analyst session), and the base is found again from the base's value;
 # - in every case the base lies on the first-parent line of refs/remotes/origin/<working> when that ref exists (the gate
 #   fails when it does not). When no ref of the working branch shares a commit with HEAD, the base is HEAD itself and a
 #   local run warns of it (the branch's own history before HEAD is then not told from its base); the gate fails.
@@ -740,7 +742,7 @@ def god_base():
     if not head: return None, False, WK
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
     base, found, reported = None, False, None
-    if CI_EVENT in ("pull_request", "pull_request_target"):   # the gate's merge ref: the base branch's tip is its first parent
+    if CI_EVENT == "pull_request":   # the gate's merge ref: the base branch's tip is its first parent
         parents = (git("rev-list", "--parents", "-n", "1", head) or "").split()[1:]
         to = os.environ.get("GITHUB_BASE_REF", "")
         if len(parents) != 2:
@@ -768,10 +770,17 @@ def god_base():
         fail(f"configuration: implementation.branch names {WK or '(none)'} here but {at_base or '(none)'} as committed at"
              f" {'the base ' if base else 'HEAD '}{probe[:12]}: the working branch, whose history GOD rows and"
              " enforcement.god_risks_from_dec are judged against, is read from that commit's sdd/sdd.toml, never from the"
-             " change's own (review round 4, H-1); a change of the working branch is a gate change of its own")
+             " change's own (review round 4, H-1). A change of implementation.branch cannot pass its own check: it is"
+             " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
         wk = at_base
-        if CI_EVENT not in ("pull_request", "pull_request_target", "push"):
+        if CI_EVENT not in ("pull_request", "push"):
             base = merge_base_of(wk); found = bool(base)
+    if CI_EVENT == "pull_request" and base and wk and os.environ.get("GITHUB_BASE_REF", "") != wk:
+        # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
+        # fewer rows held (review round 5, H-1); the gate does not re-run on a retarget, so a new push re-runs it
+        fail(f"a pull-request run into {os.environ.get('GITHUB_BASE_REF', '') or '(GITHUB_BASE_REF unset)'}, but the working"
+             f" branch the base {base[:12]}'s sdd/sdd.toml names is {wk or '(none)'}: GOD rows and enforcement.god_risks_from_dec"
+             " are judged only on a pull request into the working branch (C-32 v0.11)")
     if not base:
         if wk:
             (fail if IN_CI else warn)(f"neither refs/remotes/origin/{wk} nor refs/heads/{wk} shares a commit with HEAD: GOD rows"
@@ -910,12 +919,12 @@ if GOD_RISKS:
         if i not in held: return (("", seen), (f" on {up}", seen_up))
         return (("", seen_base),) + (() if GOD_BASE_FOUND else ((f" on {up}", seen_up),))
     def first_at(i):
-        """The commit a row's cited files are read at (review round 4, M-2): where it first appeared on the base's
-        first-parent line (an id the base holds), else on the branch; HEAD for a row first seen in the working tree."""
-        for _, s in sources(i):
-            es = s.get(i)
-            if es: return "HEAD" if es[0][1] == "the working tree" else es[0][1]
-        return GOD_BASE if i in held and GOD_BASE else "HEAD"
+        """The commit a row's cited files are read at: for an id the base holds, where it first appeared on the base's
+        first-parent line (review round 4, M-2); for any other, HEAD, which in the gate's pull-request run is the merge
+        commit the row will first appear in on the working branch (review round 5, H-2)."""
+        if i not in held: return "HEAD"
+        es = seen_base.get(i)
+        return es[0][1] if es and es[0][1] != "the working tree" else (GOD_BASE or "HEAD")
     protected = {i for s in (seen_base, seen, seen_up) for i, es in s.items() if any(special(e[0]) for e in es)}
     protected |= {i for i, line in current.items() if num(i) >= GOD_RISKS and special(line)}
     for i in sorted(protected, key=num):
@@ -936,10 +945,6 @@ if GOD_RISKS:
             fix = next((j for j, l2 in current.items() if num(j) > num(i) and i in RISKS_OF.findall(l2) and not risks_problem(l2, first_at(j))), None)
             if not fix:
                 fail(f"{i} carries override: tokens but {why}, and no later decision row carrying risks-of:{i} states them (constitution v0.11 C-32, AC-87)")
-        elif OVERRIDE.search(line) and i not in held and first_at(i) != "HEAD" and (later := risks_problem(line, "HEAD")):
-            warn(f"{i} {later}, though its first commit {first_at(i)[:12]} matched: once merged, the row first appears on the"
-                 f" working branch in the merge commit, which carries HEAD's copy, and fails there; restore the file or correct the"
-                 f" row by a new decision row carrying risks-of:{i}")
     cut = next((when(c[1]) for i, c, _ in decs if num(i) == GOD_RISKS), None)
     for i, c, line in prg:   # the GOD record is the decision log
         t = when(c[1])

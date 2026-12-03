@@ -2051,36 +2051,122 @@ class StatusCheck(unittest.TestCase):
             finally:
                 self.leave_merge_ref(g)
 
-    def test_a_cited_file_is_read_as_committed_where_the_row_first_appeared(self):   # M-2: R7
-        """A GOD row citing AGENTS.md with its digest stays passing after a later commit edits AGENTS.md, on the branch
-        (with a warning: the merge commit, where the merged row first appears, carries HEAD's copy) and once merged; a
-        wrong digest fails at the row's own commit."""
+    def cite_agents(self, d):
+        return f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"
+
+    def merge_onto(self, g, onto, branch):
+        """A --no-ff merge of `branch` onto `onto`, detached: the gate's merge ref, or the merge commit it lands as."""
+        g("checkout", "-q", "--detach", onto)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", branch)
+        return g("rev-parse", "HEAD")
+
+    def test_a_cited_file_is_read_where_the_row_first_appeared_or_will(self):   # round 4 M-2 (R7), round 5 H-2
+        """A row the base holds reads its cited file where it first appeared on the base's line, so a later edit of the
+        file on the working branch breaks neither the row nor a later, unrelated pull request. A row the base does not
+        hold reads it at HEAD, the merge commit in the gate: the branch editing the file after the row (m2a) and the
+        working branch editing it meanwhile (m2b) both fail on the merge ref, before the merge. A wrong digest fails."""
         agents = self.root / "AGENTS.md"; kept = agents.read_bytes()
         digest = hashlib.sha256(kept).hexdigest()
-        cite = lambda d: f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"
+        mismatch = r"names AGENTS\.md under risks: with SHA-256 {d}…, but the file's is [0-9a-f]{{16}}… at {at}"
+        def leave(g, branches=()):
+            if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+            g("checkout", "-q", "-f", "feat/god-row-fixture")
+            for b in branches: self.try_git("branch", "-q", "-D", b)
+            agents.write_bytes(kept)
         try:
-            with self.fixture_branch() as g:
-                (row,) = self.analyst_session(cite(digest))
-                self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md"); first = g("rev-parse", "HEAD")
-                code, out = run(self.root)
-                self.assertEqual(code, 0, out[-3000:])
-                self.assertIn("1 GOD row(s) from", out)
-                agents.write_bytes(kept + b"\nfixture line\n"); self.commit(g, "a later edit of AGENTS.md", "AGENTS.md")
-                code, out = run(self.root)
-                self.assertEqual(code, 0, out[-3000:])
-                self.assertRegex(out, rf"WARNING: {row} names AGENTS\.md under risks: with SHA-256 {digest[:16]}…, but the file's is [0-9a-f]{{16}}… at HEAD, though its first commit {first[:12]} matched")
-                with self.working_branch_at(g, "HEAD"):   # merged: the row's first appearance is on the working branch's line
+            with self.fixture_branch() as g:   # a correct merge, then the working branch edits the file
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+                    (row,) = self.analyst_session(self.cite_agents(digest))
+                    self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md")
                     code, out = run(self.root)
                     self.assertEqual(code, 0, out[-3000:])
-                    self.assertNotIn(f"WARNING: {row} names", out)
-                agents.write_bytes(kept)
+                    self.assertIn("1 GOD row(s) from", out)
+                    with self.refs_at(g, {self.WK_REF: start}):
+                        m = self.merge_onto(g, start, "feat/god-row-fixture")
+                        code, out = run(self.root, self.gate())
+                        self.assertEqual(code, 0, out[-3000:])
+                    with self.refs_at(g, {self.WK_REF: m}):
+                        code, out = run(self.root, self.gate("push"))
+                        self.assertEqual(code, 0, out[-3000:])
+                        agents.write_bytes(kept + b"\ntrunk line\n"); self.commit(g, "the working branch edits AGENTS.md", "AGENTS.md")
+                        t2 = g("rev-parse", "HEAD")
+                    with self.refs_at(g, {self.WK_REF: t2}):
+                        code, out = run(self.root, self.gate("push"))
+                        self.assertEqual(code, 0, out[-3000:])
+                        g("checkout", "-q", "-b", "next-fixture", t2); self.own_commit(g)
+                        self.merge_onto(g, t2, "next-fixture")   # a later, unrelated pull request
+                        code, out = run(self.root, self.gate())
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertNotIn(f"{row} carries override:", out)
+                finally:
+                    leave(g, ("next-fixture",))
             self.tearDown(); self.setUp()
-            with self.fixture_branch() as g:
-                (row,) = self.analyst_session(cite("0" * 64))
-                self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md"); first = g("rev-parse", "HEAD")
-                self.assertFails(rf"FAIL — {row} carries override: tokens but names AGENTS\.md under risks: with SHA-256 0000000000000000…, but the file's is {digest[:16]}… at commit {first[:12]}")
+            with self.fixture_branch() as g:   # m2a: the branch edits the cited file after the row
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+                    (row,) = self.analyst_session(self.cite_agents(digest))
+                    self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md")
+                    agents.write_bytes(kept + b"\nfixture line\n"); self.commit(g, "a later edit of AGENTS.md", "AGENTS.md")
+                    with self.refs_at(g, {self.WK_REF: start}):
+                        self.assertFails(rf"FAIL — {row} carries override: tokens but " + mismatch.format(d=digest[:16], at="HEAD"))
+                        self.merge_onto(g, start, "feat/god-row-fixture")
+                        self.assertFailsIn(rf"FAIL — {row} carries override: tokens but " + mismatch.format(d=digest[:16], at="HEAD"), self.gate())
+                finally:
+                    leave(g)
+            self.tearDown(); self.setUp()
+            with self.fixture_branch() as g:   # m2b: the working branch edits the cited file meanwhile
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); b0 = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-b", "trunk-fixture", b0)
+                    agents.write_bytes(kept + b"\ntrunk line\n"); self.commit(g, "the working branch edits AGENTS.md", "AGENTS.md")
+                    b1 = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-f", "feat/god-row-fixture"); agents.write_bytes(kept)
+                    (row,) = self.analyst_session(self.cite_agents(digest))
+                    self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml")
+                    with self.refs_at(g, {self.WK_REF: b1}):
+                        code, out = run(self.root)   # the branch tip still holds the cited copy
+                        self.assertNotIn(f"{row} carries override:", out)
+                        self.merge_onto(g, b1, "feat/god-row-fixture")
+                        self.assertFailsIn(rf"FAIL — {row} carries override: tokens but " + mismatch.format(d=digest[:16], at="HEAD"), self.gate())
+                finally:
+                    leave(g, ("trunk-fixture",))
+            self.tearDown(); self.setUp()
+            with self.fixture_branch() as g:   # a wrong digest
+                (row,) = self.analyst_session(self.cite_agents("0" * 64))
+                self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md")
+                self.assertFails(rf"FAIL — {row} carries override: tokens but names AGENTS\.md under risks: with SHA-256 0000000000000000…, but the file's is {digest[:16]}… at HEAD")
         finally:
             agents.write_bytes(kept)
+
+    def test_retarget_old_trunk_base(self):   # round 5 H-1
+        """A pull request whose head is the working branch's tip plus the key set to 0 and a GOD row edited, merged onto an
+        old commit of the working branch's line under another name: its base would hold no key and no row, so the run
+        fails unless GITHUB_BASE_REF is the working branch the base names; into the working branch the key and the edit
+        fail as usual."""
+        dec = self.root / "sdd/records/decisions.md"
+        retarget = r"FAIL — a pull-request run into old-fixture, but the working branch the base [0-9a-f]{12}'s sdd/sdd\.toml names is impl/first-wave"
+        with self.fixture_branch() as g:
+            try:
+                self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); t0 = g("rev-parse", "HEAD")
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row)); self.commit(g, "the working branch adopts the key with a GOD row", *self.RECORDS, "sdd/sdd.toml")
+                t1 = g("rev-parse", "HEAD")
+                self.set_enforcement(god_risks_from_dec=0)
+                dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                self.commit(g, "key off, GOD row edited", *self.RECORDS, "sdd/sdd.toml")
+                with self.refs_at(g, {self.WK_REF: t1, "refs/remotes/origin/old-fixture": t0}):
+                    self.merge_onto(g, t0, "feat/god-row-fixture")
+                    self.assertFailsIn(retarget, self.gate(base_ref="old-fixture"))
+                    self.merge_onto(g, t1, "feat/god-row-fixture")
+                    code, out = run(self.root, self.gate())
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertNotRegex(out, r"FAIL — a pull-request run into")
+                    self.assertRegex(out, self.KEY0)
+                    self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+            finally:
+                if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+                g("checkout", "-q", "-f", "feat/god-row-fixture")
 
 def num(i): return int(re.search(r"(\d+)$", i).group(1))
 
