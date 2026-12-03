@@ -53,12 +53,21 @@ function fromTable(rls: boolean) {
   };
 }
 
+/** The functions returning a table that the application reads row by row, answered as PostgREST answers them (an array of rows);
+ *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts. */
+export const ROW_FUNCTIONS = new Set(["module_status"]);
+
 function fakeClient(rls = false) {
   return {
     from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const keys = Object.keys(args);
-      const sql = `select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
+      const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;
+      if (ROW_FUNCTIONS.has(fn)) {   // as PostgREST answers a function returning a table: every row, as an array of objects
+        try { return { data: (await state.db!.query<{ r: unknown }>(`select to_jsonb(t) as r from ${call} t`, keys.map((k) => args[k]))).rows.map((x) => x.r), error: null }; }   // JSON values: a time as text
+        catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+      }
+      const sql = `select ${call} as r`;
       const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
       try { const r = await state.db!.query<{ r: unknown }>(sql, vals); return { data: r.rows[0]?.r ?? null, error: null }; }
       catch (e) { return { data: null, error: { message: (e as Error).message } }; }

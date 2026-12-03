@@ -5,13 +5,15 @@
 --                   one row per change with the module, its new state, S and the time, and the request id. The module ids S can
 --                   switch are the declared ones (app/src/domain/modules.ts, switchableIds), mirrored in the check constraint and
 --                   tested equal to the file (tests/modules_switch.test.ts). No row for a module means its default. Row-level
---                   security on with no policy, no client privilege and none for service_role: module_state is its one reader and
+--                   security on with no policy, no client privilege and none for service_role: module_status is its one reader and
 --                   set_module_state its one writer (DEC-248 clauses 2 and 3).
--- module_state      the one function that says whether a module is on or off (DEC-248 clause 2): the newest row (by set_at, then
---                   by insertion order, seq), or the default
---                   when there is none, `on` for `sdd` and `off` for `evolve` (plan §22), so a fresh installation and an upgraded
---                   one read both defaults with no seed row and an upgrade changes nothing a person sees. Nothing else computes a
---                   default. An id the declaration does not list as switchable (the core included) is ERR_NOT_FOUND.
+-- module_status     the one place that decides a module's state (DEC-248 clause 2): the newest row (by set_at, then by insertion
+--                   order, seq) with its set_at as `since`, or the default with `since` null when there is none, `on` for `sdd`
+--                   and `off` for `evolve` (plan §22), so a fresh installation and an upgraded one read both defaults with no seed
+--                   row and an upgrade changes nothing a person sees. Nothing else computes a default. An id the declaration does
+--                   not list as switchable (the core included) is ERR_NOT_FOUND. `since` lets the notice job tell its first run
+--                   after switching on (ADR-014 point 5, REQ-MOD-06; T-MOD01-04).
+-- module_state      the state column of module_status, for every reader that needs the state alone.
 -- set_module_state  S only (`[module:not_owner]`, ERR_FORBIDDEN): anyone else, a GOD holder who is not S and an unadmitted user
 --                   included, is refused and nothing is stored. Under the advisory transaction lock `module:switch`; an unchanged
 --                   state answers unchanged and writes nothing; otherwise one row and the request log. The `module_switched` event
@@ -35,15 +37,24 @@ revoke all on module_switches from public, anon, authenticated, service_role;
 create trigger module_switches_immutable before update or delete on module_switches for each row execute function forbid_change();
 create trigger module_switches_no_truncate before truncate on module_switches for each statement execute function forbid_truncate();
 
-create or replace function module_state(p_module text) returns text
+create or replace function module_status(p_module text) returns table (state text, since timestamptz)
 language plpgsql stable security definer set search_path = public as $$
-declare v_default text; v_state text;
+declare v_default text; s module_switches;
 begin
   v_default := case p_module when 'sdd' then 'on' when 'evolve' then 'off' end;   -- the defaults by absence (plan §22, ADR-014 point 2)
   if v_default is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  select state into v_state from module_switches where module = p_module order by set_at desc, seq desc limit 1;
-  return coalesce(v_state, v_default);
+  select * into s from module_switches where module = p_module order by set_at desc, seq desc limit 1;
+  if not found then return query select v_default, null::timestamptz; return; end if;
+  return query select s.state, s.set_at;
 end $$;
+revoke execute on function module_status(text) from public, anon, authenticated;
+grant execute on function module_status(text) to service_role;
+
+-- the state column of module_status: one place decides (DEC-248 clause 2)
+create or replace function module_state(p_module text) returns text
+language sql stable security definer set search_path = public as $$
+  select state from module_status(p_module);
+$$;
 revoke execute on function module_state(text) from public, anon, authenticated;
 grant execute on function module_state(text) to service_role;
 

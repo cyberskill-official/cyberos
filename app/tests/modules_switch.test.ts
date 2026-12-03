@@ -66,9 +66,10 @@ describe("the defaults by absence (REQ-MOD-03, AC-MOD-02; plan §22)", () => {
       expect([await read("sdd"), await read("evolve")]).toEqual(["on", "off"]);
     } finally { await old.close(); }
   });
-  it("nothing but module_state decides the default: no other function reads module_switches, and set_module_state only writes it", () => {
+  it("nothing but module_status decides the default: no other function reads module_switches, module_state is its state column, and set_module_state only writes it", () => {
     const readers = [...functionBodies].filter(([, body]) => /\bmodule_switches\b/.test(body)).map(([name]) => name).sort();
-    expect(readers).toEqual(["module_state", "set_module_state"]);
+    expect(readers).toEqual(["module_status", "set_module_state"]);
+    expect(functionBodies.get("module_state")?.trim()).toBe("select state from module_status(p_module);");
     expect(functionBodies.get("set_module_state")).not.toMatch(/\bfrom\s+module_switches\b/i);
     expect(functionBodies.get("set_module_state")).toMatch(/v_current := module_state\(p_module\)/);
   });
@@ -117,11 +118,11 @@ describe("the history is append-only and the server's alone (ADR-014 point 2)", 
     await expect(q(`truncate module_switches`)).rejects.toThrow();
     expect(await count()).toBe(n);
   });
-  it("no client role holds a privilege on the table or the functions, and the service role reads the table only through module_state", async () => {
+  it("no client role holds a privilege on the table or the functions, and the service role reads the table only through module_status", async () => {
     for (const role of ["anon", "authenticated", "service_role"])
       for (const priv of ["select", "insert", "update", "delete", "truncate"])
         expect((await q<{ ok: boolean }>(`select has_table_privilege($1, 'public.module_switches', $2) as ok`, [role, priv]))[0].ok, `${role} ${priv}`).toBe(false);
-    for (const fn of ["module_state(text)", "set_module_state(text, text, uuid, uuid)"]) {
+    for (const fn of ["module_status(text)", "module_state(text)","set_module_state(text, text, uuid, uuid)"]) {
       for (const role of ["anon", "authenticated"])
         expect((await q<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, `public.${fn}`]))[0].ok, `${role} ${fn}`).toBe(false);
       expect((await q<{ ok: boolean }>(`select has_function_privilege('service_role', $1, 'execute') as ok`, [`public.${fn}`]))[0].ok, fn).toBe(true);
