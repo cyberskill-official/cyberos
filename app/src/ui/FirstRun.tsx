@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
+import { GATE_SCREEN, ROLES, projectRoles, roleSentence, type RoleId } from "@/ui/roles";
 import { groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
@@ -56,9 +56,8 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
   );
 }
 
-/** A gate's screen (the revision's, where plan approval is decided; the delivery's is SDD's too): the rule-override right's
- *  paragraph names a gate's screen, so it is shown only while that screen is offered (review round 3, L-C). */
-export const GATE_SCREEN = "/projects/[projectId]/packages/[packageId]/revisions/[revisionId]";
+/** A gate's screen, declared with the roles (@/ui/roles): the rule-override right's paragraph is shown only while it is offered. */
+export { GATE_SCREEN };
 
 /** The panel. `projects` null: the read failed, said as such, never shown as no role; undefined: the projects' module is off, so
  *  their part is left out (T-MOD01-03). `setup` null for a person who is not the organization owner; "failed" when the owner's read
