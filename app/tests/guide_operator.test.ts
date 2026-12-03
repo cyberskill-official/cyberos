@@ -180,7 +180,7 @@ describe("the role guides' first-day sections name what exists (T-DAY01-13)", ()
 // T-MOD01-08 (REQ-MOD-03, REQ-MOD-05, REQ-DIST-13 guide part): the guides' module parts name what exists. The organization owner's
 // Modules section names the tab, its buttons, its result, the refusals and the statements as the code words them; the operator's
 // section names each job by the module the declaration gives it, the job's skip log, the module_off answer the route layer gives,
-// the restore writer and the unread statement.
+// the restore and the upgrade as the core's owner-session writers (revision v0.26.1) and the unread statement.
 describe("the guides' module parts name what exists (T-MOD01-08)", () => {
   const docs = (f: string) => readFileSync(join(APP, "..", "docs", "guide", f), "utf8");
   const code = (p: string) => readFileSync(join(APP, "src", p), "utf8");
@@ -228,7 +228,7 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     expect(core.eventKinds.map((e) => e.kind)).toContain("module_switched"); expect(g).toContain("`module_switched`");
     expect(g).toContain("nothing is replayed"); expect(g).toContain("Switching off deletes nothing");
   });
-  it("the operator's guide: each job by its module, the skip log, the module_off answer, the restore writer, the upgrade's limit and the unread state", async () => {
+  it("the operator's guide: each job by its module, the skip log, the module_off answer, the restore and upgrade writers and the unread state", async () => {
     const { MODULES, moduleOffCode, moduleOffMessage, moduleOffStatement, moduleUnreadStatement } = await import("@/domain/modules");
     const { DomainError } = await import("@/domain/errors");
     const g = section(guide, "## 14. Modules switched off");
@@ -270,16 +270,24 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     for (const sentence of copies)
       expect(sentence, sentence).toMatch(/every table (except the AI key table|the backup holds|against the manifest)/);
     expect(g).toContain("cover every table except the AI key table (section 7");
-    // the restore is the core's declared writer; the guide says so
-    expect(core.coreWriters).toEqual(expect.arrayContaining([expect.objectContaining({ name: "restore", by: "owner session", path: "installer/restore-export.mjs" })]));
-    expect(g).toContain("it is the core's declared restore writer");
-    // the upgrade's known limit names the code the database raises while SDD is off
-    expect(g).toContain(`Known limit of this release: the upgrade does not switch SDD on for its migrations`);
-    expect(g).toContain(`refused by the database with \`${moduleOffCode(sdd.id)}\``);
-    // the guard is a statement-level trigger (0144), so a statement changing no row is refused too (review round 6, M2)
-    expect(readFileSync(join(APP, "supabase", "migrations", "0144_module_record_guards.sql"), "utf8"))
-      .toContain("before insert or update or delete or truncate on %I for each statement execute function module_record_guard()");
-    expect(g).toContain("The guard is checked once per statement, before any row is touched, so such a statement is refused even when it would change no row.");
+    // the restore and the upgrade are the core's declared owner-session writers (revision v0.26.1); the guide says so, and that
+    // an upgrade with SDD off applies a migration writing SDD's records, with no known limit left (DEC-361)
+    expect(core.coreWriters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "restore", by: "owner session", path: "installer/restore-export.mjs" }),
+      expect.objectContaining({ name: "upgrade", by: "owner session", path: "installer/apply.mjs" })]));
+    expect(g).toContain("the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through");
+    const upgrade = g.split("\n").find((l) => l.startsWith("**The upgrade with SDD off.**"))!;
+    expect(upgrade).toContain("The upgrade is one of the core's declared writers: its migrations run in your session as the database's owner");
+    expect(upgrade).toContain("a migration that inserts, updates or deletes rows of SDD's tables applies with SDD off");
+    expect(upgrade).toContain("SDD is still off afterwards");
+    expect(upgrade).not.toMatch(/known limit|switch SDD on before the upgrade/i);
+    expect(g).not.toMatch(/Known limit/);
+    // the owner's role is what the guard accepts (0144's module_write_allowed), so the guide's statement holds for the operator's SQL too
+    const guard = readFileSync(join(APP, "supabase", "migrations", "0144_module_record_guards.sql"), "utf8");
+    expect(guard).toMatch(/pg_has_role\(v_role, \(select relowner from pg_class where oid = p_table\), 'MEMBER'\)/);
+    expect(upgrade).toContain("the switch limits the application's requests, not your own SQL");
+    // a request's write is refused by the database with the same code
+    expect(g).toContain(`The database refuses a request's write of SDD's records with the same code`);
     // the unread state: the route answers 500 INTERNAL (_lib's guard throws a plain Error), the screens' statement
     expect(lib).toContain('throw new Error(`module guard: the state of ${m.id} could not be read`)');
     expect(lib).toContain('{ error: "INTERNAL" }, { status: 500 }');
