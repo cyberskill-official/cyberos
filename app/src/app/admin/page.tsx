@@ -10,7 +10,9 @@ import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
+import { transitionClient } from "@/db/server";
+import { MODULES, moduleStates } from "@/domain/modules";
 import { when } from "@/ui/ItemList";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
@@ -49,11 +51,11 @@ export default async function AdminPage(props?: AdminProps) {
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
-  // the four tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance. All are rendered
-  // on the server and the others hidden, so what the screen offered before stays in its markup
-  const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" ? t : "people";
+  // the tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance; Modules, after
+  // Maintenance (REQ-MOD-03). All are rendered on the server and the others hidden, so what the screen offered before stays in its markup
+  const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" || t === "modules" ? t : "people";
   const tabHref = (k: string) => (k === "people" ? "/admin" : `/admin?tab=${k}`);
-  const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"]];
+  const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]];
   const panel = (k: string, label: string, children: ReactNode) => <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{children}</div>;
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
@@ -70,6 +72,9 @@ export default async function AdminPage(props?: AdminProps) {
   const recovery = "data" in or ? or.data : null;
   const sv = await loadView<SeparationView>("separation_view", {});   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
   const separation = "data" in sv ? sv.data : null;
+  // each switchable module's state as the server holds it, from module_state alone (REQ-MOD-03; DEC-248 clauses 2 and 4)
+  const switchable = MODULES.filter((m) => m.switchable);
+  const modules = await moduleStates(transitionClient(), switchable.map((m) => m.id));
   const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
     current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
@@ -77,7 +82,7 @@ export default async function AdminPage(props?: AdminProps) {
   return (
     <Shell frame={frame}>
       <h1>Organization</h1>
-      <p data-purpose>The organization owner&apos;s administration: people, projects, AI and maintenance. It shows no project content: names, roles and members only.</p>
+      <p data-purpose>The organization owner&apos;s administration: people, projects, AI, maintenance and modules. It shows no project content: names, roles and members only.</p>
       <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
         upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
           maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }).upFront} />
@@ -209,6 +214,17 @@ export default async function AdminPage(props?: AdminProps) {
                 it, cancel it and ask your operator why it was started.</p>
               <p>Started by the operator {recovery.operator}, who gave this reason: {recovery.reason}</p>
               <OwnerRecoveryCancel decisionId={recovery.decision_id} email={recovery.email} /></>}
+        </Panel>
+      </section>
+      </>)}
+      {panel("modules", "Modules", <>
+      <section id="modules">
+        <Panel title="Modules">
+          <p>Each module of this installation, on or off. Only you switch a module, and each change is recorded with you and the time. A module that is off keeps every record, and switching it on continues from what is stored.</p>
+          {!modules ? <p>The modules&apos; states are unavailable right now.</p> : <ul aria-label="Modules">{switchable.map((m) => {
+            const name = m.fullName ? `${m.name} (${m.fullName})` : m.name;
+            return <li key={m.id}>{name}: <strong>{modules[m.id]}</strong> <ModuleSwitch id={m.id} name={m.name} state={modules[m.id]} /></li>;
+          })}</ul>}
         </Panel>
       </section>
       </>)}

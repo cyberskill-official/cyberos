@@ -43,7 +43,7 @@ export const LAYOUT_ENTRIES: Record<LayoutScreen, string[]> = {
   // the delivery screen keeps every part up front for every role; the order changes: the assessments first for whoever records them.
   // The revision screen, its decision and the delivery's decision and independent-review form stay as they are for every role.
   delivery: ["Delivery", "Assessments"],
-  organization: ["People", "Projects", "AI", "Maintenance"],
+  organization: ["People", "Projects", "AI", "Maintenance", "Modules"],   // Modules after Maintenance (REQ-MOD-03)
 };
 
 /** Conditions under which an entry a role keeps behind "More" comes up front (REQ-DAY-02's "when" and "until" clauses). */

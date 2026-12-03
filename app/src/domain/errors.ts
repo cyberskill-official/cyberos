@@ -1,11 +1,12 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
 export class DomainError extends Error {
-  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), carried to the API answer; unset otherwise. */
+  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10) or a module refusal's (`[module:<code>]`,
+   *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4), carried to the API answer; unset otherwise. */
   readonly reason?: string;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
-    const team = /^\[team:([a-z_]+)\]/.exec(message ?? "");
-    if (team) this.reason = team[1];
+    const tagged = /^\[(?:team|module):([a-z_]+)\]/.exec(message ?? "");
+    if (tagged) this.reason = tagged[1];
   }
   get status(): number {
     return { UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, STALE: 412, UNPROCESSABLE: 422, UNAVAILABLE: 503 }[this.code];

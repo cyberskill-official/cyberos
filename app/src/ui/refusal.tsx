@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
 import { isTeamCode, TEAM_CODES, teamClears } from "@/domain/team";
+import { MODULE_CODE_TEXT } from "@/domain/modules";
 
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
  *  only when the server gave no message, and what to do. */
@@ -32,6 +33,10 @@ const str = (d: unknown, k: string): string | undefined =>
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
+  // a module refusal (`[module:<code>]` first in the message, REQ-MOD-03): its declared sentence and who clears it, read before the
+  // team codes, which share the name not_owner; the code stays in the detail (DEC-248 clause 4)
+  const mod = /^\[module:([a-z_]+)\]/.exec(str(r.data, "message") ?? "")?.[1];
+  if (mod && Object.hasOwn(MODULE_CODE_TEXT, mod)) { const t = MODULE_CODE_TEXT[mod as keyof typeof MODULE_CODE_TEXT]; return `${t.sentence} ${t.clears}`; }
   const team = str(r.data, "reason");   // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09)
   if (isTeamCode(team)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
