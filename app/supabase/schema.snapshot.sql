@@ -2361,7 +2361,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (367 names, 376 signatures): final definitions after all migrations
+-- Functions (368 names, 377 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6528,7 +6528,7 @@ CREATE OR REPLACE FUNCTION public.god_record_check(p jsonb)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bad bigint; v_first bigint; v_reason text;
+declare h record; v_seq bigint; v_sha text; v_source text; v_backup text; v_rb bigint; v_bb bigint; v_bb_name text; v_bad bigint; v_first bigint; v_reason text;
 begin
   p := coalesce(p, '{}'::jsonb);
   if jsonb_typeof(p) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the check takes an object' using errcode = 'P0001'; end if;
@@ -6556,16 +6556,34 @@ begin
       raise exception 'ERR_UNPROCESSABLE: a restore break names the restore entry''s seq and the reason restore_unconfirmed' using errcode = 'P0001';
     end if;
     v_rb := (p -> 'restore_break' ->> 'seq')::bigint;
+  elsif coalesce(jsonb_typeof(p -> 'restore_break'), 'null') <> 'null' then
+    raise exception 'ERR_UNPROCESSABLE: a restore break names the restore entry''s seq and the reason restore_unconfirmed' using errcode = 'P0001';
+  end if;
+  if jsonb_typeof(p -> 'backup_break') = 'object' then
+    if (p -> 'backup_break' ->> 'seq') !~ '^[1-9][0-9]*$' or coalesce(p -> 'backup_break' ->> 'backup', '') !~ '^[a-z0-9-]{1,64}/[0-9]{8}T[0-9]{9}Z$' then
+      raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
+    end if;
+    v_bb := (p -> 'backup_break' ->> 'seq')::bigint; v_bb_name := p -> 'backup_break' ->> 'backup';
+  elsif coalesce(jsonb_typeof(p -> 'backup_break'), 'null') <> 'null' then
+    raise exception 'ERR_UNPROCESSABLE: a backup break names the first entry that differs and the backup <identity>/<export id>' using errcode = 'P0001';
+  end if;
+  if coalesce(jsonb_typeof(p -> 'warnings'), 'null') not in ('null', 'array') or exists (
+      select 1 from jsonb_array_elements(case when jsonb_typeof(p -> 'warnings') = 'array' then p -> 'warnings' else '[]'::jsonb end) w
+      where jsonb_typeof(w) <> 'object' or (w ->> 'reason') is null
+         or (w ->> 'reason') not in ('newest_backup_unusable', 'backup_unusable', 'restore_below_backup')) then
+    raise exception 'ERR_UNPROCESSABLE: the warnings are a list of objects, each with a known reason' using errcode = 'P0001';
   end if;
   v_bad := verify_god_chain(v_seq, v_sha);   -- refuses a malformed digest itself
-  v_first := least(v_bad, v_rb);
-  v_reason := case when v_first is null then null when v_first = v_bad then 'chain' else 'restore_unconfirmed' end;
+  v_first := least(v_bad, v_rb, v_bb);
+  v_reason := case when v_first is null then null when v_first = v_bad then 'chain' when v_first = v_rb then 'restore_unconfirmed' else 'backup_not_contained' end;
   select * into h from god_record_head();
   return jsonb_build_object(
     'head', jsonb_build_object('seq', h.seq, 'entry_sha256', h.entry_sha256),
     'anchor', case when v_seq is null then null else jsonb_build_object('seq', v_seq, 'entry_sha256', v_sha) end,
     'anchor_source', v_source, 'backup', v_backup,
-    'ok', v_first is null, 'first_bad_seq', v_first, 'reason', v_reason);
+    'ok', v_first is null, 'first_bad_seq', v_first, 'reason', v_reason)
+    || case when v_reason = 'backup_not_contained' then jsonb_build_object('break_backup', v_bb_name) else '{}'::jsonb end
+    || case when jsonb_array_length(coalesce(nullif(p -> 'warnings', 'null'::jsonb), '[]'::jsonb)) > 0 then jsonb_build_object('warnings', p -> 'warnings') else '{}'::jsonb end;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_record_check(p jsonb) TO service_role;
 
@@ -6581,6 +6599,29 @@ AS $function$
     from god_record g
 $function$;
 GRANT EXECUTE ON FUNCTION public.god_record_head() TO service_role;
+
+-- god_record_uncontained
+CREATE OR REPLACE FUNCTION public.god_record_uncontained(p_heads jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if coalesce(jsonb_typeof(p_heads), 'null') <> 'array' or exists (select 1 from jsonb_array_elements(p_heads) e
+      where jsonb_typeof(e) <> 'object' or jsonb_typeof(e -> 'seq') is distinct from 'number' or (e ->> 'seq') !~ '^[0-9]+$'
+         or jsonb_typeof(e -> 'entry_sha256') is distinct from 'string' or (e ->> 'entry_sha256') !~ '^[0-9a-f]{64}$') then
+    raise exception 'ERR_UNPROCESSABLE: the heads are a list of a seq of 0 or more with its 64-hex digest' using errcode = 'P0001';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('seq', x.seq, 'entry_sha256', x.sha,
+             'first_bad_seq', case when x.seq = 0 then 1 else least(x.seq, (select coalesce(max(m.seq), 0) + 1 from god_record m)) end)
+             order by x.seq, x.sha), '[]'::jsonb)
+      from (select distinct (e ->> 'seq')::bigint as seq, e ->> 'entry_sha256' as sha from jsonb_array_elements(p_heads) e) x
+      left join god_record g on g.seq = x.seq
+     where not (x.seq = 0 and x.sha = repeat('0', 64)) and g.entry_sha256 is distinct from x.sha);
+end $function$;
+GRANT EXECUTE ON FUNCTION public.god_record_uncontained(p_heads jsonb) TO service_role;
 
 -- god_record_view
 CREATE OR REPLACE FUNCTION public.god_record_view(p_actor uuid)

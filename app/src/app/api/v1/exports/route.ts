@@ -26,8 +26,9 @@ export const POST = (req: Request) => handle(req, async () => {
   if (!r.manifest) throw new DomainError("UNPROCESSABLE", "export produced no manifest");
   return NextResponse.json(r, { status: 201, headers: { "content-disposition": `attachment; filename="${kind}-${r.export_id}.json"`, "cache-control": "no-store" } });
 });
-/** The complete archive: the caller's right first, then the GOD record's anchor for its check (REQ-GOD-07; migration 0150; S2): the
- *  newest backup manifest's head, or a confirmed restore entry's; none without the Blob token. */
+/** The complete archive: the caller's right first, then the GOD record check's argument (REQ-GOD-07; migration 0150; S2): the anchor
+ *  (the newest backup's head, or a confirmed restore entry's; none without the Blob token), every backup held against the record and
+ *  the warnings, which the manifest's check records (review round 2, M-A). */
 async function projectArchive(projectId: string, actorId: string, requestId: string) {
   const db = transitionClient();
   await requireArchiveRight(db, { projectId, actorId });

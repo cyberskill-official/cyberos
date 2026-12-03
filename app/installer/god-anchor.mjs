@@ -4,26 +4,27 @@
 // against what this answers (DEC-248 clause 2). Plain JavaScript, so the installer runs it without the application's build.
 //
 // Every export's manifest, the 30-minute backup's included, records the record's newest entry: `god_record.head` = {seq,
-// entry_sha256} (snapshotGodHead reads it from the same snapshot as the tables). The anchor is:
-//   - the head of the newest backup whose manifest records one (the complete exports under exports/<identity>/, by export id, which
-//     is their time). A newer backup whose manifest cannot be read or records no head is passed over, and the check then always
-//     reports a warning naming it (source `backup`, reason `newest_backup_unusable`), never a plain heartbeat;
-//   - unless a confirmed `restore` entry is later in time than that backup: a restore from an older backup legitimately ends the
-//     record at that backup's head and appends the restore entry, so the newest backup's head is no longer in the record. The newest
-//     confirmed such entry's cited head is then the anchor (source `restore`).
-// Every restore entry is checked, whatever its time (REQ-GOD-07; plan row GOD-03). It is confirmed only outside the database: the
-// manifest it cites exists in the store (exports/<identity>/<export id>/manifest.json), its SHA-256 is the one the entry records,
-// the head that manifest records is the entry the restore entry follows, and the restore entry follows it directly (its seq is that
-// head's plus one). A restore entry that is not confirmed (forged by direct database access, or citing a manifest the store no
-// longer holds) is a break at that entry (`restore_unconfirmed`), on every run, also after later backups.
-// The anchor never moves back on the database's word alone: a restore entry, and the time it records, live only in the database.
-// So for every confirmed restore entry, each backup made after the backup it cites, up to and including the first whose recorded
-// head reaches the restore entry's seq, must record a head that is contained in the record; one that does not, or whose manifest
-// cannot be read or records no head, raises a warning (source `restore`, reason `restore_below_backup`) on every run, also after
-// later backups, as long as that backup is in the store. The window ends at a backup the record itself places after the restore
-// (contained, and at or past the restore entry's seq), never at the restore entry's recorded time. A legitimate restore from an
-// older backup therefore warns too, until a confirmation outside the database exists (the analyst's to rule; not built): this
-// fails closed.
+// entry_sha256} (snapshotGodHead reads it from the same snapshot as the tables). On every check:
+//   - Every restore entry is checked, whatever its time (REQ-GOD-07; plan row GOD-03). It is confirmed only outside the database: the
+//     manifest it cites exists in the store (exports/<identity>/<export id>/manifest.json), its SHA-256 is the one the entry records,
+//     the head that manifest records is the entry the restore entry follows, and the restore entry follows it directly (its seq is
+//     that head's plus one). One that is not confirmed (forged by direct database access, or citing a manifest the store no longer
+//     holds) is a break at that entry (`restore_unconfirmed`), on every run, also after later backups.
+//   - Every backup of the installation in the store is held against the record, not only the newest (review round 2, H-A and H-B):
+//     the head its manifest records must be in the record at that seq with that digest (god_record_uncontained, one query over the
+//     pairs; a backup of an empty record is held). One that is not is a break (`backup_not_contained`) at the first entry at which
+//     the record is known to differ, unless a confirmed restore explains it: a restore explains exactly the backups whose head is at
+//     or above the restore entry's seq and that were made after the backup it cites (by export id, which is a time; for a restore
+//     from another installation's backup every backup of this one). A backup a restore explains raises the warning
+//     `restore_below_backup` on every run, as long as it is in the store: the anchor never moves back on the database's word alone
+//     (a restore entry lives only in the database), so a legitimate restore from an older backup warns too, until a confirmation
+//     outside the database exists (the analyst's to rule; not built). No time the database records is read (the owner could set it).
+//   - The anchor verify_god_chain checks the chain against is the newest backup's head when the record holds it and it is above the
+//     newest confirmed restore's (by seq), else that restore's cited head (source `restore`). A newer backup whose manifest cannot be
+//     read or records no head is passed over to the newest that records one, with the warning `newest_backup_unusable`; an older
+//     one, which cannot be held against the record, raises `backup_unusable`. A warning is never a heartbeat.
+// The warnings go into god_record_check's argument, which echoes them into its answer: the job, the diagnostics and the manifests of
+// the GOD record export and the complete archive (which record that answer) all carry them (review round 2, M-A).
 // Without a store (no Blob token) or a backup there is no anchor: the chain is still verified from the first entry, but the removal
 // of the newest entries cannot be found (R-56 discloses that entries added after the newest backup can be removed undetected).
 import { createHash } from "node:crypto";
@@ -76,71 +77,79 @@ async function readManifest(store, path) {
   try { return { bytes, manifest: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) }; } catch { return null; }
 }
 
-/** The newest complete backup of `identity` in the store whose manifest records a head: {name, at, head, passed_over}, or null
- *  when the store holds no backup. `passed_over` names each newer backup whose manifest cannot be read or records no head, newest
- *  first; when no backup records a head, `head` is null, `name` and `at` are the newest backup's, and every backup is passed over.
- *  `store.list(prefix)` yields {path}; `store.read(path)` gives the bytes or null. */
-export async function newestBackup(store, identity) {
+/** Every complete backup of `identity` in the store (a manifest under exports/<identity>/<export id>/), oldest first: {name, id,
+ *  head}, head null with `unusable` "unreadable" (the manifest cannot be read) or "no_head" (it records none). `store.list(prefix)`
+ *  yields {path}; `store.read(path)` gives the bytes or null. */
+export async function listBackups(store, identity) {
   const root = `exports/${identity}/`;
   const ids = [];
   for await (const e of store.list(root)) {
     const m = e.path.slice(root.length).match(/^(\d{8}T\d{9}Z)\/manifest\.json$/);
     if (m) ids.push(m[1]);
   }
-  if (ids.length === 0) return null;
-  ids.sort().reverse();
-  const passed_over = [];
-  for (const id of ids) {
-    const read = await readManifest(store, `${root}${id}/manifest.json`);
-    const head = read ? manifestHead(read.manifest) : null;
-    if (head) return { name: `${identity}/${id}`, at: exportIdTime(id), head, passed_over };
-    passed_over.push({ name: `${identity}/${id}`, reason: read ? "no_head" : "unreadable" });
-  }
-  return { name: `${identity}/${ids[0]}`, at: exportIdTime(ids[0]), head: null, passed_over };
-}
-
-/** The backups of `identity` made after export id `after` (by export id, which is a time also across identities), oldest first, up
- *  to and including the first whose recorded head reaches `seq`, each with the head its manifest records (null, with `unreadable`
- *  when the manifest cannot be read, when it records none). */
-async function backupsAfter(store, identity, after, seq) {
-  const root = `exports/${identity}/`;
-  const ids = [];
-  for await (const e of store.list(root)) {
-    const m = e.path.slice(root.length).match(/^(\d{8}T\d{9}Z)\/manifest\.json$/);
-    if (m && m[1] > after) ids.push(m[1]);
-  }
   const out = [];
-  for (const id of ids.sort()) {
+  for (const id of [...new Set(ids)].sort()) {
     const read = await readManifest(store, `${root}${id}/manifest.json`);
     const head = read ? manifestHead(read.manifest) : null;
-    out.push(read ? { name: `${identity}/${id}`, head } : { name: `${identity}/${id}`, head: null, unreadable: true });
-    if (head && head.seq >= seq) break;
+    out.push(head ? { name: `${identity}/${id}`, id, head } : { name: `${identity}/${id}`, id, head: null, unusable: read ? "no_head" : "unreadable" });
   }
   return out;
 }
 
-/** A restore entry confirmed outside the database: {seq, occurred_at, backup, head}, or null when it is not. */
-async function confirmRestore(store, r) {
-  const m = RESTORE_STATEMENT.exec(r.statement ?? "");
-  if (!m) return null;
-  const [, name, digest, seqText, headSha] = m;
-  const seq = Number(seqText);
-  if (digest !== r.subject_sha256 || seq !== Number(r.cites_seq) || headSha !== r.prev_sha256 || Number(r.seq) !== seq + 1) return null;
-  const read = await readManifest(store, manifestPath(name));
-  if (!read || sha256(read.bytes) !== digest) return null;
-  const head = manifestHead(read.manifest);
-  if (!head || head.seq !== seq || head.entry_sha256 !== headSha) return null;
-  return { seq: Number(r.seq), occurred_at: r.occurred_at, backup: name, head };
+/** The newest backup of `identity` whose manifest records a head: {name, at, head, passed_over}, or null when the store holds no
+ *  backup. `passed_over` names each newer backup whose manifest cannot be read or records no head, newest first; when no backup
+ *  records a head, `head` is null, `name` and `at` are the newest backup's, and every backup is passed over. */
+export async function newestBackup(store, identity) {
+  return newestOf(await listBackups(store, identity));
+}
+function newestOf(backups) {
+  if (!backups.length) return null;
+  const passed_over = [];
+  for (const b of [...backups].reverse()) {
+    if (b.head) return { name: b.name, at: exportIdTime(b.id), head: b.head, passed_over };
+    passed_over.push({ name: b.name, reason: b.unusable });
+  }
+  const last = backups[backups.length - 1];
+  return { name: last.name, at: exportIdTime(last.id), head: null, passed_over };
 }
 
-/** The argument of god_record_check (migration 0150): {anchor, source, backup, restore_break}; with `passed_over` when newer
- *  backups could not be used (godWarnings reads it) and `below_backup` when a confirmed restore has backups to hold against the
- *  record (restoreBelowBackup reads it); god_record_check ignores both. `backup` is newestBackup's answer; `restores`
- *  god_restore_entries()'s; `store` may be null (no anchor is read then). */
-export async function chooseAnchor({ store, backup, restores }) {
-  const fromBackup = backup?.head ? { anchor: backup.head, source: "backup", backup: backup.name } : { anchor: null, source: "none", backup: null };
-  const passed = backup?.passed_over?.length ? { passed_over: backup.passed_over } : {};
-  if (!store) return { ...fromBackup, restore_break: null, ...passed };
+/** The restore entry's citation as its statement names it: {restore_seq, backup, identity, export_id, manifest_sha256, head}, or
+ *  null when the statement does not parse. On the database's word only: the retention pins by it (keeping more is safe). */
+export function restoreCitation(r) {
+  const m = RESTORE_STATEMENT.exec(r?.statement ?? "");
+  if (!m) return null;
+  const [, name, digest, seqText, headSha] = m;
+  const [identity, export_id] = name.split("/");
+  return { restore_seq: Number(r.seq), backup: name, identity, export_id, manifest_sha256: digest, head: { seq: Number(seqText), entry_sha256: headSha } };
+}
+
+/** Whether the restore `c` ({restore_seq, backup}) explains the backup `b` ({id, head}) of `identity`: its head is at or above the
+ *  restore entry's seq, and it was made after the backup the restore cites (for another installation's backup, any backup). */
+export function restoreExplains(c, identity, b) {
+  const [citedIdentity, citedId] = c.backup.split("/");
+  const after = citedIdentity === identity ? citedId : "";
+  return Boolean(b.head) && b.head.seq >= c.restore_seq && b.id > after;
+}
+
+/** A restore entry confirmed outside the database: {restore_seq, backup, head}, or null when it is not. */
+async function confirmRestore(store, r) {
+  const c = restoreCitation(r);
+  if (!c) return null;
+  if (c.manifest_sha256 !== r.subject_sha256 || c.head.seq !== Number(r.cites_seq) || c.head.entry_sha256 !== r.prev_sha256 || c.restore_seq !== c.head.seq + 1) return null;
+  const read = await readManifest(store, manifestPath(c.backup));
+  if (!read || sha256(read.bytes) !== c.manifest_sha256) return null;
+  const head = manifestHead(read.manifest);
+  if (!head || head.seq !== c.head.seq || head.entry_sha256 !== c.head.entry_sha256) return null;
+  return { restore_seq: c.restore_seq, backup: c.backup, head };
+}
+
+const pair = (h) => `${h.seq}:${h.entry_sha256}`;
+
+/** The argument of god_record_check (migration 0150): {anchor, source, backup, restore_break, backup_break?, warnings?}.
+ *  `backups` is listBackups' answer for `identity`; `restores` god_restore_entries()'s; `uncontained(heads)` god_record_uncontained's
+ *  (the heads the record does not hold, each with first_bad_seq); `store` may be null (no anchor is read then). */
+export async function godCheckInput({ store, identity, backups, restores, uncontained }) {
+  if (!store) return { anchor: null, source: "none", backup: null, restore_break: null };
   // every restore entry, whatever its time: the first one not confirmed is the break
   const confirmed = [];
   let breakSeq = null;
@@ -149,61 +158,57 @@ export async function chooseAnchor({ store, backup, restores }) {
     if (c) confirmed.push(c); else if (breakSeq === null) breakSeq = Number(r.seq);
   }
   const restore_break = breakSeq === null ? null : { seq: breakSeq, reason: "restore_unconfirmed" };
-  // the anchor: the newest confirmed restore entry later than the backup used, else that backup's head
-  const last = confirmed[confirmed.length - 1];
-  const base = last && (!backup?.head || Date.parse(last.occurred_at) > backup.at)
-    ? { anchor: last.head, source: "restore", backup: last.backup } : fromBackup;
-  // the backups each confirmed restore must not contradict (never on the database's word alone)
-  const identity = backup ? backup.name.split("/")[0] : null;
-  const held = [];
-  if (identity) for (const c of confirmed) {
-    const later = await backupsAfter(store, identity, c.backup.split("/")[1], c.seq);
-    if (later.length) held.push({ restore_seq: c.seq, backup: c.backup, later });
+  // every backup of the installation held against the record (one query over the pairs)
+  const all = backups ?? [];
+  const headed = all.filter((b) => b.head);
+  const notHeld = new Map();
+  if (headed.length) for (const u of await uncontained(headed.map((b) => b.head))) notHeld.set(pair(u), Number(u.first_bad_seq));
+  const newestFirst = [...confirmed].sort((a, b) => b.restore_seq - a.restore_seq);
+  let backup_break = null;
+  const explained = new Map();   // restore seq -> the backups it explains that the record does not hold
+  for (const b of headed) {
+    if (!notHeld.has(pair(b.head))) continue;
+    const c = newestFirst.find((x) => restoreExplains(x, identity, b));
+    // a backup a restore explains differs at the restore entry at the latest (the restore entry follows the head it cites)
+    if (c) { const l = explained.get(c.restore_seq) ?? []; l.push({ backup: b.name, head: b.head, first_bad_seq: Math.min(notHeld.get(pair(b.head)), c.restore_seq) }); explained.set(c.restore_seq, l); }
+    else if (!backup_break || notHeld.get(pair(b.head)) < backup_break.seq) backup_break = { seq: notHeld.get(pair(b.head)), backup: b.name };
   }
-  return { ...base, restore_break, ...passed, ...(held.length ? { below_backup: { restores: held } } : {}) };
+  // the anchor: the newest backup's head when the record holds it and it is above the newest confirmed restore's, else that restore's
+  const newest = newestOf(all);
+  const nb = newest?.head ? newest : null;
+  const cr = newestFirst[0];
+  const nbHeld = nb && !notHeld.has(pair(nb.head));
+  const base = nb && nbHeld && (!cr || nb.head.seq > cr.head.seq) ? { anchor: nb.head, source: "backup", backup: nb.name }
+    : cr ? { anchor: cr.head, source: "restore", backup: cr.backup }
+    : nb ? { anchor: nb.head, source: "backup", backup: nb.name }
+    : { anchor: null, source: "none", backup: null };
+  // the warnings an operator must see
+  const warnings = [];
+  if (newest?.passed_over.length)
+    warnings.push({ source: "backup", reason: "newest_backup_unusable", newest_backup: newest.passed_over[0].name, anchor_backup: base.source === "backup" ? base.backup : null, passed_over: newest.passed_over });
+  const older = nb ? all.filter((b) => !b.head && b.id < nb.name.split("/")[1]).reverse().map((b) => ({ name: b.name, reason: b.unusable })) : [];
+  if (older.length) warnings.push({ source: "backup", reason: "backup_unusable", backups: older });
+  if (explained.size)
+    warnings.push({ source: "restore", reason: "restore_below_backup", restores: confirmed.filter((c) => explained.has(c.restore_seq))
+      .map((c) => ({ restore_seq: c.restore_seq, backup: c.backup, differences: explained.get(c.restore_seq) })) });
+  return { ...base, restore_break, ...(backup_break ? { backup_break } : {}), ...(warnings.length ? { warnings } : {}) };
 }
 
-/** The warning for a confirmed restore that a backup made after the one it cites contradicts (restore_below_backup), or null: each
- *  such backup's head checked against the entries through `check` (god_record_check, the one check), each difference reported. */
-export async function restoreBelowBackup(input, check) {
-  const held = input?.below_backup?.restores ?? [];
-  const restores = [];
-  for (const h of held) {
-    const differences = [];
-    for (const l of h.later) {
-      if (!l.head) { differences.push({ backup: l.name, head: null, first_bad_seq: null, reason: l.unreadable ? "unreadable" : "no_head" }); continue; }
-      const r = await check({ anchor: l.head, source: "backup", backup: l.name, restore_break: null });
-      if (!r.ok) differences.push({ backup: l.name, head: l.head, first_bad_seq: r.first_bad_seq, reason: r.reason });
-    }
-    if (differences.length) restores.push({ restore_seq: h.restore_seq, backup: h.backup, later_checked: h.later.length, differences });
-  }
-  return restores.length ? { source: "restore", reason: "restore_below_backup", restores } : null;
-}
-
-/** The warning for newer backups the anchor passed over (their manifest unreadable or recording no head), or null. */
-export function backupPassedOver(input) {
-  const p = input?.passed_over ?? [];
-  return p.length ? { source: "backup", reason: "newest_backup_unusable", newest_backup: p[0].name, anchor_backup: input.source === "backup" ? input.backup : null, passed_over: p } : null;
-}
-
-/** Every warning an operator must see for a check's answer `r` against `input`: the backups passed over, and on a chain that holds,
- *  a restore a later backup contradicts. A warning is never a heartbeat. */
-export async function godWarnings(input, r, check) {
-  const out = [];
-  const passed = backupPassedOver(input);
-  if (passed) out.push(passed);
-  const below = r.ok ? await restoreBelowBackup(input, check) : null;
-  if (below) out.push(below);
-  return out;
-}
+const unusableText = (list) => {
+  const by = (reason) => list.filter((x) => x.reason === reason).map((x) => x.name);
+  const unreadable = by("unreadable"); const headless = by("no_head");
+  return [unreadable.length ? `${unreadable.length} whose manifest cannot be read (${unreadable.join(", ")})` : null,
+    headless.length ? `${headless.length} whose manifest records no GOD record head (${headless.join(", ")})` : null].filter(Boolean).join(" and ");
+};
 
 /** The warnings in one sentence each, for the operators' alert and the installer's diagnostics. */
 export function warningText(w, anchor) {
   if (w.reason === "newest_backup_unusable")
-    return `newest_backup_unusable: the newest backup ${w.newest_backup}'s manifest ${w.passed_over[0].reason === "unreadable" ? "cannot be read" : "records no GOD record head"}`
-      + `${w.passed_over.length > 1 ? ` (${w.passed_over.length} newer backups passed over)` : ""}; the check is anchored at `
+    return `newest_backup_unusable: the newest backups passed over: ${unusableText(w.passed_over)}; the check is anchored at `
       + `${w.anchor_backup ? `the older backup ${w.anchor_backup}${anchor ? ` (entry ${anchor.seq})` : ""}` : anchor ? `a restore entry's backup (entry ${anchor.seq})` : "no backup, so the removal of the newest entries is not checked"}`;
-  return `restore_below_backup: ${w.restores.map((x) => `the restore entry ${x.restore_seq} (from the backup ${x.backup}): ${x.differences.length} of ${x.later_checked} backups made after that backup record entries the record no longer holds`).join("; ")}. Check that each restore was made by an operator`;
+  if (w.reason === "backup_unusable")
+    return `backup_unusable: older backups that cannot be held against the record: ${unusableText(w.backups)}`;
+  return `restore_below_backup: ${w.restores.map((x) => `the restore entry ${x.restore_seq} (from the backup ${x.backup}): ${x.differences.length} backup${x.differences.length === 1 ? "" : "s"} made after that backup record${x.differences.length === 1 ? "s" : ""} entries the record no longer holds (${x.differences.map((d) => d.backup).join(", ")})`).join("; ")}. Check that each restore was made by an operator`;
 }
 
 /** The Blob store (@vercel/blob) as the anchor reads it, for the installer; the application passes its own export store. */
@@ -228,15 +233,13 @@ export async function blobStore(token) {
   };
 }
 
-/** The whole check through a query client (`db.query(sql, params)` → {rows}): the restore entries, the anchor, then the database's
- *  god_record_check, with the warnings an operator must see (godWarnings). The installer's diagnostics call it as the database's
- *  owner; the job calls the same steps over the service role. */
+/** The whole check through a query client (`db.query(sql, params)` → {rows}): the restore entries, every backup held against the
+ *  record, the anchor and the warnings (godCheckInput), then the database's god_record_check, which echoes the warnings. The
+ *  installer's diagnostics call it as the database's owner; the job calls the same steps over the service role. */
 export async function checkGodRecord(db, { store, identity }) {
   const restores = (await db.query(`select public.god_restore_entries() as r`)).rows[0].r;
-  const backup = store && identity ? await newestBackup(store, identity) : null;
-  const input = await chooseAnchor({ store, backup, restores });
-  const check = async (i) => (await db.query(`select public.god_record_check($1::jsonb) as r`, [JSON.stringify(i)])).rows[0].r;
-  const r = await check(input);
-  const warnings = await godWarnings(input, r, check);
-  return warnings.length ? { ...r, warnings } : r;
+  const backups = store && identity ? await listBackups(store, identity) : [];
+  const uncontained = async (heads) => (await db.query(`select public.god_record_uncontained($1::jsonb) as r`, [JSON.stringify(heads)])).rows[0].r;
+  const input = await godCheckInput({ store: store && identity ? store : null, identity, backups, restores, uncontained });
+  return (await db.query(`select public.god_record_check($1::jsonb) as r`, [JSON.stringify(input)])).rows[0].r;
 }

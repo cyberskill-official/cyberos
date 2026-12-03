@@ -19,7 +19,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
-import { snapshotGodHead } from "../../installer/god-anchor.mjs";
+import { manifestHead, restoreCitation, restoreExplains, snapshotGodHead, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
 import { fromPostgres } from "./errors";
 import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror";
 
@@ -113,11 +113,12 @@ export function buildExport(snap: Snapshot, meta: { identity: string; exportId: 
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
 }
 
-/** Which exports to keep: the 48 newest complete ones, and the newest complete one of each of the 30 newest UTC days. An
- *  incomplete export (no manifest) is removed once it is older than the newest complete one and older than the grace period
- *  (a run still writing is never touched). Ids that are not export ids are never listed here, so never removed. */
+/** Which exports to keep: the 48 newest complete ones, the newest complete one of each of the 30 newest UTC days, and every
+ *  complete one in `pinned` (the backups a GOD record restore entry cites or explains, review round 2 H-C: the check needs them on
+ *  every run). An incomplete export (no manifest) is removed once it is older than the newest complete one and older than the grace
+ *  period (a run still writing is never touched). Ids that are not export ids are never listed here, so never removed. */
 export function planRetention(dirs: Array<{ id: string; complete: boolean }>, nowMs: number,
-  o: { halfHourly?: number; daily?: number; partialGraceMs?: number } = {}): { keep: string[]; remove: string[]; partial: string[] } {
+  o: { halfHourly?: number; daily?: number; partialGraceMs?: number } = {}, pinned: Iterable<string> = []): { keep: string[]; remove: string[]; partial: string[] } {
   const half = o.halfHourly ?? RETAIN_HALF_HOURLY; const daily = o.daily ?? RETAIN_DAILY; const grace = o.partialGraceMs ?? PARTIAL_GRACE_MS;
   const valid = dirs.filter((d) => !Number.isNaN(idTime(d.id)));
   const complete = valid.filter((d) => d.complete).map((d) => d.id).sort().reverse();
@@ -125,6 +126,8 @@ export function planRetention(dirs: Array<{ id: string; complete: boolean }>, no
   const days = new Map<string, string>();   // UTC day -> its newest complete export
   for (const id of complete) if (!days.has(id.slice(0, 8))) days.set(id.slice(0, 8), id);
   for (const day of [...days.keys()].sort().reverse().slice(0, daily)) keep.add(days.get(day)!);
+  const pins = new Set(pinned);
+  for (const id of complete) if (pins.has(id)) keep.add(id);
   const newest = complete[0];
   const partial = valid.filter((d) => !d.complete && newest !== undefined && d.id < newest && nowMs - idTime(d.id) > grace).map((d) => d.id).sort();
   return { keep: [...keep].sort(), remove: complete.filter((id) => !keep.has(id)).sort(), partial };
@@ -200,7 +203,31 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
       d.paths.push(e.value.path); if (file === "manifest.json") d.complete = true;
     }
     if (!byId.get(id)?.complete) throw new Error(`the listing does not show this run's manifest (${prefix}manifest.json); nothing deleted`);
-    const plan = planRetention([...byId].map(([k, v]) => ({ id: k, complete: v.complete })), started.getTime(), o.retain);
+    const dirs = [...byId].map(([k, v]) => ({ id: k, complete: v.complete }));
+    let plan = planRetention(dirs, started.getTime(), o.retain);
+    // the backups a GOD record restore entry cites, and those it explains whose head the record does not hold (made after the one it
+    // cites, their head at or above the restore entry: each raises restore_below_backup), are kept: the check holds every backup
+    // against the record on every run (review round 2, H-C). The citations are read on the database's word only, which can only keep
+    // more. A backup a restore explains whose head the record holds raises nothing, so it is kept only by the usual rule.
+    const cites = (await wait(rpc<RestoreEntry[]>(db, "god_restore_entries"), "reading the GOD record's restore entries"))
+      .map((r) => restoreCitation(r)).filter((c) => c !== null);
+    if (cites.length) {
+      const pinned = new Set(cites.filter((c) => c.identity === o.identity).map((c) => c.export_id));
+      const explained: Array<{ id: string; head: GodHead }> = [];
+      for (const x of plan.remove) {
+        if (pinned.has(x)) continue;
+        const bytes = await wait(store.read(`${root}${x}/manifest.json`), `reading export ${x}'s manifest`);
+        let head: GodHead | null = null;
+        try { head = bytes ? manifestHead(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))) : null; } catch { head = null; }
+        if (head && cites.some((c) => restoreExplains(c, o.identity, { id: x, head }))) explained.push({ id: x, head });
+      }
+      if (explained.length) {
+        const notHeld = new Set((await wait(rpc<GodHead[]>(db, "god_record_uncontained", { p_heads: explained.map((e) => e.head) }), "holding the backups against the GOD record"))
+          .map((h) => `${h.seq}:${h.entry_sha256}`));
+        for (const e of explained) if (notHeld.has(`${e.head.seq}:${e.head.entry_sha256}`)) pinned.add(e.id);
+      }
+      plan = planRetention(dirs, started.getTime(), o.retain, pinned);
+    }
     const doomed = [...plan.remove, ...plan.partial].filter((x) => x !== id);
     for (const x of doomed) {
       const paths = byId.get(x)!.paths.filter((p) => p.startsWith(`${root}${x}/`));

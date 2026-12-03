@@ -103,6 +103,10 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
   it("every write function refuses while it is set, whatever its arguments (the guard runs first)", async () => {
     const fns = (await writeFunctions()).filter((f) => !EXEMPT.includes(f.proname));
     for (const f of fns) await expect(db.query(f.call), f.sig).rejects.toThrow(/ERR_MAINTENANCE/);
+    // the complete archive the service role calls: its four-argument form writes only through the three-argument one, which the
+    // definition above lists; it refuses too (review round 2, L-c)
+    await expect(db.query(`select export_project_archive(null::uuid, null::uuid, null::uuid, null::jsonb)`), "export_project_archive(uuid,uuid,uuid,jsonb)").rejects.toThrow(/ERR_MAINTENANCE/);
+    await expect(rpc("export_project_archive", [project, U.stephen, rid(), JSON.stringify({ source: "none" })]), "with real arguments").rejects.toThrow(/ERR_MAINTENANCE/);
   }, REMOTE_SLOW);
 
   it("reads keep working while it is set", async () => {

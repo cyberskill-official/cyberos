@@ -1,18 +1,18 @@
 // The GOD record read and checked on the server (T-GOD02-06; spec SPEC v0.18 §26 REQ-GOD-07, REQ-GOD-08; ADR-016 points 5 and 6;
 // plan §6 rows GOD-02 and GOD-03; R-56; migration 0150).
 //
-// The check: the anchor is read outside the database by app/installer/god-anchor.mjs (the newest backup manifest's head, or the head
-// a confirmed restore entry cites; one reading for every check) and the database's god_record_check verifies the chain against it
-// (DEC-248 clause 2). The core's nightly job (GET /api/v1/ops/god-check, runGodCheck) raises the operators' critical alert on a break,
-// naming the first entry that does not match, or when the check could not run; a warning when the anchor passed over newer backups
-// or a later backup contradicts a restore entry (godWarnings); and otherwise a heartbeat with the head, as the journal check does.
-// The GOD record export and the complete project archive pass the same anchor to the database, which records the check in their
-// manifests.
+// The check: its argument is read outside the database by app/installer/god-anchor.mjs (godCheckInput: every restore entry confirmed
+// in the store, every backup of the installation held against the record, the anchor and the warnings; one reading for every check)
+// and the database's god_record_check verifies the chain against it and echoes the warnings (DEC-248 clause 2). The core's nightly
+// job (GET /api/v1/ops/god-check, runGodCheck) raises the operators' critical alert on a break, naming the first entry that does not
+// match, or when the check could not run; a warning when there are warnings; and otherwise a heartbeat with the head, as the journal
+// check does. The GOD record export and the complete project archive pass the same argument to the database, which records the
+// check, its warnings included, in their manifests (review round 2, M-A).
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { chooseAnchor, godWarnings, newestBackup, warningText, type AnchorStore, type CheckInput, type CheckResult, type GodWarning,
-  type RestoreEntry } from "../../installer/god-anchor.mjs";
+import { godCheckInput, listBackups, warningText, type AnchorStore, type CheckInput, type CheckResult, type GodHead, type RestoreEntry,
+  type Uncontained } from "../../installer/god-anchor.mjs";
 import type { Alert, Notifier } from "./alerts";
 
 export type { CheckInput, CheckResult, GodWarning, RestoreWarning } from "../../installer/god-anchor.mjs";
@@ -40,27 +40,30 @@ export const godRecordView = (db: SupabaseClient, actorId: string) => call<GodRe
 export const godEntriesForProject = (db: SupabaseClient, a: { projectId: string; actorId: string }) =>
   call<GodProjectEntries>(db, "god_entries_for_project", { p_project: a.projectId, p_actor: a.actorId });
 
-/** The newest backup per identity, kept in memory for a short time for the complete project archive (security review S2): an
- *  archive is not a listing of the whole store each time; its manifest names the backup it used. The GOD record export and the
- *  nightly check read the store afresh. */
-const NEWEST_BACKUP_TTL_MS = 60_000;
-const newestCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof newestBackup>> }>();
-/** Forgets the cached newest backups (tests). */
-export const resetNewestBackupCache = () => newestCache.clear();
-async function cachedNewestBackup(store: AnchorStore, identity: string, now = Date.now()) {
-  const hit = newestCache.get(identity);
-  if (hit && now - hit.at >= 0 && now - hit.at < NEWEST_BACKUP_TTL_MS) return hit.value;
-  const value = await newestBackup(store, identity);
-  newestCache.set(identity, { at: now, value });
+/** The backups per identity, kept in memory for a short time for the complete project archive (security review S2): an archive is
+ *  not a reading of the whole store each time; its manifest names the backup it used. The GOD record export and the nightly check
+ *  read the store afresh. */
+const BACKUPS_TTL_MS = 60_000;
+const backupsCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof listBackups>> }>();
+/** Forgets the cached backups (tests). */
+export const resetNewestBackupCache = () => backupsCache.clear();
+async function cachedBackups(store: AnchorStore, identity: string, now = Date.now()) {
+  const hit = backupsCache.get(identity);
+  if (hit && now - hit.at >= 0 && now - hit.at < BACKUPS_TTL_MS) return hit.value;
+  const value = await listBackups(store, identity);
+  backupsCache.set(identity, { at: now, value });
   return value;
 }
 
-/** The anchor read outside the database (god-anchor.mjs): the restore entries from the database, the newest backup from the store
- *  (with `cached`, the newest backup as read within the last 60 s: the complete archive only). Without a store there is no anchor. */
+/** god_record_check's argument read outside the database (god-anchor.mjs godCheckInput): the restore entries from the database,
+ *  every backup from the store held against the record (god_record_uncontained), the anchor and the warnings (with `cached`, the
+ *  backups as read within the last 60 s: the complete archive only). Without a store there is no anchor. */
 export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, identity: string | null, o: { cached?: boolean } = {}): Promise<CheckInput> {
   const restores = await call<RestoreEntry[]>(db, "god_restore_entries");
-  const backup = store && identity ? await (o.cached ? cachedNewestBackup(store, identity) : newestBackup(store, identity)) : null;
-  return chooseAnchor({ store, backup, restores });
+  const usable = store && identity ? store : null;
+  const backups = usable && identity ? await (o.cached ? cachedBackups(usable, identity) : listBackups(usable, identity)) : [];
+  return godCheckInput({ store: usable, identity, backups, restores,
+    uncontained: (heads: GodHead[]) => call<Uncontained[]>(db, "god_record_uncontained", { p_heads: heads }) });
 }
 
 /** The caller's right to the complete project archive, checked before any anchor is read (S2): a non-member, or no such project,
@@ -84,14 +87,20 @@ export const exportGodRecord = (db: SupabaseClient, a: { actorId: string; anchor
   call<{ status: "exported"; export_id: string; manifest: Record<string, unknown>; manifest_sha256: string; files: Record<string, unknown> }>(
     db, "export_god_record", { p_actor: a.actorId, p_god_anchor: a.anchor });
 
-/** The operators' alert for a break (critical); for warnings an operator must see (warning, never a heartbeat): newer backups the
- *  anchor passed over, a restore a later backup contradicts; else the heartbeat with the head and the anchor (info). */
-export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boolean, warnings: GodWarning[] = []): Alert {
+/** Why the chain is broken, in words (the alert and the diagnostics). */
+export const breakText = (r: Pick<CheckResult, "reason" | "break_backup">) => r.reason === "restore_unconfirmed"
+  ? "a restore entry whose backup manifest is missing or records another head"
+  : r.reason === "backup_not_contained" ? `the backup ${r.break_backup} records entries the record no longer holds, and no confirmed restore explains it`
+  : "an entry changed, removed or missing against the anchor";
+
+/** The operators' alert for a break (critical); for warnings an operator must see (warning, never a heartbeat): backups that cannot
+ *  be used, a restore below a later backup; else the heartbeat with the head and the anchor (info). The warnings are the check's. */
+export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boolean): Alert {
+  const warnings = r.warnings ?? [];
   if (!r.ok) return { source: "god-check", severity: "critical", at,
-    summary: `the GOD record's chain is broken at entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed"
-      ? "a restore entry whose backup manifest is missing or records another head" : "an entry changed, removed or missing against the anchor"})`,
+    summary: `the GOD record's chain is broken at entry ${r.first_bad_seq} (${breakText(r)})`,
     details: { first_bad_seq: r.first_bad_seq, reason: r.reason, head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup,
-      ...(warnings.length ? { warnings } : {}) } };
+      ...(r.break_backup ? { break_backup: r.break_backup } : {}), ...(warnings.length ? { warnings } : {}) } };
   if (warnings.length) return { source: "god-check", severity: "warning", at,
     summary: `the GOD record's chain holds (head seq ${r.head.seq}), but an operator must check: ${warnings.map((w) => warningText(w, r.anchor)).join("; ")}`,
     details: { head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup, warnings } };
@@ -102,21 +111,19 @@ export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boole
 }
 
 /** The nightly check's answer: the check with its warnings, or that it could not run. */
-export type GodCheckRun = ((CheckResult & { warnings?: GodWarning[] }) | { ok: false; could_not_run: string }) & { alerted: boolean; notify_error?: string };
+export type GodCheckRun = (CheckResult | { ok: false; could_not_run: string }) & { alerted: boolean; notify_error?: string };
 
 /** The nightly check: the anchor, the database's check, the warnings, the alert. A break, a warning or a check that could not run
  *  (the store or the database failing) answers not clean whatever the notifier does; a notifier's failure is reported in the answer
  *  (and logged by the route's handler through the answer), never hiding the check's result. */
 export async function runGodCheck(db: SupabaseClient, notifier: Notifier, o: { store: AnchorStore | null; identity: string | null; now?: () => Date }): Promise<GodCheckRun> {
   const at = (o.now ?? (() => new Date()))().toISOString();
-  let out: (CheckResult & { warnings?: GodWarning[] }) | { ok: false; could_not_run: string };
+  let out: CheckResult | { ok: false; could_not_run: string };
   let alert: Alert;
   try {
     const input = await godAnchor(db, o.store, o.identity);
-    const r = await godRecordCheck(db, input);
-    const warnings = await godWarnings(input, r, (i) => godRecordCheck(db, i));
-    out = warnings.length ? { ...r, warnings } : r;
-    alert = godCheckAlert(r, at, o.store !== null, warnings);
+    out = await godRecordCheck(db, input);
+    alert = godCheckAlert(out, at, o.store !== null);
   } catch (e) {
     // the store or the database failed: the check did not run, which an operator must see (critical), never a heartbeat
     console.error(e);

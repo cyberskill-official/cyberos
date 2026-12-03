@@ -1,9 +1,10 @@
 // GET /api/v1/ops/god-check — the core's nightly GOD record check (T-GOD02-06; spec SPEC v0.18 §26 REQ-GOD-07; ADR-016 point 5;
-// plan §6 row GOD-03; R-56; migration 0150): reads the anchor outside the database (the newest backup manifest's head in the Blob
-// store, or the head a confirmed restore entry cites; app/installer/god-anchor.mjs), verifies the chain from the first entry against
-// it (god_record_check) and raises the operators' critical alert on a break, naming the first entry that does not match; a clean run
-// sends a heartbeat with the head. Without the Blob token there is no anchor and the heartbeat says so. A warning an operator must see
-// (newer backups passed over, a restore a later backup contradicts: god-anchor.mjs) and a check that could not run are never a heartbeat. The core's job: it runs
+// plan §6 row GOD-03; R-56; migration 0150): reads outside the database (app/installer/god-anchor.mjs) every restore entry's backup
+// and every backup of the installation in the Blob store, held against the record, and the anchor (the newest backup's head, or the
+// head a confirmed restore entry cites), verifies the chain from the first entry against it (god_record_check) and raises the
+// operators' critical alert on a break, naming the first entry that does not match; a clean run sends a heartbeat with the head.
+// Without the Blob token there is no anchor and the heartbeat says so. A warning an operator must see (backups that cannot be used,
+// a restore below a later backup) and a check that could not run are never a heartbeat. The core's job: it runs
 // whatever a module's state (modules.ts). Scheduled nightly at 19:30 UTC (02:30 Saigon) by app/vercel.json, after the journal
 // check. The shared job gate (_jobGate.ts): the scheduler's secret, else 401; a service identity 403 `[job:scheduler_only]` (the
 // way past it, a usable run_job act, is the gate's, T-GOD02-04). A break, a warning or a check that could not run answers 500 so the
