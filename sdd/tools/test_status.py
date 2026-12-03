@@ -1398,7 +1398,10 @@ class StatusCheck(unittest.TestCase):
                  ("statement citing a file, its digest labelled SHA-256", f"risks: as {rel} SHA-256 {digest} states", None),
                  # L-2 (review round 8): a hex word is never a cited path; a SHA-256 label cites the word before it
                  ("statement giving a SHA-512", f"risks: the pack's sha512 {'a' * 128} is stated in the release notes", None),
-                 ("statement giving a 65-hex key", f"risks: the key {'a' * 65} is rotated after the override", None),
+                 # review round 9, M-1 part 2: a run longer than 64 other than 128 fails closed
+                 ("statement giving a 65-hex key", f"risks: the key {'a' * 65} is rotated after the override", r"has a run of 65 hex digits under risks:, which is neither a SHA-256 nor a SHA-512"),
+                 ("missing file, its digest glued on", f"risks: see missing.md{digest}", r"has a run of 65 hex digits under risks:, which is neither"),
+                 ("file, its digest glued on", f"risks: see {rel}{digest}", r"has a run of 65 hex digits under risks:, which is neither a SHA-256 nor a SHA-512; put a space or a label between a file and its SHA-256"),
                  ("statement citing a missing path, a comma before its label", f"risks: see missing/x.md, SHA-256 {digest}", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),
                  # L-3 (review round 8): a backtick may open the digest
                  ("missing path with its digest in backticks", f"risks: missing/x.md `{digest}`", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),

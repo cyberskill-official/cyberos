@@ -600,8 +600,8 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # Every maximal run of exactly 64 hex digits in the risks text is a citation, bound to the nearest word before it with
 # only non-word characters on the same line and an optional SHA-256 label (sha-?256, any case, an optional colon, an
 # optional backtick before the digest) between them; the bound word must name a file committed there whose SHA-256 is
-# that run, else the row fails, naming the word, or the run when no word precedes it. A hex run of another length (a
-# SHA-512, a 65-hex key) is no citation; a text with no 64-hex run is a statement, and a file committed there that it
+# that run, else the row fails, naming the word, or the run when no word precedes it. A hex run shorter than 64 is no
+# citation, one of 128 (a SHA-512) is part of the statement, and any other run longer than 64 fails; a text with no 64-hex run is a statement, and a file committed there that it
 # names, at the root or without an extension too, fails without its SHA-256 (review round 9, M-1). A cited path is normalised as git names it (./, repeated slashes and an inner
 # .. resolved; one leading out of the repository names no file; review round 4, L-1). A cited file of a row the base
 # holds is read as committed where the row first appeared on the base's first-parent line (for a merged row, its merge
@@ -662,7 +662,7 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     and 9, M-2, L-4).
 # (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") binds
 #     only its part after that character to the digest; a digest written directly after a word ending in a hex digit
-#     (`x.md<hex>`) makes a longer hex run, no citation (review rounds 8 and 9, L-3, M-1).
+#     (`x.md<hex>`) makes a longer hex run, which fails (review rounds 8 and 9, L-3, M-1).
 SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
@@ -694,7 +694,7 @@ WORD_ = r"`?((?:[\w.-]+/+)*[\w.-]*\w)`?"   # any word: a path when the commit ho
 RISK_WORD = re.compile(r"(?<![\w./-])" + WORD_)
 # Every maximal run of exactly 64 hex digits is a citation (review round 9, M-1): it binds to the nearest word before it,
 # with only non-word characters on the same line and an optional SHA-256 label between them
-RISK_RUN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+RISK_RUN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])")   # 64: a citation; 128: a SHA-512; else fails
 RISK_BIND = re.compile(r"(?<![\w./-])" + WORD_ + r"[^\w\n]*(?:sha-?256[^\w\n]*)?$", re.I)
 RISK_LABEL = re.compile(r"sha-?256", re.I)   # a label bound alone names no file: the run is named instead
 RISK_PLACEHOLDER = {"none", "n/a", "na", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026"}
@@ -716,10 +716,15 @@ def risks_problem(line, at="HEAD"):
     # One rule for the file form and a statement alike (review round 9, M-1): every maximal run of exactly 64 hex digits
     # is a citation, bound to the nearest word before it with only non-word characters on the same line and an optional
     # SHA-256 label between them; the bound word must name a file committed at `at` whose SHA-256 is that run, so a
-    # missing, deleted or uncommitted file fails wherever it stands. A longer or shorter hex run (a SHA-512, a 65-hex
-    # key) is no citation. A word naming a file committed there, not bound to a run, fails for want of its digest.
+    # missing, deleted or uncommitted file fails wherever it stands. A hex run shorter than 64 is no citation, one of 128
+    # (a SHA-512) is part of the statement, and any other run longer than 64 fails. A word naming a file committed there, not bound to a run, fails for want of its digest.
     bound = set()
     for r in RISK_RUN.finditer(text):
+        n = len(r.group(0))
+        if n == 128: continue   # a SHA-512: part of the statement
+        if n != 64:   # a digest glued to a word ending in a hex digit, or a longer key: fail closed (review round 9, M-1)
+            return (f"has a run of {n} hex digits under risks:, which is neither a SHA-256 nor a SHA-512; put a space or a"
+                    " label between a file and its SHA-256")
         w = RISK_BIND.search(text, 0, r.start())
         if not w or RISK_LABEL.fullmatch(w.group(1)):
             return f"gives the SHA-256 {r.group(0)[:16].lower()}… under risks: with no file named before it"
