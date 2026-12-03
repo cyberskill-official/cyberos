@@ -5,10 +5,18 @@ import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_S
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
- *  reported as missing, so a statement without one is never shown as complete. */
+ *  reported as missing, so a statement without one is never shown as complete. A heading counts only when its line occurs once
+ *  and after the headings before it (review round 6, M1): a heading line that occurs twice, or out of order, is not trusted, its
+ *  part reported missing, so the screen offers no approval. The database writes every stored name on one line (god_one_line),
+ *  so a name cannot start a heading line; this is the screen's own check. */
 export function statementSections(text: string): { head: string[]; parts: StatementSection[]; missing: string[] } {
   const lines = text.split("\n");
-  const at = GOD_STATEMENT_PARTS.map((t, i) => lines.indexOf(`${i + 1}. ${t}`));
+  let last = -1;
+  const at = GOD_STATEMENT_PARTS.map((t, i) => {
+    const h = `${i + 1}. ${t}`, j = lines.indexOf(h);
+    if (j < 0 || j <= last || lines.indexOf(h, j + 1) >= 0) return -1;
+    last = j; return j;
+  });
   const missing = GOD_STATEMENT_PARTS.filter((_, i) => at[i] < 0);
   const first = Math.min(...at.filter((i) => i >= 0), lines.length);
   const head = lines.slice(0, first).filter((l) => l.trim());

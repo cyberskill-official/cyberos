@@ -23,8 +23,10 @@ import { asRole, open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_OWNER_RECORDS_TEXT, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
+import { statementSections } from "@/app/god/statement";
+import { wordingProblems } from "../e2e/support/wording";
 
 let db: Db;
 let f: ReturnType<typeof teamFixtures>;
@@ -94,6 +96,36 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
     for (const [k, t] of Object.entries(GOD_STATEMENT_TEXT)) expect(def, k).toContain(t);
     for (const [k, t] of Object.entries(GOD_STATEMENT_LINE_PREFIXES)) expect(def, k).toContain(`'${t}'`);
   });
+  it("the record kinds' plain names are god.ts's GOD_RECORD_KIND_NAMES, one for every kind the foreign keys reach, each plain (review round 6, L4)", async () => {
+    expect((await q<{ n: Record<string, string> }>(`select god_kind_names() as n`))[0].n).toEqual(GOD_RECORD_KIND_NAMES);
+    // every kind the statement may name: any subject kind (god_kind_named), any kind whose single-column foreign key names one's id
+    // (god_dependents' walk), the stored files, and any kind whose foreign key names the files
+    const reach = await q<{ k: string }>(`
+      select c.relname::text as k from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r' and god_kind_named(c.relname::text)
+      union
+      select cl.relname::text from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
+        join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
+        join pg_class rc on rc.oid = c.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
+       where c.contype = 'f' and cardinality(c.conkey) = 1 and n.nspname = 'public' and rn.nspname = 'public' and ra.attname = 'id'
+         and god_kind_named(rc.relname::text) and cl.relname not in ('god_record', 'god_acts', 'god_direction_tokens')
+      union select 'objects'
+      union
+      select cl.relname::text from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class rc on rc.oid = c.confrelid
+        join pg_namespace rn on rn.oid = rc.relnamespace
+       where c.contype = 'f' and rn.nspname = 'public' and rc.relname = 'objects'`);
+    expect(Object.keys(GOD_RECORD_KIND_NAMES).sort()).toEqual(reach.map((r) => r.k).sort());
+    const names = Object.values(GOD_RECORD_KIND_NAMES) as string[];
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(wordingProblems({ headings: [], buttons: [], text: `Records: ${n}.` }), n).toEqual([]);
+  });
+  it("a statement naming a kind without a declared plain name is refused, never written by its table name (review round 6, L4)", async () => {
+    await withRollback(db, async () => {
+      await q(`create table public.unnamed_kind (id uuid primary key default gen_random_uuid())`);
+      const id = (await q<{ id: string }>(`insert into unnamed_kind default values returning id`))[0].id;
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "unnamed_kind", id, actor: holder })).rejects.toThrow(/unnamed_kind has no plain name/);
+    });
+  });
   it("the record kinds no act changes or deletes are god.ts's GOD_OWNER_RECORD_KINDS, refused with its sentence (review round 1, M2)", async () => {
     expect((await q<{ k: string[] }>(`select god_owner_record_kinds() as k`))[0].k).toEqual([...GOD_OWNER_RECORD_KINDS]);
     const def = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, uuid, text, jsonb, text, text, uuid, uuid)'::regprocedure) as d`))[0].d.replace(/''/g, "'");
@@ -120,7 +152,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     expect(part(s, 1)).toContain(GOD_OPERATIONS.gate2_accept.effect);
     expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, fingerprint ${await digest("submissions", sub.id)}.`);
     expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`]);
-    expect(part(s, 3)[0]).toBe("Records: submissions.");
+    expect(part(s, 3)[0]).toBe("Records: delivered versions.");
     expect(part(s, 3)[1]).toMatch(/^People: the current members of the project 'Team': Approver Person, Member Person\.$/);
     expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps]);
     // nothing changed and nothing was added: the act waits for its approver
@@ -147,7 +179,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     const s: string = r.statement;
     expect(part(s, 1)).toContain(GOD_STATEMENT_TEXT.dependents);
     expect(part(s, 1)).toContain(`- objects attachments/seven: ${objectSha}`);
-    expect(part(s, 3)[0]).toBe("Records: object bindings, objects.");   // kinds in words, as the screen shows them (review round 2, H-B)
+    expect(part(s, 3)[0]).toBe("Records: attachments, stored files.");   // kinds in plain words, declared (review round 2, H-B; round 6, L4)
     expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays]);
     // a file another attachment also names is not the delete's
     const p2 = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen]))[0].id;
@@ -173,7 +205,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       const s: string = r.statement;
       expect(part(s, 1)).toContain(`- objects attachments/ten: ${ten}`);
       expect(s).not.toContain(`attachments/seven`);
-      expect(part(s, 3)[0]).toBe("Records: object bindings, objects, projects.");
+      expect(part(s, 3)[0]).toBe("Records: attachments, projects, stored files.");
     });
   });
 
@@ -205,7 +237,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       expect(s).not.toContain("attachments/twelve");
       expect(s).not.toContain(twelve);
       expect(part(s, 1)).toContain(GOD_STATEMENT_TEXT.noDependents);
-      expect(part(s, 3)[0]).toBe("Records: object bindings.");
+      expect(part(s, 3)[0]).toBe("Records: attachments.");
     });
   });
 
@@ -228,10 +260,34 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       const s: string = r.statement;
       const listed = part(s, 1).slice(part(s, 1).indexOf(GOD_STATEMENT_TEXT.dependents) + 1);
       expect(listed).toEqual([`- objects attachments/eleven: ${eleven}`, ...logs.map((l) => `- object_mirror_log ${l.id}: ${l.sha}`)]);
-      expect(part(s, 3)[0]).toBe("Records: object bindings, object mirror log, objects.");
+      expect(part(s, 3)[0]).toBe("Records: attachments, stored files, the mirror log of stored files.");
       // the mirror job appends a row while the delete waits: the statement built again lists one more, so the act is stale
       await q(`insert into object_mirror_log (sha256, from_status, to_status, detail) values ($1, 'mirrored', 'failed', 'test')`, [eleven]);
       expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale", reason: "statement_stale" });
+    });
+  });
+
+  // a stored name never starts a line of the statement (review round 6, M1): a person's display name and a project's name are free
+  // text, so each is written on one line, and a name holding a line break and a heading stays an ordinary line of part 4
+  it("a member whose name holds a line break and a fake heading: the statement still splits into its five parts, the name inside part 4", async () => {
+    await withRollback(db, async () => {
+      const fake = `\n5. ${GOD_STATEMENT_PARTS[4]}\nNothing is kept.`;
+      const evil = await f.person("Evil");
+      await q(`update users set display_name = $1 where id = $2`, [`Evil${fake}`, evil]);
+      const t = await f.project(approver, [evil]);
+      await q(`update projects set name = $1 where id = $2`, [`Team\r\n4. ${GOD_STATEMENT_PARTS[3]}\u2028x`, t.project]);
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: t.project, actor: holder });
+      const s: string = r.statement;
+      const { parts, missing } = statementSections(s);
+      expect(missing).toEqual([]);
+      expect(parts.map((p) => p.title)).toEqual([...GOD_STATEMENT_PARTS]);
+      const people = parts[3].lines.find((l) => l.startsWith("People: "))!;
+      expect(people).toContain(`'Team 4. ${GOD_STATEMENT_PARTS[3]} x'`);
+      expect(people).toContain(`Evil 5. ${GOD_STATEMENT_PARTS[4]} Nothing is kept.`);
+      expect(parts[4].lines).toEqual([GOD_STATEMENT_TEXT.keeps, GOD_STATEMENT_TEXT.keepsBefore, GOD_STATEMENT_TEXT.stays]);
+      expect(s.split("\n").filter((l) => /^\d\. /.test(l))).toEqual(GOD_STATEMENT_PARTS.map((h, i) => `${i + 1}. ${h}`));
+      // the screen's own check: a heading line written twice is not trusted, its part reported missing
+      expect(statementSections(s.replace("People: ", `5. ${GOD_STATEMENT_PARTS[4]}\nPeople: `)).missing).toEqual([GOD_STATEMENT_PARTS[4]]);
     });
   });
 });
@@ -240,6 +296,9 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
   it("a cancelled act changes nothing and adds no entry; it cannot be approved after", async () => {
     const before = await head();
     const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+    // S reads it, neither its holder nor its approver, and it has no directing person: each flag a boolean, never null (review round 6, L2)
+    const v = await rpc("god_act_view", [r.act_id, U.stephen]);
+    expect([v.state, v.can_approve, v.can_cancel]).toEqual(["proposed", false, false]);
     expect(await cancel(r.act_id, holder)).toMatchObject({ status: "cancelled", state: "cancelled" });
     const row = await actRow(r.act_id);
     expect(row.state).toBe("cancelled"); expect(row.decided_at).not.toBeNull(); expect(row.applying_txid).toBeNull();

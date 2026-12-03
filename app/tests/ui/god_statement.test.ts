@@ -68,13 +68,14 @@ describe("the statement screen (PGlite)", () => {
     const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26", "team:not_owner"]), "packages", pkg, sub, "{}", null, null, U.stephen, randomUUID()]);
     expect(d.statement).toContain(GOD_STATEMENT_TEXT.stays);
     pages.push(await page(d.act_id));
-    // AC-GOD-02's attachment delete: its records part names two kinds whose names hold an underscore (review round 2, H-B)
+    // AC-GOD-02's attachment delete: its records part names two kinds whose table names hold an underscore, each in its declared
+    // plain words (review round 2, H-B; review round 6, L4)
     const objectSha = "5".repeat(64);
     await state.db!.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 5, 'text/plain', 'attachments/five', $2)`, [objectSha, U.stephen]);
     const binding = (await state.db!.query<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, [objectSha, state.project, U.stephen])).rows[0].id;
     const bsha = (await state.db!.query<{ s: string }>(`select god_subject_sha256('object_bindings', $1) as s`, [binding])).rows[0].s;
     const o = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "object_bindings", binding, bsha, "{}", null, null, U.stephen, randomUUID()]);
-    expect(statementSections(o.statement).parts[3].lines[0]).toBe("Records: object bindings, objects.");
+    expect(statementSections(o.statement).parts[3].lines[0]).toBe("Records: attachments, stored files.");
     pages.push(await page(o.act_id));
     for (const html of pages) {
       const main = html.slice(html.indexOf("<h1>"));

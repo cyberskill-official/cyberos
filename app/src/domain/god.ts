@@ -182,7 +182,8 @@ export const isGodRuleCode = (c: unknown): c is string => typeof c === "string" 
 export const GOD_CHANGE_KINDS = ["none", "change", "delete"] as const;
 export type GodChangeKind = (typeof GOD_CHANGE_KINDS)[number];
 type GodOperation = {
-  /** The database function the act runs, with the holder as its actor and the act's id as its request id. */
+  /** The database function the act runs, with the holder as its actor, under the act's own request id, drawn at random at proposal
+   *  (never the act's id). */
   fn: string;
   /** The record kind its subject must be, or null for any declared record kind (a delete). */
   subjectKind: string | null;
@@ -231,6 +232,96 @@ export const GOD_STATEMENT_TEXT = {
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
   approverUnattended: "No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.",
 } as const;
+/** Each record kind the statement may name (its fourth part's "Records:" line), in plain words (REQ-GOD-04; review round 6, L4):
+ *  every kind a GOD act may name as its subject (a table of schema public with a uuid id) and every kind god_dependents may list
+ *  (a kind whose single-column foreign key names one of those, the stored files, and a kind whose foreign key names the files).
+ *  Equal to the database's god_kind_names(), and tested to cover every kind the foreign keys reach (tests/god_acts.test.ts): a
+ *  kind without a name here fails that test, and the database refuses to build a statement naming it. */
+export const GOD_RECORD_KIND_NAMES = {
+  adapter_configs: "toolkit export settings",
+  adapter_migrations: "toolkit export upgrades",
+  allowance_reservations: "AI allowance reservations",
+  answers: "answers to clarification questions",
+  approver_assignments: "approver assignments",
+  assessments: "evidence assessments",
+  assumptions: "assumptions",
+  authorizations: "work authorizations",
+  bootstrap_loads: "starting record imports",
+  bootstrap_provenance: "origins of imported starting records",
+  capability_reconciliations: "capability reconciliations",
+  context_selections: "selected context",
+  contributions: "contributions",
+  conversations: "clarification conversations",
+  coverage_units: "source coverage units",
+  decisions: "decisions",
+  deliveries: "deliveries",
+  device_attestations: "workstation confirmations",
+  devices: "workstations",
+  draft_versions: "draft versions",
+  drafts: "drafts",
+  evidence_items: "evidence items",
+  evidence_reviewer_designations: "evidence reviewer designations",
+  export_files: "kept export files",
+  export_runs: "export runs",
+  exports: "exports",
+  finding_resolutions: "finding resolutions",
+  findings: "findings",
+  generation_contracts: "generation contracts",
+  god_holders: "GOD holdings",
+  handoffs: "handoffs for a coding agent",
+  independent_reviews: "independent reviews",
+  inference_jobs: "AI jobs",
+  installation_decisions: "installation decisions",
+  installation_settings: "installation settings",
+  lessons: "lessons",
+  maintenance_windows: "maintenance windows",
+  memberships: "project memberships",
+  mirror_parity_runs: "mirror comparison runs",
+  module_switches: "module switches",
+  notice_observations: "notice observations",
+  object_access_log: "the access log of stored files",
+  object_bindings: "attachments",
+  object_mirror_log: "the mirror log of stored files",
+  object_uploads: "stored file uploads",
+  objects: "stored files",
+  org_admins: "organization owner records",
+  org_policy: "organization policy",
+  overrides: "rule overrides",
+  package_revisions: "revisions",
+  packages: "packages",
+  pairing_codes: "workstation pairing codes",
+  person_notice_settings: "notice settings of people",
+  profile_enablements: "AI profile enablements",
+  profiles: "AI profiles",
+  progress_reports: "progress reports",
+  project_profiles: "AI profiles of projects",
+  project_settings: "project settings",
+  projections: "toolkit exports",
+  projects: "projects",
+  proofs: "proofs",
+  proposals: "proposals",
+  provider_key_events: "AI key events",
+  provider_keys: "AI keys",
+  questions: "clarification questions",
+  recovery_claims: "recovery claims",
+  recovery_imports: "recovery imports",
+  release_items: "release items",
+  releases: "releases",
+  request_log: "the request log",
+  review_finding_resolutions: "review finding resolutions",
+  reviews: "reviews",
+  run_manifests: "run manifests",
+  sent_notices: "sent notices",
+  separation_settings: "separation settings",
+  service_credentials: "agent credentials",
+  service_identities: "agent identities",
+  shell_handovers: "sign-in handovers",
+  submission_declarations: "delivered version declarations",
+  submission_reviews: "delivered version reviews",
+  submission_runs: "runs named by delivered versions",
+  submissions: "delivered versions",
+  users: "people and agents",
+} as const satisfies Record<string, string>;
 /** The statement's lines that name values rather than say something in words: its first line (the operation by its name and the
  *  subject by its identifier), the standing statement's fingerprint, the subject with its fingerprint and the arguments by their
  *  parameter names. The statement screen shows them only inside expandable detail (AC-55, AC-70; review round 1, H2), with the

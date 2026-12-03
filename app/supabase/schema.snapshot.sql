@@ -588,6 +588,7 @@ CREATE TABLE public.evidence_items (
 ALTER TABLE public.evidence_items ENABLE ROW LEVEL SECURITY;
 CREATE POLICY evidence_items_module_readable ON public.evidence_items AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY evidence_member_read ON public.evidence_items AS PERMISSIVE FOR SELECT TO authenticated USING (is_member_here(project_id));
+CREATE INDEX evidence_object ON public.evidence_items USING btree (object_sha256);
 CREATE INDEX evidence_submission ON public.evidence_items USING btree (submission_id);
 CREATE TRIGGER evidence_bind_record BEFORE INSERT ON public.evidence_items FOR EACH ROW EXECUTE FUNCTION evidence_bind_record_check();
 CREATE TRIGGER evidence_immutable BEFORE DELETE OR UPDATE ON public.evidence_items FOR EACH ROW EXECUTE FUNCTION forbid_change();
@@ -2347,7 +2348,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (342 names, 344 signatures): final definitions after all migrations
+-- Functions (344 names, 346 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -5732,8 +5733,9 @@ begin
     'approver_id', v_approver, 'approver', god_actor_label(v_approver), 'directed', a.directing_user_id is not null,
     'session_id', a.session_id, 'unattended', a.unattended, 'approved_by', a.approved_by,
     'created_at', a.created_at, 'decided_at', a.decided_at, 'entry_seq', v_seq,
-    'can_approve', a.state = 'proposed' and p_actor = v_approver and is_admitted(p_actor),
-    'can_cancel', a.state = 'proposed' and (p_actor = a.holder or p_actor = a.directing_user_id));
+    -- each a boolean, never null: an act with no directing person or no approver yet answers false (review round 6, L2)
+    'can_approve', coalesce(a.state = 'proposed' and p_actor = v_approver and is_admitted(p_actor), false),
+    'can_cancel', coalesce(a.state = 'proposed' and (p_actor = a.holder or p_actor = a.directing_user_id), false));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_act_view(p_act uuid, p_actor uuid) TO service_role;
 
@@ -5744,8 +5746,8 @@ CREATE OR REPLACE FUNCTION public.god_actor_label(p_user uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name) || ' (an agent)'
-              else coalesce(nullif(btrim(u.display_name), ''), u.email) end
+  select god_one_line(case when u.kind = 'service' then coalesce((select s.name from service_identities s where s.user_id = u.id), u.display_name) || ' (an agent)'
+                           else coalesce(nullif(btrim(u.display_name), ''), u.email) end)
     from users u where u.id = p_user
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_actor_label(p_user uuid)
@@ -5851,7 +5853,7 @@ CREATE OR REPLACE FUNCTION public.god_dependents(p_kind text, p_id uuid)
 AS $function$
 declare v_out jsonb := '[]'::jsonb; v_queue jsonb := jsonb_build_array(jsonb_build_object('kind', p_kind, 'id', p_id));
         v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_obj record; v_gone uuid[];
-        v_keeps boolean; v_found boolean; v_with jsonb;
+        v_with jsonb; v_fks jsonb; v_files jsonb; v_kept text[] := '{}'; v_vals text[];
 begin
   while jsonb_array_length(v_queue) > 0 loop
     cur := v_queue->0; v_queue := v_queue - 0;
@@ -5891,37 +5893,45 @@ begin
   -- lists one more row, and approve_god_act compares the statement whole.
   v_gone := case when p_kind = 'object_bindings' then array[p_id] else '{}'::uuid[] end
             || array(select (x->>'key')::uuid from jsonb_array_elements(v_out) x where x->>'kind' = 'object_bindings');
-  for v_obj in select to_jsonb(o) as j, o.sha256, o.storage_path from objects o
-                where o.sha256 in (select b.sha256 from object_bindings b where b.id = any(v_gone))
-                order by o.storage_path, o.sha256 loop
-    v_keeps := false; v_with := '[]'::jsonb;
-    for fk in select n.nspname::text as nsp, cl.relname::text as kind, a.attname::text as col, ra.attname::text as refcol,
-                     (cardinality(c.conkey) = 1 and a.attnotnull
-                      and (select count(*) from pg_constraint c2 where c2.conrelid = c.conrelid and c2.contype = 'f') = 1
-                      and not exists (select 1 from pg_constraint c3 where c3.confrelid = c.conrelid and c3.contype = 'f')) as goes
-                from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
-                join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-                join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
-                join pg_class rc on rc.oid = c.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
-               where c.contype = 'f' and rn.nspname = 'public' and rc.relname = 'objects'
-               order by 2, 3, 1 loop
-      if fk.goes then
-        for r in execute format('select j, sha from (select to_jsonb(t) as j, module_record_sha256(t) as sha from %I.%I t where t.%I::text = $1) x'
-                                || ' order by coalesce(j->>''id'', j->>''seq'', sha)', fk.nsp, fk.kind, fk.col)
-                   using v_obj.j->>fk.refcol loop
-          v_key := coalesce(r.j->>'id', r.j->>'seq', r.sha);
-          if (fk.kind || ':' || v_key) = any(v_seen) then continue; end if;
-          v_with := v_with || jsonb_build_array(jsonb_build_object('kind', fk.kind, 'key', v_key, 'sha256', r.sha));
-        end loop;
-      else
-        -- a multi-column key is matched on its first column only, which errs towards keeping the file
-        execute format('select exists (select 1 from %I.%I t where t.%I::text = $1 and (%L || '':'' || coalesce(to_jsonb(t)->>''id'','
-                       || ' to_jsonb(t)->>''seq'', module_record_sha256(t))) <> all($2))', fk.nsp, fk.kind, fk.col, fk.kind)
-          into v_found using v_obj.j->>fk.refcol, v_seen;
-        if v_found then v_keeps := true; exit; end if;
-      end if;
+  -- the foreign keys to the stored files, read once (review round 6, L1)
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.kind, x.col, x.nsp), '[]'::jsonb) into v_fks
+    from (select n.nspname::text as nsp, cl.relname::text as kind, a.attname::text as col, ra.attname::text as refcol,
+                 (cardinality(c.conkey) = 1 and a.attnotnull
+                  and (select count(*) from pg_constraint c2 where c2.conrelid = c.conrelid and c2.contype = 'f') = 1
+                  and not exists (select 1 from pg_constraint c3 where c3.confrelid = c.conrelid and c3.contype = 'f')) as goes
+            from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
+            join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+            join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
+            join pg_class rc on rc.oid = c.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
+           where c.contype = 'f' and rn.nspname = 'public' and rc.relname = 'objects') x;
+  -- the files the removed attachments name, in a fixed order
+  select coalesce(jsonb_agg(to_jsonb(o) order by o.storage_path, o.sha256), '[]'::jsonb) into v_files
+    from objects o where o.sha256 in (select b.sha256 from object_bindings b where b.id = any(v_gone));
+  -- the files a row outside the delete keeps, each kind that keeps a file checked for all the files in one query, as
+  -- `<referenced column>=<value>`; a multi-column key is matched on its first column only, which errs towards keeping the file
+  if jsonb_array_length(v_files) > 0 then
+    for fk in select * from jsonb_to_recordset(v_fks) as k(nsp text, kind text, col text, refcol text, goes boolean) where not k.goes loop
+      execute format('select coalesce(array_agg(distinct %L || ''='' || t.%I::text), ''{}'') from %I.%I t where t.%I::text = any($1)'
+                     || ' and (%L || '':'' || coalesce(to_jsonb(t)->>''id'', to_jsonb(t)->>''seq'', module_record_sha256(t))) <> all($2)',
+                     fk.refcol, fk.col, fk.nsp, fk.kind, fk.col, fk.kind)
+        into v_vals using array(select f->>fk.refcol from jsonb_array_elements(v_files) f), v_seen;
+      v_kept := v_kept || v_vals;
     end loop;
-    if v_keeps then continue; end if;
+  end if;
+  for v_obj in select f as j, f->>'sha256' as sha256, f->>'storage_path' as storage_path
+                 from jsonb_array_elements(v_files) with ordinality as e(f, n) order by e.n loop
+    if exists (select 1 from jsonb_to_recordset(v_fks) as k(refcol text, goes boolean)
+                where not k.goes and (k.refcol || '=' || (v_obj.j->>k.refcol)) = any(v_kept)) then continue; end if;
+    v_with := '[]'::jsonb;
+    for fk in select * from jsonb_to_recordset(v_fks) as k(nsp text, kind text, col text, refcol text, goes boolean) where k.goes loop
+      for r in execute format('select j, sha from (select to_jsonb(t) as j, module_record_sha256(t) as sha from %I.%I t where t.%I::text = $1) x'
+                              || ' order by coalesce(j->>''id'', j->>''seq'', sha)', fk.nsp, fk.kind, fk.col)
+                 using v_obj.j->>fk.refcol loop
+        v_key := coalesce(r.j->>'id', r.j->>'seq', r.sha);
+        if (fk.kind || ':' || v_key) = any(v_seen) then continue; end if;
+        v_with := v_with || jsonb_build_array(jsonb_build_object('kind', fk.kind, 'key', v_key, 'sha256', r.sha));
+      end loop;
+    end loop;
     v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256)) || v_with;
     v_seen := v_seen || array(select (x->>'kind') || ':' || (x->>'key') from jsonb_array_elements(v_with) x);
   end loop;
@@ -6016,6 +6026,112 @@ AS $function$
                   where n.nspname = 'public' and c.relname = p_kind and c.relkind = 'r' and a.atttypid = 'uuid'::regtype)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_kind_named(p_kind text)
+
+-- god_kind_names
+CREATE OR REPLACE FUNCTION public.god_kind_names()
+ RETURNS jsonb
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select '{
+    "adapter_configs": "toolkit export settings",
+    "adapter_migrations": "toolkit export upgrades",
+    "allowance_reservations": "AI allowance reservations",
+    "answers": "answers to clarification questions",
+    "approver_assignments": "approver assignments",
+    "assessments": "evidence assessments",
+    "assumptions": "assumptions",
+    "authorizations": "work authorizations",
+    "bootstrap_loads": "starting record imports",
+    "bootstrap_provenance": "origins of imported starting records",
+    "capability_reconciliations": "capability reconciliations",
+    "context_selections": "selected context",
+    "contributions": "contributions",
+    "conversations": "clarification conversations",
+    "coverage_units": "source coverage units",
+    "decisions": "decisions",
+    "deliveries": "deliveries",
+    "device_attestations": "workstation confirmations",
+    "devices": "workstations",
+    "draft_versions": "draft versions",
+    "drafts": "drafts",
+    "evidence_items": "evidence items",
+    "evidence_reviewer_designations": "evidence reviewer designations",
+    "export_files": "kept export files",
+    "export_runs": "export runs",
+    "exports": "exports",
+    "finding_resolutions": "finding resolutions",
+    "findings": "findings",
+    "generation_contracts": "generation contracts",
+    "god_holders": "GOD holdings",
+    "handoffs": "handoffs for a coding agent",
+    "independent_reviews": "independent reviews",
+    "inference_jobs": "AI jobs",
+    "installation_decisions": "installation decisions",
+    "installation_settings": "installation settings",
+    "lessons": "lessons",
+    "maintenance_windows": "maintenance windows",
+    "memberships": "project memberships",
+    "mirror_parity_runs": "mirror comparison runs",
+    "module_switches": "module switches",
+    "notice_observations": "notice observations",
+    "object_access_log": "the access log of stored files",
+    "object_bindings": "attachments",
+    "object_mirror_log": "the mirror log of stored files",
+    "object_uploads": "stored file uploads",
+    "objects": "stored files",
+    "org_admins": "organization owner records",
+    "org_policy": "organization policy",
+    "overrides": "rule overrides",
+    "package_revisions": "revisions",
+    "packages": "packages",
+    "pairing_codes": "workstation pairing codes",
+    "person_notice_settings": "notice settings of people",
+    "profile_enablements": "AI profile enablements",
+    "profiles": "AI profiles",
+    "progress_reports": "progress reports",
+    "project_profiles": "AI profiles of projects",
+    "project_settings": "project settings",
+    "projections": "toolkit exports",
+    "projects": "projects",
+    "proofs": "proofs",
+    "proposals": "proposals",
+    "provider_key_events": "AI key events",
+    "provider_keys": "AI keys",
+    "questions": "clarification questions",
+    "recovery_claims": "recovery claims",
+    "recovery_imports": "recovery imports",
+    "release_items": "release items",
+    "releases": "releases",
+    "request_log": "the request log",
+    "review_finding_resolutions": "review finding resolutions",
+    "reviews": "reviews",
+    "run_manifests": "run manifests",
+    "sent_notices": "sent notices",
+    "separation_settings": "separation settings",
+    "service_credentials": "agent credentials",
+    "service_identities": "agent identities",
+    "shell_handovers": "sign-in handovers",
+    "submission_declarations": "delivered version declarations",
+    "submission_reviews": "delivered version reviews",
+    "submission_runs": "runs named by delivered versions",
+    "submissions": "delivered versions",
+    "users": "people and agents"
+  }'::jsonb
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_kind_names()
+
+-- god_one_line
+CREATE OR REPLACE FUNCTION public.god_one_line(p_text text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select regexp_replace(p_text, '[[:cntrl:]\u0085\u2028\u2029]+', ' ', 'g')
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_one_line(p_text text)
 
 -- god_operations
 CREATE OR REPLACE FUNCTION public.god_operations()
@@ -6173,7 +6289,7 @@ begin
     else
       v := v || 'Also deleted, each named with its fingerprint:' || E'\n';
       for d in select x from jsonb_array_elements(v_deps) x loop
-        v := v || '- ' || (d->>'kind') || ' ' || (d->>'key') || ': ' || (d->>'sha256') || E'\n';
+        v := v || '- ' || (d->>'kind') || ' ' || god_one_line(d->>'key') || ': ' || (d->>'sha256') || E'\n';
       end loop;
     end if;
   end if;
@@ -6187,8 +6303,11 @@ begin
   execute format('select to_jsonb(t) from public.%I t where t.id = $1', p_kind) into v_row using p_id;
   v_project := case when p_kind = 'projects' then p_id else try_uuid(v_row->>'project_id') end;
   v_kinds := array[p_kind] || coalesce((select array_agg(distinct x->>'kind' order by x->>'kind') from jsonb_array_elements(coalesce(v_deps, '[]'::jsonb)) x), '{}');
+  -- each kind in plain words (god.ts GOD_RECORD_KIND_NAMES); a kind without one is refused, never written by its table name
+  select k into c from unnest(v_kinds) k where not (god_kind_names() ? k) limit 1;
+  if c is not null then raise exception 'the record kind % has no plain name in god_kind_names() (god.ts GOD_RECORD_KIND_NAMES)', c; end if;
   if v_project is not null then
-    select 'the current members of the project ' || coalesce(quote_literal(p.name), 'named') || ': '
+    select 'the current members of the project ' || coalesce(quote_literal(god_one_line(p.name)), 'named') || ': '
            || coalesce((select string_agg(god_actor_label(m.user_id), ', ' order by god_actor_label(m.user_id))
                           from memberships m where m.project_id = v_project and m.effective_to is null), 'none') into v_people
       from projects p where p.id = v_project;
@@ -6196,7 +6315,7 @@ begin
     v_people := 'the person or identity named: ' || coalesce(god_actor_label(p_id), 'unknown');
   end if;
   v := v || E'\n' || '4. Who and what it affects' || E'\n'
-         || 'Records: ' || array_to_string(array(select distinct replace(k, '_', ' ') from unnest(v_kinds) k order by 1), ', ') || '.' || E'\n'
+         || 'Records: ' || array_to_string(array(select distinct god_kind_names()->>k collate "C" from unnest(v_kinds) k order by 1), ', ') || '.' || E'\n'
          || 'People: ' || coalesce(v_people, 'no project''s members; the installation as a whole') || '.' || E'\n';
 
   v := v || E'\n' || '5. What the record keeps' || E'\n'
