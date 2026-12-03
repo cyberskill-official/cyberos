@@ -472,6 +472,58 @@ class KitOff(unittest.TestCase):
         self.assertIsNone(review_evidence.pin_refusal('[kit]\npackage = ""\n', '[kit]\npackage = ""\noff = false\n'))
         self.assertIsNone(review_evidence.pin_refusal(None, "x"))
 
+    def test_bytes_that_are_not_utf8_are_judged_as_install_reads_them(self):   # review round 3, H1 and L3
+        # git's output was decoded leniently and written back as UTF-8, while `kit.py install` decodes the committed
+        # file strictly: a pull request changing only the off line's comment to an invalid byte passed with no
+        # approval, and every later run then stopped at install. The blobs are now judged as bytes.
+        import json, os, kit
+        pin = json.loads((Path(review_evidence.__file__).parent / "fixtures/kit-off/project.json").read_text())["pin"]
+        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + "\n[kit]\n" + "".join(f'{k} = "{v}"\n' for k, v in pin.items())
+        self.write("sdd/sdd.toml", self.base_toml); self.commit("pin")
+        since = self.turn_off()
+        off = (self.base_toml + OFF).encode()
+        cases = {"in the off line's comment": off.replace(OFF.encode(), b"off = true # \xff\n"),
+                 "in another comment": off + b"# \xff\n",
+                 "in the off line's comment, turning on": self.base_toml.encode() + b"# \xff\n"}
+        heads = {}
+        for name, data in cases.items():
+            self.git("checkout", "-q", "-b", "bytes-" + name.replace(" ", "-").replace("'", "").replace(",", ""), "main")
+            (self.root / "sdd/sdd.toml").write_bytes(data)
+            heads[name] = self.commit(name)
+            self.git("checkout", "-q", "main")
+        approve = [rv("cyberskill-demo", "APPROVED")]
+        for force in ("0", "1"):
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                for name, data in cases.items():
+                    with self.subTest(force=force, case=name):
+                        self.assertFalse(review_evidence.only_off_changed(off, data))   # a change, never "only off"
+                        self.assertIn("utf-8", review_evidence.pin_refusal(off, data))
+                        guarded = lambda: review_evidence.guarded_changes("main", heads[name], self.root)
+                        with self.assertRaises(review_evidence.ConfigRefused):
+                            guarded()
+                        passed, lines = review_evidence.judge(since, "someone", H, [], [], lambda: approve, guarded)
+                        self.assertFalse(passed); self.assertIn("kit.py refuses sdd/sdd.toml", lines[0])
+                        # L3: such a commit is never read as off, by kit.py --ref or by kit_state
+                        with self.assertRaisesRegex(kit.KitError, "not UTF-8"):
+                            kit.state(self.root, self.root / "sdd/sdd.toml", heads[name])
+                        self.assertIsNone(self.state(heads[name])[0])
+
+    def test_a_line_separator_in_the_off_line_is_tomls_to_judge(self):   # review round 3, M2
+        # with tomllib, U+2028 in a comment is TOML and no line break: turning on by removing that off line changes
+        # only the off setting; the fallback readers refuse the character, so the change counts as one
+        import importlib.util, os
+        base = '[project]\nname = "x"\n\n[kit]\npackage = ""\n'
+        on = base
+        off = base + "off = true   # a\u2028b\n"
+        for force in ("0", "1"):
+            tomllib = force == "0" and importlib.util.find_spec("tomllib") is not None   # Python 3.10 has none
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.assertEqual(review_evidence.only_off_changed(off, on), tomllib)
+                self.assertEqual(review_evidence.only_off_changed(off.encode(), on.encode()), tomllib)
+                # a [kit] off line hidden after U+2028 in another table's comment is no line: the texts differ
+                hidden = base.replace('name = "x"\n', 'name = "x"  # \u2028off = true\n')
+                self.assertFalse(review_evidence.only_off_changed(hidden, on))
+
     def test_main_reads_the_base_checkout(self):
         import os
         merge = self.turn_off()

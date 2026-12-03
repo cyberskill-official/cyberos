@@ -141,5 +141,55 @@ class KitOffReader(unittest.TestCase):
                 self.assertEqual([p for p in problems if "kit" in p], []); self.assertTrue(sdd_config.kit_off(cfg))
 
 
+    def read_both(self, data, force):
+        """(kit.py's answer, sdd_config's answer) for the bytes `data`: "off", "on" or "refused"."""
+        self.toml.write_bytes(data)
+        with mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+            try:
+                kit.read_pin(self.toml)
+                theirs = "off" if kit.kit_off(self.toml) else "on"
+            except kit.KitError:
+                theirs = "refused"
+            cfg, problems = sdd_config.load(self.toml)
+        problems = [p for p in problems if "kit" in p or "TOML" in p or "subset" in p]
+        mine = "refused" if problems else ("off" if sdd_config.kit_off(cfg) else "on")
+        if mine == "refused":
+            self.assertFalse(sdd_config.kit_off(cfg))   # a refused file never reads off
+        return theirs, mine
+
+    def test_a_line_separator_in_a_string_or_comment_is_tomls_to_judge(self):   # review round 3, M2
+        # tomllib takes U+0085, U+2028 and U+2029 in a string or a comment, and so does every line reader beside it
+        # (they split on "\n" alone, as TOML does); the 3.10 fallback readers refuse them, as they cannot judge them
+        for c in "\x85\u2028\u2029":
+            cases = {"in a string": PIN_TOML.replace('name = "Pilot"', f'name = "Pi{c}lot"'),
+                     "in a comment": PIN_TOML.replace("[kit]", f"# a{c}[kit] off = true\n[kit]", 1),
+                     "in the off line's comment": PIN_TOML + f"off = true   # a{c}b\n"}
+            for name, text in cases.items():
+                want = "off" if "off line" in name else "on"
+                for force in PARSERS:
+                    with self.subTest(char=hex(ord(c)), case=name, force=force):
+                        got = self.read_both(text.encode(), force)
+                        self.assertEqual(got, (want, want) if force == "0" else ("refused", "refused"))
+            raw = (PIN_TOML + f"# x{c}version = \"0.0.1\"\n").encode()   # update rewrites the real line only
+            self.assertEqual(kit.rewrite_pin(raw, "1.2.4", "b" * 64),
+                             raw.replace(b'version = "1.2.3"', b'version = "1.2.4"').replace(b"a" * 64, b"b" * 64))
+
+    def test_a_control_character_or_byte_order_mark_is_refused_by_both_readers(self):   # review round 3, L1
+        # tomllib refuses a control character (but tab) or DEL anywhere, and a byte order mark before the first key;
+        # the fallback readers refuse the same, and a byte order mark anywhere
+        cases = {"NUL in the off line's comment": (PIN_TOML + "off = true # \x00\n").encode(),
+                 "DEL in the off line's comment": (PIN_TOML + "off = true # \x7f\n").encode(),
+                 "U+0001 in a comment": ("# \x01\n" + PIN_TOML + "off = true\n").encode(),
+                 "byte order mark first": b"\xef\xbb\xbf" + (PIN_TOML + "off = true\n").encode()}
+        for force in PARSERS:
+            for name, data in cases.items():
+                with self.subTest(case=name, force=force):
+                    self.assertEqual(self.read_both(data, force), ("refused", "refused"))
+        bom = (PIN_TOML + "off = true # \ufeff\n").encode()   # in a comment: TOML takes it, the fallback does not
+        for force in PARSERS:
+            with self.subTest(case="byte order mark in a comment", force=force):
+                self.assertEqual(self.read_both(bom, force), ("off", "off") if force == "0" else ("refused", "refused"))
+
+
 if __name__ == "__main__":
     unittest.main()

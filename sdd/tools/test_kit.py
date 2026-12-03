@@ -21,6 +21,8 @@ import sdd_init
 import sdd_config
 # The gate and precheck.sh name their tool test files one by one, and adding test_kit_off.py there changes .github/ (the code owner's approval); until then its cases run here, in a file the gate already runs (T-KITOFF01 review round 2, M2).
 from test_kit_off import *  # noqa: E402,F401,F403
+# The same for test_sdd_config.py (T-KITOFF01 review round 3, M3; impl/sdd-god-02 adds this line too, T-GOD02-07 M6).
+from test_sdd_config import *  # noqa: E402,F401,F403
 try:
     import tomllib
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
@@ -933,6 +935,10 @@ PIN = {"package": "ghcr.io/kit-pilot/sdd-kit", "version": "1.2.3", "sha256": "a"
 PIN_TOML = ('# project config\n[project]\nname = "Pilot"\n\n[kit]\npackage = "{package}"\nversion = "{version}"\n'
             'sha256 = "{sha256}"\nsigner = "{signer}"\n').format(**PIN)
 OFF_LINE = "off = true   # the kit is off\n"
+# refused anywhere without tomllib (round 3, M2 and L1): what str.splitlines breaks a line on and TOML does not, what
+# tomllib refuses in a comment (a control character, DEL), and a byte order mark; tomllib takes U+0085, U+2028, U+2029
+# and U+FEFF in a comment or a string (test_sdd_config.py)
+FALLBACK_CHARS = "\v\f\x1c\x1d\x1e\x85\u2028\u2029" + "\x00\x01\x08\x1f\x7f\ufeff"
 
 
 class KitOff(unittest.TestCase):
@@ -1036,9 +1042,10 @@ class KitOff(unittest.TestCase):
             self.write("# a ''' comment\n" + PIN_TOML + OFF_LINE)   # off with a triple quote anywhere: still refused
             with self.assertRaisesRegex(kit.KitError, "no multi-line string"):
                 kit.kit_off(self.toml)
-            # review round 2, security review: str.splitlines breaks lines where TOML does not; the fallback reader
-            # refuses every such character, so no off key can hide in or around a multi-line string with one
-            for c in kit._NOT_TOML_NEWLINES:
+            # review round 2, security review; round 3, M2 and L1: without tomllib, the characters str.splitlines
+            # breaks a line on (TOML does not) and those tomllib refuses (a control character, a byte order mark) are
+            # refused anywhere, so no off key can hide in or around a multi-line string with one
+            for c in FALLBACK_CHARS:
                 for name, text in {"in a comment": "# a" + c + "off = true\n" + PIN_TOML,
                                    "around a multi-line string": '[docs]\nnote = """x' + c + '"""' + c + "[kit]" + c + "off = true\n" + PIN_TOML.replace("[kit]", "[kit2]"),
                                    "inside a multi-line string": '[docs]\nnote = """' + c + '[kit]\noff = true\n"""\n',
@@ -1049,8 +1056,8 @@ class KitOff(unittest.TestCase):
                             kit.kit_off(self.toml)
             self.write(PIN_TOML.replace("\n", "\r\n"))   # CRLF lines are lines
             self.assertEqual(kit.read_pin(self.toml), PIN)
-        # a carriage return outside "\r\n" is no TOML newline either: refused by kit.py with both parsers and by
-        # sdd_config's readers (the subset parser and the off-line check), so all three see the same lines
+        # a carriage return outside "\r\n" is no TOML newline either: refused by kit.py and by sdd_config with both
+        # parsers (tomllib refuses it; without tomllib, kit.py's _fallback_refusals and sdd_config's subset parser)
         bare_cr = {"before an off key": PIN_TOML + "# note\roff = true\n",
                    "in a comment before [kit]": PIN_TOML.replace("[kit]", "# x\r[kit]", 1),
                    "around a multi-line string": '[docs]\nnote = """x\r"""\r[kit]\roff = true\n'}
@@ -1059,17 +1066,15 @@ class KitOff(unittest.TestCase):
                 with self.subTest(force=force, case=name), \
                         unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
                     self.write(text)
-                    with self.assertRaisesRegex(kit.KitError, "U\\+000D"):
+                    with self.assertRaisesRegex(kit.KitError, "U\\+000D" if force == "1" else ""):
                         kit.kit_off(self.toml)
                     cfg, problems = sdd_config.load(self.toml)
                     self.assertFalse(sdd_config.kit_off(cfg))
                     self.assertTrue([p for p in problems if "U+000D" in p or "TOML" in p or "invalid character" in p], problems)
-        for c in kit._NOT_TOML_NEWLINES + "\r":   # sdd_config's off-line check refuses the same characters
-            text = PIN_TOML + "# x" + c + OFF_LINE
-            self.assertTrue(sdd_config._kit_off_problems({"kit": {"off": True}}, self.toml, text), hex(ord(c)))
+        for c in FALLBACK_CHARS + "\r":   # sdd_config's subset parser refuses the same characters
             with self.assertRaises(sdd_config.TomlSubsetError):
-                sdd_config.loads_subset(text)
-        self.assertEqual(kit._NOT_TOML_NEWLINES, sdd_config.NOT_TOML_NEWLINES)
+                sdd_config.loads_subset(PIN_TOML + "# x" + c + OFF_LINE)
+        self.assertEqual(kit._FALLBACK_REFUSED.pattern, sdd_config.FALLBACK_REFUSED.pattern)
         self.assertFalse(kit._opens_triple('x = "a\\"\'\'\'"'))   # an escaped quote keeps the string open
         self.assertTrue(kit._opens_triple("x = '''"))
 

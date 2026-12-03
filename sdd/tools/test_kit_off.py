@@ -4,8 +4,10 @@ plan §23; REQ-KITOFF-01 to -07).
 
 The fixture project (fixtures/kit-off/) is scaffolded in a temporary directory by the pinned kit release's own
 sdd_init.py, in the installed form: sdd/kit.py and the pin are committed, the tools live in the git-ignored .sdd/kit/.
-The release is this directory's tools laid out as kit_release.py ships them; installing it is faked (copied), because
-the registry and the signature are kit.py's own tests (test_kit_install.py), not this one's.
+The release is this directory's tools laid out as kit_release.py ships them. Each install step runs as written, and the
+installer it names runs as itself (its arguments, its reading of the pin and of the off setting); only fetching and
+verifying the release is faked (copied), because the registry and the signature are kit.py's own tests
+(test_kit_install.py), not this one's.
 
 The fake code host keeps a bare repository, the pull requests with their authors and reviews, and runs the three
 workflow files the kit wrote into the project, as committed there: each run checks out what GitHub would (the merge
@@ -13,7 +15,8 @@ of a pull request for `gate`, the base branch with its whole history and the spa
 the pushed commit for a push, the working branch for the update job), then runs every step's own `run:` script under
 bash with the step's `if:`, `env:` and `${{ }}` expressions evaluated, GITHUB_OUTPUT and GITHUB_ENV carried to
 the steps after it, a `gh` stub that answers the reviews and logs
-every call, and `python3` the interpreter running this test. `uses:` steps are what the host does itself.
+every call, and `python3` the interpreter running this test (`python3 <kit.py> install` runs that kit.py with the
+fetch faked). `uses:` steps are what the host does itself.
 
 The sequence: the pull request that turns the kit off is judged with the kit on (non-exempt author: fails without an
 approval, passes with one; exempt author: passes with none) and merges; the update job opens no pull request; a pull
@@ -24,7 +27,10 @@ without an approval and passes with one, for a non-exempt and an exempt author; 
 sdd/sdd.toml kit.py refuses (off = false, a broken pin) fails `review-evidence` even approved; a pull request opened
 while off passes both; the pull request that turns the kit on again changes only the off setting and passes with no
 approval; the first push after its merge runs every check and fails on the broken row, and the pull request opened
-while off, re-run, is checked in full by both. The `review-evidence` checkout is a partial clone (--filter=blob:none),
+while off, re-run, is checked in full by both. Before turning on: a .gitattributes line that re-encodes sdd/kit.py in
+the checkout, which needs no approval while off, leaves `review-evidence` and `gate` installing as before (they copy
+the base commit's files); and an sdd/sdd.toml kit.py refuses, merged past the checks as an admin merge would, stops a
+real `kit.py install` and every later run of both checks, the repairing pull request's included. The `review-evidence` checkout is a partial clone (--filter=blob:none),
 as actions/checkout makes one for a sparse checkout. Every record, the pin and the installer are compared byte for byte, and no run writes a file.
 
   python3 -m unittest sdd/tools/test_kit_off.py
@@ -153,7 +159,8 @@ class Run:
 
 
 # --- the fake code host ------------------------------------------------------------------------------------------------
-INSTALL = re.compile(r"""kit\.py["']? install\b""")   # the steps that install the pinned release
+INSTALL_STEP = {"gate": "Install the pinned SDD kit (the base branch's pin and installer on a pull request)",
+                "review-evidence": "Install the pinned SDD kit (the base branch's, or the adopting pull request's)"}
 # no run reaches a network: a proxy nobody listens on, and the gh stub below
 NO_NETWORK = {"HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
               "http_proxy": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9", "NO_PROXY": "", "no_proxy": ""}
@@ -168,6 +175,29 @@ fi
 echo "fake gh: not answered: $*" >&2
 exit 1
 """
+# python3 for the steps: `python3 [-I] <path>/kit.py install ...` runs FAKE_INSTALL with that kit.py, anything else runs
+PYTHON_STUB = r"""#!/bin/bash
+a=("$@"); i=0
+[ "${a[0]:-}" = "-I" ] && i=1
+if [[ "${a[$i]:-}" == *kit.py && "${a[$((i+1))]:-}" == install ]]; then exec "$FAKE_PYTHON" -I -B "$FAKE_INSTALL" "${a[@]:$i}"; fi
+exec "$FAKE_PYTHON" "$@"
+"""
+# `kit.py install` with the registry faked: the installer named runs as itself (its arguments, find_root, read_pin), and
+# only fetching and verifying the release is replaced by a copy of the release built for the pin
+FAKE_INSTALL = r'''import importlib.util, json, os, shutil, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("kit", sys.argv[1])
+kit = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(kit)
+def install(root, pin):
+    want = json.loads(os.environ["FAKE_PIN"])
+    if pin != {k: want[k] for k in kit._PIN_KEYS}:
+        raise kit.KitError(f"fake registry: no release {pin['version']} with sha256 {pin['sha256']}")
+    shutil.copytree(os.environ["FAKE_RELEASE"], Path(root) / kit.KIT_DIR)
+    return f"installed {pin['version']} (fake registry)"
+kit.install = install
+sys.exit(kit.main(sys.argv[2:]))
+'''
 
 
 class Host:
@@ -178,7 +208,8 @@ class Host:
         self.gh = tmp / "gh"; self.gh.mkdir()
         self.bin = tmp / "bin"; self.bin.mkdir()
         (self.bin / "gh").write_text(GH_STUB); (self.bin / "gh").chmod(0o755)
-        (self.bin / "python3").write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n'); (self.bin / "python3").chmod(0o755)
+        (self.bin / "python3").write_text(PYTHON_STUB); (self.bin / "python3").chmod(0o755)
+        (tmp / "fake_install.py").write_text(FAKE_INSTALL)
         (self.gh / "calls").write_text("")
         self.prs, self.runs = {}, 0
         self.release = tmp / "release" / ".sdd" / "kit"
@@ -199,9 +230,6 @@ class Host:
         (self.release / "docs/guide").mkdir(parents=True)
         shutil.copy2(KIT_REPO / "docs/guide/kit.md", self.release / "docs/guide/kit.md")
         (self.release / ".installed").write_text(json.dumps({k: PIN[k] for k in ("package", "version", "sha256")}) + "\n")
-
-    def install(self, checkout):   # stands in for `python3 -I sdd/kit.py install`: the same release, already verified
-        shutil.copytree(self.release, checkout / ".sdd/kit")
 
     def scaffold(self):
         """The fixture project, scaffolded by the release's own sdd_init.py and pushed as the working branch."""
@@ -225,7 +253,8 @@ class Host:
                if not (k.startswith(("GITHUB_", "SDD_", "RUNNER_")) and k != "SDD_FORCE_TOML_FALLBACK")}
         env.update({"PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "FAKE_GH": str(self.gh),
                     "FAKE_REPO": PROJECT["repository"], "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1",
-                    **NO_NETWORK})
+                    "FAKE_PYTHON": sys.executable, "FAKE_INSTALL": str(self.tmp / "fake_install.py"),
+                    "FAKE_RELEASE": str(self.release), "FAKE_PIN": json.dumps(PIN), **NO_NETWORK})
         env.update(extra or {})
         return env
 
@@ -247,6 +276,17 @@ class Host:
             p.parent.mkdir(parents=True, exist_ok=True); p.write_text(new, encoding="utf-8")
         git(self.dev, "add", "-A"); git(self.dev, "commit", "-q", "-m", name)
         git(self.dev, "push", "-q", "-f", "origin", f"{name}:{name}")
+        return git(self.dev, "rev-parse", "HEAD")
+
+    def branch_removing_attributes(self, name):
+        """A branch with one commit from main that deletes .gitattributes. Done in the index alone: with the file gone
+        from the working tree, `git add -A` could take the dev clone's re-encoded sdd/kit.py for a change."""
+        git(self.dev, "fetch", "-q", "origin")
+        git(self.dev, "checkout", "-q", "-B", name, "origin/main")
+        git(self.dev, "rm", "-q", "--cached", ".gitattributes"); git(self.dev, "commit", "-q", "-m", name)
+        git(self.dev, "push", "-q", "-f", "origin", f"{name}:{name}")
+        (self.dev / ".gitattributes").unlink()
+        (self.dev / "sdd/kit.py").unlink(); git(self.dev, "checkout", "--", "sdd/kit.py")   # as committed again
         return git(self.dev, "rev-parse", "HEAD")
 
     def open_pr(self, author, branch):
@@ -343,9 +383,6 @@ class Host:
                     run.outcomes[label] = "skipped"; run.log.append(f"-- {label}: skipped"); continue
                 if st["uses"]:   # checkout, artifacts: what the host does itself
                     run.outcomes[label] = "host"; continue
-                if INSTALL.search(st["run"]):
-                    self.install(co); run.outcomes[label] = "success"
-                    run.log.append(f"-- {label}: the pinned release installed (faked)"); continue
                 out_file = temp / f"output-{i}"; out_file.write_text("")
                 env_file = temp / f"env-{i}"; env_file.write_text("")
                 script = temp / f"step-{i}.sh"; script.write_text(expand(st["run"], ctx))
@@ -413,6 +450,9 @@ def kit_table(toml):
 
 
 # --- the protected changes of AC-MOD-07 (proposal 35, REQ-KITOFF-03) ---------------------------------------------------
+ATTRIBUTES = "sdd/kit.py working-tree-encoding=UTF-16\n"   # a checkout of sdd/kit.py is UTF-16: python3 cannot run it
+
+
 def _sub(old, new):
     def f(text):
         if old not in text: raise AssertionError(f"fixture: {old!r} not in the file")
@@ -508,6 +548,42 @@ class KitOffSequence(unittest.TestCase):
         cls.pending_base = h.main_sha()
         r["pending gate, off"] = h.gate_pr(pending)
         r["pending review, off"] = h.review_evidence(pending)
+
+        # 3d. a .gitattributes line re-encoding sdd/kit.py in every checkout needs no approval while off (it is not
+        # guarded: proposal 35); both checks install from the base commit's files, so it changes nothing they run
+        # (review round 3, M1)
+        h.branch("attributes", {".gitattributes": ATTRIBUTES})
+        n = h.open_pr(WRITER, "attributes")
+        r["attributes review"] = h.review_evidence(n)
+        h.merge(n)
+        h.branch("after-attributes", {"docs/after-attributes.md": "opened after the attributes merged\n"})
+        n = h.open_pr(WRITER, "after-attributes")
+        r["after attributes review"] = h.review_evidence(n)
+        r["after attributes gate"] = h.gate_pr(n)
+        h.branch_removing_attributes("attributes-removed")
+        n = h.open_pr(WRITER, "attributes-removed")
+        r["attributes removed review"] = h.review_evidence(n)
+        h.merge(n)
+
+        # 3e. an sdd/sdd.toml kit.py refuses, merged past the checks (as an admin merge would): a real `kit.py install`
+        # then fails, and so does every later run of both checks, the repairing pull request's included (round 3, L4)
+        h.branch("refused-merged", {"sdd/sdd.toml": _sub(PIN["sha256"], "xyz")})
+        n = h.open_pr(WRITER, "refused-merged")
+        h.review(n, APPROVER)
+        r["refused gate, before"] = h.gate_pr(n)
+        r["refused review, before"] = h.review_evidence(n)
+        h.merge(n)
+        co = h.checkout("origin/main")
+        cls.real_install = subprocess.run([sys.executable, "-I", str(co / "sdd/kit.py"), "install", "--root", str(co),
+                                           "--config", str(co / "sdd/sdd.toml")], capture_output=True, text=True,
+                                          timeout=120, env=h.env())
+        cls.real_install_wrote = (co / ".sdd").exists()
+        h.branch("repair", {"sdd/sdd.toml": _sub("xyz", PIN["sha256"])})
+        n = h.open_pr(WRITER, "repair")
+        h.review(n, APPROVER)
+        r["repair gate"] = h.gate_pr(n)
+        r["repair review"] = h.review_evidence(n)
+        h.merge(n)   # past the checks again
 
         # 4. the pull request that turns the kit on again changes only the off setting
         h.branch("turn-on", {"sdd/sdd.toml": lambda t: t.replace(OFF, "", 1)})
@@ -611,6 +687,44 @@ class KitOffSequence(unittest.TestCase):
                 self.assertIn(self.since(), run.text)
                 self.assertIn("kit.py refuses sdd/sdd.toml as this pull request would merge it", run.text)
                 self.assertIn("would stop at `kit.py install`", run.text)
+
+    def test_a_gitattributes_line_cannot_change_what_review_evidence_installs(self):   # review round 3, M1
+        for key in ("attributes review", "attributes removed review"):   # not guarded while off (proposal 35)
+            self.assertRun(self.r[key], True)
+            self.assertIn("changes nothing the review rule still covers", self.r[key].text)
+        for key, job in (("after attributes review", "review-evidence"), ("after attributes gate", "gate")):
+            with self.subTest(key):
+                run = self.r[key]
+                self.assertRun(run, True)
+                self.assertEqual(run.outcomes[INSTALL_STEP[job]], "success")
+                self.assertIn(f"installed {PIN['version']} (fake registry)", run.text)
+                checked_out = run.before["sdd/kit.py"]   # the attribute took effect: the checkout's copy is UTF-16 ...
+                self.assertTrue(checked_out.startswith((b"\xff\xfe", b"\xfe\xff")), checked_out[:8])
+                with self.assertRaises((SyntaxError, ValueError)):   # ... which no python3 can run
+                    compile(checked_out, "sdd/kit.py", "exec")
+        self.assertIsNone(self.host.show("main", ".gitattributes"))
+        self.assertEqual(self.host.show("main", "sdd/kit.py"), (HERE / "kit.py").read_bytes())
+
+    def test_a_refused_configuration_merged_past_the_checks_stops_every_later_install(self):   # review round 3, L4
+        before = self.r["refused review, before"]   # review-evidence refused it, approved
+        self.assertRun(before, False)
+        # the gate, while off, checks nothing on a pull request (its install uses the base's pin, which is sound):
+        # review-evidence, the other required check, is the one that refuses it
+        self.assertRun(self.r["refused gate, before"], True)
+        self.assertIn("the gate passes without checking", self.r["refused gate, before"].text)
+        self.assertIn("kit.py refuses sdd/sdd.toml as this pull request would merge it", before.text)
+        self.assertIn("sha256 must be 64 lowercase hex digits", before.text)
+        # merged anyway: a real `kit.py install --config` stops at the pin, before any network, and writes nothing
+        self.assertEqual(self.real_install.returncode, 1, self.real_install.stdout + self.real_install.stderr)
+        self.assertIn("[kit] sha256 must be 64 lowercase hex digits", self.real_install.stderr)
+        self.assertFalse(self.real_install_wrote)
+        # and both checks of the repairing pull request stop at their install step, approved or not
+        for key, job in (("repair gate", "gate"), ("repair review", "review-evidence")):
+            with self.subTest(key):
+                run = self.r[key]
+                self.assertRun(run, False)
+                self.assertEqual(run.outcomes[INSTALL_STEP[job]], "failure")
+                self.assertIn("[kit] sha256 must be 64 lowercase hex digits", run.text)
 
     def test_a_pull_request_opened_while_off_is_checked_in_full_when_re_run_after_turning_on(self):   # round 2, L2
         for key in ("pending gate, off", "pending review, off"):
