@@ -12031,6 +12031,9 @@ begin
      -- the rule-code condition: job:scheduler_only for run_job; none for the other two, whose codes are what the use sets aside
      and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
      and a.decided_at > now() - god_act_use_window() and is_current_god(a.holder)
+     -- the holding the act was approved under, still the holder's: a handover and back, or a revocation and a new grant, ends it,
+     -- as approve_god_act makes such an act stale
+     and god_holding_ref(a.holder) is not distinct from a.holder_ref
   returning a.rule_codes into v_codes;
   perform set_config('cyberos.god_act_fn', '', true);
   if v_codes is null then

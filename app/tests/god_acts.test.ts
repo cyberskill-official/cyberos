@@ -785,7 +785,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
     await q(`select set_config('cyberos.core_write', 'restore', true)`);
     await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
                state, applying_txid, approved_by, request_id, decided_at)
-             values ($1, $2, 'owner:fixture', $3, $4, $5, $6, $7, 's', $8, $9, case when $9 = 'applied' then 1 end, case when $9 = 'applied' then $2::uuid end,
+             values ($1, $2, coalesce(god_holding_ref($2), 'none:fixture'), $3, $4, $5, $6, $7, 's', $8, $9, case when $9 = 'applied' then 1 end, case when $9 = 'applied' then $2::uuid end,
                      $10, case when $9 = 'applied' then now() - $11::interval end)`,
       [id, o.holderId ?? U.stephen, o.operation, o.codes, o.kind, o.subject, sha(o.subject), sha("s"), o.state ?? "applied", randomUUID(), o.decidedAgo ?? "1 minute"]);
     await q(`select set_config('cyberos.core_write', '', true)`);
@@ -833,6 +833,16 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       const owner = randomUUID();
       const pairing = await applied({ operation: "create_pairing_code", codes: ["connector:pair_person_only", "core:not_admitted"], kind: "users", subject: owner });
       expect(await use(pairing, "create_pairing_code", "users", owner)).toEqual(["connector:pair_person_only", "core:not_admitted"]);
+    });
+  });
+  it("an act approved under one holding is not usable after GOD is handed over and back: revoked and granted again (security review)", async () => {
+    await withRollback(db, async () => {
+      const before = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route, holderId: holder });
+      const after = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route, holderId: holder });
+      expect(await use(before, "run_job", "job_route", route, holder)).toEqual(["job:scheduler_only"]);   // usable under its own holding
+      await rpc("revoke_god", [holder, U.stephen, rid()]); await rpc("grant_god", [holder, U.stephen, rid()]);
+      expect((await q<{ g: boolean }>(`select is_current_god($1) as g`, [holder]))[0].g).toBe(true);
+      await refusedUse(after, "run_job", "job_route", route, holder);
     });
   });
   it("a direct update of used_at, used_txid or operation_input is refused by the trigger, also under use_god_act's flag for any other change", async () => {

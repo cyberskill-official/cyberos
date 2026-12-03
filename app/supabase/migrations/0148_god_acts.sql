@@ -108,7 +108,8 @@
 --                       DEC-368): one conditional update sets used_at and used_txid = txid_current() on an act applied, of the
 --                       operation its caller names (run_job, queue_inference or create_pairing_code), not used yet, of the caller
 --                       as holder and the subject the caller names, carrying job:scheduler_only for run_job, decided within the
---                       last 15 minutes (god_act_use_window), its holder a current GOD holder; it returns the act's rule codes.
+--                       last 15 minutes (god_act_use_window), its holder a current GOD holder by the holding the act was
+--                       proposed under (holder_ref, as approve_god_act checks it); it returns the act's rule codes.
 --                       No row matched is `[god:act_not_usable]`. No maintenance check of its own. Its callers (the job gate,
 --                       pair_device, the identity's claim) and the operations run_job, queue_inference and the pairing act come
 --                       with T-GOD02-04 and -05, and run_job waits on an analyst answer on its GOD record entry's subject; until then
@@ -993,6 +994,9 @@ begin
      -- the rule-code condition: job:scheduler_only for run_job; none for the other two, whose codes are what the use sets aside
      and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
      and a.decided_at > now() - god_act_use_window() and is_current_god(a.holder)
+     -- the holding the act was approved under, still the holder's: a handover and back, or a revocation and a new grant, ends it,
+     -- as approve_god_act makes such an act stale
+     and god_holding_ref(a.holder) is not distinct from a.holder_ref
   returning a.rule_codes into v_codes;
   perform set_config('cyberos.god_act_fn', '', true);
   if v_codes is null then
