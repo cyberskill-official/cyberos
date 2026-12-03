@@ -53,7 +53,9 @@ export const TERMS: Term[] = [
   { term: "Toolkit export", explain: "A revision written out in the files a coding toolkit reads.", replaces: ["Toolkit projection"] },
   { term: "My workstation", explain: "Connecting your own computer so AI work can run on it.", replaces: ["Workstation connections"] },
   { term: "My AI keys", explain: "Your own provider keys for the AI profiles where the organization owner allows them; they are never shown again once saved." },
-  { term: "Organization", explain: "The organization owner's administration: people, projects, AI and maintenance.", replaces: ["Organization administration"] },
+  { term: "Organization", explain: "The organization owner's administration: people, projects, AI, maintenance and modules.", replaces: ["Organization administration"],
+    // the core's term with its core-only form, while the Projects tab (SDD's) is not offered (spec §13; review round 3, L-B)
+    alone: { explain: "The organization owner's administration: people, AI, maintenance and modules.", unless: "/admin?tab=projects" } },
 ];
 
 /** The sentence a screen shows for a term: its core-only form while the address that form names is not offered (`offered`, the page

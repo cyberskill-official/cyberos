@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { ReactElement } from "react";
 import { AUTH_COOKIE, FakeAuth, as, authEnv, boot, cookieHeader, ctx, makeSession, req, res, serverMock, state } from "./api/_harness";
 import { asRole, U } from "./db";
+import { TERMS } from "@/ui/terms";
 
 // the routes and pages read the PGlite harness client; the sign-in callback alone (global flag) gets the real service client, whose
 // requests the stubbed fetch below answers against the same database, as tests/api/first_owner.test.ts does
@@ -181,6 +182,15 @@ describe.each([
     const modules = panel(await admin("modules"), "Modules");
     expect(modules).toContain(">Switch SDD on</button>");
     expect(modules).toContain(evolve === "on" ? ">Switch EVOLVE off</button>" : ">Switch EVOLVE on</button>");
+  });
+
+  it("the Organization screen's purpose line and the AI tab's Organization link name no project while the Projects tab is not offered (review round 3, L-A, L-B)", async () => {
+    const org = TERMS.find((t) => t.term === "Organization")!;
+    const html = (await admin("ai")).replace(/&#x27;/g, "'");
+    const purpose = /<p data-purpose(?:="[^"]*")?>(.*?)<\/p>/.exec(html)?.[1] ?? "";
+    expect(purpose).toBe(`${org.alone!.explain} It shows no project content: names, roles and members only.`);
+    expect(purpose).not.toMatch(/projects,/);
+    for (const title of [...html.matchAll(/href="\/help#term-organization" title="([^"]*)"/g)].map((m) => m[1])) expect(title).toBe(org.alone!.explain);
   });
 
   it("the AI tab: S adds a profile, enables it and disables it (set_profile_enabled skips expire_jobs while SDD is off)", async () => {

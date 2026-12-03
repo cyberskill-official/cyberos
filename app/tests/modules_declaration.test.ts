@@ -40,10 +40,10 @@ describe("the modules (REQ-MOD-01, REQ-MOD-02)", () => {
     expect([...MODULE_CODES]).toEqual(["module_off", "not_owner", "stream_not_permitted"]);
     expect(moduleOffCode("sdd")).toBe("[module:sdd:off]");
   });
-  it("help's glossary terms: the organization owner's is the core's, every other SDD's, each term once (REQ-MOD-02)", () => {
+  it("help's glossary terms: the organization owner's and Organization are the core's, every other SDD's, each term once (REQ-MOD-02; review round 3, L-B)", () => {
     const of = (id: string) => MODULES.find((m) => m.id === id)!.terms;
-    expect(of("core").map((t) => t.term)).toEqual(["Organization owner"]);
-    expect(of("sdd")).toEqual(TERMS.filter((t) => t.term !== "Organization owner"));
+    expect(of("core").map((t) => t.term)).toEqual(["Organization owner", "Organization"]);
+    expect(of("sdd")).toEqual(TERMS.filter((t) => t.term !== "Organization owner" && t.term !== "Organization"));
     expect(of("evolve")).toEqual([]);
     const all = MODULES.flatMap((m) => m.terms);
     expect(all).toHaveLength(TERMS.length);

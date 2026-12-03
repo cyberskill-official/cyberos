@@ -147,6 +147,8 @@ describe("while SDD is on the same screens offer it (the checks above are not em
     expect(a).toContain('id="attestations"'); expect(a).toContain('id="recovery-import"');
     expect(hrefs(x).some((u) => u.startsWith("/help/example"))).toBe(true);
     expect(await screenOff("/projects/[projectId]")).toBeNull();
+    // the purpose line in its full form while the Projects tab is offered (review round 3, L-A)
+    expect(/<p data-purpose(?:="[^"]*")?>(.*?)<\/p>/.exec(a)?.[1]).toBe("The organization owner&#x27;s administration: people, projects, AI, maintenance and modules. It shows no project content: names, roles and members only.");
   });
   it("the title carries the waiting count, the Maintenance tab the seed load, help the journey and every role", async () => {
     expect((await generateMetadata()).title).toMatch(/^\((\d+|not known)\) /);
