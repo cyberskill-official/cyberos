@@ -11,8 +11,8 @@
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { godCheckInput, listBackups, prepareBackups, warningText, type AnchorStore, type CheckInput, type CheckResult, type GodHead, type RestoreEntry,
-  type RetainOptions, type Uncontained } from "../../installer/god-anchor.mjs";
+import { godCheckInput, listBackups, warningText, type AnchorStore, type ChainBreak, type CheckInput, type CheckResult, type GodHead, type RestoreEntry,
+  type PreparedBackup, type RetainOptions, type Uncontained } from "../../installer/god-anchor.mjs";
 import type { Alert, Notifier } from "./alerts";
 
 export type { CheckInput, CheckResult, GodWarning, RestoreWarning } from "../../installer/god-anchor.mjs";
@@ -44,14 +44,15 @@ export const godEntriesForProject = (db: SupabaseClient, a: { projectId: string;
  *  not a reading of the whole store each time; its manifest names the backup it used. The GOD record export and the nightly check
  *  read the store afresh. */
 const BACKUPS_TTL_MS = 60_000;
-const backupsCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof prepareBackups>> }>();
+const backupsCache = new Map<string, { at: number; value: PreparedBackup[] }>();
 /** Forgets the cached backups (tests). */
 export const resetNewestBackupCache = () => backupsCache.clear();
-/** The backups with their copies verified and kept only as maps (prepareBackups; review round 5, L-5), as the cache keeps them. */
-async function cachedBackups(store: AnchorStore, identity: string, chainBreak: (rows: unknown[]) => Promise<number | null>, now = Date.now()) {
+/** The backups with their copies verified and kept only as maps (listBackups with chainBreak; review round 5, L-5; round 6, F5), as
+ *  the cache keeps them. */
+async function cachedBackups(store: AnchorStore, identity: string, chainBreak: ChainBreak, now = Date.now()) {
   const hit = backupsCache.get(identity);
   if (hit && now - hit.at >= 0 && now - hit.at < BACKUPS_TTL_MS) return hit.value;
-  const value = await prepareBackups(await listBackups(store, identity), chainBreak);
+  const value = await listBackups(store, identity, chainBreak);
   backupsCache.set(identity, { at: now, value });
   return value;
 }
@@ -65,8 +66,9 @@ export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, i
   o: { cached?: boolean; nowMs?: number; retain?: RetainOptions } = {}): Promise<CheckInput> {
   const restores = await call<RestoreEntry[]>(db, "god_restore_entries");
   const usable = store && identity ? store : null;
-  const chainBreak = (rows: unknown[]) => call<number | null>(db, "god_record_copy_break", { p_rows: rows });
-  const backups = usable && identity ? await (o.cached ? cachedBackups(usable, identity, chainBreak) : listBackups(usable, identity)) : [];
+  const chainBreak: ChainBreak = (rows) => call<number | null>(db, "god_record_copy_break", { p_rows: rows });
+  // each backup prepared in the worker that reads it, so full rows are held for at most READ_CONCURRENCY copies (review round 6, F5)
+  const backups = usable && identity ? await (o.cached ? cachedBackups(usable, identity, chainBreak) : listBackups(usable, identity, chainBreak)) : [];
   return godCheckInput({ store: usable, identity, backups, restores, nowMs: o.nowMs, retain: o.retain, chainBreak,
     uncontained: (heads: GodHead[]) => call<Uncontained[]>(db, "god_record_uncontained", { p_heads: heads }),
     firstDifference: (entries: GodHead[]) => call<number | null>(db, "god_record_first_difference", { p_entries: entries }) });

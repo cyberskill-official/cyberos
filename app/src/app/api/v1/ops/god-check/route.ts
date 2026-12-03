@@ -20,7 +20,11 @@ import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;   // the Vercel function limit: the check reads every backup in the store and verifies each copy of the record (review round 5, L-5)
+// the Vercel function limit: the check reads every backup in the store and verifies each copy of the record (review round 5, L-5).
+// Measured on PGlite, one connection, the copies verified one after another (review round 6, F5): with 3 backups the check took
+// 0.7 s, 3.6 s and 14.5 s at 1000, 5000 and 20000 entries, with 78 distinct backups 14 s, 77 s and 305 s; god_record_copy_break
+// alone 0.19 s, 0.95 s and 3.9 s
+export const maxDuration = 800;
 
 export const GET = (req: Request) => handle(req, async () => {
   jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)

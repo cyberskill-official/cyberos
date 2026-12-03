@@ -11,9 +11,10 @@ export type CopyRow = { seq: number; entry_sha256: string; prev_sha256: string |
 /** god_record_copy_break (migration 0150): the first entry at which the rows are not a verified chain, or null. */
 export type ChainBreak = (rows: Array<Record<string, string | null>>) => Promise<number | string | null>;
 /** One backup of the installation in the store (listBackups), with the head its manifest records and its own copy of the record
- *  (null when it cannot be read or its digest differs). */
+ *  (null when it cannot be read or its digest differs; `copy_unparsed` when it reads with its digest but its rows do not parse under
+ *  the manifest's columns, review round 6, F2). */
 export type StoredBackup = { name: string; id: string; head: GodHead | null; restores: GodHead[] | null;
-  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: CopyRow[] | null; has_god_record: boolean; unusable?: "unreadable" | "no_head" };
+  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: CopyRow[] | null; copy_unparsed?: true; has_god_record: boolean; unusable?: "unreadable" | "no_head" };
 /** A backup prepared for the check (prepareBackups; review round 5, M1 and L-5): its copy kept only as a map seq -> entry_sha256,
  *  `chain` whether it is a verified chain ending at the head, `chain_break` the first entry that fails when it reads and is not one. */
 export type PreparedBackup = Omit<StoredBackup, "copy"> & { copy: Map<number, string> | null; chain: boolean; chain_break: number | null };
@@ -76,9 +77,14 @@ export declare function prepareBackups(backups: Array<StoredBackup | PreparedBac
 export declare function lowestBreak<T extends { seq: number; bound?: true }>(xs: T[]): T | null;
 export declare function backupRegression(headed: Array<Pick<PreparedBackup, "name" | "id" | "copy" | "chain" | "restores"> & { head: GodHead }>, confirmed: Array<{ restore_seq: number; entry_sha256: string | null; backup: string }>, identity: string): Regression | null;
 export declare function backupFromManifest(store: Pick<AnchorStore, "read">, identity: string, id: string, manifest: unknown): Promise<StoredBackup>;
+/** With `chainBreak`, the backup prepared as prepareBackups prepares it, in the same read (review round 6, F5). */
+export declare function backupFromManifest(store: Pick<AnchorStore, "read">, identity: string, id: string, manifest: unknown, chainBreak: ChainBreak): Promise<PreparedBackup>;
 export declare function confirmRestore(store: Pick<AnchorStore, "read">, r: RestoreEntry): Promise<{ restore_seq: number; entry_sha256: string | null; backup: string; head: GodHead } | null>;
 export declare function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]>;
 export declare function listBackups(store: AnchorStore, identity: string): Promise<StoredBackup[]>;
+/** With `chainBreak`, each backup prepared in the worker that reads it (review round 6, F5): full rows held for at most
+ *  READ_CONCURRENCY copies at a time. */
+export declare function listBackups(store: AnchorStore, identity: string, chainBreak: ChainBreak): Promise<PreparedBackup[]>;
 export declare function newestBackup(store: AnchorStore, identity: string): Promise<Backup | null>;
 export declare function restoreCitation(r: Pick<RestoreEntry, "seq" | "statement"> & { entry_sha256?: string }): RestoreCitation | null;
 export declare function restoreExplains(c: { restore_seq: number; entry_sha256: string | null; backup: string }, identity: string, b: { id: string; head: GodHead | null; restores: GodHead[] | null; copy: Map<number, string> | null; chain: boolean }): boolean;
