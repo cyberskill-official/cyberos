@@ -361,7 +361,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     expect(sw.indexOf("'module:switch'")).toBeLessThan(sw.indexOf("publish_event("));
     expect(functionBodies.get("publish_event")).not.toContain("'module:switch'");   // a writer reaches the stream holding it already
   });
-  it("one lock order in every function (review round 3, M-A): GOD record's lock (none yet), then module:switch, then module:events last", () => {
+  it("one lock order in every function (review round 3, M-A): GOD record's lock first, then module:switch, then module:events last", () => {
     const keys = (body: string) => [...body.matchAll(/pg_advisory_xact_lock(?:_shared)?\(hashtextextended\('([a-z_:]+)', 0\)\)/g)].map((m) => m[1]);
     // set_module_state: the switch's lock, then the stream's (taken inside publish_event, which it calls after), and no other
     const sw = functionBodies.get("set_module_state")!;
@@ -374,8 +374,13 @@ describe("the switch waits for the writers it would refuse, and the writers afte
       const k = keys(body);
       if (k.includes("module:events") && k.includes("module:switch")) expect(k.indexOf("module:switch"), name).toBeLessThan(k.indexOf("module:events"));
     }
-    // nothing takes a GOD record's lock before SDD-GOD-02 (ADR-016 point 3), which takes it first
-    expect([...functionBodies].filter(([, b]) => keys(b).some((x) => x.startsWith("god"))).map(([n]) => n)).toEqual([]);
+    // the GOD record's lock (0146, ADR-016 point 3): taken first wherever it is taken, before any other lock and any publish
+    const god = [...functionBodies].filter(([, b]) => keys(b).some((x) => x.startsWith("god")));
+    expect(god.map(([n]) => n)).toEqual(["append_god_entry"]);
+    for (const [name, body] of god) {
+      expect(keys(body)[0], name).toBe("god:record");
+      expect(body.indexOf("'god:record'"), name).toBeLessThan(body.indexOf("publish_event("));
+    }
   });
   it("set_profile_enabled holds it shared when it disables a profile, whatever SDD's state", async () => {
     for (const sdd of ["on", "off"] as const) await withRollback(db, async () => {

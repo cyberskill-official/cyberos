@@ -1,0 +1,96 @@
+// T-GOD02-01 deciding evidence, plan §6 row 89's declaration part (spec SPEC v0.18 §26 REQ-GOD-05, REQ-GOD-06, REQ-GOD-11, AC-89;
+// ADR-016 points 4 and 5; plan §24 clause 1; DEC-248 clause 1; migration 0146): god.ts declares the holder kinds, the holding's
+// and the act's states (with `applying`), the entry kinds, the GOD refusal codes of REQ-GOD-11 with their sentences, the codes
+// never set aside, and the rule codes with their sentence and undo note; the database's checks and raised codes equal it; errors.ts
+// reads `[god:<code>]` against it and declares no GOD code itself. T-GOD02-04 and T-GOD02-05 extend this file (every refusal's
+// code, set aside in a fixture act; every declared record kind's change and delete; the schema scan). The carried entries'
+// operations and statement are held to god.ts on a fixture in tests/god_carried.test.ts.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { open, seed, type Db } from "./db";
+import {
+  GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
+  GOD_NEVER_SET_ASIDE, GOD_RULE_CODES, OVERRIDE_RULES, isGodCode, isGodRuleCode, type GodCode,
+} from "@/domain/god";
+import { DomainError, fromPostgres } from "@/domain/errors";
+
+const APP = join(__dirname, "..");
+const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
+const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
+let db: Db;
+const checkValues = async (name: string) => {
+  const def = (await db.query<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = $1`, [name])).rows[0].d;
+  return [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort();
+};
+beforeAll(async () => { db = await open(); await seed(db); });
+afterAll(async () => { await db.close?.(); });
+
+describe("the declaration equals the database (AC-89 declaration part; DEC-248 clause 1)", () => {
+  it("the record's entry kinds are god.ts's, the seven of REQ-GOD-06", async () => {
+    expect([...GOD_ENTRY_KINDS].sort()).toEqual(["act", "carried", "correction", "credential", "grant", "restore", "revocation"]);
+    expect(await checkValues("god_record_entry_kind_check")).toEqual([...GOD_ENTRY_KINDS].sort());
+  });
+  it("the record's holder kinds are god.ts's: a person or a service identity", async () => {
+    expect([...GOD_HOLDER_KINDS]).toEqual(["person", "service"]);
+    expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
+  });
+  it("the GOD refusal codes are the eight of REQ-GOD-11, each with its plain sentence and who clears it", () => {
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["credential_expired", "direction_missing", "god_record_append_only", "not_god_holder",
+      "not_owner", "standing_statement_missing", "statement_not_approved", "statement_stale"]);
+    for (const [code, c] of Object.entries(GOD_CODES)) {
+      expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
+      expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
+    }
+  });
+  it("every [god:<code>] the functions raise is declared, and its text starts with that code's declared sentence", () => {
+    const written = [...snapshot.matchAll(/\[god:([a-z_]+)\] ((?:[^']|'')*)'/g)].map((m) => ({ code: m[1], text: m[2].replace(/''/g, "'") }));
+    expect(written.map((w) => w.code)).toContain("god_record_append_only");
+    for (const w of written) {
+      expect(isGodCode(w.code), w.code).toBe(true);
+      expect(w.text.startsWith(GOD_CODES[w.code as GodCode].sentence), `${w.code}: ${w.text}`).toBe(true);
+    }
+  });
+  it("the codes never set aside are U-60 A's two and the record's own", () => {
+    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god_record_append_only", "not_owner", "statement_not_approved"]);
+    for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c), c).toBe(true);
+  });
+  it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
+    expect([...GOD_ACT_STATES]).toEqual(["proposed", "applying", "applied", "cancelled", "stale"]);
+    expect(Object.keys(GOD_ACT_TRANSITIONS).sort()).toEqual([...GOD_ACT_STATES].sort());
+    expect(Object.entries(GOD_ACT_TRANSITIONS).flatMap(([from, to]) => to.map((t) => `${from}>${t}`)).sort())
+      .toEqual(["applying>applied", "proposed>applying", "proposed>cancelled", "proposed>stale"]);
+  });
+  it("the holding's states are granted and revoked", () => {
+    expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
+  });
+  it("the rule codes are the database's overridable rules, each with its plain sentence and undo note", async () => {
+    const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
+    expect(Object.keys(GOD_RULE_CODES).sort()).toEqual([...inDb].sort());
+    expect(Object.keys(GOD_RULE_CODES).sort()).toEqual([...OVERRIDE_RULES].sort());
+    for (const [code, c] of Object.entries(GOD_RULE_CODES)) {
+      expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
+      expect(c.undo, code).toMatch(/^[A-Z].*\.$/);
+      expect(isGodRuleCode(code)).toBe(true);
+    }
+    expect(isGodRuleCode("C-32")).toBe(false);
+  });
+});
+
+describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-248 clause 4)", () => {
+  it("a declared code is the error's reason, with the message as the database wrote it", () => {
+    for (const code of Object.keys(GOD_CODES) as GodCode[]) {
+      const e = fromPostgres({ message: `ERR_FORBIDDEN: [god:${code}] ${GOD_CODES[code].sentence}` }) as DomainError;
+      expect([e.code, e.reason, e.message], code).toEqual(["FORBIDDEN", code, `[god:${code}] ${GOD_CODES[code].sentence}`]);
+    }
+  });
+  it("an undeclared [god:<code>] sets no reason", () => {
+    const e = fromPostgres({ message: "ERR_UNPROCESSABLE: [god:no_such_code] Something." }) as DomainError;
+    expect([e.code, e.reason]).toEqual(["UNPROCESSABLE", undefined]);
+  });
+  it("errors.ts declares no GOD code of its own: it imports the check from god.ts", () => {
+    expect(errorsSource).toMatch(/import \{ isGodCode \} from "\.\/god";/);
+    const code = errorsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments aside
+    for (const c of Object.keys(GOD_CODES)) expect(new RegExp(`["'\`]${c}["'\`]`).test(code), c).toBe(false);
+  });
+});

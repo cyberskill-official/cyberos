@@ -77,7 +77,7 @@ afterAll(async () => { await db.close?.(); });
 describe("the database's publication equals the declaration (DEC-248 clause 1; ADR-015 points 1 and 2)", () => {
   it("module_event_kinds() lists every declared event kind once, with its module and its source as the file writes it", async () => {
     expect(await q(`select module, kind, source from module_event_kinds() order by module || '/' || kind collate "C"`)).toEqual(declared);
-    expect(declared.map((d) => d.kind)).not.toContain("god_record_entry");   // SDD-GOD-02 adds it (T-GOD02-01)
+    expect(declared.filter((d) => d.kind === "god_record_entry")).toEqual([{ module: "core", kind: "god_record_entry", source: { fn: "append_god_entry" } }]);   // T-GOD02-01
   });
   it("the stream's module check lists exactly the declared module ids; its columns hold no content", async () => {
     const def = (await one<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'module_events_module_check'`)).d;
@@ -210,8 +210,8 @@ describe("each declared act yields exactly one event; any other change none (REQ
     }
     expect(await act(() => rpc("set_module_state", ["sdd", "on", U.stephen, rid()]))).toEqual([]);
   });
-  it("covers every event kind SDD and the core declare", () => {
-    expect([...covered].sort()).toEqual(declared.map((d) => d.kind).sort());
+  it("covers every event kind SDD and the core declare (god_record_entry under plan §6 row GOD-03: tests/god_record.test.ts)", () => {
+    expect([...covered].sort()).toEqual(declared.map((d) => d.kind).filter((k) => k !== "god_record_entry").sort());
   });
   it("an insert with other values and an update that is not the declared change publish nothing", async () => {
     await withRollback(db, async () => {
@@ -409,11 +409,12 @@ describe("one writer, one lock, no client and no route (DEC-248 clause 3; ADR-01
     expect(naming).toEqual(["publish_event", "read_module_events"]);
     expect(functionBodies.get("read_module_events")).not.toMatch(/insert\s+into|update\s+module_events|delete\s+from/i);
   });
-  it("publish_event takes the stream's lock and no other; nothing else takes it; nothing here takes the GOD record's lock", () => {
+  it("publish_event takes the stream's lock and no other; nothing else takes it; only the GOD record's writer takes that record's lock", () => {
     const body = functionBodies.get("publish_event")!;
     expect([...body.matchAll(/pg_advisory_xact_lock\(([^;]*)\);/g)].map((m) => m[1])).toEqual(["hashtextextended('module:events', 0)"]);
     expect([...functionBodies].filter(([, b]) => b.includes("'module:events'")).map(([n]) => n)).toEqual(["publish_event"]);
-    expect([...functionBodies].filter(([, b]) => /\bgod_record\b/.test(b)).map(([n]) => n)).toEqual([]);
+    // the GOD record's lock (0146) is taken by append_god_entry only, before it publishes (tests/god_record.test.ts)
+    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n)).toEqual(["append_god_entry"]);
   });
   it("publish_event reads the module's state after it takes the stream's lock (review round 2, H1)", () => {
     const body = functionBodies.get("publish_event")!;

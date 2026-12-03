@@ -1,9 +1,11 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
-// modules.ts imports this file too; each side uses the other only inside functions, so the cycle is safe at load.
+// modules.ts and god.ts import this file too; each side uses the other only inside functions, so the cycles are safe at load.
 import { moduleOffIn, moduleOffMessage } from "./modules";
+import { isGodCode } from "./god";
 export class DomainError extends Error {
-  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10) or a module refusal's (`[module:<code>]`,
-   *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4), carried to the API answer; unset otherwise. */
+  /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), a module refusal's (`[module:<code>]`,
+   *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4) or a GOD refusal's (`[god:<code>]`, read against god.ts's GOD_CODES, so an
+   *  undeclared GOD code sets none; spec REQ-GOD-11), carried to the API answer; unset otherwise. */
   readonly reason?: string;
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */
@@ -12,7 +14,9 @@ export class DomainError extends Error {
     super(message ?? code);
     const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
     const tagged = /^\[(?:team|module):([a-z_]+)\]/.exec(message ?? "");
+    const god = /^\[god:([a-z_]+)\]/.exec(message ?? "");
     if (off) { this.reason = "module_off"; this.module = off[1]; }
+    else if (god) { if (isGodCode(god[1])) this.reason = god[1]; }
     else if (tagged) this.reason = tagged[1];
   }
   get status(): number {

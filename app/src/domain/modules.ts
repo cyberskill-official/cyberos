@@ -5,7 +5,8 @@
 // entry; help reads the terms from here (src/ui/help.ts). The database's switchable ids (migration 0143) are tested equal to this
 // file (tests/modules_switch.test.ts, T-MOD01-02); its declared record kinds, its record-kind triggers and its core writers'
 // table (migration 0144) too (tests/db/module_record_guard.test.ts, T-MOD01-03); its event kinds, stream readers and module ids
-// in the stream (migration 0145) too (tests/module_events.test.ts, tests/module_events_reader.test.ts, T-MOD01-05). The guard at
+// in the stream (migration 0145) too (tests/module_events.test.ts, tests/module_events_reader.test.ts, T-MOD01-05), and the core's
+// god_record_entry (migration 0146) too (tests/god_record.test.ts, T-GOD02-01). The guard at
 // every entry reads this file: the route wrapper (app/src/app/api/_lib.ts), the page loader (screenOff and offered in
 // app/src/ui/load.ts) and the job routes.
 //
@@ -123,8 +124,13 @@ const CORE: ModuleEntry = {
     "module_switches",                  // the switch's history (migration 0143)
     "module_record_kinds", "module_core_writers",   // the declaration's mirror in the database (migration 0144)
     "module_events",                    // the stream (migration 0145; ADR-015 point 1)
+    "god_record",                       // the GOD record, append-only and chained (migration 0146; ADR-016 point 5)
   ],
-  eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
+  eventKinds: [
+    { kind: "module_switched", source: { fn: "set_module_state" } },
+    // each GOD record entry, published by its one writer (migration 0146; ADR-015 point 2, ADR-016 point 5; T-GOD02-01)
+    { kind: "god_record_entry", source: { fn: "append_god_entry" } },
+  ],
   streamReaders: [],
   terms: [],                           // every glossary term is SDD's (REQ-MOD-02); the roles part of help's frame is the core's
   coreWriters: [

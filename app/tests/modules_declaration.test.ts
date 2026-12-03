@@ -135,8 +135,9 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
       if (e.source.digest) expect(body, `${e.kind}: ${e.source.digest}`).toMatch(new RegExp(`^  ${e.source.digest} text NOT NULL`, "m"));
     }
   });
-  it("the core publishes module_switched from set_module_state, and SDD the kinds of REQ-MOD-08", () => {
-    expect(MODULES.find((m) => m.id === "core")!.eventKinds).toEqual([{ kind: "module_switched", source: { fn: "set_module_state" } }]);
+  it("the core publishes module_switched from set_module_state and god_record_entry from append_god_entry, and SDD the kinds of REQ-MOD-08", () => {
+    expect(MODULES.find((m) => m.id === "core")!.eventKinds).toEqual([{ kind: "module_switched", source: { fn: "set_module_state" } },
+      { kind: "god_record_entry", source: { fn: "append_god_entry" } }]);   // T-GOD02-01
     const sdd = MODULES.find((m) => m.id === "sdd")!.eventKinds.map((e) => e.kind);
     for (const k of ["revision_ready", "gate1_verdict", "gate2_verdict", "delivery_submitted", "assessment_recorded", "regeneration_proof_recorded",
       "review_recorded", "independent_review_recorded", "finding_raised", "finding_resolution_recorded", "release_recorded",
