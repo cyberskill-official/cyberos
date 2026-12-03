@@ -14,6 +14,12 @@
 //     is then that head. A restore entry that is not confirmed (forged by direct database access, or citing a manifest the store
 //     no longer holds) is a break at that entry, and the newest backup's head stays the anchor;
 //   - once a backup is made after the restore, that backup's head (the first rule).
+// A restore entry lives only in the database, so a confirmed one whose anchor is lower than the newest backup's head never passes
+// as a plain heartbeat (security review S1): an owner of the database could remove the newest entries and append a restore entry
+// citing an older backup that is still in the store. The check then reports a warning an operator must see (source `restore`,
+// reason `restore_below_backup`), and every backup made after the cited one up to the newest is still checked against the entries
+// its manifest records, each difference reported; a later manifest that cannot be read or records no head is a difference too.
+// How a restore is confirmed beyond this is the analyst's to rule; until then this fails closed.
 // Without a store (no Blob token) or a backup there is no anchor: the chain is still verified from the first entry, but the removal
 // of the newest entries cannot be found (R-56 discloses that entries added after the newest backup can be removed undetected).
 import { createHash } from "node:crypto";
@@ -80,8 +86,26 @@ export async function newestBackup(store, identity) {
   return { name: `${identity}/${newest}`, at: exportIdTime(newest), head: read ? manifestHead(read.manifest) : null };
 }
 
-/** The argument of god_record_check (migration 0150): {anchor, source, backup, restore_break}. `backup` is newestBackup's answer;
- *  `restores` god_restore_entries()'s; `store` may be null (no anchor is read then). */
+/** The backups of `identity` made after export id `after` up to `upTo` (both by export id), oldest first, each with the head its
+ *  manifest records (null when the manifest cannot be read or records none). */
+async function backupsBetween(store, identity, after, upTo) {
+  const root = `exports/${identity}/`;
+  const ids = [];
+  for await (const e of store.list(root)) {
+    const m = e.path.slice(root.length).match(/^(\d{8}T\d{9}Z)\/manifest\.json$/);
+    if (m && m[1] > after && m[1] <= upTo) ids.push(m[1]);
+  }
+  const out = [];
+  for (const id of ids.sort()) {
+    const read = await readManifest(store, `${root}${id}/manifest.json`);
+    out.push({ name: `${identity}/${id}`, head: read ? manifestHead(read.manifest) : null });
+  }
+  return out;
+}
+
+/** The argument of god_record_check (migration 0150): {anchor, source, backup, restore_break}, and `below_backup` when a confirmed
+ *  restore's anchor is lower than the newest backup's head (god_record_check ignores it; restoreBelowBackup reads it). `backup` is
+ *  newestBackup's answer; `restores` god_restore_entries()'s; `store` may be null (no anchor is read then). */
 export async function chooseAnchor({ store, backup, restores }) {
   const fromBackup = backup?.head ? { anchor: backup.head, source: "backup", backup: backup.name } : { anchor: null, source: "none", backup: null };
   if (!store) return { ...fromBackup, restore_break: null };
@@ -98,7 +122,32 @@ export async function chooseAnchor({ store, backup, restores }) {
   if (!read || sha256(read.bytes) !== digest) return unconfirmed;
   const head = manifestHead(read.manifest);
   if (!head || head.seq !== seq || head.entry_sha256 !== headSha) return unconfirmed;
-  return { anchor: head, source: "restore", backup: name, restore_break: null };
+  const confirmed = { anchor: head, source: "restore", backup: name, restore_break: null };
+  // the restore's anchor below the newest backup's head: a warning, never a plain heartbeat (S1). A newest backup whose manifest
+  // records no head cannot be compared, so it is held below too (fail closed).
+  if (backup && (!backup.head || head.seq < backup.head.seq)) {
+    const newestId = backup.name.split("/")[1];
+    const [citedIdentity, citedId] = name.split("/");
+    const identity = backup.name.split("/")[0];
+    const later = await backupsBetween(store, identity, citedIdentity === identity ? citedId : "", newestId);
+    return { ...confirmed, below_backup: { restore_seq: Number(r.seq), newest_backup: backup.name, newest_head: backup.head, later } };
+  }
+  return confirmed;
+}
+
+/** The warning for a confirmed restore below the newest backup's head (S1), or null when the input carries none: each later
+ *  backup's head checked against the entries through `check` (god_record_check, the one check), each difference reported. */
+export async function restoreBelowBackup(input, check) {
+  const b = input?.below_backup;
+  if (!b) return null;
+  const differences = [];
+  for (const l of b.later) {
+    if (!l.head) { differences.push({ backup: l.name, head: null, first_bad_seq: null, reason: "no_head" }); continue; }
+    const r = await check({ anchor: l.head, source: "backup", backup: l.name, restore_break: null });
+    if (!r.ok) differences.push({ backup: l.name, head: l.head, first_bad_seq: r.first_bad_seq, reason: r.reason });
+  }
+  return { source: "restore", reason: "restore_below_backup", restore_seq: b.restore_seq, anchor: input.anchor, backup: input.backup,
+           newest_backup: b.newest_backup, newest_head: b.newest_head, later_checked: b.later.length, differences };
 }
 
 /** The Blob store (@vercel/blob) as the anchor reads it, for the installer; the application passes its own export store. */
@@ -124,10 +173,13 @@ export async function blobStore(token) {
 }
 
 /** The whole check through a query client (`db.query(sql, params)` → {rows}): the restore entries, the anchor, then the database's
- *  god_record_check. The installer's diagnostics call it as the database's owner; the job calls the same steps over the service role. */
+ *  god_record_check, with the warning of a restore below the newest backup when there is one (S1). The installer's diagnostics call it as the database's owner; the job calls the same steps over the service role. */
 export async function checkGodRecord(db, { store, identity }) {
   const restores = (await db.query(`select public.god_restore_entries() as r`)).rows[0].r;
   const backup = store && identity ? await newestBackup(store, identity) : null;
   const input = await chooseAnchor({ store, backup, restores });
-  return (await db.query(`select public.god_record_check($1::jsonb) as r`, [JSON.stringify(input)])).rows[0].r;
+  const check = async (i) => (await db.query(`select public.god_record_check($1::jsonb) as r`, [JSON.stringify(i)])).rows[0].r;
+  const r = await check(input);
+  const warning = r.ok ? await restoreBelowBackup(input, check) : null;
+  return warning ? { ...r, warning } : r;
 }

@@ -4,12 +4,19 @@
 // /api/v1/god/projects/:projectId/entries answers a project's members the entries whose subject is in that project and no other,
 // and 404 to a non-member; GET /api/v1/god/record/export exports the record with its manifest for the same readers only; every
 // export's manifest records the record's head, the complete archive's also the check. An act's project is read when it is proposed,
-// so it stays after the act deletes its subject. Security-sensitive (access rules): reviewed at high effort.
+// so it stays after the act deletes its subject. The right to an export is checked before its anchor is read: a refused caller
+// causes no listing of the backup store, and the newest backup is read once within 60 s (security review S2). Security-sensitive
+// (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
+/** The backup store the export routes read their anchor from: none (no Blob token) unless a test sets one, which counts its reads. */
+const blob = vi.hoisted(() => ({ store: null as null | { listed: string[]; reads: string[];
+  list(prefix: string): AsyncIterable<{ path: string }>; read(path: string): Promise<Uint8Array | null> } }));
+vi.mock("@/db/mirrorStores", async (orig) => ({ ...(await orig<typeof import("@/db/mirrorStores")>()),
+  mirrorConfigured: () => blob.store !== null, vercelBlobExportStore: () => blob.store }));
 import { POST as register } from "@/app/api/v1/admin/identities/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
 import { POST as proposeRoute } from "@/app/api/v1/god/acts/route";
@@ -19,7 +26,7 @@ import { GET as recordRoute } from "@/app/api/v1/god/record/route";
 import { GET as exportRoute } from "@/app/api/v1/god/record/export/route";
 import { GET as entriesRoute } from "@/app/api/v1/god/projects/[projectId]/entries/route";
 import { POST as exportsRoute } from "@/app/api/v1/exports/route";
-import type { GodEntry } from "@/ops/godRecord";
+import { resetNewestBackupCache, type GodEntry } from "@/ops/godRecord";
 
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -204,5 +211,60 @@ describe("every export's manifest records the GOD record (REQ-GOD-07)", () => {
       [state.project, U.stephen, randomUUID(), JSON.stringify({ anchor: { seq: 999, entry_sha256: "a".repeat(64) }, source: "backup", backup: "abc/20260101T000000000Z", restore_break: null })]);
     const stored = (await state.db!.query<{ manifest: { god_record: Record<string, unknown> } }>(`select manifest from exports where id = ($1::jsonb ->> 'export_id')::uuid`, [JSON.stringify(r.rows[0].r)])).rows[0];
     expect(stored.manifest.god_record).toMatchObject({ ok: false, reason: "chain", anchor_source: "backup", backup: "abc/20260101T000000000Z", first_bad_seq: expect.any(Number) });
+  });
+});
+
+describe("the right before the anchor (security review S2)", () => {
+  /** A store that records every listing and read, with no backups in it. */
+  const countingStore = () => {
+    const st = { listed: [] as string[], reads: [] as string[],
+      list(prefix: string): AsyncIterable<{ path: string }> {
+        st.listed.push(prefix);
+        return { [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true as const, value: undefined }) }) };
+      },
+      async read(path: string) { st.reads.push(path); return null; } };
+    return st;
+  };
+  const archive = (projectId: string) => res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId }, requestId: randomUUID() })));
+  const withStore = async <T>(fn: (st: ReturnType<typeof countingStore>) => Promise<T>) => {
+    const st = countingStore(); blob.store = st; resetNewestBackupCache();
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL; process.env.NEXT_PUBLIC_SUPABASE_URL = "https://abcdefghijklmnopqrst.supabase.co";
+    try { return await fn(st); }
+    finally { blob.store = null; resetNewestBackupCache(); if (url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = url; }
+  };
+  it("a refused caller of the GOD record export causes no listing or read of the store", async () => {
+    await withStore(async (st) => {
+      for (const who of [U.demo, U.outsider, U.pending]) {
+        as(who);
+        expect(await res(exportRecord()), who).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+      }
+      as(null);
+      expect((await res(exportRecord(bearer(plain.credential)))).status).toBe(403);
+      expect([st.listed, st.reads]).toEqual([[], []]);
+    });
+  });
+  it("a refused caller of the complete archive causes no listing or read of the store: a member 403, a non-member and an unknown project 404", async () => {
+    await withStore(async (st) => {
+      as(U.demo);
+      expect(await archive(state.project)).toMatchObject({ status: 403, body: { error: "FORBIDDEN" } });
+      as(U.outsider);
+      expect((await archive(state.project)).status).toBe(404);
+      as(U.stephen);
+      expect((await archive(randomUUID())).status).toBe(404);
+      expect([st.listed, st.reads]).toEqual([[], []]);
+    });
+  });
+  it("an allowed caller reads the anchor after the check, and the newest backup is listed once within 60 s", async () => {
+    await withStore(async (st) => {
+      as(U.stephen);
+      expect((await res(exportRecord())).status).toBe(200);
+      expect(st.listed).toHaveLength(1);
+      expect((await archive(state.project)).status).toBe(201);
+      expect((await res(exportRecord())).status).toBe(200);
+      expect(st.listed).toHaveLength(1);   // the cached newest backup
+      resetNewestBackupCache();
+      expect((await res(exportRecord())).status).toBe(200);
+      expect(st.listed).toHaveLength(2);
+    });
   });
 });

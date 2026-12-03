@@ -23,5 +23,6 @@ export const GET = (req: Request) => handle(req, async () => {
   const configured = mirrorConfigured();
   const r = await runGodCheck(transitionClient(), notifierFromEnv(), {
     store: configured ? vercelBlobExportStore() : null, identity: configured ? headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null });
-  return NextResponse.json(r, { status: r.ok ? 200 : 500, headers: { "cache-control": "no-store" } });
+  // a break, or a restore below the newest backup's head (S1), answers 500 so the scheduler's log marks the run for an operator
+  return NextResponse.json(r, { status: r.ok && !r.warning ? 200 : 500, headers: { "cache-control": "no-store" } });
 });

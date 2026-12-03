@@ -60,9 +60,13 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   if (hasGod) {
     const r = await checkGodRecord(db, { store: godStore ?? null, identity: godIdentity ?? null });
     godRecord = { ok: r.ok, head_seq: r.head.seq, anchor_source: r.anchor_source, anchor_seq: r.anchor?.seq ?? null, backup: r.backup,
-                  first_bad_seq: r.first_bad_seq, reason: r.reason };
-    checks.push({ name: "GOD record", ok: r.ok, detail: !r.ok
+                  first_bad_seq: r.first_bad_seq, reason: r.reason,
+                  ...(r.warning ? { warning: { reason: r.warning.reason, restore_seq: r.warning.restore_seq, newest_backup: r.warning.newest_backup,
+                    newest_seq: r.warning.newest_head?.seq ?? null, differences: r.warning.differences.length } } : {}) };
+    // a restore below the newest backup's head is a warning the operator must see: the check is not passed (S1)
+    checks.push({ name: "GOD record", ok: r.ok && !r.warning, detail: !r.ok
       ? `the chain is broken at entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head" : "an entry changed, removed or missing against the anchor"}); see the operator guide on the GOD record check`
+      : r.warning ? `restore_below_backup: the record is anchored at the restore entry ${r.warning.restore_seq}, whose backup's head (entry ${r.anchor?.seq}) is lower than the newest backup ${r.warning.newest_backup}'s; ${r.warning.differences.length} of ${r.warning.later_checked} later backups differ from the record. Check that this restore was made by an operator; see the operator guide on the GOD record check`
       : r.anchor ? `verified: ${r.head.seq} entries, against the ${r.anchor_source === "restore" ? "restore of the backup" : "backup"} ${r.backup} (entry ${r.anchor.seq})`
       : `verified from the first entry: ${r.head.seq} entries; ${godStore ? "no backup records a head yet" : "no backup store given (BLOB_READ_WRITE_TOKEN)"}, so the removal of the newest entries was not checked` });
   }

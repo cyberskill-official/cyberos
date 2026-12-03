@@ -8,11 +8,12 @@
 // record export and the complete project archive pass the same anchor to the database, which records the check in their manifests.
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fromPostgres } from "@/domain/errors";
-import { chooseAnchor, newestBackup, type AnchorStore, type CheckInput, type CheckResult, type RestoreEntry } from "../../installer/god-anchor.mjs";
+import { DomainError, fromPostgres } from "@/domain/errors";
+import { chooseAnchor, newestBackup, restoreBelowBackup, type AnchorStore, type CheckInput, type CheckResult, type RestoreEntry,
+  type RestoreWarning } from "../../installer/god-anchor.mjs";
 import type { Alert, Notifier } from "./alerts";
 
-export type { CheckInput, CheckResult } from "../../installer/god-anchor.mjs";
+export type { CheckInput, CheckResult, RestoreWarning } from "../../installer/god-anchor.mjs";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -37,12 +38,40 @@ export const godRecordView = (db: SupabaseClient, actorId: string) => call<GodRe
 export const godEntriesForProject = (db: SupabaseClient, a: { projectId: string; actorId: string }) =>
   call<GodProjectEntries>(db, "god_entries_for_project", { p_project: a.projectId, p_actor: a.actorId });
 
-/** The anchor read outside the database (god-anchor.mjs): the restore entries from the database, the newest backup from the store.
- *  Without a store there is no anchor. */
-export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, identity: string | null): Promise<CheckInput> {
+/** The newest backup per identity, kept in memory for a short time for the export routes (security review S2): an export is not
+ *  a listing of the whole store each time. The nightly check reads the store afresh. */
+const NEWEST_BACKUP_TTL_MS = 60_000;
+const newestCache = new Map<string, { at: number; value: Awaited<ReturnType<typeof newestBackup>> }>();
+/** Forgets the cached newest backups (tests). */
+export const resetNewestBackupCache = () => newestCache.clear();
+async function cachedNewestBackup(store: AnchorStore, identity: string, now = Date.now()) {
+  const hit = newestCache.get(identity);
+  if (hit && now - hit.at >= 0 && now - hit.at < NEWEST_BACKUP_TTL_MS) return hit.value;
+  const value = await newestBackup(store, identity);
+  newestCache.set(identity, { at: now, value });
+  return value;
+}
+
+/** The anchor read outside the database (god-anchor.mjs): the restore entries from the database, the newest backup from the store
+ *  (with `cached`, the newest backup as read within the last 60 s). Without a store there is no anchor. */
+export async function godAnchor(db: SupabaseClient, store: AnchorStore | null, identity: string | null, o: { cached?: boolean } = {}): Promise<CheckInput> {
   const restores = await call<RestoreEntry[]>(db, "god_restore_entries");
-  const backup = store && identity ? await newestBackup(store, identity) : null;
+  const backup = store && identity ? await (o.cached ? cachedNewestBackup(store, identity) : newestBackup(store, identity)) : null;
   return chooseAnchor({ store, backup, restores });
+}
+
+/** The caller's right to the complete project archive, checked before any anchor is read (S2): a non-member, or no such project,
+ *  not found (DEC-160); a member who is not the project's current approver forbidden (U-04), as export_project_archive answers. */
+export async function requireArchiveRight(db: SupabaseClient, a: { projectId: string; actorId: string }): Promise<void> {
+  if (!(await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId }))) throw new DomainError("NOT_FOUND");
+  if (!(await call<boolean>(db, "is_current_approver", { p_project: a.projectId, p_user: a.actorId })))
+    throw new DomainError("FORBIDDEN", "complete archive is exported only by the current approver (U-04)");
+}
+/** The caller's right to the GOD record export, checked before any anchor is read (S2): the owner and the current holders
+ *  (is_current_god), else `[god:not_god_holder]` as export_god_record answers. */
+export async function requireGodRecordExportRight(db: SupabaseClient, actorId: string): Promise<void> {
+  if (!(await call<boolean>(db, "is_current_god", { p_user: actorId })))
+    throw new DomainError("FORBIDDEN", "[god:not_god_holder] Only the organization owner and a current GOD holder export the GOD record.");
 }
 /** The database's one check against that anchor. */
 export const godRecordCheck = (db: SupabaseClient, input: CheckInput) => call<CheckResult>(db, "god_record_check", { p: input });
@@ -52,12 +81,16 @@ export const exportGodRecord = (db: SupabaseClient, a: { actorId: string; anchor
   call<{ status: "exported"; export_id: string; manifest: Record<string, unknown>; manifest_sha256: string; files: Record<string, unknown> }>(
     db, "export_god_record", { p_actor: a.actorId, p_god_anchor: a.anchor });
 
-/** The operators' alert for a break (critical), else the heartbeat with the head and the anchor (info). */
-export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boolean): Alert {
+/** The operators' alert for a break (critical); a restore below the newest backup's head (warning, never a heartbeat: S1); else
+ *  the heartbeat with the head and the anchor (info). */
+export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boolean, warning: RestoreWarning | null = null): Alert {
   if (!r.ok) return { source: "god-check", severity: "critical", at,
     summary: `the GOD record's chain is broken at entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed"
       ? "a restore entry whose backup manifest is missing or records another head" : "an entry changed, removed or missing against the anchor"})`,
     details: { first_bad_seq: r.first_bad_seq, reason: r.reason, head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup } };
+  if (warning) return { source: "god-check", severity: "warning", at,
+    summary: `the GOD record is anchored at a restore entry (${warning.restore_seq}) whose backup's head (entry ${warning.anchor?.seq}) is lower than the newest backup's${warning.newest_head ? ` (entry ${warning.newest_head.seq})` : ""}; check that this restore was made by an operator. ${warning.differences.length} of ${warning.later_checked} later backups differ from the record`,
+    details: { ...warning, head: r.head } };
   return { source: "god-check", severity: "info", at,
     summary: `heartbeat: GOD record verified, head seq ${r.head.seq}; ${r.anchor ? `anchor ${r.anchor_source} ${r.backup} seq ${r.anchor.seq}`
       : storeConfigured ? "no backup records a head yet, so the removal of the newest entries is not checked" : "no backup store, so the removal of the newest entries is not checked"}`,
@@ -67,14 +100,17 @@ export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boole
 /** The nightly check: the anchor, the database's check, the alert. A break answers not ok whatever the notifier does; a notifier's
  *  failure is reported in the answer (and logged by the route's handler through the answer), never hiding the check's result. */
 export async function runGodCheck(db: SupabaseClient, notifier: Notifier, o: { store: AnchorStore | null; identity: string | null; now?: () => Date }):
-  Promise<CheckResult & { alerted: boolean; notify_error?: string }> {
+  Promise<CheckResult & { warning?: RestoreWarning; alerted: boolean; notify_error?: string }> {
   const input = await godAnchor(db, o.store, o.identity);
   const r = await godRecordCheck(db, input);
-  const alert = godCheckAlert(r, (o.now ?? (() => new Date()))().toISOString(), o.store !== null);
+  // a restore below the newest backup's head: the later backups checked against the record, and a warning, not a heartbeat (S1)
+  const warning = r.ok ? await restoreBelowBackup(input, (i) => godRecordCheck(db, i)) : null;
+  const out = warning ? { ...r, warning } : r;
+  const alert = godCheckAlert(r, (o.now ?? (() => new Date()))().toISOString(), o.store !== null, warning);
   try { await notifier.notify(alert); }
   catch (e) {
     console.error(e);
-    return { ...r, alerted: false, notify_error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) };
+    return { ...out, alerted: false, notify_error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) };
   }
-  return { ...r, alerted: !r.ok };
+  return { ...out, alerted: !r.ok || warning !== null };
 }

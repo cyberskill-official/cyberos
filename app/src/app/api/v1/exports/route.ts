@@ -3,7 +3,8 @@
 // review-bundle (DEC-314, Q7; REQ-TEAM-05): the exact revision or delivery version, current approver of a one-person package only.
 // The response is the identified export: manifest + files, readable with generic tools; a download header is set. Every manifest
 // records the GOD record's head; the complete archive's also the check of the chain against the anchor read outside the database
-// (T-GOD02-06, migration 0150).
+// (T-GOD02-06, migration 0150). The archive's right (the project's current approver) is checked before that anchor is read, so a
+// refused caller causes no read of the store (security review S2); the newest backup is kept for 60 s.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
@@ -11,7 +12,7 @@ import { exportProjectArchive, exportReviewBundle, exportTaskBundle, requireKind
 import { requireUuid } from "@/domain/membership";
 import { runtimeEnv } from "@/config/installation";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
-import { godAnchor } from "@/ops/godRecord";
+import { godAnchor, requireArchiveRight } from "@/ops/godRecord";
 import { headIdentity } from "@/ops/journal";
 import { actor, handle, json } from "../../_lib";
 export const POST = (req: Request) => handle(req, async () => {
@@ -20,15 +21,18 @@ export const POST = (req: Request) => handle(req, async () => {
   const r = kind === "task-bundle"
     ? await exportTaskBundle(transitionClient(), { revisionId: requireUuid(scope.revisionId, "scope.revisionId"), taskIds: Array.isArray(scope.taskIds) ? (scope.taskIds as string[]) : null, actorId, requestId })
     : kind === "review-bundle" ? await reviewBundle(scope, actorId, requestId)
-    : await exportProjectArchive(transitionClient(), { projectId: requireUuid(scope.projectId, "scope.projectId"), actorId, requestId, godAnchor: await archiveAnchor() });
+    : await projectArchive(requireUuid(scope.projectId, "scope.projectId"), actorId, requestId);
   if (!r.manifest) throw new DomainError("UNPROCESSABLE", "export produced no manifest");
   return NextResponse.json(r, { status: 201, headers: { "content-disposition": `attachment; filename="${kind}-${r.export_id}.json"`, "cache-control": "no-store" } });
 });
-/** The GOD record's anchor for the complete archive's check (REQ-GOD-07; migration 0150): the newest backup manifest's head, or a
- *  confirmed restore entry's; none without the Blob token. */
-function archiveAnchor() {
+/** The complete archive: the caller's right first, then the GOD record's anchor for its check (REQ-GOD-07; migration 0150; S2): the
+ *  newest backup manifest's head, or a confirmed restore entry's; none without the Blob token. */
+async function projectArchive(projectId: string, actorId: string, requestId: string) {
+  const db = transitionClient();
+  await requireArchiveRight(db, { projectId, actorId });
   const configured = mirrorConfigured();
-  return godAnchor(transitionClient(), configured ? vercelBlobExportStore() : null, configured ? headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null);
+  const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null, { cached: true });
+  return exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead });
 }
 /** The review bundle's subject: exactly one of scope.revisionId (a revision in any status) and scope.submissionId (a delivery version). */
 function reviewBundle(scope: Record<string, unknown>, actorId: string, requestId: string) {

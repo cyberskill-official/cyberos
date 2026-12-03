@@ -6,12 +6,20 @@
 // restore entry that passes when its manifest is in the store and records the head it follows; a forged one is a break; once a
 // newer backup is made its head is the anchor. The installer's diagnostics run the same check; its restore appends the entry. The
 // route is behind the shared job gate: no secret 401, a service credential 403 `[job:scheduler_only]` (the usable run_job act that
-// opens it to an identity is T-GOD02-04's, not built: only the refusal is tested here). Security-sensitive: reviewed at high effort.
+// opens it to an identity is T-GOD02-04's, not built: only the refusal is tested here). A confirmed restore entry whose anchor is
+// lower than the newest backup's head is never a plain heartbeat: the check reports a warning an operator must see (source restore,
+// reason restore_below_backup), the route answers 500, and each later backup's manifest is checked against the record, each
+// difference reported; a forged later restore entry, made by removing the newest entries and citing an older backup still in the
+// store, is found this way (security review S1). Security-sensitive: reviewed at high effort.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
+/** The Blob store the route reads: none (no Blob token) unless a test sets one. */
+const blob = vi.hoisted(() => ({ store: null as null | AnchorStore }));
+vi.mock("@/db/mirrorStores", async (orig) => ({ ...(await orig<typeof import("@/db/mirrorStores")>()),
+  mirrorConfigured: () => blob.store !== null, vercelBlobExportStore: () => blob.store }));
 import { transitionClient } from "@/db/server";
 import { POST as register } from "@/app/api/v1/admin/identities/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
@@ -19,8 +27,8 @@ import { GET as godCheck } from "@/app/api/v1/ops/god-check/route";
 import { godCheckAlert, runGodCheck } from "@/ops/godRecord";
 import type { Alert } from "@/ops/alerts";
 import { headIdentity } from "@/ops/journal";
-import { RESTORE_STATEMENT, ZERO_SHA256, checkGodRecord, chooseAnchor, manifestHead, newestBackup, snapshotGodHead, supabaseIdentity,
-  type AnchorStore, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
+import { RESTORE_STATEMENT, ZERO_SHA256, checkGodRecord, chooseAnchor, manifestHead, newestBackup, restoreBelowBackup, snapshotGodHead,
+  supabaseIdentity, type AnchorStore, type GodHead, type RestoreEntry } from "../../installer/god-anchor.mjs";
 
 const SECRET = "a-scheduler-secret-of-32-characters!";
 const IDENTITY = "0123456789abcdef";
@@ -158,7 +166,7 @@ describe("a restore and its entry (REQ-GOD-06 kind restore; REQ-GOD-07)", () => 
     `delete from god_record where seq > ${at.seq};
      select record_god_restore('${cite.name}', '${cite.sha256}', ${citeHead.seq}, '${citeHead.entry_sha256}');`;
 
-  it("a restore from an older backup appends an entry the anchor confirms: the record passes, anchored at that backup's head", async () => {
+  it("a restore from an older backup appends an entry the anchor confirms: the chain passes, anchored at that backup's head, with the warning that it is below the newest backup's", async () => {
     const store = new MemoryStore(); const head = await headNow(); const at = await entryAt(2);
     const older = store.backup("20260101T000000000Z", at);
     store.backup("20260102T000000000Z", head);
@@ -169,9 +177,55 @@ describe("a restore and its entry (REQ-GOD-06 kind restore; REQ-GOD-07)", () => 
       expect(entry[0].statement).toMatch(RESTORE_STATEMENT);
       return [await check(store), await checkGodRecord(installerDb, { store, identity: IDENTITY })] as const;
     });
-    expect(r[0]).toMatchObject({ ok: true, anchor: at, anchor_source: "restore", backup: older.name, head: { seq: 3 } });
+    expect(r[0]).toMatchObject({ ok: true, anchor: at, anchor_source: "restore", backup: older.name, head: { seq: 3 }, alerted: true,
+      warning: { source: "restore", reason: "restore_below_backup", restore_seq: 3, newest_backup: `${IDENTITY}/20260102T000000000Z`, newest_head: head, later_checked: 1,
+        differences: [{ backup: `${IDENTITY}/20260102T000000000Z`, head, first_bad_seq: expect.any(Number), reason: "chain" }] } });
     const { alerted: _a, ...job } = r[0];
     expect(r[1]).toEqual(job);   // the installer's diagnostics read the same answer
+  });
+  it("a forged later restore entry (the newest entries removed, an older backup still in the store cited) is a warning, never a heartbeat; the route answers 500", async () => {
+    const store = new MemoryStore(); const head = await headNow(); const at = await entryAt(2);
+    const older = store.backup("20260101T000000000Z", at);
+    const middle = store.backup("20260101T120000000Z", await entryAt(3));
+    const newest = store.backup("20260102T000000000Z", head);
+    const n = notifier();
+    const r = await tampered(restoreTo(at, older), () => runGodCheck(transitionClient() as never, n, { store, identity: IDENTITY }));
+    expect(r).toMatchObject({ ok: true, anchor_source: "restore", alerted: true, warning: { source: "restore", reason: "restore_below_backup", later_checked: 2 } });
+    // both later backups differ: entry 3 is now the restore entry, and the newest backup's entries after it are gone
+    expect(r.warning!.differences).toEqual([
+      { backup: middle.name, head: await entryAt(3), first_bad_seq: 3, reason: "chain" },
+      { backup: newest.name, head, first_bad_seq: 4, reason: "chain" },
+    ]);
+    expect(n.sent).toEqual([expect.objectContaining({ source: "god-check", severity: "warning",
+      summary: expect.stringMatching(/anchored at a restore entry \(3\) whose backup's head \(entry 2\) is lower than the newest backup's \(entry \d+\).*2 of 2 later backups differ/),
+      details: expect.objectContaining({ source: "restore", reason: "restore_below_backup" }) })]);
+    expect(n.sent[0].summary).not.toMatch(/heartbeat/);
+    // the route, over the Blob store of the installation's identity: the scheduler's run answers 500 with the warning
+    const url = "https://abcdefghijklmnopqrst.supabase.co"; const id = headIdentity(url); const urlBefore = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const routeStore = new MemoryStore();
+    const routeOlder = routeStore.backup("20260101T000000000Z", at, id);
+    routeStore.backup("20260102T000000000Z", head, id);
+    process.env.CRON_SECRET = SECRET; process.env.NEXT_PUBLIC_SUPABASE_URL = url; blob.store = routeStore;
+    vi.spyOn(console, "error").mockImplementation(() => undefined); vi.spyOn(console, "info").mockImplementation(() => undefined);
+    as(null);
+    try {
+      const routeAnswer = await tampered(restoreTo(at, routeOlder), async () => res(godCheck(get(SECRET))));
+      expect(routeAnswer).toMatchObject({ status: 500, body: { ok: true, anchor_source: "restore", alerted: true, warning: { source: "restore", reason: "restore_below_backup" } } });
+    } finally {
+      as(U.stephen); blob.store = null;
+      if (urlBefore === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = urlBefore;
+    }
+    // the installer's diagnostics do not pass it either
+    const diag = await tampered(restoreTo(at, older), () => checkGodRecord(installerDb, { store, identity: IDENTITY }));
+    expect(diag).toMatchObject({ ok: true, warning: { reason: "restore_below_backup" } });
+  });
+  it("a later manifest that cannot be read, or records no head, is a difference; a newest backup recording no head holds the restore below it", async () => {
+    const store = new MemoryStore(); const at = await entryAt(2);
+    const older = store.backup("20260101T000000000Z", at);
+    const headless = store.backup("20260102T000000000Z", null);
+    const r = await tampered(restoreTo(at, older), () => check(store));
+    expect(r).toMatchObject({ ok: true, warning: { reason: "restore_below_backup", newest_head: null,
+      differences: [{ backup: headless.name, head: null, first_bad_seq: null, reason: "no_head" }] } });
   });
   it("a forged restore entry is a break at that entry: its manifest missing, another manifest's digest, or a manifest recording another head", async () => {
     const store = new MemoryStore(); const head = await headNow(); const at = await entryAt(2);
@@ -219,6 +273,10 @@ describe("the anchor's reading (app/installer/god-anchor.mjs)", () => {
     const backup = await newestBackup(store, IDENTITY);
     expect(await chooseAnchor({ store, backup, restores: [entry({})] })).toEqual({ anchor: { seq: 5, entry_sha256: "f".repeat(64) }, source: "backup", backup: b.name, restore_break: null });
     expect(await chooseAnchor({ store: null, backup: null, restores: [entry({})] })).toEqual({ anchor: null, source: "none", backup: null, restore_break: null });
+  });
+  it("restoreBelowBackup answers nothing for an input without a restore below the newest backup", async () => {
+    const never = async () => { throw new Error("not called"); };
+    expect(await restoreBelowBackup({ anchor: null, source: "none", backup: null, restore_break: null }, never)).toBeNull();
   });
   it("a statement that does not parse, or whose fields disagree with the entry's, is unconfirmed", async () => {
     const store = new MemoryStore(); const at = { seq: 2, entry_sha256: "e".repeat(64) }; const m = store.backup("20260101T000000000Z", at);
