@@ -2,7 +2,7 @@
 // lists the terms of the core and of each module that is on. A synthetic module, added here to the declaration only, appears in
 // help once switched on, with no other edit; switched off, its terms are not listed. EVOLVE declares no term until revision v0.27,
 // so its on and off cases use the synthetic module's terms (plan §6 row MOD-01). The states come from `module_state`, read once
-// per switchable module; when one cannot be read, help says so and lists no module's terms.
+// per switchable module; when one cannot be read, help says so and lists none of that module's terms, the others' as read.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
@@ -76,15 +76,19 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
     expect(listed(await html())).toEqual(off);
     expect(MODULES.find((m) => m.id === "evolve")!.terms).toEqual([]);
   });
-  it("a state that cannot be read lists no module's terms, only the core's, and says why; nothing is guessed", async () => {
-    state.states.evolve = null;
-    const h = await html();
-    expect(listed(h)).toEqual(coreIds);
+  it("a state that cannot be read lists that module's terms no more and says why; the other modules are listed as read (per id)", async () => {
+    state.states.evolve = null;   // EVOLVE declares no term: only the statement shows its failed read
+    let h = await html();
+    expect(listed(h)).toEqual([...coreIds, ...sddIds, syntheticId]);
     expect(h).toContain("Which modules are on could not be read just now");
+    state.states.sdd = null;      // SDD's failed read: its terms, journey and roles are not shown; the synthetic module's still are
+    h = await html();
+    expect(listed(h)).toEqual([...coreIds, syntheticId]);
+    expect(h).toContain(SYNTHETIC.explain);
   });
   it("a state the database answers outside on and off is treated as unread", async () => {
     state.states.sdd = "maybe";
-    expect(listed(await html())).toEqual(coreIds);
+    expect(listed(await html())).toEqual([...coreIds, syntheticId]);
   });
 });
 
@@ -92,7 +96,7 @@ describe("the terms reader (helpTerms)", () => {
   it("lists a core entry's terms whatever the states, and a switchable module's only while it is on", () => {
     const core = { ...MODULES[0], terms: [{ term: "Core term", explain: "Always listed." }] };
     const sdd = MODULES.find((m) => m.id === "sdd")!;
-    expect(helpTerms(null, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);
+    expect(helpTerms({ sdd: null }, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);
     expect(helpTerms({ sdd: "off" }, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);
     expect(helpTerms({ sdd: "on" }, [core, sdd]).map((t) => t.term)).toEqual(["Core term", ...sdd.terms.map((t) => t.term)]);
     expect(helpTerms({}, [core, sdd]).map((t) => t.term)).toEqual(["Core term"]);

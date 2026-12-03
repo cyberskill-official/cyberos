@@ -7,7 +7,8 @@ import type { ReactElement } from "react";
 const broken = vi.hoisted(() => ({ reads: [] as string[] }));
 vi.mock("@/db/server", () => {
   const error = { message: "connection terminated unexpectedly" };
-  const rpc: Record<string, unknown> = { my_projects: [], is_org_admin: false, resume_view: { admission: [], projects: [] } };
+  const rpc: Record<string, unknown> = { my_projects: [], is_org_admin: false, resume_view: { admission: [], projects: [] },
+    module_state: "on" };   // every module on: a state the mock did not answer reads as off
   const client = {
     rpc: async (fn: string) => (broken.reads.includes(fn) ? { data: null, error } : { data: rpc[fn] ?? null, error: null }),
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => (broken.reads.includes("users") ? { data: null, error }

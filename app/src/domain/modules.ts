@@ -238,26 +238,33 @@ export const PART_OPERATIONS = {
   recoveryImport: "/api/v1/admin/recovery-imports",
 } as const;
 
+/** Each switchable module's state as one read answered it: null for a module whose state could not be read (a failed read, or an
+ *  answer outside on and off). One module's failure leaves the others' states as read (review round 2, M2). */
+export type ModuleStates = Readonly<Record<string, ModuleState | null>>;
+
+/** The one fallback for what a screen shows and offers (review round 2, L4): a module whose state could not be read is treated as
+ *  off, so nothing is shown or offered that the server may refuse. The routes do not use it: their guard answers a failed read with
+ *  500 and runs nothing, and the database refuses an off module's writes whatever a screen showed. */
+export const shownState = (states: ModuleStates, id: string): ModuleState => states[id] ?? "off";
+
 /** Whether a link or an address is offered (REQ-MOD-04, REQ-MOD-09; AC-85): false for a screen, a tab or an operation of a
- *  switchable module that is off, read from the states `moduleStates` returned. With no states read (null) everything is offered:
- *  a link is never hidden on a guess, and every screen and route of an off module still refuses on its own. */
-export function offeredIn(states: Record<string, ModuleState> | null, href: string, modules: readonly ModuleEntry[] = MODULES): boolean {
-  if (!states) return true;
+ *  switchable module that is off, or whose state could not be read (shownState), read from the states `moduleStates` returned. */
+export function offeredIn(states: ModuleStates, href: string, modules: readonly ModuleEntry[] = MODULES): boolean {
   const u = new URL(href, "http://local"); const path = servedPath(u.href); const tab = u.searchParams.get("tab");
   const owner = (tab !== null ? modules.find((m) => m.tabs?.includes(`${path}?tab=${tab}`)) : undefined) ?? moduleOf(path, ["screens", "operations", "jobs"], modules);
-  return !owner || !owner.switchable || states[owner.id] !== "off";
+  return !owner || !owner.switchable || shownState(states, owner.id) === "on";
 }
 
 /** Each switchable module's state, read from the database's one state function `module_state(p_module)` (ADR-014 point 2,
- *  DEC-248 clause 2; migration 0143, T-MOD01-02); null when any read fails. Nothing here computes a default. */
-export async function moduleStates(db: SupabaseClient, ids: readonly string[]): Promise<Record<string, ModuleState> | null> {
-  const reads = await Promise.all(ids.map((id) => db.rpc("module_state", { p_module: id })));
-  const out: Record<string, ModuleState> = {};
-  for (const [i, r] of reads.entries()) {
-    if (r.error || !(MODULE_STATES as readonly unknown[]).includes(r.data)) return null;
-    out[ids[i]] = r.data as ModuleState;
-  }
-  return out;
+ *  DEC-248 clause 2; migration 0143, T-MOD01-02), one read per id: an id whose read fails, or answers outside the declared states,
+ *  is null and the others keep their answers (review round 2, M2). Never throws. Nothing here computes a default. */
+export async function moduleStates(db: SupabaseClient, ids: readonly string[]): Promise<ModuleStates> {
+  const reads = await Promise.allSettled(ids.map(async (id) => db.rpc("module_state", { p_module: id })));
+  return Object.fromEntries(ids.map((id, i) => {
+    const r = reads[i];
+    const ok = r.status === "fulfilled" && !r.value.error && (MODULE_STATES as readonly unknown[]).includes(r.value.data);
+    return [id, ok ? (r.value.data as ModuleState) : null];
+  }));
 }
 
 /** S switches a module on or off (set_module_state, migration 0143; the authority is there, this module carries none). The answer

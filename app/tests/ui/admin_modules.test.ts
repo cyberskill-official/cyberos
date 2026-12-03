@@ -61,11 +61,12 @@ describe("the Modules tab of the Organization screen (PGlite)", () => {
     expect(listed(await page("modules"))).toEqual([["SDD (Spec-Driven Delivery)", "on"], ["EVOLVE", "off"]]);
   });
 
-  it("the page computes no state: it reads module_state through moduleStates, and says so when the states cannot be read", () => {
+  it("the page computes no state: it reads module_state once through moduleStatesNow, and says so per module when one cannot be read", () => {
     const p = src("app/admin/page.tsx");
-    expect(p).toMatch(/moduleStates\(transitionClient\(\), switchable\.map\(\(m\) => m\.id\)\)/);
+    expect(p.match(/moduleStatesNow\(\)/g)).toHaveLength(1);   // one read for the whole page (review round 2, L4)
+    expect(p).not.toMatch(/moduleStates\(|transitionClient/);
     expect(p).not.toMatch(/["']on["']\s*:\s*["']off["']|=== "sdd"|=== "evolve"/);   // no default or module id of its own
-    expect(p).toContain("The modules&apos; states are unavailable right now.");
+    expect(p).toContain("{name}: its state is unavailable right now; try again shortly.");
   });
 });
 

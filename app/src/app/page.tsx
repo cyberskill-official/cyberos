@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
-import { FRAME_ENTRIES, offered, resumeViewOf, workstationSelected } from "@/ui/load";
+import { FRAME_ENTRIES, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
 import { PART_OPERATIONS, moduleOf } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
@@ -30,17 +30,18 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   if (!actorId) { const signin = (await searchParams)?.signin; return <Gate state="signed-out" signin={typeof signin === "string" ? signin : undefined} />; }
   // what a module that is off does not offer here (REQ-MOD-04, REQ-MOD-09, AC-85): its frame entries, its projects and their
   // queue items, its notice setting; the module-off statement says why (T-MOD01-03)
-  const ok = await offered();
+  // of a module that is off nothing is read either (review round 2, L3); the states are read once for the page (L4)
+  const ok = await offered(await moduleStatesNow());
   const projectsOff = ok("/projects/[projectId]") ? null : moduleOf("/projects/[projectId]", ["screens"]);
   const db = transitionClient();
-  const { data, error } = await db.rpc("my_projects", { p_actor: actorId });
+  const { data, error } = projectsOff ? { data: [], error: null } : await db.rpc("my_projects", { p_actor: actorId });
   if (error) console.error("home: my_projects failed:", error.message);
   const projects = (data ?? []) as Array<{ project_id: string; name: string; is_approver: boolean }>;
   const { data: me, error: meError } = await db.from("users").select("email, admitted_at").eq("id", actorId).maybeSingle();
   if (meError) console.error("home: user read failed:", meError.message);   // unknown, not "not admitted" (as on devices; REC-AUDIT-005 ui-server-1#3)
   const { data: isS } = await db.rpc("is_org_admin", { p_user: actorId });
   const { data: keys } = await db.rpc("member_keys_offered", {});   // the frame's My AI keys link (REQ-UI-03 (1); T-KEYS01-03)
-  const workstation = await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
+  const workstation = ok("/devices") && await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
   const notAdmitted = !meError && !!me && !me.admitted_at;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
   const { data: rv, error: rvError } = await resumeViewOf(actorId);   // the one read, shared with the title (review M-3)
@@ -69,7 +70,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const setup: SetupView | "failed" | null = setupRead ? (setupRead.error ? "failed" : setupRead.data as SetupView) : null;
   const { data: god } = await db.rpc("is_current_god", { p_user: actorId });
   // the person's own email notices (REQ-DAY-05, 0137); a failed read leaves the panel out
-  const notices = (await db.rpc("notice_setting_view", { p_actor: actorId })).data as { email_on: boolean; mail_verified: boolean } | null;
+  const notices = ok(PART_OPERATIONS.noticeSetting) ? (await db.rpc("notice_setting_view", { p_actor: actorId })).data as { email_on: boolean; mail_verified: boolean } | null : null;
   const first = groups["your turn"][0];
   const recentOf = new Map(resume.projects.map((p) => [p.project_id, p.recent]));
   // the person's projects: their project list, and any project the queue names that the list did not return (one read may fail)
@@ -84,7 +85,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
       {projectsOff && <ModuleOffStatement module={projectsOff} />}
       <FirstRun projects={projectsOff ? undefined : rvError ? null : resume.projects} setup={setup} god={god === true} offered={ok}>
-        {notices && ok(PART_OPERATIONS.noticeSetting) && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
+        {notices && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
       </FirstRun>
       {rvError ? <p>Your work queue is unavailable right now{error || projectsOff ? "" : "; your projects are listed below"}.</p>
         : !first && groups["in progress"].length === 0 ? <p>Nothing waits on you and nothing is in progress.{projectsOff ? "" : " Your projects are listed below."}</p>

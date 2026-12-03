@@ -56,9 +56,9 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   // pairing (SIGN_IN_BY.none) has no sign-in before its one-time code is checked, so it answers the module's state to anyone, by
   // design: the state it tells is that the connector cannot be paired now, which the code exchange would tell in any case
   else if (!SIGN_IN_BY.none.some((p) => pathMatches(p, path))) await actor();
-  const states = await moduleStates(transitionClient(), [m.id]);
-  if (!states) throw new Error(`module guard: the state of ${m.id} could not be read`);   // 500, nothing run
-  if (states[m.id] !== "off") return null;
+  const state = (await moduleStates(transitionClient(), [m.id]))[m.id];
+  if (!state) throw new Error(`module guard: the state of ${m.id} could not be read`);   // 500, nothing run (no screen fallback here)
+  if (state !== "off") return null;
   if (job) {
     console.log(`skipped: module ${m.id} off`);
     return NextResponse.json({ skipped: `module ${m.id} off`, module: m.id, state: "off" }, { headers: { "cache-control": "no-store" } });
