@@ -525,6 +525,16 @@ class KitOff(unittest.TestCase):
         self.write("README.md", "main\n"); self.commit("main moves")
         self.assertIsNone(review_evidence.guarded_changes("main", a, self.root))
 
+    def test_only_a_usage_error_takes_the_fallback(self):   # review round 10, L2
+        # git before 2.38 exits 129 on --write-tree; any other failure (128: a git that has it, failing) is no old git:
+        # it cannot tell, so the rule applies and the refusals are not judged
+        head = self.branch("installer", {"sdd/kit.py": "# installer v2\n"})
+        real = review_evidence._git_rc
+        for rc, expected in ((129, ["sdd/kit.py"]), (128, None), (2, None)):
+            failing = lambda root, *a, rc=rc: (rc, "") if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
+            with self.subTest(rc=rc), unittest.mock.patch.object(review_evidence, "_git_rc", failing):
+                self.assertEqual(review_evidence.guarded_changes("main", head, self.root), expected)
+
     def test_kit_py_and_kit_state_differ_only_toward_writing_nothing(self):   # review round 1, M1
         # kit.py stands alone (the update job has nothing else) and judges only [kit]; kit_state loads the whole
         # configuration. Same history, both deciders: they agree except where the rest of the file has a problem,

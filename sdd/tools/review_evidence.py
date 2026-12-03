@@ -444,8 +444,9 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
 def guarded_changes(base, head, root=None):
     """The paths the review rule still covers while the kit is off that merging the pull request would change on the
     base, sorted; None when git cannot tell (a conflict included). What lands is judged: the merge of head into the
-    base tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change. On a
-    git without --write-tree (before 2.38), a guarded path counts as changed when head's copy differs from its copy at
+    base tip (`git merge-tree --write-tree`) against the base tip, so a criss-cross history cannot hide a change; a
+    conflict (exit 1) or any other failure of it (such as 128) gives None. On a git without --write-tree (before 2.38, whose merge-tree
+    exits 129 with a usage error), a guarded path counts as changed when head's copy differs from its copy at
     any merge base, and the refusals (kit.py's, review_config's, a path that is not a regular file) judge head's own
     sdd/sdd.toml, not the file the merge would land: a change the base branch made since the merge base that the
     merge would combine with head's is not seen by them (review round 6, L3). Raises ConfigRefused when the
@@ -473,8 +474,10 @@ def _guarded_changes(base, head, root):
         if not tree or names is None:
             return None
         return sorted(_guarded_in(root, {n for n in names.split("\0") if n}, tip, tree))
-    if rc == 1 or rc is None:
-        return None   # a conflict (the pull request cannot merge as it is) or no git: the rule applies
+    if rc != 129:
+        # a conflict (1), no git (None) or a failure of a git that has --write-tree (such as 128): the rule applies;
+        # only 129, the usage error of a git before 2.38 that lacks --write-tree, takes the fallback (review round 10, L2)
+        return None
     bases = (_git(root, "merge-base", "--all", tip, head) or "").split()
     if not bases:
         return None

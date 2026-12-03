@@ -23,9 +23,11 @@
 # check would refuse (a [review] problem, or a file it cannot read), or that deletes sdd/sdd.toml or puts anything but
 # a regular file there (a symlink, a directory, a submodule): every later run that reads it would fail (for a symlink,
 # the runs that read the checkout or those that read with git show, depending on its target). When git reads the pull
-# request's head and the merge but cannot read sdd/sdd.toml in them (in CI, a failed fetch of the file in the partial
-# clone), the check fails and asks for a re-run. When git cannot fetch or read the head, the review rule applies with
-# no author exempt and the refusals above are not judged. A run made while the
+# request's head and the merge but cannot read sdd/sdd.toml in a revision it compares (the merge, or the head on the
+# fallback; the base tip; on the fallback, a merge base), the check fails and asks for a re-run (in CI, a failed fetch
+# of the file in the partial clone). The fallback is taken only when git merge-tree --write-tree exits 129 (git before
+# 2.38): head is compared with each merge base. When git cannot fetch or read the head, or git merge-tree fails in any
+# other way, the review rule applies with no author exempt and the refusals above are not judged. A run made while the
 # kit was off stays green until it runs again: after the pull request that turns the kit on again merges, re-run
 # review-evidence and the gate on every open pull request into the working branch.
 # It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
