@@ -5155,7 +5155,7 @@ begin
   perform log_and_return(p_request_id, 'export_project_archive', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', canonical_sha256(v_manifest)));
   return export_archive_response(v_id, p_actor);                                    -- built from the export row, as a retry is (F-033)
 end $function$;
-GRANT EXECUTE ON FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid) TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid)
 CREATE OR REPLACE FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid, p_god_anchor jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -9426,7 +9426,7 @@ CREATE OR REPLACE FUNCTION public.record_handoff(p_revision uuid, p_revision_sha
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; r package_revisions; v_current uuid; v_auth text; v_tasks text[]; t text; p_task_ids text[]; f jsonb; v_paths text[] := '{}'; v_manifest jsonb; v_export uuid; v_id uuid; v_prev handoffs;
+declare v_resp jsonb; r package_revisions; v_current uuid; v_auth text; v_tasks text[]; t text; p_task_ids text[]; f jsonb; v_paths text[] := '{}'; v_manifest jsonb; v_export uuid; v_id uuid; v_prev handoffs; v_digest text;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'record_handoff', p_actor); if v_resp is not null then return v_resp; end if;
@@ -9479,14 +9479,14 @@ begin
     'completeness', jsonb_build_object('complete', true, 'missing', '[]'::jsonb, 'externalOnly', jsonb_build_array('code at baseRevision and patchRef — not cloned (REQ-HND-03)')));
   insert into exports (project_id, kind, scope, manifest, manifest_sha256, request_id, created_by)
     values (r.project_id, 'handoff', jsonb_build_object('revision_id', r.id, 'task_ids', to_jsonb(p_task_ids)), v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor)
-    returning id into v_export;
+    returning id, manifest_sha256 into v_export, v_digest;   -- 0150: the digest the trigger stored
   insert into handoffs (export_id, project_id, package_id, revision_id, revision_sha256, task_ids, base_ref, patch_ref, from_agent, to_agent, previous_id, checkpoint, files,
                         manifest_sha256, created_by, request_id)
     values (v_export, r.project_id, r.package_id, r.id, r.content_sha256, p_task_ids, btrim(p_base_ref), nullif(btrim(coalesce(p_patch_ref, '')), ''),
-            nullif(btrim(coalesce(p_from_agent, '')), ''), nullif(btrim(coalesce(p_to_agent, '')), ''), p_previous, p_checkpoint, p_files, canonical_sha256(v_manifest), p_actor, p_request_id)
+            nullif(btrim(coalesce(p_from_agent, '')), ''), nullif(btrim(coalesce(p_to_agent, '')), ''), p_previous, p_checkpoint, p_files, v_digest, p_actor, p_request_id)
     returning id into v_id;
   return log_and_return(p_request_id, 'record_handoff', p_actor, jsonb_build_object('status', 'exported', 'handoff_id', v_id, 'export_id', v_export,
-    'manifest_sha256', canonical_sha256(v_manifest), 'files', jsonb_array_length(p_files)));
+    'manifest_sha256', v_digest, 'files', jsonb_array_length(p_files)));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.record_handoff(p_revision uuid, p_revision_sha256 text, p_task_jsonb jsonb, p_base_ref text, p_patch_ref text, p_from_agent text, p_to_agent text, p_previous uuid, p_checkpoint jsonb, p_files jsonb, p_actor uuid, p_request_id uuid) TO service_role;
 

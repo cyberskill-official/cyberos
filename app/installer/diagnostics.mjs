@@ -15,9 +15,9 @@
 // Blob store when `godStore` is given (cli.mjs passes it when BLOB_READ_WRITE_TOKEN is in the environment, with the identity of
 // NEXT_PUBLIC_SUPABASE_URL); without it the chain is still verified, and the answer says the newest entries' removal was not checked.
 // Recorded as the check "GOD record" and as god_record: the head's and the anchor's numbers, the first entry that does not match and
-// why; never an entry's content. null on a database from before it.
+// why, and the warnings an operator must see (backups by name, counts); never an entry's content. null on a database from before it.
 import { readAppliedMigrations } from "./apply.mjs";
-import { checkGodRecord } from "./god-anchor.mjs";
+import { checkGodRecord, warningText } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
 import { configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
@@ -61,14 +61,15 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     const r = await checkGodRecord(db, { store: godStore ?? null, identity: godIdentity ?? null });
     godRecord = { ok: r.ok, head_seq: r.head.seq, anchor_source: r.anchor_source, anchor_seq: r.anchor?.seq ?? null, backup: r.backup,
                   first_bad_seq: r.first_bad_seq, reason: r.reason,
-                  ...(r.warning ? { warning: { reason: r.warning.reason, restore_seq: r.warning.restore_seq, newest_backup: r.warning.newest_backup,
-                    newest_seq: r.warning.newest_head?.seq ?? null, differences: r.warning.differences.length } } : {}) };
-    // a restore below the newest backup's head is a warning the operator must see: the check is not passed (S1)
-    checks.push({ name: "GOD record", ok: r.ok && !r.warning, detail: !r.ok
+                  ...(r.warnings ? { warnings: r.warnings.map((w) => w.reason === "newest_backup_unusable"
+                    ? { reason: w.reason, newest_backup: w.newest_backup, anchor_backup: w.anchor_backup, passed_over: w.passed_over.length }
+                    : { reason: w.reason, restores: w.restores.map((x) => ({ restore_seq: x.restore_seq, backup: x.backup, later_checked: x.later_checked, differences: x.differences.length })) }) } : {}) };
+    // a warning (newer backups passed over, a restore a later backup contradicts) is one the operator must see: the check is not passed
+    checks.push({ name: "GOD record", ok: r.ok && !r.warnings, detail: !r.ok
       ? `the chain is broken at entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head" : "an entry changed, removed or missing against the anchor"}); see the operator guide on the GOD record check`
-      : r.warning ? `restore_below_backup: the record is anchored at the restore entry ${r.warning.restore_seq}, whose backup's head (entry ${r.anchor?.seq}) is lower than the newest backup ${r.warning.newest_backup}'s; ${r.warning.differences.length} of ${r.warning.later_checked} later backups differ from the record. Check that this restore was made by an operator; see the operator guide on the GOD record check`
+      : r.warnings ? `${r.warnings.map((w) => warningText(w, r.anchor)).join("; ")}; see the operator guide on the GOD record check`
       : r.anchor ? `verified: ${r.head.seq} entries, against the ${r.anchor_source === "restore" ? "restore of the backup" : "backup"} ${r.backup} (entry ${r.anchor.seq})`
-      : `verified from the first entry: ${r.head.seq} entries; ${godStore ? "no backup records a head yet" : "no backup store given (BLOB_READ_WRITE_TOKEN)"}, so the removal of the newest entries was not checked` });
+      : `verified from the first entry: ${r.head.seq} entries; ${godStore ? "no backup in the store yet" : "no backup store given (BLOB_READ_WRITE_TOKEN)"}, so the removal of the newest entries was not checked` });
   }
   return {
     format: DIAGNOSTICS_FORMAT,

@@ -1,7 +1,7 @@
 -- CyberOS SDD — schema v0, part 150: the GOD record shown, read and checked (T-GOD02-06; spec SPEC v0.18 §26 REQ-GOD-06,
 -- REQ-GOD-07, REQ-GOD-08, AC-GOD-02 badge part, AC-GOD-03 readers and checks part; ADR-016 points 5 and 6; plan §6 rows GOD-02 and
 -- GOD-03; R-56; DEC-248). The number is provisional: it is taken as the next free one at merge (tasks §34). It depends on 0146 to
--- 0148 only.
+-- 0148, and on record_handoff as 0109 left it (its changed lines are each found exactly once, or the migration stops).
 --
 -- god_acts.subject_project the project the act's subject is in, read when the act is proposed (a row of `projects` is its own
 --                       project; a row of a table with a project_id column names it; anything else none), so an entry keeps its
@@ -30,11 +30,16 @@
 -- exports_god_record    BEFORE INSERT on exports: every export's manifest records the GOD record's head (`god_record.head`); the
 --                       complete project archive's also records the check (`god_record` is god_record_check's answer, against the
 --                       anchor its route passes in the transaction setting cyberos.god_anchor). The manifest's digest is computed
---                       again over the manifest with that block. The export functions themselves are unchanged; their request log
---                       answer keeps the digest of the manifest without the block, the export row and every answer the digest of
---                       the manifest with it.
+--                       again over the manifest with that block, so the export row holds the digest of the manifest it holds. The
+--                       task bundle, the review bundle and the archive answer from the export row, so their answers carry that
+--                       digest; their request log entries, written by the unchanged export functions, keep the digest of the manifest
+--                       before the block. The handoff's function is changed for it (record_handoff below).
+-- record_handoff        redefined in place (the 0109 way: its stored definition, each changed line found exactly once): it takes the
+--                       digest the trigger stored (`insert ... returning id, manifest_sha256`) and uses it for handoffs.manifest_sha256
+--                       and for its answer, which its request log keeps; handoff_files and package_handoffs read that column.
 -- export_project_archive (p_project, p_actor, p_request_id, p_god_anchor) the complete archive with the anchor its route read: sets
---                       cyberos.god_anchor for the transaction and runs the archive as before.
+--                       cyberos.god_anchor for the transaction and runs the archive as before. The three-argument function is no
+--                       longer the service role's: the four-argument one calls it as definer, so no caller archives without an anchor.
 -- export_god_record     the GOD record export (`god-record`, the core's): for the owner and the holders, else `[god:not_god_holder]`
 --                       with its export sentence; the manifest records the check against the anchor its route read, the file every
 --                       entry as stored, so the chain can be verified outside the application. Not stored, not logged: it reads.
@@ -225,6 +230,33 @@ begin
 end $$;
 revoke execute on function export_project_archive(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
 grant execute on function export_project_archive(uuid, uuid, uuid, jsonb) to service_role;
+-- the three-argument archive only through the four-argument one (it runs as definer): no caller archives without the anchor's setting
+revoke execute on function export_project_archive(uuid, uuid, uuid) from public, anon, authenticated, service_role;
+
+-- the handoff's digest is the one the trigger stored (AC-53): record_handoff takes it from its insert into exports
+do $$
+declare v_fn constant regprocedure := 'record_handoff(uuid, text, jsonb, text, text, text, text, uuid, jsonb, jsonb, uuid, uuid)'::regprocedure; v_def text; x record;
+begin
+  v_def := pg_get_functiondef(v_fn);
+  for x in select * from (values
+    ($a$v_id uuid; v_prev handoffs;$a$, $a$v_id uuid; v_prev handoffs; v_digest text;$a$),
+    ($a$returning id into v_export;$a$, $a$returning id, manifest_sha256 into v_export, v_digest;   -- 0150: the digest the trigger stored$a$),
+    ($a$p_previous, p_checkpoint, p_files, canonical_sha256(v_manifest), p_actor, p_request_id)$a$, $a$p_previous, p_checkpoint, p_files, v_digest, p_actor, p_request_id)$a$),
+    ($a$'manifest_sha256', canonical_sha256(v_manifest), 'files', jsonb_array_length(p_files))$a$, $a$'manifest_sha256', v_digest, 'files', jsonb_array_length(p_files))$a$))
+    as t(anchor, replacement)
+  loop
+    if (length(v_def) - length(replace(v_def, x.anchor, ''))) / length(x.anchor) <> 1 then
+      raise exception '0150: anchor not found exactly once in %: %', v_fn, x.anchor;
+    end if;
+    v_def := replace(v_def, x.anchor, x.replacement);
+  end loop;
+  -- what is left of the old digest is the value the insert passes, which the trigger computes again
+  if (length(v_def) - length(replace(v_def, 'canonical_sha256(v_manifest)', ''))) / length('canonical_sha256(v_manifest)') <> 1 then
+    raise exception '0150: record_handoff still computes a digest other than the insert''s in %', v_fn;
+  end if;
+  execute v_def;
+  execute format('revoke execute on function %s from public, anon, authenticated; grant execute on function %s to service_role', v_fn, v_fn);
+end $$;
 
 create or replace function export_god_record(p_actor uuid, p_god_anchor jsonb) returns jsonb
 language plpgsql security definer set search_path = public set "TimeZone" to 'UTC' as $$

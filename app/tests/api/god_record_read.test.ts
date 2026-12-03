@@ -5,8 +5,9 @@
 // and 404 to a non-member; GET /api/v1/god/record/export exports the record with its manifest for the same readers only; every
 // export's manifest records the record's head, the complete archive's also the check. An act's project is read when it is proposed,
 // so it stays after the act deletes its subject. The right to an export is checked before its anchor is read: a refused caller
-// causes no listing of the backup store, and the newest backup is read once within 60 s (security review S2). Security-sensitive
-// (access rules): reviewed at high effort.
+// causes no listing of the backup store (security review S2); the archive reads the newest backup once within 60 s, the GOD
+// record export afresh each time (review round 1, L1). The three-argument archive function is no role's: only the four-argument
+// one, which sets the anchor, is the service role's (L4). Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
@@ -206,6 +207,14 @@ describe("every export's manifest records the GOD record (REQ-GOD-07)", () => {
     expect(stored.manifest_sha256).toBe(await canonicalSha(stored.manifest));
     expect(r.body.manifest.god_record).toEqual(stored.manifest.god_record);
   });
+  it("the archive is the service role's only with the anchor: the three-argument function is no role's (review round 1, L4)", async () => {
+    const can = async (role: string, fn: string) => (await state.db!.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') as ok`, [role, fn])).rows[0].ok;
+    expect(await can("service_role", "public.export_project_archive(uuid, uuid, uuid, jsonb)")).toBe(true);
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      expect(await can(role, "public.export_project_archive(uuid, uuid, uuid)"), role).toBe(false);
+      if (role !== "service_role") expect(await can(role, "public.export_project_archive(uuid, uuid, uuid, jsonb)"), role).toBe(false);
+    }
+  });
   it("an archive whose anchor is past the record's head reports the break; the anchor is checked as given", async () => {
     const r = await state.db!.query<{ r: { manifest: Record<string, unknown> } }>(`select export_project_archive($1, $2, $3, $4::jsonb) as r`,
       [state.project, U.stephen, randomUUID(), JSON.stringify({ anchor: { seq: 999, entry_sha256: "a".repeat(64) }, source: "backup", backup: "abc/20260101T000000000Z", restore_break: null })]);
@@ -254,17 +263,20 @@ describe("the right before the anchor (security review S2)", () => {
       expect([st.listed, st.reads]).toEqual([[], []]);
     });
   });
-  it("an allowed caller reads the anchor after the check, and the newest backup is listed once within 60 s", async () => {
+  it("an allowed caller reads the anchor after the check; the GOD record export reads the store afresh each time, the archive keeps the newest backup for 60 s", async () => {
     await withStore(async (st) => {
       as(U.stephen);
       expect((await res(exportRecord())).status).toBe(200);
       expect(st.listed).toHaveLength(1);
+      expect((await res(exportRecord())).status).toBe(200);
+      expect(st.listed).toHaveLength(2);   // no cache for the GOD record export (review round 1, L1)
       expect((await archive(state.project)).status).toBe(201);
-      expect((await res(exportRecord())).status).toBe(200);
-      expect(st.listed).toHaveLength(1);   // the cached newest backup
+      expect(st.listed).toHaveLength(3);
+      expect((await archive(state.project)).status).toBe(201);
+      expect(st.listed).toHaveLength(3);   // the archive's cached newest backup
       resetNewestBackupCache();
-      expect((await res(exportRecord())).status).toBe(200);
-      expect(st.listed).toHaveLength(2);
+      expect((await archive(state.project)).status).toBe(201);
+      expect(st.listed).toHaveLength(4);
     });
   });
 });

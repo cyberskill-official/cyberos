@@ -4,7 +4,8 @@
 // The response is the identified export: manifest + files, readable with generic tools; a download header is set. Every manifest
 // records the GOD record's head; the complete archive's also the check of the chain against the anchor read outside the database
 // (T-GOD02-06, migration 0150). The archive's right (the project's current approver) is checked before that anchor is read, so a
-// refused caller causes no read of the store (security review S2); the newest backup is kept for 60 s.
+// refused caller causes no read of the store (security review S2); the newest backup is kept for 60 s, and the manifest names the
+// backup the check used.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

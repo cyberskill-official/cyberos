@@ -157,6 +157,12 @@ describe("god_dependents reads module_switches only to list a user's dependents 
     const listed = [...body.matchAll(/v_(?:out|with) := v_(?:out|with) \|\| jsonb_build_array\(jsonb_build_object\(([^\n]*?)\)\)/g)];
     expect(listed).toHaveLength(3);
     for (const m of listed) expect(m[1], m[0]).toMatch(/^'kind', [^,]+, 'key', [^,]+, 'sha256', [a-z_.0-9]+$/);
+    // and those three are its only appends: every assignment to v_out or v_with is one of them, or the reset of v_with to an empty
+    // list (review round 1 of T-GOD02-06, L6)
+    const assignments = [...body.matchAll(/\bv_(?:out|with) :=[^;]*;/g)].map((m) => m[0]);
+    expect(assignments).toHaveLength(4);
+    expect(assignments.filter((a) => a === "v_with := '[]'::jsonb;")).toHaveLength(1);
+    expect(assignments.filter((a) => a !== "v_with := '[]'::jsonb;").every((a) => listed.some((m) => a.startsWith(m[0])))).toBe(true);
   });
   it("a user's switch rows (written last in this file, after the history checks) are listed as kind, key and digest only, with no state", async () => {
     const actor = randomUUID();

@@ -15,8 +15,9 @@ export type Diagnostics = {
   /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; null on a database from before it. */
   god_record?: { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
     first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | null;
-    /** A restore below the newest backup's head (S1): the check is not passed. */
-    warning?: { reason: "restore_below_backup"; restore_seq: number; newest_backup: string; newest_seq: number | null; differences: number } } | null;
+    /** Warnings the operator must see (the check is not passed): newer backups the anchor passed over, a restore a later backup contradicts. */
+    warnings?: Array<{ reason: "newest_backup_unusable"; newest_backup: string; anchor_backup: string | null; passed_over: number }
+      | { reason: "restore_below_backup"; restores: Array<{ restore_seq: number; backup: string; later_checked: number; differences: number }> }> } | null;
 };
 export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check;
   /** The Blob store holding the backups, and the installation's identity there (T-GOD02-06): the GOD record's anchor. */

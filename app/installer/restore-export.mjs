@@ -211,8 +211,9 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
 
 /** The restore's GOD record entry (T-GOD02-06; REQ-GOD-06 kind restore, REQ-GOD-07; migration 0150), in the load's transaction once
  *  the check passed: it cites the backup (its identity and export id), its manifest's SHA-256 and the head the manifest records,
- *  which record_god_restore requires to be the restored record's head. The checks then use that head as their anchor while the
- *  entry is later than the newest backup and the store holds the cited manifest with the same head (app/installer/god-anchor.mjs).
+ *  which record_god_restore requires to be the restored record's head. Every check confirms the entry on every run: the store must
+ *  hold the cited manifest with that digest and head, or the entry is a break; while the entry is later than the newest backup, its
+ *  head is the anchor (app/installer/god-anchor.mjs).
  *  Appended as an ordinary write (the replica mode of the load is ended first), so the entry's event is published. Returns the
  *  entry's seq, or null when the target has no GOD record or the manifest records no head (a backup made before 0150). */
 async function appendRestoreEntry(db, manifest, digest) {

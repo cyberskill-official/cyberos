@@ -381,6 +381,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the trigger function that records the GOD record's head, and for the complete project archive its check, in an export's manifest" },
   { kind: "function", object: "public.export_project_archive(uuid, uuid, uuid, jsonb)", since: "0150",
     reason: "the complete project archive with the GOD record's anchor (REQ-GOD-07); the service role's, called by the exports route with the actor" },
+  { kind: "function", object: "public.export_project_archive(uuid, uuid, uuid)", since: "0150",
+    reason: "the complete project archive without the GOD record's anchor; since 0150 no role's, the service role's neither: called only by the four-argument export_project_archive as definer (review round 1, L4)" },
   { kind: "function", object: "public.export_god_record(uuid, jsonb)", since: "0150",
     reason: "the GOD record export for the organization owner and every current holder (REQ-GOD-07, -08); the service role's, called by the export route with the actor" },
   { kind: "function", object: "public.record_god_restore(text, text, bigint, text)", since: "0150",

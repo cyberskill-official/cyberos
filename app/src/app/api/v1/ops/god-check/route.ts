@@ -2,10 +2,12 @@
 // plan §6 row GOD-03; R-56; migration 0150): reads the anchor outside the database (the newest backup manifest's head in the Blob
 // store, or the head a confirmed restore entry cites; app/installer/god-anchor.mjs), verifies the chain from the first entry against
 // it (god_record_check) and raises the operators' critical alert on a break, naming the first entry that does not match; a clean run
-// sends a heartbeat with the head. Without the Blob token there is no anchor and the heartbeat says so. The core's job: it runs
+// sends a heartbeat with the head. Without the Blob token there is no anchor and the heartbeat says so. A warning an operator must see
+// (newer backups passed over, a restore a later backup contradicts: god-anchor.mjs) and a check that could not run are never a heartbeat. The core's job: it runs
 // whatever a module's state (modules.ts). Scheduled nightly at 19:30 UTC (02:30 Saigon) by app/vercel.json, after the journal
 // check. The shared job gate (_jobGate.ts): the scheduler's secret, else 401; a service identity 403 `[job:scheduler_only]` (the
-// way past it, a usable run_job act, is the gate's, T-GOD02-04). A break answers 500 so the scheduler's log marks the run failed.
+// way past it, a usable run_job act, is the gate's, T-GOD02-04). A break, a warning or a check that could not run answers 500 so the
+// scheduler's log marks the run failed.
 import { NextResponse } from "next/server";
 import { runtimeEnv } from "@/config/installation";
 import { transitionClient } from "@/db/server";
@@ -23,6 +25,6 @@ export const GET = (req: Request) => handle(req, async () => {
   const configured = mirrorConfigured();
   const r = await runGodCheck(transitionClient(), notifierFromEnv(), {
     store: configured ? vercelBlobExportStore() : null, identity: configured ? headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null });
-  // a break, or a restore below the newest backup's head (S1), answers 500 so the scheduler's log marks the run for an operator
-  return NextResponse.json(r, { status: r.ok && !r.warning ? 200 : 500, headers: { "cache-control": "no-store" } });
+  // a break, a warning or a check that could not run answers 500 so the scheduler's log marks the run for an operator
+  return NextResponse.json(r, { status: r.ok && !("warnings" in r) ? 200 : 500, headers: { "cache-control": "no-store" } });
 });
