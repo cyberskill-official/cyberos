@@ -247,10 +247,14 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'role_holder_person_only'`);
     expect(src).toMatch(/\[core:not_admitted\]/);
     expect(src).not.toMatch(/god_set_aside|god_act|is_current_god/);
-    const triggers = await q<{ tbl: string; enabled: string }>(`select t.tgrelid::regclass::text as tbl, t.tgenabled::text as enabled from pg_trigger t
-      join pg_proc p on p.oid = t.tgfoid where p.proname = 'role_holder_person_only' and not t.tgisinternal order by 1`);
+    const triggers = await q<{ tbl: string; enabled: string; def: string }>(`select t.tgrelid::regclass::text as tbl, t.tgenabled::text as enabled,
+      pg_get_triggerdef(t.oid) as def from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where p.proname = 'role_holder_person_only' and not t.tgisinternal order by 1`);
     expect(triggers.map((t) => t.tbl)).toEqual(["approver_assignments", "evidence_reviewer_designations", "memberships", "org_admins"]);
-    for (const t of triggers) expect(t.enabled, t.tbl).not.toBe("D");
+    for (const t of triggers) {
+      expect(t.enabled, t.tbl).toBe("O");   // enabled in the default (origin) mode, as the other triggers on these tables
+      expect(t.def, t.tbl).toBe(`CREATE TRIGGER ${t.tbl}_person_only BEFORE INSERT OR UPDATE OF user_id ON public.${t.tbl} FOR EACH ROW EXECUTE FUNCTION role_holder_person_only()`);
+    }
   });
   it("the service role writes no holding row (T-GOD02-01 review round 1, L7); only the functions do, and they always record", async () => {
     await asRole(db, "service_role", async () => {

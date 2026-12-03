@@ -138,7 +138,9 @@ type RuleText = { sentence: string; undo: string };
  *  One exception: the four role_holder_person_only triggers (0147, on org_admins, memberships, approver_assignments and
  *  evidence_reviewer_designations) raise `[core:not_admitted]` for a row naming a service identity, and they are never wrapped by
  *  god_set_aside in T-GOD02-04 and never set aside by a GOD act: an identity is never admitted, so never S and never a member or
- *  role holder (REQ-GOD-02, REQ-DIST-07; review round 2, M-a). tests/god_grants.test.ts checks the trigger calls no god_set_aside. */
+ *  role holder (REQ-GOD-02, REQ-DIST-07; review round 2, M-a). tests/god_grants.test.ts checks the trigger calls no god_set_aside.
+ *  So a GOD act's statement naming core:not_admitted never covers a write to org_admins, memberships, approver_assignments or
+ *  evidence_reviewer_designations: it covers only the actor refusals above (review round 3, L3). */
 export const GOD_CORE_CODES = {
   not_owner: "Only the organization owner does this.",
   not_admitted: "Only an admitted person does this.",

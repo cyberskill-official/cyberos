@@ -231,6 +231,9 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);
     }
+    // grant_god's refusal of the statement with a person's grant (0147; review round 3, L1)
+    expect(plain("the standing statement goes with a grant to an agent or service identity; a person is granted GOD without it").text)
+      .toBe("the standing statement goes with a grant to an agent or service identity; a person is granted the override right without it");
   });
   it("plain() moves only the SDD process's own ids; a package's criterion ids stay as written", () => {
     expect(plain("criterion C-1 has no task; see D-2 and U-3")).toEqual({ text: "criterion C-1 has no task; see D-2 and U-3", refs: [] });
