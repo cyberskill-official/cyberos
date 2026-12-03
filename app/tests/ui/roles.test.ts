@@ -37,8 +37,8 @@ describe("arrange: up front and behind More (REQ-DAY-02's table)", () => {
     expect(arrange("draft", ["member"], { ai: true }).more).toEqual([]);
     expect(arrange("frame", ["member"]).more).toEqual(["My workstation"]);
     expect(arrange("frame", ["member"], { workstation: true }).more).toEqual([]);
-    expect(arrange("organization", ["organization-owner"])).toEqual({ upFront: ["People", "Projects"], more: ["AI", "Maintenance"] });
-    expect(arrange("organization", ["organization-owner"], { profile: true, maintenance: true }).more).toEqual([]);
+    expect(arrange("organization", ["organization-owner"])).toEqual({ upFront: ["People", "Projects"], more: ["AI", "Maintenance", "Modules"] });
+    expect(arrange("organization", ["organization-owner"], { profile: true, maintenance: true }).more).toEqual(["Modules"]);   // T-MOD01-02: no condition brings it up front
   });
   it("a role the screen does not list leaves everything up front (the rule-override holder: unchanged)", () => {
     expect(arrange("project", ["rule-override"]).more).toEqual([]);
@@ -79,7 +79,7 @@ describe("the screens read the one table (REQ-DAY-02)", () => {
   it("each screen's tab labels are the table's entries for that screen", () => {
     expect(projectTabs("p").map((t) => t.label)).toEqual(LAYOUT_ENTRIES.project);
     expect(src("app/projects/[projectId]/packages/[packageId]/page.tsx")).toContain('[["plan", "Plan"], ["work", "Work"], ["deliveries", "Deliveries"], ["history", "History"]]');
-    expect(src("app/admin/page.tsx")).toContain('[["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"]]');
+    expect(src("app/admin/page.tsx")).toContain('[["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]]');
   });
 });
 

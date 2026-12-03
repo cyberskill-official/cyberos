@@ -240,4 +240,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the operator's installer command notices verify only (installer/notices.mjs), after the provider accepted its test message" },
   { kind: "function", object: "public.mail_status()", since: "0137",
     reason: "the installer diagnostics' read of the mail verification time and the job's state, never a setting" },
+  { kind: "table", object: "public.module_switches", since: "0143",
+    reason: "the module switch's history (REQ-MOD-03, ADR-014 point 2); append-only, read only by module_state and written only by set_module_state" },
+  { kind: "function", object: "public.module_state(text)", since: "0143",
+    reason: "the one function that says whether a module is on (DEC-248 clause 2), read by the pages and the guard as the service role" },
+  { kind: "function", object: "public.set_module_state(text, text, uuid, uuid)", since: "0143",
+    reason: "S switches a module on or off, called by the route as the service role (per-call check); a client call would choose its own actor" },
 ];

@@ -2,12 +2,13 @@
 // DEC-248 clause 1; T-MOD01-01). Each module, and the core under the id `core`, which is never switchable, names its screens (page
 // paths), operations (route paths), jobs (`vercel.json` cron paths), record kinds (tables), event kinds, the modules whose stream it
 // reads, and help's glossary terms. tests/modules_declaration.test.ts pins every page file, route file and cron job to exactly one
-// entry; help reads the terms from here (src/ui/help.ts). The database's ids, record-kind triggers and core writers are tested
-// equal to this file once migrations 0143 and 0144 add them (T-MOD01-02, T-MOD01-03).
+// entry; help reads the terms from here (src/ui/help.ts). The database's switchable ids (migration 0143) are tested equal to this
+// file (tests/modules_switch.test.ts, T-MOD01-02); its record-kind triggers and core writers once migration 0144 adds them (T-MOD01-03).
 //
 // A path pattern is exact, segment by segment, where a `[name]` segment stands for any one segment; a pattern ending in `/*` also
 // covers every path below it. The screens, operations and jobs of the entries never overlap: each path matches one pattern at most.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DomainError, fromPostgres } from "@/domain/errors";
 import { TERMS, type Term } from "@/ui/terms";
 
 /** A module's state (REQ-MOD-03). No stored switch means the default, which only the database's `module_state` knows (ADR-014 point 2). */
@@ -20,6 +21,10 @@ export const MODULE_CODES = ["module_off", "not_owner", "stream_not_permitted"] 
 export type ModuleCode = (typeof MODULE_CODES)[number];
 /** The bracketed code a refusal of an off module carries, naming the module and its state (AC-85). */
 export const moduleOffCode = (id: string) => `[module:${id}:off]`;
+/** A module refusal's sentence and who clears it, shown for the code the response carries (REQ-MOD-03; DEC-248 clause 4). */
+export const MODULE_CODE_TEXT = {
+  not_owner: { sentence: "Only the organization owner switches a module on or off.", clears: "The organization owner, on the Organization screen's Modules tab." },
+} as const satisfies Partial<Record<ModuleCode, { sentence: string; clears: string }>>;
 
 /** What publishes an event kind (ADR-015 point 2): the insert of a record of the kind, optionally only where columns hold the
  *  given values, or the change of one column to a value (`to`) or from null to any value (`set`); or a database function itself. */
@@ -64,6 +69,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
     "/api/v1/admin/maintenance",
+    "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
   ],
@@ -73,6 +79,8 @@ const CORE: ModuleEntry = {
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
     "mirror_parity_runs",
+    "provider_keys",                    // the AI tab is the core's (Gate 1 answer Q-c (a)), and its key routes write this table
+    "module_switches",                  // the switch's history (migration 0143)
   ],
   eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
   readsStreamOf: [],
@@ -108,8 +116,7 @@ const SDD: ModuleEntry = {
     "finding_resolutions", "proofs", "deliveries", "progress_reports", "lessons", "capability_reconciliations", "coverage_units",
     "releases", "release_items", "adapter_configs", "adapter_migrations", "exports", "journal", "bootstrap_loads",
     "bootstrap_provenance", "recovery_claims", "recovery_imports", "object_uploads", "object_bindings", "object_access_log",
-    "devices", "device_attestations", "pairing_codes", "pairing_failures", "project_profiles", "provider_keys",
-    "provider_key_events", "inference_jobs", "allowance_reservations", "sent_notices", "notice_observations",
+    "devices", "device_attestations", "pairing_codes", "pairing_failures", "project_profiles", "provider_key_events", "inference_jobs", "allowance_reservations", "sent_notices", "notice_observations",
     "person_notice_settings",
   ],
   // REQ-MOD-08: a revision made ready, the gate verdicts, a delivery version submitted, an assessment, a regeneration proof, a
@@ -178,4 +185,13 @@ export async function moduleStates(db: SupabaseClient, ids: readonly string[]): 
     out[ids[i]] = r.data as ModuleState;
   }
   return out;
+}
+
+/** S switches a module on or off (set_module_state, migration 0143; the authority is there, this module carries none). The answer
+ *  names the state the server holds after the call: `set` with the new state, or `unchanged` when it already was. */
+export async function setModuleState(db: SupabaseClient, a: { module: string; state: unknown; actorId: string; requestId: string }) {
+  if (!(MODULE_STATES as readonly unknown[]).includes(a.state)) throw new DomainError("UNPROCESSABLE", "state must be on or off");
+  const { data, error } = await db.rpc("set_module_state", { p_module: a.module, p_state: a.state, p_actor: a.actorId, p_request_id: a.requestId });
+  if (error) throw fromPostgres(error);
+  return data as { status: "set" | "unchanged"; module: string; state: ModuleState; set_at?: string };
 }

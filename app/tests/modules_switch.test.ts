@@ -1,0 +1,140 @@
+// T-MOD01-02 deciding evidence, plan §6 rows MOD-02 and 85, the database part (spec REQ-MOD-03, REQ-MOD-09, AC-MOD-02, AC-85;
+// ADR-014 point 2; DEC-248 clauses 1 to 3; migration 0143): the database's switchable module ids equal the declaration's
+// (app/src/domain/modules.ts; the record-kind half waits for migration 0144, T-MOD01-03); module_state is the one function that
+// says whether a module is on, and the only one that reads module_switches; with no row, `sdd` reads on and `evolve` off, on a
+// fresh installation and on one upgraded from the release before (the migrations up to 0142, with records); only S switches
+// (set_module_state refuses `[module:not_owner]` for a member, an approver, a GOD holder who is not S and an unadmitted user, and
+// stores nothing); each change is one history row with actor and time; an unchanged state writes nothing; the history is
+// append-only; no client role holds anything on the table or the functions.
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { open, openLocalAt, seed, U, type Db } from "./db";
+import { MODULES, MODULE_STATES, switchableIds } from "@/domain/modules";
+
+const APP = join(__dirname, "..");
+const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
+/** Each function of the snapshot with its final definition (the snapshot prints one per name). */
+const functionBodies = new Map([...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$;/gm)].map((m) => [m[1], m[2]]));
+
+let db: Db; let approver: string; let god: string;
+const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
+const count = async (where = "true") => (await q<{ n: number }>(`select count(*)::int as n from module_switches where ${where}`))[0].n;
+const state = async (m: string) => (await q<{ s: string }>(`select module_state($1) as s`, [m]))[0].s;
+const setState = async (m: string, s: string, actor: string, rid = randomUUID()) =>
+  (await q<{ r: Record<string, unknown> }>(`select set_module_state($1, $2, $3, $4) as r`, [m, s, actor, rid]))[0].r;
+
+beforeAll(async () => {
+  db = await open(); await seed(db);
+  approver = randomUUID(); god = randomUUID();
+  await q(`insert into users (id, email, admitted_at) values ($1, 'approver3@example.test', now()), ($2, 'god3@example.test', now())`, [approver, god]);
+  const p = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Modules', $1) returning id`, [U.stephen]))[0].id;
+  await q(`select appoint_approver($1, $2, $3, $4)`, [p, approver, U.stephen, randomUUID()]);
+  await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [god, U.stephen]);
+});
+
+describe("the database's module ids equal the declaration (AC-85; DEC-248 clause 1)", () => {
+  it("the check constraint on module_switches lists exactly the switchable ids of the declaration", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'module_switches_module_check'`))[0].d;
+    const ids = [...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+    expect(ids.sort()).toEqual(switchableIds().sort());
+    const st = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'module_switches_state_check'`))[0].d;
+    expect([...st.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort()).toEqual([...MODULE_STATES].sort());
+  });
+  it("module_state answers for each switchable id and for no other: the core and an undeclared id are not found", async () => {
+    for (const id of switchableIds()) expect(MODULE_STATES, id).toContain(await state(id));
+    for (const id of [...MODULES.filter((m) => !m.switchable).map((m) => m.id), "rehearsal", "SDD", ""])
+      await expect(q(`select module_state($1)`, [id]), id).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(q(`select module_state(null)`)).rejects.toThrow(/ERR_NOT_FOUND/);
+  });
+});
+
+describe("the defaults by absence (REQ-MOD-03, AC-MOD-02; plan §22)", () => {
+  it("a fresh installation has no history row and reads sdd on and evolve off", async () => {
+    expect(await count()).toBe(0);
+    expect([await state("sdd"), await state("evolve")]).toEqual(["on", "off"]);
+  });
+  it("an installation of the release before, with records, upgraded by 0143 reads the same with no history row", async () => {
+    const old = await openLocalAt("0142");
+    try {
+      await seed(old);
+      expect((await old.query<{ n: number }>(`select count(*)::int as n from projects`)).rows[0].n).toBeGreaterThan(0);
+      await old.exec(readFileSync(join(APP, "supabase/migrations/0143_module_switch.sql"), "utf8"));
+      expect((await old.query<{ n: number }>(`select count(*)::int as n from module_switches`)).rows[0].n).toBe(0);
+      const read = async (m: string) => (await old.query<{ s: string }>(`select module_state($1) as s`, [m])).rows[0].s;
+      expect([await read("sdd"), await read("evolve")]).toEqual(["on", "off"]);
+    } finally { await old.close(); }
+  });
+  it("nothing but module_state decides the default: no other function reads module_switches, and set_module_state only writes it", () => {
+    const readers = [...functionBodies].filter(([, body]) => /\bmodule_switches\b/.test(body)).map(([name]) => name).sort();
+    expect(readers).toEqual(["module_state", "set_module_state"]);
+    expect(functionBodies.get("set_module_state")).not.toMatch(/\bfrom\s+module_switches\b/i);
+    expect(functionBodies.get("set_module_state")).toMatch(/v_current := module_state\(p_module\)/);
+  });
+});
+
+describe("only S switches (REQ-MOD-03, AC-MOD-02)", () => {
+  it("a member, an approver, a GOD holder who is not S, an unadmitted user and no one are refused [module:not_owner], storing nothing", async () => {
+    for (const who of [U.demo, approver, god, U.pending, U.outsider, null])
+      for (const m of ["sdd", "evolve"]) for (const s of ["on", "off"])
+        await expect(q(`select set_module_state($1, $2, $3, $4)`, [m, s, who, randomUUID()]), `${who} ${m} ${s}`)
+          .rejects.toThrow(/ERR_FORBIDDEN: \[module:not_owner\] Only the organization owner switches a module on or off\./);
+    expect(await count()).toBe(0);
+    expect((await q<{ n: number }>(`select count(*)::int as n from request_log where operation = 'set_module_state'`))[0].n).toBe(0);
+  });
+  it("S switches: each change one history row with actor and time; an unchanged state writes nothing; a replay answers the same", async () => {
+    const off = await setState("sdd", "off", U.stephen);
+    expect([off.status, off.module, off.state]).toEqual(["set", "sdd", "off"]);
+    expect(await state("sdd")).toBe("off");
+    expect(await setState("sdd", "off", U.stephen)).toEqual({ status: "unchanged", module: "sdd", state: "off" });
+    expect(await setState("evolve", "off", U.stephen)).toEqual({ status: "unchanged", module: "evolve", state: "off" });   // its default
+    expect(await count()).toBe(1);
+    const rid = randomUUID();
+    const on = await setState("sdd", "on", U.stephen, rid);
+    expect(await setState("sdd", "on", U.stephen, rid)).toEqual(on);
+    const ev = await setState("evolve", "on", U.stephen);
+    expect([ev.status, ev.state, await state("evolve"), await state("sdd")]).toEqual(["set", "on", "on", "on"]);
+    const rows = await q<{ module: string; state: string; set_by: string; at: boolean }>(`select module, state, set_by, set_at is not null as at from module_switches order by set_at`);
+    expect(rows).toEqual([{ module: "sdd", state: "off", set_by: U.stephen, at: true }, { module: "sdd", state: "on", set_by: U.stephen, at: true },
+      { module: "evolve", state: "on", set_by: U.stephen, at: true }]);
+    expect((await q<{ n: number }>(`select count(*)::int as n from request_log where operation = 'set_module_state'`))[0].n).toBe(3);
+    await setState("evolve", "off", U.stephen);   // back to the defaults' states for the files that follow
+  });
+  it("S is refused a module that is not switchable (not found) and a state other than on or off (unprocessable)", async () => {
+    await expect(setState("core", "off", U.stephen)).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(setState("rehearsal", "on", U.stephen)).rejects.toThrow(/ERR_NOT_FOUND/);
+    for (const s of ["ON", "", "paused"]) await expect(setState("sdd", s, U.stephen)).rejects.toThrow(/ERR_UNPROCESSABLE: state must be on or off/);
+    await expect(q(`select set_module_state('sdd', null, $1, $2)`, [U.stephen, randomUUID()])).rejects.toThrow(/ERR_UNPROCESSABLE/);
+  });
+});
+
+describe("the history is append-only and the server's alone (ADR-014 point 2)", () => {
+  it("no update, delete or truncate, even by the table's owner", async () => {
+    const n = await count();
+    await expect(q(`update module_switches set state = 'off'`)).rejects.toThrow();
+    await expect(q(`delete from module_switches`)).rejects.toThrow();
+    await expect(q(`truncate module_switches`)).rejects.toThrow();
+    expect(await count()).toBe(n);
+  });
+  it("no client role holds a privilege on the table or the functions, and the service role reads the table only through module_state", async () => {
+    for (const role of ["anon", "authenticated", "service_role"])
+      for (const priv of ["select", "insert", "update", "delete", "truncate"])
+        expect((await q<{ ok: boolean }>(`select has_table_privilege($1, 'public.module_switches', $2) as ok`, [role, priv]))[0].ok, `${role} ${priv}`).toBe(false);
+    for (const fn of ["module_state(text)", "set_module_state(text, text, uuid, uuid)"]) {
+      for (const role of ["anon", "authenticated"])
+        expect((await q<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, `public.${fn}`]))[0].ok, `${role} ${fn}`).toBe(false);
+      expect((await q<{ ok: boolean }>(`select has_function_privilege('service_role', $1, 'execute') as ok`, [`public.${fn}`]))[0].ok, fn).toBe(true);
+    }
+    expect((await q<{ rls: boolean }>(`select relrowsecurity as rls from pg_class where oid = 'public.module_switches'::regclass`))[0].rls).toBe(true);
+    expect((await q<{ n: number }>(`select count(*)::int as n from pg_policies where tablename = 'module_switches'`))[0].n).toBe(0);
+  });
+  it("set_module_state carries the maintenance guard first: while recovery is in progress S's switch is refused and nothing is stored", async () => {
+    const n = await count();
+    await q(`select set_maintenance(true, 'module drill', $1, $2)`, [U.stephen, randomUUID()]);
+    try { await expect(setState("sdd", "off", U.stephen)).rejects.toThrow(/ERR_MAINTENANCE/); }
+    finally { await q(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]); }
+    expect(await count()).toBe(n);
+    expect(await state("sdd")).toBe("on");   // reads keep working
+  });
+});
