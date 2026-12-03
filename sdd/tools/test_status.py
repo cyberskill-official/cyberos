@@ -1394,7 +1394,13 @@ class StatusCheck(unittest.TestCase):
                  ("statement citing a missing root-level file with a digest", f"risks: see RISKS {digest}", r"names RISKS under risks:, which is not a file committed at HEAD"),
                  ("statement citing a missing path with a digest", f"risks: stated in sdd/records/evidence/god-risks.md {digest}", r"names sdd/records/evidence/god-risks\.md under risks:, which is not a file committed at HEAD"),
                  ("statement citing a missing path in backticks with a digest", f"risks: (see `sdd/records/evidence/god-risks.md` SHA-256 {digest})", r"names sdd/records/evidence/god-risks\.md under risks:, which is not a file committed at HEAD"),
-                 ("statement citing a file, its digest labelled SHA-256", f"risks: as {rel} SHA-256 {digest} states", None))
+                 ("statement citing a file, its digest labelled SHA-256", f"risks: as {rel} SHA-256 {digest} states", None),
+                 # L-2 (review round 8): a hex word is never a cited path; a SHA-256 label cites the word before it
+                 ("statement giving a SHA-512", f"risks: the pack's sha512 {'a' * 128} is stated in the release notes", None),
+                 ("statement giving a 65-hex key", f"risks: the key {'a' * 65} is rotated after the override", None),
+                 ("statement citing a missing path, a comma before its label", f"risks: see missing/x.md, SHA-256 {digest}", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),
+                 # L-3 (review round 8): a backtick may open the digest
+                 ("missing path with its digest in backticks", f"risks: missing/x.md `{digest}`", r"names missing/x\.md under risks:, which is not a file committed at HEAD"))
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)

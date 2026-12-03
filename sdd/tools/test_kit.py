@@ -764,11 +764,12 @@ class Kit(unittest.TestCase):
         code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
         with self.assertRaises(SystemExit): sdd_init.adopt(legacy, VALUES, out=QUIET)   # already adopted: configure, not adopt
 
-    def test_the_adopting_pull_request_passes_the_gate(self):   # T-GOD02-07 review round 7, H-1
+    def adopting_merge(self, name, then=()):
         """The pull request that adopts the kit (docs/guide/kit.md section 7) in the gate's shape: HEAD is the merge ref of
-        the base branch's tip (no sdd/sdd.toml) and the adopting commit, GitHub Actions on that checkout, event
-        pull_request. enforcement.god_risks_from_dec stays 0 (off, by default), so the run passes with a warning."""
-        legacy = self.tmp / "adopting"; (legacy / "src").mkdir(parents=True)
+        the base branch's tip (no sdd/sdd.toml) and the adopting branch, each of `then` (a function of the repository,
+        returning a commit message) committed after the adoption. Returns status.py --check's exit code and output as the
+        gate's pull-request run (GitHub Actions on that checkout) and the commits of `then`."""
+        legacy = self.tmp / name; (legacy / "src").mkdir(parents=True)
         (legacy / "src/a.py").write_text("x = 1\n", encoding="utf-8")
         git(legacy, "init", "-q", "-b", "main"); git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "legacy")
         tip = git(legacy, "rev-parse", "HEAD")
@@ -776,6 +777,10 @@ class Kit(unittest.TestCase):
         git(legacy, "checkout", "-q", "-b", "adopt-kit")
         sdd_init.adopt(legacy, {**VALUES, "impl_dir": "src", "migrations": "none"}, out=QUIET)
         git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "sdd: adopt the kit")
+        commits = []
+        for step in then:
+            msg = step(legacy); git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", msg)
+            commits.append(git(legacy, "rev-parse", "HEAD"))
         git(legacy, "checkout", "-q", "--detach", tip)
         git(legacy, *IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "adopt-kit")
         self.assertEqual(git(legacy, "rev-parse", "HEAD^1"), tip)
@@ -783,11 +788,32 @@ class Kit(unittest.TestCase):
         env.update(SDD_ROOT=str(legacy), GITHUB_ACTIONS="true", GITHUB_WORKSPACE=str(legacy), GITHUB_EVENT_NAME="pull_request",
                    GITHUB_BASE_REF="main")
         r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], env=env, capture_output=True, text=True, timeout=120)
-        out = r.stdout + r.stderr
-        self.assertEqual(r.returncode, 0, out[-3000:])
+        return r.returncode, r.stdout + r.stderr, commits
+
+    def test_the_adopting_pull_request_passes_the_gate(self):   # T-GOD02-07 review round 7, H-1
+        """enforcement.god_risks_from_dec stays 0 (off, by default), so the adopting pull request passes with a warning."""
+        code, out, _ = self.adopting_merge("adopting")
+        self.assertEqual(code, 0, out[-3000:])
         self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch main is taken"
                               r" from this change's own configuration .* no commit since the base sets enforcement\.god_risks_from_dec above 0")
         self.assertNotRegex(out, r"WARNING: GITHUB_ACTIONS is true")   # judged as the gate's own run
+
+    def test_an_unparseable_sdd_toml_that_sets_the_key_counts_as_setting_it(self):   # T-GOD02-07 review round 8, L-4
+        """A version of sdd/sdd.toml that is not valid TOML but has a line setting enforcement.god_risks_from_dec above 0
+        counts as setting the key (fail closed): the adopting pull request whose branch held such a version, cleared since,
+        fails the gate, naming that commit."""
+        kept = {}
+        def broken(repo):
+            cfg = repo / "sdd/sdd.toml"; kept["t"] = cfg.read_text(encoding="utf-8")
+            cfg.write_text(kept["t"] + "\ngod_risks_from_dec = 7\nthis is = = not toml\n", encoding="utf-8")
+            return "the key 7, the file not TOML"
+        def fixed(repo):
+            (repo / "sdd/sdd.toml").write_text(kept["t"], encoding="utf-8")
+            return "the file as adopted again"
+        code, out, (bad, _) = self.adopting_merge("adopting-unparseable", (broken, fixed))
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertRegex(out, rf"FAIL — the base [0-9a-f]{{12}} holds no readable sdd/sdd\.toml, but commit {bad[:12]} since it sets"
+                              r" enforcement\.god_risks_from_dec = 7")
 
     def test_the_whole_repository_may_be_the_implementation(self):   # DEC-115: gam's implementation is its root
         self.assertEqual(sdd_init.parse("dir_root", "."), "."); self.assertEqual(sdd_init.parse("dir_root", "./"), ".")

@@ -618,10 +618,10 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
 #   change whose sdd.toml names another branch fails (it cannot pass its own check: it is merged by an owner bypass and
 #   recorded by a decision row in an analyst session), and the base is found again from the base's value;
-# - when the base holds no readable sdd.toml, neither the working branch nor the key is taken from the change: a gate run
-#   fails when any commit base..HEAD sets god_risks_from_dec above 0 (a head descended from a line that set the key, the
-#   same owner-bypass route), and otherwise warns, so a kit project's adopting pull request (key 0, off, by default)
-#   passes; a local run warns (review rounds 6 and 7, H-1);
+# - when the base holds no readable sdd.toml, the working branch and the key are the change's own; a gate run fails when
+#   any commit base..HEAD sets god_risks_from_dec above 0 (a change from a line that set it, or an adoption that sets it:
+#   adopt with 0 and set the key in a later pull request); otherwise it warns, so the adopting pull request (key 0 by
+#   default) passes; a local run warns (review rounds 6, 7 and 8, H-1, M-1);
 # - in every case the base lies on the first-parent line of refs/remotes/origin/<working> when that ref exists (the gate
 #   fails when it does not). When no ref of the working branch shares a commit with HEAD, the base is HEAD itself and a
 #   local run warns of it (the branch's own history before HEAD is then not told from its base); the gate fails.
@@ -650,9 +650,14 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # (3) on a branch that diverged from its upstream, rows pushed from elsewhere and not yet merged read as removed.
 # (4) the gate trusts the base branch's own history: a base branch made by a plain push outside the working branch (a
 #     push to another branch runs no check of its history) is not checked, so a pull request into it is judged against
-#     whatever working branch and key floor its tip's sdd.toml and first-parent line give (review round 7, H-2). The fix
-#     is a workflow change (a base-branch check on the gate job, and pull_request types including edited, so a retarget
-#     re-runs it), an open item that needs a code owner's review.
+#     whatever working branch and key floor its tip's sdd.toml and first-parent line give (review round 7, H-2); when that
+#     tip holds no sdd.toml the change names the working branch, and a commit setting the key reachable only through the
+#     base's non-first parents is not read (review round 8, L-1). The kit's own gate template (sdd/tools/templates/
+#     sdd-gate.yml) closes this with a base-branch check and pull_request types including edited, so a retarget re-runs
+#     it; this repository's .github/workflows/sdd-gate.yml lacks both today, an open item that needs a code owner's
+#     review (review round 8, M-2).
+# (5) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") is not
+#     read as one path: its digest cites the part after that character, or nothing (review round 8, L-3).
 SEPARATORS = re.compile(r"[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")   # str.splitlines() breaks there, git does not
 def text_log(path, *revs):
     """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
@@ -682,10 +687,13 @@ RISKS = re.compile(r"(?<![\w-])risks:[ \t]*((?:\\\||[^|])*)", re.I)   # to the e
 RISKS_OF = re.compile(r"(?<![\w-])risks-of:(DEC-\d+)(?!\d)")   # a correction stating the risks of that GOD row
 PATH_ = r"`?((?:[\w.-]+/+)+[\w.-]+\.[A-Za-z0-9]+)`?"   # a nested path with a file extension: a path even when no file is there
 WORD_ = r"`?((?:[\w.-]+/+)*[\w.-]*\w)`?"   # any word: a path when the commit holds that file, at the root or without an extension too (L-1)
-DIGEST_ = r"[ \t]*\(?[ \t]*(?:sha-?256[ \t]*:?[ \t]*)?([0-9a-fA-F]{64})(?![0-9a-zA-Z])"
+DIGEST_ = r"[ \t]*\(?[ \t]*(?:sha-?256[ \t]*:?[ \t]*)?`?([0-9a-fA-F]{64})(?![0-9a-zA-Z])"   # a backtick may open it (L-3)
 RISK_FILE = re.compile(PATH_ + DIGEST_, re.I)
 RISK_WORD_FILE = re.compile(WORD_ + DIGEST_, re.I)
 RISK_WORD = re.compile(r"(?<![\w./-])" + WORD_)
+RISK_HEX = re.compile(r"[0-9a-fA-F]+")   # a digest or other hex string: never a cited path mid-text (review round 8, L-2)
+RISK_LABEL = re.compile(r"sha-?256", re.I)   # a SHA-256 label: the citation is of the word before it (review round 8, L-2)
+RISK_LABEL_GAP = re.compile(r"[ \t]*[,;:]?[ \t]*\(?[ \t]*")   # what may stand between a cited word and its label
 RISK_PLACEHOLDER = {"none", "n/a", "na", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026"}
 def at_name(at): return "HEAD" if at == "HEAD" else f"commit {at[:12]}"
 def risk_file_problem(rel_, digest, at="HEAD"):
@@ -708,10 +716,21 @@ def risks_problem(line, at="HEAD"):
         return f"has risks: with no statement after it ({short(text, 40)!r})"
     # a statement naming a file committed there gives its digest right after it; any word directly followed by a digest
     # mid-text is a citation too, so a missing or uncommitted file fails there as at the start (review round 7, L-1)
-    end = 0
+    # A hex word is never a path (a SHA-512 or a longer key is no citation); a SHA-256 label directly followed by a digest
+    # cites the word before it (`see x.md, SHA-256 <hex>`), never itself (review round 8, L-2)
+    end, before = 0, None
     for p in RISK_WORD.finditer(text):
+        prev, before = before, p
         if p.start() < end: continue   # inside a citation already read (its digest, a SHA-256 label)
+        if RISK_HEX.fullmatch(p.group(1)): continue
         cited = RISK_WORD_FILE.match(text, p.start())
+        if RISK_LABEL.fullmatch(p.group(1)):
+            if cited and prev and prev.start() >= end and not RISK_HEX.fullmatch(prev.group(1)) \
+                    and RISK_LABEL_GAP.fullmatch(text, prev.end(), p.start()):
+                why = risk_file_problem(prev.group(1), cited.group(2), at)
+                if why: return why
+            if cited: end = cited.end()
+            continue
         if cited:
             why = risk_file_problem(cited.group(1), cited.group(2), at)
             if why: return why
@@ -781,7 +800,15 @@ def first_key_set(*revs):
     for c, blob in zip(commits, blobs):
         if blob is None: continue
         try: data = loads(blob.decode("utf-8"))
-        except Exception: continue
+        except Exception:
+            # a version that does not parse sets the key when any line of it does, in any table (fail closed, review
+            # round 8, L-4)
+            t = blob.decode("utf-8", "replace")
+            k = re.search(r"(?m)^\s*god_risks_from_dec\s*=\s*([1-9][0-9]*)", t)
+            if k:
+                d = re.search(r"(?m)^\s*decisions\s*=\s*[\"']([^\"'\n]*)[\"']", t)
+                return int(k[1]), c, d[1] if d else sdd_config.KIT_DEFAULTS["paths"]["decisions"]
+            continue
         v = (data.get("enforcement") or {}).get("god_risks_from_dec") if isinstance(data.get("enforcement"), dict) else None
         if type(v) is int and v > 0:
             p = data.get("paths") if isinstance(data.get("paths"), dict) else {}
@@ -833,9 +860,10 @@ def god_base():
     source = (wk_source(raw, f"as committed at {where}") if raw is not None else
               wk_source(CFG["implementation"]["branch"], "in this change's own sdd/sdd.toml"))
     if raw is None and CONFIG_REL:
-        # neither the working branch nor the key is ever taken from the change (review round 6, H-1); a commit since the
-        # base that sets the key above 0 means the change descends from a line that enforced it, so a gate run fails;
-        # otherwise (a kit project's adopting pull request, the key 0, off, by default) it warns (review round 7, H-1)
+        # the working branch and the key are the change's own; a gate run fails when a commit since the base sets the key
+        # above 0 (a change from a line that set it, or an adoption that sets it: adopt with 0 and set the key in a later
+        # pull request); otherwise it warns, so the adopting pull request (key 0 by default) passes; a local run warns
+        # (review rounds 6, 7 and 8, H-1, M-1)
         set_in = first_key_set(f"{base}..{head}" if base else head)
         if set_in:
             (fail if CI_EVENT in ("pull_request", "push") else warn)(
