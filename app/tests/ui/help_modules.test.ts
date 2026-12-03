@@ -28,7 +28,7 @@ vi.mock("@/db/server", () => {
 import Help from "@/app/help/page";
 import { MODULES } from "@/domain/modules";
 import { TERMS, termId } from "@/ui/terms";
-import { helpTerms, termListed } from "@/ui/help";
+import { helpShows, helpTerms, termListed } from "@/ui/help";
 import { ROLES } from "@/ui/roles";
 import { Term } from "@/ui/Term";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -145,6 +145,16 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
   it("a state the database answers outside on and off is treated as unread", async () => {
     state.states.sdd = "maybe";
     expect(listed(await html())).toEqual([syntheticId]);
+  });
+});
+
+describe("help's one decider (helpShows)", () => {
+  it("says why the journey is hidden: unread for a state that could not be read, off for off, and nothing while SDD is on (review round 7)", () => {
+    expect(helpShows({ sdd: null }).journeyHidden?.why).toBe("unread");
+    expect(helpShows({ sdd: "off" }).journeyHidden?.why).toBe("off");
+    expect(helpShows({ sdd: "on" }).journeyHidden).toBeNull();
+    expect(helpShows({ sdd: "on" }).journey).toBe(true);
+    expect(helpShows({ sdd: "off" }).journey).toBe(false);
   });
 });
 
