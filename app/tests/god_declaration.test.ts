@@ -37,8 +37,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_HOLDER_KINDS]).toEqual(["person", "service"]);
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
-  it("the GOD refusal codes are the eight of REQ-GOD-11, each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["credential_expired", "direction_missing", "god_record_append_only", "not_god_holder",
+  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), each with its plain sentence and who clears it", () => {
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_usable", "credential_expired", "direction_missing", "god_record_append_only", "not_god_holder",
       "not_owner", "standing_statement_missing", "statement_not_approved", "statement_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
@@ -140,7 +140,7 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
     expect([e.code, e.reason]).toEqual(["UNPROCESSABLE", undefined]);
   });
   it("errors.ts declares no GOD code of its own: it imports the check from god.ts", () => {
-    expect(errorsSource).toMatch(/import \{ isGodCode, isGodCoreCode \} from "\.\/god";/);
+    expect(errorsSource).toMatch(/import \{ isGodCode, isGodCoreCode, isGodRouteCode \} from "\.\/god";/);
     const code = errorsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments aside
     for (const c of Object.keys(GOD_CODES)) expect(new RegExp(`["'\`]${c}["'\`]`).test(code), c).toBe(false);
   });

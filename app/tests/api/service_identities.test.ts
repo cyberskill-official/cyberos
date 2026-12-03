@@ -1,19 +1,20 @@
-// T-GOD02-02 deciding evidence, the routes (plan §6 row GOD-01; spec SPEC v0.18 REQ-GOD-02; ADR-016 point 1): S registers a service
-// identity and rotates and retires it through the routes, the credential shown once; the credential, `Authorization: Bearer
+// T-GOD02-02 deciding evidence, the routes (plan §6 row GOD-01; spec SPEC v0.20 REQ-GOD-02; ADR-016 points 1 and 1a): S registers a
+// service identity and rotates and retires it through the routes, the credential shown once; the credential, `Authorization: Bearer
 // cyos_svc_...`, is accepted on every route (an identity holding GOD reaches each one: no route answers it 401), refused 401
 // `credential_expired` when expired, ended by rotation or retirement, 401 when unknown and when the request also carries a person's
 // session; the drafts read answers it 403 with a declared code; and the credential appears in no request_log row and no log line
 // after the suite. Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
 //
-// Open with the analyst (TODO in _lib.ts): what a device route or a job does with an identity actor. Until it is settled a service
-// credential there is refused 401 and nothing runs; the skipped test below names the question.
+// The device routes and the jobs (revision v0.26.2, DEC-366, DEC-367): on a device route the identity is its own connector
+// (tests/api/service_device_routes.test.ts holds its claims), and on every job route the shared gate refuses it
+// `[job:scheduler_only]` until T-GOD02-04 adds the act's use (tests/api/service_job_routes.test.ts); pairing takes no bearer.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
-import { MODULES, moduleOf, pathMatches } from "@/domain/modules";
+import { moduleOf, pathMatches } from "@/domain/modules";
 import { isCredentialShaped } from "@/domain/identities";
 vi.mock("@/db/server", () => serverMock());
 import { SIGN_IN_BY } from "@/app/api/_lib";
@@ -35,9 +36,8 @@ const ROUTES = walk(API).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) 
   return { file, pattern: `/${segs.join("/")}`, path: `/${concrete.join("/")}`, params, src: readFileSync(file, "utf8") };
 });
 const methodsOf = (r: (typeof ROUTES)[number]) => METHODS.filter((m) => new RegExp(`export (const|async function) ${m}\\b`).test(r.src));
-/** The routes whose sign-in is a device's token, none, or the scheduler's: the open question's (TODO in _lib.ts). */
-const deviceOrJob = (p: string) => SIGN_IN_BY.device.some((x) => pathMatches(x, p)) || SIGN_IN_BY.none.some((x) => pathMatches(x, p))
-  || MODULES.some((m) => m.jobs.some((x) => pathMatches(x, p)));
+/** The job routes: each calls the shared gate (_jobGate.ts), which refuses an identity `[job:scheduler_only]` (revision v0.26.2). */
+const isJob = (r: (typeof ROUTES)[number]) => /\bjobGate\(req\)/.test(r.src);
 
 const bearer = (credential: string) => ({ authorization: `Bearer ${credential}` });
 const post = (body: unknown, headers: Record<string, string> = {}, url = "http://test.local/api/v1/admin/identities") =>
@@ -123,19 +123,22 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
     expect(r).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED" } });
     expect(r.body.message).toMatch(/either a session or a service credential, not both/);
   });
-  it("an identity holding GOD reaches every route: none answers it 401, the device routes and jobs aside (the open question)", async () => {
-    const reached: string[] = []; const refused: string[] = [];
+  it("an identity holding GOD reaches every route: none answers it 401; each job route answers it 403 `[job:scheduler_only]` (revision v0.26.2)", async () => {
+    const reached: string[] = []; const refused: string[] = []; const jobs: string[] = [];
     for (const r of ROUTES) for (const method of methodsOf(r)) {
       const mod = await import(/* @vite-ignore */ r.file) as Partial<Record<(typeof METHODS)[number], Handler>>;
       const body = method === "GET" || method === "DELETE" ? undefined : JSON.stringify({ requestId: randomUUID() });
       const out = await asIdentity(credential, (h) => mod[method]!(new Request(`http://test.local${r.path}?requestId=${randomUUID()}`,
         { method, body, headers: { "content-type": "application/json", ...h } }), ctx(r.params)));
-      if (deviceOrJob(r.pattern)) { if (out.status !== 401) refused.push(`${method} ${r.pattern}: ${out.status}`); }
-      else if (out.status === 401) refused.push(`${method} ${r.pattern}: 401 ${JSON.stringify(out.body)}`);
+      if (out.status === 401) refused.push(`${method} ${r.pattern}: 401 ${JSON.stringify(out.body)}`);
+      else if (isJob(r)) { if (out.status !== 403 || out.body?.reason !== "job:scheduler_only") refused.push(`${method} ${r.pattern}: ${out.status}`); else jobs.push(r.pattern); }
       else reached.push(`${method} ${r.pattern}`);
     }
     expect(refused).toEqual([]);
+    expect(jobs.length).toBe(6);
     expect(reached.length).toBeGreaterThan(50);
+    // the device routes among them: the identity reaches each as its own connector (tests/api/service_device_routes.test.ts)
+    for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(reached.some((x) => pathMatches(p, x.split(" ")[1])), p).toBe(true);
   });
   it("the drafts read answers an identity 403 with the declared code (it has no session for the read under RLS)", async () => {
     const r = await asIdentity(credential, (h) => readDraft(new Request(`http://test.local/api/v1/projects/${state.project}/drafts/${randomUUID()}`, { headers: h }),
@@ -147,19 +150,17 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
     as(null); try { await grants(request); } finally { as(U.stephen); }
     expect(request.headers.get("authorization")).toBeNull();
   });
-  it.skip("OPEN QUESTION (with the analyst): what a device route or a job does with an identity actor; until settled such a request is refused 401 and nothing runs", () => {
-    // when the analyst answers, replace the 401 of _lib.ts's TODO and test the answer here
-  });
-  it("a device route and a job refuse the credential 401 today, running nothing (the TODO's fail-closed answer)", async () => {
-    const device = ROUTES.find((r) => SIGN_IN_BY.device.some((x) => pathMatches(x, r.pattern)))!;
+  it("a device route takes it as the identity's own connector, and a job route refuses it 403 `[job:scheduler_only]`, running nothing", async () => {
+    const device = ROUTES.find((r) => r.pattern === "/api/v1/connector/claim")!;
     const job = ROUTES.find((r) => moduleOf(r.pattern, ["jobs"]) !== null)!;
-    for (const r of [device, job]) {
+    const run = async (r: (typeof ROUTES)[number]) => {
       const mod = await import(/* @vite-ignore */ r.file) as Partial<Record<(typeof METHODS)[number], Handler>>;
       const method = methodsOf(r)[0];
-      const out = await asIdentity(credential, (h) => mod[method]!(new Request(`http://test.local${r.path}`, { method, headers: { "content-type": "application/json", ...h },
+      return asIdentity(credential, (h) => mod[method]!(new Request(`http://test.local${r.path}`, { method, headers: { "content-type": "application/json", ...h },
         body: method === "GET" ? undefined : "{}" }), ctx(r.params)));
-      expect(out, r.pattern).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED" } });
-    }
+    };
+    expect(await run(device)).toMatchObject({ status: 200, body: { status: "none" } });
+    expect(await run(job)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "job:scheduler_only" } });
   });
 });
 

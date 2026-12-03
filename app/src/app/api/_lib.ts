@@ -11,14 +11,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
-import { bearer, deviceTokenValid } from "@/domain/connector";
+import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
-import { cronAuthorized } from "@/ops/alerts";
+import { jobGate } from "./_jobGate";
 
 /** How the routes of a switchable module sign their caller in, where it is not the session (the default): the connector's job
- *  routes by the device token (`bearer`), and pairing, which exchanges a one-time code and has no sign-in of its own.
+ *  routes by the device token (`bearer`) or a service identity's credential (the identity as its own connector; revision v0.26.2,
+ *  DEC-367), and pairing, which exchanges a one-time code and has no sign-in of its own (a bearer on it plays no part).
  *  tests/api/modules_off.test.ts checks these against the route files: a route that never calls actor() is listed here. */
 export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } = {
   device: ["/api/v1/connector/claim", "/api/v1/connector/jobs/*"],
@@ -50,27 +51,32 @@ function stripCredential(req: Request) {
   try { req.headers.delete("authorization"); } catch { /* immutable headers: nothing here logs them */ }
 }
 
-/** The service identity's sign-in (REQ-GOD-02; ADR-016 point 1; T-GOD02-02): its credential is accepted on every route, as a
- *  person's session is, and the actor is the identity's users row, passed to the database function, which makes every check: no
- *  admission or membership check is made here for an identity (review round 2, N9). Refused 401: with a person's session on the
- *  same request (ambiguous: whose act it is would be a guess); an unknown credential; an expired or ended one, or one of a retired
- *  identity, `[god:credential_expired]`. Returns whether the request was signed in this way. */
+/** The service identity's sign-in (REQ-GOD-02; ADR-016 points 1 and 1a; T-GOD02-02; revision v0.26.2, DEC-366): its credential is
+ *  accepted on every route, as a person's session is, and the actor is the identity's users row, passed to the database function,
+ *  which makes every check: no admission or membership check is made here for an identity (review round 2, N9). A bearer that
+ *  starts with `cyos_svc_` is a service credential and nothing else, on every route: on a device route the identity is its own
+ *  connector (connectorCaller, never hashed as a device token), on a job route the shared gate refuses it `[job:scheduler_only]`
+ *  (_jobGate.ts, never compared with the scheduler's secret). Pairing takes no bearer: one on it, whatever it holds, plays no part
+ *  and is removed before anything runs. Refused 401: with a person's session on the same request (ambiguous: whose act it is
+ *  would be a guess); an unknown credential; an expired or ended one, or one of a retired identity, `[god:credential_expired]`.
+ *  Returns whether the request was signed in this way. */
 async function serviceActor(req: Request): Promise<boolean> {
+  const path = servedPath(req.url);
+  if (SIGN_IN_BY.none.some((p) => pathMatches(p, path))) { stripCredential(req); return false; }   // pairing: no bearer plays a part
   const credential = presentedCredential(req);
   if (!credential) return false;
   stripCredential(req);
-  const path = servedPath(req.url);
-  // TODO(T-GOD02-02, open with the analyst): what a device route or a job does with an identity actor is not settled by the text
-  // (the device routes act for the device's person; a job for the scheduler). Until it is, a service credential there is refused
-  // 401 and nothing runs (tests/api/service_identities.test.ts holds the skipped test that names the question).
-  if (SIGN_IN_BY.device.some((p) => pathMatches(p, path)) || SIGN_IN_BY.none.some((p) => pathMatches(p, path))
-      || moduleOf(path, ["jobs"]) !== null)
-    throw new DomainError("UNAUTHENTICATED", "a service credential is not accepted on a device route or a job yet");
   if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", "a request carries either a session or a service credential, not both");
   const id = await resolveCredential(transitionClient(), credential);
   const store = signedIn.getStore();
   if (store) { store.actor = id; store.service = true; }
   return true;
+}
+
+/** Who calls a connector device route (revision v0.26.2, DEC-367): a service identity signed in by its credential, as its own
+ *  connector (the database function's `p_actor` overload), else a paired device by its token's hash (`bearer`, 401 without one). */
+export async function connectorCaller(req: Request): Promise<Claimant> {
+  return actorIsService() ? { actor: await actor() } : { tokenHash: bearer(req) };
 }
 export async function json(req: Request): Promise<Record<string, unknown>> {
   const b = await req.json().catch(() => null);
@@ -85,12 +91,13 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   if (!m || !m.switchable) return null;   // the core's, never guarded (ADR-014 point 6)
   const job = m.jobs.some((p) => pathMatches(p, path));
   // sign-in first: an anonymous caller learns nothing of the module's state
-  if (job) { if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED"); }
-  else if (SIGN_IN_BY.device.some((p) => pathMatches(p, path))) {
+  if (job) jobGate(req);   // the scheduler, else 401; a service identity 403 [job:scheduler_only], whatever the state (v0.26.2)
+  else if (SIGN_IN_BY.device.some((p) => pathMatches(p, path)) && !actorIsService()) {
     // the device token verified, as the route's own function would (403 `unknown or revoked device`, the same answer whatever
     // the module's state), so a caller without a paired device learns nothing of the state
     if (!(await deviceTokenValid(transitionClient(), bearer(req)))) throw new DomainError("FORBIDDEN", "unknown or revoked device");
   }
+  // a service identity on a device route was signed in by its credential (serviceActor), as its own connector (v0.26.2)
   // pairing (SIGN_IN_BY.none) has no sign-in before its one-time code is checked, so it answers the module's state to anyone, by
   // design: the state it tells is that the connector cannot be paired now, which the code exchange would tell in any case
   else if (!SIGN_IN_BY.none.some((p) => pathMatches(p, path))) await actor();

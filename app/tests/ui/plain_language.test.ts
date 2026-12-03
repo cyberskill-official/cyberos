@@ -227,6 +227,8 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       not_god_holder: ["Only a current override-right holder proposes an override act.", "The organization owner grants the override right first."],
       direction_missing: [GOD_CODES.direction_missing.sentence, GOD_CODES.direction_missing.clears],
       credential_expired: [GOD_CODES.credential_expired.sentence, GOD_CODES.credential_expired.clears],
+      act_not_usable: ["This override act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current override-right holder.",
+        GOD_CODES.act_not_usable.clears],   // revision v0.26.2
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

@@ -78,6 +78,38 @@
 --                       section 2 matrix row "Register or retire a service identity; rotate its credential (SPEC v0.18)" reads "S only;
 --                       the identity is never S and acts only through the protected operations; holding no membership or
 --                       project role is a rule a GOD act may set aside (revision v0.26) [D-065; REQ-GOD-02]" (review round 4, L-d).
+--
+-- Revision v0.26.2 (ADR-016 point 1a; spec SPEC v0.20 REQ-GOD-02, REQ-AI-08, REQ-KEY-06; plan §6 row GOD-01; DEC-366, DEC-367,
+-- DEC-368): the identity on the routes that take their own bearer.
+-- one reading            wherever the connector functions, the server's cloud functions (cloud_claim, cloud_renew, cloud_result,
+--                       cloud_fail through cloud_job_refusal and the cores), cloud_job_refusal, the sweep (cloud_claim's
+--                       cloud_job_refusal) and the cores job_renew and job_held check a user's admission or current membership,
+--                       for a user of kind `service` they check is_current_god instead (inference_admitted, inference_member):
+--                       an identity that no longer holds GOD is refused `[god:not_god_holder]` at its next call, and its cloud
+--                       request is refused `requester_not_member` as a person's is once not a member.
+-- inference_jobs         gains identity_id (the identity holding the claim; never set together with device_id) and material_sha256
+--                       (the SHA-256 of the material's exact JSON text, stored by the queuing act of T-GOD02-05; until then set only
+--                       by fixture). The cores take the claimant as a device, an identity or the server: job_held and job_renew
+--                       gain a form naming the identity (the old forms are that form with none), the server's path matching
+--                       only a job with both null; store_job_result runs check_result_assurance for an identity's result as for a
+--                       device's; expire_jobs names the identity in the reason it records and clears identity_id when it requeues
+--                       a lapsed claim (until T-GOD02-05, which ends a lapsed claim of a job queued by act instead); cloud_result,
+--                       cloud_fail and cancel_inference_job read the server's claim as both null; inference_job_view names an
+--                       identity as a claim's holder and shows an identity's queued local job as waiting for that identity.
+-- connector_claim, connector_renew, connector_result, connector_fail
+--                       each gain an overload taking p_actor in place of p_token_hash: the identity as its own connector, in a
+--                       device's place (DEC-367). Each refuses an actor not of kind `service`, or one not holding GOD,
+--                       `[god:not_god_holder]`, then makes every device check as the token form does. The claim takes only a
+--                       queued, unexpired local job the identity created, not refused by REQ-AI-13 and needing no attestation
+--                       (a T2 job is never handed to an identity: attestations cover paired devices, REQ-AI-14), one active
+--                       claim at a time; it answers the job's material_sha256 and no material (the material is read at the claim
+--                       by using the queuing act once, which T-GOD02-05 builds; a job with no queue_act_id carries none).
+--                       A device's claim never takes a job created by a user of kind `service` (ADR-016 point 1a; DEC-368).
+-- create_pairing_code, pair_device
+--                       refuse an owner of kind `service` `[connector:pair_person_only]`, pair_device checking it before the
+--                       owner's admission: an identity is its own connector and needs no device.
+-- Privileges: every new function revoked from PUBLIC, anon and authenticated; the four overloads granted to service_role (the
+-- routes call them), the helpers to nobody else; patched functions keep their grants.
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the identity as an actor
@@ -608,3 +640,378 @@ create trigger memberships_person_only before insert or update of user_id on mem
 create trigger approver_assignments_person_only before insert or update of user_id on approver_assignments for each row execute function role_holder_person_only();
 create trigger evidence_reviewer_designations_person_only before insert or update of user_id on evidence_reviewer_designations
   for each row execute function role_holder_person_only();
+
+-- =================================================================================================================================
+-- Revision v0.26.2: the identity on the routes that take their own bearer (ADR-016 point 1a; DEC-366, DEC-367, DEC-368)
+-- =================================================================================================================================
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- one reading of an identity in the inference functions: where a person's admission or membership is checked, an identity's
+-- holding of GOD is (REQ-AI-08, REQ-KEY-06 as restated by SPEC v0.20)
+create or replace function is_service_user(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from users where id = p_user and kind = 'service');
+$$;
+revoke execute on function is_service_user(uuid) from public, anon, authenticated, service_role;
+
+create or replace function inference_admitted(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when is_service_user(p_user) then is_current_god(p_user) else is_admitted(p_user) end;
+$$;
+revoke execute on function inference_admitted(uuid) from public, anon, authenticated, service_role;
+
+create or replace function inference_member(p_project uuid, p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when is_service_user(p_user) then is_current_god(p_user) else is_current_member(p_project, p_user) end;
+$$;
+revoke execute on function inference_member(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- the identity's own calls: an actor of kind service holding GOD, else `[god:not_god_holder]` (ADR-016 point 1a)
+create or replace function connector_identity(p_actor uuid) returns void
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if p_actor is null or not is_service_user(p_actor) or not is_current_god(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act. An agent or service identity is its own connector only while it holds GOD.' using errcode = 'P0001';
+  end if;
+end $$;
+revoke execute on function connector_identity(uuid) from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the job's claimant: a device, an identity or the server
+alter table inference_jobs add column identity_id uuid references service_identities(user_id);
+alter table inference_jobs add column material_sha256 text check (material_sha256 ~ '^[0-9a-f]{64}$');
+alter table inference_jobs add constraint inference_jobs_one_claimant check (device_id is null or identity_id is null);
+
+create or replace function job_held(p_job uuid, p_claim uuid, p_device uuid, p_identity uuid, p_user uuid) returns inference_jobs
+language plpgsql security definer set search_path = public as $$
+declare v_job inference_jobs;
+        v_holder text := case when p_device is not null then 'this device' when p_identity is not null then 'this identity' else 'the server' end;
+begin
+  select * into v_job from inference_jobs
+   where id = p_job and device_id is not distinct from p_device and identity_id is not distinct from p_identity for update;
+  if not found or v_job.status <> 'claimed' then raise exception 'ERR_STALE: job not held by %', v_holder using errcode = 'P0001'; end if;   -- no existence probe (DEC-173)
+  if p_claim is null or v_job.claim_id is distinct from p_claim then raise exception 'ERR_STALE: result from an earlier claim of this job' using errcode = 'P0001'; end if;
+  if v_job.lease_until < now() or v_job.expires_at < now() then raise exception 'ERR_STALE: lease or job expired' using errcode = 'P0001'; end if;
+  if not inference_member(v_job.project_id, p_user) then
+    if is_service_user(p_user) then
+      raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act. An agent or service identity runs AI jobs only while it holds GOD.' using errcode = 'P0001';
+    end if;
+    raise exception 'ERR_FORBIDDEN: membership no longer current' using errcode = 'P0001';
+  end if;
+  return v_job;
+end $$;
+revoke execute on function job_held(uuid, uuid, uuid, uuid, uuid) from public, anon, authenticated, service_role;
+-- the device's and the server's form: no identity (its grants unchanged)
+create or replace function job_held(p_job uuid, p_claim uuid, p_device uuid, p_user uuid) returns inference_jobs
+language plpgsql security definer set search_path = public as $$
+begin
+  return job_held(p_job, p_claim, p_device, null::uuid, p_user);
+end $$;
+
+create or replace function job_renew(p_job uuid, p_claim uuid, p_device uuid, p_identity uuid, p_user uuid, p_seconds integer) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_project uuid;
+begin
+  perform maintenance_guard();
+  select project_id into v_project from inference_jobs
+   where id = p_job and device_id is not distinct from p_device and identity_id is not distinct from p_identity and claim_id = p_claim
+     and status = 'claimed' and lease_until > now() and expires_at > now();
+  if not found then raise exception 'ERR_STALE: lease not held' using errcode = 'P0001'; end if;   -- no existence probe (DEC-173)
+  if v_project is not null and not inference_member(v_project, p_user) then
+    if is_service_user(p_user) then
+      raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act. An agent or service identity runs AI jobs only while it holds GOD.' using errcode = 'P0001';
+    end if;
+    raise exception 'ERR_FORBIDDEN: membership no longer current' using errcode = 'P0001';
+  end if;
+  update inference_jobs set lease_until = now() + make_interval(secs => p_seconds)
+   where id = p_job and device_id is not distinct from p_device and identity_id is not distinct from p_identity and claim_id = p_claim
+     and status = 'claimed' and lease_until > now() and expires_at > now();
+  if not found then raise exception 'ERR_STALE: lease not held' using errcode = 'P0001'; end if;
+end $$;
+revoke execute on function job_renew(uuid, uuid, uuid, uuid, uuid, integer) from public, anon, authenticated, service_role;
+create or replace function job_renew(p_job uuid, p_claim uuid, p_device uuid, p_user uuid, p_seconds integer) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform maintenance_guard();
+  perform job_renew(p_job, p_claim, p_device, null::uuid, p_user, p_seconds);
+end $$;
+
+-- an identity's result passes the assurance check as a device's does (no device: a T2 result is refused, never attested)
+do $patch$
+declare def text; patched text;
+begin
+  def := pg_get_functiondef('public.store_job_result(inference_jobs, jsonb, uuid, text, uuid, uuid)'::regprocedure);
+  patched := replace(def,
+    $a$if p_device is not null then   -- a workstation's assurance (0031); the server's send has no device to attest (0114)$a$,
+    $b$if p_device is not null or p_job.identity_id is not null then   -- a workstation's or an identity's assurance (0031; 0147, v0.26.2); the server's send has none (0114)$b$);
+  if patched = def then raise exception '0147: store_job_result''s assurance branch was not found'; end if;
+  execute patched;
+end $patch$;
+
+-- the server's claim is the one with neither a device nor an identity
+do $patch$
+declare f record; def text; patched text;
+begin
+  for f in select * from (values
+      ('public.cloud_result(uuid, uuid, jsonb, uuid)',
+       $a$and status = 'claimed' and device_id is null and claim_id = p_claim for update;$a$,
+       $b$and status = 'claimed' and device_id is null and identity_id is null and claim_id = p_claim for update;$b$),
+      ('public.cloud_fail(uuid, uuid, text, integer, text, uuid)',
+       $a$and status = 'claimed' and device_id is null and claim_id = p_claim for update;$a$,
+       $b$and status = 'claimed' and device_id is null and identity_id is null and claim_id = p_claim for update;$b$),
+      ('public.cancel_inference_job(uuid, uuid, uuid)',
+       $a$if v_job.status = 'claimed' and v_job.device_id is null then$a$,
+       $b$if v_job.status = 'claimed' and v_job.device_id is null and v_job.identity_id is null then$b$)
+    ) as t(fn, before, after) loop
+    def := pg_get_functiondef(f.fn::regprocedure);
+    patched := replace(def, f.before, f.after);
+    if patched = def or (length(patched) - length(def)) <> (length(f.after) - length(f.before)) then
+      raise exception '0147: % has not exactly one server claim to read', f.fn;
+    end if;
+    execute patched;
+  end loop;
+end $patch$;
+
+-- the requester's recheck at the server's send and result: for an identity, its holding of GOD (REQ-KEY-06 as restated)
+create or replace function cloud_job_refusal(p_job uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when not inference_admitted(j.created_by) or not inference_member(j.project_id, j.created_by) then 'requester_not_member'
+    when inference_request_refusal(j.project_id, j.profile_id) is not null then inference_request_refusal(j.project_id, j.profile_id)
+    when j.key_id is null then 'key_unavailable'
+    when k.id is null then 'key_unavailable'
+    when j.key_source = 'member' and not member_keys_allowed(j.profile_id) then 'key_unavailable'
+    when k.state = 'invalid' then 'key_invalid'
+  end
+  from inference_jobs j left join provider_keys k on k.id = j.key_id where j.id = p_job;
+$$;
+
+-- a lapsed or expired claim names its holder: a workstation, an identity or the server; an identity's lapsed claim is requeued
+-- with identity_id cleared (until T-GOD02-05)
+create or replace function expire_jobs() returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer; v_sent uuid[];
+begin
+  perform maintenance_guard();
+  update inference_jobs set status = 'expired',
+         availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'expired_waiting',
+           'detail', case when exists (select 1 from profiles p where p.id = profile_id and p.route_class = 'cloud')
+                            then 'the server did not send the job before it expired'
+                          when exists (select 1 from users u where u.id = created_by and u.kind = 'service')
+                            then 'the agent identity did not claim the job before it expired'
+                          else 'no paired workstation took the job before it expired' end))
+   where status = 'queued' and expires_at < now();
+  get diagnostics n = row_count;
+  -- DEC-323: the server's sends whose lease lapsed or expired: sent, outcome unknown; locked before they are ended or requeued
+  select coalesce(array_agg(id), '{}') into v_sent from (select id from inference_jobs
+    where status = 'claimed' and device_id is null and identity_id is null and (expires_at < now() or lease_until < now()) order by id for update) s;
+  update inference_jobs set status = 'expired', lease_until = null, claim_id = null,
+         availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'expired_running', 'device_id', device_id,
+           'detail', case when device_id is not null then 'the job expired while a workstation held it'
+                          when identity_id is not null then 'the job expired while the agent identity held it'
+                          else 'the job expired while the server held it' end)
+           || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
+   where status = 'claimed' and expires_at < now();
+  update inference_jobs set status = 'queued', device_id = null, identity_id = null, lease_until = null, claim_id = null,
+         availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed', 'device_id', device_id,
+           'detail', case when device_id is not null then 'the workstation stopped renewing its lease (asleep, disconnected, runtime unloaded or stopped)'
+                          when identity_id is not null then 'the agent identity stopped renewing its lease; the job waits for its next claim'
+                          else 'the server''s send ended without a result (stopped or timed out); the job waits for the next send' end)
+           || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
+   where status = 'claimed' and lease_until < now() and expires_at >= now();
+  update inference_jobs set status = 'refused', refusal_reason = inference_request_refusal(project_id, profile_id), expires_at = null
+   where status = 'queued' and inference_request_refusal(project_id, profile_id) is not null;   -- REQ-AI-13: ended, never handed out (0105)
+  perform settle_job_reservation(x, null) from unnest(v_sent) x;   -- DEC-323: settled at the estimate, before the releases below
+  update allowance_reservations r set status = 'released', amount_usd = 0
+    from inference_jobs j where r.job_id = j.id and j.status in ('expired', 'refused') and r.status = 'reserved';
+  perform settle_job_reservation(j.id, j.result -> 'usage') from inference_jobs j       -- completed before 0058 (F-094)
+    where j.status = 'completed' and exists (select 1 from allowance_reservations r where r.job_id = j.id and r.status = 'reserved');
+  return n;
+end $$;
+
+-- the job view names an identity as a claim's holder and shows an identity's queued local job as waiting for that identity
+create or replace function inference_job_view(p_job uuid, p_actor uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_job inference_jobs; v_seen timestamptz; v_devices integer; v_connected boolean; v_state text; v_reason text; v_cloud boolean;
+        v_identity uuid; v_holder text;
+begin
+  if not exists (select 1 from maintenance_windows where ended_at is null) then
+    perform expire_jobs();                                                        -- a write: skipped during a window (review4)
+  end if;
+  select * into v_job from inference_jobs where id = p_job;
+  if not found or not is_current_member(v_job.project_id, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  select count(*), max(last_seen_at) into v_devices, v_seen from devices where user_id = v_job.created_by and revoked_at is null;
+  v_connected := v_seen is not null and v_seen > now() - interval '45 seconds';
+  v_cloud := exists (select 1 from profiles where id = v_job.profile_id and route_class = 'cloud');   -- sent by the server, never a workstation (0114)
+  -- an identity's job: claimed by the identity itself, never by a workstation (ADR-016 point 1a); queued, it waits for that identity
+  v_identity := coalesce(v_job.identity_id, case when is_service_user(v_job.created_by) then v_job.created_by end);
+  v_state := case v_job.status when 'queued' then case when v_connected or v_cloud or v_identity is not null then 'waiting' else 'unavailable' end
+                               when 'claimed' then 'running' else v_job.status end;
+  v_holder := case when v_job.status = 'claimed' then case when v_job.device_id is not null then 'workstation'
+                                                           when v_job.identity_id is not null then 'identity' else 'server' end end;
+  v_reason := case
+    when v_state = 'unavailable' and v_devices = 0 then 'no workstation is paired for the requester'
+    when v_state = 'unavailable' then 'no paired workstation is connected (asleep, offline or connector stopped); the request waits until it expires and is never sent elsewhere'
+    when v_job.status = 'failed' then v_job.failure->>'reason'
+    when v_job.status = 'expired' then 'no result before the job expired'
+    when v_job.status = 'refused' then v_job.refusal_reason
+    else null end;
+  return jsonb_build_object('job_id', v_job.id, 'status', v_job.status, 'state', v_state, 'reason', v_reason,
+    'failure', v_job.failure, 'attempts', v_job.attempts, 'availability', v_job.availability,
+    'expires_at', v_job.expires_at, 'proposal_id', v_job.result_proposal_id, 'stale_draft', v_job.result_stale,
+    'assurance_tier', v_job.result->'observed'->'assurance'->>'tier',
+    'workstation', jsonb_build_object('paired_devices', v_devices, 'last_seen_at', v_seen, 'connected', v_connected),
+    'held_by', v_holder,
+    'waiting_for', case when v_job.status = 'queued' then case when v_cloud then 'server' when v_identity is not null then 'identity' else 'workstation' end end,
+    'identity', case when v_identity is not null then
+      jsonb_build_object('identity_id', v_identity, 'name', (select name from service_identities where user_id = v_identity)) end,
+    'manual_work_available', true);
+end $$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the device's claim: never a job created by a user of kind service (ADR-016 point 1a; DEC-368); the device owner's admission and
+-- membership read as one reading (an owner of kind service: its holding of GOD)
+create or replace function connector_claim(p_token_hash text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_dev record; v_job record; v_claim uuid := gen_random_uuid();
+begin
+  perform maintenance_guard();
+  select * into v_dev from devices where token_hash = p_token_hash and revoked_at is null;
+  if not found then raise exception 'ERR_FORBIDDEN: unknown or revoked device' using errcode = 'P0001'; end if;
+  if not inference_admitted(v_dev.user_id) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  update devices set last_seen_at = now() where id = v_dev.id;
+  perform expire_jobs();
+  if exists (select 1 from inference_jobs where device_id = v_dev.id and status = 'claimed' and lease_until > now()) then
+    return jsonb_build_object('status', 'busy');   -- one active job per device
+  end if;
+  select j.* into v_job from inference_jobs j
+    where j.status = 'queued' and j.expires_at > now() and j.created_by = v_dev.user_id and inference_member(j.project_id, v_dev.user_id)
+      and not is_service_user(j.created_by)                                      -- an identity's job only to its own connector (v0.26.2)
+      and inference_request_refusal(j.project_id, j.profile_id) is null   -- REQ-AI-13 (0105; expire_jobs above has ended such jobs)
+      and not exists (select 1 from profiles p where p.id = j.profile_id and p.route_class = 'cloud')   -- REQ-KEY-11: the server's (0114)
+    order by j.created_at limit 1 for update skip locked;
+  if not found then return jsonb_build_object('status', 'none'); end if;
+  update inference_jobs set status = 'claimed', device_id = v_dev.id, lease_until = now() + interval '60 seconds', claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
+  return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
+    'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
+    'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material', connector_material(v_job.id),
+    'assurance', jsonb_build_object('required_tier', job_required_tier(v_job.id), 'attestation', current_attestation(v_dev.id)));
+end $$;
+
+create or replace function connector_renew(p_token_hash text, p_job uuid, p_claim uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_dev record;
+begin
+  perform maintenance_guard();
+  select * into v_dev from devices where token_hash = p_token_hash and revoked_at is null;
+  if not found then raise exception 'ERR_FORBIDDEN: unknown or revoked device' using errcode = 'P0001'; end if;
+  if not inference_admitted(v_dev.user_id) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  perform job_renew(p_job, p_claim, v_dev.id, v_dev.user_id, 60);
+  update devices set last_seen_at = now() where id = v_dev.id;
+  return jsonb_build_object('status', 'renewed', 'lease_seconds', 60);
+end $$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the identity as its own connector (DEC-367): the four overloads taking p_actor, each a device's checks on the identity's claim
+create or replace function connector_claim(p_actor uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_job record; v_claim uuid := gen_random_uuid();
+begin
+  perform maintenance_guard();
+  perform connector_identity(p_actor);
+  perform expire_jobs();
+  if exists (select 1 from inference_jobs where identity_id = p_actor and status = 'claimed' and lease_until > now()) then
+    return jsonb_build_object('status', 'busy');   -- one active job per claimant
+  end if;
+  select j.* into v_job from inference_jobs j
+    where j.status = 'queued' and j.expires_at > now() and j.created_by = p_actor           -- only the jobs it queued itself
+      and inference_request_refusal(j.project_id, j.profile_id) is null                     -- REQ-AI-13
+      and not exists (select 1 from profiles p where p.id = j.profile_id and p.route_class = 'cloud')   -- REQ-KEY-11: the server's
+      and tier_rank(job_required_tier(j.id)) < tier_rank('T2')                              -- no attestation covers an identity (REQ-AI-14)
+    order by j.created_at limit 1 for update skip locked;
+  if not found then return jsonb_build_object('status', 'none'); end if;
+  update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
+         claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
+  -- the material is read by using the queuing act once (T-GOD02-05); until then the claim carries its digest and no material
+  return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
+    'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
+    'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256,
+    'assurance', jsonb_build_object('required_tier', job_required_tier(v_job.id), 'attestation', null));
+end $$;
+
+create or replace function connector_renew(p_actor uuid, p_job uuid, p_claim uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform maintenance_guard();
+  perform connector_identity(p_actor);
+  perform job_renew(p_job, p_claim, null::uuid, p_actor, p_actor, 60);
+  return jsonb_build_object('status', 'renewed', 'lease_seconds', 60);
+end $$;
+
+create or replace function connector_result(p_actor uuid, p_job uuid, p_claim uuid, p_result jsonb, p_request_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb; v_job inference_jobs;
+begin
+  perform maintenance_guard();
+  perform connector_identity(p_actor);
+  v_resp := connector_replay(p_request_id, 'connector_result', p_actor, p_job); if v_resp is not null then return v_resp; end if;
+  perform check_result_envelope(p_result);
+  v_job := job_held(p_job, p_claim, null::uuid, p_actor, p_actor);
+  return store_job_result(v_job, p_result, p_actor, 'connector_result', p_request_id, null);
+end $$;
+
+create or replace function connector_fail(p_actor uuid, p_job uuid, p_claim uuid, p_reason text, p_detail text, p_request_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb;
+begin
+  perform maintenance_guard();
+  perform connector_identity(p_actor);
+  v_resp := connector_replay(p_request_id, 'connector_fail', p_actor, p_job); if v_resp is not null then return v_resp; end if;
+  if p_reason is null or p_reason not in ('tool_call_output', 'invalid_request', 'invalid_output', 'endpoint_refused', 'runtime_error', 'runtime_unavailable',
+                      'route_not_local', 'capability_missing', 'assurance_unmet') then
+    raise exception 'ERR_UNPROCESSABLE: unknown failure reason' using errcode = 'P0001';
+  end if;
+  perform job_held(p_job, p_claim, null::uuid, p_actor, p_actor);
+  return fail_held_job(p_job, jsonb_build_object('reason', p_reason, 'detail', left(coalesce(p_detail, ''), 500)), p_actor, 'connector_fail', p_request_id);
+end $$;
+
+revoke execute on function connector_claim(uuid), connector_renew(uuid, uuid, uuid), connector_result(uuid, uuid, uuid, jsonb, uuid),
+  connector_fail(uuid, uuid, uuid, text, text, uuid) from public, anon, authenticated;
+grant execute on function connector_claim(uuid), connector_renew(uuid, uuid, uuid), connector_result(uuid, uuid, uuid, jsonb, uuid),
+  connector_fail(uuid, uuid, uuid, text, text, uuid) to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- pairing is a person's: an identity is its own connector (ADR-016 point 1a), refused `[connector:pair_person_only]`, a declared
+-- rule code, before the owner's admission
+create or replace function create_pairing_code(p_actor uuid, p_request_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb; v_code text;
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'create_pairing_code', p_actor); if v_resp is not null then return v_resp; end if;
+  if is_service_user(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [connector:pair_person_only] Only a person pairs a workstation; an agent or service identity is its own connector.' using errcode = 'P0001';
+  end if;
+  if not is_admitted(p_actor) then raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this.' using errcode = 'P0001'; end if;
+  v_code := upper(substr(encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 1, 20));
+  insert into pairing_codes (code, user_id, expires_at) values (v_code, p_actor, now() + interval '10 minutes');
+  return log_and_return(p_request_id, 'create_pairing_code', p_actor, jsonb_build_object('status', 'issued', 'code', v_code, 'expires_in_seconds', 600));
+end $$;
+
+do $patch$
+declare def text; patched text;
+  v_before constant text := $a$perform 1 from users where id = v_user for share;                          -- waits for an admission end in flight (0135)
+    if not is_admitted(v_user) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;$a$;
+  v_after constant text := $b$perform 1 from users where id = v_user for share;                          -- waits for an admission end in flight (0135)
+    if is_service_user(v_user) then                                            -- before the owner's admission (v0.26.2)
+      raise exception 'ERR_FORBIDDEN: [connector:pair_person_only] Only a person pairs a workstation; an agent or service identity is its own connector.' using errcode = 'P0001';
+    end if;
+    if not is_admitted(v_user) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;$b$;
+begin
+  def := pg_get_functiondef('public.pair_device(text, text, text)'::regprocedure);
+  patched := replace(def, v_before, v_after);
+  if patched = def or (length(patched) - length(def)) <> (length(v_after) - length(v_before)) then
+    raise exception '0147: pair_device has not exactly one owner admission check';
+  end if;
+  execute patched;
+end $patch$;

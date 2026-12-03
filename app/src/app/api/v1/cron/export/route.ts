@@ -1,6 +1,6 @@
 // GET /api/v1/cron/export — the 30-minute logical export (T-PLAN02-06; DEC-027, DEC-179; ADR-004; runbook sections 0 and 3),
 // scheduled by app/vercel.json. Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; any other caller is 401 whatever the
-// configuration (the shared cronAuthorized check). For the scheduler: 503 while the Blob token is unset or while S has recovery
+// configuration (the shared job gate, _jobGate.ts). For the scheduler: 503 while the Blob token is unset or while S has recovery
 // in progress (maintenance_guard, 0060; no alert, S chose it). 200 carries the run's report (src/domain/export.ts): export id,
 // manifest SHA-256, counts, timings and the retention's outcome, and `alerted`. A run that wrote no verified export alerts the
 // operators through the notifier and answers 500, even when the alert itself fails (both errors reach the function log); a run
@@ -12,8 +12,9 @@ import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
 import { EXPORT_DEADLINE_MS, exportFailedAlert, exportReportAlert, runExport, type ExportReport } from "@/domain/export";
-import { cronAuthorized, notifierFromEnv } from "@/ops/alerts";
+import { notifierFromEnv } from "@/ops/alerts";
 import { headIdentity } from "@/ops/journal";
+import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ function deadlineMs(env: Record<string, string | undefined> = process.env): numb
 }
 
 export const GET = (req: Request) => handle(req, async () => {
-  if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
   if (!mirrorConfigured()) throw new DomainError("UNAVAILABLE", "BLOB_READ_WRITE_TOKEN is not set; the export store is not configured");
   const notifier = notifierFromEnv();
   let report: ExportReport;

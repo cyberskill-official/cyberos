@@ -102,6 +102,10 @@ export const GOD_CODES = {
     clears: "The person directing the agent creates a direction token for this session, signed in themselves." },
   credential_expired: { sentence: "This credential has expired or was ended.",
     clears: "The organization owner issues the identity a new credential." },
+  // revision v0.26.2 (ADR-016 point 1a, DEC-368): an applied act used once where no act can be applying (a job route, a pairing
+  // code's redemption, an identity's claim of its queued job) matched no usable act; raised by use_god_act (T-GOD02-03)
+  act_not_usable: { sentence: "This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.",
+    clears: "The holder proposes a new act, and its approver approves it." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -158,6 +162,25 @@ export const coreReasonCode = (reason: unknown): GodCoreCode | null =>
  *  as the reason, and the message the database writes after the code, the declared sentence. */
 export const coreRefusalAnswer = (c: GodCoreCode) =>
   ({ error: "FORBIDDEN", reason: `core:${c}`, message: `[core:${c}] ${GOD_CORE_CODES[c]}` }) as const;
+
+/** The rule codes of the routes that take their own bearer (revision v0.26.2; ADR-016 point 1a; DEC-366, DEC-367, DEC-368), each
+ *  qualified by the part of the application that raises it, with its plain sentence and undo note. errors.ts reads
+ *  `[connector:<code>]`, `[job:<code>]` and `[inference:<code>]` against this list and keeps the reason qualified, as for `core:`.
+ *  `connector:pair_person_only`: create_pairing_code and pair_device refuse an owner of kind service (migration 0147), pair_device
+ *  before the owner's admission. `job:scheduler_only`: the shared job gate (app/src/app/api/_jobGate.ts) refuses a service
+ *  credential on every job route. `inference:identity_unattested`: create_inference_request refuses an identity a local job whose
+ *  tier needs an attestation (T-GOD02-05). They join the rule codes a GOD act names (godRuleCodes, god_rule_texts in 0148) with the
+ *  operations that set them aside by using an applied act: `run_job` (T-GOD02-03), the pairing act (T-GOD02-04) and
+ *  `queue_inference` (T-GOD02-05); until then no act names them. */
+export const GOD_ROUTE_CODES = {
+  "connector:pair_person_only": { sentence: "Only a person pairs a workstation; an agent or service identity is its own connector.", undo: GOD_UNDO_RECORDED },
+  "job:scheduler_only": { sentence: "Only the scheduler runs a scheduled job.", undo: GOD_UNDO_RECORDED },
+  "inference:identity_unattested": { sentence: "A job that needs an attested workstation never runs on an agent or service identity.", undo: GOD_UNDO_RECORDED },
+} as const satisfies Record<string, RuleText>;
+export type GodRouteCode = keyof typeof GOD_ROUTE_CODES;
+export const isGodRouteCode = (c: unknown): c is GodRouteCode => typeof c === "string" && Object.hasOwn(GOD_ROUTE_CODES, c);
+/** A route code's refusal as the database and the job gate write it: `[<code>] <sentence>`. */
+export const routeRefusalMessage = (c: GodRouteCode) => `[${c}] ${GOD_ROUTE_CODES[c].sentence}`;
 // Built on first use, not at load: errors.ts imports this file and modules.ts imports errors.ts, so modules.ts may still be loading
 // when this file is (the import cycle is safe only while each side reads the other inside functions).
 let ruleCodes: Readonly<Record<string, RuleText>> | null = null;

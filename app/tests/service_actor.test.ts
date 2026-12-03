@@ -81,3 +81,31 @@ describe("it is stored as an actor where a person is (ADR-016 point 1)", () => {
     expect((await state.db!.query<{ email: string }>(`select email from users where id = $1`, [identity])).rows[0].email).toMatch(/@service\.invalid$/);
   });
 });
+
+describe("the identity as its own connector: the p_actor overloads (revision v0.26.2; ADR-016 point 1a; DEC-367)", () => {
+  const overloads = (actor: string): Array<[string, string, unknown[]]> => [
+    ["connector_claim", "p_actor => $1::uuid", [actor]],
+    ["connector_renew", "p_actor => $1::uuid, p_job => $2::uuid, p_claim => $3::uuid", [actor, randomUUID(), randomUUID()]],
+    ["connector_result", "p_actor => $1::uuid, p_job => $2::uuid, p_claim => $3::uuid, p_result => '{}'::jsonb, p_request_id => $4::uuid", [actor, randomUUID(), randomUUID(), randomUUID()]],
+    ["connector_fail", "p_actor => $1::uuid, p_job => $2::uuid, p_claim => $3::uuid, p_reason => 'runtime_error', p_detail => null, p_request_id => $4::uuid", [actor, randomUUID(), randomUUID(), randomUUID()]],
+  ];
+  it("each refuses a person's id, S's included, `[god:not_god_holder]`: only an identity is its own connector", async () => {
+    for (const person of [U.demo, U.stephen]) for (const [fn, args, values] of overloads(person))
+      await expect(state.db!.query(`select ${fn}(${args})`, values), `${fn} ${person}`).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_god_holder\]/);
+  });
+  it("each refuses an identity that does not hold GOD, and takes one that does", async () => {
+    const other = (await res(register(post("/api/v1/admin/identities", { name: "unheld agent", answerableUserId: U.stephen, unattended: false,
+      expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: randomUUID() })))).body.identity_id as string;
+    for (const [fn, args, values] of overloads(other))
+      await expect(state.db!.query(`select ${fn}(${args})`, values), fn).rejects.toThrow(/\[god:not_god_holder\]/);
+    expect((await state.db!.query<{ r: unknown }>(`select connector_claim(p_actor => $1::uuid) as r`, [identity])).rows[0].r).toEqual({ status: "none" });
+  });
+  it("the overloads are the service role's only, and the device's text forms keep their grants", async () => {
+    const grants = (await state.db!.query<{ sig: string; roles: string }>(`
+      select p.oid::regprocedure::text as sig, coalesce(string_agg(distinct a.grantee::regrole::text, ',' order by a.grantee::regrole::text), '') as roles
+        from pg_proc p left join lateral aclexplode(p.proacl) a on a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner
+       where p.proname in ('connector_claim', 'connector_renew', 'connector_result', 'connector_fail') group by 1 order by 1`)).rows;
+    for (const g of grants) expect(g.roles, g.sig).toBe("service_role");
+    expect(grants.length).toBe(8);
+  });
+});

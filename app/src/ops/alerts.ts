@@ -7,6 +7,7 @@
 // lives outside the database and a run that stopped shows as a missing heartbeat (runbook section 1).
 // The jobs are called only by the scheduler: Authorization: Bearer CRON_SECRET (the Vercel cron convention).
 import { createHash, timingSafeEqual } from "node:crypto";
+import { CREDENTIAL_PREFIX } from "@/domain/identities";
 
 export type Alert = {
   source: "health-probe" | "journal-check" | "mirror-sweeper" | "logical-export" | "notice-sender";   // notice-sender: failed notices, codes and a count only (ADR-012 point 6)
@@ -46,11 +47,26 @@ export function notifierFromEnv(env: Record<string, string | undefined> = proces
   } };
 }
 
-/** The scheduler's call: Authorization: Bearer CRON_SECRET (at least 16 characters), compared in constant time. Without a
- *  configured secret nothing is authorized. */
-export function cronAuthorized(req: Request, env: Record<string, string | undefined> = process.env): boolean {
+/** The fixed error logged when CRON_SECRET starts with the service prefix (revision v0.26.2): every job route then answers 401. */
+export const CRON_SECRET_SERVICE_PREFIX = "cron_secret_service_prefix";
+/** The scheduler's secret as configured, or why it is not usable: unset, shorter than 16 characters, or carrying the service
+ *  credential's prefix. Read by cronAuthorized and by the health probe's `scheduler_secret` check, never naming the value. */
+export function schedulerSecretState(env: Record<string, string | undefined> = process.env): "unset" | "short" | "prefixed" | "ok" {
   const secret = env.CRON_SECRET ?? "";
-  if (secret.length < 16) return false;
+  if (!secret) return "unset";
+  if (secret.startsWith(CREDENTIAL_PREFIX)) return "prefixed";
+  return secret.length < 16 ? "short" : "ok";
+}
+
+/** The scheduler's call: Authorization: Bearer CRON_SECRET (at least 16 characters), compared in constant time. Without a
+ *  configured secret nothing is authorized; a secret with the service credential's prefix is treated as unset and logged
+ *  `cron_secret_service_prefix`; a presented service credential is never compared with the secret (ADR-016 point 1a). */
+export function cronAuthorized(req: Request, env: Record<string, string | undefined> = process.env): boolean {
+  const state = schedulerSecretState(env);
+  if (state === "prefixed") console.error(`${CRON_SECRET_SERVICE_PREFIX}: CRON_SECRET starts with the service credential's prefix and is treated as unset`);
+  if (state !== "ok") return false;
+  const presented = req.headers.get("authorization") ?? "";
+  if (/^Bearer\s+/i.test(presented) && presented.replace(/^Bearer\s+/i, "").startsWith(CREDENTIAL_PREFIX)) return false;
   const digest = (s: string) => createHash("sha256").update(s).digest();
-  return timingSafeEqual(digest(req.headers.get("authorization") ?? ""), digest(`Bearer ${secret}`));
+  return timingSafeEqual(digest(presented), digest(`Bearer ${env.CRON_SECRET}`));
 }
