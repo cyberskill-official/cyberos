@@ -66,12 +66,12 @@ describe("it is stored as an actor where a person is (ADR-016 point 1)", () => {
     expect(fks.length).toBeGreaterThan(40);
     // a check constraint cannot read users, so a limit to persons would be a trigger reading the kind: the only ones are the
     // standing statement's check (REQ-GOD-03), which refuses a service holder's row without its statement, and the role tables'
-    // check of the role's holder, never its actor (role_holder_person_only on org_admins, memberships, approver_assignments and
-    // evidence_reviewer_designations' user_id: never S, no membership or role; review round 1, L8)
+    // check of the role's holder, never its actor (owner_never_service on org_admins, never S; role_holder_person_only on
+    // memberships, approver_assignments and evidence_reviewer_designations, no membership or role; review round 1, L8; round 4, L-d)
     const limits = (await state.db!.query<{ fn: string }>(`
       select distinct p.proname as fn from pg_trigger t join pg_proc p on p.oid = t.tgfoid
        where not t.tgisinternal and p.prosrc ~ $1 order by 1`, ["\\mkind\\M[\\s\\S]*'(person|service)'"])).rows.map((x) => x.fn);
-    expect(limits).toEqual(["god_holders_service_statement", "role_holder_person_only"]);
+    expect(limits).toEqual(["god_holders_service_statement", "owner_never_service", "role_holder_person_only"]);
     // the identity's row satisfies them: a users row like any other, of kind service, never admitted
     expect((await state.db!.query(`select kind, admitted_at from users where id = $1`, [identity])).rows).toEqual([{ kind: "service", admitted_at: null }]);
   });

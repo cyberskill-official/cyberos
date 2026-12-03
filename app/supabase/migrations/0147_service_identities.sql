@@ -65,13 +65,17 @@
 --                       key's owner keeps the uncoded `not_owner` until T-GOD02-04), redefined below
 --                       with their signatures and grants unchanged. A refusal that answers not found stays uncoded (DEC-160);
 --                       the membership and role refusals come with T-GOD02-04.
--- org_admins, memberships, approver_assignments, evidence_reviewer_designations
---                       refuse a row naming a service identity, by any writer, the service role's direct write included
---                       (ADR-016 point 1: never S, no membership or role; review round 1, L8): `[core:not_admitted]`. These
---                       four triggers are never wrapped by god_set_aside (T-GOD02-04) and no GOD act sets them aside: an
---                       identity is never admitted, so never S and never a member or role holder (REQ-GOD-02, REQ-DIST-07;
---                       review round 2, M-a). tests/god_grants.test.ts checks that role_holder_person_only calls no
---                       god_set_aside.
+-- org_admins            refuses a row naming a service identity, by any writer, the service role's direct write included
+--                       (owner_never_service, `[core:not_admitted]`): an identity is never admitted and never S (REQ-GOD-02,
+--                       REQ-DIST-07; ADR-016 point 1). This trigger is never wrapped by god_set_aside (T-GOD02-04) and no GOD act
+--                       sets it aside (review round 2, M-a, as corrected in round 4); tests/god_grants.test.ts checks that
+--                       owner_never_service calls no god_set_aside.
+-- memberships, approver_assignments, evidence_reviewer_designations
+--                       refuse a row naming a service identity the same way (role_holder_person_only, `[core:not_admitted]`;
+--                       review round 1, L8), a separate trigger function so T-GOD02-04 may wrap these three alone: the spec's
+--                       section 2 matrix row "Register or retire a service identity; rotate its credential (SPEC v0.18)" reads "S only;
+--                       the identity is never S and acts only through the protected operations; holding no membership or
+--                       project role is a rule a GOD act may set aside (revision v0.26) [D-065; REQ-GOD-02]" (review round 4, L-d).
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the identity as an actor
@@ -574,18 +578,30 @@ begin
 end $patch$;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
--- never S, no membership, no role (ADR-016 point 1; REQ-GOD-02; review round 1, L8): a row of these naming a service identity is
--- refused whoever writes it, the service role's direct write included; the functions refuse it earlier, for not being admitted
+-- never S (ADR-016 point 1; REQ-GOD-02, REQ-DIST-07; review round 1, L8; round 4, L-d): an org_admins row naming a service identity
+-- is refused whoever writes it, the service role's direct write included; no GOD act sets this aside, and T-GOD02-04 never wraps it
+create or replace function owner_never_service() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if exists (select 1 from users where id = new.user_id and kind = 'service') then
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke execute on function owner_never_service() from public, anon, authenticated, service_role;
+create trigger org_admins_person_only before insert or update of user_id on org_admins for each row execute function owner_never_service();
+
+-- no membership or project role (REQ-GOD-02; the section 2 matrix row in the header: a rule a GOD act may set aside, which T-GOD02-04 may wrap):
+-- a row of these naming a service identity is refused whoever writes it; the functions refuse it earlier, for not being admitted
 create or replace function role_holder_person_only() returns trigger
 language plpgsql set search_path = public as $$
 begin
   if exists (select 1 from users where id = new.user_id and kind = 'service') then
-    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity holds no membership or project role.' using errcode = 'P0001';
   end if;
   return new;
 end $$;
 revoke execute on function role_holder_person_only() from public, anon, authenticated, service_role;
-create trigger org_admins_person_only before insert or update of user_id on org_admins for each row execute function role_holder_person_only();
 create trigger memberships_person_only before insert or update of user_id on memberships for each row execute function role_holder_person_only();
 create trigger approver_assignments_person_only before insert or update of user_id on approver_assignments for each row execute function role_holder_person_only();
 create trigger evidence_reviewer_designations_person_only before insert or update of user_id on evidence_reviewer_designations

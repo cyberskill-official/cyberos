@@ -1361,7 +1361,7 @@ CREATE UNIQUE INDEX org_admins_current_uq ON public.org_admins USING btree (user
 CREATE UNIQUE INDEX org_admins_one_current ON public.org_admins USING btree ((true)) WHERE (effective_to IS NULL);
 CREATE TRIGGER org_admins_guard BEFORE DELETE OR UPDATE ON public.org_admins FOR EACH ROW EXECUTE FUNCTION range_end_guard('effective_to');
 CREATE TRIGGER org_admins_no_truncate BEFORE TRUNCATE ON public.org_admins FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
-CREATE TRIGGER org_admins_person_only BEFORE INSERT OR UPDATE OF user_id ON public.org_admins FOR EACH ROW EXECUTE FUNCTION role_holder_person_only();
+CREATE TRIGGER org_admins_person_only BEFORE INSERT OR UPDATE OF user_id ON public.org_admins FOR EACH ROW EXECUTE FUNCTION owner_never_service();
 GRANT SELECT ON TABLE public.org_admins TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.org_admins TO service_role;
 
@@ -2279,7 +2279,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (321 names, 323 signatures): final definitions after all migrations
+-- Functions (322 names, 324 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -6955,6 +6955,20 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.owner_identity_refusal(p_user uuid, p_email text) TO service_role;
 
+-- owner_never_service
+CREATE OR REPLACE FUNCTION public.owner_never_service()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if exists (select 1 from users where id = new.user_id and kind = 'service') then
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner.' using errcode = 'P0001';
+  end if;
+  return new;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.owner_never_service()
+
 -- owner_recovery_pending
 CREATE OR REPLACE FUNCTION public.owner_recovery_pending()
  RETURNS TABLE(email text, started_at timestamp with time zone, expires_at timestamp with time zone, decision_id uuid)
@@ -9414,7 +9428,7 @@ CREATE OR REPLACE FUNCTION public.role_holder_person_only()
 AS $function$
 begin
   if exists (select 1 from users where id = new.user_id and kind = 'service') then
-    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity is never the organization owner and holds no membership or role.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity holds no membership or project role.' using errcode = 'P0001';
   end if;
   return new;
 end $function$;

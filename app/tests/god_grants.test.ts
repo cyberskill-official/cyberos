@@ -234,26 +234,30 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
       [`insert into approver_assignments (project_id, user_id, created_by) values ($3, $1, $2)`, [id, U.stephen, project]],
       [`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($3, $1, $2, gen_random_uuid())`, [id, U.stephen, project]],
     ];
-    const REFUSED = /ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity is never the organization owner/;
-    for (const [sql, params] of writes) await expect(q(sql, params), sql).rejects.toThrow(REFUSED);
+    // never S (org_admins) and no membership or project role (the other three), each its own message (review round 4, L-d)
+    const REFUSED = [/ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity is never the organization owner\./,
+      ...[1, 2, 3].map(() => /ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no membership or project role\./)];
+    for (const [i, [sql, params]] of writes.entries()) await expect(q(sql, params), sql).rejects.toThrow(REFUSED[i]);
     await asRole(db, "service_role", async () => {
-      for (const [sql, params] of writes) await expect(db.query(sql, params), sql).rejects.toThrow(REFUSED);
+      for (const [i, [sql, params]] of writes.entries()) await expect(db.query(sql, params), sql).rejects.toThrow(REFUSED[i]);
     });
     for (const t of ["org_admins", "memberships", "approver_assignments", "evidence_reviewer_designations"])
       expect((await q(`select count(*)::int as n from ${t} where user_id = $1`, [id]))[0], t).toEqual({ n: 0 });
   });
-  it("no GOD act sets the role tables' person check aside: role_holder_person_only calls no god_set_aside and its four triggers stand (REQ-GOD-02, REQ-DIST-07; review round 2, M-a)", async () => {
-    // an identity is never admitted, so never S and never a member or role holder; T-GOD02-04 wraps guards in god_set_aside, never this one
-    const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'role_holder_person_only'`);
+  it("no GOD act makes an identity S: owner_never_service calls no god_set_aside; the four triggers stand, in origin mode, as defined (REQ-GOD-02, REQ-DIST-07; review round 4, L-d)", async () => {
+    // never set aside: an identity is never admitted and never S, so T-GOD02-04 never wraps the org_admins trigger. The other three
+    // (no membership or project role) are a rule a GOD act may set aside (spec section 2 matrix, revision v0.26): -04 may wrap them.
+    const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'owner_never_service'`);
     expect(src).toMatch(/\[core:not_admitted\]/);
     expect(src).not.toMatch(/god_set_aside|god_act|is_current_god/);
-    const triggers = await q<{ tbl: string; enabled: string; def: string }>(`select t.tgrelid::regclass::text as tbl, t.tgenabled::text as enabled,
-      pg_get_triggerdef(t.oid) as def from pg_trigger t join pg_proc p on p.oid = t.tgfoid
-      where p.proname = 'role_holder_person_only' and not t.tgisinternal order by 1`);
-    expect(triggers.map((t) => t.tbl)).toEqual(["approver_assignments", "evidence_reviewer_designations", "memberships", "org_admins"]);
+    const triggers = await q<{ tbl: string; fn: string; enabled: string; def: string }>(`select t.tgrelid::regclass::text as tbl, p.proname as fn,
+      t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as def from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where p.proname in ('owner_never_service', 'role_holder_person_only') and not t.tgisinternal order by 1`);
+    expect(triggers.map((t) => [t.tbl, t.fn])).toEqual([["approver_assignments", "role_holder_person_only"],
+      ["evidence_reviewer_designations", "role_holder_person_only"], ["memberships", "role_holder_person_only"], ["org_admins", "owner_never_service"]]);
     for (const t of triggers) {
       expect(t.enabled, t.tbl).toBe("O");   // enabled in the default (origin) mode, as the other triggers on these tables
-      expect(t.def, t.tbl).toBe(`CREATE TRIGGER ${t.tbl}_person_only BEFORE INSERT OR UPDATE OF user_id ON public.${t.tbl} FOR EACH ROW EXECUTE FUNCTION role_holder_person_only()`);
+      expect(t.def, t.tbl).toBe(`CREATE TRIGGER ${t.tbl}_person_only BEFORE INSERT OR UPDATE OF user_id ON public.${t.tbl} FOR EACH ROW EXECUTE FUNCTION ${t.fn}()`);
     }
   });
   it("the service role writes no holding row (T-GOD02-01 review round 1, L7); only the functions do, and they always record", async () => {
@@ -315,6 +319,17 @@ describe("ending a holder's admission and an owner change (REQ-GOD-01, REQ-DIST-
     expect((await entries()).map((x) => [x.entry_kind, x.holder_id, x.approver_id])).toEqual([["revocation", s0, heir]]);
     // the outgoing owner, no longer S, grants nothing
     await expect(rpc("grant_god", [await person(), s0, randomUUID()])).rejects.toThrow(NOT_OWNER);
+  });
+  it("a handover by an owner who already holds a row of their own writes one grant entry, the new S's, and keeps that row (review round 4, L-c)", async () => {
+    const [{ user_id: s1 }] = await q<{ user_id: string }>(`select user_id from org_admins where effective_to is null`);
+    await rpc("grant_god", [s1, s1, randomUUID()]);   // the current S grants themselves a row of their own
+    const [{ id: row }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [s1]);
+    const heir2 = await person(); await entries();
+    expect(await rpc("hand_over_org_admin", [heir2, s1, randomUUID()])).toMatchObject({ status: "moved", from_user_id: s1, to_user_id: heir2 });
+    expect((await entries()).map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id])).toEqual([
+      ["grant", "handover", heir2, null, s1]]);
+    expect(await q(`select id from god_holders where user_id = $1 and effective_to is null`, [s1])).toEqual([{ id: row }]);
+    expect(await rpc("is_current_god", [s1])).toBe(true);
   });
   it("after an owner recovery the outgoing S keeps GOD as a holder, as after a handover: a row and a grant entry, until revoked (M1)", async () => {
     // the outgoing S is the heir of the case before, who holds GOD only as S
