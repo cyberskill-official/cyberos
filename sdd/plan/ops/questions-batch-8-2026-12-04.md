@@ -82,3 +82,7 @@ Stephen chose to include it (DEC-377). What remains is how it behaves.
 ## What the packages then carry
 
 If answered as recommended: a baseline v0.8 delta (REQ-DIST-12 and D-033 restated; REQ-MOD-03 and D-047 qualified by entitlement; new D-items for notes, the agent surface and entitlement; the calver move; the v0.27 directions), reviewed and accepted first, then revision v0.27, the foundation package (spec, plan, ADRs for entitlement and the agent surface, tasks), reviewed until nothing of medium or higher is open, then Gate 1.
+
+## Answered
+
+DEC-379: every item A, C2 widened to local and remote MCP (the remote endpoint off until S turns it on), and the channels named as delivery channels, access channels and the improvement note back to the origin.
