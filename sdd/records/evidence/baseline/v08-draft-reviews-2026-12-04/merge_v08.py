@@ -47,22 +47,55 @@ assert subj.count("\n# CyberOS Product Baseline v0.7\n") == 1
 subj = subj.replace("\n# CyberOS Product Baseline v0.7\n", "\n# CyberOS Product Baseline v0.8\n", 1)
 
 v7note = re.search(r"^\*\*Revision v0\.7 \(2026-12-03\)\.\*\*.*$", subj, re.M).group(0)
-after(v7note, "\n\n**Revision v0.8 (2026-12-04).** Identical to accepted v0.7 except the additive deltas drafted in `docs/product/baseline-v0.8-draft.md` under DEC-371 to DEC-374, DEC-377 and DEC-379: new decisions D-067 to D-074 (§2); qualifying clauses appended to D-004, D-033, D-035, D-044, D-047, D-049, D-050, D-053, D-055 and D-060, two sentences of the release names subsection and three items of the non-goals of 1.0 (§6); a new subsection at the end of §6; new criteria (§9) and risks R-57 to R-61 (§11). No sentence of v0.7 is removed.")
+after(v7note, "\n\n**Revision v0.8 (2026-12-04).** Identical to accepted v0.7 except the additive deltas drafted in `docs/product/baseline-v0.8-draft.md` under DEC-371 to DEC-374, DEC-377 and DEC-379: new decisions D-067 to D-074 (§2); qualifying clauses appended to D-004, D-027, D-032, D-033, D-035, D-044, D-047, D-049, D-050, D-053, D-054, D-055, D-060, D-061 and D-065 (§2), to sentences of §3 and §6, to four items of the non-goals of 1.0 (§6), to AC-DIST-01, AC-DIST-07, AC-MOD-02 and AC-EVO-02 (§9) and to U-12 (§10); a new subsection at the end of §6; new criteria (§9) and risks R-57 to R-61 (§11). No sentence of v0.7 is removed.")
 
-for d in ["004", "033", "035", "044", "047", "049", "050", "053", "055", "060"]:
-    row = re.search(r"^\| D-" + d + r" \|.*$", subj, re.M).group(0)
-    assert row.endswith(" |")
-    after(row[:-2], cl(f"D-{d}, consequence cell"))
+def row(rid):
+    r = re.search(r"^\| " + re.escape(rid) + r" \|.*$", subj, re.M).group(0)
+    assert r.endswith(" |")
+    return r[:-2]
+
+
+def line(start):
+    return re.search(r"^" + re.escape(start) + r".*$", subj, re.M).group(0)
+
+
+for d in ["004", "027", "032", "033", "035", "044", "047", "049", "050", "053", "054", "055", "060", "061"]:
+    after(row(f"D-{d}"), cl(f"D-{d}, consequence cell"))
 d066 = re.search(r"^\| D-066 \|.*$", subj, re.M).group(0)
 after(d066, "\n" + "\n".join(table_rows("2. New decisions (§2 of the baseline)")))
-
-after("\"1.0.0\" stays the milestone's name (DEC-220); existing tags are not renamed.", cl('§6 release names subsection, ""1.0.0" stays the milestone\'s name (DEC-220); existing tags are not renamed."'))
-after("Existing tags are not renamed; the new names sort above all of them.", cl("§6 release names subsection, item 11"))
+for rid, key in [("AC-DIST-07", "§9, AC-DIST-07, criterion cell"), ("AC-DIST-01", "§9, AC-DIST-01, criterion cell"),
+                 ("AC-MOD-02", "§9, AC-MOD-02, criterion cell"), ("AC-EVO-02", "§9, AC-EVO-02, criterion cell"),
+                 ("U-12", "§10, U-12, answer cell")]:
+    after(row(rid), cl(key))
+PHRASES = [
+    ("AI has no admission, permission, approval or acceptance authority.", '§3, "AI has no admission, permission, approval or acceptance authority."'),
+    ("Answers support as the licence terms provide (U-11)", '§6 who runs what, the CyberSkill row, "Answers support as the licence terms provide (U-11)"'),
+    ("nothing in the application checks a licence (U-12 A).", '§6 licence subsection, "nothing in the application checks a licence (U-12 A)."'),
+    ("**No licence term is stated or implied by this baseline.**", '§6 licence subsection, "No licence term is stated or implied by this baseline."'),
+    ("no telemetry, no licence check-in, no update ping. CyberSkill gets no credential.", '§6 data subsection, "no telemetry, no licence check-in, no update ping. CyberSkill gets no credential."'),
+    ("what the customer may do with the software after a licence ends is for the terms (U-11, open).", '§6 data subsection, "what the customer may do with the software after a licence ends is for the terms (U-11, open)."'),
+    ("D-033 holds: no telemetry and no CyberSkill endpoint.", '§6 shells subsection, "D-033 holds: no telemetry and no CyberSkill endpoint."'),
+    ("DEC-305 says the month it is published, Stephen to\nconfirm).", '§6 release names subsection, "DEC-305 says the month it is published, Stephen to confirm)."'),
+    ("\"1.0.0\" stays the milestone's name (DEC-220); existing tags are not renamed.", '§6 release names subsection, ""1.0.0" stays the milestone\'s name (DEC-220); existing tags are not renamed."'),
+    ("Existing tags are not renamed; the new names sort above all of them.", "§6 release names subsection, item 11"),
+    ("and keeps a\n  history (proposal 30).", '§6 module switch subsection, "and keeps a history (proposal 30)."'),
+    ("notices are off until configured (U-16 B, U-23 B).", '§6 module switch subsection, "notices are off until configured (U-16 B, U-23 B)."'),
+    ("5. **EVOLVE is off in a fresh and in an upgraded installation until S switches it on; SDD is on** (D-047).", "§6, v0.6 proposal 5"),
+    ("The role carries no restriction: no list of excluded rules, no wait for anyone other than the act's approver, no second approval.", 'D-065, "The role carries no restriction: no list of excluded rules, no wait for anyone other than the act\'s approver, no second approval."'),
+    ("and answers for it, and a record that keeps both.", '§3 GOD subsection, "and answers for it, and a record that keeps both."'),
+    ("customer chooses to share it).", '§6, v0.6 proposal 17, "customer chooses to share it)."'),
+    ("One orchestrator owns the loop and holds the lease", '§6 EVOLVE subsection, "One orchestrator owns the loop and holds the lease"'),
+    ("S has a kill switch per repository", '§6 EVOLVE subsection, "S has a kill switch per repository"'),
+    ("The rules file holds three ceilings in US dollars: for one round, for one week and for one month.", '§6 EVOLVE subsection, "The rules file holds three ceilings in US dollars: for one round, for one week and for one month."'),
+]
+for anchor, key in PHRASES:
+    c = clauses.pop(key)
+    after(anchor, c if c.startswith(".") else " " + c)
 for start, key in [("- Other CyberOS modules, and API, CLI or MCP distribution channels", '§6 non-goals of 1.0, the "API, CLI or MCP distribution channels" item'),
                    ("- CyberSkill access to, operation of, or telemetry from customer installations.", '§6 non-goals of 1.0, the "CyberSkill access to, operation of, or telemetry from customer installations" item'),
-                   ("- Sign-in other than Google work accounts", '§6 non-goals of 1.0, the "Sign-in other than Google work accounts" item')]:
-    line = re.search(r"^" + re.escape(start) + r".*$", subj, re.M).group(0)
-    after(line, cl(key))
+                   ("- Sign-in other than Google work accounts", '§6 non-goals of 1.0, the "Sign-in other than Google work accounts" item'),
+                   ("- Any change to the gates, GOD integrity limits", '§6 non-goals of 1.0, the "GOD integrity limits" item')]:
+    after(line(start), cl(key))
 assert not clauses, clauses
 
 sub4 = section("4. New subsection at the end of §6: Channels, notes, entitlement and versions - v0.8 (D-067 to D-074)")
