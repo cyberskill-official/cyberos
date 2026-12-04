@@ -13,12 +13,18 @@
 // The readers: the organization owner and every current holder read the whole record; a project's members read its entries.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { GOD_RECORD_SELECT, breakText, checkRecord, databaseInput, godCheckInput, listBackups, recordRows, warningText, type AnchorStore, type CheckInput,
+import { GOD_RECORD_SELECT, NO_IDENTITY, breakText, checkRecord, databaseInput, godCheckInput, listBackups, recordRows, warningText, type AnchorStore, type CheckInput,
   type CheckResult, type RecordRow, type RetainOptions, type StoredBackup } from "../../installer/god-anchor.mjs";
 import type { Alert, Notifier } from "./alerts";
 
 export type { CheckInput, CheckResult, GodWarning, RestoreWarning } from "../../installer/god-anchor.mjs";
 export { breakText } from "../../installer/god-anchor.mjs";
+
+/** This installation's identity in the backup store, from the project reference its configured Supabase URL names: the one function
+ *  (god-anchor.mjs) the installer's CLI, upgrade and restore call too (review round 1 of v0.26.4, M2). Every route that reads or writes
+ *  the store as this installation's passes it; null when the URL names no project reference: the checks then say so (NO_IDENTITY) and
+ *  report no backup, restore or receipt rule, and the 30-minute export records no source_identity. */
+export { installationIdentity } from "../../installer/god-anchor.mjs";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -43,17 +49,26 @@ export const godRecordView = (db: SupabaseClient, actorId: string) => call<GodRe
 export const godEntriesForProject = (db: SupabaseClient, a: { projectId: string; actorId: string }) =>
   call<GodProjectEntries>(db, "god_entries_for_project", { p_project: a.projectId, p_actor: a.actorId });
 
-/** The record's rows by a plain read (reading 3): every column's text form, ordered by seq, a page of READ_PAGE rows at a time (the
- *  record only grows, so a page read later holds what an earlier one held). The service role's select on god_record (migration 0150). */
+/** The record's rows by a plain read (reading 3): every column's text form, ordered by seq, a page at a time by seq (each page the
+ *  entries above the last one read, at most READ_PAGE), until a page comes back empty, so a server that caps a page below READ_PAGE
+ *  still yields every entry (review round 1 of v0.26.4, L5). A page whose entries do not come in rising seq above the last one read
+ *  is a read that did not hold: the check could not run (thrown). The service role's select on god_record (migration 0150). */
 export const READ_PAGE = 1000;
 export async function readGodRecordRows(db: SupabaseClient): Promise<RecordRow[]> {
   const out: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += READ_PAGE) {
-    const { data, error } = await db.from("god_record").select(GOD_RECORD_SELECT).order("seq").range(from, from + READ_PAGE - 1);
+  for (let last: number | null = null; ;) {
+    let q = db.from("god_record").select(GOD_RECORD_SELECT).order("seq");
+    if (last !== null) q = q.gt("seq", last);
+    const { data, error } = await q.limit(READ_PAGE);
     if (error) throw fromPostgres(error);
     const page = (data ?? []) as unknown as Record<string, unknown>[];
-    out.push(...page);
-    if (page.length < READ_PAGE) break;
+    if (!page.length) break;
+    for (const row of page) {
+      const seq = Number(row.seq);
+      if (!Number.isSafeInteger(seq) || (last !== null && seq <= last))
+        throw new Error(`the plain read of the GOD record did not hold: entry ${String(row.seq)} came after entry ${last ?? "none"}; the check could not run`);
+      last = seq; out.push(row);
+    }
   }
   return recordRows(out);
 }
@@ -118,7 +133,8 @@ export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boole
   const warnings = r.warnings ?? [];
   // a check that cannot read the store reports no backup, restore or receipt rule as passed or broken, and is critical (reading 11)
   if (r.store_unreadable) return { source: "god-check", severity: "critical", at,
-    summary: `the GOD record check could not read the backup store (${r.store_unreadable}), so no backup, restore or receipt rule was checked; `
+    summary: `${r.store_unreadable === NO_IDENTITY ? `the GOD record check cannot read the backup store as this installation's (${r.store_unreadable})`
+      : `the GOD record check could not read the backup store (${r.store_unreadable})`}, so no backup, restore or receipt rule was checked; `
       + (r.ok ? `the chain itself verifies (head seq ${r.head.seq}) with no anchor` : `the chain is broken ${breakAt(r)} (${breakText(r)})`),
     details: { store_unreadable: r.store_unreadable, head: r.head, ok: r.ok, first_bad_seq: r.first_bad_seq, reason: r.reason } };
   if (!r.ok) return { source: "god-check", severity: "critical", at,

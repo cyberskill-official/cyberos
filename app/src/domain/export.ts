@@ -18,7 +18,10 @@
 //                                                   with first_bad_seq when it did not, and first_bad_seq_bound when that is
 //                                                   only a bound: the closing rule, review round 7, L1; round 8, L4)
 // <identity> is the Supabase project's (headIdentity, as the journal heads), so a preview or a local run writing with the same
-// token never mixes its exports with production's, and the retention only ever deletes under its own identity.
+// token never mixes its exports with production's, and the retention only ever deletes under its own identity. The manifest's
+// source_identity is this installation's identity from its project reference (installationIdentity, the one function every reader
+// calls; equal to <identity> for a https://<ref>.supabase.co project URL), recorded only when it can be derived (review round 1 of
+// v0.26.4, M2): the route passes it as `sourceIdentity`, null when the URL names no project reference.
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
@@ -59,8 +62,9 @@ export type Snapshot = { snapshot_at: string; server_version: string; tables: Sn
 export type ManifestTable = { name: string; file: string; columns: Column[]; key: string[] | null; rows: number; omitted: number; bytes: number; sha256: string };
 export type Manifest = {
   format: typeof EXPORT_FORMAT; export_id: string; identity: string; store: string; started_at: string; snapshot_at: string;
-  /** The installation the export was made from (revision v0.26.4 reading 2): whether a restore from it is from another installation. */
-  source_identity: string;
+  /** The installation the export was made from (revision v0.26.4 reading 2): whether a restore from it is from another installation.
+   *  Absent when this installation's identity cannot be derived from its project reference (review round 1 of v0.26.4, M2). */
+  source_identity?: string;
   server_version: string; text_forms: string; schema: { migration: string; columns_sha256: string };
   tables: ManifestTable[]; sequences: SequenceState[]; totals: { tables: number; rows: number; omitted: number; bytes: number };
   /** The GOD record's newest entry in this snapshot, outside the database (REQ-GOD-07; migration 0150): (0, the zero digest) for an
@@ -127,7 +131,9 @@ export const columnsDigest = (tables: Array<{ name: string; columns: Column[] }>
   sha256(JSON.stringify(tables.map((t) => [t.name, t.columns.map((c) => [c.name, c.type])])));
 
 /** The files of one export, the manifest last. */
-export function buildExport(snap: Snapshot, meta: { identity: string; exportId: string; startedAt: string; godHeld?: { held: boolean; first_bad_seq?: number; first_bad_seq_bound?: true } }):
+export function buildExport(snap: Snapshot, meta: { identity: string; exportId: string; startedAt: string; godHeld?: { held: boolean; first_bad_seq?: number; first_bad_seq_bound?: true };
+  /** The manifest's source_identity: `identity` when not given; null records none (the identity cannot be derived). */
+  sourceIdentity?: string | null }):
   { files: Array<{ path: string; bytes: Uint8Array; contentType: string }>; manifest: Manifest; manifestBytes: Uint8Array } {
   const dir = `${exportPrefix(meta.identity)}${meta.exportId}/`;
   const files: Array<{ path: string; bytes: Uint8Array; contentType: string }> = [];
@@ -143,7 +149,7 @@ export function buildExport(snap: Snapshot, meta: { identity: string; exportId: 
     schema: { migration: SCHEMA_MIGRATION, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
-    source_identity: meta.identity,
+    ...(meta.sourceIdentity === null ? {} : { source_identity: meta.sourceIdentity ?? meta.identity }),
     god_record: { ...snapshotGodRecord(snap), ...(meta.godHeld ?? {}) },
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
@@ -171,7 +177,7 @@ async function rpc<T>(db: SupabaseClient, fn: string, args: Record<string, unkno
 
 /** One run: snapshot, files, read-back verification, retention. Throws when no verified export was written (the manifest is
  *  then missing, so the partial export is never taken for a complete one); a retention failure is reported, not thrown. */
-export async function runExport(db: SupabaseClient, store: ExportStore, o: { identity: string; now?: () => Date; clockMs?: () => number;
+export async function runExport(db: SupabaseClient, store: ExportStore, o: { identity: string; sourceIdentity?: string | null; now?: () => Date; clockMs?: () => number;
   deadlineMs?: number; callTimeoutMs?: number; retain?: { halfHourly?: number; daily?: number; partialGraceMs?: number } }): Promise<ExportReport> {
   const now = o.now ?? (() => new Date()); const clockMs = o.clockMs ?? (() => performance.now());
   const t0 = clockMs(); const deadlineAt = t0 + (o.deadlineMs ?? EXPORT_DEADLINE_MS);
@@ -211,7 +217,8 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   }
   const godHeld = godHead && godUnverified === undefined
     ? (godNotHeld ? { held: false, first_bad_seq: godNotHeld.first_bad_seq, ...(godNotHeld.bound ? { first_bad_seq_bound: true as const } : {}) } : { held: true }) : undefined;
-  const { files, manifest, manifestBytes } = buildExport(snap, { identity: o.identity, exportId: id, startedAt: started.toISOString(), ...(godHeld ? { godHeld } : {}) });
+  const { files, manifest, manifestBytes } = buildExport(snap, { identity: o.identity, exportId: id, startedAt: started.toISOString(), ...(godHeld ? { godHeld } : {}),
+    ...(o.sourceIdentity !== undefined ? { sourceIdentity: o.sourceIdentity } : {}) });
   const put = async (path: string, bytes: Uint8Array, contentType: string) => {
     const callMs = Math.max(o.callTimeoutMs ?? 0, exportWriteTimeoutMs(bytes.byteLength));   // write and read-back alike (L-5)
     await wait(store.write(path, bytes, contentType, false), `writing ${path}`, callMs);

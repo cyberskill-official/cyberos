@@ -57,11 +57,23 @@ describe("GET /api/v1/cron/export (30-minute logical export)", () => {
     const id = (await import("@/ops/journal")).headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL);
     expect(r.body).toMatchObject({ schema: "logical-export/1", verified: true, alerted: false, prefix: `exports/${id}/${r.body.export_id}/`, retention: { deleted: [] } });
     expect(store.files.has(`${r.body.prefix}manifest.json`)).toBe(true);
+    // a URL naming no Supabase project reference: this installation's identity cannot be derived, so the manifest records no
+    // source_identity (review round 1 of v0.26.4, M2); its directory stays the URL's hash, as before
+    expect(JSON.parse(new TextDecoder().decode(store.files.get(`${r.body.prefix}manifest.json`)!.bytes))).not.toHaveProperty("source_identity");
     expect(r.body.tables).toBeGreaterThan(60);
     const again = await cron(BEARER);
     expect(again.body).toMatchObject({ verified: true, retention: { kept: 2 } });
     expect(again.body.export_id > r.body.export_id).toBe(true);
     expect(posted).toEqual([]);
+  });
+
+  it("a URL naming the project reference: the manifest records source_identity, this installation's identity (installationIdentity), under that directory (M2)", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://abcdefghijklmnopqrst.supabase.co";
+    const { installationIdentity } = await import("@/ops/godRecord");
+    const id = installationIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL)!;
+    const r = await cron(BEARER);
+    expect(r).toMatchObject({ status: 200, body: { prefix: `exports/${id}/${r.body.export_id}/` } });
+    expect(JSON.parse(new TextDecoder().decode(store.files.get(`${r.body.prefix}manifest.json`)!.bytes))).toMatchObject({ identity: id, source_identity: id });
   });
 
   it("503 while S has recovery in progress, without an alert", async () => {

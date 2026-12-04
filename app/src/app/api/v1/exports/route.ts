@@ -13,8 +13,7 @@ import { exportProjectArchive, exportReviewBundle, exportTaskBundle, requireKind
 import { requireUuid } from "@/domain/membership";
 import { runtimeEnv } from "@/config/installation";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
-import { godAnchor, requireArchiveRight } from "@/ops/godRecord";
-import { headIdentity } from "@/ops/journal";
+import { installationIdentity, godAnchor, requireArchiveRight } from "@/ops/godRecord";
 import { actor, handle, json } from "../../_lib";
 export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req); const kind = requireKind(b.kind);
@@ -33,7 +32,7 @@ async function projectArchive(projectId: string, actorId: string, requestId: str
   const db = transitionClient();
   await requireArchiveRight(db, { projectId, actorId });
   const configured = mirrorConfigured();
-  const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null, { cached: true });
+  const godAnchorRead = await godAnchor(db, configured ? vercelBlobExportStore() : null, configured ? installationIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null, { cached: true });
   return exportProjectArchive(db, { projectId, actorId, requestId, godAnchor: godAnchorRead });
 }
 /** The review bundle's subject: exactly one of scope.revisionId (a revision in any status) and scope.submissionId (a delivery version). */

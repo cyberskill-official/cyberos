@@ -18,6 +18,8 @@ export type Io = {
   nodeVersion?: string;
   /** Tests only (notices verify): the SMTP sink's port and its CA, added to the trusted roots; certificate verification stays on. */
   smtp?: { port?: number; ca?: string };
+  /** Tests only (restore): the store the GOD record's confirm step writes to, in place of BLOB_READ_WRITE_TOKEN's; null for none. */
+  godStore?: import("./god-anchor.mjs").WritableStore | null;
 };
 export declare const cliResult: (r: import("node:child_process").SpawnSyncReturns<string>) => import("./apply.mjs").CliResult;
 export declare function readAppliedMigrations(client: DbClient): Promise<Migration[]>;

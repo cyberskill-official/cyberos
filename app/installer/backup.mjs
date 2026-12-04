@@ -47,8 +47,9 @@ export function buildBackup(snap, { identity, exportId, startedAt, migration, st
     schema: { migration, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
-    // the installation the backup was made from (revision v0.26.4 reading 2), derived from its project reference; null when unknown
-    source_identity: sourceIdentity,
+    // the installation the backup was made from (revision v0.26.4 reading 2), derived from its project reference (installationIdentity);
+    // recorded only when it can be derived, never as null (review round 1 of v0.26.4, M2)
+    ...(sourceIdentity ? { source_identity: sourceIdentity } : {}),
     god_record: snapshotGodRecord(snap),   // the GOD record's newest entry and its restore entries, the anchor of its checks (T-GOD02-06)
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };

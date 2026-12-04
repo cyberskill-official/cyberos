@@ -14,8 +14,7 @@ import { runtimeEnv } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { notifierFromEnv } from "@/ops/alerts";
-import { runGodCheck } from "@/ops/godRecord";
-import { headIdentity } from "@/ops/journal";
+import { installationIdentity, runGodCheck } from "@/ops/godRecord";
 import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
@@ -28,7 +27,7 @@ export const GET = (req: Request) => handle(req, async () => {
   jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
   const configured = mirrorConfigured();
   const r = await runGodCheck(transitionClient(), notifierFromEnv(), {
-    store: configured ? vercelBlobExportStore() : null, identity: configured ? headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null });
+    store: configured ? vercelBlobExportStore() : null, identity: configured ? installationIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null });
   // a break, a warning or a check that could not run answers 500 so the scheduler's log marks the run for an operator
   return NextResponse.json(r, { status: r.ok && !("warnings" in r) && !("store_unreadable" in r) ? 200 : 500, headers: { "cache-control": "no-store" } });
 });

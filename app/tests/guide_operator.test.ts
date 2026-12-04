@@ -334,3 +334,21 @@ describe("the operator guide's restore receipts (T-GOD02-08; revision v0.26.4)",
     for (const s of ["--receipt", "--carry-from", "god-restore-pending-", "docs/guide/operator.md"]) expect(s3, s).toContain(s);
   });
 });
+
+// review round 1 of v0.26.4 (L1, L2): the guide says what the export and the diagnostics do
+describe("the operator guide's GOD record check, as the code does it (review round 1 of v0.26.4)", () => {
+  const exportTs = readFileSync(join(APP, "src", "domain", "export.ts"), "utf8");
+  const diagnostics = readFileSync(join(APP, "installer", "diagnostics.mjs"), "utf8");
+  it("the export checks for a recovery once, before its snapshot, so a restore in that window shows as held: false (L1)", () => {
+    expect(guide).not.toContain("no restore can run in between");
+    expect(guide).toContain("The export checks for a recovery in progress once, before its snapshot, not between the snapshot and this check, so a restore begun in that window also shows as `held: false`");
+    expect(exportTs).not.toMatch(/no restore can run in between/);
+  });
+  it("section 8 says when the diagnostics run the GOD record check and what fails it (L2)", () => {
+    expect(diagnostics).toContain(`export const GOD_RECORD_MIGRATION = "0146";`);
+    const s8 = guide.slice(guide.indexOf("\n## 8."), guide.indexOf("\n## 9."));
+    for (const s of ["runs whenever the release you named has the GOD record (its migrations include 0146 or a later one)", "fails it (\"could not run\")",
+      "Without the token the check passes when the chain verifies", "names no project reference (a custom domain), fails the check"])
+      expect(s8, s).toContain(s);
+  });
+});

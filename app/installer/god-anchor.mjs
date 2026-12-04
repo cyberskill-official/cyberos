@@ -40,7 +40,7 @@
 //       with no usable backup and no confirmed restore warns `anchor_missing`.
 //   (f) retention: `retention_pinned` when more than 4 backups are kept only because a restore entry lacking its receipt or manifest
 //       copy cites them.
-// A check that cannot read the store (none configured, or a read that fails) says so (`store_unreadable`) and reports no rule of (a) to
+// A check that cannot read the store (none configured, this installation's identity not derivable, or a read that fails) says so (`store_unreadable`) and reports no rule of (a) to
 // (c) as passed or broken; the nightly job then raises the critical alert. A break is detected, not prevented (R-56).
 import { createHash } from "node:crypto";
 import { TextDecoder, TextEncoder } from "node:util";
@@ -80,9 +80,17 @@ export function projectRef(url) {
 /** The identity of the installation a URL names, derived from its project reference (reading 2): the identity of
  *  https://<ref>.supabase.co, as the application names its backups; null when no reference can be derived. */
 export function targetIdentity(url) {
-  const ref = projectRef(url);
+  const ref = typeof url === "string" ? projectRef(url) : null;
   return ref ? supabaseIdentity(`https://${ref}.supabase.co`) : null;
 }
+/** This installation's identity (reading 2; ADR-016 point 5), the one function every reader of it calls: the core's routes (the
+ *  nightly check, the 30-minute export's source_identity, the GOD record export, the complete archive), the installer's CLI
+ *  (diagnostics), its upgrade (the backup's source_identity) and its restore, all from the configured Supabase project URL
+ *  (NEXT_PUBLIC_SUPABASE_URL, the only place the application knows its project from), as the restore tool derives a target's from
+ *  its connection. null when that URL names no project reference (not https://<ref>.supabase.co: a custom domain, a local or test
+ *  host): then no check reads the store as this installation's and each says the identity cannot be derived (NO_IDENTITY), and no
+ *  manifest records a source_identity. */
+export const installationIdentity = (supabaseUrl) => targetIdentity(supabaseUrl);
 
 /** The time an export id names, in ms; NaN for anything else. */
 export function exportIdTime(id) {
@@ -429,9 +437,10 @@ export async function confirmRestore(store, identity, r, files) {
 export function restoreExplains(c, identity, b) {
   if (b.held !== true || !b.head || !Array.isArray(b.restores) || b.chain !== true || !(b.copy instanceof Map)) return false;
   if (c.first_at === null || c.first_at === undefined || !(exportIdTime(b.id) < c.first_at)) return false;
-  // whether the cited backup is another installation's: its manifest's source_identity; a manifest from before it was recorded is
-  // read by the identity its name gives (the stricter reading for an own backup)
-  const fromElsewhere = (c.source_identity ?? c.backup.split("/")[0]) !== identity;
+  // whether the cited backup is another installation's: its manifest's source_identity (manifestSourceIdentity: the store identity
+  // its manifest records when it records no source_identity); when neither can be read, the backup is taken as this installation's
+  // own, the stricter reading (review round 1 of v0.26.4, L3): only own backups made after it are explained
+  const fromElsewhere = typeof c.source_identity === "string" && c.source_identity !== identity;
   if (!fromElsewhere && !(c.backup.split("/")[1] < b.id)) return false;
   const holds = (x) => x.seq === c.restore_seq && x.entry_sha256 === c.entry_sha256;
   return b.head.seq >= c.restore_seq && !b.restores.some(holds) && b.copy.get(c.restore_seq) !== c.entry_sha256;
@@ -564,15 +573,19 @@ export const backupRegression = (headed, confirmed, identity) => lowestBreak(bac
 
 /** Why a check could not read the store, when none is configured. */
 export const NO_STORE = "no backup store is configured (BLOB_READ_WRITE_TOKEN)";
+/** Why a check could not read the store as this installation's, when its identity cannot be derived (installationIdentity). */
+export const NO_IDENTITY = "this installation's identity cannot be derived: NEXT_PUBLIC_SUPABASE_URL names no Supabase project reference (https://<ref>.supabase.co)";
 
 /** The check's input computed from the store and the record's rows (recordRows), as god_record_check reads it: {anchor, source,
  *  backup, restore_break, backup_break?, warnings?, pre_0150_backups?, store_unreadable?}, and `breaks` (every break of rules (a) to
- *  (c), which the carry run's refusal reads; stripped before the database sees the input). Without a store, or with one that fails, no
+ *  (c), which the carry run's refusal reads; stripped before the database sees the input). Without a store, without this installation's identity (NO_IDENTITY), or with a
+ *  store that fails, no
  *  rule of (a) to (c) is reported: `store_unreadable` says why. `nowMs` and `retain` are the retention's, for retention_pinned;
  *  `backups`, listBackups(store, identity) already read (the complete archive's cache). */
 export async function godCheckInput({ rows, store, identity, nowMs, retain, backups }) {
   const none = { anchor: null, source: "none", backup: null, restore_break: null, breaks: [] };
-  if (!store || !identity) return { ...none, store_unreadable: NO_STORE };
+  if (!store) return { ...none, store_unreadable: NO_STORE };
+  if (!IDENTITY.test(identity ?? "")) return { ...none, store_unreadable: NO_IDENTITY };
   try { return await storeRules({ rows, store, identity, nowMs: nowMs ?? Date.now(), retain, backups }); }
   catch (e) { return { ...none, store_unreadable: `the backup store could not be read: ${(e instanceof Error ? e.message : String(e)).slice(0, 500)}` }; }
 }
@@ -646,7 +659,7 @@ async function storeRules({ rows, store, identity, nowMs, retain, backups }) {
     warnings.push({ source: "restore", reason: "restore_below_backup", restores: confirmed.filter((c) => explained.has(c.restore_seq))
       .map((c) => ({ restore_seq: c.restore_seq, backup: c.backup, differences: explained.get(c.restore_seq) })) });
   if (superseded.length) warnings.push({ source: "restore", reason: "restore_receipt_superseded", receipts: superseded });
-  const pinned = retentionPinnedWarning(raw, restores, identity, nowMs, retain, files);
+  const pinned = retentionPinnedWarning(raw, restores, identity, nowMs, retain, files, record);
   if (pinned) warnings.push(pinned);
   const notChain = headed.filter((b) => (b.copy instanceof Map && !b.chain) || b.copy_unparsed === true)
     .map((b) => ({ name: b.name, first_bad_seq: b.copy_unparsed === true ? null : b.chain_break }));
@@ -740,14 +753,26 @@ export function citedLackingReceipt(restores, identity, files) {
 /** More backups than this kept only because a restore entry lacking its receipt or manifest copy cites them raise retention_pinned. */
 export const RETENTION_PINNED_LIMIT = 4;
 
+/** The exports of `backups` (listBackups) the retention keeps for another reason than a restore entry citing them (ADR-016 point 5 (f);
+ *  src/domain/export.ts runExport): a manifest recording `held: false`; a head the record (a map seq -> digest) does not hold; a head
+ *  the newest backup's own copy does not hold; a manifest that cannot be read (kept for the run). */
+export function pinnedOtherwise(backups, record) {
+  const headed = backups.filter((b) => b.head);
+  const newestCopy = headed.length && headed[headed.length - 1].copy instanceof Map ? headed[headed.length - 1].copy : null;
+  return new Set(backups.filter((b) => b.unusable === "unreadable" || (b.head && (b.held === false || !copyHoldsHead(record, b.head)
+    || (newestCopy && !copyHoldsHead(newestCopy, b.head))))).map((b) => b.id));
+}
+
 /** The warning `retention_pinned` (reading 11): when more than RETENTION_PINNED_LIMIT backups of the installation are kept only because a
- *  restore entry lacking its receipt or manifest copy cites them (planRetention would remove them without the pin), the count and those
- *  restore entries; else null. */
-export function retentionPinnedWarning(backups, restores, identity, nowMs, retain, files) {
+ *  restore entry lacking its receipt or manifest copy cites them (planRetention would remove them without the pin, and no other pin,
+ *  pinnedOtherwise, keeps them: ADR-016 (f) "kept only because"), the count and those restore entries; else null. `record`, the
+ *  record as a map seq -> digest (none: no other pin is read). */
+export function retentionPinnedWarning(backups, restores, identity, nowMs, retain, files, record = null) {
   const plan = planRetention(backups.map((b) => ({ id: b.id, complete: true })), nowMs, retain);
   const removed = new Set(plan.remove);
   const lacking = citedLackingReceipt(restores, identity, files);
-  const ids = [...lacking.keys()].filter((id) => removed.has(id));
+  const other = record ? pinnedOtherwise(backups, record) : new Set();
+  const ids = [...lacking.keys()].filter((id) => removed.has(id) && !other.has(id));
   if (ids.length <= RETENTION_PINNED_LIMIT) return null;
   return { source: "backup", reason: "retention_pinned", count: ids.length,
     restores: ids.flatMap((id) => lacking.get(id)).sort((a, b) => a.restore_seq - b.restore_seq) };

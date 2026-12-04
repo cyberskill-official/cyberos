@@ -11,4 +11,8 @@ export declare function upgrade(o: { release: Release; values: Record<string, st
   fetch: typeof globalThis.fetch; operator: string; backupDir: string; resume?: string | null; log?: (line: string) => void; ambient?: Record<string, string | undefined> }):
   Promise<{ steps: Step[]; checks: Check[]; outcome: string; flagOn: boolean; restore: string[] | null; runId: string; backup?: { manifestSha256: string; migration: string; tables: number; rows: number } | null }>;
 export declare function restore(o: { release: Release; values: Record<string, string>; catalog: readonly DeclaredEntry[]; connect: Connect; runCli: CliRun; runVercel: CliRun; fetch: typeof globalThis.fetch; backupDir: string; objectsDir?: string | null; acceptMissing?: number | null;
-  manifestSha256: string; log?: (line: string) => void; ambient?: Record<string, string | undefined> }): Promise<{ steps: Step[]; checks: Check[]; outcome: string; lost: string[] }>;
+  manifestSha256: string; log?: (line: string) => void; ambient?: Record<string, string | undefined>;
+  /** The store the confirm step writes the GOD record's receipt to (tests; otherwise from BLOB_READ_WRITE_TOKEN), null for none. */
+  godStore?: import("./god-anchor.mjs").WritableStore | null }): Promise<{ steps: Step[]; checks: Check[]; outcome: string; lost: string[];
+  /** The restore entry whose receipt the confirm step did not write, and its pending receipt file (null when it could not be written). */
+  unconfirmed: { seq: number; pending: string | null } | null }>;

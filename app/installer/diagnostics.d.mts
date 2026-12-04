@@ -4,6 +4,9 @@ import type { DeclaredEntry, QueryDb } from "./sweep.mjs";
 import type { Check } from "./verify.mjs";
 import type { AnchorStore } from "./god-anchor.mjs";
 export declare const DIAGNOSTICS_FORMAT: string;
+/** The migration that creates the GOD record: a release whose migrations include it or a later one has the record (review round 1 of v0.26.4, H1). */
+export declare const GOD_RECORD_MIGRATION: string;
+export declare function releaseHasGodRecord(migrations: ReadonlyArray<{ version: string }> | null | undefined): boolean;
 export declare class DiagnosticsError extends Error {}
 export type Diagnostics = {
   format: string; release_named: { version: string; candidate: boolean; candidate_number?: number; schema_version?: string }; installed_release: string;
@@ -12,8 +15,9 @@ export type Diagnostics = {
   owner_recovery: { pending: false } | { pending: true; method: string; started_at: string; expires_at: string } | null;
   /** The notice job's recorded state: "not configured", "verified at <time>" or "changed since verification (seen <time>)"; null before 0137. */
   email_notices: string | null;
-  /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; null on a database from before it. */
-  god_record?: { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
+  /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; `could_not_run` when the record's rows could not be read (a
+   *  failed check); null only when the release named has no GOD record (its migrations end before 0146). */
+  god_record?: { ok: false; could_not_run: string } | { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
     first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "restore_receipt_not_contained" | "backup_not_contained" | "backup_regressed" | "backup_not_held" | null; break_backup?: string;
     /** Why the store was not read (none given, or a read that failed): no backup, restore or receipt rule was checked. */
     store_unreadable?: string;

@@ -50,9 +50,9 @@ import { fileURLToPath } from "node:url";
 import { TextDecoder, TextEncoder } from "node:util";
 import { unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { BACKUP_NAME, IDENTITY, checkRecord, citedManifest, copyHoldsHead, copyPath, godCheckInput, listBackups, listRestoreFiles, manifestHead,
+import { BACKUP_NAME, IDENTITY, citedManifest, copyHoldsHead, copyPath, godCheckInput, listBackups, listRestoreFiles, manifestHead,
   manifestSourceIdentity, markerBytes, markerPath, parsePending, parseReceipt, pendingBytes, pendingName, readRecordRows, receiptBytes, receiptPath,
-  recordMap, recordRestores, restoreCitation, sameBytes, targetIdentity, writeSame } from "./god-anchor.mjs";
+  recordMap, recordRestores, restoreCitation, sameBytes, targetIdentity, verifyChain, writeSame } from "./god-anchor.mjs";
 
 export const EXPORT_FORMAT = "cyberos/export/v1";
 /** Rows the migrations insert into an otherwise empty database (0005: the organization policy's one row). */
@@ -282,21 +282,24 @@ export async function confirmStep({ store, db, fields, manifestBytes, pendingPat
   for (const r of earlier) {
     const key = `${r.seq}-${r.entry_sha256}`;
     if (here.receipts.has(key) && here.copies.has(key)) continue;
-    const has = there && there.receipts.has(key);
-    if (!has && !here.receipts.has(key)) { missing.push(r.seq); continue; }
-    if (has) {
-      // carried unchanged: its bytes keep naming the identity it was first written under, whose upload time explains backups
-      if (there.copies.has(key)) {
-        const c = await store.read(copyPath(from, r.seq, r.entry_sha256));
-        if (c) done.push([copyPath(identity, r.seq, r.entry_sha256), await writeSame(store, copyPath(identity, r.seq, r.entry_sha256), c)]);
-      }
-      const b = await store.read(receiptPath(from, r.seq, r.entry_sha256));
-      if (b && parseReceipt(b)) done.push([receiptPath(identity, r.seq, r.entry_sha256), await writeSame(store, receiptPath(identity, r.seq, r.entry_sha256), b)]);
-      else missing.push(r.seq);
+    // carried unchanged: the copy first, then the receipt, whose bytes keep naming the identity it was first written under (whose
+    // upload time explains backups); an earlier entry is named missing unless both its receipt and its copy exist here or are
+    // carried here now (review round 1 of v0.26.4, L6)
+    let copy = here.copies.has(key);
+    if (!copy && there?.copies.has(key)) {
+      const c = await store.read(copyPath(from, r.seq, r.entry_sha256));
+      if (c) { done.push([copyPath(identity, r.seq, r.entry_sha256), await writeSame(store, copyPath(identity, r.seq, r.entry_sha256), c)]); copy = true; }
     }
+    let receipt = here.receipts.has(key);
+    if (!receipt && there?.receipts.has(key)) {
+      const b = await store.read(receiptPath(from, r.seq, r.entry_sha256));
+      const f = b ? parseReceipt(b) : null;
+      if (f && f.seq === r.seq && f.entry_sha256 === r.entry_sha256) { done.push([receiptPath(identity, r.seq, r.entry_sha256), await writeSame(store, receiptPath(identity, r.seq, r.entry_sha256), b)]); receipt = true; }
+    }
+    if (!(receipt && copy)) missing.push(r.seq);
   }
   if (missing.length)
-    log(`GOD record: earlier restore entries with no receipt to carry: ${missing.join(", ")}; each stays restore_unconfirmed until its own pending receipt file is confirmed (--receipt) against its own target or this one`);
+    log(`GOD record: earlier restore entries with no receipt or manifest copy to carry: ${missing.join(", ")}; each stays restore_unconfirmed until its own pending receipt file is confirmed (--receipt) against its own target or this one`);
   done.push([copyPath(identity, fields.seq, fields.entry_sha256), await writeSame(store, copyPath(identity, fields.seq, fields.entry_sha256), manifestBytes)]);
   done.push([receiptPath(identity, fields.seq, fields.entry_sha256), await writeSame(store, receiptPath(identity, fields.seq, fields.entry_sha256), receiptBytes(fields))]);
   for (const [path, how] of done) log(`GOD record: ${how} ${path}`);
@@ -363,32 +366,36 @@ export async function carryFrom({ store, db, identity, from, log = (s) => consol
   const rows = await readRecordRows(db);
   const input = await godCheckInput({ rows, store, identity });
   if (input.store_unreadable) throw new RestoreRefused(`the store cannot be read: ${input.store_unreadable}`);
-  const check = checkRecord(rows, input);
+  // every break computed on its own, never only the lowest the check reports (review round 1 of v0.26.4, M1): the chain against the
+  // anchor (verifyChain over the rows), and every restore, receipt and backup rule (input.breaks); refused unless each is a restore
+  // entry's missing receipt
+  const chainAt = verifyChain(rows, input.anchor ?? null);
   const other = input.breaks.filter((b) => b.reason !== "restore_unconfirmed");
-  if (check.reason === "chain" || other.length)
-    throw new RestoreRefused(`the target has another break than a restore entry's missing receipt (${check.reason === "chain" ? `the chain at entry ${check.first_bad_seq}` : other.map((b) => `${b.reason} at entry ${b.seq}`).join(", ")}); resolve it first`);
+  if (chainAt !== null || other.length)
+    throw new RestoreRefused(`the target has another break than a restore entry's missing receipt (${[...(chainAt !== null ? [`the chain at entry ${chainAt}`] : []), ...other.map((b) => `${b.reason} at entry ${b.seq}`)].join(", ")}); resolve it first`);
   const record = recordMap(rows);
   const theirs = await listRestoreFiles(store, from);
-  const originals = [];
-  for (const rec of theirs.receipts.values()) {
+  // a receipt counts, as evidence and to be carried, only when its bytes are a receipt naming the entry its name names and the target's
+  // record holds that entry with that digest (L4); as evidence, only when first written under `from` (its bytes name it)
+  const receipts = [];
+  for (const rec of [...theirs.receipts.values()].sort((a, b) => a.seq - b.seq)) {
     if (record.get(rec.seq) !== rec.entry_sha256) continue;
-    const b = await store.read(rec.path);
-    const f = b ? parseReceipt(b) : null;
-    if (f && f.identity === from) originals.push(rec.seq);
+    const bytes = await store.read(rec.path);
+    const f = bytes ? parseReceipt(bytes) : null;
+    if (f && f.seq === rec.seq && f.entry_sha256 === rec.entry_sha256) receipts.push({ rec, bytes, original: f.identity === from });
   }
+  const originals = receipts.filter((x) => x.original).map((x) => x.rec.seq);
   const heldBackups = (await listBackups(store, from)).filter((b) => b.head && b.head.seq > 0 && copyHoldsHead(record, b.head)).map((b) => b.name);
   if (!originals.length && !heldBackups.length)
     throw new RestoreRefused(`the identity ${from} has neither a backup nor an original receipt that the target's GOD record holds; nothing is carried`);
   log(`GOD record: carrying from ${from} to ${identity}; evidence: ${heldBackups.length ? `backups the record holds: ${heldBackups.join(", ")}` : "no backup"}; ${originals.length ? `original receipts of entries ${originals.join(", ")}` : "no original receipt"}`);
   const out = [];
-  for (const rec of [...theirs.receipts.values()].sort((a, b) => a.seq - b.seq)) {
-    if (record.get(rec.seq) !== rec.entry_sha256) continue;
+  for (const { rec, bytes } of receipts) {
     if (theirs.copies.has(`${rec.seq}-${rec.entry_sha256}`)) {
       const c = await store.read(copyPath(from, rec.seq, rec.entry_sha256));
       if (c) out.push([copyPath(identity, rec.seq, rec.entry_sha256), await writeSame(store, copyPath(identity, rec.seq, rec.entry_sha256), c)]);
     }
-    const b = await store.read(rec.path);
-    if (b && parseReceipt(b)) out.push([receiptPath(identity, rec.seq, rec.entry_sha256), await writeSame(store, receiptPath(identity, rec.seq, rec.entry_sha256), b)]);
+    out.push([receiptPath(identity, rec.seq, rec.entry_sha256), await writeSame(store, receiptPath(identity, rec.seq, rec.entry_sha256), bytes)]);
   }
   out.push([markerPath(identity, from), await writeSame(store, markerPath(identity, from), markerBytes(identity, from))]);
   for (const [path, how] of out) log(`GOD record: ${how} ${path}`);

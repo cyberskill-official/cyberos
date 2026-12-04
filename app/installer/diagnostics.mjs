@@ -14,15 +14,19 @@
 // (installer/god-anchor.mjs checkGodRecord) from a plain read of the record's rows and the Blob store, calling no database function for
 // its answer: each entry's digest, the chain against the anchor (the newest usable backup's head, or a confirmed restore entry's, by
 // entry number), every restore entry confirmed by its cited manifest and its receipt, every receipt and every backup held against the
-// record and against the later backups' copies. The store is read when `godStore` is given (cli.mjs passes it when
-// BLOB_READ_WRITE_TOKEN is in the environment, with the identity of NEXT_PUBLIC_SUPABASE_URL); without it, or when it cannot be read,
-// no backup, restore or receipt rule is reported and the chain is still verified. A store given that cannot be read fails the check
-// (store_unreadable); no store given passes it when the chain verifies, and the detail says no backup, restore or receipt rule was
-// checked (reading 11 makes store_unreadable critical for the nightly job, which always has the store).
+// record and against the later backups' copies. Whether the check runs is decided by the release the operator named (--archive): it
+// runs whenever that release's migrations include the GOD record's (GOD_RECORD_MIGRATION, 0146), never by asking the database for one
+// of its own objects, which its owner can drop or replace (review round 1 of v0.26.4, H1); a read that fails is a failed check
+// ("could not run"), never null. The store is read when `godStore` is given (cli.mjs passes it when BLOB_READ_WRITE_TOKEN is in the
+// environment, with this installation's identity, installationIdentity of NEXT_PUBLIC_SUPABASE_URL); without it, or when it cannot be
+// read, or when the identity cannot be derived, no backup, restore or receipt rule is reported and the chain is still verified. A store
+// given that cannot be read, or whose identity cannot be derived, fails the check (store_unreadable); no store given passes it when the
+// chain verifies, and the detail says no backup, restore or receipt rule was checked (reading 11 makes store_unreadable critical for
+// the nightly job, which always has the store).
 // Recorded as the check "GOD record" and as god_record: the head's and the anchor's numbers, the first entry that does not match and
 // why (`first_bad_seq_bound` when the entry is only a bound), the warnings an operator must see (backups by name, counts;
 // retention_pinned included, with the retention's default settings, as the nightly job raises it), and the count of backups made
-// before migration 0150, which the check skips; never an entry's content. null on a database from before it.
+// before migration 0150, which the check skips; never an entry's content. null only when the release named has no GOD record.
 import { readAppliedMigrations } from "./apply.mjs";
 import { breakText, checkGodRecord, warningText } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
@@ -30,6 +34,10 @@ import { configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
 
 export const DIAGNOSTICS_FORMAT = "cyberos/sdd-diagnostics/v1";
+/** The migration that creates the GOD record (0146_god_record.sql): a release whose migrations include it, or a later one, has the record. */
+export const GOD_RECORD_MIGRATION = "0146";
+/** Whether a release's migrations ({version}) include the GOD record's: decided from the release named, never from the database. */
+export const releaseHasGodRecord = (migrations) => (migrations ?? []).some((m) => /^\d+$/.test(m?.version ?? "") && Number(m.version) >= Number(GOD_RECORD_MIGRATION));
 
 export class DiagnosticsError extends Error {
   constructor(message) { super(`diagnostics: ${message}`); this.name = "DiagnosticsError"; }
@@ -62,10 +70,20 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
   const hasMail = (await db.query(`select to_regprocedure('public.mail_status()') is not null as present`)).rows[0]?.present;
   const emailNotices = hasMail ? mailStatusText((await db.query(`select public.mail_status() as s`)).rows[0]?.s) : null;
-  const hasGod = (await db.query(`select to_regprocedure('public.god_record_check(jsonb)') is not null as present`)).rows[0]?.present;
   let godRecord = null;
-  if (hasGod) {
-    const r = await checkGodRecord(db, { store: godStore ?? null, identity: godIdentity ?? null });
+  let r = null;
+  if (releaseHasGodRecord(migrations)) {
+    try { r = await checkGodRecord(db, { store: godStore ?? null, identity: godIdentity ?? null }); }
+    catch (e) {
+      // the plain read failed (the record dropped, a row that does not read, a refused select): the check did not run, which fails it;
+      // a database error is named by its code only, never by a message that could carry a value
+      const pg = typeof e?.code === "string" && /^[0-9A-Z]{5}$/.test(e.code) ? e.code : null;
+      const why = pg ? `the database answered ${pg}` : (e instanceof Error ? e.message : String(e)).slice(0, 300);
+      godRecord = { ok: false, could_not_run: why };
+      checks.push({ name: "GOD record", ok: false, detail: `the check could not run (${why}): the record's rows could not be read; see the operator guide on the GOD record check` });
+    }
+  }
+  if (r) {
     godRecord = { ok: r.ok, head_seq: r.head.seq, anchor_source: r.anchor_source, anchor_seq: r.anchor?.seq ?? null, backup: r.backup,
                   first_bad_seq: r.first_bad_seq, reason: r.reason, ...(r.break_backup ? { break_backup: r.break_backup } : {}),
                   ...(r.break_earlier_backup ? { break_earlier_backup: r.break_earlier_backup } : {}),

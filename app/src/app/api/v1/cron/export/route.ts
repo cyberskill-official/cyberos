@@ -13,6 +13,7 @@ import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
 import { EXPORT_DEADLINE_MS, exportFailedAlert, exportReportAlert, runExport, type ExportReport } from "@/domain/export";
 import { notifierFromEnv } from "@/ops/alerts";
+import { installationIdentity } from "@/ops/godRecord";
 import { headIdentity } from "@/ops/journal";
 import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
@@ -32,7 +33,12 @@ export const GET = (req: Request) => handle(req, async () => {
   const notifier = notifierFromEnv();
   let report: ExportReport;
   try {
-    report = await runExport(transitionClient(), vercelBlobExportStore(), { identity: headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")), deadlineMs: deadlineMs() });
+    // the exports' directory is the project's store identity (headIdentity, as the journal heads; for a https://<ref>.supabase.co URL
+    // the same as this installation's identity); the manifest's source_identity is this installation's identity from its project
+    // reference (installationIdentity), recorded only when it can be derived (review round 1 of v0.26.4, M2)
+    const url = runtimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+    const identity = installationIdentity(url);
+    report = await runExport(transitionClient(), vercelBlobExportStore(), { identity: identity ?? headIdentity(url), sourceIdentity: identity, deadlineMs: deadlineMs() });
   } catch (e) {
     if (e instanceof DomainError && e.code === "UNAVAILABLE") throw e;   // recovery in progress: refused by design (503), not a failure
     try { await notifier.notify(exportFailedAlert(e, new Date().toISOString())); }

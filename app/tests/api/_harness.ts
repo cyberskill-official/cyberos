@@ -47,7 +47,8 @@ function fromTable(rls: boolean) {
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
       in: (c: string, v: unknown[]) => (where.push([c, v]), b), gt: (c: string, v: unknown) => (where.push([c, v, ">"]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
-      order: (c: string, o?: { ascending?: boolean }) => (orderBy.push(`"${c}"${o?.ascending === false ? " desc" : ""}`), b),
+      // the table's column, as PostgREST orders it, never a `col::text` alias of the same name (which would order as text)
+      order: (c: string, o?: { ascending?: boolean }) => (orderBy.push(`"${table}"."${c}"${o?.ascending === false ? " desc" : ""}`), b),
       limit: (n: number) => ((lim = ` limit ${Math.trunc(n)}`), b),
       range: (from: number, to: number) => ((lim = ` limit ${Math.trunc(to - from + 1)} offset ${Math.trunc(from)}`), b), maybeSingle, then,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it

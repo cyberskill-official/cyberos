@@ -33,16 +33,16 @@ import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
 import { GET as godCheck } from "@/app/api/v1/ops/god-check/route";
 import { GET as godExportRoute } from "@/app/api/v1/god/record/export/route";
 import { POST as exportsRoute } from "@/app/api/v1/exports/route";
-import { godCheckAlert, resetNewestBackupCache, runGodCheck, type GodCheckRun } from "@/ops/godRecord";
+import { godCheckAlert, readGodRecordRows, READ_PAGE, resetNewestBackupCache, runGodCheck, type GodCheckRun } from "@/ops/godRecord";
 import type { Alert } from "@/ops/alerts";
 import { headIdentity } from "@/ops/journal";
-import { GOD_RECORD_COLUMNS, GOD_RECORD_SQL, READ_CONCURRENCY, RESTORE_STATEMENT, ZERO_SHA256, backupFromManifest, backupRegression, checkGodRecord, checkRecord, citedLackingReceipt, exportIdTime, confirmRestore, listRestoreFiles, NO_STORE,
+import { GOD_RECORD_COLUMNS, GOD_RECORD_SQL, READ_CONCURRENCY, RESTORE_STATEMENT, ZERO_SHA256, backupFromManifest, backupRegression, checkGodRecord, checkRecord, citedLackingReceipt, exportIdTime, confirmRestore, listRestoreFiles, NO_STORE, NO_IDENTITY, installationIdentity, pinnedOtherwise,
   copyChainBreak, copyRows, firstDifference, godCheckInput, godEntryCanonical, godEntrySha256, listBackups, lowestBreak, manifestHead, manifestRestores, mapLimit,
   manifestHeldBreak, readRecordRows, receiptBytes, recordRestores, recordRows, restoreCitation, restoreExplains, breakText, snapshotGodHead, snapshotGodRestores, supabaseIdentity, uncontainedAt, verifyChain,
   warningText, type AnchorStore, type CheckResult, type ConfirmedRestore, type GodHead, type RecordRow, type RestoreEntry, type StoredBackup,
   type WritableStore } from "../../installer/god-anchor.mjs";
 import { exportReportAlert, planRetention, runExport } from "@/domain/export";
-import { MemoryExportStore } from "../mirror-fakes";
+import { MemoryExportStore, plainRead } from "../mirror-fakes";
 import { diagnose } from "../../installer/diagnostics.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
 import { RELEASE_MIGRATIONS } from "../installer/_installed";
@@ -116,7 +116,8 @@ class MemoryStore implements WritableStore {
     const restores = o.restores === undefined ? [] : o.restores;
     const held = o.held === undefined ? {} : { held: o.held };
     const god_record = head === null ? (o.godRecord ? { head: null } : undefined) : restores === null ? { head, ...held } : { head, restores, ...held };
-    const bytes = new TextEncoder().encode(JSON.stringify({ format: "cyberos/export/v1", export_id: id, tables, god_record }));
+    // every manifest records the installation it was made from (source_identity), as the export and the installer's backup write it
+    const bytes = new TextEncoder().encode(JSON.stringify({ format: "cyberos/export/v1", export_id: id, source_identity: identity, tables, god_record }));
     this.files.set(`exports/${identity}/${id}/manifest.json`, bytes);
     return { name: `${identity}/${id}`, sha256: sha(bytes) };
   }
@@ -189,6 +190,15 @@ async function tampered<T>(change: string, fn: () => Promise<T>): Promise<T> {
 const check = (store: AnchorStore | null) => runGodCheck(transitionClient() as never, notifier(), { store, identity: store ? IDENTITY : null });
 /** The installer's client over the same database (QueryDb). */
 const installerDb = { query: (sql: string, params?: unknown[]) => q(sql, params) };
+/** The installer's diagnostics' input for the release of every migration, with `store` under `id`. */
+const diagnoseInput = (store: AnchorStore | null, id: string | null) => ({ manifest: { format: "x", version: "1.2.3", schema_version: RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version, files: [] },
+  migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: { FIRST_OWNER_EMAIL: "owner@example.org" }, godStore: store, godIdentity: id });
+/** The GOD record's answer of the installer's diagnostics, diagnose() itself; its "GOD record" check agrees with it. */
+async function diagnosed(store: AnchorStore | null, id: string | null) {
+  const d = await diagnose(installerDb, diagnoseInput(store, id));
+  expect(d.checks.find((c) => c.name === "GOD record")!.ok).toBe(d.god_record!.ok);
+  return d.god_record as { ok: boolean; first_bad_seq: number | null };
+}
 
 /** The record's own entries as they are after beforeAll, before any test changes them (rolled back): a backup's honest copy. */
 let HONEST: Array<{ seq: number; entry_sha256: string; prev_sha256: string }> = [];
@@ -777,12 +787,7 @@ describe("the four checkers find each tamper and name the first bad entry (revie
    *  manifest and the complete archive's manifest, all against the newest backup in the store. */
   const checkers: Array<[string, (store: MemoryStore, id: string) => Promise<{ ok: boolean; first_bad_seq: number | null }>]> = [
     ["the nightly job", async () => { as(null); try { return (await res(godCheck(get(SECRET)))).body; } finally { as(U.stephen); } }],
-    ["the installer's diagnostics", async (store, id) => {
-      const d = await diagnose(installerDb, { manifest: { format: "x", version: "1.2.3", schema_version: RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version, files: [] },
-        migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: { FIRST_OWNER_EMAIL: "owner@example.org" }, godStore: store, godIdentity: id });
-      expect(d.checks.find((c) => c.name === "GOD record")!.ok).toBe(d.god_record!.ok);
-      return d.god_record!;
-    }],
+    ["the installer's diagnostics", (store, id) => diagnosed(store, id)],
     ["the GOD record export's manifest", async () => { as(U.stephen); resetNewestBackupCache(); return (await res(godExportRoute(get()))).body.manifest.god_record; }],
     ["the complete archive's manifest", async () => {
       as(U.stephen); resetNewestBackupCache();
@@ -916,14 +921,56 @@ describe("two derivations of the record's integrity, tested equal (revision v0.2
     // the database refuses a store_unreadable input that still names an anchor or a break
     await expect(q(`select god_record_check($1::jsonb)`, [JSON.stringify({ anchor: head, source: "backup", backup: name, restore_break: null, store_unreadable: "x" })]))
       .rejects.toThrow(/store_unreadable is a sentence, with no anchor/);
-    // a database owner who replaces verify_god_chain to answer clean changes neither the nightly job's answer nor the diagnostics' (G3)
+    // a database owner who replaces verify_god_chain to answer clean changes neither the nightly job's answer nor the diagnostics' (G3);
+    // the diagnostics as the installer runs them: diagnose() itself (review round 1 of v0.26.4, H1)
     const store = new MemoryStore(); store.backup("20260101T000000000Z", head);
     await tampered(`update god_record set statement = 'altered' where seq = 2;
       create or replace function verify_god_chain(p_anchor_seq bigint, p_anchor_sha256 text) returns bigint language sql as 'select null::bigint'`, async () => {
       expect((await q<{ r: unknown }>(`select verify_god_chain(null, null) as r`)).rows[0].r).toBeNull();
       expect(ran(await check(store))).toMatchObject({ ok: false, first_bad_seq: 2, reason: "chain" });
-      expect(await checkGodRecord(installerDb, { store, identity: IDENTITY })).toMatchObject({ ok: false, first_bad_seq: 2, reason: "chain" });
+      expect(await diagnosed(store, IDENTITY)).toMatchObject({ ok: false, first_bad_seq: 2, reason: "chain" });
     });
+  });
+  it("the diagnostics run the check whenever the named release has the GOD record: each record helper function dropped or replaced to answer clean leaves diagnose()'s answer as it was, and a record that cannot be read fails the check (review round 1 of v0.26.4, H1)", async () => {
+    const head = await headNow();
+    const store = new MemoryStore(); store.backup("20260101T000000000Z", head);
+    const clean = await diagnosed(store, IDENTITY);
+    expect(clean).toMatchObject({ ok: true, first_bad_seq: null });
+    const altered = await tampered(`update god_record set statement = 'altered' where seq = 2`, () => diagnosed(store, IDENTITY));
+    expect(altered).toMatchObject({ ok: false, first_bad_seq: 2, reason: "chain" });
+    const helpers: Array<[string, string]> = [
+      ["god_record_check(jsonb)", `create or replace function god_record_check(p jsonb) returns jsonb language sql as $f$select '{"ok": true, "first_bad_seq": null}'::jsonb$f$`],
+      ["verify_god_chain(bigint, text)", `create or replace function verify_god_chain(p_anchor_seq bigint, p_anchor_sha256 text) returns bigint language sql as 'select null::bigint'`],
+      ["god_record_head()", `create or replace function god_record_head() returns table (seq bigint, entry_sha256 text) language sql as $f$select 0::bigint, repeat('0', 64)$f$`],
+      ["god_entry_sha256(god_record)", `create or replace function god_entry_sha256(r god_record) returns text language sql as $f$select r.entry_sha256$f$`],
+      ["god_entry_canonical(god_record)", `create or replace function god_entry_canonical(r god_record) returns jsonb language sql as $f$select '{}'::jsonb$f$`],
+    ];
+    for (const [fn, replaced] of helpers)
+      for (const [how, change] of [["dropped", `drop function ${fn} cascade`], ["replaced", replaced]] as const) {
+        // the release still names the GOD record (its migrations hold 0146 and later): the check runs, from the plain read, whatever the database's functions answer
+        expect(await tampered(change, () => diagnosed(store, IDENTITY)), `${fn} ${how}`).toEqual(clean);
+        expect(await tampered(`update god_record set statement = 'altered' where seq = 2; ${change}`, () => diagnosed(store, IDENTITY)), `${fn} ${how}, an entry altered`).toEqual(altered);
+      }
+    // the record itself gone: the check could not run, a failed check, never skipped
+    await q("begin");
+    let d: Awaited<ReturnType<typeof diagnose>>;
+    try { await state.db!.exec("drop table god_record cascade"); d = await diagnose(installerDb, diagnoseInput(store, IDENTITY)); }
+    finally { await q("rollback"); }
+    expect(d.god_record).toMatchObject({ ok: false, could_not_run: expect.stringMatching(/42P01/) });
+    expect(d.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false, detail: expect.stringMatching(/^the check could not run/) });
+    // a release before the GOD record: no check, whatever the database holds
+    const before = RELEASE_MIGRATIONS.filter((m) => m.version < "0146");
+    const old = await diagnose(installerDb, { ...diagnoseInput(store, IDENTITY), migrations: before, manifest: { format: "x", version: "1.0.0", schema_version: before[before.length - 1].version, files: [] } });
+    expect(old.god_record).toBeNull();
+    expect(old.checks.find((c) => c.name === "GOD record")).toBeUndefined();
+  });
+  it("diagnose() with a store and no installation identity fails the check, saying the identity cannot be derived (review round 1 of v0.26.4, M2)", async () => {
+    const store = new MemoryStore(); store.backup("20260101T000000000Z", await headNow());
+    const d = await diagnose(installerDb, diagnoseInput(store, null));
+    expect(d.god_record).toMatchObject({ store_unreadable: NO_IDENTITY });
+    expect(d.checks.find((c) => c.name === "GOD record")!.ok).toBe(false);
+    expect(installationIdentity("https://sdd.example.org")).toBeNull();
+    expect(installationIdentity("https://abcdefghijklmnopqrst.supabase.co")).toBe(supabaseIdentity("https://abcdefghijklmnopqrst.supabase.co"));
   });
   it("the plain read: the service role selects the record's rows and no client role does; the record stays append-only for the service role", async () => {
     for (const role of ["anon", "authenticated"])
@@ -1311,6 +1358,35 @@ describe("a restore explains only the backups that do not hold it; the retention
     const w = (r.five.r as CheckResult).warnings![0] as { restores: Array<{ restore_seq: number; backup: string }> };
     expect(w.restores).toHaveLength(5);
     expect(r.five.summary).toMatch(/retention_pinned: 5 backups are kept only because a restore entry lacking its receipt or manifest copy cites them \(more than 4\)/);
+  }, 120_000);
+  it("a prune run keeps a cited export while its restore entry lacks the manifest copy, and releases it once the receipt and the copy exist (review round 1 of v0.26.4, M3)", async () => {
+    const store = new MemoryExportStore(); const retain = { halfHourly: 1, daily: 1 };
+    const exportOn = (d: number) => runExport(transitionClient() as never, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 0, d)), retain });
+    const r = await inTx(async () => {
+      const cited = (await exportOn(1)).export_id;
+      const path = `exports/${IDENTITY}/${cited}/manifest.json`;
+      const h = await headNow(); const bytes = (await store.read(path))!;
+      await q(`select record_god_restore($1, $2, $3, $4)`, [`${IDENTITY}/${cited}`, sha(bytes), h.seq, h.entry_sha256]);
+      await confirmRestores(store, IDENTITY, false);   // the receipt, not yet the manifest copy
+      await exportOn(3); await exportOn(5);
+      const kept = store.files.has(path);
+      const e = (await q<{ seq: string; e: string }>(`select seq::text as seq, entry_sha256 as e from god_record where entry_kind = 'restore' order by seq desc limit 1`)).rows[0];
+      await store.write(`god-restores/${IDENTITY}/${e.seq}-${e.e}.manifest.json`, bytes, "application/json", false);
+      await exportOn(7);
+      return { kept, released: !store.files.has(path) };
+    });
+    expect(r).toEqual({ kept: true, released: true });
+  }, 120_000);
+  it("the 30-minute export's own answer (held) is computed from the plain read: the record helper functions replaced to answer otherwise do not change it (review round 1 of v0.26.4, M3)", async () => {
+    const store = new MemoryExportStore();
+    const head = await headNow();
+    const m = await tampered(`create or replace function verify_god_chain(p_anchor_seq bigint, p_anchor_sha256 text) returns bigint language sql as 'select 1::bigint';
+      create or replace function god_record_check(p jsonb) returns jsonb language sql as $f$select '{"ok": false, "first_bad_seq": 1}'::jsonb$f$;
+      create or replace function god_entry_sha256(r god_record) returns text language sql as $f$select repeat('0', 64)$f$`, async () => {
+      const report = await runExport(transitionClient() as never, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 0, 1)) });
+      return JSON.parse(new TextDecoder().decode((await store.read(`exports/${IDENTITY}/${report.export_id}/manifest.json`))!));
+    });
+    expect(m.god_record).toMatchObject({ head, held: true });
   }, 120_000);
   it("the manifests are read at most eight at a time, in the listing's order (L4; review round 4, L5: the reads listBackups makes)", async () => {
     const store = new MemoryStore(); const head = await headNow();
@@ -2105,5 +2181,70 @@ describe("review round 6: the copy's columns in its key, a copy that does not pa
     // a store whose god_record file is not the one its manifest records is never judged from another backup's bytes
     store.files.set(`exports/${ID}/${ids[19]}/tables/god_record.ndjson`, new TextEncoder().encode("x"));
     expect((await listBackups(store, ID))[19]).toMatchObject({ copy: null, chain: false, chain_break: null });
+  });
+});
+
+describe("this installation's identity, from the project reference alone (review round 1 of v0.26.4, M2)", () => {
+  it("a URL that names no project reference: the nightly job reads no store rule and raises the critical alert, saying the identity cannot be derived; the GOD record export records it too", async () => {
+    const url = "https://sdd.example.org"; const urlBefore = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const store = new MemoryStore(); store.backup("20260101T000000000Z", await headNow(), headIdentity(url));
+    expect(installationIdentity(url)).toBeNull();
+    process.env.CRON_SECRET = SECRET; process.env.NEXT_PUBLIC_SUPABASE_URL = url; blob.store = store;
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    as(null);
+    try {
+      const r = await res(godCheck(get(SECRET)));
+      expect(r).toMatchObject({ status: 500, body: { ok: true, store_unreadable: NO_IDENTITY, anchor: null, alerted: true } });
+      expect([...logged.mock.calls, ...errors.mock.calls].flat().map(String).join("\n")).toMatch(/cannot read the backup store as this installation's \(this installation's identity cannot be derived/);
+      as(U.stephen); resetNewestBackupCache();
+      expect((await res(godExportRoute(get()))).body.manifest.god_record).toMatchObject({ store_unreadable: NO_IDENTITY, anchor: null });
+    } finally {
+      as(U.stephen); blob.store = null; resetNewestBackupCache();
+      if (urlBefore === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = urlBefore;
+    }
+  });
+  it("the alert names the identity that cannot be derived", () => {
+    const a = godCheckAlert({ ok: true, first_bad_seq: null, reason: null, head: { seq: 3, entry_sha256: "a".repeat(64) }, anchor: null, anchor_source: "none", backup: null, store_unreadable: NO_IDENTITY } as never, "2026-01-01T00:00:00.000Z", true);
+    expect(a).toMatchObject({ severity: "critical", summary: expect.stringMatching(/^the GOD record check cannot read the backup store as this installation's .*so no backup, restore or receipt rule was checked/) });
+  });
+});
+
+describe("review round 1 of v0.26.4: the plain read, the cited backup's source, the retention's other pins (L3, L5, L8)", () => {
+  it("the plain read pages by seq until an empty page, so a server capping a page below READ_PAGE still yields every entry; a page not rising is a read that did not hold (L5)", async () => {
+    const all = await readRecordRows(installerDb);
+    expect(all.length).toBeGreaterThan(2);
+    expect(READ_PAGE).toBeGreaterThan(2);
+    const capped = await readGodRecordRows({ from: plainRead(state.db!, { cap: 2 }) } as never);
+    expect(capped.map((r) => [r.seq, r.entry_sha256])).toEqual(all.map((r) => [r.seq, r.entry_sha256]));
+    // a server that answers the same page whatever was asked: refused, never a record cut short or repeated
+    const page = (await q<Record<string, unknown>>(GOD_RECORD_SQL)).rows.slice(0, 2);
+    const same = { select: () => same, order: () => same, gt: () => same, limit: async () => ({ data: page, error: null }) };
+    await expect(readGodRecordRows({ from: () => same } as never)).rejects.toThrow(/did not hold.*could not run/);
+  });
+  it("a cited backup whose source cannot be read is taken as this installation's own, the stricter reading: only own backups made after it are explained (L3)", () => {
+    const c = { restore_seq: 5, entry_sha256: "c".repeat(64), backup: `${IDENTITY}/20260201T000000000Z`, head: { seq: 4, entry_sha256: "4".repeat(64) },
+      source_identity: null, restores: [], receipt_at: Date.parse("2026-03-01T00:00:00Z"), first_at: Date.parse("2026-03-01T00:00:00Z") };
+    const b = { name: `${IDENTITY}/20260115T000000000Z`, id: "20260115T000000000Z", held: true, head: { seq: 6, entry_sha256: "6".repeat(64) }, restores: [],
+      chain: true, copy: new Map([[5, "e".repeat(64)]]) };
+    expect(restoreExplains(c as never, IDENTITY, b as never)).toBe(false);
+    expect(restoreExplains({ ...c, source_identity: "fedcba9876543210" } as never, IDENTITY, b as never)).toBe(true);
+    expect(restoreExplains({ ...c, source_identity: IDENTITY } as never, IDENTITY, b as never)).toBe(false);
+    expect(restoreExplains(c as never, IDENTITY, { ...b, id: "20260215T000000000Z" } as never)).toBe(true);
+  });
+  it("the retention's other pins: held false, a head the record does not hold, a head the newest copy does not hold, an unreadable manifest; never a backup the record and the newest copy hold (L8)", () => {
+    const d = (n: number) => String(n).repeat(64);
+    const record = new Map([[1, d(1)], [2, d(2)], [3, d(3)]]);
+    const backups = [
+      { id: "20260101T000000000Z", head: { seq: 1, entry_sha256: d(1) }, held: false },
+      { id: "20260102T000000000Z", head: { seq: 9, entry_sha256: d(9) } },
+      { id: "20260103T000000000Z", head: null, unusable: "unreadable" },
+      { id: "20260104T000000000Z", head: { seq: 2, entry_sha256: d(2) }, held: true },
+      { id: "20260105T000000000Z", head: { seq: 3, entry_sha256: d(3) }, held: true, copy: new Map([[1, d(1)], [2, d(2)], [3, d(3)]]) },
+    ];
+    expect([...pinnedOtherwise(backups as never, record)].sort()).toEqual(["20260101T000000000Z", "20260102T000000000Z", "20260103T000000000Z"]);
+    // a newest copy that holds another entry 2: the backup at entry 2 is kept for that reason too
+    const other = [...backups.slice(0, 4), { ...backups[4], copy: new Map([[1, d(1)], [2, d(7)], [3, d(3)]]) }];
+    expect(pinnedOtherwise(other as never, record).has("20260104T000000000Z")).toBe(true);
   });
 });
