@@ -950,12 +950,24 @@ class KitOffRefused(unittest.TestCase):
                 ("dotted kit.off under the table", "[kit]\nversion = \"\"\n[kit.off]\n"),
                 ("inline table", "kit = { off = true }\n"),
                 ("spaced header", "[ kit ]\n  off   =   true   # a comment\n"),
-                ("after other tables", '[repository]\ngoverned = ["sdd"]\n\n[kit]\npackage = ""\noff = true\n')):
+                ("after other tables", '[repository]\ngoverned = ["sdd"]\n\n[kit]\npackage = ""\noff = true\n'),
+                ("array of tables [[kit]]", "[[kit]]\noff = true\n"),
+                ("second [[kit]] element", '[[kit]]\nversion = ""\n[[kit]]\noff = false\n')):
             with self.subTest(label):
                 code, out = self.run_step(text)
                 self.assertNotEqual(code, 0, out)
                 self.assertIn("proposal 33", out)
                 self.assertIn("[kit] has an off key", out)
+                # an annotation on the run, so the pull request shows it (AC-86)
+                self.assertRegex(out, r"(?m)^::error::sdd/sdd.toml: \[kit\] has an off key .*proposal 33")
+
+    def test_the_value_is_shown_as_kit_py_shows_it(self):
+        for text, shown in (("[kit]\noff = true\n", "off = true"), ("[kit]\noff = false\n", "off = false"),
+                            ('[kit]\noff = "no"\n', 'off = "no"'), ("[kit]\noff = 0\n", "off = 0"),
+                            ("[kit]\noff = []\n", "off = a list"), ("[kit.off]\n", "off = a dict")):
+            with self.subTest(text):
+                code, out = self.run_step(text)
+                self.assertNotEqual(code, 0, out); self.assertIn(f"({shown})", out)
 
     def test_no_off_key_passes(self):
         for label, text in (
@@ -966,6 +978,7 @@ class KitOffRefused(unittest.TestCase):
                 ("a key that only starts with off", "[kit]\noffline = true\n"),
                 ("off only in a comment", "[kit]\n# off = true\n"),
                 ("off only in a string", '[kit]\nversion = "off = true"\n'),
+                ("[[kit]] without off", '[[kit]]\nversion = ""\n'),
                 ("the repository's own sdd.toml", (REPO / "sdd/sdd.toml").read_text(encoding="utf-8"))):
             with self.subTest(label):
                 code, out = self.run_step(text)
@@ -975,6 +988,7 @@ class KitOffRefused(unittest.TestCase):
     def test_a_file_that_does_not_parse_fails_closed(self):
         code, out = self.run_step("[kit]\noff = \n")
         self.assertNotEqual(code, 0, out); self.assertIn("fails closed (proposal 33)", out)
+        self.assertRegex(out, r"(?m)^::error::sdd/sdd.toml could not be read as TOML")
 
     def test_the_step_is_this_repositorys_only(self):
         # a step of the records job, which needs the secret preflight, with an isolated python3 and nothing from the
