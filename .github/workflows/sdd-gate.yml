@@ -320,6 +320,25 @@ jobs:
         with:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
+      # CyberOS does not use the kit's off setting (proposal 33, REQ-KITOFF-06, T-KITOFF01-04): SDD's checks here are the
+      # constitution's required checks (C-37), and turning them off is a constitution change, not a setting. A step of
+      # this repository's workflow only, never of the kit's template or tools, so other projects keep the setting. It
+      # reads sdd/sdd.toml with tomllib, as the kit does, so any way TOML writes the key counts (a bare or quoted key
+      # under [kit], a dotted kit.off, an inline table, a [kit.off] sub-table), with any value; a file that does not
+      # parse fails closed, since nothing could say the key is absent.
+      - name: CyberOS refuses the kit's off setting (proposal 33)
+        run: |
+          python3 -I -c 'import sys
+          try:
+              import tomllib
+              with open("sdd/sdd.toml", "rb") as f: t = tomllib.load(f)
+          except FileNotFoundError: t = {}
+          except Exception as e: sys.exit(f"sdd/sdd.toml could not be read as TOML ({e}); whether [kit] carries an off key is unknown, so this fails closed (proposal 33)")
+          kit = t.get("kit")
+          if isinstance(kit, dict) and "off" in kit:
+              v = kit["off"]
+              sys.exit(f"sdd/sdd.toml: [kit] has an off key (off = {v!r}); CyberOS refuses the kit off setting (proposal 33, REQ-KITOFF-06): its SDD checks are the constitution required checks (C-37), and turning them off is a constitution change, not a setting. Remove the key.")
+          print("sdd/sdd.toml: [kit] has no off key (proposal 33)")'
       # the gitleaks-backed scan tests run instead of skipping (T-1, review 6083604295): the checksum-verified release
       # goes outside the checkout and onto the tests' PATH
       - name: gitleaks for the scan tests (checksum-verified release binary)
