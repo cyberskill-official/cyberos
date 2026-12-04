@@ -2,7 +2,7 @@
 id: REV-SDD-027
 title: Revision v0.27 - change manifest (the foundation package: channels, notes, entitlement, the install contract, the agent account, the approval inbox and the runner; baselines v0.8 and v0.9 stated)
 date: 2026-12-04
-status: package candidate 5, review rounds 1 to 4 answered (§7); not approved
+status: package candidate 6, review rounds 1 to 5 answered (§7); not approved
 derives_from: DEC-379 (batch 8), DEC-380 (baseline v0.8 accepted, D-067 to D-074, proposals 1 to 13), DEC-381 (Stephen's directions on working through CyberOS), DEC-382 (batch 9), DEC-383 (baseline v0.9 accepted, D-075 to D-077, proposals 1 to 8), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/settle-god02-questions-2026-12-04
@@ -41,7 +41,7 @@ Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-0
 Each is marked (P) in the text and open to Stephen at Gate 1; the five that most change the build or touch an accepted risk are put as questions in §6.
 
 1. The `cyos_pat_` prefix and the MCP authorization flow with the installation as its own authorization server (REQ-CH-03, REQ-CH-04; ADR-017 points 1, 6).
-2. The approval routes declared in the module declaration, refusing any bearer with `approval_needs_session` (ADR-017 point 4).
+2. The approval routes declared in the module declaration, refusing any bearer with `approval_needs_session` (ADR-017 point 4), and S's acts that make or widen authority, session-only (REQ-CH-06; Gate 1 question Q-e).
 3. A project's notes readable by its current members only, S reading them only as a member, since a note may hold project content until its preview; the kit writing notes under `sdd/records/notes/` (REQ-NOTE-01).
 4. The entitlement file's form (Ed25519 over canonical JSON, the kit's algorithm), its check in application code, and `is_entitled` folded into `is_module_on` (ADR-018 points 1 to 3); the code `entitlement_missing` (REQ-ENT-04).
 5. The upgrade that brings entitlement making the id first and waiting for a file or the operator's choice (REQ-ENT-06).
@@ -86,3 +86,5 @@ Round 2 (candidate 2 at 3e9fe94ee): H1 and M13 still open; new N1 (high), N2 to 
 Round 3 (candidate 3 at 2d3cc3e92): every round 2 finding closed; new R3-1 (high: the browser's approvals also run under the service role, so `auth.uid()` would refuse them all) and three lows. Answered in candidate 4: R3-1 (the approval functions keep the service role and ADR-008's catalog, and refuse any `p_channel` but `session`, set by the request reader, stated as the application's assertion), the lows (`is_current_god`'s one-argument form kept; `install_entitlement` takes the `module:switch` lock; §6 layout and count).
 
 Round 4 (candidate 4 at 3465c239a, with a final pass over the package): R3-1 and its lows closed; R4-1 to R4-3 (medium) and four lows. Answered in candidate 5: R4-1 (every route-reachable function takes the channel and calls the two-argument form, with a test), R4-2 (a runner claims only its own account's items on projects where the account is a member), R4-3 (a project's notes read by its members only), the lows ("no customer installation"; `raise_request` requires membership; the release-feed token never logged; S's authority-widening acts session-only as Gate 1 question Q-e).
+
+Round 5 (candidate 5 at 13ad98f90): R4-1 to R4-3 and the lows closed; R5-1 (medium: the functions behind S's session-only acts not named among those that refuse any channel but `session`) and one low. Answered in candidate 6: R5-1 (named in ADR-017 point 4, T-CH01-01 and plan §6 row CH-01), the low (§3 item 2 names Q-e).
