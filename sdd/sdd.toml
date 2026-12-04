@@ -197,3 +197,6 @@ targets = ["README.md", "AGENTS.md", "app/README.md"]
 constitution_id = "CONST-SDD-001"
 database_label = "Main Supabase project schema"   # "" omits the database line
 database_note = "pushes only with Stephen's per-push authorization — see the standing register"
+
+[kit]
+off = false
