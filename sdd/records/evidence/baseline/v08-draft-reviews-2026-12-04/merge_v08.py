@@ -47,7 +47,7 @@ assert subj.count("\n# CyberOS Product Baseline v0.7\n") == 1
 subj = subj.replace("\n# CyberOS Product Baseline v0.7\n", "\n# CyberOS Product Baseline v0.8\n", 1)
 
 v7note = re.search(r"^\*\*Revision v0\.7 \(2026-12-03\)\.\*\*.*$", subj, re.M).group(0)
-after(v7note, "\n\n**Revision v0.8 (2026-12-04).** Identical to accepted v0.7 except the additive deltas drafted in `docs/product/baseline-v0.8-draft.md` under DEC-371 to DEC-374, DEC-377 and DEC-379: new decisions D-067 to D-074 (§2); qualifying clauses appended to D-004, D-027, D-032, D-033, D-035, D-044, D-047, D-049, D-050, D-053, D-054, D-055, D-060, D-061 and D-065 (§2), to sentences of §3 and §6, to four items of the non-goals of 1.0 (§6), to AC-DIST-01, AC-DIST-07, AC-MOD-02 and AC-EVO-02 (§9) and to U-12 (§10); a new subsection at the end of §6; new criteria (§9) and risks R-57 to R-61 (§11). No sentence of v0.7 is removed.")
+after(v7note, "\n\n**Revision v0.8 (2026-12-04).** Identical to accepted v0.7 except the additive deltas drafted in `docs/product/baseline-v0.8-draft.md` under DEC-371 to DEC-374, DEC-377 and DEC-379: new decisions D-067 to D-074 (§2); qualifying clauses appended to D-004, D-027, D-032, D-033, D-035, D-044, D-047, D-049, D-050, D-053, D-054, D-055, D-060, D-061 and D-065 (§2), to sentences of §3 and §6, to four items of the non-goals of 1.0 (§6), to AC-DIST-01, AC-DIST-07, AC-MOD-02, AC-MOD-03 and AC-EVO-02 (§9) and to U-12 and U-50 (§10); a new subsection at the end of §6; new criteria (§9) and risks R-57 to R-61 (§11). No sentence of v0.7 is removed.")
 
 def row(rid):
     r = re.search(r"^\| " + re.escape(rid) + r" \|.*$", subj, re.M).group(0)
@@ -65,7 +65,7 @@ d066 = re.search(r"^\| D-066 \|.*$", subj, re.M).group(0)
 after(d066, "\n" + "\n".join(table_rows("2. New decisions (§2 of the baseline)")))
 for rid, key in [("AC-DIST-07", "§9, AC-DIST-07, criterion cell"), ("AC-DIST-01", "§9, AC-DIST-01, criterion cell"),
                  ("AC-MOD-02", "§9, AC-MOD-02, criterion cell"), ("AC-EVO-02", "§9, AC-EVO-02, criterion cell"),
-                 ("U-12", "§10, U-12, answer cell")]:
+                 ("U-12", "§10, U-12, answer cell"), ("AC-MOD-03", "§9, AC-MOD-03, criterion cell"), ("U-50", "§10, U-50, answer cell")]:
     after(row(rid), cl(key))
 PHRASES = [
     ("AI has no admission, permission, approval or acceptance authority.", '§3, "AI has no admission, permission, approval or acceptance authority."'),
@@ -78,6 +78,7 @@ PHRASES = [
     ("DEC-305 says the month it is published, Stephen to\nconfirm).", '§6 release names subsection, "DEC-305 says the month it is published, Stephen to confirm)."'),
     ("\"1.0.0\" stays the milestone's name (DEC-220); existing tags are not renamed.", '§6 release names subsection, ""1.0.0" stays the milestone\'s name (DEC-220); existing tags are not renamed."'),
     ("Existing tags are not renamed; the new names sort above all of them.", "§6 release names subsection, item 11"),
+    ("S switches the module on to read.", '§6 module switch subsection, "S switches the module on to read."'),
     ("and keeps a\n  history (proposal 30).", '§6 module switch subsection, "and keeps a history (proposal 30)."'),
     ("notices are off until configured (U-16 B, U-23 B).", '§6 module switch subsection, "notices are off until configured (U-16 B, U-23 B)."'),
     ("5. **EVOLVE is off in a fresh and in an upgraded installation until S switches it on; SDD is on** (D-047).", "§6, v0.6 proposal 5"),
