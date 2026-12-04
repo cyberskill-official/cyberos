@@ -64,3 +64,7 @@ Stephen chose that the runner's account does not hold GOD. v0.7 D-065 lets S gra
 ## What the packages then carry
 
 If answered as recommended: a baseline v0.9 delta (the agent account, the inbox, the runner contract, D-050 and REQ-DIST-12 restated for runners the organization runs, the LUMI sentence), reviewed and accepted, then revision v0.27 carrying v0.8 and v0.9 together, reviewed until nothing of medium or higher is open, then Gate 1. The runner's host is a separate spending approval. Meanwhile, with no build: Claude Code Remote Control or cloud sessions let Stephen drive work away from his desk.
+
+## Answered
+
+DEC-382: every item A.
