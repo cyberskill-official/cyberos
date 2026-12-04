@@ -51,12 +51,20 @@ assert subj.count("\n# CyberOS Product Baseline v0.8\n") == 1
 subj = subj.replace("\n# CyberOS Product Baseline v0.8\n", "\n# CyberOS Product Baseline v0.9\n", 1)
 
 note = re.search(r"^\*\*Revision v0\.8 \(2026-12-04\)\.\*\*.*$", subj, re.M).group(0)
-after(note, "\n\n**Revision v0.9 (2026-12-04).** Identical to accepted v0.8 except the additive deltas drafted in `docs/product/baseline-v0.9-draft.md` under DEC-381 and DEC-382: new decisions D-075 to D-077 (§2); qualifying clauses appended to D-004, D-046 and D-050 (§2), to v0.7's proposal 6 (§3), and to the module-core subsection and the hosting item of the non-goals of 1.0 (§6); a new subsection at the end of §6; new criteria (§9) and risks R-62 to R-64 (§11). No sentence of v0.8 is removed.")
+after(note, "\n\n**Revision v0.9 (2026-12-04).** Identical to accepted v0.8 except the additive deltas drafted in `docs/product/baseline-v0.9-draft.md` under DEC-381 and DEC-382: new decisions D-075 to D-077 (§2); qualifying clauses appended to D-001, D-004, D-046, D-050, D-061 and D-068 (§2), to two sentences of §1, to the people paragraph and v0.7's proposal 6 (§3), to the key-source and module-core subsections and the hosting item of the non-goals of 1.0 (§6), to the excluded items of §8 and to AC-01 (§9); a new subsection at the end of §6; new criteria (§9) and risks R-62 to R-64 (§11). No sentence of v0.8 is removed.")
 
-for d in ["004", "050"]:
+for d in ["001", "004", "050"]:
     after(row(f"D-{d}"), cl(f"D-{d}, consequence cell"))
+after(row("AC-01"), cl("§9, AC-01, criterion cell"))
 after(re.search(r"^\| D-074 \|.*$", subj, re.M).group(0), "\n" + "\n".join(table_rows("2. New decisions (§2 of the baseline)")))
 for anchor, key in [
+    ("The CLI and both MCP forms act with a paired credential per person and device.", 'D-068, "The CLI and both MCP forms act with a paired credential per person and device."'),
+    ("Coding, generation and test execution remain external.", '§1, "Coding, generation and test execution remain external."'),
+    ("bidirectional artifact/result ingestion is not included.", '§1, "bidirectional artifact/result ingestion is not included."'),
+    ("prior product functionality/data and unspecified additional CyberOS modules.", '§8, the initially excluded items, "automated Git/CI result ingestion, general structured result import, ... unspecified additional CyberOS modules."'),
+    ("AI has no admission, permission, approval or acceptance authority.", '§3, "AI has no admission, permission, approval or acceptance authority."'),
+    ("Context selection (D-021). AI has no authority (D-004).", '§6 key-source subsection, "Context selection (D-021). AI has no authority (D-004)."'),
+    ("No start of a round, no answer and no approval from the application in the first release.", 'D-061, "No start of a round, no answer and no approval from the application in the first release."'),
     ("BRAIN, OBSERVER and LUMI are working names of a recorded direction (DEC-330) and nothing in this baseline decides them.", 'D-046, "BRAIN, OBSERVER and LUMI are working names of a recorded direction (DEC-330) and nothing in this baseline decides them."'),
     ("stream and the read operations is decided with that module's baseline.", '§6 module-core subsection, "stream and the read operations is decided with that module\'s baseline."'),
     ("- Hosting other than the customer's own Supabase Cloud and Vercel projects (U-07 A). Air-gapped installs.", '§6 non-goals of 1.0, the "Hosting other than the customer\'s own Supabase Cloud and Vercel projects" item'),
