@@ -2,7 +2,7 @@
 id: REV-SDD-026-4
 title: Revision v0.26.4 - change manifest (how the GOD record's checks hold backups and confirm restores)
 date: 2026-12-04
-status: package candidate 10, under review (rounds 1 to 9 fixed)
+status: package candidate 11, reviewed (rounds 1 to 10; nothing of medium or higher open), for Gate 1
 derives_from: DEC-376 (Stephen: questions batch 7 answered as recommended); sdd/plan/ops/questions-batch-7-2026-12-04.md part B, G1 to G3; analyst-handoff-5 items 1, 10, 12 to 17; REQ-GOD-07; AC-GOD-03; R-56
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/settle-god02-questions-2026-12-04
@@ -79,3 +79,5 @@ Round 7 (package commit 1e2d37451): no high, 1 medium, 8 low. Medium: `--carry-f
 Round 8 (package commit 6edadd242): no high, 2 medium, 6 low; the drill import confirmed closed and the daily-backup carry not refused. Medium: no second carry named after an earlier pending file; nothing recorded that a carry ran. Fixed in candidate 9 by the second carry and a carry marker in the store; lows (`anchor_missing` a warning, the runbook reference, an original receipt passing refusal 3, removal for a gone project, tests, the package row) fixed too.
 
 Round 9 (package commit c2adcd9ef): no high, 1 medium, 6 low; no forging path through the marker. Medium: the marker's bytes were not fixed, so a second carry could meet a differing marker and refuse. Fixed in candidate 10 by marker bytes naming only the two identities, the evidence printed only; lows (the marker not a receipt and removed only by an operator, the receipt branch matching number and digest, the drill test, one definition of descent, the carry into a later target, carried copies removed first in the R-56 remedy) fixed too.
+
+Round 10 (package commit d7f51ecd1): no high, no medium, 2 low; every round 9 fix confirmed, no forging path. Lows (ADR-004 and the plan's backup row naming carry markers and the removal order; plan GOD-03 tests for the carry into a later target and a marker beside receipts) fixed in candidate 11.
