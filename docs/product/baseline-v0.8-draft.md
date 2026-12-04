@@ -1,13 +1,13 @@
 ---
 id: BASELINE-SDD-001
 version: 0.8
-status: draft - the readable list of the v0.8 deltas; the merged full text is docs/product/baseline-v0.8.md; not accepted
+status: accepted with the merged text (DEC-380, subject sha256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d); the readable list of the v0.8 deltas
 derives_from: v0.7 accepted subject sha256 dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e (docs/product/baseline-v0.7.md, DEC-358)
 revision_scope: DEC-377 and DEC-379 - delivery channels, access channels (API, CLI, local and remote MCP), module-improvement notes back to the origin, and module entitlement controlled by CyberSkill with an optional fetch; DEC-374 - update notices; DEC-371 - one install contract for every module, each module's CLI, API and MCP surface, EVOLVE scopes and dependent repositories; DEC-372 and DEC-373 - every version number in the form `yyyy.m.n`
 open_item: spec-debt-DEC-379 (owner analyst for the draft, Stephen for acceptance); questions batch 6 answered by DEC-373, batch 8 by DEC-379
 owner: Stephen Cheng
 prepared: 2026-12-04 (Claude, analyst)
-merged_text: docs/product/baseline-v0.8.md (not accepted)
+merged_text: docs/product/baseline-v0.8.md (accepted, DEC-380)
 ---
 
 # CyberOS Product Baseline v0.8 - channels, notes, entitlement, versions (draft)

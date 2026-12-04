@@ -1,18 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.8
-status: draft - merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-04
+reviewed: 2026-12-04 (independent agent review, rounds 1 to 3, sdd/records/evidence/baseline/v08-draft-reviews-2026-12-04, PRG-2691 to PRG-2694)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-12-04T04:53:16Z
 derives_from: v0.7 (docs/product/baseline-v0.7.md, sha256 dd4b0f0bdc7d95a38d50658bd430573a55fd4d89301fa361f9858a0f70c2639e, tag baseline-v0.7-accepted, DEC-358)
 revision_scope: DEC-371 to DEC-374, DEC-377, DEC-379 - channels, improvement notes, entitlement, update notices, the install contract, versions and EVOLVE scopes, D-067 to D-074 (docs/product/baseline-v0.8-draft.md)
-subject_sha256: 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d
-subject_bytes: 411750
+accepted_subject_sha256: 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d
+accepted_subject_bytes: 411750
 ---
 
-# Product Baseline v0.8 - merged text for acceptance
+# Product Baseline v0.8 - acceptance record
 
-**Not accepted.** This file holds v0.7's frozen subject with the additive v0.8 deltas inserted and nothing removed; the readable list of the deltas is `docs/product/baseline-v0.8-draft.md`. Stephen accepts it by a statement naming the subject's SHA-256 above and confirming the proposals marked P. Acceptance is not Gate 1 and authorizes no implementation, provisioning, spending, release, push or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** - verdict as written: "accept v0.8 on 381a2830", answering the question that named subject SHA-256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d, every item marked P as written (v0.8 proposals 1 to 13, the version-number reading against DEC-373, the design system's semantic versions, and the readings of "distribution channel" and of the paired credential), DEC-380. Recorded at 2026-12-04T04:53:16Z. This revision changes v0.7 only by the additive deltas of DEC-371 to DEC-374, DEC-377 and DEC-379; no v0.7 sentence is removed. The readable list of the deltas is `docs/product/baseline-v0.8-draft.md`; the script that merged them, with its check that removing them gives v0.7 back byte for byte, is stored beside the review summary.
+
+Acceptance of v0.8 is not Gate 1 and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 
