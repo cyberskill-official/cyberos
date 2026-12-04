@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { fromPostgres } from "@/domain/errors";
 import { actor, handle } from "../../../_lib";
-export const GET = (_req: Request, ctx: { params: Promise<{ projectionId: string }> }) => handle(async () => {
+export const GET = (req: Request, ctx: { params: Promise<{ projectionId: string }> }) => handle(req, async () => {
   const { projectionId } = await ctx.params; const actorId = await actor();
   const { data, error } = await transitionClient().rpc("projection_files", { p_projection: projectionId, p_actor: actorId });
   if (error) throw fromPostgres(error);

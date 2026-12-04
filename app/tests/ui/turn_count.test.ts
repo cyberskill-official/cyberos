@@ -7,7 +7,8 @@ import { createElement, type ReactElement } from "react";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { Frame } from "@/ui/Shell";
-import { TURN_INTERVAL_MS, countText, readTurn, startTurnRefresh } from "@/ui/TurnCount";
+import { TURN_INTERVAL_MS, TURN_OFF, countText, readTurn, startTurnRefresh, TurnCountView, type TurnRead } from "@/ui/TurnCount";
+import { MODULES, moduleOffMessage } from "@/domain/modules";
 import { groupQueue, titleFor, turnCount, type QueueView } from "@/ui/steps";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
@@ -21,10 +22,10 @@ const fakeDoc = () => {
 
 describe("the frame's number and the title (AC-DAY-03)", () => {
   it("the number beside My work; zero shown as 0; a failed read as not known; a person not admitted 0", () => {
-    expect(renderToStaticMarkup(createElement(Frame, { count: 3 }))).toMatch(/>My work<\/a><span class="app-turn-count" data-turn-count="3"[^>]*>3<\/span>/);
-    expect(renderToStaticMarkup(createElement(Frame, { count: 0 }))).toContain('data-turn-count="0"');
-    expect(renderToStaticMarkup(createElement(Frame, { count: null }))).toContain(">not known</span>");
-    expect(renderToStaticMarkup(createElement(Frame, { count: 5, admitted: false }))).toContain('data-turn-count="0"');
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], count: 3 }))).toMatch(/>My work<\/a><span class="app-turn-count" data-turn-count="3"[^>]*>3<\/span>/);
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], count: 0 }))).toContain('data-turn-count="0"');
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], count: null }))).toContain(">not known</span>");
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], count: 5, admitted: false }))).toContain('data-turn-count="0"');
     expect(titleFor(3)).toBe("(3) CyberOS — SDD"); expect(titleFor(0)).toBe("(0) CyberOS — SDD"); expect(titleFor(null)).toBe("(not known) CyberOS — SDD");   // review L-1
     expect(countText(null)).toBe("not known");
   });
@@ -40,7 +41,7 @@ describe("the frame's number and the title (AC-DAY-03)", () => {
 describe("the refresh every 60 seconds while visible (plan row DAY-03, fake clock)", () => {
   it("an item added while the page is open appears within one interval, without a reload; nothing is asked while hidden", async () => {
     vi.useFakeTimers();
-    const doc = fakeDoc(); let server = 1; const read = vi.fn(async () => server); const seen: Array<number | null> = [];
+    const doc = fakeDoc(); let server = 1; const read = vi.fn(async () => server); const seen: TurnRead[] = [];
     const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
     server = 2;
     await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);
@@ -58,6 +59,34 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     expect(await withFetch(async () => new Response("{}", { status: 500 }))).toBeNull();
     expect(await withFetch(async () => Response.json({ count: "3" }))).toBeNull();
     expect(await withFetch(async () => Response.json({ count: 3 }))).toBe(3);
+  });
+  // T-MOD01-08 audit, L-5: the count's module switched off while the page is open
+  it("a module_off answer is read from its code; the refresh hands it on and the part hides the count", async () => {
+    const sdd = MODULES.find((m) => m.id === "sdd")!;
+    const off = () => Response.json({ error: "UNPROCESSABLE", reason: "module_off", module: "sdd", state: "off", message: moduleOffMessage(sdd) }, { status: 422 });
+    expect(await withFetch(async () => off())).toBe(TURN_OFF);
+    expect(await withFetch(async () => Response.json({ error: "UNPROCESSABLE", message: "[module:core:off] x" }, { status: 422 }))).toBeNull();
+    expect(await withFetch(async () => Response.json({ error: "INTERNAL" }, { status: 500 }))).toBeNull();
+    expect(renderToStaticMarkup(createElement(TurnCountView, { n: TURN_OFF }))).toBe("");
+    const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/if \(n === TURN_OFF\) return null;/);
+    expect(src).toMatch(/document\.title = n === TURN_OFF \? TITLE : titleFor\(n\);/);
+  });
+  // review round 10, M1 (REQ-DAY-04): SDD switched on again while the page is open shows the count again without a reload
+  it("polling continues after TURN_OFF, and a later number shows the count again", async () => {
+    vi.useFakeTimers();
+    const doc = fakeDoc(); const answers: TurnRead[] = [3, TURN_OFF, TURN_OFF, 5]; const read = vi.fn(async () => answers.shift()!); const seen: TurnRead[] = [];
+    const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 4);
+    expect(seen).toEqual([3, TURN_OFF, TURN_OFF, 5]);
+    expect(read).toHaveBeenCalledTimes(4);
+    const shown = seen.map((n) => renderToStaticMarkup(createElement(TurnCountView, { n })));
+    expect(shown[1]).toBe(""); expect(shown[2]).toBe("");
+    expect(shown[3]).toMatch(/<span class="app-turn-count" data-turn-count="5"[^>]*>5<\/span>/);
+    stop();
+    // a fresh server-rendered number is not lost to useState's first value
+    const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");
+    expect(src).toMatch(/if \(initial !== shownInitial\) \{ setShownInitial\(initial\); setN\(initial\); \}/);
   });
   it("a person not yet admitted: the frame asks nothing; the part stores nothing in the browser", () => {
     const src = readFileSync(new URL("../../src/ui/TurnCount.tsx", import.meta.url), "utf8");

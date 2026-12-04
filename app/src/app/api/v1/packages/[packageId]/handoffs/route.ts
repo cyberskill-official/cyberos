@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { packageHandoffs } from "@/domain/handoffs";
 import { actor, handle } from "../../../../_lib";
-export const GET = (_req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(async () => {
+export const GET = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(req, async () => {
   const { packageId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await packageHandoffs(transitionClient(), packageId, actorId));
 });

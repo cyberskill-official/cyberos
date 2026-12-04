@@ -25,7 +25,7 @@ function deadlineMs(env: Record<string, string | undefined> = process.env): numb
   return Number.isFinite(v) && v > 0 && v < maxDuration * 1000 ? v : EXPORT_DEADLINE_MS;
 }
 
-export const GET = (req: Request) => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
   if (!mirrorConfigured()) throw new DomainError("UNAVAILABLE", "BLOB_READ_WRITE_TOKEN is not set; the export store is not configured");
   const notifier = notifierFromEnv();

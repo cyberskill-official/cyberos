@@ -8,7 +8,7 @@ import { requireSha } from "@/domain/packages";
 import { recordOverride, requireRule } from "@/domain/god";
 import { actor, handle, json } from "../../../../_lib";
 
-export const POST = (req: Request, ctx: { params: Promise<{ submissionId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ submissionId: string }> }) => handle(req, async () => {
   const { submissionId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   const r = await recordOverride(transitionClient(), {
     projectId: requireUuid(b.projectId, "projectId"), rule: requireRule(b.rule), subjectKind: "delivery", subjectId: submissionId,

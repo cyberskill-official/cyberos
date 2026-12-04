@@ -8,7 +8,7 @@ import { DomainError } from "@/domain/errors";
 import { exportProjectArchive, exportReviewBundle, exportTaskBundle, requireKind } from "@/domain/exports";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../_lib";
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req); const kind = requireKind(b.kind);
   const scope = (b.scope ?? {}) as Record<string, unknown>; const requestId = requireUuid(b.requestId, "requestId");
   const r = kind === "task-bundle"

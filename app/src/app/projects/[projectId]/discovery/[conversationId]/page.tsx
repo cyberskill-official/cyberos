@@ -11,8 +11,10 @@ import { Tabs, draftTabs } from "@/ui/Tabs";
 import { UUID } from "@/domain/membership";
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { arrange } from "@/ui/roles";
+import { offScreen } from "@/ui/ModuleOff";
 
 export default async function DiscoveryPage({ params }: { params: Promise<{ projectId: string; conversationId: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/discovery/[conversationId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, conversationId } = await params;
   const actorId = await currentUserId();
   if (!actorId) return <Gate state="signed-out" />;

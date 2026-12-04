@@ -1,6 +1,8 @@
 // Types for installer/restore-export.mjs (the restore of a logical export, T-PLAN02-06; carried by the installer, T-DIST01-06).
 export declare const EXPORT_FORMAT: string;
 export declare const MIGRATION_SEEDED: Record<string, number>;
+export declare const MIGRATION_DECLARED: readonly string[];
+export declare const CORE_WRITER: string;
 export declare class RestoreRefused extends Error {}
 export type ExportSource = { read(rel: string): Promise<Uint8Array | null> };
 export type QueryDb = { query(sql: string, params?: unknown[]): Promise<{ rows: any[] }> };   // eslint-disable-line @typescript-eslint/no-explicit-any -- pg and PGlite rows

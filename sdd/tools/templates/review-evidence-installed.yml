@@ -3,15 +3,34 @@
 # when someone other than its author (and, when [review] approvers is set, one of them) has approved its current head
 # commit. The rule and the lists come from the BASE branch: its pin and installer (sdd/sdd.toml [kit], sdd/kit.py)
 # install the kit release that supplies review_evidence.py, so a pull request cannot change the rule that judges it.
-# Two exceptions: while the base has no sdd/kit.py (before the kit is adopted) any pull request is judged by its own
-# installer, pin and [review] lists, with a notice saying so, so after the adoption merges re-run this check on every
-# other open pull request into the working branch; and a pull request can still edit this workflow itself, which only
+# Both are copied from the base commit (git show) before the install, so a .gitattributes filter cannot change them.
+# The [review] lists always come from the base commit's sdd/sdd.toml when it has one, so no pull request can widen its
+# own exemptions. Two exceptions: while the base has no sdd/kit.py (before the kit is adopted) any pull request is
+# judged by its own installer and pin, with a notice saying so, and by its own [review] lists only when the base has no
+# sdd/sdd.toml either, so after the adoption merges re-run this check on every other open pull request into the
+# working branch; and a pull request can still edit this workflow itself, which only
 # a ruleset rule closes: require code owner review with a CODEOWNERS file naming reviewers for /.github/ (a CODEOWNERS
 # file alone enforces nothing; docs/guide/kit.md section 7). It runs only for pull requests into the working branch,
 # and again when a pull request is edited, so a
 # changed base is judged again. Before an approval it fails on purpose ("waiting for ..."); each edit adds one more run
 # on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
+# While the base branch sets [kit] off = true in sdd/sdd.toml, the check says "kit off since <commit>" and passes,
+# except for a pull request that changes sdd/sdd.toml in anything but the off setting, sdd/kit.py, sdd-gate.yml,
+# review-evidence.yml or kit-update.yml: that one needs the approval above, whoever its author is. A pull request that
+# would merge an sdd/sdd.toml whose pin or off setting kit.py refuses fails whatever its approvals: every later run
+# of both checks would stop at `kit.py install`. So does one that would merge an sdd/sdd.toml whose [review] this
+# check would refuse (a [review] problem, or a file it cannot read), or that deletes sdd/sdd.toml or puts anything but
+# a regular file there (a symlink, a directory, a submodule): every later run that reads it would fail (for a symlink,
+# the runs that read the checkout or those that read with git show, depending on its target). When git reads the pull
+# request's head and the merge but cannot read sdd/sdd.toml in a revision it compares (the merge, or the head on the
+# fallback; the base tip; on the fallback, a merge base), the check fails and asks for a re-run (in CI, a failed fetch
+# of the file in the partial clone). The fallback is taken only when git merge-tree --write-tree exits 128 with
+# `unknown rev --write-tree` (git before 2.38): head is compared with each merge base. When git cannot fetch or read
+# the head, or git merge-tree fails in any other way, the review rule applies with no author exempt and the refusals
+# above are not judged. A run made while the kit was off stays green until it runs again: after the pull request
+# that turns the kit on again merges, re-run
+# review-evidence and the gate on every open pull request into the working branch.
 # It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
 # not needed when the package is public).
 # Make both `gate` and `review-evidence` required status checks of the working branch (`gate` is sdd-gate.yml).
@@ -30,7 +49,7 @@ jobs:
   review-evidence:
     name: review-evidence
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10   # the base branch's whole history is fetched (fetch-depth: 0), for the kit's off setting
     steps:
       - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
         env:
@@ -39,18 +58,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0   # while the kit is off, the commit that turned it off is found in the base branch's whole history
           sparse-checkout: |
             /sdd/kit.py
             /sdd/sdd.toml
           sparse-checkout-cone-mode: false
+      - name: The pull request's head commit (while the kit is off, what it changes decides whether an approval is needed)
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: while the kit is off, the review rule then applies with no author exempt"
       - name: The pull request that adopts the kit brings the installer its base lacks
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           if [ -f sdd/kit.py ]; then exit 0; fi   # every later pull request: the base branch's pin and installer
-          echo "::notice::the base branch has no sdd/kit.py: this pull request adopts the SDD kit, so its own sdd/kit.py and sdd/sdd.toml install the kit that judges it"
-          git fetch --no-tags --depth=1 origin "$HEAD"
+          echo "::notice::the base branch has no sdd/kit.py: this pull request adopts the SDD kit, so its own sdd/kit.py and sdd/sdd.toml install the kit that judges it (the base's sdd/sdd.toml, when it has one, still supplies the [review] lists)"
+          git fetch --no-tags origin "$HEAD"   # no --depth: a shallow clone would hide the kit's state
           mkdir -p sdd
           git show "$HEAD:sdd/kit.py" > sdd/kit.py
           git show "$HEAD:sdd/sdd.toml" > sdd/sdd.toml
@@ -58,8 +82,19 @@ jobs:
         env:
           SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -I sdd/kit.py install --root .
-      - name: Approval on the head commit, unless the author's approval is optional
+        run: |
+          set -euo pipefail
+          # the base branch's installer and pin as committed, never as checked out: a .gitattributes line (such as a
+          # working-tree-encoding) cannot change the bytes kit.py runs and reads
+          src="$RUNNER_TEMP/kit-base"; mkdir -p "$src/sdd"
+          if git cat-file -e "HEAD:sdd/kit.py" 2>/dev/null; then
+            git show "HEAD:sdd/kit.py" > "$src/sdd/kit.py"
+            git show "HEAD:sdd/sdd.toml" > "$src/sdd/sdd.toml" || { echo "::error::the base branch has sdd/kit.py but no sdd/sdd.toml"; exit 1; }
+          else
+            cp sdd/kit.py sdd/sdd.toml "$src/sdd/"   # the adopting pull request's, written by git show above
+          fi
+          python3 -I "$src/sdd/kit.py" install --root . --config "$src/sdd/sdd.toml"
+      - name: Approval on the head commit, unless the author's approval is optional (or the kit is off)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

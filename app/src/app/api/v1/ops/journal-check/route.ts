@@ -15,7 +15,7 @@ import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
 
-export const GET = (req: Request) => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
   // without the token: heartbeat only (runbook section 1); the heads are kept per database (the Supabase project)
   const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL"))) : null;

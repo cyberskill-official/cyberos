@@ -6,7 +6,7 @@ import { requireUuid } from "@/domain/membership";
 import { setMaintenance } from "@/domain/maintenance";
 import { actor, handle, json } from "../../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await setMaintenance(transitionClient(), { active: b.active, reason: b.reason, actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });

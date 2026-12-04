@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { parseIndependentReview, recordIndependentReview } from "@/domain/independentReviews";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ revisionId: string }> }) => handle(req, async () => {
   const { revisionId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await recordIndependentReview(transitionClient(), { kind: "revision", subjectId: revisionId, actorId, ...parseIndependentReview(await json(req)) }), { status: 201 });
 });

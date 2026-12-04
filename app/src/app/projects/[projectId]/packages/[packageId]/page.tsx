@@ -1,6 +1,7 @@
 import { arrange } from "@/ui/roles";
 import Link from "next/link";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ExternalWork, LessonForm, ProgressReport } from "./PackageActions";
@@ -12,6 +13,7 @@ import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -21,6 +23,7 @@ type View = { package: { id: string; project_id: string; title: string; current_
   progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
 export default async function PackagePage({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams?: Promise<{ fromDraft?: string | string[]; tab?: string | string[]; revise?: string | string[] }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId } = await params;
   const sp = (await searchParams) ?? {}; const fromDraft = typeof sp.fromDraft === "string" ? sp.fromDraft : null;   // arrival from "Make a package from this draft"
   // arrival from a draft revision's "Write a new revision" (its content misses what readiness needs): the form opens, and creating
@@ -54,7 +57,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       <h1>{v.package.title}</h1>
       <p data-purpose>One package from its plan to its accepted delivery.</p>
       {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
-      <div className="app-spaced">Current approved revision: {sha(v.package.current_approved_revision)} · <Term>External work</Term>: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</div>
+      <div className="app-spaced">Current approved revision: {sha(v.package.current_approved_revision)} · <Term offered={OWN_MODULE_SCREEN}>External work</Term>: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</div>
       <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} upFront={arrange("package", (await viewerRoles(projectId)).roles).upFront} />
       {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}
       <div data-tab-panel role="region" aria-label="Plan tab" hidden={tab !== "plan"}>
@@ -91,7 +94,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       </div>
       <div data-tab-panel role="region" aria-label="History tab" hidden={tab !== "history"}>
         {/* each verdict with its team-size label (REQ-TEAM-06); a verdict with no label is shown as before */}
-        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{d.verdict}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
+        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}><Term offered={OWN_MODULE_SCREEN}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}</Term> of {d.subject}: <strong>{d.verdict}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
           {v.verdicts.length === 0 && <p>No verdict is recorded yet.</p>}</Panel>
         <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
         <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>

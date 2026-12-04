@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "developer-more-open-by-address",
+  "screenshot": "03-developer-more-open-by-address.png",
+  "url": "http://127.0.0.1:3100/projects/5f59392d-8b58-47a6-9225-9730d4a700b7?tab=records",
+  "at": "2026-12-04T02:36:09.750Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

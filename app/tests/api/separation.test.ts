@@ -84,6 +84,7 @@ describe("Require full separation (REQ-TEAM-07, AC-TEAM-06)", () => {
         expect((await q<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, `public.${fn}`]))[0].ok, `${role} ${fn}`).toBe(false);
     }
     expect((await q<{ rls: boolean }>(`select relrowsecurity as rls from pg_class where oid = 'public.separation_settings'::regclass`))[0].rls).toBe(true);
-    expect(await count(`pg_policies where tablename = 'separation_settings'`)).toBe(0);
+    // no permissive policy, so no read path; the module guard's restrictive one (0144) narrows reads and grants none
+    expect(await count(`pg_policies where tablename = 'separation_settings' and permissive = 'PERMISSIVE'`)).toBe(0);
   });
 });

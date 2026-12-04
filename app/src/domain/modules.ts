@@ -1,0 +1,289 @@
+// The module declaration, declared once (spec §24 REQ-MOD-01, REQ-MOD-02, REQ-MOD-09; ADR-014 point 1, ADR-015 point 2; plan §22;
+// DEC-248 clause 1; T-MOD01-01). Each module, and the core under the id `core`, which is never switchable, names its screens (page
+// paths), operations (route paths), jobs (`vercel.json` cron paths), record kinds (tables), event kinds, the modules permitted to
+// read its events (its stream readers), and help's glossary terms. tests/modules_declaration.test.ts pins every page file, route file and cron job to exactly one
+// entry; help reads the terms from here (src/ui/help.ts). The database's switchable ids (migration 0143) are tested equal to this
+// file (tests/modules_switch.test.ts, T-MOD01-02); its declared record kinds, its record-kind triggers and its core writers'
+// table (migration 0144) too (tests/db/module_record_guard.test.ts, T-MOD01-03); its event kinds, stream readers and module ids
+// in the stream (migration 0145) too (tests/module_events.test.ts, tests/module_events_reader.test.ts, T-MOD01-05). The guard at
+// every entry reads this file: the route wrapper (app/src/app/api/_lib.ts), the page loader (screenOff and offered in
+// app/src/ui/load.ts) and the job routes.
+//
+// A path pattern is exact, segment by segment, where a `[name]` segment stands for any one segment; a pattern ending in `/*` also
+// covers every path below it. The screens, operations and jobs of the entries never overlap: each path matches one pattern at most.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DomainError, fromPostgres } from "@/domain/errors";
+import { TERMS, type Term } from "@/ui/terms";
+
+/** A module's state (REQ-MOD-03). No stored switch means the default, which only the database's `module_state` knows (ADR-014 point 2). */
+export const MODULE_STATES = ["on", "off"] as const;
+export type ModuleState = (typeof MODULE_STATES)[number];
+
+/** The refusal codes of the module core (REQ-MOD-03, REQ-MOD-04, REQ-MOD-07; ADR-014 points 2 and 3, ADR-015 point 3). The
+ *  database raises `[module:<id>:off]` (code `module_off`), `[module:not_owner]` and `[module:stream_not_permitted]`. */
+export const MODULE_CODES = ["module_off", "not_owner", "stream_not_permitted"] as const;
+export type ModuleCode = (typeof MODULE_CODES)[number];
+/** The bracketed code a refusal of an off module carries, naming the module and its state (AC-85). */
+export const moduleOffCode = (id: string) => `[module:${id}:off]`;
+/** A module refusal's sentence and who clears it, shown for the code the response carries (REQ-MOD-03; DEC-248 clause 4). */
+export const MODULE_CODE_TEXT = {
+  not_owner: { sentence: "Only the organization owner switches a module on or off.", clears: "The organization owner, on the Organization screen's Modules tab." },
+} as const satisfies Partial<Record<ModuleCode, { sentence: string; clears: string }>>;
+/** A module as people read it: its name, and its name spelled out where it has one (REQ-MOD-10). */
+export const moduleLabel = (m: Pick<ModuleEntry, "name" | "fullName">) => (m.fullName ? `${m.name} (${m.fullName})` : m.name);
+/** The module-off statement (spec §13 "Module off", REQ-MOD-04): the module, that it is off, and that the organization owner
+ *  switches it on. The screen shows it with the code in the detail; a route answers it after the code. */
+export const moduleOffStatement = (m: Pick<ModuleEntry, "name" | "fullName">) =>
+  `${moduleLabel(m)} is off on this installation. The organization owner switches it on, on the Organization screen's Modules tab.`;
+/** What a screen says in place of a module's part when the module's state could not be read (review round 3, L-E): the part is
+ *  hidden as for an off module (shownState), but the module is not said to be off and no module_off code is shown. */
+export const moduleUnreadStatement = (m: Pick<ModuleEntry, "name" | "fullName">) =>
+  `Whether ${moduleLabel(m)} is on could not be read just now; try again shortly.`;
+/** A refusal of an off module as the route and the database word it: the code first, naming the module and its state (AC-85). */
+export const moduleOffMessage = (m: Pick<ModuleEntry, "id" | "name" | "fullName">) => `${moduleOffCode(m.id)} ${moduleOffStatement(m)}`;
+/** The module a module-off code names (`[module:<id>:off]` first in a message), or null. */
+export function moduleOffIn(message: string | undefined, modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
+  const id = /^\[module:([a-z_]+):off\]/.exec(message ?? "")?.[1];
+  return id ? modules.find((m) => m.id === id && m.switchable) ?? null : null;
+}
+
+/** What publishes an event kind (ADR-015 point 2; REQ-MOD-08): the insert of a record of the kind, optionally only where columns
+ *  hold the given values, or an update that changes one column to a value (`to`) or from null to a value (`set`); or a database
+ *  function itself, which names the actor, the subject and the digest (`set_module_state` for `module_switched`). For a record
+ *  kind the event's subject is the row's `id`, its actor the row's `actor` column, and its digest the row's stored digest column
+ *  (`digest`) where the declaration names one, otherwise the SHA-256 of the row's canonical form (migration 0145,
+ *  module_record_sha256). */
+export type EventSource =
+  | {
+      recordKind: string;
+      on: { insert: true; where?: Record<string, string | number> } | { column: string; to: string } | { column: string; set: true };
+      actor: string;
+      digest?: string;
+    }
+  | { fn: string };
+export type EventKind = { kind: string; source: EventSource };
+
+/** A declared core writer (ADR-014 points 1 and 4; revision v0.26.1): what may write a switchable module's record kinds while
+ *  that module is off, by its kind. A `function` (end_admission, the owner's handover) marks its own transaction with
+ *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
+ *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
+ *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
+export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "owner session"; path: string };
+
+export type ModuleEntry = {
+  /** The identifier: the name in lower case, never changed (REQ-MOD-01). */
+  id: string;
+  name: string;
+  /** How the name is spelled out where it is (REQ-MOD-10). */
+  fullName?: string;
+  /** Whether S can switch it; the core cannot be switched (ADR-014 point 1). */
+  switchable: boolean;
+  screens: readonly string[];
+  /** Tabs of another entry's screen that belong to this module, as `<screen path>?tab=<key>` (REQ-MOD-02: the Organization
+   *  screen's Projects tab is SDD's); while the module is off they are not offered (ADR-014 point 3). */
+  tabs?: readonly string[];
+  operations: readonly string[];
+  jobs: readonly string[];
+  recordKinds: readonly string[];
+  eventKinds: readonly EventKind[];
+  /** The modules permitted to read this module's events: the publisher's list of its readers (REQ-MOD-02 "which other module
+   *  may read its events", REQ-MOD-07; ADR-015 point 3, whose proposed name for it is `readsStreamOf`). read_module_events
+   *  (migration 0145) refuses `[module:stream_not_permitted]` to a reader no entry lists, and gives a listed reader the events of
+   *  the modules that list it. The declaration changes only with a release, so no screen and no request grants a reader. None in
+   *  the first release (D-048): the test reader `probe` is declared only in tests/module_events_reader.test.ts. */
+  streamReaders: readonly string[];
+  /** Help's glossary terms of this module, listed only while it is on (REQ-MOD-02). The core gives none: every term of the
+   *  glossary is SDD's, so while SDD is off help lists no term. */
+  terms: readonly Term[];
+  /** The core only: the writers the record-kind trigger accepts while a module is off. */
+  coreWriters?: readonly CoreWriter[];
+};
+
+const CORE: ModuleEntry = {
+  id: "core", name: "Core", switchable: false,
+  // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
+  // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
+  screens: ["/", "/admin", "/help"],
+  operations: [
+    "/auth/*",
+    "/api/v1/admin/users/*",            // admission and its end
+    "/api/v1/admin/owner/*",            // the owner's handover and recovery
+    "/api/v1/admin/god/*",              // GOD grants and revocations
+    "/api/v1/admin/maintenance",
+    "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
+    "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
+    "/api/v1/health",
+  ],
+  // the backup (D-025) and the health check
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check"],
+  recordKinds: [
+    "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
+    "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
+    "mirror_parity_runs",
+    // the AI tab is the core's (Gate 1 answer Q-c (a)): its key routes write both tables in one transaction (save_provider_key,
+    // remove_provider_key, set_member_keys), as end_admission does through drop_provider_keys (T-MOD01-03)
+    "provider_keys", "provider_key_events",
+    "module_switches",                  // the switch's history (migration 0143)
+    "module_record_kinds", "module_core_writers",   // the declaration's mirror in the database (migration 0144)
+    "module_events",                    // the stream (migration 0145; ADR-015 point 1)
+  ],
+  eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
+  streamReaders: [],
+  terms: [],                           // every glossary term is SDD's (REQ-MOD-02); the roles part of help's frame is the core's
+  coreWriters: [
+    { name: "end_admission", does: "ending a person's admission", by: "function" },
+    { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
+    { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
+    // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
+    { name: "upgrade", does: "the upgrade's migrations", by: "owner session", path: "installer/apply.mjs" },
+  ],
+};
+
+const SDD: ModuleEntry = {
+  id: "sdd", name: "SDD", fullName: "Spec-Driven Delivery", switchable: true,
+  screens: ["/projects/*", "/devices", "/keys", "/help/example"],
+  tabs: ["/admin?tab=projects"],        // the Organization screen's Projects tab (REQ-MOD-02)
+  operations: [
+    "/api/v1/admin/projects/*",         // the Organization screen's Projects tab
+    "/api/v1/admin/attestations",
+    "/api/v1/admin/recovery-imports",
+    "/api/v1/admin/separation",
+    "/api/v1/assumptions/*", "/api/v1/attachments/*", "/api/v1/attestations/*", "/api/v1/connector/*", "/api/v1/conversations/*",
+    "/api/v1/deliveries/*", "/api/v1/devices/*", "/api/v1/exports", "/api/v1/findings/*", "/api/v1/handoffs/*", "/api/v1/inference/*",
+    "/api/v1/keys", "/api/v1/me/*", "/api/v1/objects/*", "/api/v1/packages/*", "/api/v1/projections/*", "/api/v1/projects/*",
+    "/api/v1/proposals/*", "/api/v1/questions/*", "/api/v1/reviews/*", "/api/v1/revisions/*", "/api/v1/run-manifests/*",
+    "/api/v1/submissions/*",
+  ],
+  jobs: ["/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"],
+  recordKinds: [
+    "projects", "project_settings", "memberships", "approver_assignments", "evidence_reviewer_designations", "separation_settings",
+    "drafts", "draft_versions", "conversations", "questions", "answers", "assumptions", "proposals", "context_selections",
+    "packages", "package_revisions", "contributions", "reviews", "review_finding_resolutions", "independent_reviews", "overrides",
+    "decisions", "authorizations", "handoffs", "projections", "generation_contracts", "run_manifests", "submission_runs",
+    "submissions", "submission_declarations", "submission_reviews", "evidence_items", "assessments", "findings",
+    "finding_resolutions", "proofs", "deliveries", "progress_reports", "lessons", "capability_reconciliations", "coverage_units",
+    "releases", "release_items", "adapter_configs", "adapter_migrations", "exports", "journal", "bootstrap_loads",
+    "bootstrap_provenance", "recovery_claims", "recovery_imports", "object_uploads", "object_bindings", "object_access_log",
+    "devices", "device_attestations", "pairing_codes", "pairing_failures", "project_profiles", "inference_jobs", "allowance_reservations", "sent_notices", "notice_observations",
+    "person_notice_settings",
+  ],
+  // REQ-MOD-08: a revision made ready, the gate verdicts, a delivery version submitted, an assessment, a regeneration proof, a
+  // review, an independent review, a finding raised and resolved, a release, and a membership, approver or evidence-reviewer change
+  eventKinds: [
+    { kind: "revision_ready", source: { recordKind: "package_revisions", on: { column: "status", to: "ready" }, actor: "ready_by", digest: "content_sha256" } },
+    { kind: "gate1_verdict", source: { recordKind: "decisions", on: { insert: true, where: { gate: 1 } }, actor: "actor_id" } },
+    { kind: "gate2_verdict", source: { recordKind: "decisions", on: { insert: true, where: { gate: 2 } }, actor: "actor_id" } },
+    { kind: "delivery_submitted", source: { recordKind: "submissions", on: { insert: true }, actor: "submitter_id", digest: "content_sha256" } },
+    { kind: "assessment_recorded", source: { recordKind: "assessments", on: { insert: true }, actor: "assessor_id" } },
+    { kind: "regeneration_proof_recorded", source: { recordKind: "proofs", on: { insert: true }, actor: "assessed_by" } },
+    { kind: "review_recorded", source: { recordKind: "reviews", on: { insert: true }, actor: "reviewer_id" } },
+    { kind: "delivery_review_recorded", source: { recordKind: "submission_reviews", on: { insert: true }, actor: "reviewer_id" } },
+    { kind: "independent_review_recorded", source: { recordKind: "independent_reviews", on: { insert: true }, actor: "recorded_by" } },
+    { kind: "finding_raised", source: { recordKind: "findings", on: { insert: true }, actor: "raised_by" } },
+    { kind: "finding_resolution_recorded", source: { recordKind: "finding_resolutions", on: { insert: true }, actor: "actor_id" } },
+    { kind: "review_finding_resolved", source: { recordKind: "review_finding_resolutions", on: { insert: true }, actor: "actor_id" } },
+    { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true }, actor: "actor_id", digest: "content_sha256" } },
+    { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true }, actor: "created_by" } },
+    // ended_by (0145) is set with effective_to by its three writers: remove_member, remove_member_by_owner and end_admission
+    { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: "ended_by" } },
+    // an approver change is a new assignment: appoint_approver, the only writer that ends one, assigns the next in the same
+    // transaction, so approver_assigned is the change; T-MOD01-01's approver_ended, whose row names no actor either, is not declared
+    { kind: "approver_assigned", source: { recordKind: "approver_assignments", on: { insert: true }, actor: "created_by" } },
+    { kind: "evidence_reviewer_designated", source: { recordKind: "evidence_reviewer_designations", on: { insert: true }, actor: "designated_by" } },
+    { kind: "evidence_reviewer_ended", source: { recordKind: "evidence_reviewer_designations", on: { column: "effective_to", set: true }, actor: "ended_by" } },
+  ],
+  streamReaders: [],
+  terms: TERMS,                        // help's glossary terms (REQ-MOD-02), listed only while SDD is on (AC-MOD-01)
+};
+
+// Until revision v0.27 EVOLVE holds its identifier and name and nothing else (REQ-MOD-02).
+const EVOLVE: ModuleEntry = {
+  id: "evolve", name: "EVOLVE", switchable: true,
+  screens: [], operations: [], jobs: [], recordKinds: [], eventKinds: [], streamReaders: [], terms: [],
+};
+
+export const MODULES: readonly ModuleEntry[] = [CORE, SDD, EVOLVE];
+/** The identifiers S can switch, in declaration order. */
+export const switchableIds = (modules: readonly ModuleEntry[] = MODULES) => modules.filter((m) => m.switchable).map((m) => m.id);
+
+const segments = (p: string) => p.split("/").filter(Boolean);
+/** Whether a path (a request's, or a file's route with its `[name]` segments) matches a declared pattern. */
+export function pathMatches(pattern: string, path: string): boolean {
+  const subtree = pattern.endsWith("/*");
+  const pat = segments(subtree ? pattern.slice(0, -2) : pattern), seg = segments(path);
+  if (subtree ? seg.length < pat.length : seg.length !== pat.length) return false;
+  return pat.every((s, i) => (s.startsWith("[") && s.endsWith("]")) || s === seg[i]);
+}
+
+export type EntryKind = "screens" | "operations" | "jobs";
+/** Every module entry with a pattern of these kinds that matches the path. A declared path has exactly one. */
+export function entriesOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry[] {
+  return modules.filter((m) => kinds.some((k) => m[k].some((p) => pathMatches(p, path))));
+}
+/** The module a path belongs to, or null for a path no entry declares. */
+export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
+  return entriesOf(path, kinds, modules)[0] ?? null;
+}
+
+/** A request's path as the router serves it (ADR-014 point 3): each segment percent-decoded, so that an encoded spelling of a
+ *  declared path is still that path; a slash inside one segment stays encoded, so the segments stay those the router saw. */
+export function servedPath(url: string): string {
+  const raw = new URL(url, "http://local").pathname.split("/").filter(Boolean);
+  return "/" + raw.map((s) => { try { return decodeURIComponent(s).replace(/\//g, "%2F"); } catch { return s; } }).join("/");
+}
+
+/** The parts of the core's screens and frame that send a module's requests, by the operation each sends (REQ-MOD-09, AC-85): the
+ *  frame's waiting count (polls), My work's notice setting, and the Organization screen's attestation list and recovery import.
+ *  A screen asks `offered(PART_OPERATIONS.<part>)`, so the operation's module, read from the declaration, decides; the screens
+ *  name no route here (the action inventory reads every route literal of the screens as a request). */
+export const PART_OPERATIONS = {
+  turnCount: "/api/v1/me/turn",
+  noticeSetting: "/api/v1/me/notices",
+  attestations: "/api/v1/admin/attestations",
+  recoveryImport: "/api/v1/admin/recovery-imports",
+} as const;
+
+/** Each switchable module's state as one read answered it: null for a module whose state could not be read (a failed read, or an
+ *  answer outside on and off). One module's failure leaves the others' states as read (review round 2, M2). */
+export type ModuleStates = Readonly<Record<string, ModuleState | null>>;
+
+/** The one fallback for what a screen shows and offers (review round 2, L4): a module whose state could not be read is treated as
+ *  off, so nothing is shown or offered that the server may refuse. The routes do not use it: their guard answers a failed read with
+ *  500 and runs nothing, and the database refuses an off module's writes whatever a screen showed. */
+export const shownState = (states: ModuleStates, id: string): ModuleState => states[id] ?? "off";
+
+/** Why a module's part is not shown: it is off, or its state could not be read (review round 3, L-E). */
+export type Hidden = { module: ModuleEntry; why: "off" | "unread" };
+/** Why a module's part is hidden, from the states read (null while it is on): a state that could not be read is hidden as off
+ *  (shownState) but said as unread, never as off. */
+export const hiddenWhy = (states: ModuleStates, m: ModuleEntry): Hidden | null =>
+  shownState(states, m.id) === "on" ? null : { module: m, why: states[m.id] == null ? "unread" : "off" };
+
+/** Whether a link or an address is offered (REQ-MOD-04, REQ-MOD-09; AC-85): false for a screen, a tab or an operation of a
+ *  switchable module that is off, or whose state could not be read (shownState), read from the states `moduleStates` returned. */
+export function offeredIn(states: ModuleStates, href: string, modules: readonly ModuleEntry[] = MODULES): boolean {
+  const u = new URL(href, "http://local"); const path = servedPath(u.href); const tab = u.searchParams.get("tab");
+  const owner = (tab !== null ? modules.find((m) => m.tabs?.includes(`${path}?tab=${tab}`)) : undefined) ?? moduleOf(path, ["screens", "operations", "jobs"], modules);
+  return !owner || !owner.switchable || shownState(states, owner.id) === "on";
+}
+
+/** Each switchable module's state, read from the database's one state function `module_state(p_module)` (ADR-014 point 2,
+ *  DEC-248 clause 2; migration 0143, T-MOD01-02), one read per id: an id whose read fails, or answers outside the declared states,
+ *  is null and the others keep their answers (review round 2, M2). Never throws. Nothing here computes a default. */
+export async function moduleStates(db: SupabaseClient, ids: readonly string[]): Promise<ModuleStates> {
+  const reads = await Promise.allSettled(ids.map(async (id) => db.rpc("module_state", { p_module: id })));
+  return Object.fromEntries(ids.map((id, i) => {
+    const r = reads[i];
+    const ok = r.status === "fulfilled" && !r.value.error && (MODULE_STATES as readonly unknown[]).includes(r.value.data);
+    return [id, ok ? (r.value.data as ModuleState) : null];
+  }));
+}
+
+/** S switches a module on or off (set_module_state, migration 0143; the authority is there, this module carries none). The answer
+ *  names the state the server holds after the call: `set` with the new state, or `unchanged` when it already was. */
+export async function setModuleState(db: SupabaseClient, a: { module: string; state: unknown; actorId: string; requestId: string }) {
+  if (!(MODULE_STATES as readonly unknown[]).includes(a.state)) throw new DomainError("UNPROCESSABLE", "state must be on or off");
+  const { data, error } = await db.rpc("set_module_state", { p_module: a.module, p_state: a.state, p_actor: a.actorId, p_request_id: a.requestId });
+  if (error) throw fromPostgres(error);
+  return data as { status: "set" | "unchanged"; module: string; state: ModuleState; set_at?: string };
+}

@@ -7,7 +7,7 @@ import { transitionClient } from "@/db/server";
 import { removeMemberByOwner, requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../../../_lib";
 
-export const DELETE = (req: Request, ctx: { params: Promise<{ projectId: string; userId: string }> }) => handle(async () => {
+export const DELETE = (req: Request, ctx: { params: Promise<{ projectId: string; userId: string }> }) => handle(req, async () => {
   const { projectId, userId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await removeMemberByOwner(transitionClient(), { projectId: requireUuid(projectId, "projectId"), userId: requireUuid(userId, "userId"),
     actorId, requestId: requireUuid(b.requestId, "requestId") }));

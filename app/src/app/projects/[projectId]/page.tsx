@@ -2,6 +2,7 @@ import { Tabs } from "@/ui/Tabs";
 import { arrange } from "@/ui/roles";
 import Link from "next/link";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { viewerRoles, loadView, frameData } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { StartDraft, StartPackage } from "./ProjectActions";
@@ -14,12 +15,14 @@ import { ADAPTER_VERSIONS } from "@/adapters";
 import { ProfileSettings, type ProfileRow } from "./ProfileSettings";
 import { TeamStatement } from "@/ui/TeamStatement";
 import type { TeamStatementView } from "@/domain/team";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
   packages: Array<{ id: string; title: string; current_approved_revision: string | null; authorization: string; revisions: number; override_count: number; decision_override: Override | null }>;
   override_count: number; overrides: Override[]; is_god: boolean };
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams?: Promise<{ tab?: string | string[] }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId } = await params;
   const l = await loadView<View>("project_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
@@ -65,7 +68,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <div data-tab-panel role="region" aria-label="People and settings" hidden={tab !== "people"}>
         <p data-purpose>Who works on this project, and its AI and toolkit settings.</p>
         {"data" in ts ? <TeamStatement view={ts.data} name={v.project.name} projectId={projectId} /> : <p>Who counts on this project is unavailable right now.</p>}
-        <p><Term>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")}</p>
+        <p><Term offered={OWN_MODULE_SCREEN}>Project approver</Term>: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")}</p>
         {adm && "data" in adm && <Panel title="Members and AI assistance"><p>Only the project approver changes these.</p><ProjectAdminPanel projectId={projectId} {...adm.data} /></Panel>}
         {"data" in pf && <ProfileSettings projectId={projectId} profiles={pf.data.profiles} isApprover={pf.data.is_approver} />}
         {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((x) => x.describe())) }} />}

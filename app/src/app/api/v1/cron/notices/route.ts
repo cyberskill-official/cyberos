@@ -12,7 +12,7 @@ import { handle } from "../../../_lib";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-export const GET = (req: Request) => handle(async () => {
+export const GET = (req: Request) => handle(req, async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
   const run = await runNotices(transitionClient(), { notifier: notifierFromEnv() });
   return NextResponse.json(run, { headers: { "cache-control": "no-store" } });

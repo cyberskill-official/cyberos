@@ -6,7 +6,7 @@ import { requireUuid } from "@/domain/membership";
 import { setProfileEnabled } from "@/domain/inference";
 import { actor, handle, json } from "../../../../../_lib";
 
-export const POST = (req: Request, ctx: { params: Promise<{ profileId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ profileId: string }> }) => handle(req, async () => {
   const { profileId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await setProfileEnabled(transitionClient(), { profileId: requireUuid(profileId, "profileId"), enabled: b.enabled,
     conditionsSha256: b.conditionsSha256, actorId, requestId: requireUuid(b.requestId, "requestId") }));

@@ -11,7 +11,8 @@ CyberOS only: an installation never runs this.
       with the operator-action line, which becomes the release notes' first line (T-VER01-03). It runs only in a clean
       checkout of HEAD. Everything from the repository comes from git at HEAD; the tool itself generates the privilege
       catalog (app/scripts/privilege-catalog-json.mjs, from the checkout, which is HEAD) and the release notes
-      (release_notes.build over REV..HEAD with the ledger at HEAD). The one input built outside it, the application
+      (release_notes.build over REV..HEAD with the ledger at HEAD, its tested set included: the kit version kit.json
+      carries and the shells' release it was tested with, T-MOD01-07). The one input built outside it, the application
       output (DIR, the Vercel build output, built in the same job from this checkout), is refused when any file in it is
       older than HEAD's commit (a stale build output; review M1 of 141c5907).
   python3 sdd/tools/sdd_release.py verify --archive A --signature S --signer PUB
@@ -35,7 +36,7 @@ The archive (ADR-009 Decision 1):
   kit.json                 the pinned kit release (name and version; the channel is the installer's pinned configuration)
   installer/...            app/installer (T-DIST01-04)
   guide/operator.md        docs/guide/operator.md (T-DIST01-08)
-  release-notes.md         generated from the records (T-QUAL01-05)
+  release-notes.md         generated from the records (T-QUAL01-05), naming the kit version and the shells' release (T-MOD01-07)
   licence-notice.md        docs/releases/licence-notice.md, or until Stephen's terms are recorded (T-DIST01-11) a
                            placeholder that grants nothing
   release.json             every other file with its SHA-256 and size, the version, the schema version, the commit
@@ -484,8 +485,9 @@ def operator_line(path):
 
 
 def generated_notes(start, head, operator):
-    """The release notes for start..head, the ledger read at head (never the working tree), the operator-action line first."""
-    try: text, _ = release_notes.build(start, head, head, f"{start}..{head[:8]}", operator)
+    """The release notes for start..head, the ledger read at head (never the working tree), the operator-action line first,
+    with the tested set read at head: the kit version kit.json is made from and the shells' release (T-MOD01-07)."""
+    try: text, _ = release_notes.build(start, head, head, f"{start}..{head[:8]}", operator, tested=True)
     except SystemExit as e: raise ReleaseError(f"release notes: {e}") from None
     return text.encode("utf-8")
 
@@ -526,7 +528,7 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     if not kit.VERSION_RE.fullmatch(version): raise ReleaseError(f"{version!r} is not X.Y.Z")
     if candidate is not False and not candidate_number_ok(candidate):
         raise ReleaseError(f"candidate {candidate!r} is not a candidate number (1 to 999999, DEC-247)")
-    src = tracked_at([MIGRATIONS, "app/supabase/schema.snapshot.sql", "sdd/tools/kit-version", GUIDE, LICENCE, INSTALLER], rev)
+    src = tracked_at([MIGRATIONS, "app/supabase/schema.snapshot.sql", release_notes.KIT_VERSION, GUIDE, LICENCE, INSTALLER], rev)
     files = {}
     in_dir = sorted(n for n in src if n.startswith(MIGRATIONS + "/"))
     odd = [n for n in in_dir if not re.fullmatch(re.escape(MIGRATIONS) + r"/\d{4}_[a-z0-9_]+\.sql", n)]
@@ -544,8 +546,8 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     for n, v in installer.items(): files["installer/" + n[len(INSTALLER) + 1:]] = v
     if GUIDE in src: files["guide/operator.md"] = (src[GUIDE][0], False)
     files["licence-notice.md"] = (src[LICENCE][0], False) if LICENCE in src else (PLACEHOLDER.encode(), False)
-    kit_version = src.get("sdd/tools/kit-version", (b"", False))[0].decode().strip()
-    if not kit.VERSION_RE.fullmatch(kit_version): raise ReleaseError(f"sdd/tools/kit-version at {rev} is not X.Y.Z")
+    kit_version = src.get(release_notes.KIT_VERSION, (b"", False))[0].decode().strip()
+    if not kit.VERSION_RE.fullmatch(kit_version): raise ReleaseError(f"{release_notes.KIT_VERSION} at {rev} is not X.Y.Z")
     files["kit.json"] = (json.dumps({"name": "sdd-kit", "version": kit_version}, indent=2, sort_keys=True).encode() + b"\n", False)
     files["privilege-catalog.json"] = (catalog_json(catalog), False)
     files["release-notes.md"] = (notes, False)

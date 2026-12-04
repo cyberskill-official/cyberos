@@ -9,12 +9,12 @@ import { setAdapterConfig } from "@/domain/projections";
 import { fromPostgres } from "@/domain/errors";
 import { ADAPTER_VERSIONS } from "@/adapters";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(req, async () => {
   const { projectId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await setAdapterConfig(transitionClient(), requireUuid(projectId, "projectId"), await json(req), actorId), { status: 201 });
 });
 // GET /api/v1/projects/:id/adapters — adapter states, configuration history and what this build ships (describe), members only.
-export const GET = (_req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(async () => {
+export const GET = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(req, async () => {
   const { projectId } = await ctx.params; const actorId = await actor();
   const { data, error } = await transitionClient().rpc("project_adapters", { p_project: requireUuid(projectId, "projectId"), p_actor: actorId });
   if (error) throw fromPostgres(error);

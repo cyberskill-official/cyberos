@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 vi.mock("@/db/server", () => {
   const rpc: Record<string, unknown> = {
-    my_projects: [], is_org_admin: false,
+    my_projects: [], is_org_admin: false, module_state: "on",   // every module on: a state the mock did not answer reads as off
     resume_view: { admission: [], projects: [{ project_id: "p1", name: "Project", is_approver: true,
       waiting: [{ kind: "blocked", label: "Blocked — 1 unresolved blocking finding (the raiser or you resolve each): P — revision #1", href: "/projects/p1/packages/k1/revisions/r1", at: null,
         subject: "P — revision #1", package: "P", detail: "1 unresolved blocking finding; the raiser or you resolve each" },

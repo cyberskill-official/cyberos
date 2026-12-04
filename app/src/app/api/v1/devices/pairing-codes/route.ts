@@ -4,4 +4,4 @@ import { transitionClient } from "@/db/server";
 import { createPairingCode } from "@/domain/connector";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../_lib";
-export const POST = (req: Request) => handle(async () => { const actorId = await actor(); const b = await json(req); return NextResponse.json(await createPairingCode(transitionClient(), actorId, requireUuid(b.requestId, "requestId")), { status: 201 }); });
+export const POST = (req: Request) => handle(req, async () => { const actorId = await actor(); const b = await json(req); return NextResponse.json(await createPairingCode(transitionClient(), actorId, requireUuid(b.requestId, "requestId")), { status: 201 }); });

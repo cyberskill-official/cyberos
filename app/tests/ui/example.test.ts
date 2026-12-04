@@ -13,7 +13,9 @@ const state = vi.hoisted(() => ({ actor: "00000000-0000-4000-8000-000000000001" 
 vi.mock("@/db/server", () => {
   const write = (what: string) => () => { state.writes.push(what); return Promise.resolve({ data: null, error: null }); };
   const query = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "member@example.test" }, error: null }) }) }), insert: write("insert"), update: write("update"), upsert: write("upsert"), delete: write("delete") };
-  const client = { from: () => query, rpc: async (fn: string) => { if (!["is_org_admin", "member_keys_offered"].includes(fn)) state.writes.push(fn); return { data: false, error: null }; } };
+  // module_state: the page loader's module gate reads SDD's state (T-MOD01-03), a read answered "on" here
+  const client = { from: () => query, rpc: async (fn: string) => { if (fn === "module_state") return { data: "on", error: null };
+    if (!["is_org_admin", "member_keys_offered"].includes(fn)) state.writes.push(fn); return { data: false, error: null }; } };
   return { currentUserId: async () => state.actor, transitionClient: () => client };
 });
 import Example from "@/app/help/example/page";

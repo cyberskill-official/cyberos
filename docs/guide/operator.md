@@ -1,6 +1,6 @@
 # SDD operator guide
 
-This guide is for the person who installs and runs SDD for an organization: the operator. It assumes you can use a terminal and
+This guide is for the person who installs and runs SDD (Spec-Driven Delivery) for an organization: the operator. It assumes you can use a terminal and
 the web consoles of Supabase, Vercel and Google Cloud, and nothing about how SDD was built. It covers install, configuration,
 upgrade, recovery (export, restore, drill), support diagnostics, the security settings that stay on your side, uninstall, and
 which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
@@ -319,7 +319,7 @@ node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature
 `upgrade-report.json`). The order is fixed:
 
 1. preflight and configuration as for install; the database must already hold an earlier release's migrations;
-2. a **backup** of every table into the backup directory, read back and verified;
+2. a **backup** of every table except the AI key table (section 7) into the backup directory, read back and verified;
 3. the **recovery flag** on: the application turns read-only for everyone, with a banner;
 4. a check that nothing was written between the backup and the flag, then every attachment file downloaded into the backup
    directory's `objects/` (still read-only: a large attachment store keeps the application read-only longer);
@@ -346,7 +346,7 @@ again with a new `--backup` directory.
 Your recovery targets (how much data you may lose, how long you may be down) are yours to set; the tools below are what you
 meet them with.
 
-**Exports.** The application exports every table every 30 minutes into your Blob store, under `exports/`, each export a
+**Exports.** The application exports every table except the AI key table (section 7, "What a restore brings back") every 30 minutes into your Blob store, under `exports/`, each export a
 directory with a `manifest.json` and one file per table. It needs `CRON_SECRET` and `BLOB_READ_WRITE_TOKEN` (section 2). A run
 that fails sends an alert to `ALERT_WEBHOOK_URL`. Keep copies outside Vercel as your own policy requires; the export format is
 also your exit path if you leave SDD.
@@ -565,3 +565,17 @@ since verification (seen <time>)". To turn email notices off for everyone, remov
 **When a notice fails.** A failed notice blocks nothing anyone does. Each attempt is recorded with its address, time, count and
 outcome (`sent`, `smtp_refused`, `smtp_unreachable`, `smtp_timeout` or `address_invalid`); a run with failures raises one alert
 (`ALERT_WEBHOOK_URL`) with the outcome codes and how many failed, never an address.
+
+## 14. Modules switched off
+
+CyberOS is made of modules: SDD (Spec-Driven Delivery) and EVOLVE in this release, around a core that is always on. The organization owner switches a module on or off on the Organization screen's Modules tab (organization owner guide, "Modules"); no installer command switches one, and you never need to. A fresh installation, and one upgraded from the release before the modules, has SDD on and EVOLVE off. Switching off deletes nothing: every record of the module stays in the database.
+
+**Jobs.** The core's jobs run whatever the modules' states: the export (`/api/v1/cron/export`, every 30 minutes), the attachment mirror (`/api/v1/cron/mirror`, hourly) and the health check (`/api/v1/ops/health-check`, every 15 minutes). SDD's jobs, the AI requests (`/api/v1/cron/inference`), the email notices (`/api/v1/cron/notices`) and the nightly journal check (`/api/v1/ops/journal-check`), do no work while SDD is off: each run answers 200, so the scheduler does not retry, and logs `skipped: module sdd off`. The email notices send nothing then, and nothing afterwards for that time: switching SDD on replays nothing.
+
+**Backups and restore with a module off.** The export every 30 minutes and an upgrade's backup cover every table except the AI key table (section 7, "What a restore brings back"), the records of a module that is off included, and the history of the switches with them. A restore (section 7) loads every table the backup holds, whatever the modules' states in the backup or in the new project: the restore is one of the core's declared writers, run in your session as the database's owner, whose writes the module guard lets through. The restored installation has the states the backup had, so if SDD was off, it is off after the restore too: people sign in, and the organization owner switches SDD on on the Modules tab to see the projects again. In a drill (section 7) with SDD off, check the people on Organization > People; to check the projects, the owner switches SDD on in the spare installation.
+
+**The upgrade with SDD off.** An upgrade (section 6) works with SDD off: every switch and its history are kept, no switch is added, and SDD is still off afterwards. The upgrade is one of the core's declared writers: its migrations run in your session as the database's owner (the connection the installer opens with the database password you hold), and the module guard lets the owner's writes through, so a migration that inserts, updates or deletes rows of SDD's tables applies with SDD off as it does with SDD on. You do not need the organization owner to switch SDD on before an upgrade. The same holds for any session of yours as the owner, such as the hosting provider's SQL editor or psql: it writes SDD's tables while SDD is off, so the switch limits the application's requests, not your own SQL.
+
+**The module_off refusal.** While SDD is off, every request of SDD, through the screens, a direct request or the workstation connector, reads and exports included, is refused with status 422 and a JSON body naming the module and its state: `"error": "UNPROCESSABLE"`, `"reason": "module_off"`, `"module": "sdd"`, `"state": "off"`, and a message that starts with the code `[module:sdd:off]` followed by "SDD (Spec-Driven Delivery) is off on this installation. The organization owner switches it on, on the Organization screen's Modules tab.". A screen of SDD shows the same sentence. The database refuses a request's write of SDD's records with the same code, so a request under way when the owner switches off stores nothing. This is expected, not a fault: the remedy is the owner's switch. A request to switch a module from anyone but the organization owner is refused with status 403 and `"reason": "not_owner"`.
+
+**The unread state.** When the database does not answer a module's state (it is down, or the connection failed), nothing of that module runs: its requests and its jobs answer 500 (`"error": "INTERNAL"`) and do nothing, and a job is run again at its next scheduled time. The screens hide the module's parts as if it were off, without the `module_off` code, and say "Whether SDD (Spec-Driven Delivery) is on could not be read just now; try again shortly."; the Modules tab offers no switch for it. Nothing is lost: once the database answers, every screen and job works as before. If it lasts, check the health check's alerts and run the support diagnostics (section 8), which do not report the module states themselves: the organization owner reads those on the Modules tab.

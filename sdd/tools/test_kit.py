@@ -19,6 +19,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sdd_init
 import sdd_config
+# The gate and precheck.sh name their tool test files one by one, and adding test_kit_off.py there changes .github/ (the code owner's approval); until then its cases run here, in a file the gate already runs (T-KITOFF01 review round 2, M2).
+from test_kit_off import *  # noqa: E402,F401,F403
+# The same for test_sdd_config.py (T-KITOFF01 review round 3, M3; impl/sdd-god-02 adds this line too, T-GOD02-07 M6).
+from test_sdd_config import *  # noqa: E402,F401,F403
 try:
     import tomllib
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
@@ -918,6 +922,291 @@ class TomlFallback(unittest.TestCase):
         r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:])
         self.assertNotIn("configuration:", r.stdout)
+
+
+# --- the kit's off setting (T-KITOFF01-01; REQ-KITOFF-01, -02, -07; plan §23) ------------------------------------------
+import base64, json
+import kit
+
+# RFC 8032 test 1 public key: a point of full order, so kit.parse_signer accepts it
+_PUB = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+SIGNER = "ssh-ed25519 " + base64.b64encode(kit._sshstr(b"ssh-ed25519") + kit._sshstr(_PUB)).decode() + " sdd-kit"
+PIN = {"package": "ghcr.io/kit-pilot/sdd-kit", "version": "1.2.3", "sha256": "a" * 64, "signer": SIGNER}
+PIN_TOML = ('# project config\n[project]\nname = "Pilot"\n\n[kit]\npackage = "{package}"\nversion = "{version}"\n'
+            'sha256 = "{sha256}"\nsigner = "{signer}"\n').format(**PIN)
+OFF_LINE = "off = true   # the kit is off\n"
+# refused anywhere without tomllib (round 3, M2 and L1): what str.splitlines breaks a line on and TOML does not, what
+# tomllib refuses in a comment (a control character, DEL), and a byte order mark; tomllib takes U+0085, U+2028, U+2029
+# and U+FEFF in a comment or a string (test_sdd_config.py)
+FALLBACK_CHARS = "\v\f\x1c\x1d\x1e\x85\u2028\u2029" + "\x00\x01\x08\x1f\x7f\ufeff"
+
+
+class KitOff(unittest.TestCase):
+    """kit.py accepts [kit] off beside the pin and never as a pin key; `state` names the commit that turned it off;
+    `update` writes nothing while off. Each reading test runs with tomllib and with the 3.10 fallback reader."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-kitoff-"))
+        self.root = self.tmp / "p"
+        (self.root / "sdd").mkdir(parents=True)
+        self.toml = self.root / "sdd/sdd.toml"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def parsers(self):
+        return ("0", "1") if tomllib is not None else ("1",)
+
+    def write(self, text):
+        self.toml.write_text(text, encoding="utf-8")
+
+    def commit(self, msg, root=None):
+        root = root or self.root
+        git(root, "add", "-A")
+        git(root, *IDENTITY, "commit", "-q", "-m", msg)
+        return git(root, "rev-parse", "HEAD")
+
+    def init_repo(self):
+        git(self.root, "init", "-q", "-b", "main")
+        self.write(PIN_TOML)
+        return self.commit("kit: pin")
+
+    def main_(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = kit.main(list(args))
+        return code, out.getvalue() + err.getvalue()
+
+    def test_off_sits_beside_the_pin_and_is_never_a_pin_key(self):
+        self.write(PIN_TOML + OFF_LINE)
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.assertEqual(kit.read_pin(self.toml), PIN)   # no "off" key: the pin is the same four keys
+                self.assertTrue(kit.kit_off(self.toml))
+        self.write(PIN_TOML)
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.assertFalse(kit.kit_off(self.toml))   # a missing key is on
+        self.write("[project]\nname = \"x\"\n")
+        self.assertFalse(kit.kit_off(self.toml))   # no [kit] table at all (the kit's own repository): on
+
+    def test_any_other_off_value_is_refused_by_both_readers(self):
+        for value in ("false", '"true"', "1", "[true]"):
+            self.write(PIN_TOML + f"off = {value}\n")
+            for force in self.parsers():
+                with self.subTest(value=value, force=force), \
+                        unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                    with self.assertRaises(kit.KitError) as e:
+                        kit.kit_off(self.toml)
+                    self.assertIn("[kit]", str(e.exception))
+                    with self.assertRaises(kit.KitError):
+                        kit.read_pin(self.toml)   # install and update refuse it too
+        self.write(PIN_TOML + "of = true\n")   # an unknown key stays refused; bool lines do not widen the table
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                with self.assertRaisesRegex(kit.KitError, "unknown key in \\[kit\\]: of"):
+                    kit.read_pin(self.toml)
+        self.write(PIN_TOML + "off = true\noff = true\n")
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                with self.assertRaises(kit.KitError):
+                    kit.kit_off(self.toml)
+        self.write(PIN_TOML.replace('version = "1.2.3"', "version = true"))   # a pin key is still a string
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                with self.assertRaisesRegex(kit.KitError, "version must be set to a string"):
+                    kit.read_pin(self.toml)
+
+    def test_the_fallback_reader_refuses_a_triple_quote_only_where_it_matters(self):   # review round 2, L1
+        # Python 3.10 has no tomllib: a triple quote in a comment or inside a one-line string opens nothing, and a
+        # multi-line string elsewhere is refused only when a [kit] header or an off key follows it
+        read = {"comment": "# don't write ''' or \"\"\" here\n" + PIN_TOML,
+                "one-line string": PIN_TOML.replace('name = "Pilot"', 'name = "a\'\'\'b"  # x """'),
+                "literal string": PIN_TOML.replace('name = "Pilot"', "name = 'a\"\"\"b'"),
+                "multi-line string after [kit]": PIN_TOML + '\n[docs]\nnote = """\nx = 1\n"""\n'}
+        refused = {"[kit] after a multi-line string": '[docs]\nnote = """\nnothing\n"""\n' + PIN_TOML,
+                   "lookalike [kit] inside one": '[docs]\nnote = """\n[kit]\noff = true\n"""\n',
+                   "off key after one": PIN_TOML.replace("[kit]", '[docs]\nnote = """x"""\n[kit]', 1) + OFF_LINE,
+                   "multi-line string inside [kit]": PIN_TOML + 'note = """\nx"""\n'}
+        with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1"}):
+            for name, text in read.items():
+                with self.subTest(name):
+                    self.write(text)
+                    self.assertEqual(kit.read_pin(self.toml), PIN)
+                    self.assertFalse(kit.kit_off(self.toml))
+            for name, text in refused.items():
+                with self.subTest(name):
+                    self.write(text)
+                    with self.assertRaises(kit.KitError):
+                        kit.kit_off(self.toml)
+            self.write("# a ''' comment\n" + PIN_TOML + OFF_LINE)   # off with a triple quote anywhere: still refused
+            with self.assertRaisesRegex(kit.KitError, "no multi-line string"):
+                kit.kit_off(self.toml)
+            # review round 2, security review; round 3, M2 and L1: without tomllib, the characters str.splitlines
+            # breaks a line on (TOML does not) and those tomllib refuses (a control character, a byte order mark) are
+            # refused anywhere, so no off key can hide in or around a multi-line string with one
+            for c in FALLBACK_CHARS:
+                for name, text in {"in a comment": "# a" + c + "off = true\n" + PIN_TOML,
+                                   "around a multi-line string": '[docs]\nnote = """x' + c + '"""' + c + "[kit]" + c + "off = true\n" + PIN_TOML.replace("[kit]", "[kit2]"),
+                                   "inside a multi-line string": '[docs]\nnote = """' + c + '[kit]\noff = true\n"""\n',
+                                   "after the pin": PIN_TOML + "# x" + c + OFF_LINE}.items():
+                    with self.subTest(char=hex(ord(c)), case=name):
+                        self.write(text)
+                        with self.assertRaisesRegex(kit.KitError, "U\\+%04X" % ord(c)):
+                            kit.kit_off(self.toml)
+            self.write(PIN_TOML.replace("\n", "\r\n"))   # CRLF lines are lines
+            self.assertEqual(kit.read_pin(self.toml), PIN)
+        # a carriage return outside "\r\n" is no TOML newline either: refused by kit.py and by sdd_config with both
+        # parsers (tomllib refuses it; without tomllib, kit.py's _fallback_refusals and sdd_config's subset parser)
+        bare_cr = {"before an off key": PIN_TOML + "# note\roff = true\n",
+                   "in a comment before [kit]": PIN_TOML.replace("[kit]", "# x\r[kit]", 1),
+                   "around a multi-line string": '[docs]\nnote = """x\r"""\r[kit]\roff = true\n'}
+        for force in self.parsers():
+            for name, text in bare_cr.items():
+                with self.subTest(force=force, case=name), \
+                        unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                    self.write(text)
+                    with self.assertRaisesRegex(kit.KitError, "U\\+000D" if force == "1" else ""):
+                        kit.kit_off(self.toml)
+                    cfg, problems = sdd_config.load(self.toml)
+                    self.assertFalse(sdd_config.kit_off(cfg))
+                    self.assertTrue([p for p in problems if "U+000D" in p or "TOML" in p or "invalid character" in p], problems)
+        for c in FALLBACK_CHARS + "\r":   # sdd_config's subset parser refuses the same characters
+            with self.assertRaises(sdd_config.TomlSubsetError):
+                sdd_config.loads_subset(PIN_TOML + "# x" + c + OFF_LINE)
+        self.assertEqual(kit._FALLBACK_REFUSED.pattern, sdd_config.FALLBACK_REFUSED.pattern)
+        self.assertFalse(kit._opens_triple('x = "a\\"\'\'\'"'))   # an escaped quote keeps the string open
+        self.assertTrue(kit._opens_triple("x = '''"))
+
+    def test_rewrite_pin_leaves_the_off_line_alone(self):
+        raw = (PIN_TOML + OFF_LINE).encode()
+        out = kit.rewrite_pin(raw, "1.2.4", "b" * 64).decode()
+        self.assertIn(OFF_LINE, out)
+        self.assertEqual(out, (PIN_TOML + OFF_LINE).replace("1.2.3", "1.2.4").replace("a" * 64, "b" * 64))
+
+    def test_update_writes_nothing_while_off(self):
+        self.write(PIN_TOML + OFF_LINE)
+        installer = self.root / "sdd/kit.py"
+        installer.write_bytes(b"# the committed installer\n")
+        before = {p: p.read_bytes() for p in (self.toml, installer)}
+        listing = sorted(p.relative_to(self.root) for p in self.root.rglob("*"))
+        registry = unittest.mock.Mock(side_effect=AssertionError("a registry was asked while the kit is off"))
+        registry.list_tags.side_effect = AssertionError("a registry was asked while the kit is off")
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}), \
+                    unittest.mock.patch.object(kit, "make_registry", side_effect=AssertionError("registry made")):
+                msg = kit.update(self.toml, kit.read_pin(self.toml), registry, installer)
+                self.assertIn("the kit is off, update writes nothing", msg)
+                code, out = self.main_("update", "--root", str(self.root))
+                self.assertEqual(code, 0, out)
+                self.assertIn("update writes nothing", out)
+        self.assertEqual({p: p.read_bytes() for p in before}, before)   # the pin and the installer, byte for byte
+        self.assertEqual(sorted(p.relative_to(self.root) for p in self.root.rglob("*")), listing)   # no file added
+
+    def test_state_on_and_off_names_the_merge_that_turned_it_off(self):
+        self.init_repo()
+        self.assertEqual(kit.state(self.root, self.toml), "on")
+        git(self.root, "checkout", "-q", "-b", "turn-off")
+        self.write(PIN_TOML + OFF_LINE)
+        side = self.commit("kit: off")
+        git(self.root, "checkout", "-q", "main")
+        (self.root / "README.md").write_text("main moved on\n")
+        self.commit("docs: readme")
+        git(self.root, *IDENTITY, "merge", "-q", "--no-ff", "-m", "merge turn-off", "turn-off")
+        merge = git(self.root, "rev-parse", "HEAD")
+        for force in self.parsers():
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                # on the base branch's first-parent history the merge set the key, not the side commit
+                self.assertEqual(kit.state(self.root, self.toml), f"off since {merge}")
+                self.assertNotEqual(merge, side)
+        # a later change of another line keeps the same commit; the state's output on the command line is the same
+        self.write(PIN_TOML.replace('name = "Pilot"', 'name = "Pilot 2"') + OFF_LINE)
+        self.commit("project: rename")
+        code, out = self.main_("state", "--root", str(self.root))
+        self.assertEqual((code, out.strip()), (0, f"off since {merge}"))
+        # turned on, then off again directly on main: the newest setting commit is named
+        self.write(PIN_TOML)
+        self.commit("kit: on")
+        self.assertEqual(kit.state(self.root, self.toml), "on")
+        self.write(PIN_TOML + OFF_LINE)
+        again = self.commit("kit: off again")
+        self.assertEqual(kit.state(self.root, self.toml), f"off since {again}")
+
+    def test_state_reads_the_ref_it_is_given(self):
+        self.init_repo()
+        self.write(PIN_TOML + OFF_LINE)
+        off = self.commit("kit: off")
+        git(self.root, "checkout", "-q", "-b", "turn-on")
+        self.write(PIN_TOML)
+        self.commit("kit: on")
+        # the pull request that turns it on is judged with the base's state (REQ-KITOFF-04)
+        self.assertEqual(kit.state(self.root, self.toml), "on")
+        self.assertEqual(kit.state(self.root, self.toml, "main"), f"off since {off}")
+        code, out = self.main_("state", "--root", str(self.root), "--ref", "main")
+        self.assertEqual((code, out.strip()), (0, f"off since {off}"))
+        code, out = self.main_("state", "--root", str(self.root), "--ref", "no-such-ref")
+        self.assertEqual(code, 1, out)
+        self.assertIn("cannot read sdd/sdd.toml at no-such-ref", out)
+
+    def test_a_ref_that_looks_like_an_option_is_refused(self):   # review round 1: never handed to git as an option
+        self.init_repo()
+        for ref in ("--output=x", "-p", "", "a b"):
+            with self.subTest(ref=ref):
+                with self.assertRaisesRegex(kit.KitError, "is not a revision"):
+                    kit.state(self.root, self.toml, ref)
+                with self.assertRaisesRegex(kit.KitError, "is not a revision"):
+                    kit.off_since(self.root, self.toml, ref)
+        self.assertFalse((self.root / "x").exists())
+
+    def test_an_uncommitted_off_after_an_on_commit_names_no_older_commit(self):   # review round 1, M2
+        self.init_repo()
+        self.write(PIN_TOML + OFF_LINE)
+        self.commit("kit: off")
+        self.write(PIN_TOML)
+        self.commit("kit: on")
+        self.write(PIN_TOML + OFF_LINE)   # off again, not committed: the newest committed state is on
+        with self.assertRaisesRegex(kit.KitError, "is the change not committed yet"):
+            kit.state(self.root, self.toml)
+        code, out = self.main_("state", "--root", str(self.root))
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("off since", out)
+
+    def test_state_refuses_what_it_cannot_decide(self):
+        self.init_repo()
+        self.write(PIN_TOML + OFF_LINE)   # off in the working file, in no commit
+        code, out = self.main_("state", "--root", str(self.root))
+        self.assertEqual(code, 1, out)
+        self.assertIn("no commit on the first-parent history of HEAD sets [kit] off", out)
+        self.commit("kit: off")
+        self.write(PIN_TOML + "off = false\n")   # a refused value is never read as on or off
+        code, out = self.main_("state", "--root", str(self.root))
+        self.assertEqual(code, 1, out)
+        self.assertIn("off must be true", out)
+        self.write(PIN_TOML + OFF_LINE)
+        (self.root / "README.md").write_text("one more commit, so the shallow clone cuts the history\n")
+        self.commit("docs: readme")
+        shallow = self.tmp / "shallow"
+        git(self.tmp, "clone", "-q", "--depth", "1", self.root.as_uri(), str(shallow))
+        code, out = self.main_("state", "--root", str(shallow))
+        self.assertEqual(code, 1, out)
+        self.assertIn("shallow", out)   # its oldest commit would look like the one that set the key
+        nogit = self.tmp / "nogit"
+        (nogit / "sdd").mkdir(parents=True)
+        (nogit / "sdd/sdd.toml").write_text(PIN_TOML + OFF_LINE)
+        code, out = self.main_("state", "--root", str(nogit))
+        self.assertEqual(code, 1, out)
+        self.assertIn("not a git repository", out)
+        code, out = self.main_("state", "--root", str(nogit), "--config", str(nogit / "sdd/sdd.toml"))
+        self.assertEqual(code, 1, out)
+        (nogit / "sdd/sdd.toml").write_text(PIN_TOML)
+        code, out = self.main_("state", "--root", str(nogit))   # on needs no history
+        self.assertEqual((code, out.strip()), (0, "on"))
+
+    def test_a_root_commit_that_sets_it_is_named(self):
+        git(self.root, "init", "-q", "-b", "main")
+        self.write(PIN_TOML + OFF_LINE)
+        first = self.commit("kit: off from the start")
+        self.assertEqual(kit.state(self.root, self.toml), f"off since {first}")
 
 
 if __name__ == "__main__":

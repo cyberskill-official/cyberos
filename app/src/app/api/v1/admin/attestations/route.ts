@@ -5,4 +5,4 @@ import { transitionClient } from "@/db/server";
 import { attestationListing } from "@/domain/connector";
 import { actor, handle } from "../../../_lib";
 
-export const GET = () => handle(async () => NextResponse.json(await attestationListing(transitionClient(), await actor())));
+export const GET = (req: Request) => handle(req, async () => NextResponse.json(await attestationListing(transitionClient(), await actor())));

@@ -60,8 +60,8 @@ beforeAll(boot);
 
 describe("the frame links My AI keys only while an enabled profile allows member keys (REQ-UI-03 (1), REQ-KEY-03)", () => {
   it("the frame component shows the link only when told", () => {
-    expect(renderToStaticMarkup(createElement(Frame, { account: "m@example.test", owner: false }))).not.toContain('href="/keys"');
-    expect(renderToStaticMarkup(createElement(Frame, { account: "m@example.test", owner: false, keys: true }))).toContain('href="/keys">My AI keys</a>');
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], account: "m@example.test", owner: false }))).not.toContain('href="/keys"');
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], account: "m@example.test", owner: false, keys: true }))).toContain('href="/keys">My AI keys</a>');
   });
   it("read from the server: absent, present once allowed, absent when the profile is disabled or member keys are withdrawn", async () => {
     as(U.demo);

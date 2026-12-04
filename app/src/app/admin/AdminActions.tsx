@@ -2,11 +2,13 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
+import type { ModuleState } from "@/domain/modules";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -119,6 +121,29 @@ export function SeparationControl({ required }: { required: boolean }) {
   );
 }
 
+/** The result of a switch in plain words, from the state the route answers (DEC-248 clause 4): never the state the client sent.
+ *  Exported for the test. */
+export function moduleSwitched(name: string, data: unknown): string {
+  const d = (data ?? {}) as { status?: unknown; state?: unknown };
+  if (d.state !== "on" && d.state !== "off") return `${name}: the server did not say its state; the page shows it as stored.`;
+  return d.status === "unchanged" ? `${name} was already ${d.state}; nothing changed.` : `${name} is now ${d.state}.`;
+}
+
+/** S switches one module on or off (REQ-MOD-03, AC-MOD-02; ADR-014 point 2) on the Modules tab, its state loaded from the server
+ *  (module_state); the result names the state the route answers and a refusal its code, through the shared action hook: busy until
+ *  settled, one request id per intent, failure announced (DEC-248 clauses 4 and 5). */
+export function ModuleSwitch({ id, name, state }: { id: string; name: string; state: ModuleState }) {
+  const { run, region, busy } = useAdminAction();
+  const next: ModuleState = state === "on" ? "off" : "on";
+  return (
+    <div>
+      <button disabled={busy} onClick={() => void run({ url: `/api/v1/admin/modules/${id}`, body: { state: next }, method: "PUT" }, (r) => moduleSwitched(name, r.data))}>
+        {`Switch ${name} ${next}`}</button>
+      {region}
+    </div>
+  );
+}
+
 /** The words of a role change, shown before it is sent (W1-F1, DEC-346, DEC-347), as the server does it (appoint_approver,
  *  designate_evidence_reviewer): who takes the role, who it replaces, that the person replaced stays a member, and that a chosen
  *  approver who is not a member becomes one. Exported for the test. */
@@ -188,13 +213,13 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
         <button disabled={busy} onClick={() => cancel("approver")}>Cancel</button>
       </div>}
       {/* W1R-F1 (DEC-349): one person needs no evidence reviewer; say so, and how a second person is added (project page) */}
-      {alone ? <p><Term>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
+      {alone ? <p><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: <strong>none: a second person is needed</strong>.{" "}
         The organization requires full separation, so delivery acceptance (Gate 2) stays blocked until a second person joins and is designated.{" "}
         {addHow("Add a second person")}</p>
-      : onePerson ? <p><Term>Evidence reviewer</Term>: <strong>not needed while one person counts on this project</strong>.{" "}
-        {viewerApproves ? "You assess" : `${approver ?? "The approver"} assesses`} deliveries, and each gate needs an <Term term="Independent review">independent review</Term>.{" "}
+      : onePerson ? <p><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: <strong>not needed while one person counts on this project</strong>.{" "}
+        {viewerApproves ? "You assess" : `${approver ?? "The approver"} assesses`} deliveries, and each gate needs an <Term offered={OWN_MODULE_SCREEN} term="Independent review">independent review</Term>.{" "}
         {addHow("Add a second person")}</p>
-      : <p><Term>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
+      : <p><Term offered={OWN_MODULE_SCREEN}>Evidence reviewer</Term>: <strong>{reviewer ?? "none"}</strong>{" "}
         <button ref={(el) => { triggers.current.reviewer = el; }} aria-label={`${reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"} for ${name}`} aria-expanded={open === "reviewer"} aria-controls={`reviewer-form-${projectId}`}
           disabled={busy || reviewerChoices.length === 0} onClick={() => toggle("reviewer")}>{reviewer ? "Change evidence reviewer" : "Choose an evidence reviewer"}</button>
         {reviewerChoices.length === 0 && <> {reviewer ? "No other member can be evidence reviewer." : "No member other than the approver yet."}{" "}

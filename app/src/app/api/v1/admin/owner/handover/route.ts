@@ -6,7 +6,7 @@ import { transitionClient } from "@/db/server";
 import { HANDOVER_REFUSALS, handOverOrgAdmin, requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   const r = await handOverOrgAdmin(transitionClient(), { userId: requireUuid(b.userId, "userId"), actorId, requestId: requireUuid(b.requestId, "requestId") });
   if (r.status === "moved") return NextResponse.json(r, { status: 200 });

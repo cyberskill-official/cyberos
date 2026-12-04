@@ -9,13 +9,13 @@ import { requireUuid } from "@/domain/membership";
 import { keyAnswer, noAddressKey, removeKey, requireKeyShape, saveKey } from "@/domain/keys";
 import { actor, handle, json } from "../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   noAddressKey(req);
   const actorId = await actor(); const b = await json(req);
   return keyAnswer(await saveKey(transitionClient(), { profileId: requireUuid(b.profileId, "profileId"), ownerKind: "member", key: requireKeyShape(b.key),
     actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });
-export const DELETE = (req: Request) => handle(async () => {
+export const DELETE = (req: Request) => handle(req, async () => {
   noAddressKey(req);
   const actorId = await actor(); const b = await json(req);
   return keyAnswer(await removeKey(transitionClient(), { profileId: requireUuid(b.profileId, "profileId"), ownerKind: "member", ownerUser: actorId,

@@ -7,7 +7,7 @@ import { requireUuid } from "@/domain/membership";
 import { setNoticeSetting } from "@/domain/notices";
 import { actor, handle, json } from "../../../_lib";
 
-export const PUT = (req: Request) => handle(async () => {
+export const PUT = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await setNoticeSetting(transitionClient(), { on: b.on, actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });
