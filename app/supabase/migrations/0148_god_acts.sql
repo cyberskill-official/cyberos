@@ -209,9 +209,9 @@ begin
     -- the restore of a backup loads every act as it was, in any state (0144's declared core writer; ADR-014 point 4; review round 1,
     -- H1). An owner-session writer: the mark counts only when the session's role is a member of the table owner's role, never by its
     -- name alone (review round 2, H-A), and only while `restore` is a declared core writer (review round 3, L3). T-MOD01-03's
-    -- rework (impl/sdd-mod-01) puts its own owner-session check inline in module_write_allowed, and its test names that function as
-    -- the mark's one reader. At the merge, one of two things is done: one owner-session function that both guards call, or this
-    -- guard kept as a named second reader and that test amended to say so.
+    -- rework puts its own owner-session check inline in module_write_allowed. At the merge with it, this guard stays a named second
+    -- reader of the mark, stricter than that check (the mark as well as the owner's role), and tests/db/module_record_guard.test.ts
+    -- names both readers.
     -- the declared writer is read inside, once the session is known to be the owner's: a client role reads no module_core_writers
     if current_setting('cyberos.core_write', true) = 'restore'
        and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name,

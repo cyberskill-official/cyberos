@@ -271,12 +271,14 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
 describe("only the declared writers set the mark and only the acceptance reads it (DEC-248 clauses 2 and 3)", () => {
   const FLAG = "cyberos.core_write";
   it("module_write_allowed is the one function that reads the mark, and module_record_guard asks it alone", () => {
-    const readers = [...functionBodies].filter(([, b]) => b.includes(`current_setting('${FLAG}'`)).map(([n]) => n);
+    const readers = functionPairs.filter(([, b]) => b.includes(`current_setting('${FLAG}'`)).map(([n]) => n);
     // one other reader, by name and for one writer only: the GOD acts' guard lets the restore of a backup, the declared core writer
     // `restore`, load acts in any state (migration 0148; ADR-014 point 4; T-GOD02-03 review round 1, H1), and only in a session of
     // the table owner's role, never by the name alone (review round 2, H-A), and while `restore` is a declared core writer (round 3,
     // L3). At the merge with T-MOD01-03's rework (owner-session check inline in module_write_allowed), god_acts_guard stays a named
-    // second reader and this test names both; no shared owner-session function was added
+    // second reader and this test names both (DEC-248 clause 2): its check (the mark `restore`, the session in the owner's role and
+    // `restore` declared) is stricter than module_write_allowed's owner-session branch, which accepts the owner's role without a
+    // mark, and no shared owner-session function exists that it could call without changing #637's module_write_allowed
     expect(readers.sort()).toEqual(["god_acts_guard", "module_write_allowed"]);
     const god = functionBodies.get("god_acts_guard")!;
     expect(god.split(`current_setting('${FLAG}'`).length - 1).toBe(1);
@@ -323,7 +325,7 @@ describe("only the declared writers set the mark and only the acceptance reads i
     expect(snapshot).not.toMatch(/\bALTER\s+FUNCTION\b[^;]*\bSET\s+role\b/i);
     // dynamic SQL is what a text scan cannot read: the functions that run it are pinned, so a new one is read before it is added
     // (export_snapshot, a security-definer function, which could not change the role, builds its reads of each table from the catalog;
-    // the GOD acts' functions of 0148, each security definer, read and lock the act's subject by its declared table name, and
+    // the GOD acts' functions of 0148 and 0150 (god_subject_project), each security definer, read and lock the act's subject by its declared table name, and
     // god_run_operation calls the declared core operation by name; pinned at the merge with SDD-GOD-02)
     const dynamic = ["approve_god_act", "export_snapshot", "god_dependents", "god_run_operation", "god_statement", "god_subject_project", "god_subject_sha256", "propose_god_act"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
@@ -517,8 +519,8 @@ describe("the switch waits for the writers it would refuse, and the writers afte
       if (k.includes("module:events") && k.includes("module:switch")) expect(k.indexOf("module:switch"), name).toBeLessThan(k.indexOf("module:events"));
     }
     // the GOD record's lock (0146, ADR-016 point 3): taken first wherever it is taken, before any other lock and any publish
-    const god = [...functionBodies].filter(([, b]) => keys(b).some((x) => x.startsWith("god")));
-    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential", "use_god_act"]);   // 0147: the holding's writers; 0148: the GOD act functions; 0150: the restore entry
+    const god = functionPairs.filter(([, b]) => keys(b).some((x) => x.startsWith("god")));
+    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential", "use_god_act"]);   // 0147: the holding's writers; 0148: the GOD act functions; 0150: the restore entry
     for (const [name, body] of god) {
       expect(keys(body)[0], name).toBe("god:record");
       if (body.includes("publish_event(")) expect(body.indexOf("'god:record'"), name).toBeLessThan(body.indexOf("publish_event("));
