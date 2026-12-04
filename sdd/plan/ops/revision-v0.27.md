@@ -2,7 +2,7 @@
 id: REV-SDD-027
 title: Revision v0.27 - change manifest (the foundation package: channels, notes, entitlement, the install contract, the agent account, the approval inbox and the runner; baselines v0.8 and v0.9 stated)
 date: 2026-12-04
-status: package candidate 2, review round 1 answered (§7); not approved
+status: package candidate 3, review rounds 1 and 2 answered (§7); not approved
 derives_from: DEC-379 (batch 8), DEC-380 (baseline v0.8 accepted, D-067 to D-074, proposals 1 to 13), DEC-381 (Stephen's directions on working through CyberOS), DEC-382 (batch 9), DEC-383 (baseline v0.9 accepted, D-075 to D-077, proposals 1 to 8), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/settle-god02-questions-2026-12-04
@@ -48,9 +48,9 @@ Each is marked (P) in the text and open to Stephen at Gate 1; the three that mos
 6. Work items as the unit a runner takes, with a 15-minute lease renewed every minute; the stop switch set by S or a project's approver and cleared by S only (REQ-RUN-07).
 7. `cyberos runner` in the CLI package as the reference runner (REQ-RUN-08).
 8. A grant holding only for the subject digest it names, the digest defined per kind (REQ-INB-03; ADR-019 point 3).
-9. The entitlement's own refusal for an unentitled module, the accepted files excepted from GOD change and delete, the key fingerprint, and installing a file recording the switch off for modules not entitled before it (REQ-ENT-03, REQ-ENT-04; ADR-018 points 2 to 5a).
-10. S confirming the provider's own limit on a runner's key is no higher than its daily cap before enabling its profile, which keeps R-64's residual (REQ-RUN-04).
-11. Paired-credential and session settings in the database: approval functions require the session's, and `is_current_god` is false under a paired credential (ADR-017 points 2, 4); bearer reads through actor-taking functions (point 1); the CLI login by a one-time code with PKCE (point 5); remote MCP credentials ended by S's switch, exact redirect URIs and PKCE required (points 2, 6).
+9. The entitlement's own refusal for any module not entitled, the accepted files and signers excepted from GOD change and delete, the key fingerprint per file and per release, a module on only when S switched it on after the last lapse (derived, nothing written), and S's export open for any module not entitled (REQ-ENT-03 to REQ-ENT-05; ADR-018 points 2 to 5a).
+10. S confirming the provider's own limit on a runner's key is no higher than its daily cap before enabling its profile, which keeps R-64's residual (REQ-RUN-04); Gate 1 question Q-d.
+11. Approval functions acting only for a session's `auth.uid()`, and `is_current_god` false for the `paired` channel the application passes, both codes lifted only by a used GOD act (ADR-017 points 2, 4); pairing in two steps, approval in the session and a single-use code redeemed for the credential (point 2); bearer reads through actor-taking functions (point 1); the CLI login by a one-time code with PKCE (point 5); remote MCP credentials ended by S's switch, exact redirect URIs and PKCE required (points 2, 6).
 12. An agent account accepted by `is_current_member` in place of admission, its memberships ended when it is retired (ADR-019 point 1); one runner per agent account, a runner's AI profile named on it, and allowances from granted spending requests (point 4); the rules of §31 settable aside by a GOD act for a customer's GOD-holding agent account (REQ-AGT-03).
 13. The CLI package in `app/cli/`, beside the installer.
 
@@ -59,7 +59,7 @@ Each is marked (P) in the text and open to Stephen at Gate 1; the three that mos
 1. SDD-CH-01's T-CH01-01 (the request reader and the approval routes), after SDD-GOD-02's T-GOD02-02.
 2. SDD-AGT-01 (agent account, approval inbox), beside the rest of SDD-CH-01 (tools, CLI, local MCP, remote MCP).
 3. SDD-RUN-01 (runner contract and reference runner). A runner host for CyberSkill is a separate spending approval.
-4. SDD-ENT-01 (after T-CH01-01), SDD-NOTE-01 (its application part after T-CH01-03, its kit part with no dependency) and SDD-INST-01 (no dependency), in any order.
+4. SDD-ENT-01 (after T-CH01-01 and T-CH01-03), SDD-NOTE-01 (its application part after T-CH01-03, its kit part with no dependency) and SDD-INST-01 (no dependency), in any order.
 5. Daily work moves over to CyberOS, the local CLI kept as fallback (analyst-handoff-7's order; a practice, not a task).
 
 ## 5. Open items this revision names
@@ -74,6 +74,10 @@ Each is marked (P) in the text and open to Stephen at Gate 1; the three that mos
 - **Q-b. Who grants the new kinds of request in a customer installation (DEC-382 I2 A left the names of the rules).** A (recommended, REQ-INB-04): S for spending, a database push and a tag or a release; the project's approver for a change to approved text, an unsettled choice and a refused action on that project, S where no project is named and for the constitution. B: S for every new kind; simpler, but it takes project-level choices away from the approver.
 - **Q-c. The agent account's rights on a project (D-075's "as few as its work needs").** A (recommended, REQ-AGT-02): the member's rights, never approver, evidence reviewer or a counted reviewer. B: a narrower agent role with a per-project list of permitted acts; finer, but a new role in every permission check.
 
+- **Q-d. How the runner's spending residual is kept (v0.9 R-64, "up to the daily cap").** CyberOS never sees the runner's AI key, so only a limit the provider enforces bounds what a runner that ignores its caps can spend. A (recommended, REQ-RUN-04): S confirms the provider's own limit on that key is no higher than the runner's daily cap before enabling its profile; R-64 holds as accepted, but where a provider offers only a monthly limit, the runner's month is capped at one day's cap. B: the provider's limit no higher than the monthly cap; a runner's month is not cut short, but R-64's residual becomes "up to the monthly cap", a departure from the accepted baseline.
+
 ## 7. Review rounds
 
 Round 1 (independent reviewer, candidate 1 at 94bb80b0f): 4 high, 14 medium, 8 low. Answered in candidate 2: H1 (the entitlement's own code at the guard, trigger, jobs and switch, the files excepted from GOD change and delete), H2 (installing a file records the switch off for modules not entitled before), H3 (key fingerprint stored and required; verification before every install; service role only), H4 (S confirms the provider limit, keeping R-64), M1 (REQ-SCOPE-02, REQ-SCOPE-04, §19 intro, §26 intro qualified), M2 (REQ-UPD-03 reworded; REQ-DAY-06, plan §12, rows DIST-06 and DIST-07, ADR-009 point 5, AC-DIST-06 qualified; addresses as configuration), M3 (`is_current_member` for agent accounts; REQ-AI-08, REQ-KEY-06 qualified), M4 (bearer reads through actor-taking functions), M5 (session setting required by the approval functions; `is_current_god` false under a paired credential), M6 (remote MCP credentials ended by the switch; exact redirects, PKCE; `mcp_clients.sql`), M7 (one-time code with PKCE), M8 (one runner per agent account, allowances, profile, caps required), M9 (`module_status`; the export exception stated), M10 (CH-03 split), M11 (order aligned), M12 (baseline criteria restored, additions marked), M13 (outcome mapped), M14 (REQ-DIST-03, AC-DIST-06, row DIST-06; CLI in `app/cli/`), and every low.
+
+Round 2 (candidate 2 at 3e9fe94ee): H1 and M13 still open; new N1 (high), N2 to N6 (medium), four lows. Answered in candidate 3: H1 and N1 (any module not entitled answers `entitlement_missing` whatever its switch, and S's export stays open for it), N2 (the lapse derived in `module_status`, no switch row written), M13 (no database reject exists; the person declines through `decline_request`), N3 (`entitlement_signers` append-only per release), N4 (the approval functions act only for `auth.uid()`; the channel passed as an argument), N5 (`approval_needs_session` and `paired_not_god` declared, lifted only by a used GOD act), N6 (two-step pairing, the single-use code redeemed), the lows (shared budget in the runner checks, the order aligned, function names, Q-d for the provider limit).
