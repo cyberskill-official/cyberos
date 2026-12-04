@@ -1,0 +1,46 @@
+---
+id: REV-SDD-026-4
+title: Revision v0.26.4 - change manifest (how the GOD record's checks hold backups and confirm restores)
+date: 2026-12-04
+status: package candidate 1, under review
+derives_from: DEC-376 (Stephen: questions batch 7 answered as recommended); sdd/plan/ops/questions-batch-7-2026-12-04.md part B, G1 to G3; analyst-handoff-5 items 1, 10, 12 to 17; REQ-GOD-07; AC-GOD-03; R-56
+owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
+branch: analyst/settle-god02-questions-2026-12-04
+---
+
+# Revision v0.26.4 - the GOD record's checks
+
+The T-GOD02-06 build (implementer branch impl/sdd-god-02-06, eight review rounds) found that REQ-GOD-07 as approved lets a database owner hide changes: a `restore` entry chosen as anchor by a time the database records can move the anchor back, and comparing the record with the newest backup alone lets entries a backup already held be removed before the next backup. Questions batch 7 put three answers to Stephen, who chose all three as recommended (DEC-376). This revision states them. It stays within SDD-GOD-02's approved scope and adds work to T-GOD02-06 only. Part A of batch 7 is clarification within the approved text and changes no file here.
+
+## 1. Changes to the approved subject
+
+| File | Change | Source |
+|---|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.22; REQ-GOD-07's two revision v0.26 sentences on the anchor and the restore replaced: every kept backup held against the record (`backup_not_contained`, `backup_regressed`, `backup_not_chain`), the anchor chosen by entry number, the export's own snapshot held, a restore confirmed by its manifest and a receipt outside the database (`restore_unconfirmed`, `restore_below_backup`), retention keeping the backups that are evidence, the job and the diagnostics verifying the chain in application code; R-56's sentence names what stays open; AC-GOD-03 adds the removal before a newer backup and the receipt cases | G1, G2, G3 |
+| `sdd/plan/adr/ADR-016-god-record.md` | status; point 5 from `god_record_head()` on: the manifest's head and restores list, `god-anchor.mjs` as the one reader, rules (a) to (e), the application-code check, the receipt written by `restore-export.mjs`, R-56 | G1, G2, G3 |
+| `sdd/plan/adr/ADR-004-recovery-design.md` | status; the database bullet's retention also keeps every export a `restore` entry cites and every export the newest one's copy does not hold, until an operator resolves the break | G2 |
+| `sdd/plan/plan.md` | version 0.27 (derives from spec v0.22); the database backup row's retention; §24 residual risks (R-56); §6 row GOD-03's restore and backup cases | G1, G2, G3 |
+| `sdd/tasks/tasks.md` | version 0.27 (derives from spec v0.22, plan v0.27); §1 row "v0.26.4 package"; T-GOD02-06's check, restore, receipt and retention work and its file list (`god-anchor.mjs`, `diagnostics.mjs`) | G1, G2, G3 |
+
+Not changed: the constitution, the architecture, every other ADR, the baselines, every other requirement, criterion, plan row and task, and the done task T-PLAN02-06 (its retention is extended by T-GOD02-06's work, not rewritten).
+
+## 2. What each answer becomes
+
+- G1 A (a receipt outside the database). REQ-GOD-07: the restore tool writes a receipt of the entry's number and digest to the store; a `restore` entry is confirmed only with its cited manifest and its receipt there; unconfirmed is `restore_unconfirmed`, a break on every check; a confirmed restore explains only backups made before its receipt, which warn `restore_below_backup`; the export after a confirmed restore raises no alert for them. ADR-016 point 5 (a), (b), (c); T-GOD02-06; plan row GOD-03.
+- G2 A (hold every kept backup). REQ-GOD-07 and ADR-016 point 5 (b) to (e): each backup's head in the record, each later copy holding each earlier head, the first differing entry named, the anchor by entry number, the export's own snapshot held and `held` recorded, retention keeping cited manifests and unheld backups with a warning above 4. R-56 in the spec and the plan: entries added after the newest backup, and entries kept out of every backup from the first one, can still be removed undetected. The nightly check does not remember the head it last saw (no text needed; nothing asks it to).
+- G3 A (the check in application code). REQ-GOD-07 and ADR-016 point 5: the nightly job and the diagnostics recompute each digest from the record's rows against the store's head; the exports keep `verify_god_chain`. Plan row GOD-03: a replaced `verify_god_chain` does not change the job's or the diagnostics' answer.
+
+## 3. Path to governing (one-person mode)
+
+Independent agent review rounds until none of medium or higher is open; then the Gate 1 question to Stephen naming the package commit, the scope (SDD-GOD-02, T-GOD02-06), one-person mode with the overrides of DEC-369, and the risks of section 4. His verdict is recorded with gate and override tokens and `risks:`; spec-debt-DEC-376 closes with the row that brings the package to Gate 1.
+
+## 4. Risks
+
+- No second person reads the package; an error the agent review rounds miss reaches the build.
+- The receipt is only as strong as the Blob store's token: whoever holds both database write access and the store's token can still forge a confirmed restore. R-56 already accepts the owner's power; this narrows it to the two together.
+- Retention keeps more files while a break or a restore is unresolved; the warning above 4 tells the operator, and the cost row of the plan (about 1 GB per export) grows with them.
+- The canonical form of an entry now exists twice, in SQL (`append_god_entry`) and in application code; a difference between them shows as a false break, which T-GOD02-06's tests compare on the same fixtures.
+
+## 5. Review history
+
+Round 1 next.
