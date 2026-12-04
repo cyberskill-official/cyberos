@@ -2,7 +2,7 @@
 id: REV-SDD-027
 title: Revision v0.27 - change manifest (the foundation package: channels, notes, entitlement, the install contract, the agent account, the approval inbox and the runner; baselines v0.8 and v0.9 stated)
 date: 2026-12-04
-status: package candidate 7, review rounds 1 to 6 answered (§7); not approved
+status: package candidate 8, review rounds 1 to 7 answered (§7), nothing of medium or higher open; ready for Gate 1; not approved
 derives_from: DEC-379 (batch 8), DEC-380 (baseline v0.8 accepted, D-067 to D-074, proposals 1 to 13), DEC-381 (Stephen's directions on working through CyberOS), DEC-382 (batch 9), DEC-383 (baseline v0.9 accepted, D-075 to D-077, proposals 1 to 8), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/settle-god02-questions-2026-12-04
@@ -90,3 +90,5 @@ Round 4 (candidate 4 at 3465c239a, with a final pass over the package): R3-1 and
 Round 5 (candidate 5 at 13ad98f90): R4-1 to R4-3 and the lows closed; R5-1 (medium: the functions behind S's session-only acts not named among those that refuse any channel but `session`) and one low. Answered in candidate 6: R5-1 (named in ADR-017 point 4, T-CH01-01 and plan §6 row CH-01), the low (§3 item 2 names Q-e).
 
 Round 6 (candidate 6 at b3d11a096): R5-1 and R5-2 closed; R6-1 (medium: T-CH01-01 patched functions later tasks make). Answered in candidate 7: T-CH01-01 keeps the five functions that exist before it; T-CH01-05, T-RUN01-01, T-ENT01-03 and T-ENT01-04 each make their own act session-only.
+
+Round 7 (candidate 7 at f25dc7551): R6-1 closed; no finding of medium or higher open; two lows (row CH-01's packages, a nested parenthesis in T-RUN01-01), fixed in candidate 8.
