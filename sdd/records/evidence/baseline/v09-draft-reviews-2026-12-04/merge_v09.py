@@ -51,11 +51,11 @@ assert subj.count("\n# CyberOS Product Baseline v0.8\n") == 1
 subj = subj.replace("\n# CyberOS Product Baseline v0.8\n", "\n# CyberOS Product Baseline v0.9\n", 1)
 
 note = re.search(r"^\*\*Revision v0\.8 \(2026-12-04\)\.\*\*.*$", subj, re.M).group(0)
-after(note, "\n\n**Revision v0.9 (2026-12-04).** Identical to accepted v0.8 except the additive deltas drafted in `docs/product/baseline-v0.9-draft.md` under DEC-381 and DEC-382: new decisions D-075 to D-077 (§2); qualifying clauses appended to D-001, D-004, D-046, D-050, D-061 and D-068 (§2), to two sentences of §1, to the people paragraph and v0.7's proposal 6 (§3), to the key-source and module-core subsections and the hosting item of the non-goals of 1.0 (§6), to the excluded items of §8 and to AC-01 (§9); a new subsection at the end of §6; new criteria (§9) and risks R-62 to R-64 (§11). No sentence of v0.8 is removed.")
+after(note, "\n\n**Revision v0.9 (2026-12-04).** Identical to accepted v0.8 except the additive deltas drafted in `docs/product/baseline-v0.9-draft.md` under DEC-381 and DEC-382: new decisions D-075 to D-077 (§2); qualifying clauses appended to D-001, D-004, D-020, D-023, D-046, D-050, D-061 and D-068 (§2), to two sentences of §1, to the people paragraph and v0.7's proposal 6 (§3), to the key-source and module-core subsections and the hosting item of the non-goals of 1.0 (§6), to the excluded items of §8 and to AC-01 (§9); a new subsection at the end of §6; new criteria (§9) and risks R-62 to R-64 (§11). No sentence of v0.8 is removed.")
 
-for d in ["001", "004", "050"]:
+for d in ["001", "004", "020", "023", "050"]:
     after(row(f"D-{d}"), cl(f"D-{d}, consequence cell"))
-after(row("AC-01"), cl("§9, AC-01, criterion cell"))
+after("Coding/testing remain external.", cl("§9, AC-01, criterion cell"))
 after(re.search(r"^\| D-074 \|.*$", subj, re.M).group(0), "\n" + "\n".join(table_rows("2. New decisions (§2 of the baseline)")))
 for anchor, key in [
     ("The CLI and both MCP forms act with a paired credential per person and device.", 'D-068, "The CLI and both MCP forms act with a paired credential per person and device."'),

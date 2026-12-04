@@ -46,6 +46,8 @@ Each clause is appended in the merged text to the end of the named row cell or s
 | §3, "AI has no admission, permission, approval or acceptance authority." | Under v0.9 an agent account holds the per-project rights S or a designated approver gave it, and never admits, approves or accepts (D-075). |
 | §6 key-source subsection, "Context selection (D-021). AI has no authority (D-004)." | Under v0.9 an agent account holds only the per-project rights S or a designated approver gave it, and never approves (D-075). |
 | D-061, "No start of a round, no answer and no approval from the application in the first release." | Under v0.9 EVOLVE's pauses and questions show in the approval inbox as links to where they are answered; the answer itself stays outside the application in the first release (v0.9 proposal 6). |
+| D-020, consequence cell | Under v0.9 a runner's AI key is for a profile in this catalog, evaluated before it is enabled as any profile is (v0.9 proposal 8). |
+| D-023, consequence cell | Under v0.9 the catalog and the shared budget also cover a runner's key, which is a profile of the catalog (v0.9 proposal 8); EVOLVE's agents stay outside it. |
 | D-004, consequence cell | Under v0.9 an agent working through CyberOS acts under its own agent account (D-075), with the rights S or a designated approver gave it; it never approves, and its stops go to a person through the approval inbox (D-076). |
 | D-046, "BRAIN, OBSERVER and LUMI are working names of a recorded direction (DEC-330) and nothing in this baseline decides them." | Under v0.9 one thing is decided about LUMI: when it comes, it is a module on top of the core's agent account, approval inbox, CLI, MCP and runner (D-075 to D-077); it is the conversational front that takes work, summarizes the modules' state, hands work to the runner and brings approval requests up, and it approves nothing. Nothing else about LUMI is decided, and no work on it is authorized. |
 | §6 module-core subsection, "stream and the read operations is decided with that module's baseline." | Under v0.9 LUMI's place on top of the core is decided (D-046 clause); everything else about it stays open. |
@@ -66,7 +68,7 @@ Each clause is appended in the merged text to the end of the named row cell or s
 5. **Who sets the caps.** S sets the runner's daily and monthly caps; no run starts without both set.
 6. **EVOLVE's pauses and questions.** They show in the approval inbox as requests that link to where the answer is given; the answer stays where D-057 says and, in the first release, outside the application (D-061). Raising an EVOLVE ceiling stays the repository owner's change to the rules file (D-055), not an inbox grant by S.
 7. **No database credential that can push.** A reading of R2 A: the runner holds no database credential that can push, staging included, so every database push, staging's too, is a request a person carries out (D-076).
-8. **The runner's AI key.** It must be for a profile in S's approved catalog (D-020), its record on outside services is that profile's entry in the catalog (D-022), and its spending counts against the runner's own caps and against the organization's shared AI budget (D-023).
+8. **The runner's AI key.** It must be for a profile in S's approved catalog (D-020), its record on outside services is that profile's entry in the catalog (D-022), and its spending counts against the runner's own caps and against the organization's shared AI budget (D-023). S evaluates a runner profile before enabling it, as any profile (D-020). Reaching the shared budget pauses the runner as its own caps do, and pauses the application's discovery AI as D-023 already says; S sets the runner's caps so that discovery keeps room.
 
 **Does not change.** The two gates and who gives each verdict; the GOD record and D-065 for customers' S; v0.8's access channels and paired credentials; EVOLVE's own loop on the code host's CI (D-050), which keeps working without a runner; the kit-only path, in which files and a prompt suffice.
 
@@ -82,7 +84,7 @@ Each clause is appended in the merged text to the end of the named row cell or s
 
 | ID | Risk | Mitigation | Residual |
 |---|---|---|---|
-| R-62 | The runner's host is taken over, and its tokens and AI key with it | Least privilege; branches only; no production database credential; no ruleset right; the stop switch and the caps; tokens revocable at once | What the agent account's rights allow until the tokens are revoked |
+| R-62 | The runner's host is taken over, and its tokens and AI key with it | Least privilege; branches only; no database credential that can push (v0.9 proposal 7); no ruleset right; the stop switch and the caps; tokens revocable at once | What the agent account's rights allow until the tokens are revoked |
 | R-63 | A person grants requests without reading them, because there are many | Each request states its subject and both outcomes; gate requests open the gate's own screen with its conditions | Accepted by the person who grants |
 | R-64 | A runner spends more than intended between checks | Daily and monthly caps that pause it; spending shown against the caps | Up to the daily cap |
 
