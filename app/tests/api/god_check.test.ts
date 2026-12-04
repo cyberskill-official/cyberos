@@ -36,9 +36,9 @@ import { POST as exportsRoute } from "@/app/api/v1/exports/route";
 import { godCheckAlert, readGodRecordRows, READ_PAGE, resetNewestBackupCache, runGodCheck, type GodCheckRun } from "@/ops/godRecord";
 import type { Alert } from "@/ops/alerts";
 import { headIdentity } from "@/ops/journal";
-import { GOD_RECORD_COLUMNS, GOD_RECORD_SQL, READ_CONCURRENCY, RESTORE_STATEMENT, ZERO_SHA256, backupFromManifest, backupRegression, checkGodRecord, checkRecord, citedLackingReceipt, exportIdTime, confirmRestore, listRestoreFiles, NO_STORE, NO_IDENTITY, installationIdentity, pinnedOtherwise,
-  copyChainBreak, copyRows, firstDifference, godCheckInput, godEntryCanonical, godEntrySha256, listBackups, lowestBreak, manifestHead, manifestRestores, mapLimit,
-  manifestHeldBreak, readRecordRows, receiptBytes, recordRestores, recordRows, restoreCitation, restoreExplains, breakText, snapshotGodHead, snapshotGodRestores, supabaseIdentity, uncontainedAt, verifyChain,
+import { GOD_RECORD_COLUMNS, GOD_RECORD_SQL, READ_CONCURRENCY, RESTORE_STATEMENT, ZERO_SHA256, backupRegression, checkGodRecord, checkRecord, citedLackingReceipt, exportIdTime, confirmRestore, listRestoreFiles, NO_STORE, NO_IDENTITY, installationIdentity, pinnedOtherwise,
+  copyChainBreak, copyRows, firstDifference, godCheckInput, godEntryCanonical, godEntrySha256, listBackups, lowestBreak, manifestHead, manifestRestores,
+  manifestHeldBreak, readRecordRows, receiptBytes, recordRestores, restoreCitation, restoreExplains, breakText, snapshotGodHead, snapshotGodRestores, supabaseIdentity, uncontainedAt, verifyChain,
   warningText, type AnchorStore, type CheckResult, type ConfirmedRestore, type GodHead, type RecordRow, type RestoreEntry, type StoredBackup,
   type WritableStore } from "../../installer/god-anchor.mjs";
 import { exportReportAlert, planRetention, runExport } from "@/domain/export";
@@ -1774,11 +1774,13 @@ describe("review round 5: a restore excuses only what it explains; copies verifi
   it("god_record_check refuses a break seq that is not a JSON number of at most 18 digits, and an earlier backup that does not sort below the backup", async () => {
     const call = (p: unknown) => q(`select god_record_check($1::jsonb) as r`, [JSON.stringify(p)]);
     const later = `${ID}/20260102T000000000Z`; const earlier = `${ID}/20260101T000000000Z`;
-    for (const seq of ["3", 1e19, 1234567890123456789])
+    // each number literal is written as the double it is held as (beyond 2^53, so no lint loss of precision): the same values as
+    // before, 1234567890123456800 (19 digits, over 18) and 123456789012345680 (18 digits)
+    for (const seq of ["3", 1e19, 1234567890123456800])
       await expect(call({ source: "none", restore_break: { seq, reason: "restore_unconfirmed" } }), String(seq)).rejects.toThrow(/ERR_UNPROCESSABLE: a restore break names/);
-    for (const seq of ["3", 1e19, 1234567890123456789])
+    for (const seq of ["3", 1e19, 1234567890123456800])
       await expect(call({ source: "none", backup_break: { seq, backup: later } }), String(seq)).rejects.toThrow(/ERR_UNPROCESSABLE: a backup break names the first entry that differs/);
-    expect((await call({ source: "none", restore_break: { seq: 123456789012345678, reason: "restore_unconfirmed" } })).rows[0]).toMatchObject({ r: { ok: false } });
+    expect((await call({ source: "none", restore_break: { seq: 123456789012345680, reason: "restore_unconfirmed" } })).rows[0]).toMatchObject({ r: { ok: false } });
     for (const e of [later, `${ID}/20260103T000000000Z`])
       await expect(call({ source: "none", backup_break: { seq: 2, backup: later, earlier_backup: e, reason: "backup_regressed" } }), e).rejects.toThrow(/ERR_UNPROCESSABLE: a backup break is backup_not_contained, backup_not_held, or backup_regressed/);
     expect((await call({ source: "none", backup_break: { seq: 2, backup: later, earlier_backup: earlier, reason: "backup_regressed" } })).rows[0]).toMatchObject({ r: { reason: "backup_regressed" } });

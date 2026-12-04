@@ -1,7 +1,8 @@
 -- CyberOS SDD — schema v0, part 148: the GOD act and the statement of the risks (T-GOD02-03; spec SPEC v0.18 §26 REQ-GOD-04,
 -- REQ-GOD-05, REQ-GOD-09, REQ-GOD-11, AC-GOD-02 statement and states part, AC-GOD-04; ADR-016 point 3; plan §24 and §6 rows GOD-02
--- and GOD-04; DEC-248). The number is provisional: it is taken as the next free one at merge (tasks §34). Migrations 0146 to 0149
--- reach the pilot and main databases under one authorization, never one of them alone (0146's header).
+-- and GOD-04; DEC-248). The number is provisional: it is taken as the next free one at merge (tasks §34). Migrations 0146 to 0148
+-- and the set-aside migration (T-GOD02-04a) reach the pilot and main databases under one authorization, never one of them alone
+-- (0146's header).
 --
 -- god_direction_tokens  one row per direction token a signed-in, admitted person creates for one session of a service identity not
 --                       marked unattended (REQ-GOD-09): bound to that person, that identity, one session id and an expiry; only

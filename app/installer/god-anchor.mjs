@@ -72,7 +72,7 @@ export function projectRef(url) {
   const host = (u.searchParams.get("host") ?? u.hostname).toLowerCase();
   let m = /^([a-z0-9]{20})\.supabase\.co$/.exec(host) || /^db\.([a-z0-9]{20})\.supabase\.co$/.exec(host);
   if (m) return m[1];
-  let user = "";
+  let user;
   try { user = decodeURIComponent(u.username); } catch { user = ""; }
   m = /\.pooler\.supabase\.com$/.test(host) ? /^[a-z_]+\.([a-z0-9]{20})$/.exec(user) : null;
   return m ? m[1] : null;
@@ -356,7 +356,7 @@ export function parsePending(text) {
   let x;
   try { x = JSON.parse(typeof text === "string" ? text : decode(text)); } catch { throw new Error("the pending receipt file is not JSON"); }
   if (x?.format !== PENDING_FORMAT) throw new Error(`the pending receipt file's format is not ${PENDING_FORMAT}`);
-  try { return receiptFields(x); } catch (e) { throw new Error(`the pending receipt file: ${e.message}`); }
+  try { return receiptFields(x); } catch (e) { throw new Error(`the pending receipt file: ${e.message}`, { cause: e }); }
 }
 /** A receipt's fields from its bytes, or null when they are not a receipt. */
 export function parseReceipt(bytes) {
