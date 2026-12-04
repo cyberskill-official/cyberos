@@ -65,7 +65,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
         enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
-import collections, datetime, difflib, hashlib, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
+import bisect, collections, datetime, difflib, hashlib, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -164,14 +164,20 @@ def carry(c):
 def work_row(i, c): return after_cut(i) and not mark(c) and not carry(c)   # DEC-155 (b): a row the next session row closes
 def when(cell):
     """Row time from the leading 'YYYY-MM-DD HH:MM [+07]' of a time cell; None if unparsable."""
-    m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-]\d\d)(?::?(\d\d))?)?", cell)
+    m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-])(\d\d)(?::?(\d\d))?)?", cell)
     if not m: return None
     try:
         t = datetime.datetime.strptime(m.group(1) + " " + m.group(2), "%Y-%m-%d %H:%M")
-        off = int(m.group(3)) if m.group(3) else 7
-        return t.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=off, minutes=int(m.group(4) or 0) * (1 if off >= 0 else -1))))
+        # the sign is the zone's own, so "-00:30" and "-0030" are west of UTC (review round 17, M-1)
+        off = (datetime.timedelta(hours=int(m.group(4)), minutes=int(m.group(5) or 0)) * (-1 if m.group(3) == "-" else 1)
+               if m.group(3) else datetime.timedelta(hours=7))
+        return t.replace(tzinfo=datetime.timezone(off))
     except ValueError:
         return None
+# the fixed form of a GOD row's time cell (review round 16, L1): "YYYY-MM-DD HH:MM" and a zone directly after it, "+HH",
+# "+HHMM" or "+HH:MM" ("-" too), the hours 00 to 14 and the minutes 00 to 59, no digit or ":" directly after it; the form
+# AGENTS.md and the templates tell writers to use, date '+%Y-%m-%d %H:%M %z', prints "+0700" (review round 17, M-1)
+TIME_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [+-](?:0[0-9]|1[0-4])(?::?[0-5][0-9])?(?![0-9:])")
 
 def rows(path, prefix, cells_expected):
     """(id, cells, rawline) for table rows beginning '| <prefix>-'. Cells split on unescaped pipes ('\\|' is a literal
@@ -192,11 +198,16 @@ def rows(path, prefix, cells_expected):
 
 if "--fetch" in ARGS: git("fetch", "-q", "origin")
 NOW = datetime.datetime.now(datetime.timezone.utc)
-# the run's time for the GOD rows' upper date bound (review round 16, L2): the clock, or SDD_CHECK_NOW for the tests
-CHECK_NOW = when(os.environ["SDD_CHECK_NOW"]) if os.environ.get("SDD_CHECK_NOW") else NOW
-if CHECK_NOW is None:
-    fail(f"SDD_CHECK_NOW ({os.environ['SDD_CHECK_NOW'][:30]!r}) is no time \"YYYY-MM-DD HH:MM +HH\": unset it to use the clock")
-    CHECK_NOW = NOW
+# the run's time for the GOD rows' upper date bound (review round 16, L2): the clock, or SDD_CHECK_NOW for the tests,
+# read only when it is a whole time cell in the fixed form, and named in the output whenever it is set (round 17, L-1)
+CHECK_NOW = NOW
+if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
+    warn(f"SDD_CHECK_NOW is set ({CHECK_NOW_SET[:30]!r}): the run's time for the GOD rows' upper date bound is not the clock")
+    if TIME_CELL.fullmatch(CHECK_NOW_SET) and (t_ := when(CHECK_NOW_SET)):
+        CHECK_NOW = t_
+    else:
+        fail(f"SDD_CHECK_NOW ({CHECK_NOW_SET[:30]!r}) is no time \"YYYY-MM-DD HH:MM +HH\" (\"+HHMM\" or \"+HH:MM\" too) and"
+             " nothing else: unset it to use the clock")
 
 # 1. Repository
 h("Repository")
@@ -614,41 +625,53 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered the cut-over or later, above every row before
 #   it in the file and every row after it that the change does not add, its number in the form DEC-{n:03d}. The log is
 #   append-only (the append-only rule, review rounds 14 and 15, AO, L-a): every added line, a blank one too, comes after
-#   the last line (not blank) the base holds; a blank line is empty or holds only spaces and tabs. From the cut-over line
-#   on an added row's time cell begins exactly "YYYY-MM-DD HH:MM +HH" or "-HH", an optional ":MM" after it, the zone
-#   directly after the time (review rounds 14 and 16, L-2, L1), and the row is dated no earlier than the latest time of
-#   any row before it in the file (review round 15, M-D) and no later than the run's time plus 24 hours (review round 16,
-#   L2; SDD_CHECK_NOW, a time in the same form, sets the run's time for the tests). While the base does not hold the key
-#   (the adopting change) the same holds for the added lines from the cut-over line on, every added line passes the line
+#   the last line (not blank) the base holds; a blank line is empty or holds only spaces and tabs. From the cut-over
+#   line on an added row's time cell begins exactly "YYYY-MM-DD HH:MM" and a zone directly after it, "+HH", "+HHMM" or
+#   "+HH:MM" ("-" too; the hours 00 to 14, the minutes 00 to 59, no digit or ":" directly after it), the form date
+#   '+%Y-%m-%d %H:%M %z' prints (review rounds 14, 16 and 17, L-2, L1, M-1), and the row is dated no earlier than the
+#   latest time of any row before it in the file (review round 15, M-D) and no later than the run's time plus 24 hours
+#   (review round 16, L2; SDD_CHECK_NOW, a whole time cell in the same form, sets the run's time for the tests: any
+#   other value fails the run, and the run warns, naming it, whenever it is set, review round 17, L-1). The pull-request
+#   run catches an out-of-order time only when it runs against the advanced base: a green check run before a later-dated
+#   row merged can still merge, and only the push run then fails; the ruleset setting "require branches to be up to date
+#   before merging" (or a merge queue) closes it (review round 17, L-4). While the base does not hold the key (the
+#   adopting change) the same holds for the added lines from the cut-over line on, every added line passes the line
 #   rules below (review round 13, L-4, L-6), and an added line before the cut-over line carrying override: fails (review
 #   round 15, L-c).
-# - Every judged line (an added decision line, a judged progress line) holds no whitespace but the space U+0020: a tab or
-#   any other character of Unicode category Zs, Zl or Zp fails (review round 16, M1; a blank line is not judged). It holds
-#   no character of Unicode category Cc (the ASCII controls and the C1 controls U+0080 to U+009F) and none of category Cf
-#   (U+200B, U+200F, a bidi override or isolate such as U+202E or U+2067; review rounds 14 and 15, M-1, M-B, L-b), no
-#   HTML ("<" followed by a letter, "/", "!" or "?"; "&" followed by "#" or a letter and ending with ";"), no Markdown
-#   link or image ("](", "!["), no backslash other than the "\|" cell escape. Every subject: on it directly followed by a
-#   word is followed by 7 to 64 lower-case hex digits and nothing else up to the next space, one trailing ".", ",", ";"
-#   or ")" aside (review rounds 13 and 14, L-1, M-2). A GOD line is a judged line on which OVERRIDE_SEEN (below) finds
-#   override:, in the line or its token view; it is written in printable ASCII only, U+0020 to U+007E (review round 16,
-#   M2 a), and a match of OVERRIDE_SEEN that holds no ASCII letter (a run of 8 or more non-ASCII characters, on any
-#   judged line) fails with its own message (L4). A GOD line holds at most one subject: token (subject: in any case
-#   directly followed by a word, L-4). In the line and in its token view, every "subject" in any case directly followed
-#   by ":" and a character other than a space is the lower-case "subject", the written subject:<hex> token; after every
-#   other "subject", up to the end of its clause (the next "." followed by a space or the line's end, ";" or "|"), every
-#   run of 7 or more ASCII hex digits, in either case, holding a letter a to f is the written subject, a prefix of it or
-#   a string the written subject is a prefix of, case folded (review rounds 15 and 16, M-A, M2 b, L5): "the subject:
-#   package commit" passes, "subject: (<hex>)", "Subject: <HEX>" or "subject, commit <hex>" naming another commit fails.
-#   Every override: on it is followed by a rule id of printable ASCII up to the next space, which is the rule 8b lists
-#   once one trailing ".", ",", ";" or ")" is taken off, so a list ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2).
-#   It shows no override: token a reader sees that is not written as one (R2): its token view (the line without "*",
-#   "_", "`", "~", "[" and "]", so no form of Markdown link joins a token, a shortcut reference "over[ride]:" included,
-#   M-3) is searched with OVERRIDE_SEEN, a pattern in which each letter of "override" is that ASCII letter in any case or
-#   any non-ASCII character, any run of non-ASCII characters may stand between them, then an optional run of non-word
-#   ASCII characters, then ":" or a non-ASCII character. Every match is ASCII "override:" followed by a rule id; the
-#   rule ids (printable ASCII up to the next space) and the subject: tokens of the matches equal those of the line as
-#   written. Non-ASCII text is allowed on a judged line that is no GOD line (a quoted answer in Vietnamese, a section
-#   sign, an em dash), short of a run OVERRIDE_SEEN matches.
+# - Every judged line (an added decision line, a judged progress line) holds no whitespace but the space U+0020: a tab
+#   or any other character of Unicode category Zs, Zl or Zp fails (review round 16, M1; a blank line is not judged). It
+#   holds no character of Unicode category Cc (the ASCII controls and the C1 controls U+0080 to U+009F) and none of
+#   category Cf (U+200B, U+200F, a bidi override or isolate such as U+202E or U+2067; review rounds 14 and 15, M-1, M-B,
+#   L-b), no HTML ("<" followed by a letter, "/", "!" or "?"; "&" followed by "#" or a letter and ending with ";"), no
+#   Markdown link or image ("](", "!["), no backslash other than the "\|" cell escape. Every subject: on it directly
+#   followed by a word is followed by 7 to 64 lower-case hex digits and nothing else up to the next space, one trailing
+#   ".", ",", ";" or ")" aside (review rounds 13 and 14, L-1, M-2). A GOD line is a judged line on which OVERRIDE_SEEN
+#   (below) finds override:, in the line or its token view; it is written in printable ASCII only, U+0020 to U+007E
+#   (review round 16, M2 a). A run of 8 or more non-ASCII characters, in any judged line or its token view, fails with
+#   its own message (review rounds 16 and 17, L4, L-2; a match of OVERRIDE_SEEN holding no ASCII letter is one). A GOD
+#   line holds at most one subject: token (subject: in any case directly followed by a word, L-4). In the line and in
+#   its token view a subject word is "subj" or "subject" in any case, 5 for s and 3 for e counting as the letter (review
+#   round 17, M-2, M-4); one directly followed by ":" and a character other than a space is the lower-case "subject",
+#   the written subject:<hex> token. A clause ends at ";", at a "|" other than the "\|" cell escape, or at a risks:
+#   token, whose text has its own rules (review round 17, M-3, M-4: ". " ends none, so "i.e.", "e.g.", "cf." or "no."
+#   does not). Every run of 7 or more ASCII hex digits, in either case, holding a letter a to f is judged against the
+#   nearest subject word before it in its clause: after another subject word every such run of the clause is judged;
+#   after the written token only the runs of the words directly after it, up to the first word that is not a hex run,
+#   since prose after the token states other digests (review round 17, M-5: "subject:<hex> abcdef0..." fails, while
+#   "subject:<hex> delivery-sha256:<hex>", as DEC-338, DEC-339, DEC-344 and DEC-356 write it, passes). A judged run is
+#   the written subject, a prefix of it or a string the written subject is a prefix of, case folded (review rounds 15
+#   and 16, M-A, M2 b, L5): "the subject: package commit" passes, "subject: (<hex>)", "Subject: <HEX>", "subject, commit
+#   <hex>", "the subject, i.e. <hex>" or "subj. <hex>" naming another commit fails. Every override: on it is followed by
+#   a rule id of printable ASCII up to the next space, which is the rule 8b lists once one trailing ".", ",", ";" or ")"
+#   is taken off, so a list ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2). It shows no override: token a reader
+#   sees that is not written as one (R2): its token view (the line without "*", "_", "`", "~", "[" and "]", so no form
+#   of Markdown link joins a token, a shortcut reference "over[ride]:" included, M-3) is searched with OVERRIDE_SEEN, a
+#   pattern in which each letter of "override" is that ASCII letter in any case, an ASCII look-alike of it (0 for o; 1,
+#   l, "|" or "!" for i; 3 for e; review round 17, M-2) or any non-ASCII character, any run of non-ASCII characters may
+#   stand between them, then an optional run of non-word ASCII characters, then ":" or a non-ASCII character. Every
+#   match is ASCII "override:" followed by a rule id; the rule ids (printable ASCII up to the next space) and the
+#   subject: tokens of the matches equal those of the line as written. Non-ASCII text is allowed on a judged line that
+#   is no GOD line (a quoted answer in Vietnamese, a section sign, an em dash), short of a run OVERRIDE_SEEN matches.
 # - The progress log and every progress archive are read as bytes: a line break other than \n fails, as in the decision
 #   log, and their rows are judged as git splits them, on "\n" only (review round 13, H-1). A progress row the base does
 #   not hold carrying override: fails, whatever its time cell says (R3): the decision log is the GOD record; a progress
@@ -692,8 +715,7 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   push), fails (review round 13, M-1). An all-zero value is the branch's creation (review round 14): when the key is 0
 #   in HEAD's sdd.toml and no commit of HEAD's first-parent line, nor one reachable from refs/tags/* or refs/remotes/*
 #   (review round 15, M-C), set it above 0 the run warns and judges nothing, otherwise it fails; it never falls back to
-#   the merge-base. A tag's push (GITHUB_REF under refs/tags/) adds no line,
-#   and its base is HEAD;
+#   the merge-base. A tag's push (GITHUB_REF under refs/tags/) adds no line, and its base is HEAD;
 # - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
 #   change whose sdd.toml names another branch fails (it is merged by an owner bypass and recorded by a decision row in an
@@ -728,26 +750,34 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     refs/remotes/* in the gate's checkout, sets the key above 0 (review round 15, M-C); a working branch deleted and
 #     recreated at a commit before the adoption, with no such ref left holding the adoption, is judged as never adopted.
 #     Deleting the working branch is a ruleset matter: restrict deletions of it in the repository's rulesets.
+# (6) a hex run judged after a subject word holds a letter a to f (review round 16, L5), so an all-decimal commit
+#     prefix in prose ("the subject is 3141592") passes (review round 17, L-3, an open item).
 DEC_START = re.compile(r"\| DEC-([0-9]+) \|")   # a decision row's start, exactly, ASCII digits only (review rounds 10 and 11, H-1)
 PRG_START = re.compile(r"\| PRG-[0-9]+ \|")
 SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review rounds 11 and 15, L-4, L-e)
-# R2 (review round 12): the alphabet is free; the token detection is bounded, every non-ASCII character a wildcard
+# R2 (review round 12): the alphabet is free; the token detection is bounded, every non-ASCII character a wildcard, and
+# a letter's ASCII look-alikes count as the letter: o 0, i 1 l | !, e 3, s 5 (review round 17, M-2)
 NON_ASCII_ = r"[^\x00-\x7f]"
-OVERRIDE_SEEN = re.compile("".join(f"(?:{c}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid") + f"(?:e|{NON_ASCII_})"
+LOOK_ALIKE = {"o": "[o0]", "i": "[i1l|!]", "e": "[e3]", "s": "[s5]"}
+OVERRIDE_SEEN = re.compile("".join(f"(?:{LOOK_ALIKE.get(c, c)}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid")
+                           + f"(?:{LOOK_ALIKE['e']}|{NON_ASCII_})"
                            + r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]*?" + f"(?::|{NON_ASCII_})", re.I)
 HTML_MARK = re.compile(r"<[A-Za-z/!?]|&[#A-Za-z][^\s&;]*;")
 SUBJECT_TOKEN = re.compile(r"subject:(\S*)")
 SUBJECT_HEX = re.compile(r"[0-9a-f]{7,64}")   # what 8b reads as a subject (review round 13, L-1)
 SUBJECT_WRITTEN = re.compile(r"subject:(\S+)")   # a subject written as one: the hex form is judged (review round 14, M-2)
-# M-A, M2 b (review rounds 15 and 16): a GOD line is printable ASCII, so "subject" is searched in any case; after each
-# one other than the written token, the hex runs up to the end of its clause (". ", ";" or "|") are judged
-SUBJECT_SEEN = re.compile(r"subject", re.I)
-CLAUSE_END = re.compile(r"\.(?: |$)|[;|]")
+# M-A, M2 b (review rounds 15 and 16): a GOD line is printable ASCII, so "subject" is searched in any case; the hex runs
+# after it up to the end of its clause are judged. Round 17 (M-2, M-3, M-4): "subj" or "subject", the look-alikes
+# counting; a clause ends only at ";", at a "|" that is not the "\|" cell escape, or at a risks: token (the risks text
+# has its own rules)
+SUBJECT_SEEN = re.compile("".join(LOOK_ALIKE.get(c, c) for c in "subj") + "(?:" + "".join(LOOK_ALIKE.get(c, c) for c in "ect")
+                          + ")?", re.I)   # [s5]ubj(?:[e3]ct)?
+SUBJECT_CLAUSE_END = re.compile(r";|(?<!\\)\||(?<![\w-])risks:", re.I)   # not the quoted times' CLAUSE_END
 HEX_RUN = re.compile(r"[0-9A-Fa-f]{7,}")
+HEX_WORD = re.compile(r"[^0-9A-Za-z]*[0-9A-Fa-f]{7,}[^0-9A-Za-z]*")   # a word that is a hex run, marks around it aside (M-5)
+NON_ASCII_RUN = re.compile(r"[^\x00-\x7f]{8,}")   # review rounds 16 and 17, L4, L-2
 HEX_LETTER = re.compile(r"[A-Fa-f]")   # a hex run judged holds a letter a to f (review round 16, L5)
 ASCII_PRINTABLE = re.compile(r"[\x20-\x7e]*")   # what a GOD line is written in (review round 16, M2 a)
-# review round 16, M1 and L1
-TIME_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [+-][0-9]{2}(?::[0-9]{2})?(?![0-9:])")
 SUBJECT_ANY = re.compile(r"subject:\S", re.I)   # a subject: token, in any case: directly followed by a word (review round 14, L-4)
 def hidden_char(text):
     """The first character of `text` a reader may not see, or that may change what a terminal shows: Unicode category Cc
@@ -763,31 +793,48 @@ def odd_space(text):
 def hidden_name(ch):
     return f"{'format' if unicodedata.category(ch) == 'Cf' else 'control'} character U+{ord(ch):04X}"
 NEXT_WORD = re.compile(r"\S*")
+WORD = re.compile(r"\S+")
 PRINTABLE = re.compile(r"[\x21-\x7e]*")
 def token_view(line):
     """The line as a reader takes its tokens (R2 c): "*", "_", "`", "~", "[" and "]" removed, so neither emphasis nor any
     form of Markdown link (inline, reference or shortcut reference, review round 13, M-3) joins or splits a token."""
     return re.sub(r"[*_`~\[\]]", "", line)
 def subject_seen_problem(text, written):
-    """None when every "subject" on a GOD line, printable ASCII (review rounds 15 and 16, M-A, M2 b), shows no subject but
-    the written one `written` (None when the line writes none), else the reason. A "subject" in any case directly
-    followed by ":" and a character other than a space is the lower-case "subject" (the written token, not judged
-    further); after every other one, up to the end of its clause (the next "." followed by a space or the line's end,
-    ";" or "|"), every run of 7 or more hex digits, in either case, holding a letter a to f is the written subject, a
-    prefix of it or a string the written subject is a prefix of, case folded (L5)."""
+    """None when every subject word on a GOD line, printable ASCII (review rounds 15 to 17, M-A, M2 b, M-2 to M-5), shows
+    no subject but the written one `written` (None when the line writes none), else the reason. A subject word is "subj"
+    or "subject" in any case, an ASCII look-alike (5 for s, 3 for e) counting as its letter. One directly followed by ":"
+    and a character other than a space is the lower-case "subject", the written subject:<hex> token. Every run of 7 or
+    more hex digits, in either case, holding a letter a to f is judged against the nearest subject word before it in its
+    clause (up to the next ";", "|" other than the "\\|" cell escape, or risks: token), and must then be the written
+    subject, a prefix of it or a string the written subject is a prefix of, case folded (L5). After another subject word
+    every such run of the clause is judged; after the written token only the runs of the words directly after it, up to
+    the first word that is not a hex run (M-5: "subject:<hex> abcdef0..." fails, "subject:<hex> delivery-sha256:<hex>"
+    passes). Linear in the line (L-5): the clause ends are found once and the hex runs walked once."""
+    ends = [c.start() for c in SUBJECT_CLAUSE_END.finditer(text)]
+    marks = []   # (start, word, where its judged span begins, where it ends), in the order of the line
     for m in SUBJECT_SEEN.finditer(text):
+        k = bisect.bisect_left(ends, m.end())
+        clause = ends[k] if k < len(ends) else len(text)
         if text[m.end():m.end() + 1] == ":" and text[m.end() + 1:m.end() + 2] not in ("", " "):
             if m.group(0) != "subject":
                 return (f"holds {m.group(0) + ':'!r}, which a reader takes for subject: written in another form (another"
-                        " case): write subject:<hex>, in lower case")
+                        " case or a look-alike letter): write subject:<hex>, in lower case")
+            token_end = NEXT_WORD.match(text, m.end()).end()
+            reach = next((w.start() for w in WORD.finditer(text, token_end) if not HEX_WORD.fullmatch(w.group(0))), len(text))
+            marks.append((m.start(), m.group(0), token_end, min(reach, clause)))
+        else:
+            marks.append((m.start(), m.group(0), m.end(), clause))
+    i, mark = 0, None
+    for run in HEX_RUN.finditer(text):
+        while i < len(marks) and marks[i][0] < run.start():
+            mark = marks[i]; i += 1
+        if mark is None or not mark[2] <= run.start() < mark[3]:
             continue
-        end = CLAUSE_END.search(text, m.end())
-        for run in HEX_RUN.finditer(text, m.end(), end.start() if end else len(text)):
-            h = run.group(0).casefold()
-            if HEX_LETTER.search(h) and not (written and (written.startswith(h) or h.startswith(written))):
-                return (f"holds {m.group(0)!r} followed in its clause by {run.group(0)[:16]!r}, which a reader takes for a"
-                        f" subject 8b does not list (the subject written is {written[:12] if written else 'none'}): a line"
-                        " carrying override: names one subject, as subject:<hex>")
+        h = run.group(0).casefold()
+        if HEX_LETTER.search(h) and not (written and (written.startswith(h) or h.startswith(written))):
+            return (f"holds {mark[1]!r} followed in its clause by {run.group(0)[:16]!r}, which a reader takes for a"
+                    f" subject 8b does not list (the subject written is {written[:12] if written else 'none'}): a line"
+                    " carrying override: names one subject, as subject:<hex>")
     return None
 def line_problem(line):
     """None when a judged line of the GOD record shows every override: token as it is written, else the reason (R2)."""
@@ -798,10 +845,12 @@ def line_problem(line):
         return (f"holds the {hidden_name(c)}, which a reader may not see: a judged line holds no character of Unicode"
                 " category Cc (a tab fails as whitespace), and none of category Cf")
     view = token_view(line)
-    god = [m for t in (line, view) for m in OVERRIDE_SEEN.finditer(t)]
-    if run := next((m.group(0) for m in god if not re.search(r"[A-Za-z]", m.group(0))), None):   # review round 16, L4
+    # review rounds 16 and 17, L4, L-2: a run of 8 or more non-ASCII characters, in the line or its token view, fails on
+    # any judged line (a match of OVERRIDE_SEEN holding no ASCII letter is one)
+    if run := next((m.group(0) for t in (line, view) if (m := NON_ASCII_RUN.search(t))), None):
         return (f"holds {short(run, 20)!r}, a run of non-ASCII characters a reader may take for override: (a judged line"
-                " holds no run of 8 or more non-ASCII characters that the search for override: matches)")
+                " holds no run of 8 or more non-ASCII characters)")
+    god = [m for t in (line, view) for m in OVERRIDE_SEEN.finditer(t)]
     if god and not ASCII_PRINTABLE.fullmatch(line):   # review round 16, M2 a: a GOD line is printable ASCII
         c = next(ch for ch in line if not " " <= ch <= "~")
         m = next((m for m in god if not ASCII_PRINTABLE.fullmatch(m.group(0))), god[0])
@@ -1340,9 +1389,10 @@ if GOD_RISKS and not GOD_CREATION:
                      " row in the file (C-32 v0.11)")
             cell = ln.split("|")[2].strip() if ln.count("|") > 2 else ""
             t_n = when(cell) if TIME_CELL.match(cell) else None
-            if not t_n:   # review rounds 14 and 16, L-2, L1
+            if not t_n:   # review rounds 14, 16 and 17, L-2, L1, M-1
                 fail(f"{rel_dec}:{n + 1}: DEC-{d}'s time cell ({short(cell, 30)!r}) does not parse as \"YYYY-MM-DD HH:MM +HH\""
-                     " (or -HH, an optional :MM after it, the zone directly after the time): an added row from the cut-over"
+                     " (or -HH, the hours 00 to 14, an optional MM or :MM after it, the zone directly after the time): an added"
+                     " row from the cut-over"
                      " line on is dated, since the cut-over time and the progress rows judged from it are read from it"
                      " (C-32 v0.11)")
             elif t_n > CHECK_NOW + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead

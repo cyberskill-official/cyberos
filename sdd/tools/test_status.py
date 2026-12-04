@@ -2114,11 +2114,14 @@ class StatusCheck(unittest.TestCase):
             self.set_god(num(row))
             self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds a tab: a judged line holds no whitespace but the space U\+0020")
 
-    def test_a_god_line_shows_one_subject(self):   # review rounds 15 and 16, M-A, M2 b, L5 (probes15, lp16, cand2)
-        """On a GOD line every "subject" in any case directly followed by ":" and a character other than a space is the
-        lower-case written subject:<hex> token; after every other "subject", up to the end of its clause (". ", ";" or
-        "|"), every run of 7 or more hex digits, in either case, holding a letter a to f is the written subject, a prefix
-        of it or a string it is a prefix of, case folded. The line is printable ASCII, so a homoglyph hex fails (M2 a)."""
+    def test_a_god_line_shows_one_subject(self):   # review rounds 15 to 17, M-A, M2 b, L5, M-2 to M-5 (probes15, lp16, cand2, probes17)
+        """On a GOD line every subject word ("subj" or "subject" in any case, 5 for s and 3 for e counting) directly followed
+        by ":" and a character other than a space is the lower-case written subject:<hex> token. Every run of 7 or more
+        hex digits, in either case, holding a letter a to f is judged against the nearest subject word before it in its
+        clause (up to ";", a "|" other than the "\\|" cell escape, or risks:; ". " ends none): after another subject word
+        every run of the clause, after the written token the runs of the words directly after it, up to the first word
+        that is not a hex run. A judged run is the written subject, a prefix of it or a string it is a prefix of, case
+        folded. The line is printable ASCII, so a homoglyph hex fails (M2 a)."""
         d, e = "d" * 40, "e" * 40
         seen = lambda w, h: rf"holds '{w}' followed in its clause by '{h[:16]}', which a reader takes for a subject 8b does not list"
         form = lambda w: rf"holds '{w}:', which a reader takes for subject: written in another form"
@@ -2145,7 +2148,23 @@ class StatusCheck(unittest.TestCase):
                  ("a second subject in homoglyph hex", f"override:C-11 subject:{d} subject: {homoglyph}", self.ASCII_ONLY),
                  ("only a subject in homoglyph hex", f"override:C-11 subject: {homoglyph}", self.ASCII_ONLY),
                  ("Subjects: hex", f"override:C-11 subject:{d} Subjects: {e}", seen("Subject", e)),
-                 ("a hex word in the clause", f"override:C-11 subject:{d} subject effaced", seen("subject", "effaced")))
+                 ("a hex word in the clause", f"override:C-11 subject:{d} subject effaced", seen("subject", "effaced")),
+                 # review round 17, M-3 and M-4: ". " ends no clause, an escaped "\|" ends none, "subj" is a subject word
+                 ("i.e. after the subject", f"override:C-11 subject:{d} the subject, i.e. {e}, was rebased", seen("subject", e)),
+                 ("e.g. after the subject", f"override:C-11 subject:{d} subject e.g. {e}", seen("subject", e)),
+                 ("cf. after the subject", f"override:C-11 subject:{d} the subject, cf. {e}", seen("subject", e)),
+                 ("no. after the subject", f"override:C-11 subject:{d} subject no. {e}", seen("subject", e)),
+                 ("an escaped pipe after the subject", f"override:C-11 subject:{d} subject \\| {e}", seen("subject", e)),
+                 ("subj. abbreviated", f"override:C-11 subject:{d} subj. {e}", seen("subj", e)),
+                 ("subj: abbreviated", f"override:C-11 subject:{d} subj: {e}", seen("subj", e)),
+                 # M-2: look-alike letters in a subject word
+                 ("5ubject:hex", f"override:C-11 subject:{d} 5ubject:{e}", form("5ubject")),
+                 ("5UBJ3CT:hex alone", f"override:C-11 5UBJ3CT:{e}", form("5UBJ3CT")),
+                 ("the 5ubject is hex", f"override:C-11 subject:{d} the 5ubject is {e}", seen("5ubject", e)),
+                 # M-5: the hex runs of the words directly after the written token are judged
+                 ("a hex run directly after the written subject", f"override:C-11 subject:{d} {e}", seen("subject", e)),
+                 ("a hex run in parentheses after the written subject", f"override:C-11 subject:{d} ({e})", seen("subject", e)),
+                 ("a second hex run after the written subject", f"override:C-11 subject:{d} {d[:12]} {e}", seen("subject", e)))
         rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
         self.set_god(num(rows[0]))
         code, out = run(self.root)
@@ -2160,12 +2179,50 @@ class StatusCheck(unittest.TestCase):
                   f"override:C-11 subject:{d[:7]} (subject: {d})",   # L5: the written subject is a prefix of the run
                   f"override:C-11 subject:{d} the waiver is subject to 1000000 requests",   # L5: no letter a to f
                   f"override:C-11 subject:{d} subject matter 20261204 build",
-                  f"override:C-11 subject:{d} the subject. {e} is another clause",   # the clause ends at ". "
+                  f"override:C-11 subject:{d} the subject; {e} is another clause",   # the clause ends at ";" (round 17, M-3)
+                  f"override:C-11 subject:{d}; {e} in the next clause",
+                  # M-5: after the written token a word that is not a hex run ends what is judged (DEC-338, 339, 344, 356)
+                  f"override:C-11 subject:{d} delivery-sha256:{e} scope:SDD-VER-01",
                   f"override:C-11 subject:{d} the subject; {e} in the next clause")
-        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for t in passes), f"**Note.** a plain line, Subject: {e} as prose")
+        agents = hashlib.sha256(subprocess.run(["git", "show", "HEAD:AGENTS.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for t in passes), f"**Note.** a plain line, Subject: {e} as prose",
+                                    # M-4: a clause ends at risks:, whose citation the risks rules judge
+                                    f"**Fixture override.** override:C-11 subject:{d} the subject is the deploy commit, risks: AGENTS.md {agents}")
         self.set_god(num(rows[0]))
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_look_alike_override_fails(self):   # review round 17, M-2 (probes17)
+        """An ASCII look-alike of a letter of override: (0 for o; 1, l or ! for i; 3 for e) shows a reader an override: token
+        that is not written as one, so it fails as any other such token does."""
+        e = "e" * 40
+        tokens = (f"0VERRIDE:C-12 subject:{e}", "0verride:C-12", "overr1de:C-12", "overrlde:C-12", "overr!de:C-12", "0verr1d3:C-12")
+        rows = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
+                                    *(f"**Hidden.** {t} a note" for t in tokens))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for t, row in zip(tokens, rows[1:]):
+            with self.subTest(t):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds {re.escape(repr(t.split(':')[0] + ':'))}, which a reader takes for override:")
+
+    def test_the_subject_search_is_linear(self):   # review round 17, L-5 (perf2): a GOD line of 4000 subject words
+        """The line rules, taken from status.py's own source, judge a GOD line of "subject " repeated 4000 times well under a
+        second: the clause ends are found once and the hex runs walked once."""
+        src = TOOL.read_text(encoding="utf-8").split("\n")
+        def block(a, b):
+            i = next(n for n, l in enumerate(src) if l.startswith(a)); j = next(n for n in range(i + 1, len(src)) if src[n].startswith(b))
+            return "\n".join(src[i:j])
+        import bisect, collections, time, unicodedata
+        ns = {"re": re, "bisect": bisect, "collections": collections, "datetime": datetime, "unicodedata": unicodedata}
+        for a, b in (("def short(", "def num("), ("OVERRIDE = re.compile", "def overrides("), ("DEC_START = re.compile", "def text_log(")):
+            exec(block(a, b), ns)
+        line = f"| DEC-371 | 2099-01-01 10:00 +07 | override:C-12 subject:{'d' * 40} {'subject ' * 4000}| a | x |"
+        start = time.perf_counter()
+        why = ns["line_problem"](line)
+        took = time.perf_counter() - start
+        self.assertIsNone(why)
+        self.assertLess(took, 0.25, f"line_problem took {took:.2f}s")
 
     def test_a_judged_line_holds_no_whitespace_but_the_space(self):   # review round 16, M1 (lp16, p16 test_a)
         """A judged line holds no whitespace but U+0020: a tab or any other Unicode space (category Zs) fails wherever it
@@ -2210,6 +2267,7 @@ class StatusCheck(unittest.TestCase):
                  ("a CJK quote on a GOD line", f"override:C-11 subject:{d} \u300c\u6211\u540c\u610f\u8fd9\u4e2a\u6539\u53d8\u7684\u7ed3\u679c\u300d", self.NON_ASCII_RUN),
                  ("a CJK run of 9 on a plain line", "plain note \u6211\u540c\u610f\u8fd9\u4e2a\u6539\u53d8\u7684\u7ed3", self.NON_ASCII_RUN),
                  ("an em dash run on a plain line", "a note " + "\u2014" * 9 + " end", self.NON_ASCII_RUN),
+                 ("8 em dashes on a plain line (round 17, L-2)", "a note " + "\u2014" * 8 + " end", self.NON_ASCII_RUN),
                  ("8 non-ASCII letters and a colon", "a note " + "\u00e9" * 8 + ": end", self.NON_ASCII_RUN))
         rows = self.analyst_session(*(f"**Fixture.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
         self.set_god(num(rows[0]))
@@ -2232,13 +2290,21 @@ class StatusCheck(unittest.TestCase):
         e = "e" * 40
         for name, t in (("a zone read from 'PR-23'", "2098-12-31 20:00 PR-23"), ("'UTC'", "2099-01-01 11:05 UTC"),
                         ("no zone", "2099-01-01 11:05"), ("a zone after a word", "2099-01-01 11:05 at +07"),
-                        ("a zone of four digits", "2099-01-01 11:05 +0700"), ("no space before the zone", "2099-01-01 11:05+07")):
+                        ("no space before the zone", "2099-01-01 11:05+07"),
+                        # review round 17, M-1: the hours 00 to 14, the minutes 00 to 59
+                        ("a zone of +23", "2099-01-01 11:05 +23"), ("a zone of +1500", "2099-01-01 11:05 +1500"),
+                        ("a zone of +07:60", "2099-01-01 11:05 +07:60"), ("a zone of three digits", "2099-01-01 11:05 +070")):
             self.tearDown(); self.setUp()
             with self.subTest(f"fails: {name}"), self.god_on_base():
                 n = self.next_id("DEC")
                 k = self.append_dec(f"| DEC-{n:03d} | {t} | **Second.** override:C-12 subject:{e} {self.RISKS_TEXT} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
                 self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: DEC-{n:03d}'s time cell \('{re.escape(t)}'\) does not parse as")
         for name, t, env, ok in (("+05:30, the minutes after a colon", "2099-01-01 06:00 +05:30", None, True),
+                                 # review round 17, M-1: "+0700" is what date '+%Y-%m-%d %H:%M %z' prints
+                                 ("+0700, a zone of four digits", "2099-01-01 11:05 +0700", None, True),
+                                 ("+07:00", "2099-01-01 11:05 +07:00", None, True), ("+07", "2099-01-01 11:05 +07", None, True),
+                                 ("+0030 at the run's time plus 24 hours", "2099-01-02 05:30 +0030", None, True),
+                                 ("-0030, west of UTC, an hour later", "2099-01-02 05:30 -0030", None, False),
                                  ("the run's time plus 24 hours", "2099-01-02 12:00 +07", None, True),
                                  ("a minute later", "2099-01-02 12:01 +07", None, False),
                                  ("2099 by the clock", "2099-01-01 11:05 +07", {"SDD_CHECK_NOW": ""}, False)):
@@ -2252,8 +2318,15 @@ class StatusCheck(unittest.TestCase):
                 else: self.assertRegex(out, ahead)
         self.tearDown(); self.setUp()
         with self.subTest("SDD_CHECK_NOW that is no time"), self.god_on_base():
-            code, out = run(self.root, {"SDD_CHECK_NOW": "tomorrow"})
-            self.assertRegex(out, r"FAIL — SDD_CHECK_NOW \('tomorrow'\) is no time")
+            for v in ("tomorrow", "2099-01-01 12:00 +07 and more", "2099-01-01 12:00 +23", "2099-01-01 12:00"):   # round 17, L-1
+                code, out = run(self.root, {"SDD_CHECK_NOW": v})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — SDD_CHECK_NOW \({re.escape(repr(v))}\) is no time")
+        with self.subTest("SDD_CHECK_NOW set is named in a warning (round 17, L-1)"):
+            code, out = run(self.root)
+            self.assertRegex(out, rf"WARNING: SDD_CHECK_NOW is set \({re.escape(repr(CLOCK))}\): the run's time")
+            code, out = run(self.root, {"SDD_CHECK_NOW": ""})
+            self.assertNotRegex(out, r"SDD_CHECK_NOW")
 
     def test_a_judged_line_holds_no_format_or_c1_control_character(self):   # review round 15, M-B and L-b (probes15 test_bidi, lp15)
         """A judged line holds no character of Unicode category Cc (a C1 CSI U+009B included) and none of
