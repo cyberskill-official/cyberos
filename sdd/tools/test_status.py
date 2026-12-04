@@ -1338,7 +1338,9 @@ class StatusCheck(unittest.TestCase):
         self.set_god(num(after))
         self.assertFails(rf"FAIL — {after} carries override: tokens but states no risks")
         code, out = run(self.root)
-        if not floor: self.assertNotIn(f"{before} carries override:", out)   # not before the row the configuration names
+        if not floor:   # no risks rule before the row the configuration names; review round 15, L-c: the adopting change adds no
+            self.assertNotIn(f"{before} carries override: tokens but", out)   # override: there
+            self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {before} carries override: and is added before the cut-over line")
 
     def test_a_one_person_mode_verdict_row_states_the_risks(self):
         verdict = f"**Fixture gate.** gate:1 verdict:approve subject:{self.head} override:C-11 override:C-12 override:C-35 override:C-36 override:C-40"
@@ -1656,6 +1658,7 @@ class StatusCheck(unittest.TestCase):
                  ("**DEC-{n}**", "`DEC-{n}`", "[DEC-{n}](#x)", "DEC {n}", "DEC_{n}", "DEC‐{n}", "DEC‑{n}", "DEC−{n}", "DEC-١{n}")]
         cases += [(f"line prefix {pre!r}", pre + self.HIDDEN.replace("{id}", "DEC-{n}")) for pre in ("> ", "- ", "｜ ")]
         cases += [("a line of prose", "Note: nothing here {n}"), ("a zero-width space", "​"), ("a bare pipe", "|"),
+                  ("a no-break space, no blank (review round 15, L-a)", "\u00a0"), ("a unit separator (L-a)", "\x1f"),
                   ("a row-like line without spaces", "|DEC-{n}| 2099-01-01 10:07 +07 | **Inserted.** over[ride](https://x.y):C-12 | Stephen Cheng (verdict) | x |")]
         for name, line in cases:
             with self.subTest(name):
@@ -1663,7 +1666,7 @@ class StatusCheck(unittest.TestCase):
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
                 self.set_god(num(row))
                 self.assertFails(self.NOT_ROW.format(n=self.append_dec(line.format(n=num(row) + 1))))
-        for name, line in (("spaces", "  "), ("a tab", "\t"), ("a no-break space", " ")):   # blank lines pass
+        for name, line in (("spaces", "  "), ("a tab", "\t")):   # blank lines pass; a no-break space is no blank (review round 15, L-a)
             with self.subTest(f"a blank line: {name}"):
                 self.tearDown(); self.setUp()
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
@@ -2043,19 +2046,19 @@ class StatusCheck(unittest.TestCase):
                 ("a rule then a parenthesis", f"override:C-11(C-12) subject:{d}", r"holds override:C-11\(C-12\) but 8b lists the rule 'C-11'"),
                 ("two trailing marks", f"override:C-11). subject:{d}", r"holds override:C-11\)\. but 8b lists the rule 'C-11'"),
                 ("an upper-case subject", f"override:C-11 subject:{d.upper()}", r"holds subject:'D{24}', which is not 7 to 64 lower-case hex digits"),
-                ("subject: then a space", f"override:C-11 subject: {d}", rf"holds subject: followed by a space and '{d[:24]}', which a reader takes for a subject"),
-                ("subject: then spaces and a code span (round 14, M-2)", f"override:C-11 the subject:  `{e}`",
-                 rf"holds subject: followed by a space and '`{e[:23]}', which a reader takes for a subject"),
-                ("subject: then spaces and emphasis (round 14, M-2)", f"override:C-11 subject: **{e[:7]}**",
-                 r"holds subject: followed by a space and '\*\*e{7}\*\*'"),
+                ("subject: then a space (round 15, M-A)", f"override:C-11 subject: {d}", rf"holds 'subject' followed by '{d[:16]}', which a reader takes for a subject"),
+                ("subject: then spaces and a code span (rounds 14 and 15, M-2, M-A)", f"override:C-11 the subject:  `{e}`",
+                 rf"holds 'subject' followed by '{e[:16]}', which a reader takes for a subject"),
+                ("subject: then spaces and emphasis (rounds 14 and 15, M-2, M-A)", f"override:C-11 subject: **{e[:7]}**",
+                 r"holds 'subject' followed by 'e{7}', which a reader takes for a subject"),
                 ("two subjects (round 14, L-4)", f"override:C-11 subject:{d} subject:{e}", r"carries override: and holds more than one subject: token"),
                 ("a second subject in another case (round 14, L-4)", f"override:C-11 subject:{d} SUBJECT:{e}",
                  r"carries override: and holds more than one subject: token"),
                 ("subject: then a code span", f"override:C-11 subject:`{d}`", r"holds subject:'`d{23}', which is not"),
                 ("a short subject", f"override:C-11 subject:abc12", r"holds subject:'abc12', which is not"),
                 ("two marks after the subject", f"override:C-11 subject:{d}).", rf"holds subject:'{d[:24]}', which is not"),
-                ("only the subjects differ (L-2)", f"override:C-11 subject:{d} *subject*:{e}",
-                 rf"shows a reader other override: tokens than it holds as written .*: subjects written \['{d}'\], seen \['{d}', '{e}'\]")):
+                ("only the subjects differ (L-2; round 15, M-A finds it first)", f"override:C-11 subject:{d} *subject*:{e}",
+                 rf"holds 'subject' followed by '{e[:16]}', which a reader takes for a subject 8b does not list")):
             with self.subTest(name):
                 self.tearDown(); self.setUp()
                 (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
@@ -2101,9 +2104,74 @@ class StatusCheck(unittest.TestCase):
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-3000:])
 
-    def test_an_added_row_is_appended_and_dated(self):   # review round 14, L-6 side effect and L-2 (probes N5, N7)
-        """Once the base holds the key the decision log is append-only: a row inserted among the rows the base holds fails,
-        its number the highest or not (N5). An added row from the cut-over line on whose time cell does not parse fails,
+    def test_a_god_line_shows_one_subject(self):   # review round 15, M-A (probes15 test_s1_subjects, lp15, propose.py)
+        """On a line carrying override: every "subject" a reader sees (each letter that ASCII letter in any case or any
+        non-ASCII character) directly followed by ":" and a character other than a space is the ASCII lower-case subject,
+        and a run of 7 or more hex digits after it (past the characters other than [0-9A-Za-z.,;!?], an optional "0x" and
+        at most two words of letters) is the written subject or a prefix of it, case folded."""
+        d, e = "d" * 40, "e" * 40
+        seen = lambda w, h: rf"holds '{w}' followed by '{h[:16]}', which a reader takes for a subject 8b does not list"
+        form = lambda w: rf"holds '{w}:', which a reader takes for subject: written in another form"
+        fails = (("subject: (hex), none written", f"override:C-11 subject: ({e})", seen("subject", e)),
+                 ("a second subject: (hex)", f"override:C-11 subject:{d} subject: ({e})", seen("subject", e)),
+                 ("a second subject: 0xhex", f"override:C-11 subject:{d} subject: 0x{e}", seen("subject", e)),
+                 ("a second subject: #hex", f"override:C-11 subject:{d} subject: #{e}", seen("subject", e)),
+                 ("a second subject :hex", f"override:C-11 subject:{d} subject :{e}", seen("subject", e)),
+                 ("SUBJECT:hex alone", f"override:C-11 SUBJECT:{e}", form("SUBJECT")),
+                 ("Subject: HEX after the written subject", f"override:C-11 subject:{d} Subject: {e.upper()}", seen("subject", e.upper())),   # found past two words after the first
+                 ("a Cyrillic u in a second subject", f"override:C-11 subject:{d} s\u0443bject:{e}", form("s\u0443bject")),
+                 ("the subject is hex", f"override:C-11 subject:{d} the subject is {e}", seen("subject", e)),
+                 ("subject: commit 0xhex", f"override:C-11 subject: commit 0x{e}", seen("subject", e)),
+                 ("subject: package commit `hex` of another commit", f"override:C-11 subject:{d} . Exact subject: package commit `{e}`", seen("subject", e)),
+                 ("subject = hex", f"override:C-11 subject = {e}", seen("subject", e)),
+                 ("a full-width colon", f"override:C-11 subject\uff1a{e}", seen("subject", e)))
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for (name, _, needle), row in zip(fails, rows):
+            with self.subTest(f"fails: {name}"):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+        self.tearDown(); self.setUp()
+        passes = (f"override:C-11 subject:{d} . Exact subject: package commit `{d}`", f"override:C-11 subject:{d} as the subject: package commit",
+                  f"override:C-11 subject:{d}; the subject: decade later", f"override:C-11 subject:{d} subject: {d[:12]}",
+                  f"override:C-11 subject:{d} the Subject: of {d.upper()}")
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for t in passes), f"**Note.** a plain line, Subject: {e} as prose")
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_judged_line_holds_no_format_or_c1_control_character(self):   # review round 15, M-B and L-b (probes15 test_bidi, lp15)
+        """A judged line holds no character of Unicode category Cc other than tab (a C1 CSI U+009B included) and none of
+        category Cf: a right-to-left override (U+202E) or isolate (U+2067 to U+2069) that shows a reader a reordered
+        override: token, or a right-to-left mark (U+200F) inside a rule id, fails."""
+        d, e = "d" * 40, "e" * 40
+        cases = (("U+202E reordering a token", f"override:C-11 subject:{d} a note \u202e21-C:edirrevo\u202c", "format character U\\+202E"),
+                 ("U+2067 and U+2069 reordering a token", f"override:C-11 subject:{d} a note \u206721-C:edirrevo\u2069", "format character U\\+2067"),
+                 ("U+200F inside a rule id", f"override:C-1\u200f1 subject:{d}", "format character U\\+200F"),
+                 ("a C1 CSI U+009B", f"override:C-11 subject:{d} a note \x9b31m red", "control character U\\+009B"))
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in cases))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for (name, _, what), row in zip(cases, rows):
+            with self.subTest(f"a decision row: {name}"):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds the {what}, which a reader may not see")
+        self.tearDown(); self.setUp()
+        with self.subTest("an added plain row reordered by U+202E, the base holding the key"), self.god_on_base():
+            n = self.next_id("DEC")
+            k = self.append_dec(f"| DEC-{n:03d} | 2099-01-01 11:05 +07 | **Plain.** a note \u202e21-C:edirrevo\u202c subject:{e} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k} DEC-{n:03d} holds the format character U\+202E, which a reader may not see")
+        self.tearDown(); self.setUp()
+        with self.subTest("a progress row reordered by U+2067 and U+2069"):
+            (god,) = self.analyst_session(self.GOD_ROW)
+            self.set_god(num(god))
+            p = self.prg(f"**Note.** \u2067:edirrevo\u2069C-12 subject:{e}", "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+            self.assertFails(rf"FAIL — {p} is a progress row that holds the format character U\+2067, which a reader may not see")
+
+    def test_append_only_an_added_row_comes_last_and_is_dated(self):   # the append-only rule (review round 14, AO) and L-2 (probes N5, N7)
+        """The append-only rule (AO): once the base holds the key the decision log is append-only: a row inserted among the
+        rows the base holds fails, its number the highest or not (N5). An added row from the cut-over line on whose time cell does not parse fails,
         the cut-over row included, since the cut-over time is read from it (N7)."""
         with self.subTest("a row inserted mid-log (N5)"), self.god_on_base() as (g, rows):
             n = self.next_id("DEC")
@@ -2119,6 +2187,90 @@ class StatusCheck(unittest.TestCase):
                 dec.write_text(dec.read_text(encoding="utf-8").replace(f"| {row} | 2099-01-01 10:05 +07 |", f"| {row} | soon |"), encoding="utf-8")
                 self.set_god(num(row))
                 self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+: {row}'s time cell \('soon'\) does not parse")
+
+    def test_append_only_a_blank_or_other_line_comes_last_too(self):   # the append-only rule, review round 15, AO and L-a (probes15 test_append)
+        """Once the base holds the key every added line, a blank one too, comes after the last line (not blank) the base
+        holds; a blank line is empty or holds only spaces and tabs, so a no-break space or a control character is no blank.
+        A held row moved to the end fails as a changed line and as a row numbered below the cut-over."""
+        dec = self.root / "sdd/records/decisions.md"
+        for name, line, needle in (("an empty line mid-log", "", r"a blank line is added before line \d+, which the base holds"),
+                                   ("spaces and a tab mid-log", "  \t", r"a blank line is added before line \d+, which the base holds"),
+                                   ("a no-break space mid-log", "\u00a0", r"the line '\\xa0' is added before line \d+, which the base holds"),
+                                   ("a unit separator mid-log", "\x1f", r"the line '\\x1f' is added before line \d+, which the base holds")):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.god_on_base():
+                k = self.line_at(20, line)
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: {needle}: once the base holds")
+        self.tearDown(); self.setUp()
+        with self.subTest("an empty line between the table's header and its separator"), self.god_on_base():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            h = next(i for i, l in enumerate(lines) if re.match(r"\|\s*:?-{3,}", l))
+            dec.write_text("\n".join(lines[:h] + [""] + lines[h:]), encoding="utf-8")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{h + 1}: a blank line is added before line \d+, which the base holds")
+        self.tearDown(); self.setUp()
+        with self.subTest("a held row moved to the end"), self.god_on_base():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            k = next(i for i, l in enumerate(lines) if l.startswith("| DEC-")) + 20
+            mv = lines.pop(k); end = max(i for i, l in enumerate(lines) if l.strip()) + 1; lines.insert(end, mv)
+            dec.write_text("\n".join(lines), encoding="utf-8")
+            self.assertFails(self.CHANGED)
+        self.tearDown(); self.setUp()
+        with self.subTest("an empty line appended after the rows passes"), self.god_on_base():
+            with open(dec, "a", encoding="utf-8") as f: f.write("\n\n")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+
+    def test_an_added_row_is_dated_no_earlier_than_the_rows_before_it(self):   # review round 15, M-D (probes15 test_time)
+        """From the cut-over line on an added row's time is no earlier than the latest time of any row before it in the
+        file: a row dated 1970, or a former GOD holder's row backdated into the time the holding lasted, fails; a row dated
+        2999 passes this rule, and every row added after it is then held to 2999."""
+        late = "Stephen Cheng (verdict); Claude (record, analyst)"
+        backdated = r"FAIL — sdd/records/decisions\.md:\d+: DEC-{n:03d} is dated {t}, earlier than {latest}, the latest time of a row before it"
+        with self.subTest("a row dated 1970"), self.god_on_base():
+            n = self.next_id("DEC")
+            self.append_dec(f"| DEC-{n:03d} | 1970-01-01 00:00 +07 | **Second.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | {late} | x |")
+            self.assertFails(backdated.format(n=n, t=r"1970-01-01 00:00 \+0700", latest=r"2099-01-01 10:05 \+0700"))
+        self.tearDown(); self.setUp()
+        with self.subTest("a row dated 2999, then a row of 2099 after it"), self.god_on_base():
+            n = self.next_id("DEC")
+            self.append_dec(f"| DEC-{n:03d} | 2999-12-31 23:59 +07 | **Second.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | {late} | x |")
+            code, out = run(self.root)
+            self.assertNotRegex(out, r"is dated .*, earlier than")
+            self.append_dec(f"| DEC-{n + 1:03d} | 2099-01-01 12:00 +07 | **Third.** a plain note | {late} | x |")
+            self.assertFails(backdated.format(n=n + 1, t=r"2099-01-01 12:00 \+0700", latest=r"2999-12-31 23:59 \+0700"))
+        self.tearDown(); self.setUp()
+        cfg = self.root / "sdd/sdd.toml"
+        cfg.write_text(cfg.read_text(encoding="utf-8") + '\n[[roles.former]]\nrole = "god"\nname = "Old Holder"\nuntil = "2026-01-01 00:00 +07"\n', encoding="utf-8")
+        with self.subTest("a former holder's row backdated to 2025-12-31, added after rows of 2099"), self.god_on_base():
+            n = self.next_id("DEC")
+            self.append_dec(f"| DEC-{n:03d} | 2025-12-31 10:00 +07 | **Backdated.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | Old Holder (verdict); Claude (record, analyst) | x |")
+            self.assertFails(backdated.format(n=n, t=r"2025-12-31 10:00 \+0700", latest=r"2099-01-01 10:05 \+0700"))
+
+    def test_the_adopting_change_adds_no_override_before_the_cut_over_line(self):   # review round 15, L-c (round 12 probe 4)
+        """While the base does not hold the key, an added or edited line before the cut-over line that carries override:
+        fails: an earlier row (DEC-358 in round 12's probe) edited to carry override:C-12 and no risks is never judged for
+        its risks, since it lies before the cut-over."""
+        dec = self.root / "sdd/records/decisions.md"
+        def edit_early_row():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            k = next((i for i, l in enumerate(lines) if l.startswith("| DEC-358 |")), None)
+            if k is None: k = next(i for i, l in enumerate(lines) if l.startswith("| DEC-")) + 5
+            cells = lines[k].split("|"); cells[3] = " override:C-12" + cells[3]; lines[k] = "|".join(cells)
+            dec.write_text("\n".join(lines), encoding="utf-8")
+            return k + 1, re.match(r"\| (DEC-\d+) \|", lines[k])[1]
+        needle = r"FAIL — sdd/records/decisions\.md:{k} {i} carries override: and is added before the cut-over line \d+"
+        with self.subTest("edited in the working tree"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            k, i = edit_early_row()
+            self.assertFails(needle.format(k=k, i=i))
+        self.tearDown(); self.setUp()
+        with self.subTest("the same, committed on a branch"), self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            k, i = edit_early_row()
+            self.commit(g, "an early row edited", *self.RECORDS, "sdd/sdd.toml")
+            self.assertFails(needle.format(k=k, i=i))
 
     def test_a_shortcut_reference_link_hides_no_token(self):   # review round 13, M-3 (probes P12)
         """"over[ride]:C-12" with a "[ride]: url" definition shows a reader override:C-12: the token view drops "[" and "]",
@@ -2783,6 +2935,39 @@ class StatusCheck(unittest.TestCase):
             with self.working_branch_at(g, "HEAD"):
                 with self.subTest("the key 0 at HEAD, set above 0 earlier on its line: fails"):
                     self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
+
+    def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
+        """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
+        0, so a working branch deleted and recreated at a commit before the adoption is seen while such a ref holds the
+        adoption. With no such ref (the plain case) it is judged as never adopted, known limit (5): deleting the working
+        branch is a ruleset matter. A push from the old tip onto the recreated one is a force push and fails."""
+        zero = "0" * 40
+        creating = r"a push run creating the branch \(github\.event\.before is all zero\)"
+        with self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row)); key = self.floor() or num(row)
+            self.commit(g, "adopt", *self.RECORDS, "sdd/sdd.toml"); adopted = g("rev-parse", "HEAD")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the adopted tip, a push from the start"):
+                    code, out = run(self.root, self.gate("push", before=start))
+                    self.assertEqual(code, 0, out[-3000:])
+            g("reset", "-q", "--hard", start)   # the branch recreated at the start: a row lacking risks, the key 0
+            self.tearDown(); self.setUp()
+            self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: none")
+            self.set_enforcement(god_risks_from_dec=0)
+            self.commit(g, "recreated", *self.RECORDS, "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the plain case: no ref holds the adoption (known limit 5)"):
+                    code, out = run(self.root, self.gate("push", before=zero))
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertRegex(out, rf"WARNING: {creating}, with enforcement\.god_risks_from_dec 0 at HEAD")
+                with self.subTest("a push from the old tip: a force push"):
+                    self.assertFailsIn(r"github\.event\.before\) is not on HEAD's first-parent line", self.gate("push", before=adopted))
+                for ref in ("refs/tags/sdd-v9.9.9", "refs/remotes/origin/old-wave"):
+                    with self.subTest(f"{ref} holds the adopted tip"), self.refs_at(g, {ref: adopted}):
+                        self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit"
+                                           rf" {adopted[:12]}, reachable from a tag or a remote-tracking ref", self.gate("push", before=zero))
 
     def cite_agents(self, d):
         return f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"

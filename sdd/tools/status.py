@@ -607,19 +607,29 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # last row when none is (the cut-over row not written yet).
 # - Once the base holds the key, every line of the decision log the base holds stays byte for byte, and every added line
 #   is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered the cut-over or later, above every row before
-#   it in the file and every row after it that the change does not add, its number in the form DEC-{n:03d}, after the
-#   last line (not blank) the base holds, so the log is append-only (review round 14, L-6), and from the cut-over line on
-#   an added row's time cell parses (L-2). While the
-#   base does not hold the key (the adopting change) the same holds for the added lines from the cut-over line on, and
-#   every added line passes the line rules below (review round 13, L-4, L-6).
-# - Every judged line (an added decision line, a judged progress line) holds no ASCII control character other than tab
-#   (U+0000 to U+0008, U+000A to U+001F, U+007F; review round 14, M-1), no HTML ("<" followed by a letter, "/", "!" or
-#   "?"; "&" followed by "#" or a letter and ending with ";"), no Markdown link or image ("](", "!["), no backslash other
-#   than the "\|" cell escape. Every subject: on it directly followed by a word is followed by 7 to 64 lower-case hex
-#   digits and nothing else up to the next space, one trailing ".", ",", ";" or ")" aside; a subject: followed by spaces
-#   is prose, unless its next word, "`", "*", "_", "~", '"' and "'" taken off, begins with 7 or more hex digits (review
-#   rounds 13 and 14, L-1, M-2). A line carrying override: holds at most one subject: token (subject: in any case
-#   directly followed by a word, L-4). Every override: on it is followed by a rule id of printable
+#   it in the file and every row after it that the change does not add, its number in the form DEC-{n:03d}. The log is
+#   append-only (the append-only rule, review rounds 14 and 15, AO, L-a): every added line, a blank one too, comes after
+#   the last line (not blank) the base holds; a blank line is empty or holds only spaces and tabs. From the cut-over line
+#   on an added row's time cell parses (review round 14, L-2) and is no earlier than the latest time of any row before it
+#   in the file (review round 15, M-D). While the base does not hold the key (the adopting change) the same holds for the
+#   added lines from the cut-over line on, every added line passes the line rules below (review round 13, L-4, L-6), and
+#   an added line before the cut-over line carrying override: fails (review round 15, L-c).
+# - Every judged line (an added decision line, a judged progress line) holds no character of Unicode category Cc other
+#   than tab (the ASCII controls and the C1 controls U+0080 to U+009F) and none of category Cf (U+200B, U+200F, a bidi
+#   override or isolate such as U+202E or U+2067; review rounds 14 and 15, M-1, M-B, L-b), no HTML ("<" followed by a
+#   letter, "/", "!" or "?"; "&" followed by "#" or a letter and ending with ";"), no Markdown link or image ("](", "!["),
+#   no backslash other than the "\|" cell escape. Every subject: on it directly followed by a word is followed by 7 to 64
+#   lower-case hex digits and nothing else up to the next space, one trailing ".", ",", ";" or ")" aside (review rounds 13
+#   and 14, L-1, M-2). A line carrying override: holds at most one subject: token (subject: in any case directly followed
+#   by a word, L-4), and on it (as OVERRIDE_SEEN finds override:) the line and its token view are searched for "subject"
+#   as a reader sees it: each letter that ASCII letter in any case or any non-ASCII character, runs of non-ASCII
+#   characters between the letters (review round 15, M-A). A match directly followed by ":" and a character other than a
+#   space is the ASCII lower-case "subject". After every match the characters other than [0-9A-Za-z.,;!?], an optional
+#   "0x" and at most two words of letters, each followed by such characters and an optional "0x", are skipped (every
+#   number of words, none to two, is tried); a run of 7 or more hex digits,
+#   in either case, that then begins is the written subject or a prefix of it, case folded ("the subject: package
+#   commit" passes, "subject: (<hex>)", "Subject: <HEX>" or a second subject in prose fails). Every override: on it is
+#   followed by a rule id of printable
 #   ASCII up to the next space, which is the rule 8b lists once one trailing ".", ",", ";" or ")" is taken off, so a list
 #   ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2). It shows no override: token a reader sees that is not written
 #   as one (R2): its token view (the line without "*", "_", "`", "~", "[" and "]", so no form of Markdown link joins a
@@ -670,8 +680,9 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # - in the gate's push run, github.event.before from the JSON at GITHUB_EVENT_PATH, which must be HEAD or on HEAD's
 #   first-parent line: a missing value, one that is not a full lower-case object id, or one off that line (a force
 #   push), fails (review round 13, M-1). An all-zero value is the branch's creation (review round 14): when the key is 0
-#   in HEAD's sdd.toml and no commit of HEAD's first-parent line set it above 0 the run warns and judges nothing,
-#   otherwise it fails; it never falls back to the merge-base. A tag's push (GITHUB_REF under refs/tags/) adds no line,
+#   in HEAD's sdd.toml and no commit of HEAD's first-parent line, nor one reachable from refs/tags/* or refs/remotes/*
+#   (review round 15, M-C), set it above 0 the run warns and judges nothing, otherwise it fails; it never falls back to
+#   the merge-base. A tag's push (GITHUB_REF under refs/tags/) adds no line,
 #   and its base is HEAD;
 # - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
 #   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
@@ -688,7 +699,8 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # the check off; a branch sets the key only while its base has none (the adoption itself), and then its own value counts.
 # Known limits:
 # (1) the adopting change (the base does not hold the key yet) may still edit lines before the cut-over line: it is the
-#     change a code owner reviews (pending:sdd-gate-base-check).
+#     change a code owner reviews (pending:sdd-gate-base-check); an added line there carrying override: fails (review
+#     round 15, L-c).
 # (2) the gate trusts the base branch's own history: a base branch made by a plain push outside the working branch is not
 #     checked, so a pull request into it is judged against whatever working branch and key floor its tip's sdd.toml and
 #     first-parent line give; when that tip holds no sdd.toml the change names the working branch, and a commit setting
@@ -702,9 +714,13 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #     run, which fails.
 # (4) a push carrying [skip ci] (or another of GitHub's skip markers) runs no gate, so the lines it adds become lines the
 #     base holds without being judged (review round 14, L-1).
+# (5) a push creating the branch fails when a commit of HEAD's first-parent line, or one reachable from refs/tags/* or
+#     refs/remotes/* in the gate's checkout, sets the key above 0 (review round 15, M-C); a working branch deleted and
+#     recreated at a commit before the adoption, with no such ref left holding the adoption, is judged as never adopted.
+#     Deleting the working branch is a ruleset matter: restrict deletions of it in the repository's rulesets.
 DEC_START = re.compile(r"\| DEC-([0-9]+) \|")   # a decision row's start, exactly, ASCII digits only (review rounds 10 and 11, H-1)
 PRG_START = re.compile(r"\| PRG-[0-9]+ \|")
-SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85  ])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review round 11, L-4)
+SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review rounds 11 and 15, L-4, L-e)
 # R2 (review round 12): the alphabet is free; the token detection is bounded, every non-ASCII character a wildcard
 NON_ASCII_ = r"[^\x00-\x7f]"
 OVERRIDE_SEEN = re.compile("".join(f"(?:{c}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid") + f"(?:e|{NON_ASCII_})"
@@ -713,20 +729,51 @@ HTML_MARK = re.compile(r"<[A-Za-z/!?]|&[#A-Za-z][^\s&;]*;")
 SUBJECT_TOKEN = re.compile(r"subject:(\S*)")
 SUBJECT_HEX = re.compile(r"[0-9a-f]{7,64}")   # what 8b reads as a subject (review round 13, L-1)
 SUBJECT_WRITTEN = re.compile(r"subject:(\S+)")   # a subject written as one: the hex form is judged (review round 14, M-2)
-SUBJECT_SPACED = re.compile(r"subject:\s+(\S+)")   # a subject: then spaces: prose, unless its next word reads as a subject
+# M-A (review round 15): "subject" as a reader sees it, built like OVERRIDE_SEEN, and what may follow it before a hex run
+SUBJECT_SEEN = re.compile("".join(f"(?:{c}|{NON_ASCII_}){NON_ASCII_}*" for c in "subjec") + f"(?:t|{NON_ASCII_})", re.I)
+SUBJECT_GAP = re.compile(r"[^0-9A-Za-z.,;!?]*(?:0x)?")   # the characters skipped after a match, then an optional "0x"
+SUBJECT_SKIP = re.compile(r"[A-Za-z]+[^0-9A-Za-z.,;!?]+(?:0x)?")   # one word of letters skipped, at most two
+HEX_RUN = re.compile(r"[0-9A-Fa-f]{7,}")
 SUBJECT_ANY = re.compile(r"subject:\S", re.I)   # a subject: token, in any case: directly followed by a word (review round 14, L-4)
-CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")   # an ASCII control character other than tab (review round 14, M-1)
+def hidden_char(text):
+    """The first character of `text` a reader may not see, or that may change what a terminal shows: Unicode category Cc
+    other than tab (the ASCII controls and the C1 controls U+0080 to U+009F, such as the CSI U+009B) or Cf (a format
+    character: U+200B, U+200F, a bidi override or isolate such as U+202E or U+2067); None when there is none (review
+    rounds 10, 14 and 15, M-1 c, M-1, M-B, L-b). The line rules and the risks text share it."""
+    return next((ch for ch in text if (k := unicodedata.category(ch)) == "Cf" or (k == "Cc" and ch != "\t")), None)
+def hidden_name(ch):
+    return f"{'format' if unicodedata.category(ch) == 'Cf' else 'control'} character U+{ord(ch):04X}"
 NEXT_WORD = re.compile(r"\S*")
 PRINTABLE = re.compile(r"[\x21-\x7e]*")
 def token_view(line):
     """The line as a reader takes its tokens (R2 c): "*", "_", "`", "~", "[" and "]" removed, so neither emphasis nor any
     form of Markdown link (inline, reference or shortcut reference, review round 13, M-3) joins or splits a token."""
     return re.sub(r"[*_`~\[\]]", "", line)
+def subject_seen_problem(text, written):
+    """None when every "subject" a reader sees on a line carrying override: (review round 15, M-A) shows no subject but the
+    written one `written` (None when the line writes none), else the reason. A match of SUBJECT_SEEN directly followed by
+    ":" and a character other than a space is the ASCII lower-case "subject"; after every match, the characters other
+    than [0-9A-Za-z.,;!?], an optional "0x" and at most two words of letters (each followed by such characters and an
+    optional "0x") are skipped, and a run of 7 or more hex digits, in either case, that then begins (none, one or two
+    words skipped) is the written subject or a prefix of it, case folded."""
+    for m in SUBJECT_SEEN.finditer(text):
+        if text[m.end():m.end() + 1] == ":" and text[m.end() + 1:m.end() + 2].strip() and m.group(0) != "subject":
+            return (f"holds {m.group(0) + ':'!r}, which a reader takes for subject: written in another form (another case,"
+                    " or other characters inside it): write subject:<hex>, in lower case")
+        at = SUBJECT_GAP.match(text, m.end()).end()
+        for _ in range(3):   # no word skipped, then one, then two
+            if (run := HEX_RUN.match(text, at)) and not (written and written.startswith(run.group(0).casefold())):
+                return (f"holds {m.group(0)!r} followed by {run.group(0)[:16]!r}, which a reader takes for a subject 8b does"
+                        f" not list (the subject written is {written[:12] if written else 'none'}): a line carrying"
+                        " override: names one subject, as subject:<hex>")
+            if not (w := SUBJECT_SKIP.match(text, at)): break
+            at = w.end()
+    return None
 def line_problem(line):
     """None when a judged line of the GOD record shows every override: token as it is written, else the reason (R2)."""
-    if c := CONTROL.search(line):   # a terminal or viewer may not show it, or may let it rewrite what is shown (M-1)
-        return (f"holds the control character U+{ord(c.group(0)):04X}, which a reader may not see: a judged line holds no"
-                " ASCII control character other than tab")
+    if c := hidden_char(line):   # a terminal or viewer may not show it, or may let it reorder or rewrite what is shown (M-B)
+        return (f"holds the {hidden_name(c)}, which a reader may not see: a judged line holds no character of Unicode"
+                " category Cc other than tab, and none of category Cf")
     if m := HTML_MARK.search(line):
         return f"holds HTML ({m.group(0)!r}...): a tag, comment or entity can hide an override: token"
     if "](" in line or "![" in line:
@@ -735,19 +782,22 @@ def line_problem(line):
         return "holds a backslash other than the \\| cell escape"
     subjects = SUBJECT_TOKEN.findall(line)
     # review rounds 13 and 14, L-1, M-2: a subject: directly followed by a word is 7 to 64 lower-case hex digits, one
-    # trailing ".", ",", ";" or ")" aside; a subject: followed by spaces is prose, unless its next word, emphasis and
-    # quotes taken off, begins with 7 or more hex digits, which a reader takes for a subject 8b does not list
+    # trailing ".", ",", ";" or ")" aside
+    written_subjects = []
     for w in SUBJECT_WRITTEN.findall(line):
-        if not SUBJECT_HEX.fullmatch(w[:-1] if w[-1] in ".,;)" else w):
+        w = w[:-1] if w[-1] in ".,;)" else w
+        if not SUBJECT_HEX.fullmatch(w):
             return (f"holds subject:{w[:24]!r}, which is not 7 to 64 lower-case hex digits directly after the colon"
                     " (the subject 8b lists)")
-    for w in SUBJECT_SPACED.findall(line):
-        if re.match(r"[0-9a-fA-F]{7}", re.sub(r"[`*_~\"']", "", w)):
-            return (f"holds subject: followed by a space and {w[:24]!r}, which a reader takes for a subject 8b does not list:"
-                    " write subject:<hex> with nothing between the colon and the digits")
+        written_subjects.append(w)
     if OVERRIDE.search(line) and len(SUBJECT_ANY.findall(line)) > 1:   # review round 14, L-4
         return ("carries override: and holds more than one subject: token (subject: in any case directly followed by a word):"
                 " 8b lists one subject per row, so a GOD row names one")
+    view = token_view(line)
+    if OVERRIDE_SEEN.search(line) or OVERRIDE_SEEN.search(view):   # review round 15, M-A: a GOD line shows one subject
+        for text in (line, view):
+            if why := subject_seen_problem(text, written_subjects[0] if written_subjects else None):
+                return why
     written = []
     for m in OVERRIDE.finditer(line):
         rule = NEXT_WORD.match(line, m.end()).group(0)
@@ -760,7 +810,6 @@ def line_problem(line):
             return (f"holds override:{short(rule, 30)} but 8b lists the rule {cap.group(1) if cap else '?'!r}: write one"
                     " override: token per rule, the rule id alone after the colon")
         written.append(rule)
-    view = token_view(line)
     seen = []
     for m in OVERRIDE_SEEN.finditer(view):
         if m.group(0).casefold() != "override:":
@@ -858,9 +907,8 @@ def risks_text_problem(text, at="HEAD"):
         return f"has risks: with no statement after it ({short(text, 40)!r})"
     if (fw := re.search(r"[A-Za-z0-9]+", text)) and fw.group(0).casefold() in ("tbd", "todo", "tba", "tbc", "pending"):   # review rounds 13 and 14, L-7, L-3
         return f"has risks: whose first word is {fw.group(0)!r}, a placeholder: the risks are stated, not promised"
-    cf = next((ch for ch in text if unicodedata.category(ch) == "Cf"), None)
-    if cf:   # an invisible character inside a path or a digest hides what it cites (review round 10, M-1 c)
-        return f"holds the format character U+{ord(cf):04X} (Unicode Cf) under risks:; remove it"
+    if cf := hidden_char(text):   # an invisible character inside a path or a digest hides what it cites (review rounds 10 and 15, M-1 c, M-B)
+        return f"holds the {hidden_name(cf)} (Unicode {unicodedata.category(cf)}) under risks:; remove it"
     na = next((ch for ch in text if not " " <= ch <= "~"), None)
     if na:   # a look-alike slash, digit or letter hides what it cites (review round 11, M-3)
         return (f"holds U+{ord(na):04X} under risks:, which is not printable ASCII: a risks text is printable ASCII only,"
@@ -1055,15 +1103,20 @@ def god_base():
         if before and re.fullmatch(r"0+", before):
             # review round 14 (departure 2): an all-zero before is the branch's creation. With the key 0 at HEAD and no
             # commit of HEAD's first-parent line setting it above 0 there is nothing to judge, so the run warns; otherwise
-            # it fails. Never the merge-base below: a creation push has no base to judge against.
+            # it fails. Never the merge-base below: a creation push has no base to judge against. Review round 15 (M-C):
+            # a commit reachable from a tag or a remote-tracking ref that sets the key above 0 fails it too, so a working
+            # branch deleted and recreated at a commit before the adoption is seen while a ref still holds the adoption
             set_ = first_key_set("--first-parent", head)
-            if key_at(head) == 0 and not set_:
+            kept = None if set_ else first_key_set("--tags", "--remotes")
+            if key_at(head) == 0 and not set_ and not kept:
                 GOD_CREATION = True
                 warn("a push run creating the branch (github.event.before is all zero), with enforcement.god_risks_from_dec 0"
                      " at HEAD and never set above 0 on its first-parent line: no GOD row is judged (C-32 v0.11)")
             else:
                 fail("a push run creating the branch (github.event.before is all zero), but enforcement.god_risks_from_dec is"
-                     + (f" set to {set_[0]} by commit {set_[1][:12]} on HEAD's first-parent line" if set_ else " not 0 at HEAD")
+                     + (f" set to {set_[0]} by commit {set_[1][:12]} on HEAD's first-parent line" if set_ else
+                        f" set to {kept[0]} by commit {kept[1][:12]}, reachable from a tag or a remote-tracking ref (a working"
+                        " branch deleted and recreated)" if kept else " not 0 at HEAD")
                      + ": a push that creates the branch has no previous tip, so the lines it adds cannot be judged (C-32 v0.11)")
             return head, False, WK
         if not before:
@@ -1161,6 +1214,7 @@ def replay(changes, seen):
         for ln in add:
             id_ = row_id(ln)
             if num(id_) >= GOD_RISKS and all(e[0] != ln for e in seen.get(id_, [])): seen.setdefault(id_, []).append((ln, commit_))
+def blank(ln): return not ln.strip(" \t")   # a blank line: empty, or spaces and tabs only (review round 15, L-a)
 def lf(t): return t.replace("\r\n", "\n")   # a CRLF is one LF, as git stores it with core.autocrlf (review round 11, L-4)
 def changes_of(hist):
     """[(commit, removed decision lines, added decision lines)] of a text_log output, split on "\n" only."""
@@ -1213,16 +1267,27 @@ if GOD_RISKS and not GOD_CREATION:
         before.append(top)
         if m := DEC_START.match(ln): top = int(m[1]) if top is None else max(top, int(m[1]))
     top, add_set = None, set(add)
-    # review round 14 (L-6): once the base holds the key the log is append-only, every added line after the last line
-    # (not blank) the base holds
-    last_held = max((n for n in range(len(all_lines)) if n not in add_set and all_lines[n].strip()), default=-1)
+    # the append-only rule (review rounds 14 and 15, AO, L-a): once the base holds the key every added line, a blank one
+    # too, comes after the last line (not blank) the base holds
+    last_held = max((n for n in range(len(all_lines)) if n not in add_set and not blank(all_lines[n])), default=-1)
+    # review round 15 (M-D): the latest time of any row before each line, so an added row is never dated before it
+    latest, latest_at = [], None
+    for ln in all_lines:
+        latest.append(latest_at)
+        if DEC_START.match(ln) and ln.count("|") > 2 and (t_ := when(ln.split("|")[2].strip())):
+            latest_at = t_ if latest_at is None else max(latest_at, t_)
     for n in range(len(all_lines) - 1, -1, -1):
         later[n] = top
         if n not in add_set and (m := DEC_START.match(all_lines[n])): top = int(m[1]) if top is None else max(top, int(m[1]))
     for n in add:   # R1, R2: the added lines from the cut-over on (every added line once the base holds the key)
         ln = all_lines[n]
-        if not ln.strip(): continue
         m = DEC_START.match(ln)
+        if key_on_base and n < last_held:   # the append-only rule (review rounds 14 and 15, AO, L-a)
+            what = f"DEC-{m[1]}" if m else "a blank line" if blank(ln) else f"the line {short(ln, 30)!r}"
+            fail(f"{rel_dec}:{n + 1}: {what} is added before line {last_held + 1}, which the base holds: once the base holds"
+                 " enforcement.god_risks_from_dec the log is append-only, every added line, a blank one too, after the last"
+                 " line the base holds (C-32 v0.11)")
+        if blank(ln): continue
         if key_on_base or n >= cut_line:   # the row form and the numbering start at the cut-over line
             if not m:
                 fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
@@ -1241,16 +1306,21 @@ if GOD_RISKS and not GOD_CREATION:
             if later[n] is not None and v <= later[n]:   # review round 13, L-6: above every row of the file
                 fail(f"{rel_dec}:{n + 1}: DEC-{d} is not above DEC-{later[n]:03d} after it: an added row is numbered above every"
                      " row in the file (C-32 v0.11)")
-            if key_on_base and n < last_held:   # review round 14, L-6
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} is added before line {last_held + 1}, which the base holds: once the base holds"
-                     " enforcement.god_risks_from_dec the log is append-only, every added row after the last line the base"
-                     " holds (C-32 v0.11)")
-            if ln.count("|") < 3 or not when(ln.split("|")[2].strip()):   # review round 14, L-2
+            t_n = when(ln.split("|")[2].strip()) if ln.count("|") > 2 else None
+            if not t_n:   # review round 14, L-2
                 fail(f"{rel_dec}:{n + 1}: DEC-{d}'s time cell ({short(ln.split('|')[2].strip() if ln.count('|') > 2 else '', 30)!r})"
                      " does not parse: an added row from the cut-over line on is dated, since the cut-over time and the"
                      " progress rows judged from it are read from it (C-32 v0.11)")
+            elif latest[n] is not None and t_n < latest[n]:   # review round 15, M-D
+                fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, earlier than {latest[n]:%Y-%m-%d %H:%M %z}, the"
+                     " latest time of a row before it: an added row from the cut-over line on is dated no earlier than any row"
+                     " before it in the file, so no row is backdated (C-32 v0.11)")
         elif not base_c:
             continue   # no base: the lines before the cut-over line are history
+        elif OVERRIDE.search(ln):   # review round 15, L-c: the adopting change adds no override: before the cut-over line
+            fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} carries override: and is added before the cut-over line"
+                 f" {cut_line + 1}: a change, the one adopting enforcement.god_risks_from_dec included, adds or edits no line"
+                 " carrying override: before it, since such a row is never judged for its risks (C-32 v0.11)")
         # every added line, in the adopting change too, passes the line rules (review round 13, L-4)
         if why := line_problem(ln):
             fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} {why} (C-32 v0.11)")
@@ -1337,7 +1407,7 @@ if GOD_RISKS and not GOD_CREATION:
                 p_add, _ = added_lines(base_prg, p_lines)
                 for n in p_add:
                     ln = p_lines[n]
-                    if PRG_START.match(ln) or not ln.strip(): continue
+                    if PRG_START.match(ln) or blank(ln): continue
                     fail(f"{rel_prg}:{n + 1} is not a progress row ({short(ln, 30)!r}): an added line of the progress log is blank or"
                          " begins exactly \"| PRG-<digits> |\", so no GOD act is recorded outside a row (C-32 v0.11)")
                 continue
