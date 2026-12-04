@@ -2,7 +2,7 @@
 id: REV-SDD-027
 title: Revision v0.27 - change manifest (the foundation package: channels, notes, entitlement, the install contract, the agent account, the approval inbox and the runner; baselines v0.8 and v0.9 stated)
 date: 2026-12-04
-status: package candidate 1, drafted; not reviewed; not approved
+status: package candidate 2, review round 1 answered (§7); not approved
 derives_from: DEC-379 (batch 8), DEC-380 (baseline v0.8 accepted, D-067 to D-074, proposals 1 to 13), DEC-381 (Stephen's directions on working through CyberOS), DEC-382 (batch 9), DEC-383 (baseline v0.9 accepted, D-075 to D-077, proposals 1 to 8), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/settle-god02-questions-2026-12-04
@@ -16,14 +16,15 @@ Baseline v0.8 (DEC-380) named CyberOS's delivery and access channels, gave peopl
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.23; derives_from names baseline v0.9 (DEC-383) extending v0.8 (DEC-380); custody names their tags. §3: the external-agent row qualified; six matrix rows added (pairing and revoking credentials, S's switches, an agent account's rights, granting a request, a runner's caps and stop switch, notes). §15: AC-01, AC-DIST-01, AC-DIST-07, AC-MOD-02 and AC-MOD-03 qualified; AC-DIST-06's EVOLVE reference restated; AC-CH-01 to 04, AC-NOTE-01, AC-ENT-01 to 03, AC-UPD-01, AC-INST-01, AC-AGT-01, AC-INB-01, AC-RUN-01, AC-90 and AC-91 added. §16: the "Decided for SPEC v0.23" paragraph. §17: one traceability row. §18: REQ-DIST-08, REQ-DIST-10 and REQ-DIST-12 qualified. §24: the intro, REQ-MOD-01 (LUMI), REQ-MOD-02 to 05 and REQ-MOD-10 qualified or restated. §26: REQ-GOD-02 and REQ-GOD-05 qualified. New §27 (REQ-CH-01 to 09), §28 (REQ-NOTE-01 to 04), §29 (REQ-ENT-01 to 07, REQ-UPD-01 to 03), §30 (REQ-INST-01 to 03), §31 (REQ-AGT-01 to 03, REQ-INB-01 to 07, REQ-RUN-01 to 08) | DEC-379 to DEC-383 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.23; derives_from names baseline v0.9 (DEC-383) extending v0.8 (DEC-380); custody names their tags. §2: the external-agent row qualified; six matrix rows added (pairing and revoking credentials, S's switches, an agent account's rights, granting a request, a runner's caps and stop switch, notes). §15: AC-01, AC-DIST-01, AC-DIST-07, AC-MOD-02 and AC-MOD-03 qualified; AC-DIST-06's EVOLVE reference restated; AC-CH-01 to 04, AC-NOTE-01, AC-ENT-01 to 03, AC-UPD-01, AC-INST-01, AC-AGT-01, AC-INB-01, AC-RUN-01, AC-90 and AC-91 added. §16: the "Decided for SPEC v0.23" paragraph. §17: one traceability row. §18: REQ-DIST-08, REQ-DIST-10 and REQ-DIST-12 qualified. §24: the intro, REQ-MOD-01 (LUMI), REQ-MOD-02 to 05 and REQ-MOD-10 qualified or restated. §26: REQ-GOD-02 and REQ-GOD-05 qualified. New §27 (REQ-CH-01 to 09), §28 (REQ-NOTE-01 to 04), §29 (REQ-ENT-01 to 07, REQ-UPD-01 to 03), §30 (REQ-INST-01 to 03), §31 (REQ-AGT-01 to 03, REQ-INB-01 to 07, REQ-RUN-01 to 08) | DEC-379 to DEC-383 |
 | `sdd/plan/plan.md` | version 0.28 (derives from spec v0.23, baseline v0.9). §1: the order of the v0.27 packages. §2: three rows. §6: rows MOD-01 and MOD-06 restated for the EVOLVE revision; rows CH-01 to 04, NOTE-01, ENT-01 to 03, UPD-01, INST-01, AGT-01, INB-01, RUN-01, 90 and 91 added. New §25 (access surface), §26 (notes), §27 (entitlement), §28 (install contract), §29 (working through CyberOS) | §2 |
 | `sdd/plan/adr/ADR-017-access-channels.md` | new, proposed | D-067, D-068 |
 | `sdd/plan/adr/ADR-018-entitlement.md` | new, proposed | D-070, D-071 |
 | `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | new, proposed; qualifies ADR-016 point 1a's reading for a service user (point 1) | D-075 to D-077 |
+| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | point 5 qualified: the two requests S turns on, their addresses as configuration | D-071 |
 | `sdd/tasks/tasks.md` | version 0.28. §1 row "v0.27 package". T-MOD01-07's row restated for the EVOLVE revision. New §35 SDD-CH-01 (T-CH01-01 to -06), §36 SDD-AGT-01 (T-AGT01-01 to -04), §37 SDD-RUN-01 (T-RUN01-01 to -04), §38 SDD-ENT-01 (T-ENT01-01 to -05), §39 SDD-NOTE-01 (T-NOTE01-01, -02), §40 SDD-INST-01 (T-INST01-01), each with its authorization sentence and phase close | §2 |
 
-Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-016 (ADR-019 point 1 states the one reading of ADR-016 point 1a it replaces for an agent account that is a member), the baselines, `app/**`, `sdd/tools/**`, and every requirement, criterion, plan row and task not named above. Each changed passage carries the mark "SPEC v0.23", "plan v0.28", "tasks v0.28" or "revision v0.27".
+Not changed: `sdd/constitution.md`, `sdd/plan/architecture.md`, ADR-001 to ADR-008 and ADR-010 to ADR-016 (ADR-019 point 1 states the one reading of ADR-016 point 1a it replaces for an agent account that is a member), the baselines, `app/**`, `sdd/tools/**`, and every requirement, criterion, plan row and task not named above. Each changed passage carries the mark "SPEC v0.23", "plan v0.28", "tasks v0.28" or "revision v0.27".
 
 ## 2. Each item, what the text now says, and where
 
@@ -46,14 +47,19 @@ Each is marked (P) in the text and open to Stephen at Gate 1; the three that mos
 5. The upgrade that brings entitlement making the id first and waiting for a file or the operator's choice (REQ-ENT-06).
 6. Work items as the unit a runner takes, with a 15-minute lease renewed every minute; the stop switch set by S or a project's approver and cleared by S only (REQ-RUN-07).
 7. `cyberos runner` in the CLI package as the reference runner (REQ-RUN-08).
-8. A grant holding only for the subject digest it names (REQ-INB-03).
+8. A grant holding only for the subject digest it names, the digest defined per kind (REQ-INB-03; ADR-019 point 3).
+9. The entitlement's own refusal for an unentitled module, the accepted files excepted from GOD change and delete, the key fingerprint, and installing a file recording the switch off for modules not entitled before it (REQ-ENT-03, REQ-ENT-04; ADR-018 points 2 to 5a).
+10. S confirming the provider's own limit on a runner's key is no higher than its daily cap before enabling its profile, which keeps R-64's residual (REQ-RUN-04).
+11. Paired-credential and session settings in the database: approval functions require the session's, and `is_current_god` is false under a paired credential (ADR-017 points 2, 4); bearer reads through actor-taking functions (point 1); the CLI login by a one-time code with PKCE (point 5); remote MCP credentials ended by S's switch, exact redirect URIs and PKCE required (points 2, 6).
+12. An agent account accepted by `is_current_member` in place of admission, its memberships ended when it is retired (ADR-019 point 1); one runner per agent account, a runner's AI profile named on it, and allowances from granted spending requests (point 4); the rules of §31 settable aside by a GOD act for a customer's GOD-holding agent account (REQ-AGT-03).
+13. The CLI package in `app/cli/`, beside the installer.
 
 ## 4. Order (no dates; DEC-359)
 
 1. SDD-CH-01's T-CH01-01 (the request reader and the approval routes), after SDD-GOD-02's T-GOD02-02.
 2. SDD-AGT-01 (agent account, approval inbox), beside the rest of SDD-CH-01 (tools, CLI, local MCP, remote MCP).
 3. SDD-RUN-01 (runner contract and reference runner). A runner host for CyberSkill is a separate spending approval.
-4. SDD-ENT-01, SDD-NOTE-01 and SDD-INST-01, in any order after T-CH01-01.
+4. SDD-ENT-01 (after T-CH01-01), SDD-NOTE-01 (its application part after T-CH01-03, its kit part with no dependency) and SDD-INST-01 (no dependency), in any order.
 5. Daily work moves over to CyberOS, the local CLI kept as fallback (analyst-handoff-7's order; a practice, not a task).
 
 ## 5. Open items this revision names
@@ -70,4 +76,4 @@ Each is marked (P) in the text and open to Stephen at Gate 1; the three that mos
 
 ## 7. Review rounds
 
-Not yet run.
+Round 1 (independent reviewer, candidate 1 at 94bb80b0f): 4 high, 14 medium, 8 low. Answered in candidate 2: H1 (the entitlement's own code at the guard, trigger, jobs and switch, the files excepted from GOD change and delete), H2 (installing a file records the switch off for modules not entitled before), H3 (key fingerprint stored and required; verification before every install; service role only), H4 (S confirms the provider limit, keeping R-64), M1 (REQ-SCOPE-02, REQ-SCOPE-04, §19 intro, §26 intro qualified), M2 (REQ-UPD-03 reworded; REQ-DAY-06, plan §12, rows DIST-06 and DIST-07, ADR-009 point 5, AC-DIST-06 qualified; addresses as configuration), M3 (`is_current_member` for agent accounts; REQ-AI-08, REQ-KEY-06 qualified), M4 (bearer reads through actor-taking functions), M5 (session setting required by the approval functions; `is_current_god` false under a paired credential), M6 (remote MCP credentials ended by the switch; exact redirects, PKCE; `mcp_clients.sql`), M7 (one-time code with PKCE), M8 (one runner per agent account, allowances, profile, caps required), M9 (`module_status`; the export exception stated), M10 (CH-03 split), M11 (order aligned), M12 (baseline criteria restored, additions marked), M13 (outcome mapped), M14 (REQ-DIST-03, AC-DIST-06, row DIST-06; CLI in `app/cli/`), and every low.
