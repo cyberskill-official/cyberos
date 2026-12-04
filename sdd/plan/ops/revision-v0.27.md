@@ -2,7 +2,7 @@
 id: REV-SDD-027
 title: Revision v0.27 - change manifest (the foundation package: channels, notes, entitlement, the install contract, the agent account, the approval inbox and the runner; baselines v0.8 and v0.9 stated)
 date: 2026-12-04
-status: package candidate 8, review rounds 1 to 7 answered (§7), nothing of medium or higher open; ready for Gate 1; not approved
+status: package candidate 8 at dd8153967, review rounds 1 to 7 answered (§7); Gate 1 approved by DEC-384, Q-a to Q-e answered A
 derives_from: DEC-379 (batch 8), DEC-380 (baseline v0.8 accepted, D-067 to D-074, proposals 1 to 13), DEC-381 (Stephen's directions on working through CyberOS), DEC-382 (batch 9), DEC-383 (baseline v0.9 accepted, D-075 to D-077, proposals 1 to 8), DEC-359 (ordered lists, no dates)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/settle-god02-questions-2026-12-04
