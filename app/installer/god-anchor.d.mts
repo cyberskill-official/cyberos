@@ -16,7 +16,7 @@ export type RecordRow = { seq: number; entry_sha256: string; prev_sha256: string
 export type CopyRow = { seq: number; entry_sha256: string; prev_sha256: string | null; text: Record<string, string | null> | null };
 /** One backup of the installation in the store (listBackups), its copy of the record kept only as a map seq -> entry_sha256. */
 export type StoredBackup = { name: string; id: string; head: GodHead | null; restores: GodHead[] | null;
-  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: Map<number, string> | null; copy_unparsed?: true;
+  records: { file: string; sha256: string; columns: Array<string | undefined> } | null; copy: Map<number, string> | null; copy_unparsed?: true; copy_unreadable?: true;
   has_god_record: boolean; unusable?: "unreadable" | "no_head"; chain: boolean; chain_break: number | null;
   held?: boolean | null; held_break?: { seq: number; bound?: true } | null };
 export type RestoreEntry = { seq: number; entry_sha256: string; statement: string | null; subject_sha256: string | null; cites_seq: number; prev_sha256: string };
@@ -35,7 +35,7 @@ export type SupersededWarning = { source: "restore"; reason: "restore_receipt_su
 export type BackupWarning = { source: "backup"; reason: "newest_backup_unusable"; newest_backup: string; anchor_backup: string | null; passed_over: PassedOver[] };
 export type UnusableWarning = { source: "backup"; reason: "backup_unusable"; backups: PassedOver[] };
 export type PinnedWarning = { source: "backup"; reason: "retention_pinned"; count: number; restores: Array<{ restore_seq: number; backup: string }> };
-export type NotChainWarning = { source: "backup"; reason: "backup_not_chain"; backups: Array<{ name: string; first_bad_seq: number | null }> };
+export type NotChainWarning = { source: "backup"; reason: "backup_not_chain"; backups: Array<{ name: string; first_bad_seq: number | null; unreadable?: true }> };
 export type AnchorMissingWarning = { source: "backup"; reason: "anchor_missing"; head_seq: number };
 export type GodWarning = RestoreWarning | SupersededWarning | BackupWarning | UnusableWarning | PinnedWarning | NotChainWarning | AnchorMissingWarning;
 export type BreakReason = "restore_unconfirmed" | "restore_receipt_not_contained" | "backup_not_contained" | "backup_regressed" | "backup_not_held";

@@ -376,7 +376,7 @@ describe("restore chains (M3)", () => {
     expect(await checkGodRecord(c.target, { store, identity: C })).toMatchObject({ ok: false, first_bad_seq: a.r.restoreEntry, reason: "restore_unconfirmed" });
     const run = (pendingPath: string, dir: string | null = null) => confirmPending({ store, db: c.target, identity: C, pendingPath, dir, log: () => {} });
     // A's pending file cannot yet prove C descended from A: B's restore's cited manifest is in no store yet
-    await expect(run(a.r.pending!, a.dir)).rejects.toThrow(/not restored from it/);
+    await expect(run(a.r.pending!, a.dir)).rejects.toThrow(/not restored from it.*run its pending file with --receipt first, then this one, then the target's own again/);
     // B's pending file against C (C's restore's manifest copy records B), then C's again, which carries B's receipt and copy to C
     expect(await run(b.r.pending!, ab.dir)).toEqual({ confirmed: true, missing: [a.r.restoreEntry] });
     expect(await run(c.r.pending!)).toEqual({ confirmed: true, missing: [a.r.restoreEntry] });

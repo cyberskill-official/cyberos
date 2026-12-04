@@ -97,6 +97,9 @@ describe("the installer's restore and the GOD record's receipt (review round 1 o
     expect(godStep(report)).toMatchObject({ result: "failed", detail: expect.stringMatching(new RegExp(`restore entry ${entry.seq} is not yet confirmed`)) });
     const last = w.output().trim().split("\n").pop()!;
     expect(last).toMatch(new RegExp(`GOD record: the restore entry ${entry.seq} is not yet confirmed .*keep the pending receipt file (\\S+) and run .*--receipt`));
+    // the command as the guide gives it: a target whose project reference the tool can derive (review round 2 of v0.26.4, L-2)
+    expect(last).toContain(`--target "<the new project's session-pooler URL>" --receipt`);
+    expect(godStep(report)!.detail).toContain(`--target "<the new project's session-pooler URL>" --receipt`);
     const pending = /keep the pending receipt file (\S+) and run/.exec(last)![1];
     expect(existsSync(pending)).toBe(true);
     const store = new MemoryStore();

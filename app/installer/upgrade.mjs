@@ -49,7 +49,7 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
     "     the sign-in accounts, uploads the stored files from the backup's objects/, verifies, and deploys that older release's",
     "     application. Right after the load it writes a pending receipt file beside the backup directory and prints it; with",
     "     BLOB_READ_WRITE_TOKEN in the environment it writes the GOD record's restore receipt at once, else keep that file and run",
-    "     node installer/restore-export.mjs --target <the new database URL> --receipt <that file> with the token (the operator guide).",
+    "     node installer/restore-export.mjs --target \"<the new project's session-pooler URL>\" --receipt <that file> with the token (the operator guide).",
     ...(objects ? [`     --objects supplies the ${backup.unreadable.length} stored files storage did not give back (listed in ${b.dir}/objects-unreadable.txt);`,
       "     a file the mirror lacks too is accepted as lost only with --accept-missing <the count the restore names>."]
       : backup ? [] : ["     If that backup has an objects-unreadable.txt, add --objects <a copy of the Blob store's objects/ folder>."]),
@@ -264,7 +264,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     if (r.restoreEntry !== null && !r.confirmed) unconfirmed = { seq: r.restoreEntry, pending: r.pending ?? null };
     if (r.restoreEntry !== null)
       steps.push({ step: "GOD record receipt", result: r.confirmed ? "ok" : "failed", detail: r.confirmed ? `restore entry ${r.restoreEntry} confirmed: its receipt and manifest copy written to the store`
-        : `restore entry ${r.restoreEntry} is not yet confirmed (a critical break until it is): keep the pending receipt file ${r.pending ?? "(not written: save the printed contents)"} and run node installer/restore-export.mjs --target <the new database URL> --receipt <that file> with BLOB_READ_WRITE_TOKEN`, at: at() });
+        : `restore entry ${r.restoreEntry} is not yet confirmed (a critical break until it is): keep the pending receipt file ${r.pending ?? "(not written: save the printed contents)"} and run node installer/restore-export.mjs --target "<the new project's session-pooler URL>" --receipt <that file> with BLOB_READ_WRITE_TOKEN`, at: at() });
   } catch (e) {
     steps.push({ step: "load backup", result: "failed", detail: String(e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`), at: at() });
     return { steps, checks, lost: [...lost], unconfirmed, outcome: "restore failed while loading the backup" };

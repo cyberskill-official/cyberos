@@ -33,7 +33,7 @@
 //       recording `held: false` is `backup_not_held` while it is kept, never explained. A manifest that cannot be read or records no
 //       head warns `newest_backup_unusable` (the newest, passed over) or `backup_unusable`; one made before migration 0150 is passed over.
 //   (c) backups never go back: each later backup's own copy holds every earlier backup's head, else `backup_regressed`, unless the later
-//       copy holds a confirmed restore that explains the earlier backup; a copy that is not a verified chain warns `backup_not_chain`.
+//       copy holds a confirmed restore that explains the earlier backup; a copy that is not a verified chain, or cannot be read, warns `backup_not_chain`.
 //       Each break names the first entry at which the copies differ, or "at or before" an entry when a copy cannot be read.
 //   (e) the anchor, by entry number: the newest usable backup's head when the record holds it and it is above the newest confirmed
 //       restore's cited head, else that cited head; with no confirmed restore, the newest usable backup's head. A record holding entries
@@ -508,7 +508,9 @@ export async function backupFromManifest(store, identity, id, manifest, shared =
   const b = { name, id, head, restores: manifestRestores(manifest), records, has_god_record, held: manifestHeld(manifest), held_break: manifestHeldBreak(manifest) };
   const none = { copy: null, chain: false, chain_break: null };
   const bytes = records ? await recordBytes(store, name, records) : null;
-  if (!bytes) return { ...b, ...none };
+  // a copy that cannot be read (no god_record file named, the file missing, or another digest than the manifest's) is not a verified
+  // chain either: backup_not_chain names it as one that cannot be read (REQ-GOD-07, ADR-016 (c); review round 2 of v0.26.4, M-1)
+  if (!bytes) return { ...b, ...none, copy_unreadable: true };
   const key = copyKey(records, head);
   if (!shared.has(key)) {
     const rows = parseCopy(bytes, records.columns);
@@ -661,8 +663,8 @@ async function storeRules({ rows, store, identity, nowMs, retain, backups }) {
   if (superseded.length) warnings.push({ source: "restore", reason: "restore_receipt_superseded", receipts: superseded });
   const pinned = retentionPinnedWarning(raw, restores, identity, nowMs, retain, files, record);
   if (pinned) warnings.push(pinned);
-  const notChain = headed.filter((b) => (b.copy instanceof Map && !b.chain) || b.copy_unparsed === true)
-    .map((b) => ({ name: b.name, first_bad_seq: b.copy_unparsed === true ? null : b.chain_break }));
+  const notChain = headed.filter((b) => (b.copy instanceof Map && !b.chain) || b.copy_unparsed === true || b.copy_unreadable === true)
+    .map((b) => ({ name: b.name, first_bad_seq: b.copy instanceof Map ? b.chain_break : null, ...(b.copy_unreadable === true ? { unreadable: true } : {}) }));
   if (notChain.length) warnings.push({ source: "backup", reason: "backup_not_chain", backups: notChain });
   if (head.seq > 0 && !nb && !confirmed.length) warnings.push({ source: "backup", reason: "anchor_missing", head_seq: head.seq });
   const isRestore = (b) => b.reason === "restore_unconfirmed" || b.reason === "restore_receipt_not_contained";
@@ -796,7 +798,7 @@ export function warningText(w, anchor) {
   if (w.reason === "backup_unusable")
     return `backup_unusable: older backups that cannot be held against the record: ${unusableText(w.backups)}`;
   if (w.reason === "backup_not_chain")
-    return `backup_not_chain: backups whose own copy of the record is not a whole verified chain: ${w.backups.map((b) => `${b.name} (${b.first_bad_seq === null ? "does not read as the record's columns" : `from entry ${b.first_bad_seq}`})`).join(", ")}. Check how each was made`;
+    return `backup_not_chain: backups whose own copy of the record is not a whole verified chain: ${w.backups.map((b) => `${b.name} (${b.unreadable ? "cannot be read: missing, or not the digest its manifest records" : b.first_bad_seq === null ? "does not read as the record's columns" : `from entry ${b.first_bad_seq}`})`).join(", ")}. Check how each was made`;
   if (w.reason === "retention_pinned")
     return `retention_pinned: ${w.count} backups are kept only because a restore entry lacking its receipt or manifest copy cites them (more than ${RETENTION_PINNED_LIMIT}): ${w.restores.map((x) => `entry ${x.restore_seq} (${x.backup})`).join(", ")}. Confirm each restore from its pending receipt file, or check that it was made by an operator`;
   if (w.reason === "restore_receipt_superseded")

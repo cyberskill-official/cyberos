@@ -333,7 +333,7 @@ export async function confirmPending({ store, db, identity, pendingPath, dir = n
       const read = later ? await citedManifest(store, identity, later) : null;
       if (read && manifestSourceIdentity(read.manifest) === fields.identity) descended = true;
     }
-    if (!descended) throw new RestoreRefused(`the pending file is for the installation ${fields.identity}; the target (${identity}) is not restored from it, nor carried from it`);
+    if (!descended) throw new RestoreRefused(`the pending file is for the installation ${fields.identity}; the target (${identity}) is not restored from it, nor carried from it, as far as the store shows. When the target's own restore ran without the store's token, run its pending file with --receipt first, then this one, then the target's own again`);
   }
   let manifestBytes = dir ? await dirSource(dir).read("manifest.json") : null;
   if (!manifestBytes || sha256(manifestBytes) !== fields.manifest_sha256) {

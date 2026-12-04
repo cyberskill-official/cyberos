@@ -352,3 +352,16 @@ describe("the operator guide's GOD record check, as the code does it (review rou
       expect(s8, s).toContain(s);
   });
 });
+
+// review round 2 of v0.26.4 (M-1, L-3)
+describe("the operator guide and the runbook, review round 2 of v0.26.4", () => {
+  it("the order of the pending files when the new restore had no token, in the guide and the runbook (L-3)", () => {
+    const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
+    expect(guide).toContain("run the new restore's pending file first, then the earlier one, then the new one again");
+    expect(runbook).toContain("when the new restore had no token, run its pending file first, then the earlier one, then the new one again");
+  });
+  it("a backup's copy that cannot be read is backup_not_chain (M-1)", () => {
+    expect(guide).toContain(`or that it "cannot be read" when the file is missing or has another digest than its manifest records`);
+    expect(guide).not.toContain("copy of the record reads but is not a whole verified chain");
+  });
+});

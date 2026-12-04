@@ -29,15 +29,28 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
   const godDiagnose = (db: Awaited<ReturnType<typeof installed>>, godStore?: { list(prefix: string): AsyncIterable<{ path: string }>; read(path: string): Promise<Uint8Array | null> }) =>
     readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
       values: { ...values(), FIRST_OWNER_EMAIL: OWNER }, signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" }, ...(godStore ? { godStore, godIdentity: identity } : {}) }));
-  /** An installation with four GOD record entries and a store whose one backup records its head. */
+  /** The manifest's tables for a backup `id` made now, as the export writes them: the god_record file, the record's own rows in every
+   *  column's text form, put into the store (a backup whose own copy cannot be read warns backup_not_chain; review round 2 of v0.26.4,
+   *  M-1). */
+  const godTables = async (db: Awaited<ReturnType<typeof installed>>, id: string, put: (path: string, bytes: Uint8Array) => void) => {
+    const t = (await db.query<{ t: { columns: Array<{ name: string }>; rows: Array<Array<string | null>> } }>(
+      `select t from jsonb_array_elements(export_snapshot() -> 'tables') t where t ->> 'name' = 'god_record'`)).rows[0].t;
+    const file = new TextEncoder().encode(t.rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    put(`exports/${identity}/${id}/tables/god_record.ndjson`, file);
+    return [{ name: "god_record", file: "tables/god_record.ndjson", columns: t.columns, rows: t.rows.length, sha256: createHash("sha256").update(file).digest("hex") }];
+  };
+  /** An installation with four GOD record entries and a store whose one backup records its head and its own copy of the record. */
   const godInstallation = async () => {
     const db = await installed();
     await seed(db);
     for (let i = 0; i < 4; i++) await db.query(`select append_god_entry('grant', jsonb_build_object('holder_id', gen_random_uuid()::text, 'holder_kind', 'person'))`);
     const head = (await db.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0];
-    const bytes = new TextEncoder().encode(JSON.stringify({ god_record: { head: { seq: Number(head.seq), entry_sha256: head.entry_sha256 } } }));
-    const path = `exports/${identity}/20260101T000000000Z/manifest.json`;
-    const godStore = { async *list(prefix: string) { if (path.startsWith(prefix)) yield { path }; }, read: async (p: string) => (p === path ? bytes : null) };
+    const files = new Map<string, Uint8Array>();
+    const tables = await godTables(db, "20260101T000000000Z", (p, b) => files.set(p, b));
+    files.set(`exports/${identity}/20260101T000000000Z/manifest.json`,
+      new TextEncoder().encode(JSON.stringify({ tables, god_record: { head: { seq: Number(head.seq), entry_sha256: head.entry_sha256 } } })));
+    const godStore = { async *list(prefix: string) { for (const path of [...files.keys()].sort()) if (path.startsWith(prefix)) yield { path }; },
+      read: async (p: string) => files.get(p) ?? null };
     return { db, godStore };
   };
   const tamper = (db: Awaited<ReturnType<typeof installed>>, change: string) =>
@@ -70,7 +83,8 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
     const restores: Array<{ seq: number; entry_sha256: string }> = [];
     const backup = async (d: number) => {
       const id = `2026${String(Math.floor((d - 1) / 28) + 1).padStart(2, "0")}${String(((d - 1) % 28) + 1).padStart(2, "0")}T000000000Z`;
-      const bytes = new TextEncoder().encode(JSON.stringify({ export_id: id, god_record: { head: await headNow(), restores } }));
+      const tables = await godTables(db, id, (p, b) => files.set(p, b));
+      const bytes = new TextEncoder().encode(JSON.stringify({ export_id: id, tables, god_record: { head: await headNow(), restores } }));
       files.set(`exports/${identity}/${id}/manifest.json`, bytes);
       return { name: `${identity}/${id}`, sha256: createHash("sha256").update(bytes).digest("hex") };
     };

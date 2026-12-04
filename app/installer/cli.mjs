@@ -358,7 +358,7 @@ export async function main(argv, io = {}) {
     out(done ? `${DONE[opts.mode]} (sdd ${releaseName(release.manifest)})` : `not ${opts.mode === "install" ? "installed" : opts.mode === "upgrade" ? "upgraded" : "restored"}: ${outcome}`);
     // a restore whose GOD record receipt was not written is still a recovery (never refused), but the last line says what stays open
     // (review round 1 of v0.26.4, L7): the unconfirmed entry and the pending receipt file the confirm run takes
-    if (unconfirmed) out(`GOD record: the restore entry ${unconfirmed.seq} is not yet confirmed (restore_unconfirmed, a critical break until it is): keep the pending receipt file ${unconfirmed.pending ?? "(not written: save the contents printed above as a file)"} and run node installer/restore-export.mjs --target <the new database URL> --receipt <that file> with BLOB_READ_WRITE_TOKEN`);
+    if (unconfirmed) out(`GOD record: the restore entry ${unconfirmed.seq} is not yet confirmed (restore_unconfirmed, a critical break until it is): keep the pending receipt file ${unconfirmed.pending ?? "(not written: save the contents printed above as a file)"} and run node installer/restore-export.mjs --target "<the new project's session-pooler URL>" --receipt <that file> with BLOB_READ_WRITE_TOKEN`);
     return done ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }
