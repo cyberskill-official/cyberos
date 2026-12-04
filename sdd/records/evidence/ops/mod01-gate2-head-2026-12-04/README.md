@@ -1,6 +1,23 @@
 # SDD-MOD-01 Gate 2 head checks, a074518b3 (mod01-head-remote, PRG-2693)
 
-Prepared, not run. The head is the merge commit of PR #637 on impl/first-wave, `a074518b37a081e8c47669411b7b0b4b93bf2bb5`, app tree `a7c4098153306dd72b713a4e1a2a7c3e927b00c3`. It adds no migration beyond 0145 and staging already holds 0001 to 0145, so nothing is pushed. C-37, docs/guide/agent.md "How agents work" 2 and tasks.md:462 ask for three sets on this head: the unit suite, the whole end-to-end set in one run, and the suite in remote mode. The guard's readonly mode runs before and after the remote suite.
+Run on 2026-12-04, all five steps passed (PRG-2696); the Gate 2 verdict is pending Stephen. The head is the merge commit of PR #637 on impl/first-wave, `a074518b37a081e8c47669411b7b0b4b93bf2bb5`, app tree `a7c4098153306dd72b713a4e1a2a7c3e927b00c3`. It adds no migration beyond 0145 and staging already holds 0001 to 0145, so nothing is pushed. C-37, docs/guide/agent.md "How agents work" 2 and tasks.md:462 ask for three sets on this head: the unit suite, the whole end-to-end set in one run, and the suite in remote mode. The guard's readonly mode runs before and after the remote suite.
+
+## Results of the run
+
+Stephen asked for the run at 2026-12-04 09:32 +07 ("bạn tự chạy /mod01-gate2-command.txt di"); the coordinating Claude session pasted `command.txt` once in `wt-staging`. It ended `ALL STEPS PASSED`, exit 0, at 10:16 +07. No retry folder was needed. Every time below is +07 and comes from the step's `-time.txt`.
+
+| Step | Start | End | Exit | Result |
+|---|---|---|---|---|
+| validate | before 09:32:49 | before 09:32:49 | 0 | `GUARD PASSED` for HEAD a074518b3, staging over TLS verify-full, CA, config, CLI and 0143 to 0145 pinned (`validate.txt`) |
+| 1 unit | 09:32:49 | 09:34:06 | `unit exit 0` | 274 files passed, 1 skipped (275); 2603 tests passed, 31 skipped (2634); `unit-vitest.json` SHA-256 `e06db41734ab2969d3e6e1377242f73f1a7e4409f4149eadd078d8201bb3c484` |
+| 2 e2e | 09:34:06 | 09:36:48 | `e2e exit 0` | 41 of 41 passed, 108 screenshots and 108 accessibility reports, CSP enforced on every document; `e2e-app-status.txt` empty; SHA256SUMS `861e78063f91c3901b227b1e38ab65fcd57c43fa06f176933035da8e5dc4c8d4` (sdd/records/evidence/e2e/MANIFEST.md) |
+| 3 readonly | 09:36:48 | 09:36:52 | `readonly exit 0` | 145 migrations, latest 0145; `is_member_here` and `module_readable` for authenticated only; `RESULT: privileges and RLS as expected`, `READONLY CLEAN` |
+| 4 suite | 09:36:52 | 10:16:21 | `suite exit 0` | `AT 0145: 0001 to 0145 local = remote, nothing pending`; 275 files passed (275); 2615 tests passed, 19 skipped (2634); `suite-vitest.json` archived as `sdd/records/evidence/staging/a074518b37a081e8c47669411b7b0b4b93bf2bb5/vitest.json`, report-sha256 `38c85068be7a6392057c95f6104d66f5c35a3412ef37a8389453805f668c95a5` |
+| 5 readonly-after | 10:16:21 | 10:16:25 | `readonly-after exit 0` | the same clean result as step 3; the row counts are the suite's leftovers (277 rows), nothing written by the check |
+
+`previous-vitest-e06db41734ab2969d3e6e1377242f73f1a7e4409f4149eadd078d8201bb3c484.json` is step 1's report kept by the guard, byte-identical to `unit-vitest.json`. Before the copy into the repository every text file of this folder and of the e2e folder was scanned for database URLs with credentials, the staging password (raw, decoded and encoded), passwords, tokens and keys: none was found. The full console log of the run stays in the coordinating session's scratchpad (`gate2-run.log`) and is not part of this record.
+
+These are the head checks only. The Gate 2 verdict on SDD-MOD-01 is Stephen's and is pending.
 
 Stephen pastes `command.txt` once into zsh (it uses `pipestatus`) on his Mac. It works in the worktree `wt-staging`, on a new branch `impl/mod01-gate2-head-2026-12-04` at the head, and reads `guard.py` from the branch `impl/mod01-gate2-head-2026-12-04-guard`, checking its SHA-256 and that of `app/package-lock.json`. Every check that fails prints a line starting with `STOPPED:` and stops the command; a full pass ends with `ALL STEPS PASSED`.
 

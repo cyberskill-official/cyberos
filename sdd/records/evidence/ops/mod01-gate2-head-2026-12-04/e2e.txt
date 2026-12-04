@@ -1,0 +1,55 @@
+
+> cyberos-app@0.0.1 test:e2e
+> playwright test
+
+[2m[WebServer] [22mlocal supabase stand-in on http://127.0.0.1:54399 (PGlite, 145 migrations)
+[2m[WebServer] [22m
+[2m[WebServer] [22m [33m[1m⚠[22m[39m The Next.js plugin was not detected in your ESLint configuration. See https://nextjs.org/docs/app/api-reference/config/eslint#migrating-existing-config
+
+Running 41 tests using 1 worker
+
+
+  ✓   1 e2e/a11y.selftest.spec.ts:15:5 › scan: a clean seeded page reports nothing (343ms)
+  ✓   2 e2e/a11y.selftest.spec.ts:23:5 › scan fails on a seeded unlabelled input (265ms)
+  ✓   3 e2e/a11y.selftest.spec.ts:32:5 › scan fails on a seeded input named only by its placeholder (267ms)
+  ✓   4 e2e/a11y.selftest.spec.ts:37:5 › scan fails on a seeded unlabelled select and textarea (257ms)
+  ✓   5 e2e/a11y.selftest.spec.ts:44:5 › scan fails on a seeded low-contrast text (colour-contrast rule, T-UI01-03); the same text in a dark colour passes (421ms)
+  ✓   6 e2e/a11y.selftest.spec.ts:51:5 › scan fails on a seeded status message outside a live region (274ms)
+  ✓   7 e2e/a11y.selftest.spec.ts:59:5 › focus: back on the triggering control passes; on the message when the control is gone passes (259ms)
+  ✓   8 e2e/a11y.selftest.spec.ts:69:5 › focus fails when the app never reports the action settled (no result announced) (1.1s)
+  ✓   9 e2e/a11y.selftest.spec.ts:77:5 › scan fails on a seeded refusal sentence outside a live region (no detail to recognize it by) (275ms)
+  ✓  10 e2e/a11y.selftest.spec.ts:82:5 › focus fails on a seeded action that leaves focus on the page body (239ms)
+  ✓  11 e2e/csp-guard.selftest.spec.ts:14:5 › CSP guard reports a seeded violation (56ms)
+  ✓  12 e2e/csp-guard.selftest.spec.ts:20:5 › CSP guard per page: assertNone() fails on a seeded violation (58ms)
+  ✓  13 e2e/example.smoke.spec.ts:26:5 › example signed out, from the waiting statement, every stage for every role, GET only, nothing written (5.3s)
+  ✓  14 e2e/help.smoke.spec.ts:16:5 › help signed out, from the waiting statement, on every screen, the stage line, nothing written (4.9s)
+  ✓  15 e2e/j01.smoke.spec.ts:9:5 › J-01 enter and administer (7.0s)
+  ✓  16 e2e/j02.smoke.spec.ts:7:5 › J-02 discover and write (4.9s)
+  ✓  17 e2e/j03.smoke.spec.ts:7:5 › J-03 plan and review (5.0s)
+  ✓  18 e2e/j04.smoke.spec.ts:8:5 › J-04 hand off and track (7.1s)
+  ✓  19 e2e/j05.smoke.spec.ts:11:5 › J-05 submit and accept (6.0s)
+  ✓  20 e2e/keys.smoke.spec.ts:19:5 › keys my AI keys: frame link, screen structure and wording, save and remove one's own key (2.4s)
+  ✓  21 e2e/screens.smoke.spec.ts:16:5 › screens every screen and tab: frame, trail, title, purpose, primary, sections, wording (18.4s)
+  ✓  22 e2e/structure.selftest.spec.ts:22:5 › a seeded screen with frame, trail, title, purpose, one primary action and five sections passes (54ms)
+  ✓  23 e2e/structure.selftest.spec.ts:27:5 › a seeded second primary control fails (53ms)
+  ✓  24 e2e/structure.selftest.spec.ts:32:5 › a seeded sixth section fails, and one in a hidden tab does not count (54ms)
+  ✓  25 e2e/structure.selftest.spec.ts:39:5 › no primary action where the viewer may act fails; where they may not, none passes (51ms)
+  ✓  26 e2e/structure.selftest.spec.ts:45:5 › a primary control without the primary look, a missing frame and a trail entry named by its kind fail (50ms)
+  ✓  27 e2e/structure.selftest.spec.ts:52:5 › a screen under a project without a trail fails; My work, which has none, passes (51ms)
+  ✓  28 e2e/structure.selftest.spec.ts:58:5 › wording on a page: detail, a marked value and hidden text are left out; the same fingerprint shown plainly fails (60ms)
+  ✓  29 e2e/ui_states.smoke.spec.ts:32:5 › UI-STATES 1 AI unavailable (1.5s)
+  ✓  30 e2e/ui_states.smoke.spec.ts:45:5 › UI-STATES 2 save conflict (1.5s)
+  ✓  31 e2e/ui_states.smoke.spec.ts:78:5 › UI-STATES 3 superseded scope and stale decision (2.9s)
+  ✓  32 e2e/ui_states.smoke.spec.ts:107:5 › UI-STATES 4 missing attribution (1.5s)
+  ✓  33 e2e/ui_states.smoke.spec.ts:121:5 › UI-STATES 5 GOD override recorded (3.4s)
+  ✓  34 e2e/ui_states.smoke.spec.ts:160:5 › UI-STATES 6 adapter incompatible (1.6s)
+  ✓  35 e2e/ui_states.smoke.spec.ts:176:5 › UI-STATES 7 export (1.6s)
+  ✓  36 e2e/ui_states.smoke.spec.ts:192:5 › UI-STATES 8 recovery in progress (1.7s)
+  ✓  37 e2e/ui_states.smoke.spec.ts:212:5 › UI-STATES 9 target accepted deployed (1.6s)
+  ✓  38 e2e/walk_first_arrival.smoke.spec.ts:38:5 › walk-first-arrival: sign-in, waiting for admission, My workstation in three steps (20.0s)
+  ✓  39 e2e/walk_first_day.smoke.spec.ts:23:5 › walk-first-day each role's first act from My work, no guide (10.5s)
+  ✓  40 e2e/walk_main.smoke.spec.ts:28:5 › walk-main first draft to accepted delivery (15.8s)
+  ✓  41 e2e/walk_queue.smoke.spec.ts:49:5 › walk-queue: My work groups, sentences, primary item, in progress (14.7s)
+
+  41 passed (2.7m)
+evidence: 108 screenshots and 108 accessibility reports in ../sdd/records/evidence/e2e/a074518b37a081e8c47669411b7b0b4b93bf2bb5 (SHA256SUMS 861e78063f91…)

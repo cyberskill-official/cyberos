@@ -114,6 +114,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | guard.py suite 2026-11-29 23:34 to 2026-11-30 00:12 +07 after the push of 0140 and 0141 | `18d424b225637924dde81b18648d87d7f2ef47c3` | `../staging/18d424b225637924dde81b18648d87d7f2ef47c3/vitest.json` | `752e065d5ab7cceb0f55ea8fd9d8e6ac1b48700844d57fecdd7f8d40aa203dff` | 2348 | 2333 | 0 | PRG-2509 |
 | guard.py suite run 3, 2026-11-30 13:08 to 13:46 +07, after the push of 0142 | `d47504bdd6c9f6018262bb21206cf3ebc4da0b0d` | `../staging/d47504bdd6c9f6018262bb21206cf3ebc4da0b0d/vitest.json` | `a254f5aa91a7ec1ea639e6e203e8125409aa7f256cb39f45827b5dc709a4e799` | 2350 | 2335 | 0 | PRG-2525 |
 | guard.py suite attempt 3, 2026-12-04 00:01 to 00:43 +07, after the push of 0143 to 0145 | `8587c5c2064eecbec304e19c7558ae6b888dde33` | `../staging/8587c5c2064eecbec304e19c7558ae6b888dde33/vitest.json` | `a05bd5da2f919865e5ffb124813a23ce736137c42ffa0db02b5c9c401f1df3bf` | 2629 | 2610 | 0 | PRG-2665 |
+| guard.py suite 2026-12-04 09:36 to 10:16 +07, Gate 2 head checks of SDD-MOD-01 on the PR #637 merge, no push | `a074518b37a081e8c47669411b7b0b4b93bf2bb5` | `../staging/a074518b37a081e8c47669411b7b0b4b93bf2bb5/vitest.json` | `38c85068be7a6392057c95f6104d66f5c35a3412ef37a8389453805f668c95a5` | 2634 | 2615 | 0 | PRG-2696 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 
