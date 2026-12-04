@@ -7,13 +7,16 @@
 // - an installation where S had switched (`sdd` off, `evolve` on, stored at migration 0143) upgraded with SDD off keeps every stored
 //   module identifier and history row as it was, adds none, reads the same states, and keeps every other row;
 // - the same upgrade failing at its deploy leaves the restore procedure, and that procedure (installer restore onto an empty
-//   database) brings back the backup taken with SDD off whole: every table, the switches included.
+//   database) brings back the backup taken with SDD off whole: every table, the switches included;
+// - with SDD off, an upgrade whose release carries a migration that inserts, updates and deletes rows of SDD's record kinds
+//   applies it, and SDD is still off after (the upgrade a declared core writer of kind owner session: its migrations run in the
+//   owner's session, ADR-014 points 4 and 6, tasks v0.24).
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { openLocalAt, seed, U } from "../db";
+import { asRole, openLocalAt, seed, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
 import { main } from "../../installer/cli.mjs";
 import { releaseName, type Manifest } from "../../installer/preflight.mjs";
@@ -29,11 +32,13 @@ const FLAG_TABLES = ["maintenance_windows", "request_log"];   // the upgrade its
 /** Every stored module identifier: the switch history (0143) and the declaration's mirror (0144), wherever the schema has them. */
 const IDENTIFIERS = [["module_switches", "id, module, state, set_by, set_at, request_id"], ["module_record_kinds", "record_kind, module"]] as const;
 
-/** A release holding the repository's migrations up to `upTo` (all when omitted), their real SQL, and the real catalog. */
-function realRelease(version: string, upTo?: string): Release {
+/** A release holding the repository's migrations up to `upTo` (all when omitted), their real SQL, and the real catalog; `extra`
+ *  appends one more migration (name, SQL) after them. */
+function realRelease(version: string, upTo?: string, extra?: [string, string]): Release {
   const names = NAMES.filter((n) => !upTo || n.slice(0, 4) <= upTo);
-  return release({ version, migrations: names, edit: (x) => {
+  return release({ version, migrations: extra ? [...names, extra[0]] : names, edit: (x) => {
     for (const n of names) x.files.set(`migrations/${n}.sql`, readFileSync(join(MIG, `${n}.sql`)));
+    if (extra) x.files.set(`migrations/${extra[0]}.sql`, Buffer.from(extra[1]));
     // an older release's catalog: the entries a later migration brings (since) are not that release's
     const catalog = PRIVILEGE_CATALOG.filter((e) => !upTo || !e.since || e.since <= upTo);
     x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(catalog) + "\n"));
@@ -76,9 +81,9 @@ function archive(r: Release) {
   writeFileSync(a, bytes); writeFileSync(`${a}.sig`, sshsig(bytes, SIGNER));
   return { dir, a };
 }
-async function runUpgrade(db: PGlite, w: World) {
+async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0")) {
   onPglite(db, w);
-  const r = realRelease("1.0.0"); const { dir, a } = archive(r);
+  const { dir, a } = archive(r);
   const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL,
     "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report], w.io);
@@ -134,8 +139,8 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     expect(await states(db)).toEqual({ sdd: "off", evolve: "on" });
     const rows = await tableRows(db, FLAG_TABLES);
     for (const [t, v] of Object.entries(before)) expect(kept(rows[t], v), t).toEqual(v);
-    // the upgraded installation's SDD is still off: its record kinds refuse a write (0144's trigger)
-    await expect(db.query(`update projects set name = name`)).rejects.toThrow(/\[module:sdd:off\]/);
+    // the upgraded installation's SDD is still off: its record kinds refuse a request's write (service_role; 0144's trigger)
+    await expect(asRole(db, "service_role", () => db.query(`update projects set name = name`))).rejects.toThrow(/\[module:sdd:off\]/);
   });
 
   it("an upgrade with SDD off that fails at its deploy: the printed procedure restores the backup taken with SDD off whole", async () => {
@@ -154,5 +159,28 @@ describe("the installer's upgrade and the module identifiers (AC-MOD-01 upgrade 
     expect(code).toBe(0);
     expect(await tableRows(target)).toEqual(original);
     expect(await states(target)).toEqual({ sdd: "off", evolve: "on" });
+  });
+
+  it("with SDD off: a release migration that inserts, updates and deletes SDD's records applies, and SDD is still off after", async () => {
+    const last = NAMES[NAMES.length - 1].slice(0, 4);
+    const db = await installationAt(last);
+    await set(db, "sdd", "off");
+    const project = (await db.query<{ id: string }>(`select id from projects order by created_at limit 1`)).rows[0].id;
+    const name = (await db.query<{ name: string }>(`select name from projects where id = $1`, [project])).rows[0].name;
+    const version = String(Number(last) + 1).padStart(4, "0");
+    // one statement of each kind on SDD's record kinds (0144's guard meets every one of them)
+    const sql = `insert into packages (project_id, title, created_by) values ('${project}', 'Kept by the upgrade', '${U.stephen}'), ('${project}', 'Removed by the upgrade', '${U.stephen}');
+update projects set name = name || ' (upgraded)' where id = '${project}';
+delete from packages where title = 'Removed by the upgrade';
+`;
+    const r = await runUpgrade(db, world(), realRelease("1.0.0", undefined, [`${version}_writes_sdd_records`, sql]));
+    expect(r.out).not.toMatch(/module:sdd:off/);
+    expect([r.code, r.report.outcome]).toEqual([0, "upgraded"]);
+    expect((await db.query(`select version from supabase_migrations.schema_migrations where version = $1`, [version])).rows).toEqual([{ version }]);
+    expect((await db.query(`select title from packages where title like '% by the upgrade' order by title`)).rows).toEqual([{ title: "Kept by the upgrade" }]);
+    expect((await db.query(`select name from projects where id = $1`, [project])).rows).toEqual([{ name: `${name} (upgraded)` }]);
+    expect(await states(db)).toEqual({ sdd: "off", evolve: "off" });
+    // still off: a request's write is refused
+    await expect(asRole(db, "service_role", () => db.query(`update projects set name = name`))).rejects.toThrow(/\[module:sdd:off\]/);
   });
 });

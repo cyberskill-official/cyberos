@@ -177,6 +177,15 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     }
     expect(admissionEndMessage("evidence-reviewer", "off"))
       .toBe("That person is the current evidence reviewer of a project; switch SDD on, on the Organization screen's Modules tab, then designate a replacement");
+    // a state not read is not on (shownState; T-MOD01-08 audit, L-3): the SDD act alone could be refused, so the remedy leads with
+    // SDD's switch; unread is said as unread, never as off (review round 10, L2); only while on is the act the remedy
+    expect(admissionEndMessage("evidence-reviewer", null))
+      .toBe("That person is the current evidence reviewer of a project; whether SDD is on could not be read; check the Organization screen's Modules tab, then designate a replacement");
+    for (const reason of ["approver", "evidence-reviewer"] as const) {
+      expect(admissionEndMessage(reason, null), reason).not.toMatch(/switch SDD on/);
+      expect(admissionEndMessage(reason, null), reason).toMatch(/could not be read/);
+      expect(admissionEndMessage(reason, "on"), reason).toBe(ADMISSION_END_REFUSALS[reason]);
+    }
   });
 
   it("the export-kind refusal shows no process id (review N1)", () => {

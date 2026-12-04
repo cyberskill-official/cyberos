@@ -108,8 +108,8 @@ describe("a person's own key (REQ-KEY-03)", () => {
 
   it("a key in the address is refused before anything is read (422); a malformed key or profile is refused without echoing the key", async () => {
     const p = await cloud(); await allow(p); as(U.demo); const before = await counts();
-    expect((await save({ profileId: p, key: KEY, requestId: randomUUID() }, `http://test.local/x?key=${KEY}`)).status).toBe(422);
-    expect((await remove({ profileId: p, requestId: randomUUID() }, "http://test.local/x?profileId=1")).status).toBe(422);
+    expect((await save({ profileId: p, key: KEY, requestId: randomUUID() }, `http://test.local/api/v1/keys?key=${KEY}`)).status).toBe(422);
+    expect((await remove({ profileId: p, requestId: randomUUID() }, "http://test.local/api/v1/keys?profileId=1")).status).toBe(422);
     const bad = await save({ profileId: p, key: "short key", requestId: randomUUID() });
     expect(bad.status).toBe(422);
     expect(JSON.stringify(bad.body)).not.toContain("short key");

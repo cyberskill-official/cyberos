@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { as, boot, state, serverMock, res } from "./api/_harness";
-import { U } from "./db";
+import { U, asRole } from "./db";
 import { MODULES, PART_OPERATIONS, moduleOf, moduleOffIn, moduleOffMessage, moduleOffStatement, offeredIn, shownState, type ModuleStates, servedPath } from "@/domain/modules";
 import { DomainError, fromPostgres } from "@/domain/errors";
 vi.mock("@/db/server", () => serverMock());
@@ -90,6 +90,16 @@ describe("the guard at the jobs, on its own (ADR-014 point 3, point 6)", () => {
     try { expect(await res(handle(cron(SDD.jobs[0]), f))).toEqual({ status: 500, body: { error: "INTERNAL" } }); }
     finally { await db.query(`alter function module_state_hidden(text) rename to module_state`); }
     expect(f).not.toHaveBeenCalled();
+  });
+  // fail closed (T-MOD01-08 audit, L-6): a path no declaration entry names runs nothing
+  it("a path no entry declares: 500 and nothing runs, signed in or not (never treated as the core's)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const path of ["/api/v1/not-declared", "/api/v2/projects", "/x"]) {
+      expect(moduleOf(path, ["operations", "jobs"]), path).toBeNull();
+      const f = ran();
+      expect(await res(handle(cron(path), f)), path).toEqual({ status: 500, body: { error: "INTERNAL" } });
+      expect(f, path).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -208,7 +218,9 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
     await setSdd("off");
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body.skipped).toBe("module sdd off");
-    await expect(state.db!.query(`select expire_jobs()`)).rejects.toThrow(/\[module:sdd:off\]/);   // nothing ends them while off
+    // nothing ends them while off: under service_role, as the job's request runs (the login role here is the tables' owner, an
+    // owner session the guard accepts; ADR-014 point 4, revision v0.26.1)
+    await expect(asRole(state.db!, "service_role", () => state.db!.query(`select expire_jobs()`))).rejects.toThrow(/\[module:sdd:off\]/);
     expect(await stored()).toEqual(asStored);
     await setSdd("on");
     expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body).toMatchObject({ attempted: 0 });   // the expired job is never sent

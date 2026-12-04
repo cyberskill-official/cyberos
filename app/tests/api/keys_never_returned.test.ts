@@ -67,7 +67,7 @@ describe("the key routes' answers and the key screens carry no key (T-KEYS01-03;
       answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }))));               // saved
       answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who) + "r", requestId: randomUUID() }))));         // replaced
       answers.push(await res(Keys.POST(req("POST", { profileId: closed, key: keyOf(who), requestId: randomUUID() }))));          // refused
-      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }, `http://test.local/x?key=${keyOf(who)}`))));   // in the address
+      answers.push(await res(Keys.POST(req("POST", { profileId: p, key: keyOf(who), requestId: randomUUID() }, `http://test.local/api/v1/keys?key=${keyOf(who)}`))));   // in the address
     }
     for (const who of [U.demo, U.stephen, GOD]) {
       as(who);

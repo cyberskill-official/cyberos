@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { AUTH_STAND_IN, open, openLocal, seed, U, withRollback, type Db } from "../db";
+import { AUTH_STAND_IN, asRole, open, openLocal, seed, U, withRollback, type Db } from "../db";
 import { MODULES, moduleOf } from "@/domain/modules";
 
 const APP = join(__dirname, "../..");
@@ -21,11 +21,13 @@ const REMOTE = !!process.env.STAGING_DATABASE_URL;
 
 let db: Db;
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
-/** A call in named notation (each overload is told apart by its argument names), its jsonb answer. */
+/** A call in named notation (each overload is told apart by its argument names), its jsonb answer. Under service_role, as the
+ *  route's PostgREST request runs it: the login role here owns the tables, which the module guard accepts as an owner session
+ *  (ADR-014 point 4), so a call as that role would pass whatever the function writes (review round 8, H1). */
 const rpc = async (fn: string, args: Record<string, unknown>) => {
   const k = Object.keys(args);
-  return (await q<{ r: Record<string, unknown> }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`,
-    k.map((n) => { const v = args[n]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; })))[0].r;
+  return (await asRole(db, "service_role", () => q<{ r: Record<string, unknown> }>(`select ${fn}(${k.map((n, i) => `${n} => $${i + 1}`).join(", ")}) as r`,
+    k.map((n) => { const v = args[n]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; }))))[0].r;
 };
 const setSdd = (s: "on" | "off") => q(`select set_module_state('sdd', $1, $2, $3)`, [s, U.stephen, randomUUID()]);
 

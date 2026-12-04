@@ -82,8 +82,9 @@ KIT_DEFAULTS = {
     "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
     # the installed kit release (sdd/kit.py install fetches it into .sdd/kit/): registry package, version (the OCI tag),
     # SHA-256 of the release archive and the release signer's OpenSSH public key; all "" in the kit's own repository,
-    # which runs the tools from source. Set together or not at all (DEC-105, DEC-107, DEC-108)
-    "kit": {"package": "", "version": "", "sha256": "", "signer": ""},
+    # which runs the tools from source. Set together or not at all (DEC-105, DEC-107, DEC-108). off: beside the pin and
+    # never one of its keys; only `off = true` is accepted, a missing key is on; read it with kit_off() (REQ-KITOFF-01)
+    "kit": {"package": "", "version": "", "sha256": "", "signer": "", "off": False},
 }
 
 # Project values: every repository sets these in sdd/sdd.toml (sdd_init.py asks for them). A missing key is a
@@ -265,8 +266,19 @@ class _Subset:
                 cur[k] = self.value(); self.eol()
 
 
+# Without tomllib nothing checks the characters TOML refuses, and the subset parser must see TOML's lines and no other:
+# it refuses a control character other than tab and a "\r\n" line end (a NUL, a DEL, a lone "\r"), a byte order mark,
+# and the line separators U+0085, U+2028 and U+2029, anywhere in the file, as kit.py's _fallback_refusals does
+# (test_kit.py holds the two sets equal). With tomllib, tomllib judges the characters.
+FALLBACK_REFUSED = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029\ufeff]|\r(?!\n)")
+
+
 def loads_subset(text):
     """Parse the kit's TOML subset (see the module docstring); raises TomlSubsetError outside it."""
+    odd = sorted({m.group(0) for m in FALLBACK_REFUSED.finditer(text)})
+    if odd:
+        raise TomlSubsetError(f"a {', '.join(f'U+{ord(c):04X}' for c in odd)} character (outside a \"\\r\\n\" line end) is "
+                              "outside the supported TOML subset")
     return _Subset(text).parse()
 
 
@@ -294,7 +306,8 @@ def load(path=CONFIG_FILE):
         return cfg, [f"{path.name} not found — every project value is missing; create it with python3 {TOOLS_REL}/sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()
     try:
-        data = loads(path.read_text(encoding="utf-8"))
+        text = path.read_bytes().decode("utf-8")   # no newline translation: a lone "\r" stays one, as tomllib sees it
+        data = loads(text)
     except TomlSubsetError as e:
         return cfg, [f"{path.name}: outside the TOML subset read without tomllib ({e}) — defaults used"]
     except Exception as e:
@@ -336,6 +349,9 @@ def load(path=CONFIG_FILE):
         given = data.get(sec) if isinstance(data.get(sec), dict) else {}
         for k in keys:
             if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (python3 {TOOLS_REL}/sdd_init.py configure)")
+    off_problems = _kit_off_problems(data, path, text)
+    if off_problems: cfg["kit"]["off"] = False   # a refused setting was never set: the kit stays on
+    problems += off_problems
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         if "package_prefix" in (data.get("ids") or {}): problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*")
         cfg["ids"]["package_prefix"] = "SDD"   # placeholder so ids still parse; the problem above (or the missing key) fails the check
@@ -432,8 +448,46 @@ KIT_FORMS = {   # what each [kit] value must look like; kit.py checks the same b
 }
 
 
+# The off setting has one written form, a bare `off = true` line under the [kit] header, so removing that line is the
+# whole of turning the kit on (review-evidence lets a change of that line alone through while the kit is off). kit.py
+# applies the same rule (_off_lines); test_sdd_config.py holds the two to the same answers.
+_BARE_OFF = re.compile(r"\s*off\s*=\s*true\s*(?:#.*)?$")
+_QUOTED_OFF = re.compile(r"""\s*["']off["']\s*=""")
+_OTHER_OFF = re.compile(r"""\s*(?:["']?kit["']?\s*\.\s*["']?off["']?\s*=|["']?kit["']?\s*=\s*\{[^#]*\boff\b)""")
+_TABLE_HEADER = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
+
+
+def _kit_off_problems(data, path, text=""):
+    """[kit] off is true or absent; `off = false` (or any other value) is refused, and so is any way of writing it but
+    one bare `off = true` line under [kit] in a file with no multi-line string; the kit then stays on (REQ-KITOFF-01)."""
+    kit = data.get("kit") if isinstance(data.get("kit"), dict) else {}
+    bare, table, other = 0, None, False
+    # lines as TOML has them, as kit.py's _toml_lines splits them: on "\n" alone, one trailing "\r" dropped
+    for line in (l[:-1] if l.endswith("\r") else l for l in text.split("\n")):
+        s = line.strip()
+        if s.startswith("["):
+            m = _TABLE_HEADER.match(line)
+            table = m.group(1) if m and not s.startswith("[[") else None
+        elif table == "kit" and _BARE_OFF.match(line): bare += 1
+        elif (table == "kit" and _QUOTED_OFF.match(line)) or _OTHER_OFF.match(line): other = True
+    form = f"{path.name}: kit.off is written only as one bare `off = true` line under [kit], in a file with no multi-line string"
+    if "off" not in kit: return [form] if other else []
+    if not isinstance(kit["off"], bool): return []   # load() reported the type
+    if kit["off"] is not True: return [f"{path.name}: kit.off must be true (remove the key to turn the kit on), got false"]
+    if other or bare != 1 or '"""' in text or "'''" in text: return [form]
+    return []
+
+
+def kit_off(cfg=None):
+    """True when the kit is off ([kit] off = true in the configuration `cfg`, default the loaded CONFIG): the one reader
+    of the kit's state for every tool (plan §23, DEC-248). Load the configuration as the check must read it (from the
+    base branch, REQ-KITOFF-04) and pass it here; a refused value was never set, so the kit stays on."""
+    return (CONFIG if cfg is None else cfg)["kit"].get("off") is True
+
+
 def kit_problems(kit):
-    """[kit] is all set (a project that installs the kit) or all empty (the kit's own repository)."""
+    """[kit] is all set (a project that installs the kit) or all empty (the kit's own repository). off is not a pin key."""
+    kit = {k: kit.get(k, "") for k in KIT_FORMS}
     if not any(kit.values()): return []
     out = [f"kit.{k} is empty — [kit] is set together or not at all" for k, v in kit.items() if not v]
     out += [f"kit.{k} {kit[k]!r} is not {why}" for k, (rx, why) in KIT_FORMS.items() if kit[k] and not rx.fullmatch(kit[k])]

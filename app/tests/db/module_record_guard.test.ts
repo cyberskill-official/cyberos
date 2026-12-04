@@ -4,9 +4,12 @@
 // record kind of a switchable module, and only those, carries the statement trigger; while SDD is off an insert, an update and a
 // delete of each of its record kinds is refused `[module:sdd:off]` (zero-row statements: the trigger is per statement, so the
 // refusal does not depend on any row), a request that reached a transition function stores nothing, and the core's record kinds
-// are untouched by the switch; the declared core writers (end_admission, the owner's handover, the restore path) still write;
-// a transaction marked with an undeclared name is refused; the mark lasts one transaction; only module_write_allowed reads it
-// and only the declared writers set it, each its own name, and nothing under src/ names it (no route sets it).
+// are untouched by the switch; the declared core writers still write: the functions (end_admission, the owner's handover) by
+// their mark, the owner sessions (the restore, the upgrade) by the session's role being the tables' owner (revision v0.26.1);
+// a transaction marked with an undeclared name, or an owner session's name without the owner's role, is refused; the mark lasts
+// one transaction; only module_write_allowed reads it and only the declared function writers set it, each its own name, and
+// nothing under src/ names it (no route sets it). The refusals run under service_role, as a route's request does (PostgREST sets
+// that role); the login role here (a superuser on PGlite, the owner on staging) is the owner session the guard accepts.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -27,13 +30,21 @@ const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtem
 const APP = join(__dirname, "../..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 /** Each function of the snapshot with its final definition (the snapshot prints one per name). */
-const functionBodies = new Map([...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$;/gm)].map((m) => [m[1], m[2]]));
+/** Every function of the snapshot, overloads included, as (name, header, body): the header runs from the arguments to the body
+ *  (its clauses: SECURITY DEFINER, SET ...). The scans below read these, so an overload is never hidden behind its namesake
+ *  (review round 9, L1). */
+const functionDefs = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(([\s\S]*?)\$function\$([\s\S]*?)\$function\$;/gm)]
+  .map((m) => ({ name: m[1], header: m[2], body: m[3] }));
+const functionPairs = functionDefs.map((d) => [d.name, d.body] as [string, string]);
+/** By name, for the functions that have one definition (the checks below that name a function read it here). */
+const functionBodies = new Map(functionPairs);
 const CORE = MODULES.find((m) => m.id === "core")!;
 const declaredKinds = MODULES.flatMap((m) => m.recordKinds.map((k) => ({ record_kind: k, module: m.id }))).sort((a, b) => a.record_kind.localeCompare(b.record_kind));
 const switchableKinds = MODULES.filter((m) => m.switchable).flatMap((m) => m.recordKinds).sort();
 const OFF = /ERR_UNPROCESSABLE: \[module:sdd:off\] this module is off on this installation/;
 
 let db: Db; let project: string;
+const asService = <T>(fn: () => Promise<T>) => asRole(db, "service_role", fn);
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
 const setSdd = async (s: "on" | "off") => q(`select set_module_state('sdd', $1, $2, $3)`, [s, U.stephen, randomUUID()]);
 /** For each table, one column a plain insert may name (not generated, not an always-identity). */
@@ -43,6 +54,13 @@ const zeroRow = (t: string) => {
   const c = insertable.get(t)!;
   return [`insert into public."${t}" ("${c}") select "${c}" from public."${t}" where false`,
     `update public."${t}" set "${c}" = "${c}" where false`, `delete from public."${t}" where false`];
+};
+/** The privileges each zeroRow statement needs (it reads the column it writes): where service_role lacks one, PostgreSQL refuses
+ *  the statement before any trigger runs. */
+const NEEDS = [["insert", "select"], ["update", "select"], ["delete"]] as const;
+const serviceHolds = async (t: string, privs: readonly string[]) => {
+  for (const p of privs) if (!(await q<{ ok: boolean }>(`select has_table_privilege('service_role', $1, $2) as ok`, [`public."${t}"`, p]))[0].ok) return false;
+  return true;
 };
 
 beforeAll(async () => {
@@ -65,9 +83,10 @@ describe("the database's declaration equals the file (AC-85; DEC-248 clause 1)",
     expect(tables).toEqual([...inDb, ...CORE.recordKinds].sort((a, b) => a.localeCompare(b)));
     expect(tables).toEqual(declaredKinds.map((k) => k.record_kind));
   });
-  it("module_core_writers holds exactly the core's declared writers, by name and what each does", async () => {
-    expect(await q(`select name, does from module_core_writers order by name`))
-      .toEqual([...(CORE.coreWriters ?? [])].map((w: CoreWriter) => ({ name: w.name, does: w.does })).sort((a, b) => a.name.localeCompare(b.name)));
+  it("module_core_writers holds exactly the core's declared writers, by name, what each does and its kind", async () => {
+    expect(await q(`select name, does, kind from module_core_writers order by name`))
+      .toEqual([...(CORE.coreWriters ?? [])].map((w: CoreWriter) => ({ name: w.name, does: w.does, kind: w.by })).sort((a, b) => a.name.localeCompare(b.name)));
+    expect((CORE.coreWriters ?? []).filter((w) => w.by === "owner session").map((w) => w.name).sort()).toEqual(["restore", "upgrade"]);
   });
   it("the modules the table may name are the switchable ids of the declaration", async () => {
     const def = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'module_record_kinds_module_check'`))[0].d;
@@ -98,14 +117,29 @@ describe("while SDD is off its record kinds refuse every write; the core's do no
   it("SDD on: the zero-row insert, update and delete of every record kind pass", async () => {
     for (const t of declaredKinds.map((k) => k.record_kind)) for (const s of zeroRow(t)) await expect(q(s), s).resolves.toBeDefined();
   });
-  it("SDD off: each of SDD's record kinds refuses insert, update and delete [module:sdd:off]; each of the core's passes", async () => {
+  it("SDD off, under service_role: each of SDD's record kinds refuses insert, update and delete [module:sdd:off]; each of the core's passes", async () => {
+    const holds = new Map<string, boolean>();
+    for (const { record_kind: t } of declaredKinds) for (const [i, need] of NEEDS.entries()) holds.set(`${t} ${i}`, await serviceHolds(t, need));
+    await setSdd("off");
+    let refusedOff = 0;
+    try {
+      await asService(async () => {
+        for (const { record_kind: t, module } of declaredKinds)
+          for (const [i, s] of zeroRow(t).entries()) {
+            if (!holds.get(`${t} ${i}`)) await expect(q(s), s).rejects.toThrow(/permission denied/);   // refused before any trigger
+            else if (module === "sdd") { await expect(q(s), s).rejects.toThrow(OFF); refusedOff++; }
+            else await expect(q(s), s).resolves.toBeDefined();
+          }
+      });
+    } finally { await setSdd("on"); }
+    expect(refusedOff).toBeGreaterThan(declaredKinds.filter((k) => k.module === "sdd").length);   // most of SDD's statements reach the guard
+  });
+  it("SDD off: the owner's role (the restore's and the upgrade's session) writes every record kind; it owns every guarded table", async () => {
+    expect(await q(`select c.relname as t from pg_class c join module_record_kinds k on ('public.' || k.record_kind)::regclass = c.oid
+        where not pg_has_role(session_user, c.relowner, 'MEMBER')`)).toEqual([]);
     await setSdd("off");
     try {
-      for (const { record_kind: t, module } of declaredKinds)
-        for (const s of zeroRow(t)) {
-          if (module === "sdd") await expect(q(s), s).rejects.toThrow(OFF);
-          else await expect(q(s), s).resolves.toBeDefined();
-        }
+      for (const { record_kind: t } of declaredKinds) for (const s of zeroRow(t)) await expect(q(s), s).resolves.toBeDefined();
     } finally { await setSdd("on"); }
   });
   it("a request that passed the route's guard before S switched off stores nothing: the transition is refused whole", async () => {
@@ -113,7 +147,9 @@ describe("while SDD is off its record kinds refuse every write; the core's do no
     const before = await q<{ p: number; l: number }>(`select (select count(*)::int from packages) as p, (select count(*)::int from request_log) as l`);
     try {
       const rid = randomUUID();
-      const err = await q(`select create_package($1, 'While off', $2, $3)`, [project, U.stephen, rid]).catch((e: Error) => e);
+      // through a security-definer function, as a route calls it: the definer's current_user (the owner) does not pass, the
+      // session's role (service_role) decides (ADR-014 point 4; review round 1, M1)
+      const err = await asService(() => q(`select create_package($1, 'While off', $2, $3)`, [project, U.stephen, rid])).catch((e: Error) => e);
       expect(err).toBeInstanceOf(Error); expect((err as Error).message).toMatch(OFF);
       // the route maps it to 422 with the reason module_off and the module named (src/domain/errors.ts)
       expect(fromPostgres({ message: (err as Error).message })).toMatchObject({ code: "UNPROCESSABLE", reason: "module_off", module: "sdd" });
@@ -130,12 +166,13 @@ describe("the declared core writers write while SDD is off (ADR-014 point 4)", (
     await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, leaver, U.stephen]);
     await setSdd("off");
     try {
-      const r = (await q<{ r: Record<string, unknown> }>(`select end_admission($1, 'left the organization', $2, $3) as r`, [leaver, U.stephen, randomUUID()]))[0].r;
+      // under service_role, as the admission route calls it: its own mark passes it, not the owner's role (review round 8, H1)
+      const r = (await asService(() => q<{ r: Record<string, unknown> }>(`select end_admission($1, 'left the organization', $2, $3) as r`, [leaver, U.stephen, randomUUID()])))[0].r;
       expect(r).toMatchObject({ status: "ended", user_id: leaver, memberships_ended: 1 });
       expect(await q(`select count(*)::int as n from memberships where user_id = $1 and effective_to is null`, [leaver])).toEqual([{ n: 0 }]);
       // transaction-scoped: the next statement is no core writer's
       expect(await q(`select coalesce(current_setting('cyberos.core_write', true), '') as w`)).toEqual([{ w: "" }]);
-      await expect(q(zeroRow("memberships")[1])).rejects.toThrow(OFF);
+      await expect(asService(() => q(zeroRow("memberships")[1]))).rejects.toThrow(OFF);
     } finally { await setSdd("on"); }
   });
   // the owner identity check reads auth.users and auth.identities: PGlite's stand-in (as tests/ui/owner_handover.test.ts)
@@ -150,19 +187,34 @@ describe("the declared core writers write while SDD is off (ADR-014 point 4)", (
     }
     await setSdd("off");
     try {
-      expect((await q<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [next, U.stephen, randomUUID()]))[0].r.status).toBe("moved");
-      expect((await q<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [U.stephen, next, randomUUID()]))[0].r.status).toBe("moved");
+      // under service_role, as the handover route calls it (review round 8, H1)
+      expect((await asService(() => q<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [next, U.stephen, randomUUID()])))[0].r.status).toBe("moved");
+      expect((await asService(() => q<{ r: { status: string } }>(`select hand_over_org_admin($1, $2, $3) as r`, [U.stephen, next, randomUUID()])))[0].r.status).toBe("moved");
     } finally { await setSdd("on"); }
   });
-  it("a transaction marked with a declared writer's name writes; with any other name, or none, it is refused", async () => {
+  it("under service_role a transaction marked with a function writer's name writes; with an owner session's name, any other, or none, it is refused", async () => {
     await setSdd("off");
     try {
       const upd = zeroRow("projects")[1];
-      await expect(db.exec(`select set_config('cyberos.core_write', 'end_admission', true); ${upd};`)).resolves.toBeDefined();
-      for (const name of ["someone", "END_ADMISSION", "restore ", "core"])
-        await expect(db.exec(`select set_config('cyberos.core_write', '${name}', true); ${upd};`), name).rejects.toThrow(OFF);
-      await expect(q(upd)).rejects.toThrow(OFF);   // the declared mark above lasted its own transaction only
+      await asService(async () => {
+        await expect(db.exec(`select set_config('cyberos.core_write', 'end_admission', true); ${upd};`)).resolves.toBeDefined();
+        // `restore` and `upgrade` are declared, but of kind owner session: a name alone never passes (revision v0.26.1)
+        for (const name of ["restore", "upgrade", "someone", "END_ADMISSION", "restore ", "core"])
+          await expect(db.exec(`select set_config('cyberos.core_write', '${name}', true); ${upd};`), name).rejects.toThrow(OFF);
+        await expect(q(upd)).rejects.toThrow(OFF);   // the declared mark above lasted its own transaction only
+      });
     } finally { await setSdd("on"); }
+  });
+  it("the owner-session way applies only while module_core_writers lists a writer of that kind (DEC-248 clause 1)", async () => {
+    const upd = zeroRow("projects")[1];
+    await withRollback(db, async () => {
+      await q(`insert into module_switches (module, state, set_by, request_id) values ('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+      await expect(q(upd)).resolves.toBeDefined();   // the owner's role, both owner-session writers listed
+      await q(`alter table module_core_writers disable trigger module_core_writers_immutable`);
+      await q(`delete from module_core_writers where kind = 'owner session'`);
+      await expect(q(upd)).rejects.toThrow(OFF);   // the same role, no such writer listed: refused (the last statement here)
+    });
+    expect(await q(`select name from module_core_writers where kind = 'owner session' order by name`)).toEqual([{ name: "restore" }, { name: "upgrade" }]);
   });
   it("no client role can write a record kind, read the declaration or call the acceptance; the declaration never changes", async () => {
     for (const role of ["anon", "authenticated"] as const)
@@ -171,7 +223,7 @@ describe("the declared core writers write while SDD is off (ADR-014 point 4)", (
       for (const t of ["module_record_kinds", "module_core_writers"])
         for (const priv of ["select", "insert", "update", "delete", "truncate"])
           expect((await q<{ ok: boolean }>(`select has_table_privilege($1, $2, $3) as ok`, [role, `public.${t}`, priv]))[0].ok, `${role} ${t} ${priv}`).toBe(false);
-    for (const fn of ["module_write_allowed(text)", "module_record_guard()"])
+    for (const fn of ["module_write_allowed(text, regclass)", "module_record_guard()"])
       for (const role of ["anon", "authenticated"])
         expect((await q<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, `public.${fn}`]))[0].ok, `${role} ${fn}`).toBe(false);
     for (const t of ["module_record_kinds", "module_core_writers"]) {
@@ -205,13 +257,13 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       expect(await read(`select module_state('sdd') as s`)).toEqual([{ s: "off" }]);
       expect(await read(`select count(*)::int as n from projects`)).toEqual(await (async () => (await source.query(`select count(*)::int as n from projects`)).rows)());
       expect(await read(`select count(*)::int as n from module_record_kinds`)).toEqual([{ n: switchableKinds.length }]);
-      // after the restore its mark is gone: the restored installation's SDD refuses as it did in the source
-      await expect(target.query(zeroRow("projects")[1])).rejects.toThrow(OFF);
+      // after the restore its mark is gone: the restored installation's SDD refuses a request's write as it did in the source
+      await expect(asRole(target, "service_role", () => target.query(zeroRow("projects")[1]))).rejects.toThrow(OFF);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
-  it("the script's declared path is the file that marks its load", () => {
+  it("the script's declared path is the file that marks its load (an owner session: the mark changes nothing the trigger decides)", () => {
     const w = (CORE.coreWriters ?? []).find((x) => x.name === "restore");
-    expect(w).toMatchObject({ by: "script", path: "installer/restore-export.mjs" });
+    expect(w).toMatchObject({ by: "owner session", path: "installer/restore-export.mjs" });
     expect(readFileSync(join(APP, "installer/restore-export.mjs"), "utf8")).toMatch(/await db\.query\("begin"\);[\s\S]{0,400}set_config\('cyberos\.core_write', \$1, true\)", \[CORE_WRITER\]\)/);
   });
 });
@@ -223,23 +275,75 @@ describe("only the declared writers set the mark and only the acceptance reads i
     // one other reader, by name and for one writer only: the GOD acts' guard lets the restore of a backup, the declared core writer
     // `restore`, load acts in any state (migration 0148; ADR-014 point 4; T-GOD02-03 review round 1, H1), and only in a session of
     // the table owner's role, never by the name alone (review round 2, H-A), and while `restore` is a declared core writer (round 3,
-    // L3). Pending the merge with T-MOD01-03's rework (impl/sdd-mod-01): that rework puts its owner-session check inline in
-    // module_write_allowed and its version of this test names module_write_allowed as the one reader. At the merge, either one
-    // owner-session function is added that both guards call, or god_acts_guard stays a named second reader and that test is amended.
+    // L3). At the merge with T-MOD01-03's rework (owner-session check inline in module_write_allowed), god_acts_guard stays a named
+    // second reader and this test names both; no shared owner-session function was added
     expect(readers.sort()).toEqual(["god_acts_guard", "module_write_allowed"]);
     const god = functionBodies.get("god_acts_guard")!;
     expect(god.split(`current_setting('${FLAG}'`).length - 1).toBe(1);
     expect(god.replace(/\s+/g, " ")).toContain(`if current_setting('${FLAG}', true) = 'restore' and pg_has_role(coalesce(nullif(current_setting('role'), 'none'), session_user::text)::name, (select c.relowner from pg_class c where c.oid = tg_relid), 'member') then if exists (select 1 from public.module_core_writers w where w.name = 'restore') then return new; end if; end if;`);
-    expect(functionBodies.get("module_record_guard")).toMatch(/if not module_write_allowed\(v_module\) then/);
+    expect(functionBodies.get("module_record_guard")).toMatch(/if not module_write_allowed\(v_module, tg_relid\) then/);
     expect(functionBodies.get("module_record_guard")).not.toContain(FLAG);
+    // the owner-session way reads the session's role (the role setting, else the login role) and the guarded table's owner
+    const allowed = functionBodies.get("module_write_allowed")!;
+    expect(allowed).toContain(`coalesce(nullif(current_setting('role'), 'none'), session_user)`);
+    expect(allowed).toMatch(/kind = 'owner session'\)\s+and pg_has_role\(v_role, \(select relowner from pg_class where oid = p_table\), 'MEMBER'\)/);
+    expect(allowed).toMatch(/name = v_writer and kind = 'function'/);
   });
   it("the functions that set the mark are the declared function writers, each with its own name as a literal, nothing else", () => {
-    const setters = [...functionBodies].filter(([, b]) => b.includes(FLAG) && !b.includes(`current_setting('${FLAG}'`));
+    const setters = functionPairs.filter(([, b]) => b.includes(FLAG) && !b.includes(`current_setting('${FLAG}'`));
     expect(setters.map(([n]) => n).sort()).toEqual((CORE.coreWriters ?? []).filter((w) => w.by === "function").map((w) => w.name).sort());
     for (const [name, body] of setters) {
       const uses = body.split(FLAG).length - 1;
       expect([...body.matchAll(/set_config\('cyberos\.core_write', '([a-z_]+)', true\)/g)].map((m) => m[1]), name).toEqual(Array(uses).fill(name));
     }
+  });
+  it("every function of the snapshot is read as one (name, header, body), overloads included (review round 9, L1)", () => {
+    expect(functionDefs.length).toBe((snapshot.match(/^CREATE (?:OR REPLACE )?FUNCTION /gm) ?? []).length);
+    // each match is one function: its header holds its own RETURNS and LANGUAGE and runs into no other definition (review round 10, L3)
+    for (const d of functionDefs) {
+      expect(d.header, d.name).toMatch(/\bRETURNS\b[\s\S]*\bLANGUAGE\b/);
+      expect(d.header, d.name).not.toMatch(/CREATE (?:OR REPLACE )?FUNCTION/);
+    }
+    expect(functionDefs.some((d) => /SET search_path TO 'public'/.test(d.header))).toBe(true);   // a header's clauses are what is read
+    expect(functionDefs.some((d) => d.body.includes("pg_advisory_xact_lock_shared"))).toBe(true);
+  });
+  it("no function of the schema sets the session's role, which the owner-session way reads (review round 8, L2; round 9, L1 and L2)", () => {
+    // PostgreSQL refuses any change of the role inside a security-definer function, whatever the means; only a function that runs
+    // as its invoker can change it, by a statement, by set_config on the role setting, or by its own role clause. None may exist in
+    // any function, so no call moves a request to the owner's role. The probe strings are assembled so that privileges.test.ts's
+    // scan of the tests (F-09) does not read them as one.
+    // A set_config whose setting is not a literal could name the role, so none is allowed; the role setting quoted is the role
+    // (review round 10, L3).
+    // every set_config whose first argument is not one plain literal other than the role setting, the name quoted or not and
+    // spaced or not (review round 11, L-d)
+    const sets = /"?set_config"?\s*\(\s*(?!'(?!role')[a-z_.]+'\s*,)|\bset\s+(local\s+|session\s+)?"?role"?(?![a-z_])|\breset\s+"?role"?(?![a-z_])/i;
+    const sql = (b: string) => b.replace(/--.*$/gm, "");   // comments aside (module_write_allowed's names the statement)
+    expect(functionDefs.filter((d) => sets.test(sql(d.body))).map((d) => d.name)).toEqual([]);
+    expect(functionDefs.filter((d) => /\bSET\s+"?role"?(?![a-z_])/i.test(d.header)).map((d) => d.name)).toEqual([]);
+    expect(snapshot).not.toMatch(/\bALTER\s+FUNCTION\b[^;]*\bSET\s+role\b/i);
+    // dynamic SQL is what a text scan cannot read: the functions that run it are pinned, so a new one is read before it is added
+    // (export_snapshot, a security-definer function, which could not change the role, builds its reads of each table from the catalog;
+    // the GOD acts' functions of 0148, each security definer, read and lock the act's subject by its declared table name, and
+    // god_run_operation calls the declared core operation by name; pinned at the merge with SDD-GOD-02)
+    const dynamic = ["approve_god_act", "export_snapshot", "god_dependents", "god_run_operation", "god_statement", "god_subject_project", "god_subject_sha256", "propose_god_act"];
+    expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
+    for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
+    // the scan is not blind
+    const r = "ro" + "le";
+    expect(sets.test(`perform set_config('${r}', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`set local ${r} postgres;`)).toBe(true);
+    expect(sets.test(`reset ${r};`)).toBe(true);
+    expect(sets.test(`set "${r}" to postgres;`)).toBe(true);
+    expect(sets.test(`set local "${r}" postgres;`)).toBe(true);
+    expect(sets.test(`perform set_config(v_setting, 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform set_config( '${r}', 'postgres', true);`)).toBe(true);
+    const sc = "set_" + "config";
+    expect(sets.test(`perform ${sc} ('${r}', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform ${sc}('ro' || 'le', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform "${sc}"('${r}', 'postgres', true);`)).toBe(true);
+    expect(sets.test(`perform set_config('cyberos.core_write', 'x', true);`)).toBe(false);
+    expect(sets.test(`update users set ${r}s = 1;`)).toBe(false);
+    expect(sets.test(sql(`-- what set ${r} sets`))).toBe(false);
   });
   it("nothing the application serves names the mark in its code (comments aside): no route, page or job can set it", () => {
     const hits: string[] = [];
@@ -250,26 +354,48 @@ describe("only the declared writers set the mark and only the acceptance reads i
   });
 });
 
-// review round 1, L2: TRUNCATE is a write too. No client role holds it (0064), so only the database's owner can try; the trigger
-// refuses it while the module is off, except in the staging reset (tests/db.ts), which empties every table whatever the switch says
-describe("a TRUNCATE of an off module's record kind is refused, outside the staging reset", () => {
+// review round 1, L2: TRUNCATE is a write too. Revision v0.26.1 (review rounds 2 to 5, M-1): the owner's role passes the module
+// guard by the owner-session way (forbid_truncate still refusing on the tables 0064 and 0073 guard), the staging reset included;
+// any other role is refused, by the guard or by PostgreSQL before it (privilege, foreign key), whatever cyberos.staging_reset says
+describe("a TRUNCATE of an off module's record kind passes for the owner's role only", () => {
   /** SDD's kinds no foreign key references and no other trigger guards against TRUNCATE: what reaches module_record_guard alone. */
   const leaves = async () => (await q<{ t: string }>(`select k.record_kind as t from module_record_kinds k where k.module = 'sdd'
       and not exists (select 1 from pg_constraint f where f.contype = 'f' and f.confrelid = ('public.' || k.record_kind)::regclass)
       and not exists (select 1 from pg_trigger g join pg_proc p on p.oid = g.tgfoid where g.tgrelid = ('public.' || k.record_kind)::regclass
                       and (g.tgtype::int & 32) <> 0 and p.proname <> 'module_record_guard')
     order by 1`)).map((r) => r.t);
-  it("SDD off: each such kind refuses TRUNCATE [module:sdd:off] and keeps its rows; SDD on, and the staging reset while off, pass", async () => {
+  const rows = async (t: string) => (await q<{ n: number }>(`select count(*)::int as n from public."${t}"`))[0].n;
+  it("SDD off, under service_role: every guarded table's TRUNCATE is refused and leaves it unchanged, cyberos.staging_reset on or not", async () => {
+    const before = new Map<string, number>();
+    for (const t of switchableKinds) before.set(t, await rows(t));
+    await setSdd("off");
+    try {
+      for (const t of switchableKinds)
+        for (const reset of [false, true]) {
+          const err = await asService(async () => {
+            const e = await db.exec(`begin; ${reset ? "set local cyberos.staging_reset = 'on'; " : ""}truncate public."${t}";`).then(() => null, (x: Error) => x);
+            await db.exec("rollback");   // ends the transaction, refused or not, so asRole can reset the role
+            return e;
+          });
+          expect(err, `${t} reset=${reset}`).toBeInstanceOf(Error);   // by the module guard or by PostgreSQL before it: not asserted which
+        }
+    } finally { await setSdd("on"); }
+    for (const t of switchableKinds) expect(await rows(t), t).toBe(before.get(t));
+  });
+  it("SDD off: the owner's role passes the module guard for each kind it alone guards, with or without the staging setting", async () => {
     const kinds = await leaves();
     expect(kinds.length).toBeGreaterThan(0);
-    for (const t of kinds) {
-      await setSdd("off");
-      try {
-        await expect(q(`truncate public."${t}"`), t).rejects.toThrow(OFF);
+    await setSdd("off");
+    try {
+      for (const t of kinds) {
+        await expect(db.exec(`begin; truncate public."${t}"; rollback;`), t).resolves.toBeDefined();
         await expect(db.exec(`begin; set local cyberos.staging_reset = 'on'; truncate public."${t}"; rollback;`), t).resolves.toBeDefined();
-      } finally { await db.exec("rollback").catch(() => undefined); await setSdd("on"); }
-      await expect(db.exec(`begin; truncate public."${t}"; rollback;`), t).resolves.toBeDefined();
-    }
+      }
+    } finally { await db.exec("rollback").catch(() => undefined); await setSdd("on"); }
+  });
+  it("the guard keeps no exit of its own for the staging reset", () => {
+    expect(functionBodies.get("module_record_guard")).not.toContain("staging_reset");
+    expect(functionBodies.get("module_write_allowed")).not.toContain("staging_reset");
   });
 });
 
@@ -277,8 +403,9 @@ describe("a TRUNCATE of an off module's record kind is refused, outside the stag
 // the drafts route); while SDD is off a restrictive policy hides every row of each SDD kind from that session
 describe("while SDD is off a member's own session reads no row of SDD's record kinds (REQ-MOD-04)", () => {
   it("every switchable record kind carries one restrictive SELECT policy for authenticated, asking module_readable for its module", async () => {
+    // roles is name[]: node-postgres has no parser for it (OID 1003) and hands back the text '{authenticated}'; as text[] it parses
     const rows = await q<{ t: string; name: string; permissive: string; roles: string[]; cmd: string; qual: string }>(`select tablename as t, policyname as name,
-      permissive, roles, cmd, qual from pg_policies where schemaname = 'public' and policyname like '%\\_module\\_readable' order by tablename`);
+      permissive, roles::text[] as roles, cmd, qual from pg_policies where schemaname = 'public' and policyname like '%\\_module\\_readable' order by tablename`);
     expect(rows.map((r) => r.t)).toEqual(switchableKinds);
     const moduleOf = new Map(declaredKinds.map((k) => [k.record_kind, k.module]));
     for (const r of rows) {
@@ -354,21 +481,21 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     await withRollback(db, async () => {
       await q(`insert into module_switches (module, state, set_by, request_id) values ('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
       await db.exec(`select set_config('cyberos.core_write', 'end_admission', true)`);
-      await q(`update memberships set effective_to = effective_to where false`);
+      await asService(() => q(`update memberships set effective_to = effective_to where false`));   // passes by the mark alone
       expect(await held("module:switch")).toEqual([{ mode: "ShareLock" }]);
     });
   });
   it("the guard takes the lock before it reads the state; set_profile_enabled before it reads SDD's; only the switch takes it exclusively", () => {
     const guard = functionBodies.get("module_record_guard")!;
     expect(takes(guard)).toEqual(["pg_advisory_xact_lock_shared module:switch"]);
-    expect(guard.indexOf("pg_advisory_xact_lock_shared")).toBeLessThan(guard.indexOf("module_write_allowed(v_module)"));
+    expect(guard.indexOf("pg_advisory_xact_lock_shared")).toBeLessThan(guard.indexOf("module_write_allowed(v_module, tg_relid)"));
     const profile = functionBodies.get("set_profile_enabled")!;
     expect(takes(profile)).toEqual(["pg_advisory_xact_lock_shared module:switch"]);
     expect(profile.indexOf("pg_advisory_xact_lock_shared")).toBeLessThan(profile.indexOf("module_state('sdd')"));
     const sw = functionBodies.get("set_module_state")!;
     expect(takes(sw)).toEqual(["pg_advisory_xact_lock module:switch"]);
     expect(sw.indexOf("pg_advisory_xact_lock")).toBeLessThan(sw.indexOf("module_state(p_module)"));
-    expect([...functionBodies].filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
+    expect(functionPairs.filter(([, b]) => b.includes("'module:switch'")).map(([n]) => n).sort())
       .toEqual(["module_record_guard", "set_module_state", "set_profile_enabled"]);
   });
   it("lock order: set_module_state takes the switch's lock before it publishes (the stream's lock); publish_event never takes the switch's", () => {
@@ -385,7 +512,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     // publish_event: the stream's lock only, so it is always the last one a transaction takes
     expect(keys(functionBodies.get("publish_event")!)).toEqual(["module:events"]);
     // no function takes the stream's lock and then the switch's
-    for (const [name, body] of functionBodies) {
+    for (const [name, body] of functionPairs) {
       const k = keys(body);
       if (k.includes("module:events") && k.includes("module:switch")) expect(k.indexOf("module:switch"), name).toBeLessThan(k.indexOf("module:events"));
     }
@@ -424,13 +551,14 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     const x = randomUUID();
     await q(`insert into users (id, email, admitted_at) values ($1, 'switch.race.a@example.test', now())`, [x]);
     try {
-      await withSessions(db, 2, async ([writer, owner]) => {
+      // the writer runs as a route's request does (service_role); the switch as the login role, as set_module_state's tests do
+      await withSessions(db, 1, async ([owner]) => withSessions(db, 1, async ([writer]) => {
         await writer.query("begin");
         await writer.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, x, U.stephen]);   // past the guard
         const off = owner.query(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
         expect(await waitsOnAdvisory(owner.pid)).toBe(true);   // the switch waits for the writer
         await writer.query("commit"); await off;
-      });
+      }, { role: "service_role" }));
       expect(await q(`select count(*)::int as n from memberships where user_id = $1 and effective_to is null`, [x])).toEqual([{ n: 1 }]);
       const seq = await switched("off");
       expect(await sddAfter(seq)).toBe(0);
@@ -443,7 +571,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     const x = randomUUID();
     await q(`insert into users (id, email, admitted_at) values ($1, 'switch.race.b@example.test', now())`, [x]);
     try {
-      await withSessions(db, 2, async ([owner, writer]) => {
+      await withSessions(db, 1, async ([owner]) => withSessions(db, 1, async ([writer]) => {
         await owner.query("begin");
         await owner.query(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
         await writer.query("begin");
@@ -454,7 +582,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
         const err = await write;
         expect(err?.message).toMatch(OFF);
         await writer.query("rollback");
-      });
+      }, { role: "service_role" }));
       expect(await q(`select count(*)::int as n from memberships where user_id = $1`, [x])).toEqual([{ n: 0 }]);
       expect(await sddAfter(await switched("off"))).toBe(0);
     } finally { await setSdd("on"); }

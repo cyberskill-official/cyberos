@@ -27,7 +27,7 @@ vi.mock("@/db/server", () => {
 });
 import Help from "@/app/help/page";
 import { MODULES } from "@/domain/modules";
-import { TERMS, termId } from "@/ui/terms";
+import { OWN_MODULE_SCREEN, TERMS, termId } from "@/ui/terms";
 import { helpShows, helpTerms, termListed } from "@/ui/help";
 import { ROLES } from "@/ui/roles";
 import { Term } from "@/ui/Term";
@@ -123,8 +123,13 @@ describe("help lists the terms of the modules that are on (AC-MOD-01)", () => {
     for (const sdd of ["off", null] as const) { expect(markup(sdd), String(sdd)).toBe("Organization"); expect(termListed({ sdd }, "Organization")).toBe(false); }
     expect(markup("on")).toBe(`<a title="${ORG_TERM.explain.replace(/'/g, "&#x27;")}" href="/help#term-organization">Organization</a>`);
     expect(termListed({ sdd: "on" }, "Organization")).toBe(true);
-    // a module's own screen passes no states: a link, as before
-    expect(renderToStaticMarkup(Term({ children: "Organization" }))).toContain('href="/help#term-organization"');
+    // a module's own screen passes no states but OWN_MODULE_SCREEN: a link, as before
+    expect(renderToStaticMarkup(Term({ children: "Organization", offered: OWN_MODULE_SCREEN }))).toContain('href="/help#term-organization"');
+    // given neither states nor offered, nothing is offered: the title takes the core-only form (fail closed; review round 10, L1)
+    const owner = TERMS.find((t) => t.term === "Organization owner")!;
+    const title = (h: string) => h.match(/title="([^"]*)"/)![1].replace(/&#x27;/g, "'");
+    expect(title(renderToStaticMarkup(Term({ children: "Organization owner" })))).toBe(owner.alone!.explain);
+    expect(title(renderToStaticMarkup(Term({ children: "Organization owner", offered: OWN_MODULE_SCREEN })))).toBe(owner.explain);
   });
   it("evolve declares no term, so switching it on or off changes nothing help lists", async () => {
     const off = listed(await html());

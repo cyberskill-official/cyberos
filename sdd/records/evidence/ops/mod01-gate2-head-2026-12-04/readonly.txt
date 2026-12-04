@@ -1,0 +1,29 @@
+GUARD PASSED: HEAD a074518b37a081e8c47669411b7b0b4b93bf2bb5; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+Supabase CLI 2.119.0 460ed2c417614cc9dfb21f11049b887316349cbc46159bc0469b24ed50613f62
+43ff488a4eaf95a8cfd2d51a19bff151ae76919ae47519a7a40a853004dc6a5f  0143_module_switch.sql
+415fa2427efe7890621723bb3d2ad50b4b99e5550eaec87af64b05d4aa9eb737  0144_module_record_guards.sql
+74c14dbe7283a5fde4f849c68dddb835dd88a5e7595284684e8f7a20434f534e  0145_module_events.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 145, latest 0145
+
+public functions executable by anon or authenticated: 2
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+  ok   module_readable(p_module text) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 86 tables, non-empty only):
+  module_core_writers: 4
+  module_record_kinds: 64
+  org_policy: 1
+  total rows: 69
+project names: none
+
+RESULT: privileges and RLS as expected
+READONLY CLEAN: 0145; is_member_here, module_readable for authenticated only; nothing written

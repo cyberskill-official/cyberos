@@ -8,21 +8,31 @@
 --                       forbid_truncate), no privilege for any client or the service role; read by module_record_guard. It holds
 --                       no core kind, so the recovery export, which copies it, names no table that no copy may hold (provider_keys,
 --                       0118).
--- module_core_writers   the declared core writers (modules.ts, the core's coreWriters): the names a transaction may be marked with,
---                       so that a module's record kinds are written while it is off (ADR-014 point 4). Tested equal to the file.
---                       end_admission ends a person's admission, hand_over_org_admin is the owner's handover, and `restore` is the
---                       restore path (installer/restore-export.mjs, which marks its own load transaction; see below). Same
---                       protection as module_record_kinds.
+-- module_core_writers   the declared core writers (modules.ts, the core's coreWriters), each with its kind (ADR-014 points 1 and
+--                       4; revision v0.26.1): what may write a module's record kinds while it is off. Tested equal to the file.
+--                       Kind `function`: end_admission ends a person's admission, hand_over_org_admin is the owner's handover; each
+--                       marks its own transaction with its name. Kind `owner session`: `restore` (installer/restore-export.mjs)
+--                       and `upgrade` (the upgrade's migrations, pushed by installer/apply.mjs through the Supabase CLI), accepted
+--                       by the session's role, never by a name. Same protection as module_record_kinds.
 -- module_write_allowed  the one function that says whether a write of a module's record kinds is accepted now: the module is on
---                       (module_state, the one state function), or the transaction is marked `cyberos.core_write = <name>` with a
---                       name module_core_writers lists. Any other name, or none, is refused. SDD-GOD-02 (migration 0149, T-GOD02)
---                       adds its one further case here and nowhere else: a GOD act that sets the switch aside is applying in the
---                       transaction (ADR-014 point 4, ADR-016).
+--                       (module_state, the one state function); or the transaction is marked `cyberos.core_write = <name>` with a
+--                       name module_core_writers lists with kind `function`; or, while the table lists a writer of kind
+--                       `owner session`, the session's role is a member of the role that owns the guarded table. The session's
+--                       role is the `role` setting, which SET ROLE sets, or the login role (session_user) when none is set; a
+--                       security-definer function changes neither, and PostgreSQL refuses SET ROLE inside one. PostgREST logs in
+--                       as authenticator and sets the role service_role for each request, and the deployed application holds no
+--                       owner credential, so no request takes the owner's role; a name alone, `restore` or `upgrade` included, is
+--                       refused like any other. Every other case is refused. SDD-GOD-02 (migration 0149, T-GOD02) adds its one
+--                       further case here and nowhere else: a GOD act that sets the switch aside is applying in the transaction
+--                       (ADR-014 point 4, ADR-016).
 -- module_record_guard   the trigger: BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE, FOR EACH STATEMENT, on every declared record
 --                       kind of a switchable module (`<table>_module_guard`), so module_state is read once per statement. While
 --                       the table's module is off and module_write_allowed refuses, it raises `ERR_UNPROCESSABLE:
 --                       [module:<id>:off]` (code module_off; AC-85) and nothing is stored, so a request that passed the route's
---                       guard before S switched off stores nothing. A TRUNCATE passes in the staging reset only (as forbid_truncate).
+--                       guard before S switched off stores nothing. A TRUNCATE is a write like any other: the owner's role
+--                       passes (forbid_truncate still applies where 0064 and 0073 put it), any other role is refused. The guard
+--                       keeps no exit of its own for the staging suite's reset, which runs as the owner's role and passes by the
+--                       owner-session way (revision v0.26.1).
 --                       The core's record kinds carry no such trigger (ADR-014 point 6). Before it reads the state it takes the
 --                       switch's advisory lock `module:switch` shared, held to commit (review round 2, H1): set_module_state takes
 --                       it exclusively, so a switch waits until every transaction that has written a switchable module's record
@@ -47,13 +57,17 @@
 -- org_admin_view        admission and the people through them; their project parts are SDD's records and are read only while
 --                       SDD is on (module_state), an empty list otherwise. Otherwise each is its latest definition, unchanged.
 --
--- The core writers' flag. end_admission and hand_over_org_admin set `cyberos.core_write` to their own name with
--- set_config(..., true): the setting lasts until their transaction ends, and the route that calls them runs one function per
--- transaction (PostgREST). Both are granted to service_role only and set the flag themselves, after the maintenance guard; nothing
--- a route can call takes a flag as an argument, and the setting is not exposed through PostgREST, so no route sets it. The
--- restore path is the installer's script, which connects as the database's owner and loads every table in one transaction with
--- session_replication_role = replica, under which no ordinary trigger fires, this one included; it also marks that transaction
--- `restore` (set_config(..., true)) so its writes are a declared core writer's under any trigger mode. hand_over_org_admin writes
+-- The core writers. end_admission and hand_over_org_admin set `cyberos.core_write` to their own name with set_config(..., true):
+-- the setting lasts until their transaction ends, and the route that calls them runs one function per transaction (PostgREST).
+-- Both are granted to service_role only and set the flag themselves, after the maintenance guard; nothing a route can call takes a
+-- flag as an argument, and the setting is not exposed through PostgREST, so no route sets it. The restore and the upgrade are the
+-- operator's scripts, which log in with the database password the operator holds as the role that owns the tables and set no
+-- other role, so module_write_allowed accepts their writes by the owner's role (revision v0.26.1). The restore loads every table in
+-- one transaction with session_replication_role = replica, under which no ordinary trigger fires, this one included, and marks
+-- that transaction `restore`, which changes nothing the trigger decides. The upgrade's apply step pushes the release's migrations
+-- through the pinned Supabase CLI, which opens its own transactions, so it sets no mark: its session's role is what is accepted.
+-- The owner's other sessions (the provider's SQL editor, psql), a superuser's, and any job the owner schedules in the database pass
+-- the same way; each can disable any trigger already (plan section 22, residual risks). hand_over_org_admin writes
 -- no SDD record kind today (move_org_admin writes org_admins, installation_decisions and installation_settings, all the core's):
 -- its flag is the approved text's (ADR-014 point 4) and changes nothing it does now. Both functions are otherwise their latest
 -- definitions (end_admission of 0116, hand_over_org_admin of 0110 with the lock 0135 added): same signatures, grants, checks,
@@ -68,7 +82,8 @@ revoke all on module_record_kinds from public, anon, authenticated, service_role
 
 create table module_core_writers (
   name text primary key,
-  does text not null
+  does text not null,
+  kind text not null check (kind in ('function', 'owner session'))   -- how module_write_allowed accepts it (revision v0.26.1)
 );
 alter table module_core_writers enable row level security;
 revoke all on module_core_writers from public, anon, authenticated, service_role;
@@ -90,10 +105,11 @@ insert into module_record_kinds (record_kind, module) values
   ('pairing_codes', 'sdd'), ('pairing_failures', 'sdd'), ('project_profiles', 'sdd'), ('inference_jobs', 'sdd'),
   ('allowance_reservations', 'sdd'), ('sent_notices', 'sdd'), ('notice_observations', 'sdd'), ('person_notice_settings', 'sdd');
 
-insert into module_core_writers (name, does) values
-  ('end_admission', 'ending a person''s admission'),
-  ('hand_over_org_admin', 'the organization owner''s handover'),
-  ('restore', 'the restore of a backup');
+insert into module_core_writers (name, does, kind) values
+  ('end_admission', 'ending a person''s admission', 'function'),
+  ('hand_over_org_admin', 'the organization owner''s handover', 'function'),
+  ('restore', 'the restore of a backup', 'owner session'),
+  ('upgrade', 'the upgrade''s migrations', 'owner session');
 
 -- written only by migrations: no row changes or goes, whatever the role (as the other immutable tables, 0064)
 create trigger module_record_kinds_immutable before update or delete on module_record_kinds for each row execute function forbid_change();
@@ -101,18 +117,26 @@ create trigger module_record_kinds_no_truncate before truncate on module_record_
 create trigger module_core_writers_immutable before update or delete on module_core_writers for each row execute function forbid_change();
 create trigger module_core_writers_no_truncate before truncate on module_core_writers for each statement execute function forbid_truncate();
 
-create or replace function module_write_allowed(p_module text) returns boolean
+create or replace function module_write_allowed(p_module text, p_table regclass) returns boolean
 language plpgsql stable security definer set search_path = public as $$
-declare v_writer text := nullif(current_setting('cyberos.core_write', true), '');
+declare
+  v_writer text := nullif(current_setting('cyberos.core_write', true), '');
+  -- the session's role: the `role` setting SET ROLE sets ('none' when none is), else the login role; a security-definer function
+  -- changes neither (revision v0.26.1)
+  v_role name := coalesce(nullif(current_setting('role'), 'none'), session_user)::name;
 begin
   if module_state(p_module) = 'on' then return true; end if;
-  -- a transaction a declared core writer marked (ADR-014 point 4); an undeclared name is refused
-  if v_writer is not null and exists (select 1 from module_core_writers where name = v_writer) then return true; end if;
+  -- a transaction a declared function writer marked (ADR-014 point 4); any other name, an owner session's included, is refused
+  if v_writer is not null and exists (select 1 from module_core_writers where name = v_writer and kind = 'function') then return true; end if;
+  -- an owner-session writer (the restore, the upgrade): the session's role is a member of the role that owns the guarded table;
+  -- the branch applies only while the declaration lists such a writer (DEC-248 clause 1)
+  if exists (select 1 from module_core_writers where kind = 'owner session')
+     and pg_has_role(v_role, (select relowner from pg_class where oid = p_table), 'MEMBER') then return true; end if;
   -- SDD-GOD-02 (migration 0149) adds here: a GOD act that sets the switch aside is applying in this transaction (ADR-016)
   return false;
 end $$;
-revoke execute on function module_write_allowed(text) from public, anon, authenticated;
-grant execute on function module_write_allowed(text) to service_role;
+revoke execute on function module_write_allowed(text, regclass) from public, anon, authenticated;
+grant execute on function module_write_allowed(text, regclass) to service_role;
 
 create or replace function module_record_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -122,16 +146,15 @@ begin
   if v_module is null then
     raise exception 'module_record_guard: % is not a declared record kind of a switchable module', tg_table_name;
   end if;
-  -- TRUNCATE (review round 1, L2): no client role holds the privilege (0064), so only the database's owner reaches here; the
-  -- staging reset (tests/db.ts) empties every table in one statement whatever the switch says, as forbid_truncate allows it
-  if tg_op = 'TRUNCATE' and current_setting('cyberos.staging_reset', true) = 'on' then return null; end if;
+  -- TRUNCATE (review round 1, L2) is decided as any write: the owner's role passes by the owner-session way, the staging reset
+  -- included, which runs as that role; no setting lets another role past (revision v0.26.1)
   -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
   -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
   -- after it waits for the switch's commit and reads its result. Lock order (review round 3, M-A): the GOD record's lock first
   -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
   -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
   perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
-  if not module_write_allowed(v_module) then
+  if not module_write_allowed(v_module, tg_relid) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
   end if;
@@ -182,7 +205,7 @@ grant execute on function device_token_valid(text) to service_role;
 -- set_profile_enabled (0140): disabling a profile ends its queued requests (expire_jobs, 0105), which writes inference_jobs, an
 -- SDD record kind; with SDD off there are no SDD requests to end and the write would be refused, so S could not disable a
 -- profile. It runs expire_jobs only while SDD is on (review round 1, H1); set_profile_enabled is not a declared core writer
--- (REQ-MOD-09 names three). Otherwise unchanged.
+-- (REQ-MOD-09 names four). Otherwise unchanged.
 create or replace function set_profile_enabled(p_profile uuid, p_enabled boolean, p_conditions_sha256 text, p_actor uuid, p_request_id uuid)
 returns jsonb
 language plpgsql security definer set search_path = public as $$

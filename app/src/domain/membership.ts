@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { GOD_CORE_CODES } from "./god";
+import { shownState } from "./modules";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function requireUuid(v: unknown, name: string): string {
@@ -136,13 +137,17 @@ export const ADMISSION_END_SDD_ACTS: Partial<Record<AdmissionEndRefusal, string>
   "evidence-reviewer": "designate a replacement",
 };
 /** A refusal's sentence, one sentence with one remedy (review round 4, L-1). `sddState` is SDD's state as the server answered it for
- *  this request (module_state; null when it could not be read): only while it is off does a refusal cleared by an SDD act lead
- *  with switching SDD on, then that act. */
+ *  this request (module_state; null when it could not be read). Unless SDD is on (the declared fallback, shownState: a state not
+ *  read is not on; T-MOD01-08 audit, L-3), a refusal cleared by an SDD act names SDD's switch before that act, since the act itself
+ *  would be refused: while SDD is off, switching it on; while its state is unread, that it could not be read and where to check
+ *  it, never that it is off (review round 10, L2). */
 export function admissionEndMessage(reason: AdmissionEndRefusal, sddState: "on" | "off" | null): string {
   const act = ADMISSION_END_SDD_ACTS[reason];
-  return sddState === "off" && act
-    ? `${ADMISSION_END_REFUSALS[reason].split(";")[0]}; switch SDD on, on the Organization screen's Modules tab, then ${act}`
-    : ADMISSION_END_REFUSALS[reason];
+  if (!act || shownState({ sdd: sddState }, "sdd") === "on") return ADMISSION_END_REFUSALS[reason];
+  const what = ADMISSION_END_REFUSALS[reason].split(";")[0];
+  return sddState === "off"
+    ? `${what}; switch SDD on, on the Organization screen's Modules tab, then ${act}`
+    : `${what}; whether SDD is on could not be read; check the Organization screen's Modules tab, then ${act}`;
 }
 export type AdmissionEndResult =
   | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; requests_ended: number; keys_removed: number }

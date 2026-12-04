@@ -88,7 +88,10 @@ export async function json(req: Request): Promise<Record<string, unknown>> {
 async function moduleGuard(req: Request): Promise<NextResponse | null> {
   const path = servedPath(req.url);
   const m: ModuleEntry | null = moduleOf(path, ["operations", "jobs"]);
-  if (!m || !m.switchable) return null;   // the core's, never guarded (ADR-014 point 6)
+  // fail closed (T-MOD01-08 audit, L-6): a path no declaration entry names is no module's, so it runs nothing (500); every route
+  // file matches exactly one entry (tests/modules_declaration.test.ts), so a request reaching here names a declared one
+  if (!m) throw new Error(`module guard: ${path} is no declared operation or job`);
+  if (!m.switchable) return null;   // the core's, never guarded (ADR-014 point 6)
   const job = m.jobs.some((p) => pathMatches(p, path));
   // sign-in first: an anonymous caller learns nothing of the module's state
   if (job) jobGate(req);   // the scheduler, else 401; a service identity 403 [job:scheduler_only], whatever the state (v0.26.2)

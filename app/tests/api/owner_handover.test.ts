@@ -130,8 +130,10 @@ describe("AC-64 the handover route", () => {
     expect((await q(`select is_admitted($1) as a`, [U.stephen])).rows[0].a).toBe(true);
   });
 
-  it("two handovers by the same S at once: one succeeds, the other is refused", async () => {
-    as(heir);   // the new owner, handing over twice at once (PGlite: one connection, so the two calls queue; tests/first_owner has the real-Postgres race)
+  it("two handovers by the same S sent together run one after the other through the harness: the first succeeds, the second is refused", async () => {
+    // the new owner, handing over twice. The harness queues its database calls in either mode (PGlite or the staging branch), so the
+    // two run in turn and this is no race; the real-Postgres race, two sessions, is tests/first_owner.test.ts:549 (review round 9, L3)
+    as(heir);
     const a = await person("next.a"); const b = await person("next.b");
     const rs = await Promise.all([post({ userId: a, requestId: rid() }), post({ userId: b, requestId: rid() })]);
     expect(rs.map((r) => r.status).sort()).toEqual([200, 403]);

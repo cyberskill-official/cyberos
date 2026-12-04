@@ -50,9 +50,12 @@ async function person(email: string, o: { verified?: boolean; anonymous?: boolea
   return id;
 }
 
-/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran). Only these tests make auth accounts on the
- *  subdomains of the synthetic domains (LSN-029): every address in tests/first_owner.test.ts and tests/api/first_owner.test.ts is
- *  on them, and only those are deleted, so a fixed address never collides with a leftover on the next run. */
+/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran). Only these tests, tests/api/owner_handover.test.ts
+ *  and tests/ui/owner_handover.test.ts make auth accounts on the subdomains of the synthetic domains (LSN-029): every address in
+ *  tests/first_owner.test.ts and tests/api/first_owner.test.ts is on them, the two owner_handover files add a random part to theirs
+ *  and delete them by id, and only addresses on these subdomains are deleted, so a fixed address never collides with a leftover on
+ *  the next run. Remotely tests/modules_core_only.test.ts makes auth accounts too, on its own domain (core-only.example.test), and
+ *  sweeps and deletes those itself. */
 const LEFTOVER_AUTH = `delete from auth.users where email ilike '%@first-owner.example.test' or email ilike '%@first-owner.elsewhere.test'`;
 let fresh = 0;
 /** The configured email for a case's sign-in. PGlite: the case variant given (accounts may share an email there). Remote: a new

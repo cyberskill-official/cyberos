@@ -11,7 +11,7 @@ import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
-import { MODULES, PART_OPERATIONS, shownState } from "@/domain/modules";
+import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
@@ -256,9 +256,10 @@ export default async function AdminPage(props?: AdminProps) {
           <p>Each module of this installation, on or off. Only you switch a module, and each change is recorded with you and the time. A module that is off keeps every record, and switching it on continues from what is stored.</p>
           {/* the state the server holds, per module; one whose state could not be read says so and offers no switch */}
           <ul aria-label="Modules">{switchable.map((m) => {
-            const name = m.fullName ? `${m.name} (${m.fullName})` : m.name; const s = states[m.id];
-            return s ? <li key={m.id}>{name}: <strong>{s}</strong> <ModuleSwitch id={m.id} name={m.name} state={s} /></li>
-              : <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>;
+            // the declared deciders (T-MOD01-08 audit, L-3): a state not read is hiddenWhy's "unread"; otherwise the state held
+            const name = moduleLabel(m);
+            return hiddenWhy(states, m)?.why === "unread" ? <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>
+              : <li key={m.id}>{name}: <strong>{shownState(states, m.id)}</strong> <ModuleSwitch id={m.id} name={m.name} state={shownState(states, m.id)} /></li>;
           })}</ul>
         </Panel>
       </section>

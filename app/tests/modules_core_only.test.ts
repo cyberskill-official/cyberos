@@ -1,6 +1,6 @@
 // T-MOD01-04 deciding evidence, the core alone (spec §24 REQ-MOD-05, AC-MOD-04; ADR-014 point 6; plan §6 row MOD-04): with `sdd`
 // off and `evolve` on, and with both off, the core works: a person signs in (the real callback, its users row and first-owner step
-// against PGlite), S admits a person and ends an admission (end_admission, the declared core writer, ends the SDD memberships), the
+// against the test database), S admits a person and ends an admission (end_admission, the declared core writer, ends the SDD memberships), the
 // Organization screen shows its core tabs (People, AI, Maintenance, Modules) with their content and no module-off statement, S adds
 // enables and disables an AI profile (set_profile_enabled skips expire_jobs, which writes SDD's inference_jobs, while SDD is off),
 // starts and ends recovery, and switches the modules through the Modules tab's route. EVOLVE's own screens are checked by revision
@@ -13,7 +13,7 @@ import { AUTH_COOKIE, FakeAuth, as, authEnv, boot, cookieHeader, ctx, makeSessio
 import { asRole, U } from "./db";
 import { refusalSentence } from "@/ui/refusal";
 
-// the routes and pages read the PGlite harness client; the sign-in callback alone (global flag) gets the real service client, whose
+// the routes and pages read the harness client against the test database; the sign-in callback alone (global flag) gets the real service client, whose
 // requests the stubbed fetch below answers against the same database, as tests/api/first_owner.test.ts does
 vi.mock("@/db/server", async (orig) => {
   const real = await orig<typeof import("@/db/server")>(); const fake = serverMock();
@@ -34,7 +34,14 @@ import { GET as projects } from "@/app/api/v1/projects/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const ORIGIN = "https://sdd.example.test";
+/** The sign-in identities' domain, used by this file alone: remotely its auth accounts are the ones afterAll deletes and the
+ *  next run's beforeAll sweeps (as tests/api/first_owner.test.ts does with its own; LSN-029). */
 const DOMAIN = "core-only.example.test";
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran), on this file's domain only. */
+const LEFTOVER_AUTH = `delete from auth.users where email ilike '%@${DOMAIN}'`;
+/** The auth accounts this run made, deleted remotely in afterAll. */
+const ids: string[] = [];
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
 const setState = (m: string, s: "on" | "off") => q(`select set_module_state($1, $2, $3, $4)`, [m, s, U.stephen, randomUUID()]);
 const states = async () => (await q<{ sdd: string; evolve: string }>(`select module_state('sdd') as sdd, module_state('evolve') as evolve`))[0];
@@ -72,7 +79,7 @@ function stubNetwork() {
   });
 }
 async function identity(email: string) {
-  const id = randomUUID();
+  const id = randomUUID(); ids.push(id);
   await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ($1, $2, now(), false)`, [id, email]);
   await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${id}`, id, JSON.stringify({ email, email_verified: true })]);
   return { id, email };
@@ -97,7 +104,9 @@ const SAVED = { domain: process.env.GOOGLE_WORKSPACE_DOMAIN };
 beforeAll(async () => {
   authEnv(); await boot(); as(U.stephen);
   process.env.GOOGLE_WORKSPACE_DOMAIN = DOMAIN;
-  await state.db!.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+  // hosted Supabase has the auth tables and grants no CREATE in its auth schema: the stand-ins are PGlite's alone
+  if (REMOTE) await q(LEFTOVER_AUTH);
+  else await state.db!.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
     is_anonymous boolean not null default false, role text default 'authenticated');
     create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
@@ -105,7 +114,9 @@ beforeAll(async () => {
 afterEach(() => { vi.restoreAllMocks(); as(U.stephen); });
 afterAll(async () => {
   if (SAVED.domain === undefined) delete process.env.GOOGLE_WORKSPACE_DOMAIN; else process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED.domain;
-  await setState("sdd", "on"); await setState("evolve", "off");
+  // the remote auth accounts go first: a setState that throws must not leave them behind
+  try { if (REMOTE && ids.length) await q(`delete from auth.users where id = any($1::uuid[])`, [ids]); }
+  finally { await setState("sdd", "on"); await setState("evolve", "off"); }
 });
 
 describe.each([
@@ -166,13 +177,16 @@ describe.each([
     expect(off).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
     expect(off.body.message).toBe("That person is the current approver of a project; switch SDD on, on the Organization screen's Modules tab, then appoint a replacement");
     expect(shown(off)).toBe(`${off.body.message}.`);
-    // SDD's state unread by the route (its module_state read fails): the refusal as with SDD on, never said as off
+    // SDD's state unread by the route (its module_state read fails): not on (shownState, the declared fallback; T-MOD01-08 audit,
+    // L-3), so the remedy leads with SDD's switch, since appointing a replacement alone could be refused; said as unread, never as
+    // off (review round 10, L2)
     const db = state.db!; const query = db.query.bind(db);
     db.query = (async (sql: string, p?: unknown[]) => /^select module_state\(p_module => \$1\) as r$/.test(sql) ? Promise.reject(new Error("connection terminated unexpectedly")) : query(sql, p)) as typeof db.query;
     try {
       const unread = await end();
       expect(unread).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
-      expect(shown(unread)).toBe(kept);
+      expect(unread.body.message).toBe("That person is the current approver of a project; whether SDD is on could not be read; check the Organization screen's Modules tab, then appoint a replacement");
+      expect(shown(unread)).toBe(`${unread.body.message}.`);
     } finally { db.query = query; }
     for (const r of [on, off]) expect(shown(r).split(/[.;] /).length, shown(r)).toBe(2);   // what happened; one remedy, no generic one
     expect(await q(`select admitted_at is not null as admitted from users where id = $1`, [approver])).toEqual([{ admitted: true }]);

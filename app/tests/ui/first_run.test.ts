@@ -6,9 +6,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { roleSentence } from "@/ui/roles";
-import { setupSteps } from "@/ui/FirstRun";
+import { FirstRun, setupSteps, type SetupView } from "@/ui/FirstRun";
 import { GATE_SCREEN, ROLES as ALL_ROLES, roleDoes } from "@/ui/roles";
 import { offeredIn } from "@/domain/modules";
 import { screenOff } from "@/ui/load";
@@ -79,18 +79,18 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(part(html, "organization")).toContain("1 person waits for admission.");
     expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
     expect(html).toContain('data-first-run="rule-override"');
-    expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!));
+    expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!, () => true));
     expect(html).toContain("its control stays in the detail of a screen where a gate is blocked.");
   });
   it("with SDD off, the owner's setup part gives the core-only sentence and no project step (review round 2, L1)", async () => {
     const off = (h: string) => h !== "/admin?tab=projects";
     const html = await render([], { owner: true, admin: { pending: [{}], projects: [] }, sdd: "off" });
     expect(part(html, "organization")).toContain(roleSentence("organization-owner", off));
-    expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner"));
+    expect(roleSentence("organization-owner", off)).not.toBe(roleSentence("organization-owner", () => true));
     expect(part(html, "organization")).not.toMatch(/project/i);
     // the owner's term is SDD's, so help does not list it: My work links no term while SDD is off (review round 4, M-1)
     expect(html).not.toMatch(/href="\/help#term-/);
-    expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner"));
+    expect(part(await render([], { owner: true, admin: { pending: [{}], projects: [] } }), "organization")).toContain(roleSentence("organization-owner", () => true));
   });
   it("with SDD off, the rule-override holder is told the right in its core-only form, naming no gate's screen (review round 3, L-C; review round 6, L2)", async () => {
     const html = await render([], { owner: true, god: true, admin: { pending: [], projects: [] }, sdd: "off" });
@@ -100,6 +100,18 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(html).not.toContain("where a gate is blocked");
     expect(offeredIn({ sdd: "on" }, GATE_SCREEN)).toBe(true);
     expect(offeredIn({ sdd: "off" }, GATE_SCREEN)).toBe(false);
+  });
+  it("FirstRun given no offered offers the core and no module's part: the core-only forms, the core's setup steps, none a module owns (fail closed; review round 10, L1; round 11, L-a)", () => {
+    const god = ALL_ROLES.find((r) => r.id === "rule-override")!;
+    const html = renderToStaticMarkup(createElement(FirstRun, { projects: undefined, god: true,
+      setup: { pending: [{}], projects: [] } as unknown as SetupView }));
+    expect(html).toContain(god.alone!.does);
+    expect(html).not.toContain("where a gate is blocked");
+    expect(part(html, "organization")).toContain(roleSentence("organization-owner", (h) => offeredIn({}, h)));
+    expect(part(html, "organization")).toContain('href="/admin#admission"');
+    expect(part(html, "organization")).toContain("1 person waits for admission.");
+    expect(part(html, "organization")).not.toContain("Every setup step is done.");
+    expect(part(html, "organization")).not.toMatch(/project/i);
   });
   it("SDD's state unread: My work hides the projects as for off, but says the state could not be read, with no module_off code (review round 3, L-E)", async () => {
     const html = await render([], { sdd: "maybe" });   // an answer outside on and off reads as unread (moduleStates)

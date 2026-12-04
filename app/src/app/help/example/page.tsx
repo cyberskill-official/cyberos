@@ -3,6 +3,7 @@ import { currentUserId } from "@/db/server";
 import { frameData } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { termUses } from "@/ui/terms";
 import { STAGES, primaryAction, stageOf, type Stage } from "@/ui/steps";
 import { ROLES, type RoleId } from "@/ui/roles";
@@ -39,7 +40,7 @@ export default async function Example({ searchParams }: { searchParams?: Promise
         <li key={id}><Link href={href(id, role.id)} aria-current={id === stage ? "page" : undefined}>{st.title}</Link></li>)}</ol></nav>
       <nav aria-label="Example role"><ul className="app-inline">{ROLES.map((r) =>
         <li key={r.id}><Link href={href(stage, r.id)} aria-current={r.id === role.id ? "page" : undefined}>{r.words}</Link></li>)}</ul></nav>
-      {words.length > 0 && <p>The words used here: {words.map((w, i) => <span key={w}>{i ? ", " : ""}<Term>{w}</Term></span>)}. <Link href={`/help?stage=${stage}#stage-${stage}`}>This stage in the journey</Link>.</p>}
+      {words.length > 0 && <p>The words used here: {words.map((w, i) => <span key={w}>{i ? ", " : ""}<Term offered={OWN_MODULE_SCREEN}>{w}</Term></span>)}. <Link href={`/help?stage=${stage}#stage-${stage}`}>This stage in the journey</Link>.</p>}
       <p data-example-action>Seen as {role.words}: {action ? `your main action at this stage is “${action}”.` : `nothing is yours to do at this stage${s.actor ? `; the ${s.actor} takes the next step` : ""}.`}</p>
       <ExampleStage stage={stage} />
       <ExamplePackage at={EXAMPLE[stage]} />

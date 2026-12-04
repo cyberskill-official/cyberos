@@ -1,7 +1,7 @@
 // The roles and what each sees up front (spec REQ-DAY-01, REQ-DAY-02; plan §19 "Declared once"; DEC-248: declared once, beside the
 // glossary). The first-run panel, help's roles part, the example and the collapse by role read this file only; tests/ui/roles
 // compares each screen's up-front tabs with ROLE_LAYOUT. Nothing here reads or writes a record.
-import { TERMS, explainOf } from "@/ui/terms";
+import { NOTHING_OFFERED, TERMS, explainOf } from "@/ui/terms";
 
 export type RoleId = "member" | "project-approver" | "evidence-reviewer" | "approver-work-reviewer" | "organization-owner" | "rule-override";
 /** A screen or the frame whose entries (tabs, sections, links) the collapse arranges. */
@@ -42,18 +42,22 @@ export const ROLES: Role[] = [
       layout: {}, unless: GATE_SCREEN } },
 ];
 
-/** `offered` below is the page loader's (read from the server's module states, REQ-MOD-09); left out, everything is offered. */
+/** `offered` below is the page loader's (read from the server's module states, REQ-MOD-09); left out, nothing is offered (fail
+ *  closed; T-MOD01-08 audit, L-6). */
 type Offered = (href: string) => boolean;
+const none: Offered = NOTHING_OFFERED;
+/** The layout's default (layoutOf, arrange): it orders what a screen already shows, up front or behind "More", and shows or hides
+ *  nothing, so its default keeps the full layout. */
 const all: Offered = () => true;
 const alone = (r: Role, offered: Offered) => r.alone && !offered(r.alone.unless) ? r.alone : null;
 /** Whether a role is in its core-only form: it has one, and what its full one names is not offered. Help's roles part, the core's,
  *  describes such a role even while its glossary term, a module's, is not listed (review round 4, M-1). */
-export const coreOnly = (r: Role, offered: Offered = all): boolean => alone(r, offered) !== null;
+export const coreOnly = (r: Role, offered: Offered = none): boolean => alone(r, offered) !== null;
 const role = (id: RoleId) => ROLES.find((x) => x.id === id)!;
 
 /** The sentence of a role, taken from the glossary (throws when the glossary lacks the term: a test holds them together). It takes
  *  the role or its id, so help's roles part, which passes the role itself, needs no other edit for a role added to the declaration. */
-export function roleSentence(id: RoleId | Role, offered: Offered = all): string {
+export function roleSentence(id: RoleId | Role, offered: Offered = none): string {
   const r = typeof id === "string" ? role(id) : id;
   const t = TERMS.find((x) => x.term === r.term);
   if (!t) throw new Error(`role ${r.id}: no glossary term ${r.term}`);
@@ -61,7 +65,7 @@ export function roleSentence(id: RoleId | Role, offered: Offered = all): string 
 }
 /** What a role does, for help's roles part: its core-only form while what the full one names is not offered. It takes the role
  *  itself, so a role added to the declaration needs no other edit. */
-export const roleDoes = (r: Role, offered: Offered = all): string => alone(r, offered)?.does ?? r.does;
+export const roleDoes = (r: Role, offered: Offered = none): string => alone(r, offered)?.does ?? r.does;
 
 /** The entries of each screen, in the screen's own order (each a tab or a section the screen shows). */
 export const LAYOUT_ENTRIES: Record<LayoutScreen, string[]> = {

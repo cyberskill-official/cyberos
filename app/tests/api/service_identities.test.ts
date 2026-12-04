@@ -135,7 +135,7 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
       else reached.push(`${method} ${r.pattern}`);
     }
     expect(refused).toEqual([]);
-    expect(jobs.length).toBe(6);
+    expect(jobs.length).toBe(7);   // cron: export, inference, mirror, notices; ops: god-check (T-GOD02-06), health-check, journal-check
     expect(reached.length).toBeGreaterThan(50);
     // the device routes among them: the identity reaches each as its own connector (tests/api/service_device_routes.test.ts)
     for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(reached.some((x) => pathMatches(p, x.split(" ")[1])), p).toBe(true);

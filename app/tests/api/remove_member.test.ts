@@ -30,7 +30,7 @@ async function project(others: number) {
 }
 const members = async (p: string) => (await q<{ user_id: string }>(`select user_id from memberships where project_id = $1 and effective_to is null order by user_id`, [p])).map((r) => r.user_id);
 const viaRoute = (p: string, u: string, requestId = randomUUID()) =>
-  res(approverRemove(req("DELETE", undefined, `http://test.local/x?requestId=${requestId}`), ctx({ projectId: p, userId: u })));
+  res(approverRemove(req("DELETE", undefined, `http://test.local/api/v1/projects/${p}/members/${u}?requestId=${requestId}`), ctx({ projectId: p, userId: u })));
 
 beforeAll(async () => {
   await boot();

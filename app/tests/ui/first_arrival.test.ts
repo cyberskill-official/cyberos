@@ -66,10 +66,10 @@ describe("the missing step where AI is unavailable (REQ-J01-07 (4))", () => {
 
 describe("the frame, the trail and the sign-in screen (REQ-UI-03 (1), REQ-J01-07 (1))", () => {
   it("the frame links My work and My workstation, Organization only for the owner, and shows the account and sign-out", () => {
-    const member = renderToStaticMarkup(createElement(Frame, { account: "m@example.test", owner: false }));
+    const member = renderToStaticMarkup(createElement(Frame, { hidden: [], account: "m@example.test", owner: false }));
     expect(member).toContain("data-app-frame"); expect(member).toContain('href="/">My work</a>'); expect(member).toContain('href="/devices">My workstation</a>');
     expect(member).not.toContain('href="/admin"'); expect(member).toContain("m@example.test"); expect(member).toContain('action="/auth/signout"');
-    expect(renderToStaticMarkup(createElement(Frame, { account: "o@example.test", owner: true }))).toContain('href="/admin">Organization</a>');
+    expect(renderToStaticMarkup(createElement(Frame, { hidden: [], account: "o@example.test", owner: true }))).toContain('href="/admin">Organization</a>');
   });
   it("the trail names each record, each a link, the last one this screen", () => {
     const html = renderToStaticMarkup(createElement(Shell, { trail: [{ href: "/projects/p", label: "Billing pilot" }, { href: "/projects/p/packages/k", label: "Invoice export" }], children: null }));

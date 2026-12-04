@@ -24,8 +24,9 @@
 //      the migrations themselves insert (org_policy's single row; the module declaration's two tables, 0144), which the export's
 //      rows replace.
 //   3. load, in one transaction: session_replication_role = replica (the immutability, guard and audit triggers do not fire on
-//      rows that already passed them in the source; foreign keys are not re-checked one row at a time), marked as the declared
-//      core writer "restore" (cyberos.core_write, transaction-scoped; T-MOD01-03, ADR-014 point 4), the tables in
+//      rows that already passed them in the source; foreign keys are not re-checked one row at a time), marked "restore"
+//      (cyberos.core_write, transaction-scoped; the restore is a declared core writer of kind owner session, accepted by the
+//      session's role, the tables' owner, so the mark changes nothing the module guard decides; ADR-014 point 4), the tables in
 //      foreign-key dependency order (parents first; the order is printed), each row's text forms cast back to the column types,
 //      the sequences set to the exported values.
 //   4. check, in the same transaction: export_snapshot() of the target rendered as the export renders it gives the manifest's
@@ -61,8 +62,9 @@ export const MIGRATION_SEEDED = { org_policy: 1 };
  *  are the migrations' own, whatever their number, and the export's rows, made by the same migrations, replace them as
  *  org_policy's do; step 4 then checks them with every other table. */
 export const MIGRATION_DECLARED = ["module_core_writers", "module_record_kinds"];
-/** The restore path is a declared core writer (app/src/domain/modules.ts, migration 0144; ADR-014 point 4): its load transaction
- *  is marked with this name, so a module that is off in the export, or in the target, refuses none of its records. */
+/** The restore path is a declared core writer of kind owner session (app/src/domain/modules.ts, migration 0144; ADR-014 point 4):
+ *  it runs as the tables' owner, so a module that is off in the export, or in the target, refuses none of its records. Its load
+ *  transaction is still marked with this name, which changes nothing the module guard decides (revision v0.26.1). */
 export const CORE_WRITER = "restore";
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 4 * 1024 * 1024;
@@ -180,8 +182,8 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   await db.query("begin");
   try {
     await db.query("set local session_replication_role = replica");
-    // a declared core writer's transaction (0144): under replica no ordinary trigger fires, the module guard included; the mark
-    // makes the load a core writer's under any trigger mode, and only for this transaction
+    // a declared core writer's transaction (0144): under replica no ordinary trigger fires, the module guard included; under any
+    // trigger mode the guard accepts the load by the session's role (the owner's), not by this mark, which lasts this transaction
     await db.query("select set_config('cyberos.core_write', $1, true)", [CORE_WRITER]);
     await db.query("set local timezone = 'UTC'");
     await db.query("set local datestyle = 'ISO, YMD'");
