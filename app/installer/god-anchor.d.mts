@@ -41,15 +41,15 @@ export type GodWarning = RestoreWarning | SupersededWarning | BackupWarning | Un
 export type BreakReason = "restore_unconfirmed" | "restore_receipt_not_contained" | "backup_not_contained" | "backup_regressed" | "backup_not_held";
 export type Break = { seq: number; reason: BreakReason; backup?: string; earlier_backup?: string; receipt?: string; bound?: true };
 export type Regression = { seq: number; backup: string; earlier_backup: string; reason: "backup_regressed"; bound?: true };
-/** god_record_check's argument (migration 0150), and `breaks` (every break of rules (a) to (c); stripped before the database sees it). */
+/** god_record_check's argument (migration 0149), and `breaks` (every break of rules (a) to (c); stripped before the database sees it). */
 export type CheckInput = { anchor: GodHead | null; source: "backup" | "restore" | "none"; backup: string | null;
   restore_break: { seq: number; reason: "restore_unconfirmed" | "restore_receipt_not_contained" } | null;
   backup_break?: { seq: number; backup: string; reason: "backup_not_contained" | "backup_regressed" | "backup_not_held"; bound?: true; earlier_backup?: string };
-  warnings?: GodWarning[]; pre_0150_backups?: number; store_unreadable?: string; breaks?: Break[] };
+  warnings?: GodWarning[]; pre_0149_backups?: number; store_unreadable?: string; breaks?: Break[] };
 /** The check's answer (checkRecord in application code, god_record_check in the database). */
 export type CheckResult = { head: GodHead; anchor: GodHead | null; anchor_source: CheckInput["source"]; backup: string | null; ok: boolean;
   first_bad_seq: number | null; reason: "chain" | BreakReason | null; break_backup?: string; break_earlier_backup?: string;
-  first_bad_seq_bound?: number; warnings?: GodWarning[]; pre_0150_backups?: number; store_unreadable?: string };
+  first_bad_seq_bound?: number; warnings?: GodWarning[]; pre_0149_backups?: number; store_unreadable?: string };
 export type RetainOptions = { halfHourly?: number; daily?: number; partialGraceMs?: number };
 type Snap = { tables: Array<{ name: string; columns: Array<{ name: string }>; rows: Array<Array<string | null>> }> };
 

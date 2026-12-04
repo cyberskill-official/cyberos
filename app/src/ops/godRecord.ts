@@ -1,5 +1,5 @@
 // The GOD record read and checked on the server (T-GOD02-06; spec SPEC v0.22 section 26 REQ-GOD-07, REQ-GOD-08; ADR-016 points 5 and 6;
-// plan section 6 rows GOD-02 and GOD-03, section 24's mechanism paragraph and state rule clause 2; R-56; revision v0.26.4; migration 0150).
+// plan section 6 rows GOD-02 and GOD-03, section 24's mechanism paragraph and state rule clause 2; R-56; revision v0.26.4; migration 0149).
 //
 // The check in application code (G3, reading 3): the record's rows come from a plain read (readGodRecordRows: every column's text
 // form, ordered by seq, through the service role's select on god_record), and app/installer/god-anchor.mjs computes every finding from
@@ -32,7 +32,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 
-/** One entry as the readers get it (god_entry_json, migration 0150). */
+/** One entry as the readers get it (god_entry_json, migration 0149). */
 export type GodEntry = {
   seq: number; id: string; entry_kind: string; act_id: string | null; operation: string | null; rule_codes: string[];
   approver_id: string | null; approver: string | null; holder_id: string | null; holder: string | null; holder_kind: "person" | "service" | null;
@@ -52,7 +52,7 @@ export const godEntriesForProject = (db: SupabaseClient, a: { projectId: string;
 /** The record's rows by a plain read (reading 3): every column's text form, ordered by seq, a page at a time by seq (each page the
  *  entries above the last one read, at most READ_PAGE), until a page comes back empty, so a server that caps a page below READ_PAGE
  *  still yields every entry (review round 1 of v0.26.4, L5). A page whose entries do not come in rising seq above the last one read
- *  is a read that did not hold: the check could not run (thrown). The service role's select on god_record (migration 0150). */
+ *  is a read that did not hold: the check could not run (thrown). The service role's select on god_record (migration 0149). */
 export const READ_PAGE = 1000;
 export async function readGodRecordRows(db: SupabaseClient): Promise<RecordRow[]> {
   const out: Record<string, unknown>[] = [];
@@ -150,8 +150,8 @@ export function godCheckAlert(r: CheckResult, at: string, storeConfigured: boole
       : storeConfigured ? "no backup in the store yet, so the removal of the newest entries is not checked" : "no backup store, so the removal of the newest entries is not checked"}`,
     details: { head: r.head, anchor: r.anchor, anchor_source: r.anchor_source, backup: r.backup, ...pre(r) } };
 }
-/** The count of backups made before migration 0150, skipped by the check (review round 3, M3), when there are any. */
-const pre = (r: CheckResult) => (r.pre_0150_backups ? { pre_0150_backups: r.pre_0150_backups } : {});
+/** The count of backups made before migration 0149, skipped by the check (review round 3, M3), when there are any. */
+const pre = (r: CheckResult) => (r.pre_0149_backups ? { pre_0149_backups: r.pre_0149_backups } : {});
 
 /** The nightly check's answer: the check with its warnings, or that it could not run. */
 export type GodCheckRun = (CheckResult | { ok: false; could_not_run: string }) & { alerted: boolean; notify_error?: string };
@@ -170,7 +170,7 @@ export async function runGodCheck(db: SupabaseClient, notifier: Notifier, o: { s
     const rows = await readGodRecordRows(db);
     const input = await godCheckInput({ rows, store: o.store, identity: o.identity, nowMs: nowDate.getTime(), retain: o.retain });
     out = checkRecord(rows, input);
-    if (input.pre_0150_backups) out = { ...out, pre_0150_backups: input.pre_0150_backups };
+    if (input.pre_0149_backups) out = { ...out, pre_0149_backups: input.pre_0149_backups };
     alert = godCheckAlert(out, at, o.store !== null);
   } catch (e) {
     // the database read failed: the check did not run, which an operator must see (critical), never a heartbeat

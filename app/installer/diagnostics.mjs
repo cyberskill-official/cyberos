@@ -26,7 +26,7 @@
 // Recorded as the check "GOD record" and as god_record: the head's and the anchor's numbers, the first entry that does not match and
 // why (`first_bad_seq_bound` when the entry is only a bound), the warnings an operator must see (backups by name, counts;
 // retention_pinned included, with the retention's default settings, as the nightly job raises it), and the count of backups made
-// before migration 0150, which the check skips; never an entry's content. null only when the release named has no GOD record.
+// before migration 0149, which the check skips; never an entry's content. null only when the release named has no GOD record.
 import { readAppliedMigrations } from "./apply.mjs";
 import { breakText, checkGodRecord, warningText } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
@@ -88,7 +88,7 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
                   first_bad_seq: r.first_bad_seq, reason: r.reason, ...(r.break_backup ? { break_backup: r.break_backup } : {}),
                   ...(r.break_earlier_backup ? { break_earlier_backup: r.break_earlier_backup } : {}),
                   ...(r.first_bad_seq_bound !== undefined ? { first_bad_seq_bound: r.first_bad_seq_bound } : {}),
-                  ...(r.pre_0150_backups ? { pre_0150_backups: r.pre_0150_backups } : {}),
+                  ...(r.pre_0149_backups ? { pre_0149_backups: r.pre_0149_backups } : {}),
                   ...(r.store_unreadable ? { store_unreadable: r.store_unreadable } : {}),
                   ...(r.warnings ? { warnings: r.warnings.map((w) => w.reason === "newest_backup_unusable"
                     ? { reason: w.reason, newest_backup: w.newest_backup, anchor_backup: w.anchor_backup, passed_over: w.passed_over.length }

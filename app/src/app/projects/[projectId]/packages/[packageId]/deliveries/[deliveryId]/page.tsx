@@ -81,7 +81,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
-  // the override acts whose subject is a version here or its acceptance, shown where that evidence appears (AC-GOD-02; T-GOD02-06, 0150)
+  // the override acts whose subject is a version here or its acceptance, shown where that evidence appears (AC-GOD-02; T-GOD02-06, 0149)
   const ge = await loadView<GodProjectEntries>("god_entries_for_project", { p_project: v.delivery.project_id });
   const godEntries: GodEntry[] = "data" in ge ? ge.data.entries : [];
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)

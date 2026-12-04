@@ -35,7 +35,7 @@ import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror
 export const EXPORT_FORMAT = "cyberos/export/v1";
 export const EXPORTS_PREFIX = "exports/";
 /** The newest migration this code exports (tests/logical_export.test.ts fails when a newer migration is added without it). */
-export const SCHEMA_MIGRATION = "0150";
+export const SCHEMA_MIGRATION = "0149";
 /** The job's own deadline, below the route's 800 s function limit; the export stops before writing its manifest past it. */
 export const EXPORT_DEADLINE_MS = 600_000;
 /** Above this many bytes per export a warning alert asks the operators to plan a larger runner. The snapshot is one jsonb value
@@ -67,7 +67,7 @@ export type Manifest = {
   source_identity?: string;
   server_version: string; text_forms: string; schema: { migration: string; columns_sha256: string };
   tables: ManifestTable[]; sequences: SequenceState[]; totals: { tables: number; rows: number; omitted: number; bytes: number };
-  /** The GOD record's newest entry in this snapshot, outside the database (REQ-GOD-07; migration 0150): (0, the zero digest) for an
+  /** The GOD record's newest entry in this snapshot, outside the database (REQ-GOD-07; migration 0149): (0, the zero digest) for an
    *  empty record, null for a database without one. `held` (the closing rule; review round 7, L1): whether the record held that head
    *  right after the snapshot, with `first_bad_seq` when it did not (then this backup is a break on every run, whatever the record
    *  holds later, and the retention keeps it; review round 8, L3), and `first_bad_seq_bound: true` when that entry is only a bound
@@ -275,7 +275,7 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     // held: false: such a backup is the check's evidence of a break or of a restore below it, and it stays until an operator resolves
     // that and removes it by hand. Receipts, manifest copies and carry markers live under god-restores/, which the retention never
     // lists. A listed manifest that cannot be read is kept for this run and reported; one that records no head (made before migration
-    // 0150) goes by the usual rule.
+    // 0149) goes by the usual rule.
     const rows = recordNow ?? await wait(readGodRecordRows(db), "reading the GOD record");
     const record = recordMap(rows);
     const restoreEntries = recordRestores(rows);

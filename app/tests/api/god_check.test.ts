@@ -1,5 +1,5 @@
 // T-GOD02-06 deciding evidence, the check (plan §6 row GOD-03; spec SPEC v0.18 §26 REQ-GOD-06, REQ-GOD-07; ADR-016 point 5; R-56;
-// migration 0150): the nightly job GET /api/v1/ops/god-check verifies the GOD record's chain from its first entry against the anchor
+// migration 0149): the nightly job GET /api/v1/ops/god-check verifies the GOD record's chain from its first entry against the anchor
 // read outside the database (app/installer/god-anchor.mjs): the newest backup manifest's head, or the head a confirmed restore entry
 // cites. An altered entry, a removed middle entry and the removal of the newest entries are each found, naming the first entry that
 // does not match, and raise the operators' critical alert; a clean run sends a heartbeat. A restore from an older backup appends a
@@ -17,7 +17,7 @@
 // identity is T-GOD02-04's, not built: only the refusal is tested here). Review round 3: a restore explains only the backups that do
 // not hold its entry (H1, the manifest's god_record.restores); the retention keeps every backup the record does not hold (H2); more
 // than 4 backups kept only for a restore raise retention_pinned (M1); a break is named from the backup's own copy of the record, or
-// as a bound (M2); manifests from before migration 0150 are skipped and counted (M3). Security-sensitive: reviewed at high effort.
+// as a bound (M2); manifests from before migration 0149 are skipped and counted (M3). Security-sensitive: reviewed at high effort.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, res, state, serverMock } from "./_harness";
@@ -96,7 +96,7 @@ class MemoryStore implements WritableStore {
    *  the manifest; with `copy`, the record's own rows 1..head as the export writes them (every column's text form, from the snapshot
    *  before any test changed them, HONEST_ROWS), a verified chain ending at `head` (review round 4, M1; round 5, M1: a restore explains
    *  only a backup whose copy is one); with `rows`, those rows of the snapshot as the file. A null head writes no god_record at all (a
-   *  manifest from before migration 0150), unless `godRecord` is set, which writes {head: null}. With `held`, the manifest records
+   *  manifest from before migration 0149), unless `godRecord` is set, which writes {head: null}. With `held`, the manifest records
    *  `god_record.held` as the 30-minute export does (review round 7, L1); a restore explains only a backup whose manifest records
    *  `held: true` (review round 8, L1). Answers its name and its manifest's SHA-256. */
   backup(id: string, head: GodHead | null, identity = IDENTITY, o: { restores?: GodHead[] | null; records?: Array<GodHead & { prev_sha256?: string }>; allColumns?: boolean;
@@ -1279,25 +1279,25 @@ describe("a restore explains only the backups that do not hold it; the retention
     // its own copy is not in the store either, so the break is the bound the record gives: the entry after the record's newest
     expect(r).toMatchObject({ r: { ok: false, first_bad_seq: 4, first_bad_seq_bound: 4, reason: "backup_not_contained", break_backup: listless.name }, severity: "critical" });
   });
-  // M3: manifests from before migration 0150
-  it("manifests with no god_record older than the oldest with a head were made before migration 0150: skipped without a warning and counted; a headless one after a headed one still warns", async () => {
+  // M3: manifests from before migration 0149
+  it("manifests with no god_record older than the oldest with a head were made before migration 0149: skipped without a warning and counted; a headless one after a headed one still warns", async () => {
     const store = new MemoryStore(); const head = await headNow();
     store.backup("20251201T000000000Z", null); store.backup("20251202T000000000Z", null);   // no god_record at all
     const good = store.backup("20260101T000000000Z", head);
     const r = await run(store);
-    expect(r).toMatchObject({ r: { ok: true, backup: good.name, pre_0150_backups: 2 }, severity: "info", details: { pre_0150_backups: 2 } });
+    expect(r).toMatchObject({ r: { ok: true, backup: good.name, pre_0149_backups: 2 }, severity: "info", details: { pre_0149_backups: 2 } });
     expect(r.r).not.toHaveProperty("warnings");
     const diag = await checkGodRecord(installerDb, { store, identity: IDENTITY });
-    expect(diag).toMatchObject({ ok: true, pre_0150_backups: 2 });
+    expect(diag).toMatchObject({ ok: true, pre_0149_backups: 2 });
     expect(diag).not.toHaveProperty("warnings");
-    // a manifest that records god_record with no head is not from before 0150; one made after a headed backup is unusable
+    // a manifest that records god_record with no head is not from before 0149; one made after a headed backup is unusable
     store.backup("20251203T000000000Z", null, IDENTITY, { godRecord: true });
     const headless = store.backup("20260101T120000000Z", null);
     store.backup("20260102T000000000Z", head);
     const r2 = await run(store);
-    expect(r2).toMatchObject({ r: { ok: true, pre_0150_backups: 2, warnings: [{ reason: "backup_unusable",
+    expect(r2).toMatchObject({ r: { ok: true, pre_0149_backups: 2, warnings: [{ reason: "backup_unusable",
       backups: [{ name: headless.name, reason: "no_head" }, { name: `${IDENTITY}/20251203T000000000Z`, reason: "no_head" }] }] }, severity: "warning" });
-    // an unreadable manifest is never taken for one from before 0150
+    // an unreadable manifest is never taken for one from before 0149
     const unreadable = new MemoryStore();
     unreadable.files.set(`exports/${IDENTITY}/20251201T000000000Z/manifest.json`, new TextEncoder().encode("{not json"));
     unreadable.backup("20260101T000000000Z", head);
@@ -1327,7 +1327,7 @@ describe("a restore explains only the backups that do not hold it; the retention
     const put = (id: string, body: string) => store.files.set(`exports/${IDENTITY}/${id}/manifest.json`, { bytes: new TextEncoder().encode(body), contentType: "application/json" });
     put("20260101T000000000Z", "{not json");
     put("20260101T010000000Z", JSON.stringify({ export_id: "20260101T010000000Z", god_record: { head, restores: [] } }));
-    put("20260101T020000000Z", JSON.stringify({ export_id: "20260101T020000000Z" }));   // before migration 0150
+    put("20260101T020000000Z", JSON.stringify({ export_id: "20260101T020000000Z" }));   // before migration 0149
     const read = store.read.bind(store);
     store.read = async (p: string) => { if (p.endsWith("20260101T010000000Z/manifest.json")) throw new Error("store unavailable"); return read(p); };
     const report = await inTx(() => runExport(transitionClient() as never, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 0, 3)), retain: { halfHourly: 1, daily: 1 } }));

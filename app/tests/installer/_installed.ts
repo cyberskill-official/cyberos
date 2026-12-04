@@ -21,7 +21,7 @@ export async function tableRows(db: Q, except: string[] = []): Promise<Record<st
 }
 
 /** A restored database's rows as the backup holds them: the installer's restore appends one GOD record entry of kind `restore`
- *  (T-GOD02-06; 0150 record_god_restore) and the stream event its append publishes; both are taken out here after checking there is
+ *  (T-GOD02-06; 0149 record_god_restore) and the stream event its append publishes; both are taken out here after checking there is
  *  exactly one, the newest entry, citing the backup it restored. */
 export async function restoredTableRows(db: Q, except: string[] = []): Promise<Record<string, unknown>> {
   const out = await tableRows(db, except);

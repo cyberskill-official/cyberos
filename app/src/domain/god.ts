@@ -99,7 +99,7 @@ export const GOD_CODES = {
     clears: "The holder proposes the act again, and its approver approves the new statement." },
   not_god_holder: { sentence: "Only a current GOD holder proposes a GOD act.",
     clears: "The organization owner grants GOD first.",
-    // the readers of the whole record and its export (REQ-GOD-08; T-GOD02-06, migration 0150)
+    // the readers of the whole record and its export (REQ-GOD-08; T-GOD02-06, migration 0149)
     also: [{ sentence: "Only the organization owner and a current GOD holder read the whole GOD record.",
       clears: "The organization owner grants GOD; a project's members read its entries on the project." },
     { sentence: "Only the organization owner and a current GOD holder export the GOD record.",

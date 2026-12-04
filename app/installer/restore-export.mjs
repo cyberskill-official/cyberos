@@ -31,7 +31,7 @@
 //      the sequences set to the exported values.
 //   4. check, in the same transaction: export_snapshot() of the target rendered as the export renders it gives the manifest's
 //      SHA-256 and row count for every table, and the sequences match; then the GOD record's restore entry is appended, citing the
-//      backup and the head its manifest records (T-GOD02-06, migration 0150), and the transaction commits. Any difference rolls
+//      backup and the head its manifest records (T-GOD02-06, migration 0149), and the transaction commits. Any difference rolls
 //      everything back.
 //   5. the receipt (revision v0.26.4 reading 2): right after the commit, a pending receipt file is written to the local filesystem
 //      (beside a local backup directory, else in --pending-dir or the working directory) and printed; then the one confirm step
@@ -225,7 +225,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   for (const name of order) log(`  ${name}: ${timings.tables[name].rows} rows in ${timings.tables[name].ms} ms`);
   log(`restored export ${manifest.export_id}: ${manifest.tables.length} tables, ${manifest.totals?.rows} rows; verify ${timings.verify_ms} ms, target check ${timings.target_check_ms} ms, load ${timings.load_ms} ms, check ${timings.check_ms} ms, total ${timings.total_ms} ms`);
   log(restoreEntry === null
-    ? "GOD record: the backup records no GOD record head (made before migration 0150) or the target has no GOD record; no restore entry was appended, and the next backup's head is the anchor of the checks"
+    ? "GOD record: the backup records no GOD record head (made before migration 0149) or the target has no GOD record; no restore entry was appended, and the next backup's head is the anchor of the checks"
     : `GOD record: restore entry ${restoreEntry.seq} appended, citing ${manifest.identity}/${manifest.export_id} and its head ${manifest.god_record.head.seq}`);
   let pending = null; let confirmed = false;
   if (restoreEntry !== null) {
@@ -404,13 +404,13 @@ export async function carryFrom({ store, db, identity, from, log = (s) => consol
   return { carried: out.filter(([p, how]) => how === "written" && !p.endsWith(`carried-from-${from}.json`)).map(([p]) => p), written: out };
 }
 
-/** The restore's GOD record entry (T-GOD02-06; REQ-GOD-06 kind restore, REQ-GOD-07; migration 0150), in the load's transaction once
+/** The restore's GOD record entry (T-GOD02-06; REQ-GOD-06 kind restore, REQ-GOD-07; migration 0149), in the load's transaction once
  *  the check passed: it cites the backup (its identity and export id), its manifest's SHA-256 and the head the manifest records,
  *  which record_god_restore requires to be the restored record's head. Every check confirms the entry on every run: the store must
  *  hold the cited manifest with that digest and head, or the entry is a break; while the entry is later than the newest backup, its
  *  head is the anchor (app/installer/god-anchor.mjs).
  *  Appended as an ordinary write (the replica mode of the load is ended first), so the entry's event is published. Returns the
- *  entry's seq and digest, or null when the target has no GOD record or the manifest records no head (a backup made before 0150). */
+ *  entry's seq and digest, or null when the target has no GOD record or the manifest records no head (a backup made before 0149). */
 async function appendRestoreEntry(db, manifest, digest) {
   const head = manifestHead(manifest);
   const has = (await db.query(`select to_regprocedure('public.record_god_restore(text,text,bigint,text)') is not null as ok`)).rows[0]?.ok;

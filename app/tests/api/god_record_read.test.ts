@@ -1,5 +1,5 @@
 // T-GOD02-06 deciding evidence, the readers (plan §6 row GOD-02 badge part and row GOD-03 readers part; spec SPEC v0.18 §26
-// REQ-GOD-06, REQ-GOD-08; ADR-016 point 6; migration 0150): GET /api/v1/god/record answers the whole record to the organization owner
+// REQ-GOD-06, REQ-GOD-08; ADR-016 point 6; migration 0149): GET /api/v1/god/record answers the whole record to the organization owner
 // and every current GOD holder, a person or an agent by its credential, and 403 `[god:not_god_holder]` to anyone else; GET
 // /api/v1/god/projects/:projectId/entries answers a project's members the entries whose subject is in that project and no other,
 // and 404 to a non-member; GET /api/v1/god/record/export exports the record with its manifest for the same readers only; every

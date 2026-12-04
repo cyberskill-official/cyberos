@@ -15,7 +15,7 @@ export type Diagnostics = {
   owner_recovery: { pending: false } | { pending: true; method: string; started_at: string; expires_at: string } | null;
   /** The notice job's recorded state: "not configured", "verified at <time>" or "changed since verification (seen <time>)"; null before 0137. */
   email_notices: string | null;
-  /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; `could_not_run` when the record's rows could not be read (a
+  /** The GOD record's check (T-GOD02-06, migration 0149): numbers only; `could_not_run` when the record's rows could not be read (a
    *  failed check); null only when the release named has no GOD record (its migrations end before 0146). */
   god_record?: { ok: false; could_not_run: string } | { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
     first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "restore_receipt_not_contained" | "backup_not_contained" | "backup_regressed" | "backup_not_held" | null; break_backup?: string;
@@ -25,8 +25,8 @@ export type Diagnostics = {
     break_earlier_backup?: string;
     /** Set when the break is only a bound: the backup's own copy of the record could not be read (the entry is at or before it). */
     first_bad_seq_bound?: number;
-    /** The backups made before migration 0150 (no god_record in the manifest, older than the oldest with a head), skipped. */
-    pre_0150_backups?: number;
+    /** The backups made before migration 0149 (no god_record in the manifest, older than the oldest with a head), skipped. */
+    pre_0149_backups?: number;
     /** Warnings the operator must see (the check is not passed): newer backups passed over, older ones that cannot be held, a restore below a later backup,
      *  and more backups kept only for a restore than the limit (retention_pinned, raised here as by the nightly job: review round 4, M2). */
     warnings?: Array<{ reason: "newest_backup_unusable"; newest_backup: string; anchor_backup: string | null; passed_over: number }

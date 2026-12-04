@@ -1,6 +1,6 @@
 // GET /api/v1/god/projects/:projectId/entries — the GOD record's entries whose subject is in the project, for its current members, the
 // organization owner and every current GOD holder (spec SPEC v0.18 §26 REQ-GOD-08, AC-GOD-03 "a project member reads the entries
-// whose subject is in their project and no other"; ADR-016 point 6; T-GOD02-06; migration 0150). Anyone else 404, as every project
+// whose subject is in their project and no other"; ADR-016 point 6; T-GOD02-06; migration 0149). Anyone else 404, as every project
 // read answers a non-member (DEC-160).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

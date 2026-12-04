@@ -1,5 +1,5 @@
 // The GOD record's checks outside the database (T-GOD02-06; spec SPEC v0.22 section 26 REQ-GOD-07; ADR-016 point 5 (a) to (f); plan
-// section 6 row GOD-03 and section 24's mechanism paragraph and state rule clause 2; R-56; revision v0.26.4, DEC-376; migration 0150).
+// section 6 row GOD-03 and section 24's mechanism paragraph and state rule clause 2; R-56; revision v0.26.4, DEC-376; migration 0149).
 // The one reader of the backup store for every check: the core's nightly job (app/src/ops/godRecord.ts), the installer's diagnostics,
 // the 30-minute export's own check (app/src/domain/export.ts), the GOD record export and the complete project archive, and the
 // restore tool's confirm and carry runs (installer/restore-export.mjs). Plain JavaScript, so the installer runs it without the
@@ -31,7 +31,7 @@
 //       from another installation's backup) and before R's receipt (the export id against the receipt's first upload time; a carried
 //       receipt whose first receipt is absent explains no backup), its own copy is a verified chain, and it does not hold R. A manifest
 //       recording `held: false` is `backup_not_held` while it is kept, never explained. A manifest that cannot be read or records no
-//       head warns `newest_backup_unusable` (the newest, passed over) or `backup_unusable`; one made before migration 0150 is passed over.
+//       head warns `newest_backup_unusable` (the newest, passed over) or `backup_unusable`; one made before migration 0149 is passed over.
 //   (c) backups never go back: each later backup's own copy holds every earlier backup's head, else `backup_regressed`, unless the later
 //       copy holds a confirmed restore that explains the earlier backup; a copy that is not a verified chain, or cannot be read, warns `backup_not_chain`.
 //       Each break names the first entry at which the copies differ, or "at or before" an entry when a copy cannot be read.
@@ -52,7 +52,7 @@ const EXPORT_ID = /^\d{8}T\d{9}Z$/;
 export const IDENTITY = /^[0-9a-f]{16}$/;
 /** A backup as a restore entry cites it: the name it was made under and its export id. */
 export const BACKUP_NAME = /^[a-z0-9-]{1,64}\/\d{8}T\d{9}Z$/;
-/** The restore entry's statement, as record_god_restore (migration 0150) writes it. */
+/** The restore entry's statement, as record_god_restore (migration 0149) writes it. */
 export const RESTORE_STATEMENT = /^Restored from the backup ([a-z0-9-]{1,64}\/\d{8}T\d{9}Z) \(manifest SHA-256 ([0-9a-f]{64})\), whose newest GOD record entry is (\d+) \(([0-9a-f]{64})\)\.$/;
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
@@ -579,7 +579,7 @@ export const NO_STORE = "no backup store is configured (BLOB_READ_WRITE_TOKEN)";
 export const NO_IDENTITY = "this installation's identity cannot be derived: NEXT_PUBLIC_SUPABASE_URL names no Supabase project reference (https://<ref>.supabase.co)";
 
 /** The check's input computed from the store and the record's rows (recordRows), as god_record_check reads it: {anchor, source,
- *  backup, restore_break, backup_break?, warnings?, pre_0150_backups?, store_unreadable?}, and `breaks` (every break of rules (a) to
+ *  backup, restore_break, backup_break?, warnings?, pre_0149_backups?, store_unreadable?}, and `breaks` (every break of rules (a) to
  *  (c), which the carry run's refusal reads; stripped before the database sees the input). Without a store, without this installation's identity (NO_IDENTITY), or with a
  *  store that fails, no
  *  rule of (a) to (c) is reported: `store_unreadable` says why. `nowMs` and `retain` are the retention's, for retention_pinned;
@@ -672,7 +672,7 @@ async function storeRules({ rows, store, identity, nowMs, retain, backups }) {
   const bb = lowestBreak(breaks.filter((b) => !isRestore(b)));
   return { ...base, restore_break: rb ? { seq: rb.seq, reason: rb.reason } : null,
     ...(bb ? { backup_break: { seq: bb.seq, backup: bb.backup, reason: bb.reason, ...(bb.bound ? { bound: true } : {}), ...(bb.earlier_backup ? { earlier_backup: bb.earlier_backup } : {}) } } : {}),
-    ...(warnings.length ? { warnings } : {}), ...(pre.length ? { pre_0150_backups: pre.length } : {}), breaks };
+    ...(warnings.length ? { warnings } : {}), ...(pre.length ? { pre_0149_backups: pre.length } : {}), breaks };
 }
 
 /** The newest backup of `backups` whose manifest records a head: {name, at, head, passed_over}, or null when there is none. */
@@ -860,7 +860,7 @@ export async function checkGodRecord(db, { store, identity, nowMs, retain }) {
   const rows = await readRecordRows(db);
   const input = await godCheckInput({ rows, store, identity, nowMs, retain });
   const r = checkRecord(rows, input);
-  return input.pre_0150_backups ? { ...r, pre_0150_backups: input.pre_0150_backups } : r;
+  return input.pre_0149_backups ? { ...r, pre_0149_backups: input.pre_0149_backups } : r;
 }
 
 /** Writes `bytes` at `path` unless the same bytes are there; refuses (throws) when other bytes are. Returns "written" or "skipped". */

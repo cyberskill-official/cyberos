@@ -3,7 +3,7 @@
 // review-bundle (DEC-314, Q7; REQ-TEAM-05): the exact revision or delivery version, current approver of a one-person package only.
 // The response is the identified export: manifest + files, readable with generic tools; a download header is set. Every manifest
 // records the GOD record's head; the complete archive's also the check of the chain against the anchor read outside the database
-// (T-GOD02-06, migration 0150). The archive's right (the project's current approver) is checked before that anchor is read, so a
+// (T-GOD02-06, migration 0149). The archive's right (the project's current approver) is checked before that anchor is read, so a
 // refused caller causes no read of the store (security review S2); the newest backup is kept for 60 s, and the manifest names the
 // backup the check used.
 import { NextResponse } from "next/server";
@@ -25,7 +25,7 @@ export const POST = (req: Request) => handle(req, async () => {
   if (!r.manifest) throw new DomainError("UNPROCESSABLE", "export produced no manifest");
   return NextResponse.json(r, { status: 201, headers: { "content-disposition": `attachment; filename="${kind}-${r.export_id}.json"`, "cache-control": "no-store" } });
 });
-/** The complete archive: the caller's right first, then the GOD record check's argument (REQ-GOD-07; migration 0150; S2): the anchor
+/** The complete archive: the caller's right first, then the GOD record check's argument (REQ-GOD-07; migration 0149; S2): the anchor
  *  (the newest backup's head, or a confirmed restore entry's; none without the Blob token), every backup held against the record and
  *  the warnings, which the manifest's check records (review round 2, M-A). */
 async function projectArchive(projectId: string, actorId: string, requestId: string) {

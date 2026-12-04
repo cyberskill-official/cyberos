@@ -1,6 +1,6 @@
 // The installer's restore of a backup that records a GOD record head (T-GOD02-06; revision v0.26.4 reading 2; ADR-016 point 5;
 // review round 1 of v0.26.4, M2, M3 and L7). On PGlite, through installer/cli.mjs restore as tests/installer/upgrade_modules.test.ts
-// drives it, the release of every migration (0150 included): the backup is loaded, the restore entry appended, and the "GOD record
+// drives it, the release of every migration (0149 included): the backup is loaded, the restore entry appended, and the "GOD record
 // receipt" step writes the receipt under the identity derived from NEXT_PUBLIC_SUPABASE_URL (the one function, installationIdentity),
 // or says the entry is not yet confirmed and the final line names the pending file that --receipt confirms; a configuration whose two
 // URLs name two projects is refused before anything is written.

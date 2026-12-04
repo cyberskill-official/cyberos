@@ -271,7 +271,7 @@ describe("the export job (in-memory Blob store)", () => {
 
   it("retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays", async () => {
     const store = new MemoryExportStore();
-    // a manifest the retention can read, from before migration 0150 (no GOD record head): it goes by the usual rule (review round 3, H2)
+    // a manifest the retention can read, from before migration 0149 (no GOD record head): it goes by the usual rule (review round 3, H2)
     const put = (p: string) => store.files.set(p, { bytes: p.endsWith("/manifest.json") ? new TextEncoder().encode("{}") : new Uint8Array([1]), contentType: "application/json" });
     const base = Date.UTC(2026, 9, 22, 11, 30, 0); const old: string[] = [];
     for (let i = 0; i < 50; i++) { const id = exportId(new Date(base - i * 1800_000)); old.push(id); put(`exports/${IDENTITY}/${id}/manifest.json`); put(`exports/${IDENTITY}/${id}/tables/users.ndjson`); }
@@ -320,7 +320,7 @@ describe("restore proof: export, restore into an empty database, compare every t
     const lines: string[] = [];
     const out = await restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: (s) => lines.push(s), manifestSha256: manifestSha });
     console.info(lines.join("\n"));
-    // the restore appends its own GOD record entry and that entry's stream event (T-GOD02-06, 0150): every table is otherwise the export's
+    // the restore appends its own GOD record entry and that entry's stream event (T-GOD02-06, 0149): every table is otherwise the export's
     const before = await tableRows(source); const after = await restoredTableRows(target) as Record<string, unknown[]>;
     const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
     // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after

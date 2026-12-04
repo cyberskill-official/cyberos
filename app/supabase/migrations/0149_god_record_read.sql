@@ -1,4 +1,4 @@
--- CyberOS SDD - schema v0, part 150: the GOD record shown, read and checked (T-GOD02-06; spec SPEC v0.22 section 26 REQ-GOD-06,
+-- CyberOS SDD - schema v0, part 149: the GOD record shown, read and checked (T-GOD02-06; spec SPEC v0.22 section 26 REQ-GOD-06,
 -- REQ-GOD-07, REQ-GOD-08, AC-GOD-02 badge part, AC-GOD-03 readers and checks part; ADR-016 points 5 and 6; plan v0.27 section 6 rows
 -- GOD-02 and GOD-03, section 24 state rule clause 2; R-56; DEC-248; revision v0.26.4, DEC-376: the nightly job's, the diagnostics' and
 -- the 30-minute export's findings computed in application code, so this migration no longer holds their database helpers). The number is provisional: it is taken as the next free one at merge (tasks section 34). It depends on 0146 to
@@ -283,19 +283,19 @@ begin
   v_def := pg_get_functiondef(v_fn);
   for x in select * from (values
     ($a$v_id uuid; v_prev handoffs;$a$, $a$v_id uuid; v_prev handoffs; v_digest text;$a$),
-    ($a$returning id into v_export;$a$, $a$returning id, manifest_sha256 into v_export, v_digest;   -- 0150: the digest the trigger stored$a$),
+    ($a$returning id into v_export;$a$, $a$returning id, manifest_sha256 into v_export, v_digest;   -- 0149: the digest the trigger stored$a$),
     ($a$p_previous, p_checkpoint, p_files, canonical_sha256(v_manifest), p_actor, p_request_id)$a$, $a$p_previous, p_checkpoint, p_files, v_digest, p_actor, p_request_id)$a$),
     ($a$'manifest_sha256', canonical_sha256(v_manifest), 'files', jsonb_array_length(p_files))$a$, $a$'manifest_sha256', v_digest, 'files', jsonb_array_length(p_files))$a$))
     as t(anchor, replacement)
   loop
     if (length(v_def) - length(replace(v_def, x.anchor, ''))) / length(x.anchor) <> 1 then
-      raise exception '0150: anchor not found exactly once in %: %', v_fn, x.anchor;
+      raise exception '0149: anchor not found exactly once in %: %', v_fn, x.anchor;
     end if;
     v_def := replace(v_def, x.anchor, x.replacement);
   end loop;
   -- what is left of the old digest is the value the insert passes, which the trigger computes again
   if (length(v_def) - length(replace(v_def, 'canonical_sha256(v_manifest)', ''))) / length('canonical_sha256(v_manifest)') <> 1 then
-    raise exception '0150: record_handoff still computes a digest other than the insert''s in %', v_fn;
+    raise exception '0149: record_handoff still computes a digest other than the insert''s in %', v_fn;
   end if;
   execute v_def;
   execute format('revoke execute on function %s from public, anon, authenticated; grant execute on function %s to service_role', v_fn, v_fn);

@@ -269,7 +269,7 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       god_run_operation: "the operation's function, by name",
       // as god_dependents: walks every foreign key to the subject from the catalog and lists each row's kind, key and digest
       god_dependents: "the subject's dependents, kind, key and digest",
-      // the project an act's subject is in (0150): reads only the subject row's project_id, to show the entry to that project's
+      // the project an act's subject is in (0149): reads only the subject row's project_id, to show the entry to that project's
       // members; it never reads a claim's content nor decides a permission
       god_subject_project: "the subject row's project_id",
     };

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 // The override record (T-GOD02-06; spec SPEC v0.18 §26 REQ-GOD-08, AC-GOD-03 readers part; ADR-016 point 6; plan §6 row GOD-03): the
 // GOD record's whole list, for the organization owner and every current holder, read from the server (god_record_view, migration
-// 0150); anyone else is refused with the rule's sentence, since the screen's existence is no secret (a project's members read that
+// 0149); anyone else is refused with the rule's sentence, since the screen's existence is no secret (a project's members read that
 // project's entries on its Records tab). Newest first; each entry's statement, codes and fingerprints in expandable detail. The
 // export link downloads the record with its manifest, which records the chain checked against the anchor outside the database.
 export default async function GodRecordPage() {

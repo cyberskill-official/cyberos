@@ -1,6 +1,6 @@
 // The GOD record's entries as the screens show them (T-GOD02-06; spec SPEC v0.18 §26 REQ-GOD-06, REQ-GOD-08, AC-GOD-02 badge part,
 // AC-GOD-03 readers part; §13 vocabulary: the screens say "override act" and "override record" for GOD, AC-55). Read from the server
-// (god_record_view, god_entries_for_project; migration 0150), never computed here: the record screen /god lists every entry for the
+// (god_record_view, god_entries_for_project; migration 0149), never computed here: the record screen /god lists every entry for the
 // organization owner and the holders; a project's Records tab lists the entries whose subject is in it for its members; and the
 // badge shows an act wherever the evidence of the rule it set aside would have appeared (a delivery version's acceptance). Each
 // entry's statement is the text the database kept, shown line by line, each name bounded by its quoting as the statement screen

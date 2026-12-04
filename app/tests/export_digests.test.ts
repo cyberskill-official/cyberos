@@ -1,4 +1,4 @@
-// T-GOD02-06, review round 1 (H2): every export's manifest records the GOD record (0150's BEFORE INSERT trigger exports_god_record),
+// T-GOD02-06, review round 1 (H2): every export's manifest records the GOD record (0149's BEFORE INSERT trigger exports_god_record),
 // and the trigger computes the manifest's digest again over the manifest it stores. Each of the four export kinds then answers and
 // stores one digest, the digest of the manifest it answers: canonical_sha256(answer.manifest) = answer.manifest_sha256 =
 // exports.manifest_sha256; a handoff also stores it in handoffs.manifest_sha256, which handoff_files and the package's handoff list
