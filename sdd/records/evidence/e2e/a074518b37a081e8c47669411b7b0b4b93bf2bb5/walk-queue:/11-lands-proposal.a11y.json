@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-proposal",
+  "screenshot": "11-lands-proposal.png",
+  "url": "http://127.0.0.1:3100/projects/f4f3977d-0fe3-4db5-b97e-d4dcb905eb1e/discovery/328148fe-8ac4-4a76-9f17-310e419f5e8e",
+  "at": "2026-12-04T02:36:44.959Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

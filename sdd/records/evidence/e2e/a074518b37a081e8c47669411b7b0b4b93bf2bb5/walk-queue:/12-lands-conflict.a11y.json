@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-conflict",
+  "screenshot": "12-lands-conflict.png",
+  "url": "http://127.0.0.1:3100/projects/f4f3977d-0fe3-4db5-b97e-d4dcb905eb1e/drafts/6e756a65-6b30-49b0-9339-12b10259d03b",
+  "at": "2026-12-04T02:36:45.912Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
