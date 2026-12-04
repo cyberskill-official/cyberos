@@ -1,7 +1,7 @@
 -- CyberOS SDD — schema v0, part 146: the GOD record, append-only and chained (T-GOD02-01; spec SPEC v0.18 §26 REQ-GOD-06,
 -- REQ-GOD-07, REQ-GOD-11, AC-GOD-03 record part, AC-88, AC-89 declaration part; ADR-016 point 5, ADR-015 point 2; plan §24 and §6
 -- rows GOD-03, 88 and 89; DEC-248). The number is provisional: it is taken as the next free one at merge (tasks §34).
--- Migrations 0146 to 0148 and the set-aside migration (T-GOD02-04a) reach the pilot and main databases under one authorization,
+-- Migrations 0146 to 0149 and the set-aside migration (T-GOD02-04a) reach the pilot and main databases under one authorization,
 -- never 0146 alone (review round 1, M1): a grant, revocation or override recorded after 0146 and before 0147's writers and the
 -- set-aside migration's (T-GOD02-04a) append their entries would otherwise reach no entry, since the carried entries are written
 -- only here.

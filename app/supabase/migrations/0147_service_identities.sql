@@ -1,6 +1,6 @@
 -- CyberOS SDD — schema v0, part 147: service identities and the holding of GOD (T-GOD02-02; spec SPEC v0.18 §26 REQ-GOD-01,
 -- REQ-GOD-02, REQ-GOD-03, AC-GOD-01; ADR-016 points 1 and 2; plan §24 and §6 row GOD-01; DEC-248). The number is provisional: it is
--- taken as the next free one at merge (tasks §34). Migrations 0146 to 0148 and the set-aside migration (T-GOD02-04a) reach the
+-- taken as the next free one at merge (tasks §34). Migrations 0146 to 0149 and the set-aside migration (T-GOD02-04a) reach the
 -- pilot and main databases under one authorization, never one of them alone (0146's header).
 --
 -- users.kind            `person` (the default: every existing row) or `service`. A service row has the synthetic, unroutable

@@ -9,6 +9,7 @@ import { alertText, type Alert } from "@/ops/alerts";
 import { open, seed, U, type Db } from "./db";
 import { startSink, type Sink, type SinkMessage } from "./support/smtp_sink";
 import { teamFixtures } from "./team-fixtures";
+import { onlyAsKindMapKey } from "./kind-map";
 import { ROW_FUNCTIONS } from "./api/_harness";
 
 const PARAMS: DigestParams = { N: 1024, r: 8, p: 1, keylen: 32 };
@@ -233,11 +234,12 @@ describe("hosts, content and record", () => {
     expect(cols.map((r) => r.c)).toEqual(["id", "recipient", "count", "outcome", "sent_at"]);
     for (const role of ["anon", "authenticated"]) for (const p of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"])
       expect((await w.q<{ ok: boolean }>(`select has_table_privilege($1, 'public.sent_notices', $2) as ok`, [role, p]))[0].ok, `${role} ${p}`).toBe(false);
-    // no archive, bundle, handoff or projection builder reads it: only the job's two functions use it. god_kind_names (migration
-    // 0148) also names it, as a key of its constant map of record kinds to plain names for the GOD act's statement; it never
-    // reads or writes the table
-    const readers = await w.q<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosrc ~ 'sent_notices' order by 1`);
-    expect(readers.map((r) => r.f)).toEqual(["god_kind_names", "notice_people", "record_notice_reach"]);
+    // no archive, bundle, handoff or projection builder reads it: only the job's two functions name it. A function that names it
+    // only as a key of its literal map of record kinds names the kind and does not read the table (god_kind_names, 0148;
+    // tests/kind-map.ts)
+    const named = await w.q<{ f: string; src: string }>(`select p.proname as f, p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosrc ~ 'sent_notices' order by 1`);
+    expect(named.filter((r) => !onlyAsKindMapKey(r.src, "sent_notices")).map((r) => r.f)).toEqual(["notice_people", "record_notice_reach"]);
+    expect(onlyAsKindMapKey(named.find((r) => r.f === "god_kind_names")!.src, "sent_notices")).toBe(true);
     await w.q(`select record_notice_reach($1, 1, true, $2, 'sent')`, [U.stephen, EMAIL.stephen]);
     await expect(w.q(`update sent_notices set count = 2`)).rejects.toThrow();
     await expect(w.q(`delete from sent_notices`)).rejects.toThrow();

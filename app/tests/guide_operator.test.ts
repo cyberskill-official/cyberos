@@ -368,7 +368,7 @@ describe("the operator guide and the runbook, review round 2 of v0.26.4", () => 
     // the guide states the new restore's second run once (GOD06 guide low): no "then the new one again" before the step that says it
     expect(guide).toContain("run the new restore's pending file first, then the earlier one. Run the new restore's pending file with `--receipt` again: it now carries the earlier receipt and removes itself.");
     expect(guide).not.toContain("then the earlier one, then the new one again");
-    expect(guide).toContain("the new restore still writes its own receipt with the store's token, names the earlier entry");
+    expect(guide).toContain("the new restore still writes its own receipt, using the store's token, names the earlier entry");
     expect(runbook).toContain("when the new restore had no token, run its pending file first, then the earlier one, then the new one again");
   });
   it("a backup's copy that cannot be read is backup_not_chain (M-1)", () => {
