@@ -1,18 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.9
-status: draft - merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-04
+reviewed: 2026-12-04 (independent agent review, rounds 1 to 3, sdd/records/evidence/baseline/v09-draft-reviews-2026-12-04, PRG-2698 to PRG-2701)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-12-04T06:35:28Z
 derives_from: v0.8 (docs/product/baseline-v0.8.md, sha256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d, tag baseline-v0.8-accepted, DEC-380)
 revision_scope: DEC-381, DEC-382 - the agent account, the approval inbox and the runner contract, D-075 to D-077 (docs/product/baseline-v0.9-draft.md)
-subject_sha256: 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef
-subject_bytes: 424664
+accepted_subject_sha256: 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef
+accepted_subject_bytes: 424664
 ---
 
-# Product Baseline v0.9 - merged text for acceptance
+# Product Baseline v0.9 - acceptance record
 
-**Not accepted.** This file holds v0.8's frozen subject with the additive v0.9 deltas inserted and nothing removed; the readable list of the deltas is `docs/product/baseline-v0.9-draft.md`. Stephen accepts it by a statement naming the subject's SHA-256 above and confirming the proposals marked P. Acceptance is not Gate 1 and authorizes no implementation, provisioning, spending, release, push or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** - verdict as written: "accept v0.9 on 8e476449", answering the question that named subject SHA-256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef and every item marked P as written (v0.9 proposals 1 to 8), DEC-383. Recorded at 2026-12-04T06:35:28Z. This revision changes v0.8 only by the additive deltas of DEC-381 and DEC-382; no v0.8 sentence is removed. The readable list of the deltas is `docs/product/baseline-v0.9-draft.md`; the script that merged them, with its check that removing them gives v0.8 back byte for byte, is stored beside the review summary.
+
+Acceptance of v0.9 is not Gate 1 and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 

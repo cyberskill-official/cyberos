@@ -1,13 +1,13 @@
 ---
 id: BASELINE-SDD-001
 version: 0.9
-status: draft - the readable list of the v0.9 deltas; the merged full text is docs/product/baseline-v0.9.md; not accepted
+status: accepted with the merged text (DEC-383, subject sha256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef); the readable list of the v0.9 deltas
 derives_from: v0.8 accepted subject sha256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d (docs/product/baseline-v0.8.md, DEC-380)
 revision_scope: DEC-381 and DEC-382 - working through CyberOS: the agent account, the approval inbox and the runner contract in the core; LUMI a module on top
 open_item: spec-debt-DEC-382 (owner analyst for the draft, Stephen for acceptance); questions batch 9 answered by DEC-382
 owner: Stephen Cheng
 prepared: 2026-12-04 (Claude, analyst)
-merged_text: docs/product/baseline-v0.9.md (not accepted)
+merged_text: docs/product/baseline-v0.9.md (accepted, DEC-383)
 ---
 
 # CyberOS Product Baseline v0.9 - working through CyberOS (draft)
