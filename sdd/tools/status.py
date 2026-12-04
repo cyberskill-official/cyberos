@@ -654,24 +654,26 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   round 17, M-2, M-4); one directly followed by ":" and a character other than a space is the lower-case "subject",
 #   the written subject:<hex> token. A clause ends at ";", at a "|" other than the "\|" cell escape, or at a risks:
 #   token, whose text has its own rules (review round 17, M-3, M-4: ". " ends none, so "i.e.", "e.g.", "cf." or "no."
-#   does not). Every run of 7 or more ASCII hex digits, in either case, holding a letter a to f is judged against the
-#   nearest subject word before it in its clause: after another subject word every such run of the clause is judged;
-#   after the written token only the runs of the words directly after it, up to the first word that is not a hex run,
-#   since prose after the token states other digests (review round 17, M-5: "subject:<hex> abcdef0..." fails, while
-#   "subject:<hex> delivery-sha256:<hex>", as DEC-338, DEC-339, DEC-344 and DEC-356 write it, passes). A judged run is
-#   the written subject, a prefix of it or a string the written subject is a prefix of, case folded (review rounds 15
-#   and 16, M-A, M2 b, L5): "the subject: package commit" passes, "subject: (<hex>)", "Subject: <HEX>", "subject, commit
-#   <hex>", "the subject, i.e. <hex>" or "subj. <hex>" naming another commit fails. Every override: on it is followed by
-#   a rule id of printable ASCII up to the next space, which is the rule 8b lists once one trailing ".", ",", ";" or ")"
-#   is taken off, so a list ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2). It shows no override: token a reader
-#   sees that is not written as one (R2): its token view (the line without "*", "_", "`", "~", "[" and "]", so no form
-#   of Markdown link joins a token, a shortcut reference "over[ride]:" included, M-3) is searched with OVERRIDE_SEEN, a
-#   pattern in which each letter of "override" is that ASCII letter in any case, an ASCII look-alike of it (0 for o; 1,
-#   l, "|" or "!" for i; 3 for e; review round 17, M-2) or any non-ASCII character, any run of non-ASCII characters may
-#   stand between them, then an optional run of non-word ASCII characters, then ":" or a non-ASCII character. Every
-#   match is ASCII "override:" followed by a rule id; the rule ids (printable ASCII up to the next space) and the
-#   subject: tokens of the matches equal those of the line as written. Non-ASCII text is allowed on a judged line that
-#   is no GOD line (a quoted answer in Vietnamese, a section sign, an em dash), short of a run OVERRIDE_SEEN matches.
+#   does not). Every run of 7 or more ASCII hex digits, in either case, holding a letter a to f is judged when a subject
+#   word precedes it in its clause: once another subject word stands in the clause every such run after it in the clause
+#   is judged, the written token's words too ("subject foo subject:<hex> bar <hex>" fails); with no other subject word
+#   before it in the clause, a run after the written token is judged only in the words directly after the token, up to
+#   the first word that is not a hex run, since prose after the token states other digests (review round 17, M-5:
+#   "subject:<hex> abcdef0..." fails, while "subject:<hex> delivery-sha256:<hex>", as DEC-338, DEC-339, DEC-344 and
+#   DEC-356 write it, passes). A judged run is the written subject, a prefix of it or a string the written subject is a
+#   prefix of, case folded (review rounds 15 and 16, M-A, M2 b, L5): "the subject: package commit" passes, "subject:
+#   (<hex>)", "Subject: <HEX>", "subject, commit <hex>", "the subject, i.e. <hex>" or "subj. <hex>" naming another
+#   commit fails. Every override: on it is followed by a rule id of printable ASCII up to the next space, which is the
+#   rule 8b lists once one trailing ".", ",", ";" or ")" is taken off, so a list ("C-11,C-12", "C-11/C-12",
+#   "C-11(C-12)") fails (M-2). It shows no override: token a reader sees that is not written as one (R2): its token view
+#   (the line without "*", "_", "`", "~", "[" and "]", so no form of Markdown link joins a token, a shortcut reference
+#   "over[ride]:" included, M-3) is searched with OVERRIDE_SEEN, a pattern in which each letter of "override" is that
+#   ASCII letter in any case, an ASCII look-alike of it (0 for o; 1, l, "|" or "!" for i; 3 for e; review round 17, M-2)
+#   or any non-ASCII character, any run of non-ASCII characters may stand between them, then an optional run of non-word
+#   ASCII characters, then ":" or a non-ASCII character. Every match is ASCII "override:" followed by a rule id; the
+#   rule ids (printable ASCII up to the next space) and the subject: tokens of the matches equal those of the line as
+#   written. Non-ASCII text is allowed on a judged line that is no GOD line (a quoted answer in Vietnamese, a section
+#   sign, an em dash), short of a run OVERRIDE_SEEN matches.
 # - The progress log and every progress archive are read as bytes: a line break other than \n fails, as in the decision
 #   log, and their rows are judged as git splits them, on "\n" only (review round 13, H-1). A progress row the base does
 #   not hold carrying override: fails, whatever its time cell says (R3): the decision log is the GOD record; a progress
@@ -804,14 +806,16 @@ def subject_seen_problem(text, written):
     no subject but the written one `written` (None when the line writes none), else the reason. A subject word is "subj"
     or "subject" in any case, an ASCII look-alike (5 for s, 3 for e) counting as its letter. One directly followed by ":"
     and a character other than a space is the lower-case "subject", the written subject:<hex> token. Every run of 7 or
-    more hex digits, in either case, holding a letter a to f is judged against the nearest subject word before it in its
-    clause (up to the next ";", "|" other than the "\\|" cell escape, or risks: token), and must then be the written
-    subject, a prefix of it or a string the written subject is a prefix of, case folded (L5). After another subject word
-    every such run of the clause is judged; after the written token only the runs of the words directly after it, up to
-    the first word that is not a hex run (M-5: "subject:<hex> abcdef0..." fails, "subject:<hex> delivery-sha256:<hex>"
-    passes). Linear in the line (L-5): the clause ends are found once and the hex runs walked once."""
+    more hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its clause (up
+    to the next ";", "|" other than the "\\|" cell escape, or risks: token), and must then be the written subject, a
+    prefix of it or a string the written subject is a prefix of, case folded (L5). Once another subject word stands in
+    the clause, every such run after it in the clause is judged, the written token's words too ("subject foo
+    subject:<hex> bar <hex>" fails); a run after the written token with no other subject word before it in the clause
+    is judged only in the words directly after the token, up to the first word that is not a hex run (M-5:
+    "subject:<hex> abcdef0..." fails, "subject:<hex> delivery-sha256:<hex>" passes). Linear in the line (L-5): the
+    clause ends are found once and the hex runs walked once."""
     ends = [c.start() for c in SUBJECT_CLAUSE_END.finditer(text)]
-    marks = []   # (start, word, where its judged span begins, where it ends), in the order of the line
+    marks = []   # (start, word, where its judged span begins, where it ends, the written token?), in line order
     for m in SUBJECT_SEEN.finditer(text):
         k = bisect.bisect_left(ends, m.end())
         clause = ends[k] if k < len(ends) else len(text)
@@ -821,15 +825,20 @@ def subject_seen_problem(text, written):
                         " case or a look-alike letter): write subject:<hex>, in lower case")
             token_end = NEXT_WORD.match(text, m.end()).end()
             reach = next((w.start() for w in WORD.finditer(text, token_end) if not HEX_WORD.fullmatch(w.group(0))), len(text))
-            marks.append((m.start(), m.group(0), token_end, min(reach, clause)))
+            marks.append((m.start(), m.group(0), token_end, min(reach, clause), True))
         else:
-            marks.append((m.start(), m.group(0), m.end(), clause))
-    i, mark = 0, None
+            marks.append((m.start(), m.group(0), m.end(), clause, False))
+    # walked once: `plain` is the last other subject word passed, judging to its clause's end; `token` the last written
+    # token passed, judging only the hex words directly after it, when no other subject word precedes in the clause
+    i, plain, token = 0, None, None
     for run in HEX_RUN.finditer(text):
         while i < len(marks) and marks[i][0] < run.start():
-            mark = marks[i]; i += 1
-        if mark is None or not mark[2] <= run.start() < mark[3]:
-            continue
+            if marks[i][4]: token = marks[i]
+            else: plain = marks[i]
+            i += 1
+        if plain and plain[2] <= run.start() < plain[3]: mark = plain
+        elif token and token[2] <= run.start() < token[3]: mark = token
+        else: continue
         h = run.group(0).casefold()
         if HEX_LETTER.search(h) and not (written and (written.startswith(h) or h.startswith(written))):
             return (f"holds {mark[1]!r} followed in its clause by {run.group(0)[:16]!r}, which a reader takes for a"

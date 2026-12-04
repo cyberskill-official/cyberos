@@ -2117,10 +2117,10 @@ class StatusCheck(unittest.TestCase):
     def test_a_god_line_shows_one_subject(self):   # review rounds 15 to 17, M-A, M2 b, L5, M-2 to M-5 (probes15, lp16, cand2, probes17)
         """On a GOD line every subject word ("subj" or "subject" in any case, 5 for s and 3 for e counting) directly followed
         by ":" and a character other than a space is the lower-case written subject:<hex> token. Every run of 7 or more
-        hex digits, in either case, holding a letter a to f is judged against the nearest subject word before it in its
-        clause (up to ";", a "|" other than the "\\|" cell escape, or risks:; ". " ends none): after another subject word
-        every run of the clause, after the written token the runs of the words directly after it, up to the first word
-        that is not a hex run. A judged run is the written subject, a prefix of it or a string it is a prefix of, case
+        hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its clause (up to
+        ";", a "|" other than the "\\|" cell escape, or risks:; ". " ends none): after another subject word every run
+        after it in the clause, the written token's words too; with no other one before it, after the written token the
+        runs of the words directly after it, up to the first word that is not a hex run. A judged run is the written subject, a prefix of it or a string it is a prefix of, case
         folded. The line is printable ASCII, so a homoglyph hex fails (M2 a)."""
         d, e = "d" * 40, "e" * 40
         seen = lambda w, h: rf"holds '{w}' followed in its clause by '{h[:16]}', which a reader takes for a subject 8b does not list"
@@ -2164,7 +2164,9 @@ class StatusCheck(unittest.TestCase):
                  # M-5: the hex runs of the words directly after the written token are judged
                  ("a hex run directly after the written subject", f"override:C-11 subject:{d} {e}", seen("subject", e)),
                  ("a hex run in parentheses after the written subject", f"override:C-11 subject:{d} ({e})", seen("subject", e)),
-                 ("a second hex run after the written subject", f"override:C-11 subject:{d} {d[:12]} {e}", seen("subject", e)))
+                 ("a second hex run after the written subject", f"override:C-11 subject:{d} {d[:12]} {e}", seen("subject", e)),
+                 # a subject word before the written token judges the whole clause after it (round 17, subject scope)
+                 ("a subject word before the written token", f"override:C-11 subject foo subject:{d} bar {e}", seen("subject", e)))
         rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
         self.set_god(num(rows[0]))
         code, out = run(self.root)
