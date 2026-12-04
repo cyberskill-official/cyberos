@@ -5,7 +5,7 @@ status: accepted
 acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-12-04
-reviewed: 2026-12-04 (independent agent review, rounds 1 to 3, sdd/records/evidence/baseline/v09-draft-reviews-2026-12-04, PRG-2698 to PRG-2701)
+reviewed: 2026-12-04 (independent agent review, rounds 1 to 3, sdd/records/evidence/baseline/v09-draft-reviews-2026-12-04, PRG-2743 to PRG-2746)
 accepted_by: Stephen Cheng
 acceptance_recorded_at: 2026-12-04T06:35:28Z
 derives_from: v0.8 (docs/product/baseline-v0.8.md, sha256 381a2830ed596611edeeae064f26abf56670cf2a1ad122e2429963607189d62d, tag baseline-v0.8-accepted, DEC-380)

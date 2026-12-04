@@ -39,7 +39,7 @@ Not changed: the constitution, the architecture, every other ADR, the baselines,
 | A10 REQ-DIST-07, -15 | read with REQ-GOD-01 | REQ-DIST-07, REQ-DIST-15 |
 | C10 as built | `god_acts` columns, the trigger | ADR-016 point 3 |
 
-Batch 5 clarifications A1 (`god_record.subject_id` text), A2 (`use_god_act` exempt from the maintenance check), A5 (`ERR_NOT_FOUND` for a refused token, under DEC-160 and DEC-163), A6 (vocabulary), A7 (the propose and token controls) and A9 (cancelling an identity's job by an act) need no text change. C10's second note (T-MOD01-05's `publish_event` granted to no role) belongs to SDD-MOD-01 and waits for that package's next revision, tracked as `mod01-publish-event-grant` (PRG-2660), not by `spec-debt-DEC-370`.
+Batch 5 clarifications A1 (`god_record.subject_id` text), A2 (`use_god_act` exempt from the maintenance check), A5 (`ERR_NOT_FOUND` for a refused token, under DEC-160 and DEC-163), A6 (vocabulary), A7 (the propose and token controls) and A9 (cancelling an identity's job by an act) need no text change. C10's second note (T-MOD01-05's `publish_event` granted to no role) belongs to SDD-MOD-01 and waits for that package's next revision, tracked as `mod01-publish-event-grant` (PRG-2705), not by `spec-debt-DEC-370`.
 
 ## 3. Path to governing (one-person mode)
 
