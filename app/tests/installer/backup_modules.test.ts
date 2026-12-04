@@ -16,6 +16,12 @@ import { fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, excludedTables, restoreExport } from "../../installer/restore-export.mjs";
 import { restoredTableRows, tableRows } from "./_installed";
 import { tmp } from "./_world";
+import { mkdtempSync as mkdtempPending } from "node:fs";
+import { tmpdir as tmpdirPending } from "node:os";
+import { join as joinPending } from "node:path";
+/** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
+ *  pending receipt file (revision v0.26.4 reading 2). */
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
 
 const SDD = MODULES.find((m) => m.id === "sdd")!;
 const OFF = /\[module:sdd:off\]/;
@@ -73,7 +79,7 @@ describe.each([
     const dir = join(tmp(), "backup");
     const b = await takeBackup(db, { dir, migration: SCHEMA_MIGRATION });
     const target = await openLocal();
-    await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
+    await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     // besides the restore's own GOD record entry and its event (T-GOD02-06)
     expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
     expect(await sddRows(target)).toEqual(before);

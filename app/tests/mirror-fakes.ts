@@ -11,6 +11,9 @@ import type { Db } from "./db";
 export class MemoryStore implements MirrorStore {
   readonly files = new Map<string, { bytes: Uint8Array; contentType: string }>();
   readonly writes: Array<{ path: string; overwrite: boolean }> = [];
+  /** Each file's upload time (ms), as the Blob store lists it: the fake clock `clock` at the write, advanced by one second per write. */
+  readonly uploaded = new Map<string, number>();
+  clock = Date.UTC(2026, 0, 1);
   failWrites = false;
   beforeList?: () => Promise<void>;
   beforeWrite?: (path: string) => Promise<void>;
@@ -20,7 +23,7 @@ export class MemoryStore implements MirrorStore {
   async *list(prefix: string): AsyncIterable<Listed> {
     const hook = this.beforeList; this.beforeList = undefined; if (hook) await hook();
     if (this.stallList) await new Promise(() => undefined);
-    for (const [path, f] of [...this.files].sort(([a], [b]) => (a < b ? -1 : 1))) if (path.startsWith(prefix)) yield { path, size: f.bytes.byteLength };
+    for (const [path, f] of [...this.files].sort(([a], [b]) => (a < b ? -1 : 1))) if (path.startsWith(prefix)) yield { path, size: f.bytes.byteLength, uploaded_at: new Date(this.uploaded.get(path) ?? 0).toISOString() };
   }
   async read(path: string) {
     if (this.stalled.has(path)) await new Promise(() => undefined);
@@ -32,6 +35,7 @@ export class MemoryStore implements MirrorStore {
     if (this.failWrites) throw new Error("store unavailable");
     if (this.files.has(path) && !overwrite) throw new Error("This blob already exists");   // as @vercel/blob without allowOverwrite
     this.writes.push({ path, overwrite }); this.files.set(path, { bytes: new Uint8Array(bytes), contentType });
+    this.uploaded.set(path, (this.clock += 1000));
   }
 }
 
@@ -48,8 +52,30 @@ export class MemoryExportStore extends MemoryStore implements ExportStore {
 }
 
 /** supabase-js rpc over a PGlite database (named-notation call, as tests/api/_harness.ts), for the domain functions. */
+/** A plain table read as supabase-js makes it (select of columns, `col::text` casts, order, range), enough for the GOD record's read
+ *  (src/ops/godRecord.ts readGodRecordRows). */
+export function plainRead(db: Db) {
+  return (table: string) => {
+    let cols = "*"; const order: string[] = []; let window = "";
+    const b = {
+      select: (c: string) => ((cols = c), b),
+      order: (c: string, o?: { ascending?: boolean }) => (order.push(`"${c}"${o?.ascending === false ? " desc" : ""}`), b),
+      range: (from: number, to: number) => ((window = ` limit ${to - from + 1} offset ${from}`), b),
+      then: <T,>(ok: (v: { data: unknown[] | null; error: { message: string } | null }) => T, bad?: (e: unknown) => T) => {
+        const list = cols.split(",").map((c) => c.trim()).filter(Boolean).map((c) => {
+          const m = /^(\w+)::(\w+)$/.exec(c);
+          return c === "*" ? c : m ? `"${m[1]}"::${m[2]} as "${m[1]}"` : `"${c}"`;
+        });
+        const sql = `select ${list.join(", ")} from public."${table}"${order.length ? ` order by ${order.join(", ")}` : ""}${window}`;
+        return db.query<Record<string, unknown>>(sql).then((r) => ok({ data: r.rows, error: null }), (e) => ok({ data: null, error: { message: (e as Error).message } })).catch(bad);
+      },
+    };
+    return b;
+  };
+}
+
 export function rpcClient(db: Db): SupabaseClient {
-  return { rpc: async (fn: string, args: Record<string, unknown>) => {
+  return { from: plainRead(db), rpc: async (fn: string, args: Record<string, unknown>) => {
     const keys = Object.keys(args);
     const vals = keys.map((k) => { const v = args[k]; return v !== null && typeof v === "object" ? JSON.stringify(v) : v; });
     try { return { data: (await db.query<{ r: unknown }>(`select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, vals)).rows[0]?.r ?? null, error: null }; }

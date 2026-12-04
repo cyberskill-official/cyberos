@@ -203,7 +203,7 @@ describe("every export's manifest records the GOD record (REQ-GOD-07)", () => {
     const stored = (await state.db!.query<{ manifest: Record<string, unknown>; manifest_sha256: string }>(`select manifest, manifest_sha256 from exports where id = $1`, [r.body.export_id])).rows[0];
     const head = (await state.db!.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0];
     expect(stored.manifest.god_record).toEqual({ ok: true, head: { seq: Number(head.seq), entry_sha256: head.entry_sha256 }, anchor: null, anchor_source: "none",
-      backup: null, first_bad_seq: null, reason: null });
+      backup: null, first_bad_seq: null, reason: null, store_unreadable: "no backup store is configured (BLOB_READ_WRITE_TOKEN)" });
     expect(stored.manifest_sha256).toBe(await canonicalSha(stored.manifest));
     expect(r.body.manifest.god_record).toEqual(stored.manifest.god_record);
   });
@@ -234,6 +234,8 @@ describe("the right before the anchor (security review S2)", () => {
       async read(path: string) { st.reads.push(path); return null; } };
     return st;
   };
+  /** The listings of the backups (exports/), leaving out the check's listing of the receipts (god-restores/). */
+  const backupListings = (st: ReturnType<typeof countingStore>) => st.listed.filter((p) => p.startsWith("exports/"));
   const archive = (projectId: string) => res(exportsRoute(post("/api/v1/exports", { kind: "project-archive", scope: { projectId }, requestId: randomUUID() })));
   const withStore = async <T>(fn: (st: ReturnType<typeof countingStore>) => Promise<T>) => {
     const st = countingStore(); blob.store = st; resetNewestBackupCache();
@@ -267,16 +269,16 @@ describe("the right before the anchor (security review S2)", () => {
     await withStore(async (st) => {
       as(U.stephen);
       expect((await res(exportRecord())).status).toBe(200);
-      expect(st.listed).toHaveLength(1);
+      expect(backupListings(st)).toHaveLength(1);
       expect((await res(exportRecord())).status).toBe(200);
-      expect(st.listed).toHaveLength(2);   // no cache for the GOD record export (review round 1, L1)
+      expect(backupListings(st)).toHaveLength(2);   // no cache for the GOD record export (review round 1, L1)
       expect((await archive(state.project)).status).toBe(201);
-      expect(st.listed).toHaveLength(3);
+      expect(backupListings(st)).toHaveLength(3);
       expect((await archive(state.project)).status).toBe(201);
-      expect(st.listed).toHaveLength(3);   // the archive's cached newest backup
+      expect(backupListings(st)).toHaveLength(3);   // the archive's cached newest backup
       resetNewestBackupCache();
       expect((await archive(state.project)).status).toBe(201);
-      expect(st.listed).toHaveLength(4);
+      expect(backupListings(st)).toHaveLength(4);
     });
   });
 });

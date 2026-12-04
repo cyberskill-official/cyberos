@@ -14,7 +14,9 @@ export type Diagnostics = {
   email_notices: string | null;
   /** The GOD record's check (T-GOD02-06, migration 0150): numbers only; null on a database from before it. */
   god_record?: { ok: boolean; head_seq: number; anchor_source: "backup" | "restore" | "none"; anchor_seq: number | null; backup: string | null;
-    first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "backup_not_contained" | "backup_regressed" | null; break_backup?: string;
+    first_bad_seq: number | null; reason: "chain" | "restore_unconfirmed" | "restore_receipt_not_contained" | "backup_not_contained" | "backup_regressed" | "backup_not_held" | null; break_backup?: string;
+    /** Why the store was not read (none given, or a read that failed): no backup, restore or receipt rule was checked. */
+    store_unreadable?: string;
     /** On backup_regressed: the earlier backup whose head the later backup (`break_backup`) does not hold (review round 4, H1). */
     break_earlier_backup?: string;
     /** Set when the break is only a bound: the backup's own copy of the record could not be read (the entry is at or before it). */
@@ -27,6 +29,8 @@ export type Diagnostics = {
       | { reason: "backup_unusable"; backups: number }
       | { reason: "retention_pinned"; count: number }
       | { reason: "backup_not_chain"; backups: number }
+      | { reason: "restore_receipt_superseded"; receipts: number }
+      | { reason: "anchor_missing"; head_seq: number }
       | { reason: "restore_below_backup"; restores: Array<{ restore_seq: number; backup: string; differences: number }> }> } | null;
 };
 export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check;

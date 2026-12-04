@@ -22,9 +22,10 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "@/ops/alerts";
-import { READ_CONCURRENCY, backupFromManifest, confirmRestore, copyChainBreak, copyHoldsHead, copyRows, mapLimit, manifestHead, manifestHeld, planRetention,
-  restoreCitation, restoreExplains, snapshotGodEntries, snapshotGodHead, snapshotGodRecord, type ChainBreak, type GodHead, type PreparedBackup, type RestoreEntry,
-  type Uncontained } from "../../installer/god-anchor.mjs";
+import { READ_CONCURRENCY, backupFromManifest, citedLackingReceipt, confirmRestore, copyChainBreak, copyHoldsHead, copyRows, firstDifference, listRestoreFiles, mapLimit,
+  manifestHead, manifestHeld, planRetention, recordMap, recordRestores, restoreExplains, snapshotGodEntries, snapshotGodHead, snapshotGodRecord, uncontainedAt,
+  type GodHead, type RecordRow, type StoredBackup } from "../../installer/god-anchor.mjs";
+import { readGodRecordRows } from "@/ops/godRecord";
 import { fromPostgres } from "./errors";
 import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror";
 
@@ -58,6 +59,8 @@ export type Snapshot = { snapshot_at: string; server_version: string; tables: Sn
 export type ManifestTable = { name: string; file: string; columns: Column[]; key: string[] | null; rows: number; omitted: number; bytes: number; sha256: string };
 export type Manifest = {
   format: typeof EXPORT_FORMAT; export_id: string; identity: string; store: string; started_at: string; snapshot_at: string;
+  /** The installation the export was made from (revision v0.26.4 reading 2): whether a restore from it is from another installation. */
+  source_identity: string;
   server_version: string; text_forms: string; schema: { migration: string; columns_sha256: string };
   tables: ManifestTable[]; sequences: SequenceState[]; totals: { tables: number; rows: number; omitted: number; bytes: number };
   /** The GOD record's newest entry in this snapshot, outside the database (REQ-GOD-07; migration 0150): (0, the zero digest) for an
@@ -86,9 +89,10 @@ export type ExportReport = {
    *  the first entry that fails. The run is critical, on every run that has it. */
   god_record_not_chain?: { first_bad_seq: number };
   /** Set when the record does not hold this run's own snapshot's head, checked right after the snapshot, before the manifest is
-   *  built (review round 6, F3: the closing rule; the maintenance guard rules out a legitimate restore in between): the snapshot and
-   *  the record differ (the snapshot was shaped, or entries were removed from the record after it). `first_bad_seq` is the first
-   *  entry at which the record differs from the snapshot's own entries (god_record_first_difference; review round 7, L2), or, with
+   *  built (the closing rule, by a plain read in application code; the maintenance guard is checked once before the snapshot and does
+   *  not cover the time from the snapshot to this read): the snapshot and the record differ (the snapshot was shaped, or entries were
+   *  removed from the record after it). `first_bad_seq` is the first entry at which the record differs from the snapshot's own
+   *  entries, or, with
    *  `bound`, an entry at or before which it does. The manifest records `held: false` (L1). The run is critical. */
   god_record_not_held?: { head: GodHead; first_bad_seq: number; bound?: true };
   /** Set when this run's snapshot has no god_record table while an earlier backup records a head (review round 7, L3: a backup never
@@ -139,6 +143,7 @@ export function buildExport(snap: Snapshot, meta: { identity: string; exportId: 
     schema: { migration: SCHEMA_MIGRATION, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
+    source_identity: meta.identity,
     god_record: { ...snapshotGodRecord(snap), ...(meta.godHeld ?? {}) },
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
@@ -180,32 +185,27 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   // tests/logical_export.test.ts proves it on real Postgres (snapshot-two-connection)
   const snap = await wait(rpc<Snapshot>(db, "export_snapshot"), "the snapshot", Infinity);
   const t1 = clockMs();
-  // the closing rule (review round 6, F3; round 7, L1), before the manifest is built: right after the snapshot, the record must hold
-  // the snapshot's own head (a snapshot shaped in a savepoint rolled back after it, its digests computed again, is a verified chain the
-  // record does not hold); the maintenance guard above rules out a legitimate restore in between. When it does not, the run is
-  // critical, naming the first entry at which the record differs from the snapshot (L2), and the manifest records held: false (with
-  // first_bad_seq_bound when that entry is only a bound; review round 8, L4), so this backup is a break on every run whatever the
-  // record holds later, no restore ever explains it, and the retention always keeps it (round 8, L3). A failure to check is the run's
-  // own, never the retention's (F4); the manifest then records neither, and no restore ever explains this backup either (round 8,
-  // L1). It does not find a record rewritten from just before the snapshot until the export holds the snapshot's head against it
-  // (one call later), then put back: the snapshot and the record then agree (M1; round 8, L2)
+  // the closing rule, before the manifest is built, in application code (reading 9): right after the snapshot, a plain read of the
+  // record must hold the snapshot's own head (a snapshot shaped in a savepoint rolled back after it, its digests computed again, is a
+  // verified chain the record does not hold). The maintenance guard is checked once, before the snapshot; it does not cover the time
+  // from the snapshot to this read, so a restore begun in that window also shows here as held: false, which an operator reviews (L4).
+  // When the record does not hold the head, the run is critical, naming the first entry at which the record differs from the snapshot,
+  // and the manifest records held: false (with first_bad_seq_bound when that entry is only a bound), so this backup is backup_not_held
+  // on every check whatever the record holds later, no restore ever explains it, and the retention keeps it until an operator removes
+  // it. A failure to read is the run's own, never the retention's; the manifest then records neither, and no restore explains it
+  // either. A record rewritten from just before the snapshot and put back before this read is not found (R-56)
   const godHead = snapshotGodHead(snap);
   const own = snapshotGodEntries(snap);
   let godNotHeld: ExportReport["god_record_not_held"];
   let godUnverified: string | undefined;
+  let recordNow: RecordRow[] | null = null;
   if (godHead) {
     try {
-      const u = await wait(rpc<Uncontained[]>(db, "god_record_uncontained", { p_heads: [godHead] }), "holding the snapshot's GOD record head against the record");
-      if (u.length) {
-        let exact: number | null = null;
-        if (own?.size) {
-          try {
-            const entries = [...own].sort(([a], [b]) => a - b).map(([seq, entry_sha256]) => ({ seq, entry_sha256 }));
-            const d = await wait(rpc<number | string | null>(db, "god_record_first_difference", { p_entries: entries }), "naming the first entry at which the record differs from the snapshot");
-            exact = d === null || d === undefined ? null : Number(d);
-          } catch { exact = null; }
-        }
-        godNotHeld = exact !== null ? { head: godHead, first_bad_seq: exact } : { head: godHead, first_bad_seq: Number(u[0].first_bad_seq), bound: true };
+      recordNow = await wait(readGodRecordRows(db), "reading the GOD record");
+      const record = recordMap(recordNow);
+      if (!copyHoldsHead(record, godHead)) {
+        const exact = own?.size ? firstDifference(record, own as Map<number, string>) : null;
+        godNotHeld = exact !== null ? { head: godHead, first_bad_seq: exact } : { head: godHead, first_bad_seq: uncontainedAt(record, godHead), bound: true };
       }
     } catch (e) { godUnverified = `${(e instanceof Error ? e.message : String(e)).slice(0, 1000)}; no restore will ever explain this backup`; }
   }
@@ -232,16 +232,13 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     recorded = true;
   } catch (e) { recordError = (e instanceof Error ? e.message : String(e)).slice(0, 1000); }
 
-  // this run's own snapshot of the record is a verified chain from entry 1 to its head, or the run is critical (review round 5, M-A);
-  // checked on its own, so a failure to verify it is reported as such and never as a retention error (review round 6, F4). The call
-  // gets MIRROR_CALL_TIMEOUT_MS (120 s); measured on PGlite (review round 6, F5): god_record_copy_break over 1000, 5000 and 20000
-  // entries took 0.19 s, 0.95 s and 3.9 s (payloads of 1, 4.9 and 19.6 MB), and a whole export 0.24 s, 1.1 s and 4.4 s
-  const chainBreak: ChainBreak = (rows) => wait(rpc<number | null>(db, "god_record_copy_break", { p_rows: rows }), "verifying the GOD record's chain in the snapshot");
+  // this run's own snapshot of the record is a verified chain from entry 1 to its head, its digests computed in application code
+  // (reading 9), or the run is critical; checked on its own, so a failure is reported as such and never as a retention error
   let godNotChain: ExportReport["god_record_not_chain"];
   if (own && godHead) {
     try {
       const t = snap.tables.find((x) => x.name === "god_record")!;
-      const bad = await copyChainBreak(copyRows(t.columns.map((c) => c.name), t.rows), godHead, chainBreak);
+      const bad = copyChainBreak(copyRows(t.columns.map((c) => c.name), t.rows), godHead);
       if (bad !== null) godNotChain = { first_bad_seq: bad };
     } catch (e) { godUnverified ??= (e instanceof Error ? e.message : String(e)).slice(0, 1000); }
   }
@@ -265,16 +262,20 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     if (!byId.get(id)?.complete) throw new Error(`the listing does not show this run's manifest (${prefix}manifest.json); nothing deleted`);
     const dirs = [...byId].map(([k, v]) => ({ id: k, complete: v.complete }));
     let plan = planRetention(dirs, started.getTime(), o.retain);
-    // the GOD record's evidence is kept (review round 2 H-C, round 3 H2, round 4 H1): every backup a restore entry cites (on the
-    // database's word only, which can only keep more), and on every run every backup the plan would remove whose head the record does
-    // not hold, explained by a restore or not, or whose head this run's snapshot (the newest backup's copy of the record) does not
-    // hold, or whose manifest records held: false (review round 8, L3): such a backup is the check's evidence of a break or of a
-    // restore below it, and it stays until an operator resolves that and removes it by hand. A listed manifest that cannot be read is kept for this run and reported; a manifest that records no head
-    // (made before migration 0150) goes by the usual rule.
-    const restoreEntries = await wait(rpc<RestoreEntry[]>(db, "god_restore_entries"), "reading the GOD record's restore entries");
-    // backups never go back (review round 4, H1): this snapshot must hold the head of the newest earlier backup that records one
-    // (review round 5, L-2: a manifest that cannot be read is kept and reported, never skipped silently; one with no head is passed);
-    // a snapshot with no god_record table at all holds none (review round 7, L3: a backup never loses its head)
+    // the GOD record's evidence is kept (reading 7): every backup a restore entry cites until that entry's receipt and manifest copy
+    // exist under this identity; and every backup the plan would remove whose head the record does not hold, explained by a restore or
+    // not, or whose head this run's snapshot (the newest backup's copy of the record) does not hold, or whose manifest records
+    // held: false: such a backup is the check's evidence of a break or of a restore below it, and it stays until an operator resolves
+    // that and removes it by hand. Receipts, manifest copies and carry markers live under god-restores/, which the retention never
+    // lists. A listed manifest that cannot be read is kept for this run and reported; one that records no head (made before migration
+    // 0150) goes by the usual rule.
+    const rows = recordNow ?? await wait(readGodRecordRows(db), "reading the GOD record");
+    const record = recordMap(rows);
+    const restoreEntries = recordRestores(rows);
+    const files = await wait(listRestoreFiles(store, o.identity), "listing the GOD record's restore receipts");
+    // backups never go back: this snapshot must hold the head of the newest earlier backup that records one (a manifest that cannot
+    // be read is kept and reported, never skipped silently; one with no head is passed); a snapshot with no god_record table at all
+    // holds none (a backup never loses its head)
     const unread = new Set<string>();
     let previous: string | undefined;
     {
@@ -291,15 +292,15 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
         if (!own) { godMissing = { backup: `${o.identity}/${x}`, head: prevHead }; break; }
         if (!copyHoldsHead(own, prevHead)) {
           godRegressed = { backup: `${o.identity}/${x}`, head: prevHead };
-          // excused exactly as the nightly check excuses it (review round 5, L-1): a confirmed restore entry this snapshot holds, this
-          // snapshot a verified chain, and the restore explaining the previous backup, judged from its own verified copy
+          // excused exactly as the nightly check excuses it: a restore entry confirmed by its manifest and its receipt, this snapshot
+          // holding it and a verified chain, and the restore explaining the previous backup, judged from its own verified copy
           if (ownChain) {
-            let prev: PreparedBackup | null = null;
-            try { prev = await wait(backupFromManifest(store, o.identity, x, manifestRead, chainBreak), `reading export ${x}'s copy of the GOD record`); }
+            let prev: StoredBackup | null = null;
+            try { prev = await wait(backupFromManifest(store, o.identity, x, manifestRead), `reading export ${x}'s copy of the GOD record`); }
             catch { prev = null; }
             if (prev) {
-              for (const r of [...restoreEntries].sort((a, b) => Number(b.seq) - Number(a.seq))) {
-                const c = await wait(confirmRestore(store, r), `confirming the GOD record's restore entry ${r.seq}`);
+              for (const r of [...restoreEntries].sort((a, b) => b.seq - a.seq)) {
+                const c = await wait(confirmRestore(store, o.identity, r, files), `confirming the GOD record's restore entry ${r.seq}`);
                 if (c && own.get(c.restore_seq) === c.entry_sha256 && restoreExplains(c, o.identity, prev)) {
                   godRegressed = { ...godRegressed, restore: { restore_seq: c.restore_seq, backup: c.backup } };
                   break;
@@ -311,8 +312,7 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
         break;
       }
     }
-    const cites = restoreEntries.map((r) => restoreCitation(r)).filter((c) => c !== null);
-    const pinned = new Set(cites.filter((c) => c.identity === o.identity).map((c) => c.export_id));
+    const pinned = new Set(citedLackingReceipt(restoreEntries, o.identity, files).keys());
     const heads = (await mapLimit(plan.remove.filter((x) => !pinned.has(x) && !unread.has(x)), READ_CONCURRENCY, async (x) => {
       let bytes: Uint8Array | null;
       try { bytes = await wait(store.read(`${root}${x}/manifest.json`), `reading export ${x}'s manifest`); } catch { bytes = null; }
@@ -323,15 +323,11 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
       return head ? { id: x, head, held: manifestHeld(manifest) } : null;
     })).filter((h) => h !== null);
     for (const x of unread) pinned.add(x);
-    // a backup whose manifest records held: false is a break on every run, whatever the record holds now: always kept (review round 8, L3)
+    // a backup whose manifest records held: false is a break on every run, whatever the record holds now: always kept
     for (const e of heads) if (e.held === false) pinned.add(e.id);
     if (godRegressed || godMissing) pinned.add(previous!);
     if (own) for (const e of heads) if (!copyHoldsHead(own, e.head)) pinned.add(e.id);
-    if (heads.length) {
-      const notHeld = new Set((await wait(rpc<GodHead[]>(db, "god_record_uncontained", { p_heads: heads.map((e) => e.head) }), "holding the backups against the GOD record"))
-        .map((h) => `${h.seq}:${h.entry_sha256}`));
-      for (const e of heads) if (notHeld.has(`${e.head.seq}:${e.head.entry_sha256}`)) pinned.add(e.id);
-    }
+    for (const e of heads) if (!copyHoldsHead(record, e.head)) pinned.add(e.id);
     if (pinned.size) plan = planRetention(dirs, started.getTime(), o.retain, pinned);
     const doomed = [...plan.remove, ...plan.partial].filter((x) => x !== id);
     for (const x of doomed) {

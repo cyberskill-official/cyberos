@@ -297,3 +297,40 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     }
   });
 });
+
+// T-GOD02-08's operator guide (revision v0.26.4): the restore receipt, its runs and the removals after review, named as the restore
+// tool and the checks have them
+describe("the operator guide's restore receipts (T-GOD02-08; revision v0.26.4)", () => {
+  const tool = readFileSync(join(APP, "installer", "restore-export.mjs"), "utf8");
+  const anchor = readFileSync(join(APP, "installer", "god-anchor.mjs"), "utf8");
+  const toolLines = guide.split("\n").filter((l) => l.includes("installer/restore-export.mjs") && l.includes("--target"));
+  it("every restore tool command it gives uses only the tool's options, and it names the receipt's options", () => {
+    const usage = /usage: restore-export\.mjs[\s\S]*?process\.exit\(2\)/.exec(tool)![0];
+    const toolOptions = new Set([...usage.matchAll(/(--[a-z][a-z0-9-]*)/g)].map((m) => m[1]));
+    expect(toolLines.length).toBeGreaterThanOrEqual(2);
+    for (const l of toolLines) expect([...l.matchAll(/(?<![\w-])(--[a-z][a-z0-9-]*)/g)].map((m) => m[1]).filter((o) => !toolOptions.has(o)), l).toEqual([]);
+    for (const o of ["--receipt", "--carry-from", "--pending-dir"]) { expect(toolOptions.has(o), o).toBe(true); expect(guide, o).toContain(`\`${o}`); }
+  });
+  it("names the pending file as the tool writes it, the store's paths, and every receipt rule the checks raise", () => {
+    expect(tool).toContain("pendingName(fields.seq, fields.entry_sha256)");
+    expect(anchor).toContain("export const pendingName = (seq, sha) => `god-restore-pending-${seq}-${sha}.json`;");
+    expect(guide).toContain("`god-restore-pending-<entry>-<digest>.json`");
+    expect(anchor).toContain("export const markerPath = (target, from) => `${RESTORES_PREFIX}${target}/carried-from-${from}.json`;");
+    expect(guide).toContain("`god-restores/<new>/carried-from-<old>.json`");
+    for (const reason of ["restore_unconfirmed", "restore_receipt_superseded", "anchor_missing", "backup_not_held", "retention_pinned", "restore_below_backup"]) {
+      expect(anchor, reason).toContain(`"${reason}"`);
+      expect(guide, reason).toContain(`\`${reason}\``);
+    }
+    // the steps an operator needs: keep the file, the descendant target, a restore in place by other means, the second carry, the marker, the removals
+    for (const s of ["Keep that file, or save the printed contents as a file, until the receipt is confirmed", "Run the new restore's pending file with `--receipt` again",
+      "A restore in place by other means (a Supabase daily backup restored over the project) is not used once the GOD record exists",
+      "run the same `--carry-from <the old identity>` into the later project as well", "run the carry again to bring that receipt over",
+      "A carry marker is no receipt", "Retention never removes a receipt, a manifest copy or a carry marker", "(remove those first)", "runbook's section 3"])
+      expect(guide, s).toContain(s);
+  });
+  it("the runbook's restore steps name the receipt", () => {
+    const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
+    const s3 = runbook.slice(runbook.indexOf("## 3."), runbook.indexOf("## 4."));
+    for (const s of ["--receipt", "--carry-from", "god-restore-pending-", "docs/guide/operator.md"]) expect(s3, s).toContain(s);
+  });
+});

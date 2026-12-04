@@ -7,6 +7,10 @@
 //   node scripts/restore-export.mjs --target <postgres URL> --blob exports/<identity>/<export id>/    (BLOB_READ_WRITE_TOKEN)
 //   node scripts/restore-export.mjs --target <postgres URL> --blob exports/<identity>/ --before <ISO time>
 //        (the newest complete export taken before that time: the pre-incident point; --before is required with this form)
+//   node scripts/restore-export.mjs --target <postgres URL> --receipt <pending receipt file> [--dir <local export directory>]
+//        (the confirm step afterwards: a restore made without the store's token, or whose store writes failed; BLOB_READ_WRITE_TOKEN)
+//   node scripts/restore-export.mjs --target <postgres URL> --carry-from <identity>
+//        (after a restore by other means into a new project: the receipts the store holds under the old identity carried to the new)
 //   (RESTORE_DATABASE_URL may stand for --target; the connection goes through installer/pg-connect.mjs, TLS verified, T-SEC01-03)
 // It lives in installer/ so a release's installer carries it (the upgrade's backup and restore, T-DIST01-06);
 // scripts/restore-export.mjs re-exports it and keeps this command line.
@@ -28,6 +32,14 @@
 //      SHA-256 and row count for every table, and the sequences match; then the GOD record's restore entry is appended, citing the
 //      backup and the head its manifest records (T-GOD02-06, migration 0150), and the transaction commits. Any difference rolls
 //      everything back.
+//   5. the receipt (revision v0.26.4 reading 2): right after the commit, a pending receipt file is written to the local filesystem
+//      (beside a local backup directory, else in --pending-dir or the working directory) and printed; then the one confirm step
+//      runs: it carries the source installation's receipts and manifest copies for every earlier restore entry, writes a copy of the
+//      cited manifest, then the entry's receipt last, skipping identical files and refusing differing ones, and removes the pending
+//      file once every write succeeded. With the store's token (BLOB_READ_WRITE_TOKEN) it runs at once; otherwise, or after a failed
+//      write, the operator runs --receipt <pending file> against the target. The recovery is never refused because a store write
+//      fails; the restore is refused before loading only when the target's project reference cannot be derived, since the
+//      installation's identity in the store is derived from it.
 // Timings of each phase and each table are printed. Supabase Auth is not part of the export: re-create the auth users from
 // users (id, email) before members sign in, then the remaining runbook section 3 step 3 items.
 import { createHash } from "node:crypto";
@@ -36,7 +48,11 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { TextDecoder, TextEncoder } from "node:util";
-import { BACKUP_NAME, manifestHead } from "./god-anchor.mjs";
+import { unlink, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { BACKUP_NAME, IDENTITY, checkRecord, citedManifest, copyHoldsHead, copyPath, godCheckInput, listBackups, listRestoreFiles, manifestHead,
+  manifestSourceIdentity, markerBytes, markerPath, parsePending, parseReceipt, pendingBytes, pendingName, readRecordRows, receiptBytes, receiptPath,
+  recordMap, recordRestores, restoreCitation, sameBytes, targetIdentity, writeSame } from "./god-anchor.mjs";
 
 export const EXPORT_FORMAT = "cyberos/export/v1";
 /** Rows the migrations insert into an otherwise empty database (0005: the organization policy's one row). */
@@ -89,7 +105,7 @@ export async function verifyExport(source, o = {}) {
       return r;
     }));
   }
-  return { manifest, manifestSha256, rows };
+  return { manifest, manifestSha256, rows, manifestBytes: mBytes };
 }
 
 /** Tables in foreign-key order, parents first; ties by name. Self-references are ignored; a cycle (none today) is broken by name. */
@@ -123,10 +139,13 @@ async function targetColumns(db) {
 }
 
 /** Steps 2 to 4. `db.query(sql, params)` → { rows } (pg Client, or PGlite in the tests). Returns the timings. */
-export async function restoreExport({ source, db, log = (s) => console.log(s), manifestSha256, clock = () => performance.now() }) {
+export async function restoreExport({ source, db, log = (s) => console.log(s), manifestSha256, clock = () => performance.now(), identity, store = null, pendingDir = null }) {
   const ms = (a) => Math.round(clock() - a);
   const T0 = clock();
-  const { manifest, manifestSha256: digest, rows } = await verifyExport(source, { manifestSha256 });
+  // the installation's identity in the store is derived from the target's project reference (reading 2): without it no receipt can be
+  // written where the checks read it, so the restore is refused before anything is loaded
+  if (!IDENTITY.test(identity ?? "")) throw new RestoreRefused("the target's Supabase project reference cannot be derived (db.<ref>.supabase.co, or the pooler's user postgres.<ref>), so its identity in the store is unknown; nothing was loaded");
+  const { manifest, manifestSha256: digest, rows, manifestBytes } = await verifyExport(source, { manifestSha256 });
   const timings = { verify_ms: ms(T0), tables: {} };
   log(`export ${manifest.export_id} (snapshot ${manifest.snapshot_at}, schema ${manifest.schema?.migration}), manifest SHA-256 ${digest}: ${manifest.tables.length} tables, ${manifest.totals?.rows} rows, files verified in ${timings.verify_ms} ms`);
 
@@ -205,8 +224,175 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
   log(`restored export ${manifest.export_id}: ${manifest.tables.length} tables, ${manifest.totals?.rows} rows; verify ${timings.verify_ms} ms, target check ${timings.target_check_ms} ms, load ${timings.load_ms} ms, check ${timings.check_ms} ms, total ${timings.total_ms} ms`);
   log(restoreEntry === null
     ? "GOD record: the backup records no GOD record head (made before migration 0150) or the target has no GOD record; no restore entry was appended, and the next backup's head is the anchor of the checks"
-    : `GOD record: restore entry ${restoreEntry} appended, citing ${manifest.identity}/${manifest.export_id} and its head ${manifest.god_record.head.seq}`);
-  return { exportId: manifest.export_id, manifestSha256: digest, order, timings, restoreEntry };
+    : `GOD record: restore entry ${restoreEntry.seq} appended, citing ${manifest.identity}/${manifest.export_id} and its head ${manifest.god_record.head.seq}`);
+  let pending = null; let confirmed = false;
+  if (restoreEntry !== null) {
+    // 5. the pending receipt file, right after the commit, then the one confirm step; never a refusal of the recovery
+    const fields = { seq: restoreEntry.seq, entry_sha256: restoreEntry.entry_sha256, backup: `${manifest.identity}/${manifest.export_id}`,
+      manifest_sha256: digest, source_identity: manifestSourceIdentity(manifest), identity };
+    pending = await writePending(fields, { into: pendingDir, beside: source.dir ?? null, log });
+    if (store) {
+      try { confirmed = (await confirmStep({ store, db, fields, manifestBytes, pendingPath: pending, log })).confirmed; }
+      catch (e) { log(`GOD record: the confirm step failed (${e instanceof Error ? e.message : String(e)}); the restore stands. Keep the pending receipt file and run --receipt ${pending ?? "<the printed pending file, saved>"} against the target once the store can be written`); }
+    } else log(`GOD record: no store token (BLOB_READ_WRITE_TOKEN), so the receipt was not written: the entry is restore_unconfirmed, a critical break, until an operator runs --receipt ${pending ?? "<the printed pending file, saved>"} against the target with the store's token`);
+  }
+  return { exportId: manifest.export_id, manifestSha256: digest, order, timings, restoreEntry: restoreEntry?.seq ?? null, pending, confirmed };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The receipt (revision v0.26.4 readings 1, 2, 7 and 8)
+
+/** Writes the pending receipt file (beside the local backup directory `beside` when it can be written there, else in `into`
+ *  (--pending-dir) when given, else in the working directory; ADR-016 point 5) and prints its contents, so a lost file can be saved again from the log. Never overwrites: a file already there with the
+ *  same bytes is kept, one with other bytes is reported and left. Returns its path, or null when it could not be written anywhere. */
+export async function writePending(fields, { into = null, beside = null, log = (s) => console.log(s) } = {}) {
+  const bytes = pendingBytes(fields);
+  const name = pendingName(fields.seq, fields.entry_sha256);
+  const places = [...(beside ? [join(dirname(beside.replace(/\/+$/, "")), name)] : []), ...(into ? [join(into, name)] : []), join(process.cwd(), name)];
+  log(`GOD record: the pending receipt file (keep it until the receipt is confirmed; its contents, to save again if the file is lost):\n${new TextDecoder().decode(bytes)}`);
+  for (const path of places) {
+    try { await writeFile(path, bytes, { flag: "wx", mode: 0o600 }); log(`GOD record: pending receipt file written: ${path}`); return path; }
+    catch (e) {
+      if (e?.code === "EEXIST") {
+        const there = await readFile(path).catch(() => null);
+        if (there && sameBytes(new Uint8Array(there), bytes)) { log(`GOD record: pending receipt file already there: ${path}`); return path; }
+        log(`GOD record: ${path} already holds other bytes; left as it is`);
+      }
+    }
+  }
+  log("GOD record: the pending receipt file could not be written; save the contents printed above as a file to run --receipt");
+  return null;
+}
+
+/** The one confirm step (reading 2), for a restore entry whose pending file's fields are `fields` and whose cited manifest's bytes are
+ *  `manifestBytes`: it carries the source installation's receipts and manifest copies for every earlier restore entry of the target's
+ *  record, writes a copy of the cited manifest, then the entry's receipt last, each skipped when identical and refused when another
+ *  file is there; an earlier restore entry with no receipt is named while the entry's own receipt is still written, and the pending
+ *  file is then kept until the carried files also exist (run it again once that entry is confirmed; ADR-016 point 5). Removes the
+ *  pending file once every write succeeded and nothing is missing. Throws on a failed or refused write (the pending file is then kept). */
+export async function confirmStep({ store, db, fields, manifestBytes, pendingPath = null, log = (s) => console.log(s) }) {
+  if (sha256(manifestBytes) !== fields.manifest_sha256) throw new Error("the cited manifest's bytes do not have the digest the pending file records");
+  const rows = await readRecordRows(db);
+  const identity = fields.identity;
+  const done = []; const missing = [];
+  const earlier = recordRestores(rows).filter((r) => r.seq < fields.seq);
+  const here = await listRestoreFiles(store, identity);
+  const from = fields.source_identity && fields.source_identity !== identity ? fields.source_identity : null;
+  const there = from ? await listRestoreFiles(store, from) : null;
+  for (const r of earlier) {
+    const key = `${r.seq}-${r.entry_sha256}`;
+    if (here.receipts.has(key) && here.copies.has(key)) continue;
+    const has = there && there.receipts.has(key);
+    if (!has && !here.receipts.has(key)) { missing.push(r.seq); continue; }
+    if (has) {
+      // carried unchanged: its bytes keep naming the identity it was first written under, whose upload time explains backups
+      if (there.copies.has(key)) {
+        const c = await store.read(copyPath(from, r.seq, r.entry_sha256));
+        if (c) done.push([copyPath(identity, r.seq, r.entry_sha256), await writeSame(store, copyPath(identity, r.seq, r.entry_sha256), c)]);
+      }
+      const b = await store.read(receiptPath(from, r.seq, r.entry_sha256));
+      if (b && parseReceipt(b)) done.push([receiptPath(identity, r.seq, r.entry_sha256), await writeSame(store, receiptPath(identity, r.seq, r.entry_sha256), b)]);
+      else missing.push(r.seq);
+    }
+  }
+  if (missing.length)
+    log(`GOD record: earlier restore entries with no receipt to carry: ${missing.join(", ")}; each stays restore_unconfirmed until its own pending receipt file is confirmed (--receipt) against its own target or this one`);
+  done.push([copyPath(identity, fields.seq, fields.entry_sha256), await writeSame(store, copyPath(identity, fields.seq, fields.entry_sha256), manifestBytes)]);
+  done.push([receiptPath(identity, fields.seq, fields.entry_sha256), await writeSame(store, receiptPath(identity, fields.seq, fields.entry_sha256), receiptBytes(fields))]);
+  for (const [path, how] of done) log(`GOD record: ${how} ${path}`);
+  if (missing.length) log(`GOD record: receipt confirmed; the pending receipt file is kept${pendingPath ? ` (${pendingPath})` : ""}: run --receipt with it again once entries ${missing.join(", ")} are confirmed, to carry their receipts here`);
+  else if (pendingPath) { await unlink(pendingPath).catch(() => undefined); log(`GOD record: receipt confirmed; pending receipt file removed: ${pendingPath}`); }
+  else log("GOD record: receipt confirmed");
+  return { confirmed: true, missing };
+}
+
+/** --receipt <pending file>: the confirm step afterwards, against the target (`identity` derived from it). The file is checked against
+ *  the record (a restore entry with that seq and digest, citing that backup and manifest digest) and against the cited manifest (from
+ *  `dir`, else the store); only the entry it names is confirmed. A file of another identity confirms only against a descendant target:
+ *  one whose record holds a later restore entry whose cited manifest records the file's identity as its source_identity, or that
+ *  holds a carry marker from it; the receipt is then written under the file's identity, and the later restore's pending file run
+ *  again (or --carry-from run again, for a target it ran into) carries it to the target's (ADR-016 point 5). */
+export async function confirmPending({ store, db, identity, pendingPath, dir = null, log = (s) => console.log(s) }) {
+  if (!IDENTITY.test(identity ?? "")) throw new RestoreRefused("the target's Supabase project reference cannot be derived; its identity in the store is unknown");
+  const fields = parsePending(await readFile(pendingPath, "utf8"));
+  const rows = await readRecordRows(db);
+  const entry = rows.find((r) => r.seq === fields.seq);
+  if (!entry || entry.entry_sha256 !== fields.entry_sha256 || entry.text.entry_kind !== "restore")
+    throw new RestoreRefused(`the target's GOD record holds no restore entry ${fields.seq} with the digest the pending file records`);
+  const c = restoreCitation({ seq: entry.seq, statement: entry.text.statement, entry_sha256: entry.entry_sha256 });
+  if (!c || c.backup !== fields.backup || c.manifest_sha256 !== fields.manifest_sha256) throw new RestoreRefused("the restore entry cites another backup or manifest digest than the pending file");
+  if (fields.identity !== identity) {
+    const files = await listRestoreFiles(store, identity);
+    let descended = files.markers.has(fields.identity);
+    for (const r of recordRestores(rows).filter((x) => x.seq > fields.seq)) {
+      if (descended) break;
+      const later = restoreCitation(r);
+      const read = later ? await citedManifest(store, identity, later) : null;
+      if (read && manifestSourceIdentity(read.manifest) === fields.identity) descended = true;
+    }
+    if (!descended) throw new RestoreRefused(`the pending file is for the installation ${fields.identity}; the target (${identity}) is not restored from it, nor carried from it`);
+  }
+  let manifestBytes = dir ? await dirSource(dir).read("manifest.json") : null;
+  if (!manifestBytes || sha256(manifestBytes) !== fields.manifest_sha256) {
+    const [bi, be] = fields.backup.split("/");
+    manifestBytes = await store.read(`exports/${bi}/${be}/manifest.json`);
+  }
+  if (!manifestBytes || sha256(manifestBytes) !== fields.manifest_sha256) manifestBytes = await store.read(copyPath(fields.identity, fields.seq, fields.entry_sha256));
+  if (!manifestBytes || sha256(manifestBytes) !== fields.manifest_sha256) throw new RestoreRefused("the cited manifest with the digest the pending file records is in neither --dir nor the store");
+  const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes));
+  const head = manifestHead(manifest);
+  if (!head || head.seq !== c.head.seq || head.entry_sha256 !== c.head.entry_sha256) throw new RestoreRefused("the cited manifest records another head than the restore entry cites");
+  if (manifestSourceIdentity(manifest) !== fields.source_identity) throw new RestoreRefused("the cited manifest records another source_identity than the pending file");
+  // written under the identity the file names; for a descendant target, its later restore's pending file run again carries it there
+  const r = await confirmStep({ store, db, fields, manifestBytes, pendingPath, log });
+  if (fields.identity !== identity)
+    log(`GOD record: written under ${fields.identity}; run --receipt again with the pending file of the restore into ${identity} (or --carry-from ${fields.identity} again, for a target it ran into) to carry it there`);
+  return r;
+}
+
+/** --carry-from <identity>: after a restore by other means into a new project (reading 2), the receipts and manifest copies the store
+ *  holds under `from` whose entries the target's record holds are copied, unchanged, under the target's identity, and a marker whose
+ *  bytes name only the two identities is written, so a second run skips it and the target counts as descended even when nothing was
+ *  copied. Refused for the target's own identity, for a target with any break but a restore entry's missing receipt, and for an
+ *  identity with neither a backup nor an original receipt (its bytes naming that identity) that the target's record holds. A marker
+ *  is no receipt; only an operator removes it. */
+export async function carryFrom({ store, db, identity, from, log = (s) => console.log(s) }) {
+  if (!IDENTITY.test(identity ?? "")) throw new RestoreRefused("the target's Supabase project reference cannot be derived; its identity in the store is unknown");
+  if (!IDENTITY.test(from ?? "")) throw new RestoreRefused("--carry-from takes an identity: 16 hex characters");
+  if (from === identity) throw new RestoreRefused("--carry-from names the target's own identity");
+  const rows = await readRecordRows(db);
+  const input = await godCheckInput({ rows, store, identity });
+  if (input.store_unreadable) throw new RestoreRefused(`the store cannot be read: ${input.store_unreadable}`);
+  const check = checkRecord(rows, input);
+  const other = input.breaks.filter((b) => b.reason !== "restore_unconfirmed");
+  if (check.reason === "chain" || other.length)
+    throw new RestoreRefused(`the target has another break than a restore entry's missing receipt (${check.reason === "chain" ? `the chain at entry ${check.first_bad_seq}` : other.map((b) => `${b.reason} at entry ${b.seq}`).join(", ")}); resolve it first`);
+  const record = recordMap(rows);
+  const theirs = await listRestoreFiles(store, from);
+  const originals = [];
+  for (const rec of theirs.receipts.values()) {
+    if (record.get(rec.seq) !== rec.entry_sha256) continue;
+    const b = await store.read(rec.path);
+    const f = b ? parseReceipt(b) : null;
+    if (f && f.identity === from) originals.push(rec.seq);
+  }
+  const heldBackups = (await listBackups(store, from)).filter((b) => b.head && b.head.seq > 0 && copyHoldsHead(record, b.head)).map((b) => b.name);
+  if (!originals.length && !heldBackups.length)
+    throw new RestoreRefused(`the identity ${from} has neither a backup nor an original receipt that the target's GOD record holds; nothing is carried`);
+  log(`GOD record: carrying from ${from} to ${identity}; evidence: ${heldBackups.length ? `backups the record holds: ${heldBackups.join(", ")}` : "no backup"}; ${originals.length ? `original receipts of entries ${originals.join(", ")}` : "no original receipt"}`);
+  const out = [];
+  for (const rec of [...theirs.receipts.values()].sort((a, b) => a.seq - b.seq)) {
+    if (record.get(rec.seq) !== rec.entry_sha256) continue;
+    if (theirs.copies.has(`${rec.seq}-${rec.entry_sha256}`)) {
+      const c = await store.read(copyPath(from, rec.seq, rec.entry_sha256));
+      if (c) out.push([copyPath(identity, rec.seq, rec.entry_sha256), await writeSame(store, copyPath(identity, rec.seq, rec.entry_sha256), c)]);
+    }
+    const b = await store.read(rec.path);
+    if (b && parseReceipt(b)) out.push([receiptPath(identity, rec.seq, rec.entry_sha256), await writeSame(store, receiptPath(identity, rec.seq, rec.entry_sha256), b)]);
+  }
+  out.push([markerPath(identity, from), await writeSame(store, markerPath(identity, from), markerBytes(identity, from))]);
+  for (const [path, how] of out) log(`GOD record: ${how} ${path}`);
+  return { carried: out.filter(([p, how]) => how === "written" && !p.endsWith(`carried-from-${from}.json`)).map(([p]) => p), written: out };
 }
 
 /** The restore's GOD record entry (T-GOD02-06; REQ-GOD-06 kind restore, REQ-GOD-07; migration 0150), in the load's transaction once
@@ -215,7 +401,7 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
  *  hold the cited manifest with that digest and head, or the entry is a break; while the entry is later than the newest backup, its
  *  head is the anchor (app/installer/god-anchor.mjs).
  *  Appended as an ordinary write (the replica mode of the load is ended first), so the entry's event is published. Returns the
- *  entry's seq, or null when the target has no GOD record or the manifest records no head (a backup made before 0150). */
+ *  entry's seq and digest, or null when the target has no GOD record or the manifest records no head (a backup made before 0150). */
 async function appendRestoreEntry(db, manifest, digest) {
   const head = manifestHead(manifest);
   const has = (await db.query(`select to_regprocedure('public.record_god_restore(text,text,bigint,text)') is not null as ok`)).rows[0]?.ok;
@@ -223,11 +409,13 @@ async function appendRestoreEntry(db, manifest, digest) {
   if (!BACKUP_NAME.test(`${manifest.identity}/${manifest.export_id}`)) throw new RestoreRefused(`the manifest names the backup ${JSON.stringify(`${manifest.identity}/${manifest.export_id}`)}, not <identity>/<export id>`);
   await db.query("set local session_replication_role = origin");
   const r = await db.query(`select public.record_god_restore($1, $2, $3::bigint, $4)::text as seq`, [`${manifest.identity}/${manifest.export_id}`, digest, head.seq, head.entry_sha256]);
-  return Number(r.rows[0].seq);
+  const seq = Number(r.rows[0].seq);
+  const e = await db.query(`select entry_sha256 from public.god_record where seq = $1::bigint`, [seq]);
+  return { seq, entry_sha256: e.rows[0].entry_sha256 };
 }
 
 /** A local copy of one export directory. */
-export const dirSource = (dir) => ({ read: async (rel) => { try { return new Uint8Array(await readFile(join(dir, rel))); } catch { return null; } } });
+export const dirSource = (dir) => ({ dir, read: async (rel) => { try { return new Uint8Array(await readFile(join(dir, rel))); } catch { return null; } } });
 
 function beforeTime(before) {
   const limit = typeof before === "string" && /^\d{4}-\d{2}-\d{2}T/.test(before) ? Date.parse(before) : NaN;
@@ -278,17 +466,32 @@ async function blobSource(prefix, token, before) {
 export async function main(argv) {
   const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const target = arg("--target") ?? process.env.RESTORE_DATABASE_URL;
-  const dir = arg("--dir"); const blob = arg("--blob");
-  if (!target || (!dir) === (!blob)) {
-    console.error("usage: restore-export.mjs --target <postgres URL> (--dir <export directory> | --blob exports/<identity>/<export id>/ | --blob exports/<identity>/ --before <ISO time>) [--manifest-sha256 <hex>]");
+  const dir = arg("--dir"); const blob = arg("--blob"); const receipt = arg("--receipt"); const carry = arg("--carry-from");
+  const modes = [receipt !== undefined, carry !== undefined, (dir !== undefined || blob !== undefined) && receipt === undefined].filter(Boolean).length;
+  if (!target || modes !== 1 || (receipt === undefined && carry === undefined && (!dir) === (!blob))) {
+    console.error("usage: restore-export.mjs --target <postgres URL> (--dir <export directory> | --blob exports/<identity>/<export id>/ | --blob exports/<identity>/ --before <ISO time>) [--manifest-sha256 <hex>] [--pending-dir <dir>]\n"
+      + "       restore-export.mjs --target <postgres URL> --receipt <pending receipt file> [--dir <export directory>]\n"
+      + "       restore-export.mjs --target <postgres URL> --carry-from <identity>");
     process.exit(2);
   }
+  // the identity is derived from the target's project reference; refused before anything is read or loaded when it cannot be
+  const identity = targetIdentity(target);
+  if (!identity) throw new RestoreRefused("the target's Supabase project reference cannot be derived from --target (db.<ref>.supabase.co, or the pooler's user postgres.<ref>); nothing was loaded");
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const { blobStore } = await import("./god-anchor.mjs");
+  const store = token ? await blobStore(token) : null;
+  if ((receipt !== undefined || carry !== undefined) && !store) throw new Error("--receipt and --carry-from write to the store: BLOB_READ_WRITE_TOKEN is not set");
   const { connectClient } = await import("./pg-connect.mjs");
-  const source = dir ? dirSource(dir) : await blobSource(blob, process.env.BLOB_READ_WRITE_TOKEN, arg("--before"));
   const client = connectClient(target);
   await client.connect();
-  try { await restoreExport({ source, db: client, manifestSha256: arg("--manifest-sha256") }); }
-  finally { await client.end(); }
+  try {
+    if (receipt !== undefined) await confirmPending({ store, db: client, identity, pendingPath: receipt, dir: dir ?? null });
+    else if (carry !== undefined) await carryFrom({ store, db: client, identity, from: carry });
+    else {
+      const source = dir ? dirSource(dir) : await blobSource(blob, token, arg("--before"));
+      await restoreExport({ source, db: client, manifestSha256: arg("--manifest-sha256"), identity, store, pendingDir: arg("--pending-dir") ?? null });
+    }
+  } finally { await client.end(); }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

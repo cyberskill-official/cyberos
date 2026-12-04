@@ -10,17 +10,21 @@
 // Email notices (T-DAY01-06; ADR-012 point 5): the state the notice job recorded (mail_status, migration 0137), never computed from
 // this configuration file, which need not match hosting: "not configured", "verified at <time>" or "changed since verification (seen
 // <time>)"; null on a database from before it. Never a mail setting, the digest or an address.
-// The GOD record (T-GOD02-06; REQ-GOD-07; ADR-016 point 5; migration 0150): the chain verified from the first entry against the anchor
-// outside the database (installer/god-anchor.mjs: the newest backup's head, or a confirmed restore entry's; every backup held against
-// the record and against the later backups' copies), read from the Blob store when `godStore` is given (cli.mjs passes it when BLOB_READ_WRITE_TOKEN is in the environment, with the identity of
-// NEXT_PUBLIC_SUPABASE_URL); without it the chain is still verified, and the answer says the newest entries' removal was not checked.
+// The GOD record (T-GOD02-06; REQ-GOD-07; ADR-016 point 5; revision v0.26.4 readings 3 and 11): computed in application code
+// (installer/god-anchor.mjs checkGodRecord) from a plain read of the record's rows and the Blob store, calling no database function for
+// its answer: each entry's digest, the chain against the anchor (the newest usable backup's head, or a confirmed restore entry's, by
+// entry number), every restore entry confirmed by its cited manifest and its receipt, every receipt and every backup held against the
+// record and against the later backups' copies. The store is read when `godStore` is given (cli.mjs passes it when
+// BLOB_READ_WRITE_TOKEN is in the environment, with the identity of NEXT_PUBLIC_SUPABASE_URL); without it, or when it cannot be read,
+// no backup, restore or receipt rule is reported and the chain is still verified. A store given that cannot be read fails the check
+// (store_unreadable); no store given passes it when the chain verifies, and the detail says no backup, restore or receipt rule was
+// checked (reading 11 makes store_unreadable critical for the nightly job, which always has the store).
 // Recorded as the check "GOD record" and as god_record: the head's and the anchor's numbers, the first entry that does not match and
-// why (`first_bad_seq_bound` when the backup's own copy of the record could not be read, so the entry is only a bound), the warnings
-// an operator must see (backups by name, counts; retention_pinned included, with the retention's default settings, as the nightly job
-// raises it: review round 4, M2), and the count of backups made before migration 0150, which the check skips; never an entry's
-// content. null on a database from before it.
+// why (`first_bad_seq_bound` when the entry is only a bound), the warnings an operator must see (backups by name, counts;
+// retention_pinned included, with the retention's default settings, as the nightly job raises it), and the count of backups made
+// before migration 0150, which the check skips; never an entry's content. null on a database from before it.
 import { readAppliedMigrations } from "./apply.mjs";
-import { checkGodRecord, warningText } from "./god-anchor.mjs";
+import { breakText, checkGodRecord, warningText } from "./god-anchor.mjs";
 import { mailStatusText } from "./notices.mjs";
 import { configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
@@ -67,21 +71,27 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
                   ...(r.break_earlier_backup ? { break_earlier_backup: r.break_earlier_backup } : {}),
                   ...(r.first_bad_seq_bound !== undefined ? { first_bad_seq_bound: r.first_bad_seq_bound } : {}),
                   ...(r.pre_0150_backups ? { pre_0150_backups: r.pre_0150_backups } : {}),
+                  ...(r.store_unreadable ? { store_unreadable: r.store_unreadable } : {}),
                   ...(r.warnings ? { warnings: r.warnings.map((w) => w.reason === "newest_backup_unusable"
                     ? { reason: w.reason, newest_backup: w.newest_backup, anchor_backup: w.anchor_backup, passed_over: w.passed_over.length }
                     : w.reason === "backup_unusable" ? { reason: w.reason, backups: w.backups.length }
                     : w.reason === "retention_pinned" ? { reason: w.reason, count: w.count }
                     : w.reason === "backup_not_chain" ? { reason: w.reason, backups: w.backups.length }
+                    : w.reason === "restore_receipt_superseded" ? { reason: w.reason, receipts: w.receipts.length }
+                    : w.reason === "anchor_missing" ? { reason: w.reason, head_seq: w.head_seq }
                     : { reason: w.reason, restores: w.restores.map((x) => ({ restore_seq: x.restore_seq, backup: x.backup, differences: x.differences.length })) }) } : {}) };
-    // a warning (backups that cannot be used, a restore below a later backup) is one the operator must see: the check is not passed
-    checks.push({ name: "GOD record", ok: r.ok && !r.warnings, detail: !r.ok
-      ? `the chain is broken ${r.first_bad_seq_bound !== undefined ? "at or before" : "at"} entry ${r.first_bad_seq} (${r.reason === "restore_unconfirmed" ? "a restore entry whose backup manifest is missing or records another head"
-        : r.reason === "backup_not_contained" ? `the backup ${r.break_backup} records entries the record no longer holds, and no confirmed restore explains it`
-        : r.reason === "backup_regressed" ? `the backups ${r.break_earlier_backup} and ${r.break_backup} differ ${r.first_bad_seq_bound !== undefined ? "at or before" : "at"} entry ${r.first_bad_seq}, and no confirmed restore explains it`
-        : "an entry changed, removed or missing against the anchor"}); see the operator guide on the GOD record check`
-      : r.warnings ? `${r.warnings.map((w) => warningText(w, r.anchor)).join("; ")}; see the operator guide on the GOD record check`
-      : r.anchor ? `verified: ${r.head.seq} entries, against the ${r.anchor_source === "restore" ? "restore of the backup" : "backup"} ${r.backup} (entry ${r.anchor.seq})`
-      : `verified from the first entry: ${r.head.seq} entries; ${godStore ? "no backup in the store yet" : "no backup store given (BLOB_READ_WRITE_TOKEN)"}, so the removal of the newest entries was not checked` });
+    // a warning, or a store given that could not be read, is one the operator must see: the check is not passed
+    const at = r.first_bad_seq_bound !== undefined ? "at or before" : "at";
+    const unread = Boolean(r.store_unreadable && godStore);
+    const passed = r.ok && !r.warnings && !unread;
+    checks.push({ name: "GOD record", ok: passed, detail: [
+      !r.ok ? `the chain is broken ${at} entry ${r.first_bad_seq} (${breakText(r)})` : null,
+      unread ? `the backup store was not read (${r.store_unreadable}), so no backup, restore or receipt rule was checked${r.ok ? `; the chain verifies from the first entry: ${r.head.seq} entries, with no anchor` : ""}` : null,
+      r.warnings ? r.warnings.map((w) => warningText(w, r.anchor)).join("; ") : null,
+      passed ? (r.anchor ? `verified: ${r.head.seq} entries, against the ${r.anchor_source === "restore" ? "restore of the backup" : "backup"} ${r.backup} (entry ${r.anchor.seq})`
+        : godStore ? `verified from the first entry: ${r.head.seq} entries; no backup in the store yet, so the removal of the newest entries was not checked`
+        : `verified from the first entry: ${r.head.seq} entries; no backup store given (BLOB_READ_WRITE_TOKEN), so no backup, restore or receipt rule was checked`) : null,
+    ].filter(Boolean).join("; ") + (passed ? "" : "; see the operator guide on the GOD record check") });
   }
   return {
     format: DIAGNOSTICS_FORMAT,

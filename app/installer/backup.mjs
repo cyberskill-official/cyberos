@@ -33,7 +33,7 @@ export const columnsDigest = (tables) => sha256(JSON.stringify(tables.map((t) =>
  * The files of one backup from an export_snapshot() value: tables/<t>.ndjson and manifest.json, as src/domain/export.ts
  * buildExport makes them (a test keeps the two equal); `migration` is the database's newest applied migration.
  */
-export function buildBackup(snap, { identity, exportId, startedAt, migration, store = "installer" }) {
+export function buildBackup(snap, { identity, exportId, startedAt, migration, store = "installer", sourceIdentity = null }) {
   const files = [];
   const tables = snap.tables.map((t) => {
     if (!TABLE_RE.test(t.name)) throw new BackupError(`unexpected table name ${JSON.stringify(t.name)}`);
@@ -47,6 +47,8 @@ export function buildBackup(snap, { identity, exportId, startedAt, migration, st
     schema: { migration, columns_sha256: columnsDigest(tables) }, tables, sequences: snap.sequences,
     totals: { tables: tables.length, rows: tables.reduce((n, t) => n + t.rows, 0), omitted: tables.reduce((n, t) => n + t.omitted, 0),
               bytes: tables.reduce((n, t) => n + t.bytes, 0) },
+    // the installation the backup was made from (revision v0.26.4 reading 2), derived from its project reference; null when unknown
+    source_identity: sourceIdentity,
     god_record: snapshotGodRecord(snap),   // the GOD record's newest entry and its restore entries, the anchor of its checks (T-GOD02-06)
   };
   return { files, manifest, manifestBytes: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`) };
@@ -72,9 +74,9 @@ export const changedTables = (a, b) => [...new Set([...Object.keys(a), ...Object
 /**
  * Take the backup into `dir` (a new directory): the snapshot and the fingerprint in one REPEATABLE READ, READ ONLY
  * transaction, the files written manifest last, then read back with verifyExport. Returns {manifestSha256, fingerprint,
- * tables, rows, migration}.
+ * tables, rows, migration}. `sourceIdentity`: the installation's identity, recorded as the manifest's source_identity.
  */
-export async function takeBackup(db, { dir, migration, now = new Date() }) {
+export async function takeBackup(db, { dir, migration, now = new Date(), sourceIdentity = null }) {
   let snap, fp;
   await db.query("begin isolation level repeatable read read only");
   try {
@@ -85,7 +87,7 @@ export async function takeBackup(db, { dir, migration, now = new Date() }) {
   }
   if (!snap || !Array.isArray(snap.tables)) throw new BackupError("export_snapshot() returned no tables");
   const exportId = now.toISOString().replace(/[-:.]/g, "");
-  const b = buildBackup(snap, { identity: "installer-backup", exportId, startedAt: now.toISOString(), migration });
+  const b = buildBackup(snap, { identity: "installer-backup", exportId, startedAt: now.toISOString(), migration, sourceIdentity });
   mkdirSync(join(dir, "tables"), { recursive: true, mode: 0o700 });
   for (const f of b.files) writeFileSync(join(dir, f.path), f.bytes, { flag: "wx", mode: 0o600 });
   writeFileSync(join(dir, "manifest.json"), b.manifestBytes, { flag: "wx", mode: 0o600 });   // last: no manifest, no backup

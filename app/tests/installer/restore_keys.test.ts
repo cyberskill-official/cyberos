@@ -13,6 +13,12 @@ import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { openLocal, seed, U } from "../db";
 import { installed } from "./_installed";
 import { configFile, tmp, values, world } from "./_world";
+import { mkdtempSync as mkdtempPending } from "node:fs";
+import { tmpdir as tmpdirPending } from "node:os";
+import { join as joinPending } from "node:path";
+/** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
+ *  pending receipt file (revision v0.26.4 reading 2). */
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
 
 type Q = { query<T = Record<string, unknown>>(sql: string, p?: unknown[]): Promise<{ rows: T[] }> };
 async function withKeys(db: Q) {
@@ -40,7 +46,7 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     const dir = join(tmp(), "export"); writeExport(dir, snap);
     expect(snap.tables.find((t) => t.name === "schema_migrations")).toBeUndefined();
     const target = await openLocal();
-    await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) });
+    await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
   });
   it("an export that holds provider_keys was not made by this application and is refused, the target left empty", async () => {
@@ -52,7 +58,7 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     snap.tables.sort((a, b) => (a.name < b.name ? -1 : 1));
     const dir = join(tmp(), "export-with-keys"); writeExport(dir, snap);
     const target = await openLocal();
-    await expect(restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) })).rejects.toThrow(/holds provider_keys, which no copy may hold/);
+    await expect(restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) })).rejects.toThrow(/holds provider_keys, which no copy may hold/);
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
   });
 });

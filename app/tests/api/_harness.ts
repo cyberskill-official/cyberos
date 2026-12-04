@@ -31,7 +31,8 @@ function fromTable(rls: boolean) {
     const rows = async (limit: string) => {
       const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
       const conds = [...where.map(([c, v, op], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" ${op ?? "="} $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
-      const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
+      const col = (c: string) => { const m = /^(\w+)::(\w+)$/.exec(c); return c === "*" ? c : m ? `"${m[1]}"::${m[2]} as "${m[1]}"` : `"${c}"`; };   // a cast, as PostgREST names it
+      const sql = `select ${plain.map(col).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
       try { return (rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q()).rows; }
       catch (e) { throw new Error(`harness from("${table}"): ${(e as Error).message} (query: ${sql})`, { cause: e }); }
@@ -47,7 +48,8 @@ function fromTable(rls: boolean) {
       in: (c: string, v: unknown[]) => (where.push([c, v]), b), gt: (c: string, v: unknown) => (where.push([c, v, ">"]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
       order: (c: string, o?: { ascending?: boolean }) => (orderBy.push(`"${c}"${o?.ascending === false ? " desc" : ""}`), b),
-      limit: (n: number) => ((lim = ` limit ${Math.trunc(n)}`), b), maybeSingle, then,
+      limit: (n: number) => ((lim = ` limit ${Math.trunc(n)}`), b),
+      range: (from: number, to: number) => ((lim = ` limit ${Math.trunc(to - from + 1)} offset ${Math.trunc(from)}`), b), maybeSingle, then,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it
     return b;
   };

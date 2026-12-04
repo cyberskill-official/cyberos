@@ -17,6 +17,12 @@ import { MODULES, switchableIds, type CoreWriter } from "@/domain/modules";
 import { fromPostgres } from "@/domain/errors";
 import { buildExport, type Snapshot } from "@/domain/export";
 import { CORE_WRITER, MIGRATION_DECLARED, dirSource, restoreExport } from "../../installer/restore-export.mjs";
+import { mkdtempSync as mkdtempPending } from "node:fs";
+import { tmpdir as tmpdirPending } from "node:os";
+import { join as joinPending } from "node:path";
+/** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
+ *  pending receipt file (revision v0.26.4 reading 2). */
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
 
 const APP = join(__dirname, "../..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
@@ -190,7 +196,7 @@ describe("the restore path is the declared writer `restore` (installer/restore-e
       writeFileSync(join(dir, "manifest.json"), e.manifestBytes);
       const target = await openLocal(); const seen: Array<[string, unknown]> = [];
       const traced = { query: (sql: string, p?: unknown[]) => { seen.push([sql, p]); return target.query(sql, p); } };
-      await restoreExport({ source: dirSource(dir), db: traced, log: () => {} });
+      await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: traced, log: () => {} });
       const begin = seen.findIndex(([s]) => s === "begin"), mark = seen.findIndex(([s]) => /set_config\('cyberos\.core_write'/.test(s));
       expect(begin).toBeGreaterThanOrEqual(0); expect(mark).toBeGreaterThan(begin);
       expect(seen[mark][1]).toEqual([CORE_WRITER]); expect(CORE_WRITER).toBe("restore");

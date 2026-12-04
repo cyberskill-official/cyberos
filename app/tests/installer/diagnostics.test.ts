@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
 import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from "../../installer/diagnostics.mjs";
+import { receiptBytes, receiptPath } from "../../installer/god-anchor.mjs";
 import { configDigest } from "../../installer/report.mjs";
 import { readOnly } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
@@ -77,6 +78,9 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
       const b = await backup(d); const h = await headNow();
       await db.query(`select record_god_restore($1, $2, $3, $4)`, [b.name, b.sha256, h.seq, h.entry_sha256]);
       const r = await headNow(); restores.push(r);
+      // each restore confirmed by its receipt, with no manifest copy beside it, so the cited backups stay pinned (reading 11)
+      files.set(receiptPath(identity, r.seq, r.entry_sha256), receiptBytes({ seq: r.seq, entry_sha256: r.entry_sha256, backup: b.name,
+        manifest_sha256: b.sha256, source_identity: null, identity }));
     }
     for (let d = 6; d <= 55; d++) await backup(d);   // 48 half-hourly and 30 daily kept: the five cited backups only for the restores
     const godStore = { async *list(prefix: string) { for (const path of [...files.keys()].sort()) if (path.startsWith(prefix)) yield { path }; },
@@ -84,7 +88,7 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
     const d = await godDiagnose(db, godStore);
     expect(d.god_record).toMatchObject({ ok: true, first_bad_seq: null, warnings: [{ reason: "retention_pinned", count: 5 }] });
     expect(d.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false,
-      detail: expect.stringMatching(/^retention_pinned: 5 backups are kept only because a restore entry cites them \(more than 4\): entry \d+ /) });
+      detail: expect.stringMatching(/^retention_pinned: 5 backups are kept only because a restore entry lacking its receipt or manifest copy cites them \(more than 4\): entry \d+ /) });
   });
   it("a fresh installation: every check passes and no inference profile is enabled", async () => {
     const d = await run(await installed());

@@ -16,6 +16,7 @@ import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeopl
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { releaseName } from "./preflight.mjs";
+import { blobStore, targetIdentity } from "./god-anchor.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
@@ -46,7 +47,9 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
     `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256}${objects} --config <that file> --operator <your name>`,
     `     with this installer (sdd ${target}'s, which has restore): it applies that older release, loads the backup, re-creates`,
     "     the sign-in accounts, uploads the stored files from the backup's objects/, verifies, and deploys that older release's",
-    "     application.",
+    "     application. Right after the load it writes a pending receipt file beside the backup directory and prints it; with",
+    "     BLOB_READ_WRITE_TOKEN in the environment it writes the GOD record's restore receipt at once, else keep that file and run",
+    "     node installer/restore-export.mjs --target <the new database URL> --receipt <that file> with the token (the operator guide).",
     ...(objects ? [`     --objects supplies the ${backup.unreadable.length} stored files storage did not give back (listed in ${b.dir}/objects-unreadable.txt);`,
       "     a file the mirror lacks too is accepted as lost only with --accept-missing <the count the restore names>."]
       : backup ? [] : ["     If that backup has an objects-unreadable.txt, add --objects <a copy of the Blob store's objects/ folder>."]),
@@ -126,7 +129,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   // export_snapshot refuses under; the file download follows the check, so the writable gap is one snapshot, not every file.
   if (!resumed) try {
     const applied = await withClient(readAppliedMigrations);
-    backup = await withClient((c) => takeBackup(c, { dir: backupDir, migration: applied.length ? applied[applied.length - 1].version : "none" }));
+    backup = await withClient((c) => takeBackup(c, { dir: backupDir, migration: applied.length ? applied[applied.length - 1].version : "none", sourceIdentity: targetIdentity(values.NEXT_PUBLIC_SUPABASE_URL) }));
     ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back`);
   } catch (e) { return stopBeforeApply("backup", e instanceof BackupError ? e.message : `failed (${code(e) || "unexpected"})`); }
   if (!resumed) {
@@ -197,7 +200,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
  * step, then the backup is loaded and the installation verified. Returns {steps, checks, lost, outcome}: `lost` holds the
  * hash of every stored file accepted as lost with acceptMissing (review L-b of PR #384).
  */
-export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env }) {
+export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env, godStore }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -206,6 +209,15 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   const steps = [], checks = [];
   const dirs = [objectsDir, join(backupDir, "objects")];
   let lost = new Set();
+  // the new project's identity in the store, derived from its project reference (revision v0.26.4 reading 2): the GOD record's
+  // receipt is written under it; refused before anything is written when it cannot be derived, or when the two URLs name two projects
+  const identity = targetIdentity(values.NEXT_PUBLIC_SUPABASE_URL);
+  const dbIdentity = targetIdentity(values.SDD_DATABASE_URL);
+  if (!identity || (dbIdentity && dbIdentity !== identity)) {
+    steps.push({ step: "check target", result: "failed", detail: !identity ? "the new project's reference cannot be derived from NEXT_PUBLIC_SUPABASE_URL (https://<ref>.supabase.co), so the GOD record's receipt has no identity to be written under"
+      : "SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL", at: at() });
+    return { steps, checks, lost: [...lost], outcome: "restore refused before anything was written" };
+  }
   // the backup first, before the new project is touched: its digest, every file, and its schema (the newest migration it
   // was taken at) equal to this release's, so a wrong archive or a damaged backup uses nothing up
   try {
@@ -242,8 +254,13 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     return { steps, checks, lost: [...lost], outcome: "restore failed while applying the release's migrations" };
   }
   try {
-    const r = await withClient((c) => restoreExport({ source: dirSource(backupDir), db: c, log, manifestSha256 }));
+    // the store the confirm step writes the receipt to: the operator's BLOB_READ_WRITE_TOKEN, when set; a failed write never fails the restore
+    const store = godStore !== undefined ? godStore : ambient.BLOB_READ_WRITE_TOKEN ? await blobStore(ambient.BLOB_READ_WRITE_TOKEN).catch(() => null) : null;
+    const r = await withClient((c) => restoreExport({ source: dirSource(backupDir), db: c, log, manifestSha256, identity, store }));
     steps.push({ step: "load backup", result: "ok", detail: `${r.order.length} tables loaded and checked, manifest sha256 ${r.manifestSha256}`, at: at() });
+    if (r.restoreEntry !== null)
+      steps.push({ step: "GOD record receipt", result: r.confirmed ? "ok" : "failed", detail: r.confirmed ? `restore entry ${r.restoreEntry} confirmed: its receipt and manifest copy written to the store`
+        : `restore entry ${r.restoreEntry} is not yet confirmed (a critical break until it is): keep the pending receipt file ${r.pending ?? "(not written: save the printed contents)"} and run node installer/restore-export.mjs --target <the new database URL> --receipt <that file> with BLOB_READ_WRITE_TOKEN`, at: at() });
   } catch (e) {
     steps.push({ step: "load backup", result: "failed", detail: String(e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`), at: at() });
     return { steps, checks, lost: [...lost], outcome: "restore failed while loading the backup" };
