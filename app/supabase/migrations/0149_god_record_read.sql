@@ -2,7 +2,8 @@
 -- REQ-GOD-07, REQ-GOD-08, AC-GOD-02 badge part, AC-GOD-03 readers and checks part; ADR-016 points 5 and 6; plan v0.27 section 6 rows
 -- GOD-02 and GOD-03, section 24 state rule clause 2; R-56; DEC-248; revision v0.26.4, DEC-376: the nightly job's, the diagnostics' and
 -- the 30-minute export's findings computed in application code, so this migration no longer holds their database helpers). The number is provisional: it is taken as the next free one at merge (tasks section 34). It depends on 0146 to
--- 0148, and on record_handoff as 0109 left it (its changed lines are each found exactly once, or the migration stops).
+-- 0148, on record_handoff as 0109 left it, on export_task_bundle and export_project_archive (p_project, p_actor, p_request_id) as
+-- 0127 left them and on export_review_bundle as 0128 left it (each changed line found exactly once, or the migration stops).
 --
 -- god_acts.subject_project the project the act's subject is in, read when the act is proposed (a row of `projects` is its own
 --                       project; a row of a table with a project_id column names it; anything else none), so an entry keeps its

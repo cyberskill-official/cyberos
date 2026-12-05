@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
+import { overrideByAct } from "./god-override-step";
 
 let db: Db; let project: string; let pkg: string;
 const rpc = async (fn: string, args: unknown[]) => {
@@ -19,7 +20,7 @@ const newRev = (pred: string | null, over: Record<string, unknown> = {}, actor =
 const declare = (rev: string, human: string, actor = U.stephen) => rpc("declare_contribution", [rev, human, "authored", "Claude", actor, randomUUID()]);
 const ready = (rev: string, sha: string, actor = U.stephen) => rpc("mark_ready", [rev, sha, actor, randomUUID()]);
 const approve = (rev: string, sha: string, override: string | null = null, actor = U.stephen, req = randomUUID()) => rpc("gate1_approve", [rev, sha, actor, req, override]);
-const override = (rev: string, sha: string, rule = "C-11", actor = U.stephen) => rpc("record_override", [project, rule, "revision", rev, sha, `test: ${rule} on ${sha.slice(0, 8)}`, actor, randomUUID()]);
+const override = (rev: string, sha: string, rule = "C-11", actor = U.stephen) => overrideByAct(rpc, [project, rule, "revision", rev, sha, `test: ${rule} on ${sha.slice(0, 8)}`, actor, randomUUID()]);
 const current = async () => (await db.query<{ c: string }>(`select current_approved_revision as c from packages where id = $1`, [pkg])).rows[0].c;
 
 beforeAll(async () => {

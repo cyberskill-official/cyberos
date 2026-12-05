@@ -5,15 +5,17 @@
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { runNotices } from "@/domain/notices";
-import { notifierFromEnv } from "@/ops/alerts";
-import { jobGate } from "../../../_jobGate";
+import { namingStarter, notifierFromEnv } from "@/ops/alerts";
+import { jobGate, takeJobAct } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export const GET = (req: Request) => handle(req, async () => {
-  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
-  const run = await runNotices(transitionClient(), { notifier: notifierFromEnv() });
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2), unless it names a GOD act
+  const db = transitionClient();
+  const startedBy = await takeJobAct(req, db, "/api/v1/cron/notices");   // the act used once, after the job's 503 checks (T-GOD02-04a)
+  const run = await runNotices(db, { notifier: namingStarter(notifierFromEnv(), startedBy) });
   return NextResponse.json(run, { headers: { "cache-control": "no-store" } });
 });

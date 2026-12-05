@@ -128,8 +128,13 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     const rev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: pkg.package_id, p_predecessor: null, p_content: content("UI-STATES override"), p_actor: s, p_request_id: rid() });
     await harness.rpc("declare_contribution", { p_revision: rev.revision_id, p_human: s, p_kind: "authored", p_agent_label: null, p_actor: s, p_request_id: rid() });
     await harness.rpc("mark_ready", { p_revision: rev.revision_id, p_subject_sha256: rev.content_sha256, p_actor: s, p_request_id: rid() });
-    const o = await harness.rpc<{ override_id: string }>("record_override", { p_project: project, p_rule: "C-11", p_subject_kind: "revision", p_subject_id: rev.revision_id,
-      p_subject_sha256: rev.content_sha256, p_rationale: "Synthetic state evidence: no second member in this project.", p_actor: s, p_request_id: rid() });
+    // the override is a GOD act with the statement (T-GOD02-04a, H1): proposed on the project, then approved naming the statement's digest
+    const act = await harness.rpc<{ act_id: string; statement_sha256: string }>("propose_god_act", { p_operation: "record_override", p_rule_codes: ["C-11"],
+      p_subject_kind: "projects", p_subject_id: project, p_subject_sha256: (await harness.rpc<{ subject_sha256: string }>("god_subject_digest", { p_kind: "projects", p_id: project, p_actor: s })).subject_sha256,
+      p_args: { p_rule: "C-11", p_subject_kind: "revision", p_subject_id: rev.revision_id, p_subject_sha256: rev.content_sha256,
+        p_rationale: "Synthetic state evidence: no second member in this project." }, p_direction_token_sha256: null, p_session_id: null, p_actor: s, p_request_id: rid() });
+    const o = (await harness.rpc<{ result: { override_id: string } }>("approve_god_act", { p_act: act.act_id, p_statement_sha256: act.statement_sha256, p_actor: s,
+      p_request_id: rid() })).result;
     await harness.rpc("gate1_approve", { p_revision: rev.revision_id, p_subject_sha256: rev.content_sha256, p_actor: s, p_request_id: rid(), p_override: o.override_id, p_rationale: "state evidence" });
     await harness.signInAs("approver");
     const badge = new RegExp(`approved — .+ overridden by ${PEOPLE.approver.email.replace(/\./g, "\\.")} \\(`);

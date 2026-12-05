@@ -11,6 +11,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+import { overrideByAct } from "../god-override-step";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the test reads its documented fields
@@ -88,7 +89,7 @@ describe("Gate 2 never offers an override for missing attribution, and names wha
     const pkg = (await q("create_package", [state.project, "Unattributed with override", U.stephen, rid()])).package_id;
     const r = await approved(pkg, null, "v1");
     const s = await submit(pkg, null, r, "commit unattributed", []);
-    await q("record_override", [state.project, "C-12", "delivery", s.submission_id, s.content_sha256, "evidence waived for the test", U.stephen, rid()]);
+    await overrideByAct(q, [state.project, "C-12", "delivery", s.submission_id, s.content_sha256, "evidence waived for the test", U.stephen, rid()]);
     await expect(q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })])).rejects.toThrow(/no accountable contributor/);
     const html = await deliveryPage(pkg, s.delivery_id);

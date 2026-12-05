@@ -62,19 +62,19 @@
 --                       hand_over_org_admin, cancel_owner_recovery, set_member_keys and save_provider_key (`core:not_admitted`
 --                       for an actor not admitted, `core:not_owner` for the organization's key by anyone but S) and
 --                       remove_provider_key (`core:not_admitted` for an actor not admitted; an admitted person who is not the
---                       key's owner keeps the uncoded `not_owner` until T-GOD02-04), redefined below
+--                       key's owner keeps the uncoded `not_owner` until T-GOD02-04c), redefined below
 --                       with their signatures and grants unchanged. A refusal that answers not found stays uncoded (DEC-160);
---                       the membership and role refusals come with T-GOD02-04.
+--                       the membership and role refusals come with T-GOD02-04b and T-GOD02-04c.
 -- org_admins            refuses a row naming a service identity, by any writer, the service role's direct write included
 --                       (owner_never_service, `[core:not_admitted]`): an identity "can never sign in, be admitted or be S"
 --                       (REQ-GOD-02), and the section 2 matrix row quoted below says "the identity is never S" (REQ-DIST-07).
---                       This trigger is not wrapped by god_set_aside and no GOD act sets it aside; the exemption rests on
---                       REQ-GOD-02 and that row and awaits the analyst's decision on REQ-GOD-05, so T-GOD02-04 does not treat
---                       this raise until that is recorded (review round 2, M-a, as corrected in rounds 4 and 5);
+--                       This trigger is not wrapped by god_set_aside and no GOD act sets it aside. DEC-370 B1 recorded the
+--                       decision on REQ-GOD-05: T-GOD02-04a (migration god_set_aside) redefines it to raise `[god:not_owner]`, a
+--                       code never set aside (review round 2, M-a, as corrected in rounds 4 and 5);
 --                       tests/god_grants.test.ts checks that owner_never_service calls no god_set_aside.
 -- memberships, approver_assignments, evidence_reviewer_designations
 --                       refuse a row naming a service identity the same way (role_holder_person_only, `[core:not_admitted]`;
---                       review round 1, L8), a separate trigger function so T-GOD02-04 wraps these three alone: the spec's
+--                       review round 1, L8), a separate trigger function so T-GOD02-04b wraps these three alone: the spec's
 --                       section 2 matrix row "Register or retire a service identity; rotate its credential (SPEC v0.18)" reads "S only;
 --                       the identity is never S and acts only through the protected operations; holding no membership or
 --                       project role is a rule a GOD act may set aside (revision v0.26) [D-065; REQ-GOD-02]" (review round 4, L-d).
@@ -108,7 +108,7 @@
 -- create_pairing_code, pair_device
 --                       refuse an owner of kind `service` `[connector:pair_person_only]`, pair_device checking it before the
 --                       owner's admission: an identity is its own connector and needs no device. When pair_device uses the
---                       pairing act (T-GOD02-04), it takes the shared god:record lock before its first row lock or write.
+--                       pairing act (T-GOD02-04a), it takes the shared god:record lock before its first row lock or write.
 -- Privileges: every new function revoked from PUBLIC, anon and authenticated; the four overloads granted to service_role (the
 -- routes call them), the helpers to nobody else; patched functions keep their grants.
 
@@ -626,7 +626,7 @@ end $$;
 revoke execute on function owner_never_service() from public, anon, authenticated, service_role;
 create trigger org_admins_person_only before insert or update of user_id on org_admins for each row execute function owner_never_service();
 
--- no membership or project role (REQ-GOD-02; the section 2 matrix row in the header: a rule a GOD act may set aside, which T-GOD02-04 wraps):
+-- no membership or project role (REQ-GOD-02; the section 2 matrix row in the header: a rule a GOD act may set aside, which T-GOD02-04b wraps):
 -- a row of these naming a service identity is refused whoever writes it; the functions refuse it earlier, for not being admitted
 create or replace function role_holder_person_only() returns trigger
 language plpgsql set search_path = public as $$

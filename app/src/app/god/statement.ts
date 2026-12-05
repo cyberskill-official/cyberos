@@ -1,7 +1,7 @@
 // The statement of the risks as the screen shows it (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, §13 "Statement of the risks"): the
 // text the database built and keeps, with its digest, read back from the server and split at the five declared headings
 // (god.ts GOD_STATEMENT_PARTS), never rebuilt or reworded here, so what the approver reads is what the digest names.
-import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_TEXT, type GodActState } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActState } from "@/domain/god";
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
@@ -93,7 +93,7 @@ export function shownLines(title: StatementSection["title"] | null, lines: strin
     else if ((title === GOD_STATEMENT_PARTS[0] || title === GOD_STATEMENT_PARTS[2]) && rule) { shown.push(rule[2]); detail.push(l.slice(2)); }
     else if (title === GOD_STATEMENT_PARTS[1] && (l.startsWith(P.subject) || l.startsWith(P.with))) detail.push(l);
     else if (title === GOD_STATEMENT_PARTS[1] && dependents && l.startsWith("- ")) detail.push(l.slice(2));
-    else { shown.push(l.replace(/^- /, "")); if (l === GOD_STATEMENT_TEXT.dependents) dependents = true; }
+    else { shown.push(l.replace(/^- /, "")); if (l === GOD_STATEMENT_TEXT.dependents || l === GOD_STATEMENT_SUBJECT_TEXT.reads) dependents = true; }
   }
   return { shown, detail };
 }

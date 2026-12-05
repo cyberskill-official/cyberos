@@ -7,7 +7,7 @@
 // another session's is refused `direction_missing`, nothing stored.
 //
 // The operation the identities' acts run here is a probe declared only inside each test's transaction (rolled back): an operation
-// that succeeds for an identity needs the rules set aside (T-GOD02-04) or the delete's runner (T-GOD02-05), neither built yet. The
+// that succeeds for an identity needs the rules set aside (T-GOD02-04a to -04c) or the delete's runner (T-GOD02-05), neither built yet. The
 // probe is the act's dispatcher's own path (declared in god_operations(), run by name), as the `probe` stream reader of
 // tests/module_events.test.ts is the reader's.
 import { describe, it, expect, beforeAll } from "vitest";

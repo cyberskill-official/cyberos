@@ -1,6 +1,6 @@
 // DELETE /api/v1/admin/users/:id/admission {reason, requestId} — S ends a person's admission (T-KEYS01-06; REQ-KEY-09, AC-KEY-03,
-// AC-03; DEC-300; migration 0116). 200 ended · 409 refused with its reason (owner, approver, evidence-reviewer,
-// not-admitted) · 403 `core:not_owner` · 404 · 422 no reason. Nothing changes on a refusal. A refusal cleared by an SDD act (approver,
+// AC-03; DEC-300; migration 0116). 200 ended · 409 refused with its reason (approver, evidence-reviewer,
+// not-admitted) · 403 `core:not_owner`, or `god:not_owner` (raised) for the owner's own admission or a non-S ending S's or a GOD holder's (T-GOD02-04a review round 1, H3) · 404 · 422 no reason. Nothing changes on a refusal. A refusal cleared by an SDD act (approver,
 // evidence-reviewer) is one sentence with one remedy, which while SDD is off is to switch SDD on and then do that act (review round
 // 3, L-D; review round 4, L-1): SDD's state is read from module_state for that refusal only.
 import { NextResponse } from "next/server";

@@ -2,10 +2,12 @@
 // responses. export_task_bundle and export_project_archive log only the export's id and manifest digest; a retry by the same
 // actor rebuilds the response from the identified export row (the manifest, the immutable revision content, the tasks in scope,
 // the authorization recorded in the manifest, the history up to the export) and gets the same body; trace.json is recomputed
-// for the replaying actor, who must still hold the right to export.
+// for the replaying actor, who must still hold the right to export. The digest the log holds is the answer's, for the review bundle
+// and the complete archive's four-argument form as well, and a retry answers the same digest (T-GOD02-04a, the 0149 fold-in).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
+import { teamFixtures } from "./team-fixtures";
 
 type Json = Record<string, unknown>;
 let db: Db; let project: string; let rev: { revision_id: string; content_sha256: string };
@@ -60,5 +62,26 @@ describe("F-033 export responses are not stored whole in request_log", () => {
     await rpc("export_task_bundle", [rev.revision_id, null, U.outsider, mine]);
     await rpc("remove_member", [project, U.outsider, U.stephen, randomUUID()]);
     await expect(rpc("export_task_bundle", [rev.revision_id, null, U.outsider, mine])).rejects.toThrow(/ERR_NOT_FOUND/);
+  });
+});
+
+describe("the logged digest is the answer's (0149: export_review_bundle and the archive's four-argument form)", () => {
+  it("export_review_bundle: request_log's manifest_sha256 equals the answer's, and a retry answers the same digest", async () => {
+    const t = teamFixtures(() => db);
+    const A = await t.person("Ann Lee");
+    const { pkg } = await t.project(A);
+    const subject = await t.revision(pkg, A);
+    const r = randomUUID();
+    const first = await rpc("export_review_bundle", ["revision", subject.id, A, r]);
+    expect(first.manifest_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(await logged(r)).toEqual({ status: "exported", export_id: first.export_id, manifest_sha256: first.manifest_sha256 });
+    expect((await rpc("export_review_bundle", ["revision", subject.id, A, r])).manifest_sha256).toBe(first.manifest_sha256);
+  });
+  it("export_project_archive(project, actor, request, '{\"source\":\"none\"}'): request_log's manifest_sha256 equals the answer's, and a retry answers the same digest", async () => {
+    const r = randomUUID();
+    const first = await rpc("export_project_archive", [project, U.stephen, r, JSON.stringify({ source: "none" })]);
+    expect(first.manifest_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(await logged(r)).toEqual({ status: "exported", export_id: first.export_id, manifest_sha256: first.manifest_sha256 });
+    expect((await rpc("export_project_archive", [project, U.stephen, r, JSON.stringify({ source: "none" })])).manifest_sha256).toBe(first.manifest_sha256);
   });
 });

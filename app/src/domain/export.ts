@@ -35,7 +35,7 @@ import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror
 export const EXPORT_FORMAT = "cyberos/export/v1";
 export const EXPORTS_PREFIX = "exports/";
 /** The newest migration this code exports (tests/logical_export.test.ts fails when a newer migration is added without it). */
-export const SCHEMA_MIGRATION = "0149";
+export const SCHEMA_MIGRATION = "0150";
 /** The job's own deadline, below the route's 800 s function limit; the export stops before writing its manifest past it. */
 export const EXPORT_DEADLINE_MS = 600_000;
 /** Above this many bytes per export a warning alert asks the operators to plan a larger runner. The snapshot is one jsonb value
@@ -84,6 +84,8 @@ export type ExportReport = {
   retention: { kept: number; deleted: string[]; deleted_partial: string[]; objects_deleted: number; error?: string };
   /** The run is recorded in export_runs (0092), the freshness signal of GET /api/v1/health; false with record_error otherwise. */
   recorded: boolean; record_error?: string;
+  /** The identity whose run_job act started the run; absent for the scheduler (ADR-016 point 1a). Its alert names it. */
+  started_by?: string;
   /** Set when this run's snapshot does not hold the GOD record head of the newest earlier backup that records one (review round 4,
    *  H1; round 5, L-2): the record went back between the two backups (entries removed, or kept out of this snapshot). That backup is
    *  kept. The run is critical, unless a confirmed restore entry this snapshot holds explains that backup (`restore`; review round 5,
@@ -178,6 +180,9 @@ async function rpc<T>(db: SupabaseClient, fn: string, args: Record<string, unkno
 /** One run: snapshot, files, read-back verification, retention. Throws when no verified export was written (the manifest is
  *  then missing, so the partial export is never taken for a complete one); a retention failure is reported, not thrown. */
 export async function runExport(db: SupabaseClient, store: ExportStore, o: { identity: string; sourceIdentity?: string | null; now?: () => Date; clockMs?: () => number;
+  /** The identity whose run_job act started the run (the job gate's takeJobAct), recorded in export_runs.started_by; null or left
+   *  out for the scheduler (ADR-016 point 1a; T-GOD02-04a). */
+  startedBy?: string | null;
   deadlineMs?: number; callTimeoutMs?: number; retain?: { halfHourly?: number; daily?: number; partialGraceMs?: number } }): Promise<ExportReport> {
   const now = o.now ?? (() => new Date()); const clockMs = o.clockMs ?? (() => performance.now());
   const t0 = clockMs(); const deadlineAt = t0 + (o.deadlineMs ?? EXPORT_DEADLINE_MS);
@@ -234,7 +239,8 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   let recorded = false; let recordError: string | undefined;
   try {
     await wait(rpc(db, "record_export_run", { p_run: { export_id: id, manifest_sha256: sha256(manifestBytes), snapshot_at: snap.snapshot_at,
-      finished_at: now().toISOString(), tables: manifest.totals.tables, rows: manifest.totals.rows, bytes: manifest.totals.bytes } }),
+      finished_at: now().toISOString(), tables: manifest.totals.tables, rows: manifest.totals.rows, bytes: manifest.totals.bytes,
+      ...(o.startedBy ? { started_by: o.startedBy } : {}) } }),
       "recording the run");
     recorded = true;
   } catch (e) { recordError = (e instanceof Error ? e.message : String(e)).slice(0, 1000); }
@@ -363,14 +369,14 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
     retention, recorded, ...(recordError ? { record_error: recordError } : {}), ...(godRegressed ? { god_record_regressed: godRegressed } : {}),
     ...(godNotChain ? { god_record_not_chain: godNotChain } : {}), ...(godNotHeld ? { god_record_not_held: godNotHeld } : {}),
     ...(godMissing ? { god_record_missing: godMissing } : {}),
-    ...(godUnverified !== undefined ? { god_record_unverified: godUnverified } : {}), warnings };
+    ...(godUnverified !== undefined ? { god_record_unverified: godUnverified } : {}), ...(o.startedBy ? { started_by: o.startedBy } : {}), warnings };
 }
 
 /** The operators' alert for a run that wrote no verified export (runbook sections 1 and 3: the recovery point grows). */
-export function exportFailedAlert(e: unknown, at: string): Alert {
+export function exportFailedAlert(e: unknown, at: string, startedBy: string | null = null): Alert {
   return { source: "logical-export", severity: "critical", at,
     summary: "the 30-minute logical export failed; no new export was written (the recovery point grows until a run succeeds)",
-    details: { error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) } };
+    details: { error: (e instanceof Error ? e.message : String(e)).slice(0, 1000), ...(startedBy ? { started_by: startedBy } : {}) } };
 }
 /** The alert for a run that wrote its export but whose own snapshot of the GOD record the record does not hold (review round 6, F3),
  *  could not be verified (F4), is not a verified chain, is missing while an earlier backup records a head (review round 7, L3), or
@@ -383,7 +389,8 @@ export function exportReportAlert(r: ExportReport): Alert | null {
     ...(r.god_record_not_chain ? { god_record_not_chain: r.god_record_not_chain } : {}), ...(r.god_record_not_held ? { god_record_not_held: r.god_record_not_held } : {}),
     ...(r.god_record_unverified !== undefined ? { god_record_unverified: r.god_record_unverified } : {}),
     ...(r.god_record_missing ? { god_record_missing: r.god_record_missing } : {}) };
-  const rest = { ...(r.retention.error ? { retention_error: r.retention.error } : {}), ...(r.recorded ? {} : { record_error: r.record_error }), warnings: r.warnings };
+  const rest = { ...(r.retention.error ? { retention_error: r.retention.error } : {}), ...(r.recorded ? {} : { record_error: r.record_error }), warnings: r.warnings,
+    ...(r.started_by ? { started_by: r.started_by } : {}) };
   if (r.god_record_not_held) return { source: "logical-export", severity: "critical", at: r.finished_at,
     summary: `export ${r.export_id} written and verified, but the GOD record does not hold its own snapshot's newest entry ${r.god_record_not_held.head.seq}: `
       + `the snapshot and the record differ ${r.god_record_not_held.bound ? "at or before" : "at"} entry ${r.god_record_not_held.first_bad_seq} `
