@@ -3154,11 +3154,14 @@ class StatusCheck(unittest.TestCase):
         character while it is off (its own run passes without checking), C turns it on. The push of C (before = B2) and a
         pull request whose merge ref's first parent is B2 judge against A, the nearest commit of the base's first-parent
         line with the kit on, and fail on B2's row; with no such commit (the line begins at B1, or a shallow boundary there)
-        the run fails closed, naming the reason."""
+        the run fails closed, naming the reason. Review round 21: a commit inside the span with a configuration problem or
+        without sdd.toml does not end it (M-1); a GOD row added and then edited or removed while off, and the key adopted
+        while off and set back to 0, fail when the kit is turned on, since those rules read up to the unmoved base (H-1)."""
         cfg = self.root / "sdd/sdd.toml"
         bad = r"holds 'override:' and the non-ASCII character U\+00A7"
         moved = r"the kit is off at the base [0-9a-f]{12}: GOD rows and enforcement\.god_risks_from_dec are judged against [0-9a-f]{12}"
         with self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
             self.set_god(num(row))
             self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
@@ -3205,6 +3208,53 @@ class StatusCheck(unittest.TestCase):
                     finally:
                         if was is None: shallow.unlink()
                         else: shallow.write_text(was, encoding="utf-8")
+            def turned_on(before, *needles):   # C turns the kit on; the push of C (before = `before`) fails on each needle
+                cfg.write_text(on, encoding="utf-8")
+                self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                with self.working_branch_at(g, "HEAD"):
+                    code, out = run(self.root, self.gate("push", before=before))
+                    self.assertEqual(code, 1, out[-3000:])
+                    for n_ in needles: self.assertRegex(out, n_)
+            # review round 21, M-1: a commit inside the span with a configuration problem, or without sdd.toml, does not end
+            # the span the kit was off: the base still moves back to A
+            for variant in ("[kit] off = true and a configuration problem", "sdd.toml deleted"):
+                with self.subTest(f"B3 inside the span the kit was off: {variant}"):
+                    g("reset", "-q", "--hard", b2)
+                    if variant == "sdd.toml deleted":
+                        g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B3: sdd.toml deleted while off")
+                    else:
+                        cfg.write_text(on + "\n[kit]\noff = true\n\n[nosuch]\nx = 1\n", encoding="utf-8")
+                        self.commit(g, "B3: a configuration problem while off", "sdd/sdd.toml")
+                    cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "B4: still off", "sdd/sdd.toml"); b4 = g("rev-parse", "HEAD")
+                    turned_on(b4, bad, rf"judged against {a[:12]}")
+            # review round 21, H-1: the edit, removal and floor rules read the history up to the unmoved base, so a break
+            # made while the kit was off fails when it is turned on
+            for case in ("edited", "removed"):
+                with self.subTest(f"a GOD row added and then {case} while the kit was off"):
+                    g("reset", "-q", "--hard", b1)
+                    (row2,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'f' * 40} {self.RISKS_TEXT}", hour="11")
+                    self.commit(g, "B2: a GOD row while off")
+                    dec = self.root / "sdd/records/decisions.md"; lines = dec.read_text(encoding="utf-8").split("\n")
+                    lines = ([x.replace("it affects SDD-GOD-02", "it affects SDD-GOD-03") if x.startswith(f"| {row2} |") else x for x in lines]
+                             if case == "edited" else [x for x in lines if not x.startswith(f"| {row2} |")])
+                    dec.write_text("\n".join(lines), encoding="utf-8")
+                    self.commit(g, f"B3: the GOD row {case} while off", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                    turned_on(b3, self.EDITED.format(row=row2) if case == "edited" else
+                              rf"FAIL — {row2} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} on the base and is no longer in")
+            with self.subTest("the key adopted while the kit was off and set back to 0 before it is turned on"):
+                g("reset", "-q", "--hard", start)
+                if not self.floor():   # the key not yet set where the fixture starts
+                    on = cfg.read_text(encoding="utf-8")
+                    cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                    (row3,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                    self.set_god(num(row3))
+                    self.commit(g, "B2: the key adopted while off", *self.RECORDS, "sdd/sdd.toml")
+                    self.set_enforcement(god_risks_from_dec=0)
+                    self.commit(g, "B3: the key back to 0 while off", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                    on = cfg.read_text(encoding="utf-8").replace("\n[kit]\noff = true\n", "")
+                    turned_on(b3, self.KEY0)
 
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above

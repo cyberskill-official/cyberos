@@ -1194,8 +1194,10 @@ def key_at(commit):
     return v if type(v) is int else None
 _kit_off_blob = {}
 def kit_off_blob(oid):
-    """True when the sdd.toml blob `oid` turns the kit off, read as review_evidence.kit_state reads a configuration: [kit]
-    off = true (sdd_config.kit_off) in a file sdd_config loads with no problem; anything else is on."""
+    """True when the sdd.toml blob `oid` sets the kit off, for the walk of kit_on_base: sdd_config.kit_off reads [kit] off =
+    true whatever problems the file has (a problem never ends the span the kit was off), and a file that does not load
+    counts as off when any line of it sets off = true (fail closed). Only KIT_REF is read as review_evidence.kit_state
+    reads it, where any doubt is on (review round 21, M-1)."""
     if oid not in _kit_off_blob:
         off, raw = False, git("cat-file", "blob", oid, raw=True)
         if raw is not None:
@@ -1204,28 +1206,37 @@ def kit_off_blob(oid):
                 with tempfile.TemporaryDirectory() as d:
                     p = Path(d) / "sdd.toml"; p.write_bytes(raw)
                     cfg, problems = sdd_config.load(p)
-                off = sdd_config.kit_off(cfg) and not (problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0])
+                off = sdd_config.kit_off(cfg)
             except Exception:
-                off = False
+                problems = ["does not load"]
+            if not off and problems:
+                off = bool(re.search(r"(?m)^[^#\n]*\boff\s*=\s*true\b", raw.decode("utf-8", "replace")))
         _kit_off_blob[oid] = off
     return _kit_off_blob[oid]
 def kit_on_base(base):
     """(commit, None): `base` when the kit is on there, else the nearest commit of `base`'s first-parent line where it is
-    on (a commit without sdd.toml counts as on, as for kit_state); (None, why) when that line has none (review round 20,
-    M-1: rows merged while the kit was off are judged when it is turned on, REQ-KITOFF-04)."""
+    on; (None, why) when that line has none (review round 20, M-1: rows merged while the kit was off are judged when it is
+    turned on, REQ-KITOFF-04). A commit without sdd.toml takes the state of the nearest older commit of the line holding
+    one, on when there is none (the kit not yet adopted), so one that deletes it inside the span the kit was off does not
+    end that span (review round 21, M-1)."""
     if not CONFIG_REL: return base, None
     def off(c):
         s = f"{c}:{CONFIG_REL}"
-        if not exists(s): return False
+        if not exists(s): return None   # no file: decided by the line below
         oid = _oids.get(s) or git("rev-parse", "--verify", "-q", s)
         return kit_off_blob(oid) if oid else False
-    if not off(base): return base, None
+    if off(base) is False: return base, None
     line = git("rev-list", "--first-parent", base)
     if line is None: return None, "its first-parent line cannot be read"
     commits = line.split()
     prefetch(f"{c}:{CONFIG_REL}" for c in commits)
-    for c in commits:
-        if not off(c): return c, None
+    state = [off(c) for c in commits]
+    older = None   # a commit without the file takes the state of the nearest older commit holding it: it continues an off
+    for k in range(len(state) - 1, -1, -1):   # span, never starts one, and before the kit's adoption it is on
+        if state[k] is None: state[k] = bool(older)
+        else: older = state[k]
+    for c, v in zip(commits, state):
+        if not v: return c, None
     last = commits[-1] if commits else base
     sf = git("rev-parse", "--git-path", "shallow")
     try: shallow = set((ROOT / sf).read_text(encoding="utf-8").split()) if sf else set()
@@ -1236,11 +1247,14 @@ def kit_on_base(base):
     return None, f"the kit is off at {last[:12]}, where its first-parent line begins: it was off since the line began"
 GOD_CREATION = False   # a push run creating the working branch with the key off: nothing to judge (review round 14)
 def god_base():
-    """(commit, found, working branch) of the base GOD rows and the key are judged against (see 8c); commit None when
-    HEAD names no commit. Never a silent fallback (review round 4, M-1)."""
+    """(commit, found, working branch, held) of the base GOD rows and the key are judged against (see 8c); commit None when
+    HEAD names no commit. Never a silent fallback (review round 4, M-1). The commit is moved back past a span the kit was
+    off (kit_back), so the lines merged while it was off are judged as added; held is the base before that move, which the
+    floor of the key, paths.decisions and the never-edited and never-removed rules read the history up to (review round
+    21, H-1)."""
     global GOD_CREATION
     head = git("rev-parse", "--verify", "-q", "HEAD^{commit}")
-    if not head: return None, False, WK
+    if not head: return None, False, WK, None
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
     def kit_back(b):
         # review round 20, M-1: whatever run kind computed the base, a base with the kit off already holds the lines merged
@@ -1299,7 +1313,7 @@ def god_base():
                         f" set to {kept[0]} by commit {kept[1][:12]}, reachable from a tag or a remote-tracking ref (a working"
                         " branch deleted and recreated)" if kept else " not 0 at HEAD")
                      + ": a push that creates the branch has no previous tip, so the lines it adds cannot be judged (C-32 v0.11)")
-            return head, False, WK
+            return head, False, WK, head
         if not before:
             fail(f"a push run whose event names no previous tip (github.event.before is {bad} in GITHUB_EVENT_PATH"
                  f" {os.environ.get('GITHUB_EVENT_PATH') or '(unset)'}): the lines the push adds cannot be judged (C-32 v0.11)")
@@ -1311,6 +1325,7 @@ def god_base():
     if base is None:   # a local run (and any other CI event): the merge-base with the working branch
         base = merge_base_of(WK)
         found = bool(base)
+    held_base = base   # review round 21, H-1: the history rules read up to the unmoved base
     base = kit_back(base)
     wk, probe = WK, base or head   # no base: HEAD's committed sdd.toml, never the working tree's alone
     where = f"{'the base ' if base else 'HEAD '}{probe[:12]}"
@@ -1342,7 +1357,7 @@ def god_base():
              " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
         wk = at_base
         if CI_EVENT not in ("pull_request", "push"):
-            base = merge_base_of(wk); found = bool(base); base = kit_back(base)
+            base = merge_base_of(wk); found = bool(base); held_base = base; base = kit_back(base)
     if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
         # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
         # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does
@@ -1358,7 +1373,7 @@ def god_base():
                                       " at or after the cut-over row's time are judged as added, and the floor of"
                                       " enforcement.god_risks_from_dec is read from HEAD's history (fetch the working branch;"
                                       " C-32 v0.11)")
-        return head, False, wk
+        return head, False, wk, head
     if wk:
         ok = on_first_parent(base, f"refs/remotes/origin/{wk}")
         if ok is None and IN_CI and reported != f"refs/remotes/origin/{wk}":
@@ -1369,14 +1384,15 @@ def god_base():
                 f"the base {base[:12]} that GOD rows and enforcement.god_risks_from_dec are judged against is not on the"
                 f" first-parent line of refs/remotes/origin/{wk}" + (" (shallow clone: not decided)" if shallow_ else
                 f": merge refs/remotes/origin/{wk} into this branch, or fetch it (C-32 v0.11)"))
-    return base, found, wk
-GOD_BASE, GOD_BASE_FOUND, GOD_WK = god_base()
+    return base, found, wk, held_base
+GOD_BASE, GOD_BASE_FOUND, GOD_WK, GOD_HELD = god_base()
 def god_key_history(base):
     """first_key_set over `base`'s first-parent history. A side line's commits never count, so one that set a value and
     took it back cannot move the floor (review round 3, H-2)."""
     if not CONFIG_REL or not base: return None   # no commit yet: no history
     return first_key_set("--first-parent", base)
-was_set = god_key_history(GOD_BASE)   # none: the branch adopts the key, its own value counts
+# the floor reads the history up to the unmoved base, so a key set while the kit was off stays set (review round 21, H-1)
+was_set = god_key_history(GOD_HELD)   # none: the branch adopts the key, its own value counts
 if was_set:
     v0, c0, dec0 = was_set
     if GOD_RISKS == 0 or GOD_RISKS > v0:
@@ -1431,7 +1447,10 @@ if GOD_RISKS and not GOD_CREATION:
     # the cut-over line: the first row numbered the cut-over or later; past the last row when none is (review round 12, R3)
     cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
     base_c = GOD_BASE if GOD_BASE_FOUND else None   # no base: nothing is held (review round 12, R1)
-    key_on_base = bool(base_c and was_set)
+    held_c = GOD_HELD if GOD_BASE_FOUND else None   # the unmoved base: the rows it holds stay as written (review round 21, H-1)
+    # the moved base holds the key: an adoption while the kit was off is the adopting change's own, so the lines it held
+    # before the cut-over are judged as added, never as held (review round 21, H-1)
+    key_on_base = bool(base_c and (was_set if GOD_HELD == GOD_BASE else god_key_history(GOD_BASE)))
     def base_blob(rel_):
         """The text of `rel_` as the base holds it ("" when it holds none), None when there is no base."""
         return lf(git("cat-file", "blob", f"{base_c}:{rel_}") or "") if base_c else None
@@ -1517,10 +1536,11 @@ if GOD_RISKS and not GOD_CREATION:
     current = {}   # id -> its line, split on "\n" only, as git splits the history
     for ln in lines_now: current.setdefault(row_id(ln), ln)
     base_rows = {}
-    for ln in base_dec_lines or []:
+    held_dec_lines = base_dec_lines if held_c == base_c else lf(git("cat-file", "blob", f"{held_c}:{rel_dec}") or "").split("\n") if held_c else None
+    for ln in held_dec_lines or []:
         if ln.startswith("| DEC-"): base_rows.setdefault(row_id(ln), ln)
     seen_base = {}
-    h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else ""   # the base's own line (review round 3, H-1)
+    h_base = text_log(rel_dec, "--first-parent", held_c) if held_c else ""   # the base's own line (review round 3, H-1), unmoved
     if GOD_BASE is None or h_base is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
     replay(changes_of(h_base or ""), seen_base)
     held = set(seen_base) | set(base_rows)   # the ids the base holds; any other row is corrected freely before its merge
@@ -1530,7 +1550,7 @@ if GOD_RISKS and not GOD_CREATION:
         commit the row will first appear in on the working branch (review round 5, H-2)."""
         if i not in held: return "HEAD"
         es = seen_base.get(i)
-        return es[0][1] if es else base_c
+        return es[0][1] if es else held_c
     protected = {i for i, es in seen_base.items() if any(special(e[0]) for e in es)}
     protected |= {i for i, line in current.items() if num(i) >= GOD_RISKS and special(line)}
     for i in sorted(protected, key=num):
@@ -1542,7 +1562,7 @@ if GOD_RISKS and not GOD_CREATION:
         line = current[i]
         if i in held:   # R1: a row the base holds never changes
             es = seen_base.get(i)
-            first, at_ = (es[0][0], f"in commit {es[0][1][:12]}") if es else (base_rows.get(i), f"in the base {base_c[:12]}")
+            first, at_ = (es[0][0], f"in commit {es[0][1][:12]}") if es else (base_rows.get(i), f"in the base {held_c[:12]}")
             if first is not None and first != line:
                 fail(f"{i} is a GOD row (or the correction of one) and its text differs from its first appearance {at_} on the"
                      f" base: a row the base holds is never edited (C-32 v0.11; DEC-178 does not apply); restore it and correct it"
