@@ -320,4 +320,29 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     console.info(`schema scan: ${raises.length} raises; ${sorted.refusal} refusals with a declared code, ${sorted.notARule} declared not a rule, ${sorted.neither} neither`);
     expect(sorted.refusal + sorted.notARule + sorted.neither).toBe(raises.length);
   });
+  it("each raise declared not a rule is qualified by the module owning the table it is about (REQ-GOD-11; review round 3, Stephen's answer)", () => {
+    // the table each function's not-a-rule raise is about; a new such raise is added here, so its prefix is checked against MODULES
+    const ABOUT: Record<string, string> = {
+      create_project: "users",            // the approver named does not exist: the core's record
+    };
+    const ownerOf = (table: string) => MODULES.find((m) => m.recordKinds.includes(table))?.id;
+    // each function's text, up to the next function's header
+    const fns = snapshot.split(/^(?=CREATE OR REPLACE FUNCTION public\.)/m).slice(1).map((t) => [/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(/.exec(t)![1], t] as const);
+    expect(fns.length).toBeGreaterThan(100);
+    const seen: string[] = [];
+    for (const [fn, text] of fns) {
+      const raised = [...text.matchAll(/raise exception '((?:[^']|'')*)'/g)].map((r) => r[1]).join("\n");
+      for (const m of raised.matchAll(/\[([a-z]+):([a-z_]+)\]/g)) {
+        if (!Object.hasOwn(GOD_NOT_A_RULE_CODES, `${m[1]}:${m[2]}`)) continue;
+        seen.push(`${fn} ${m[1]}:${m[2]}`);
+        expect(ABOUT[fn], `${fn}: the table its not-a-rule raise is about is not named in this test`).toBeDefined();
+        expect(ownerOf(ABOUT[fn]), `${fn}: ${ABOUT[fn]} is declared to no module`).toBeDefined();
+        expect(m[1], `${fn}: ${m[1]}:${m[2]} names a module other than ${ABOUT[fn]}'s owner`).toBe(ownerOf(ABOUT[fn]));
+      }
+    }
+    expect(seen).toContain("create_project core:record_missing");
+    // the codes are declared for both owners, one per kind, with the same sentence
+    for (const kind of ["record_missing", "input_shape", "invariant"] as const)
+      expect(GOD_NOT_A_RULE_CODES[`sdd:${kind}`], kind).toBe(GOD_NOT_A_RULE_CODES[`core:${kind}`]);
+  });
 });

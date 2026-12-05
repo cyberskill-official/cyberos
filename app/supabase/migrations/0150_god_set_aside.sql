@@ -10,7 +10,9 @@
 --                       can be lost or overwritten by it, so a window opening or ending does not change a statement; DEC-386), and
 --                       the route codes `connector:pair_person_only`, `job:scheduler_only` and `inference:identity_unattested`.
 -- god_not_a_rule_codes  the raises declared not a rule (god.ts GOD_NOT_A_RULE_CODES): a record that does not exist, an input of the
---                       wrong shape, the internal invariants. No act names one; god_set_aside answers no for each.
+--                       wrong shape, the internal invariants. One code per kind, qualified by the module that owns the raising
+--                       function or table (REQ-GOD-11; review round 3, Stephen's answer): core: for the core's, sdd: for SDD's.
+--                       No act names one; god_set_aside answers no for each.
 -- god_set_aside         yes only for the act applying in the current transaction (cyberos.god_act, state applying, applying_txid
 --                       txid_current()) whose rule codes contain the code and whose subject is the one named; no for the codes
 --                       never set aside and the not-a-rule codes (REQ-GOD-05). Granted to no role: the guards call it.
@@ -106,7 +108,10 @@ language sql immutable set search_path = public as $$
   values
     ('core:record_missing', 'The record named does not exist.'),
     ('core:input_shape', 'An input is not of the shape the operation takes.'),
-    ('core:invariant', 'This would break an internal invariant of the records, which no act changes.')
+    ('core:invariant', 'This would break an internal invariant of the records, which no act changes.'),
+    ('sdd:record_missing', 'The record named does not exist.'),
+    ('sdd:input_shape', 'An input is not of the shape the operation takes.'),
+    ('sdd:invariant', 'This would break an internal invariant of the records, which no act changes.')
 $$;
 revoke execute on function god_not_a_rule_codes() from public, anon, authenticated, service_role;
 
@@ -257,9 +262,6 @@ language sql immutable set search_path = public as $$
     ('god_delete', 'god_delete', null, 'p_id', 'p_kind', 'delete',
      'Deletes the subject record and every record listed below that depends on it.',
      'It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act.'),
-    ('hand_over_org_admin', 'hand_over_org_admin', 'users', 'p_to', null, 'none',
-     'Hands the organization owner''s role to the person named as the subject.',
-     'It is not undone by this act: the new owner hands the role over again, as a new record; this one stays.'),
     ('import_project_archive', 'import_project_archive', 'projects', 'p_project', null, 'none',
      'Imports the archive below into the project named as the subject, mapping the people as given.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
@@ -856,6 +858,10 @@ begin
       raise exception 'ERR_UNPROCESSABLE: % is not an argument of %', k, p_operation using errcode = 'P0001';
     end if;
   end loop;
+  -- an override names the rule it records among the act's codes (review round 3, L3); record_override checks it again when applied
+  if p_operation = 'record_override' and not coalesce(v_args->>'p_rule' = any(v_codes), false) then
+    raise exception 'ERR_UNPROCESSABLE: the rule an override records is among the act''s rule codes' using errcode = 'P0001';
+  end if;
   -- the operation's input: its arguments, and each record its effect depends on with its content digest (DEC-385 S2)
   v_input := god_operation_input(p_operation, v_args);
   -- a record of a declared kind is named by its id; the installation by its fixed id; a job route by its path
@@ -1068,38 +1074,6 @@ revoke execute on function use_god_act(uuid, text, text, text, uuid) from public
 grant execute on function use_god_act(uuid, text, text, text, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
--- the digest a holder names (spec section 6; review round 2, M-b): a record's, by its id; the installation's, that of the operation's
--- input as the act would name it (the operation and its arguments given); a job route's, that of its path. Replaces 0148's form,
--- whose id was a uuid; a record's id is answered in its canonical form
-drop function if exists god_subject_digest(text, uuid, uuid);
-create or replace function god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text default null, p_args jsonb default null)
-returns jsonb
-language plpgsql stable security definer set search_path = public as $$
-declare v text; v_id text := p_id; op record;
-begin
-  if p_actor is null or not is_current_god(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
-  end if;
-  if p_kind = 'installation' then
-    select * into op from god_operations() o where o.name = p_operation and o.subject_kind = 'installation';
-    if not found then
-      raise exception 'ERR_UNPROCESSABLE: the installation''s digest is that of an operation''s input: name an operation on the installation' using errcode = 'P0001';
-    end if;
-    if p_args is not null and jsonb_typeof(p_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the arguments are an object' using errcode = 'P0001'; end if;
-    v := god_act_subject_sha256(p_kind, p_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb)));
-  elsif p_kind = 'job_route' then
-    v := god_act_subject_sha256(p_kind, p_id, null);
-  else
-    v_id := try_uuid(p_id)::text;
-    v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;
-  end if;
-  if v is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v);
-end $$;
-revoke execute on function god_subject_digest(text, text, uuid, text, jsonb) from public, anon, authenticated;
-grant execute on function god_subject_digest(text, text, uuid, text, jsonb) to service_role;
-
--- ---------------------------------------------------------------------------------------------------------------------------------
 -- pairing (ADR-016 point 1a, DEC-368): the code names the act it was issued inside; the redemption uses that act once
 alter table pairing_codes add column god_act_id uuid;   -- the act; no foreign key, so god_acts stays a table nothing references (its truncate guard)
 
@@ -1289,8 +1263,9 @@ grant execute on function create_project(text, uuid, uuid, uuid) to service_role
 -- who is S, never set aside (revision v0.26.3, DEC-370 B1 and B3; review round 1, H3): the refusals T-GOD02-02's row names raise
 -- god:not_owner, each with its own declared sentence (god.ts GOD_CODES.not_owner.also): a handover and a recovery cancel by anyone
 -- but S, ending S's or a holder's admission by anyone but S, ending S's own admission, registering an identity or rotating its
--- credential by anyone but S, and retiring a holding identity by anyone but S. hand_over_org_admin stays declared in god_operations()
--- (review round 2, M-c): its god:not_owner raise refuses an act of a holder not S at approval, never accepted.
+-- credential by anyone but S, and retiring a holding identity by anyone but S. hand_over_org_admin leaves god_operations()
+-- (review round 3, Stephen's answer: DEC-370 B3 read as covering any change of who is S): no act runs it; god.ts declares it
+-- outside, in the category `owner`.
 -- record_override (review round 1, H1): a GOD act with the statement, refused outside the act applying on its project.
 CREATE OR REPLACE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid)
  RETURNS jsonb

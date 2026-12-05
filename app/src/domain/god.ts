@@ -147,7 +147,9 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
 export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The raises declared not a rule (REQ-GOD-05; revision v0.26.5, DEC-385 S1 and S3; T-GOD02-04a), each with its own code: a
- *  record that does not exist, an input of the wrong shape and the internal invariants. No GOD act names one (they are not among
+ *  record that does not exist, an input of the wrong shape and the internal invariants. One code per kind, qualified by the module
+ *  that owns the raising function or table (REQ-GOD-11; review round 3, Stephen's answer): `core:` for a core function or table,
+ *  `sdd:` for one the SDD module declares (tests/god_declaration.test.ts checks the prefix against MODULES). No GOD act names one (they are not among
  *  the rule codes, so propose_god_act refuses them) and god_set_aside answers no for each (god_not_a_rule_codes() in migration
  *  god_set_aside, tested equal). A raise that checks a fact together with a rule (existence and reach, belonging or state) is split
  *  into a not-a-rule raise and a rule raise, both keeping its answer; T-GOD02-04b and T-GOD02-04c give the guards these codes. */
@@ -155,6 +157,9 @@ export const GOD_NOT_A_RULE_CODES = {
   "core:record_missing": "The record named does not exist.",
   "core:input_shape": "An input is not of the shape the operation takes.",
   "core:invariant": "This would break an internal invariant of the records, which no act changes.",
+  "sdd:record_missing": "The record named does not exist.",
+  "sdd:input_shape": "An input is not of the shape the operation takes.",
+  "sdd:invariant": "This would break an internal invariant of the records, which no act changes.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -378,9 +383,6 @@ export const GOD_OPERATIONS = {
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
     undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
-  hand_over_org_admin: { fn: "hand_over_org_admin", subjectKind: "users", idArg: "p_to", change: "none",
-    effect: "Hands the organization owner's role to the person named as the subject.",
-    undo: "It is not undone by this act: the new owner hands the role over again, as a new record; this one stays." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -721,7 +723,8 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 
 /** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a), by
  *  why, as the row lists them: the act functions and create_direction_token, the grant and revocation of GOD (grant_god and
- *  revoke_god leave god_operations()), the read-only functions, the sign-in functions (each acts only for the person signing in), the
+ *  revoke_god leave god_operations()), the handover of who is S (hand_over_org_admin, category `owner`: S's alone, never by an
+ *  act, DEC-370 B1 and B3, review round 3), the read-only functions, the sign-in functions (each acts only for the person signing in), the
  *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result, mark_provider_key_invalid,
  *  provider_key_secret and record_object_mirror, which take none either), the connector functions (the device-token and the p_actor
  *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
@@ -729,6 +732,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
   grant: ["grant_god", "revoke_god"],
+  owner: ["hand_over_org_admin"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",

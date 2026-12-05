@@ -6559,7 +6559,10 @@ AS $function$
   values
     ('core:record_missing', 'The record named does not exist.'),
     ('core:input_shape', 'An input is not of the shape the operation takes.'),
-    ('core:invariant', 'This would break an internal invariant of the records, which no act changes.')
+    ('core:invariant', 'This would break an internal invariant of the records, which no act changes.'),
+    ('sdd:record_missing', 'The record named does not exist.'),
+    ('sdd:input_shape', 'An input is not of the shape the operation takes.'),
+    ('sdd:invariant', 'This would break an internal invariant of the records, which no act changes.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_not_a_rule_codes()
 
@@ -6711,9 +6714,6 @@ AS $function$
     ('god_delete', 'god_delete', null, 'p_id', 'p_kind', 'delete',
      'Deletes the subject record and every record listed below that depends on it.',
      'It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act.'),
-    ('hand_over_org_admin', 'hand_over_org_admin', 'users', 'p_to', null, 'none',
-     'Hands the organization owner''s role to the person named as the subject.',
-     'It is not undone by this act: the new owner hands the role over again, as a new record; this one stays.'),
     ('import_project_archive', 'import_project_archive', 'projects', 'p_project', null, 'none',
      'Imports the archive below into the project named as the subject, mapping the people as given.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
@@ -7268,34 +7268,22 @@ $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_statement_label(p_user uuid)
 
 -- god_subject_digest
-CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text DEFAULT NULL::text, p_args jsonb DEFAULT NULL::jsonb)
+CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id uuid, p_actor uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v text; v_id text := p_id; op record;
+declare v text;
 begin
   if p_actor is null or not is_current_god(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
-  if p_kind = 'installation' then
-    select * into op from god_operations() o where o.name = p_operation and o.subject_kind = 'installation';
-    if not found then
-      raise exception 'ERR_UNPROCESSABLE: the installation''s digest is that of an operation''s input: name an operation on the installation' using errcode = 'P0001';
-    end if;
-    if p_args is not null and jsonb_typeof(p_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the arguments are an object' using errcode = 'P0001'; end if;
-    v := god_act_subject_sha256(p_kind, p_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb)));
-  elsif p_kind = 'job_route' then
-    v := god_act_subject_sha256(p_kind, p_id, null);
-  else
-    v_id := try_uuid(p_id)::text;
-    v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;
-  end if;
+  v := god_subject_sha256(p_kind, p_id);
   if v is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v);
+  return jsonb_build_object('subject_kind', p_kind, 'subject_id', p_id, 'subject_sha256', v);
 end $function$;
-GRANT EXECUTE ON FUNCTION public.god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text, p_args jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.god_subject_digest(p_kind text, p_id uuid, p_actor uuid) TO service_role;
 
 -- god_subject_project
 CREATE OR REPLACE FUNCTION public.god_subject_project(p_kind text, p_id text)
@@ -9467,6 +9455,10 @@ begin
       raise exception 'ERR_UNPROCESSABLE: % is not an argument of %', k, p_operation using errcode = 'P0001';
     end if;
   end loop;
+  -- an override names the rule it records among the act's codes (review round 3, L3); record_override checks it again when applied
+  if p_operation = 'record_override' and not coalesce(v_args->>'p_rule' = any(v_codes), false) then
+    raise exception 'ERR_UNPROCESSABLE: the rule an override records is among the act''s rule codes' using errcode = 'P0001';
+  end if;
   -- the operation's input: its arguments, and each record its effect depends on with its content digest (DEC-385 S2)
   v_input := god_operation_input(p_operation, v_args);
   -- a record of a declared kind is named by its id; the installation by its fixed id; a job route by its path

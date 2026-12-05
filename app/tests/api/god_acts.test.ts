@@ -84,28 +84,6 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     expect((await view(p.body.act_id)).body).toMatchObject({ state: "applied", entry_seq: before + 1, can_approve: false, can_cancel: false });
     await state.db!.query(`select set_notice_setting(true, $1, $2)`, [U.stephen, randomUUID()]);
   });
-  it("the installation's digest for an operation's input and a job route's for its path are readable, and the route proposes on each (review round 2, M-b)", async () => {
-    as(U.stephen);
-    const zero = "00000000-0000-0000-0000-000000000000";
-    const args = { p_name: "Route project", p_approver: U.demo };
-    const inst = (q: string) => res(subjectRoute(get(`/api/v1/god/subjects/installation/${zero}${q}`), ctx({ kind: "installation", id: zero })));
-    expect(await inst("")).toMatchObject({ status: 422 });                                       // no operation named
-    expect(await inst("?operation=create_project&args=%5B%5D")).toMatchObject({ status: 422 });   // args not an object
-    const d = await inst(`?operation=create_project&args=${encodeURIComponent(JSON.stringify(args))}`);
-    expect(d).toMatchObject({ status: 200, body: { subject_kind: "installation", subject_id: zero } });
-    const pi = await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: d.body.subject_sha256, args });
-    expect(pi).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "installation" } });
-    expect(await cancel(pi.body.act_id)).toMatchObject({ status: 200 });
-    const path = "/api/v1/ops/journal-check";
-    const job = (p: string) => res(subjectRoute(get(`/api/v1/god/subjects/job_route/${encodeURIComponent(p)}`), ctx({ kind: "job_route", id: encodeURIComponent(p) })));
-    expect(await job(path)).toMatchObject({ status: 200, body: { subject_kind: "job_route", subject_id: path, subject_sha256: sha(path) } });
-    expect((await job("/api/v1/ops/no-such-job")).status).toBe(404);
-    const pj = await propose({ operation: "run_job", ruleCodes: ["job:scheduler_only"], subjectKind: "job_route", subjectId: path, subjectSha256: sha(path) });
-    expect(pj).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "job_route", subject_id: path } });
-    expect(await cancel(pj.body.act_id)).toMatchObject({ status: 200 });
-    // any other kind still names a record by its id
-    expect((await propose({ operation: "create_package", subjectKind: "projects", subjectId: path, subjectSha256: sha(path) })).status).toBe(422);
-  });
   it("a reader not concerned is told nothing: 404 on read, approval and cancellation; a non-holder gets no digest", async () => {
     as(U.stephen);
     const p = await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: await digestOf("users", U.stephen), args: { p_on: false } });

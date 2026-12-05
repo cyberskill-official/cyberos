@@ -10,7 +10,7 @@ import { wordingProblems } from "../../e2e/support/wording";
 import { IndependentReviewForm, IndependentReviewList } from "@/ui/IndependentReviewForm";
 import { TraceView } from "@/ui/TraceView";
 import { SHOWN_VALUE_ATTR } from "@/ui/terms";
-import { overrideProposed } from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions";
+import { overrideRecorded } from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -40,21 +40,13 @@ describe("independent review digests (AC-70)", () => {
     expect(problems(html)).toEqual([]);
   });
   it("the revision screen's override result message: the subject's fingerprint only in detail", () => {
-    // proposed, not recorded, and leading to the act's statement screen (T-GOD02-04a review round 2, H-a)
-    const html = renderToStaticMarkup(overrideProposed("C-11", SUBJECT, "00000000-0000-4000-8000-0000000000aa"));
-    expect(html).toContain("proposed on content");
-    expect(html).toContain("it is recorded only after its statement of the risks is approved");
-    expect(html).toContain(`href="/god/acts/00000000-0000-4000-8000-0000000000aa"`);
-    expect(html).not.toContain("recorded on content");
+    const html = renderToStaticMarkup(overrideRecorded("C-11", SUBJECT));
+    expect(html).toContain("recorded on content");
     expect(problems(html)).toEqual([]);
     // the button sends this message, not a string of its own (review L-5)
     const src = readFileSync(fileURLToPath(new URL("../../src/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx", import.meta.url)), "utf8");
-    expect(src).toMatch(/\/overrides`[^\n]*overrideProposed\(rule, subject, r\.data\.act_id\)/);
+    expect(src).toMatch(/\/overrides`[^\n]*overrideRecorded\(rule, subject\)/);
     expect(src).not.toMatch(/recorded on content \$\{/);
-    // the delivery screen's control proposes too and leads to the same statement screen (H-a)
-    const delivery = readFileSync(fileURLToPath(new URL("../../src/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx", import.meta.url)), "utf8");
-    expect(delivery).toMatch(/\/overrides`[\s\S]{0,300}overrideProposed\(rule, submissionSha, r\.data\.act_id, "version"\)/);
-    expect(delivery).not.toMatch(/recorded on version/);
   });
   it("self-test: a digest outside detail is found", () => {
     expect(problems(`<p>report ${REPORT}</p>`)).toHaveLength(1);

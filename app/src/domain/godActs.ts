@@ -57,11 +57,8 @@ export const cancelGodAct = (db: SupabaseClient, a: { actId: string; actorId: st
 export const godActView = (db: SupabaseClient, a: { actId: string; actorId: string }) =>
   call<GodActView>(db, "god_act_view", { p_act: a.actId, p_actor: a.actorId });
 
-/** The digest a holder names when proposing (spec section 6): a record's by its id; the installation's for the operation and its
- *  arguments, as the act would name them; a job route's for its path (T-GOD02-04a review round 2, M-b). */
-export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string; operation?: string; args?: Record<string, unknown> }) =>
-  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", { p_kind: a.kind, p_id: a.id, p_actor: a.actorId,
-    p_operation: a.operation ?? null, p_args: a.args ?? null });
+export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string }) =>
+  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", { p_kind: a.kind, p_id: a.id, p_actor: a.actorId });
 
 /** A signed-in person's direction token for one session of an identity (REQ-GOD-09): shown in this answer once (a replayed request
  *  answers without it), stored only as its digest. */

@@ -219,7 +219,7 @@ describe("an operation's status-form refusal inside an act (spec section 6 Appli
   });
 });
 
-describe("an override is a GOD act with the statement (REQ-J05-04; T-GOD02-04a review rounds 1, H1, and 2, H-b, M-a, M-d)", () => {
+describe("an override is a GOD act with the statement (REQ-J05-04; T-GOD02-04a review rounds 1, H1, 2, H-b, M-a, M-d, and 3, L3)", () => {
   /** A project whose approver holds GOD, and a ready revision of theirs: the override's subject. */
   async function overrideCase() {
     const p = await f.person("Override Holder");
@@ -245,13 +245,28 @@ describe("an override is a GOD act with the statement (REQ-J05-04; T-GOD02-04a r
       expect((await q<{ e: string }>(`select operation as e from god_record where seq = $1`, [a.entry_seq]))[0].e).toBe("record_override");
     });
   });
-  it("an act stated for one rule records no override of another: the rule is among the act's codes (M-a)", async () => {
+  it("an override of a rule not among the act's codes is refused at the proposal (L3), and record_override's own gate refuses it too (M-a)", async () => {
     await withRollback(db, async () => {
       const c = await overrideCase();
-      const r = await c.propose(["C-11"], "C-12");
-      expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, c.p, rid()])))
+      expect(await refused(() => c.propose(["C-11"], "C-12")))
+        .toBe("ERR_UNPROCESSABLE: the rule an override records is among the act's rule codes");
+      const digest = (await q<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [c.project]))[0].s;
+      expect(await refused(() => rpc("propose_god_act", ["record_override", JSON.stringify(["C-11"]), "projects", c.project, digest,
+        JSON.stringify({ p_subject_kind: "revision", p_subject_id: c.rev.id, p_subject_sha256: c.rev.sha, p_rationale: "no rule" }), null, null, c.p, rid()])))
+        .toBe("ERR_UNPROCESSABLE: the rule an override records is among the act's rule codes");
+      expect(await q(`select 1 from god_acts where holder = $1`, [c.p])).toHaveLength(0);
+      // the proposal no longer lets such an act through; record_override's gate is kept: an act applying here for C-11 records no C-12
+      const act = randomUUID();
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                 state, applying_txid, approved_by, request_id)
+               values ($1, $2, 'fixture', 'record_override', array['C-11'], 'projects', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $5)`,
+        [act, c.p, c.project, "0".repeat(64), rid()]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+      expect(await refused(() => rpc("record_override", [c.project, "C-12", "revision", c.rev.id, c.rev.sha, "fixture", c.p, rid()])))
         .toMatch(/^ERR_FORBIDDEN: \[god:statement_not_approved\] .*An override is recorded only by a GOD act on its project\.$/);
-      expect(await actState(r.act_id)).toBe("proposed");
+      await q(`select set_config('cyberos.god_act', '', true)`);
       expect(await c.overrides()).toBe(0);
     });
   });
