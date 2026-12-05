@@ -1294,6 +1294,19 @@ class StatusCheck(unittest.TestCase):
         return ids
 
     @contextlib.contextmanager
+    def commit_clock(self, at="2099-01-01T12:00:00+07:00"):
+        """The fixture's commits dated `at` (the run's time the fixtures inject), so a replayed commit's rows, dated 2099,
+        are not dated ahead of its commit (review round 24, L-3)."""
+        was = {k: os.environ.get(k) for k in ("GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE")}
+        os.environ.update(GIT_COMMITTER_DATE=at, GIT_AUTHOR_DATE=at)
+        try:
+            yield
+        finally:
+            for k, v in was.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+
+    @contextlib.contextmanager
     def fixture_branch(self, name="feat/god-row-fixture"):
         """A branch of the fixture's own that is never merged; its commits and refs go afterwards."""
         g, before = self.git_checkout_saved()
@@ -3159,8 +3172,8 @@ class StatusCheck(unittest.TestCase):
         while off and set back to 0, fail when the kit is turned on, since those rules read up to the unmoved base (H-1)."""
         cfg = self.root / "sdd/sdd.toml"
         bad = r"holds 'override:' and the non-ASCII character U\+00A7"
-        moved = r"the kit is off at the base [0-9a-f]{12}: GOD rows and enforcement\.god_risks_from_dec are judged against [0-9a-f]{12}"
-        with self.fixture_branch() as g:
+        moved = r"the kit is off at the base [0-9a-f]{12} \(judged against [0-9a-f]{12} and earlier\)"
+        with self.commit_clock(), self.fixture_branch() as g:   # commits dated at the run's time (review round 24, L-3)
             start = g("rev-parse", "HEAD")
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
             self.set_god(num(row))
@@ -3233,13 +3246,9 @@ class StatusCheck(unittest.TestCase):
                     b3 = g("rev-parse", "HEAD")
                     cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
                     self.commit(g, "B4: still off", "sdd/sdd.toml"); b4 = g("rev-parse", "HEAD")
-                    if variant.endswith(": on"):
-                        cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
-                        with self.working_branch_at(g, "HEAD"):
-                            code, out = run(self.root, self.gate("push", before=b4))
-                            self.assertIn(f"judged against {b3[:12]}", out); self.assertNotRegex(out, bad)
-                    else:
-                        turned_on(b4, bad, rf"judged against {a[:12]}")
+                    # off = true under another table reads on at B3, a turn-on no run saw at a tip: since review round 24
+                    # (M-1) it ends no span, so B2's row is judged all the same
+                    turned_on(b4, bad, rf"judged against {b3[:12] if variant.endswith(': on') else a[:12]}")
             # review round 21, H-1: the edit, removal and floor rules read the history up to the unmoved base, so a break
             # made while the kit was off fails when it is turned on
             for case in ("edited", "removed"):
@@ -3282,7 +3291,7 @@ class StatusCheck(unittest.TestCase):
             self.commit(g, "C: the kit on", "sdd/sdd.toml")
             with self.working_branch_at(g, "HEAD"):
                 return run(self.root, self.gate("push", before=before))
-        with self.fixture_branch() as g:
+        with self.commit_clock(), self.fixture_branch() as g:   # commits dated at the run's time (review round 24, L-3)
             start = g("rev-parse", "HEAD")
             for case in ("from a commit with sdd.toml (M-1)", "a project adopting the kit while off (L-3)"):
                 with self.subTest(f"the key adopted while the kit was off, a row legal before it: passes, {case}"):
@@ -3375,7 +3384,7 @@ class StatusCheck(unittest.TestCase):
             with self.working_branch_at(g, "HEAD"):
                 return run(self.root, self.gate("push", before=before))
         row = "| DEC-0050 | 2020-01-01 10:00 +07 | **Inserted.** a backdated plain decision slipped into history | Stephen | - |"
-        with self.fixture_branch() as g:
+        with self.commit_clock(), self.fixture_branch() as g:   # commits dated at the run's time (review round 24, L-3)
             start = g("rev-parse", "HEAD")
             for what, needles in (("a backdated row DEC-0050", (r"DEC-0050 is added before line \d+, which the base holds", r"DEC-0050 is not written DEC-050",
                                                                r"DEC-0050 does not follow DEC-\d+", r"DEC-0050 is dated 2020-01-01 10:00 \+0700, earlier than")),
@@ -3437,6 +3446,62 @@ class StatusCheck(unittest.TestCase):
                 finally:
                     if was is None: shallow.unlink()
                     else: shallow.write_text(was, encoding="utf-8")
+
+    def test_god_off_span_replay_survives_a_momentary_turn_on(self):   # review round 24, M-1, L-2, L-3, L-4 (probe_r24.py)
+        """The replay starts at the commit that set the key and takes every first-parent commit at which the kit was off or
+        off at its first parent: a turn-on no run saw at a tip (C1 on and C2 off pushed together) ends no span (M-1); the key
+        switched off inside the span and restored fails the floor (L-2); a row dated more than 24 hours after its commit
+        fails though the run's time is later (L-3); commits changing none of the records and sdd.toml are skipped (L-4)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push(before, env=None):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, {**self.gate("push", before=before), **(env or {})})
+        with self.commit_clock(), self.fixture_branch() as g:
+            (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row0))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml")
+            on = cfg.read_text(encoding="utf-8"); keyed_cfg = on
+            cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            with self.subTest("an R1 break while off, then C1 on and C2 off pushed together, then D on: fails (M-1)"):
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision", hour="11")
+                self.commit(g, "B2: a plain row")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+                self.commit(g, "B3: the plain row edited", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C1: the kit on", "sdd/sdd.toml")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "C2: the kit off again", "sdd/sdd.toml"); c2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "D: the kit on", "sdd/sdd.toml")
+                code, out = push(c2)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("the key switched off inside the span and restored before the turn-on: fails the floor (L-2)"):
+                g("reset", "-q", "--hard", b1)
+                self.set_enforcement(god_risks_from_dec=0); self.commit(g, "B2: the key 0 while off", "sdd/sdd.toml"); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(keyed_cfg + off, encoding="utf-8"); self.commit(g, "B3: the key restored", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(keyed_cfg, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b3)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+            with self.subTest("a row dated more than 24 hours after its commit, the run later still: fails (L-3)"):
+                g("reset", "-q", "--hard", b1)
+                self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ahead owner tester due now", t="2099-01-03 10:00 +07")
+                r = self.god_dec("**Fixture plain row.** dated ahead of its commit", t="2099-01-03 10:05 +07")
+                self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-ahead next: none", t="2099-01-03 10:06 +07")
+                self.commit(g, "B2: a row dated two days after its commit"); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b2, {"SDD_CHECK_NOW": "2099-01-05 10:00 +07"})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+: {r} is dated 2099-01-03 10:05 \+0700, later than 2099-01-01 05:00 \+0000, its commit time, plus 24 hours")
+            with self.subTest("commits changing only README.md inside the span are skipped (L-4)"):
+                g("reset", "-q", "--hard", b1)
+                for k_ in range(5):
+                    with open(self.root / "README.md", "a", encoding="utf-8") as f: f.write(f"\nline {k_}\n")
+                    self.commit(g, f"B: README only {k_}", "README.md")
+                b = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b)
+                self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
+                self.assertIn("1 commit(s) merged while the kit was off judged as pushes (6 off, the rest change no record)", out)
 
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above

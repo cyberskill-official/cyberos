@@ -1233,6 +1233,33 @@ def kit_off_blob(oid):
                 off = kit_off_text(raw.decode("utf-8", "replace"))
         _kit_off_blob[oid] = off
     return _kit_off_blob[oid]
+def kit_off_at(c):
+    """The kit's state as committed at `c` for the walk: True off, False on, None when `c` holds no sdd.toml."""
+    s = f"{c}:{CONFIG_REL}"
+    if not exists(s): return None   # no file: decided by the line (kit_line)
+    oid = _oids.get(s) or git("rev-parse", "--verify", "-q", s)
+    return kit_off_blob(oid) if oid else False
+_kit_line = {}
+def kit_line(base):
+    """(commits newest first, off states, the shallow boundary commits) of `base`'s first-parent line, None when git cannot
+    list it. A commit without the file takes the state of the nearest older commit holding it: it continues an off span,
+    never starts one; with none it is on (the kit not yet adopted) only when the line's real root is reached, never at a
+    shallow boundary, where what lies beyond is unknown (review rounds 22 and 24, L-2, M-1)."""
+    if base not in _kit_line:
+        line = git("rev-list", "--first-parent", base)
+        if line is None: return None
+        commits = line.split()
+        prefetch(f"{c}:{CONFIG_REL}" for c in commits)
+        state = [kit_off_at(c) for c in commits]
+        sf = git("rev-parse", "--git-path", "shallow")
+        try: shallow = set((ROOT / sf).read_text(encoding="utf-8").split()) if sf else set()
+        except OSError: shallow = set()
+        older = True if commits and commits[-1] in shallow else None
+        for k in range(len(state) - 1, -1, -1):
+            if state[k] is None: state[k] = bool(older)
+            else: older = state[k]
+        _kit_line[base] = (commits, state, shallow)
+    return _kit_line[base]
 def kit_on_base(base):
     """(commit, None): `base` when the kit is on there, else the nearest commit of `base`'s first-parent line where it is
     on; (None, why) when that line has none (review round 20, M-1: rows merged while the kit was off are judged when it is
@@ -1241,28 +1268,11 @@ def kit_on_base(base):
     where what lies beyond is unknown; so one that deletes it inside the span the kit was off does not end that span
     (review rounds 21, 22 and 23, M-1, L-2)."""
     if not CONFIG_REL: return base, None
-    def off(c):
-        s = f"{c}:{CONFIG_REL}"
-        if not exists(s): return None   # no file: decided by the line below
-        oid = _oids.get(s) or git("rev-parse", "--verify", "-q", s)
-        return kit_off_blob(oid) if oid else False
-    if off(base) is False: return base, None
-    line = git("rev-list", "--first-parent", base)
+    if kit_off_at(base) is False: return base, None
+    line = kit_line(base)
     if line is None: return None, "its first-parent line cannot be read"
-    commits = line.split()
-    prefetch(f"{c}:{CONFIG_REL}" for c in commits)
-    state = [off(c) for c in commits]
+    commits, state, shallow = line
     last = commits[-1] if commits else base
-    sf = git("rev-parse", "--git-path", "shallow")
-    try: shallow = set((ROOT / sf).read_text(encoding="utf-8").split()) if sf else set()
-    except OSError: shallow = set()
-    # a commit without the file takes the state of the nearest older commit holding it: it continues an off span, never
-    # starts one; with none it is on (the kit not yet adopted) only when the line's real root is reached, never at a
-    # shallow boundary, where what lies beyond is unknown (review round 22, L-2)
-    older = True if last in shallow else None
-    for k in range(len(state) - 1, -1, -1):
-        if state[k] is None: state[k] = bool(older)
-        else: older = state[k]
     for c, v in zip(commits, state):
         if not v: return c, None
     if last in shallow:
@@ -1276,16 +1286,18 @@ GOD_CREATION = False   # a push run creating the working branch with the key off
 def god_base():
     """(commit, found, working branch, off_from) of the base GOD rows and the key are judged against (see 8c); commit None
     when HEAD names no commit. Never a silent fallback (review round 4, M-1). off_from is None, or, when the kit is off at
-    the base, the nearest commit of the base's first-parent line with the kit on (kit_back): each commit merged since it
-    is then judged as its push would have been with the kit on (review round 23)."""
+    the base, the nearest commit of the base's first-parent line with the kit on (kit_back): the commits merged while the
+    kit was off are then replayed as pushes (review rounds 23 and 24)."""
     global GOD_CREATION
     head = git("rev-parse", "--verify", "-q", "HEAD^{commit}")
     if not head: return None, False, WK, None
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
     def kit_back(b):
-        # review round 20, M-1: whatever run kind computed the base, a base with the kit off already holds the lines merged
-        # while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); each commit
-        # merged since the nearest commit of the base's first-parent line with the kit on is replayed (REQ-KITOFF-04)
+        # review rounds 20 and 24, M-1: whatever run kind computed the base, a base with the kit off already holds lines
+        # merged while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); every
+        # commit of its first-parent line since the key was set at which the kit was off, or off at its first parent, is
+        # replayed (REQ-KITOFF-04): a turn-on that no run saw at a tip (pushed or rebase-merged with the next turn-off)
+        # does not end the span
         if not b: return b
         on, why = kit_on_base(b)
         if on is None:
@@ -1296,9 +1308,9 @@ def god_base():
                  " the lines merged while it was off cannot be judged (REQ-KITOFF-04, C-32 v0.11)")
             return b
         if on != b:
-            print(f"the kit is off at the base {b[:12]}: GOD rows and enforcement.god_risks_from_dec are judged against"
-                  f" {on[:12]}, the nearest commit of its first-parent line with the kit on: each commit merged since then is"
-                  " judged as its push would have been with the kit on (REQ-KITOFF-04)")
+            print(f"the kit is off at the base {b[:12]} (judged against {on[:12]} and earlier): each commit of its first-parent"
+                  " line since enforcement.god_risks_from_dec was set at which the kit was off, or off at its first parent,"
+                  " is judged as its push would have been with the kit on (REQ-KITOFF-04)")
         return on
     base, found, reported = None, False, None
     if CI_EVENT == "pull_request":   # the gate's merge ref: the base branch's tip is its first parent
@@ -1481,7 +1493,7 @@ if GOD_RISKS and not GOD_CREATION:
         """The text of `rel_` as commit `c` holds it ("" when it holds none), None when there is no commit."""
         return lf(git("cat-file", "blob", f"{c}:{rel_}") or "") if c else None
     def base_blob(rel_): return blob_at(base_c, rel_)
-    def dec_rules(base_lines, all_lines, GOD_RISKS, key_on_base, base_c, fail=fail):
+    def dec_rules(base_lines, all_lines, GOD_RISKS, key_on_base, base_c, fail=fail, now=CHECK_NOW, now_what="the time of this run"):
         """The line rules of the decision log for one change from `base_lines` (as commit `base_c` holds it; None: no base)
         to `all_lines`, with the key GOD_RISKS and key_on_base saying whether the base held it: R1, the append-only rule,
         the row form, numbering and time from the cut-over line, and the rules every added line meets. Run for this change
@@ -1547,9 +1559,9 @@ if GOD_RISKS and not GOD_CREATION:
                          " row from the cut-over"
                          " line on is dated, since the cut-over time and the progress rows judged from it are read from it"
                          " (C-32 v0.11)")
-                elif t_n > CHECK_NOW + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
-                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {CHECK_NOW:%Y-%m-%d %H:%M %z}, the"
-                         " time of this run, plus 24 hours: an added row is dated no later than that, so no row is dated ahead to"
+                elif t_n > now + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {now:%Y-%m-%d %H:%M %z}, {now_what},"
+                         " plus 24 hours: an added row is dated no later than that, so no row is dated ahead to"
                          " stay the latest (C-32 v0.11)")
                 elif latest[n] is not None and t_n < latest[n]:   # review round 15, M-D
                     fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, earlier than {latest[n]:%Y-%m-%d %H:%M %z}, the"
@@ -1669,33 +1681,61 @@ if GOD_RISKS and not GOD_CREATION:
                     fail(f"{rel_f}:{n + 1} ({short(ln, 30)!r}) is a line the base does not hold and not one moved verbatim from"
                          f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
     prg_rules(p_text, base_c, GOD_RISKS, cut)
-    if GOD_OFF_FROM and base_c:
-        # review round 23: the kit was off at the base, so no push merged since GOD_OFF_FROM was judged; each first-parent
-        # commit of that span is judged now as its push would have been with the kit on: against its first parent, with
-        # the key as committed in it, the base holding the key once a commit before it set it (REQ-KITOFF-04, C-32 v0.11)
-        span = git("rev-list", "--first-parent", "--reverse", f"{GOD_OFF_FROM}..{base_c}")
-        if span is None:
-            fail(f"the commits merged since {GOD_OFF_FROM[:12]}, while the kit was off, cannot be listed: they cannot be judged (C-32 v0.11)")
-        span = (span or "").split()
-        c0 = was_set[1] if was_set else None
-        keyed = bool(c0) and c0 not in span   # the key set before the span: every push in it is judged with the key held
-        rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
-        def prg_text_at(c):
-            out = {rel_prg: (blob_at(c, rel_prg) or "").split("\n")}
-            for f_ in (git("ls-tree", "-r", "--name-only", c, "--", rel_arch + "/") or "").split("\n"):
-                if re.fullmatch(re.escape(rel_arch) + r"/progress-\d{4}-\d\d\.md", f_): out[f_] = (blob_at(c, f_) or "").split("\n")
-            return out
-        for x in span:
-            if keyed or x == c0:   # with the key 0 a push judges no GOD row
-                k = key_at(x)
-                if not k: k = GOD_RISKS   # unreadable, or switched off inside the span (the floor names that)
-                parent = git("rev-parse", "--verify", "-q", f"{x}^1^{{commit}}")
+    if GOD_OFF_FROM and base_c and was_set:
+        # review rounds 23 and 24: the kit was off at the base, so pushes merged while it was off were never judged. Every
+        # first-parent commit of the base's line from the one that set the key on, at which the kit was off or off at its
+        # first parent, is judged now as its push would have been with the kit on: against its first parent, with the key
+        # as committed in it, the base holding the key after the commit that set it, rows dated no later than its commit
+        # time plus 24 hours. A turn-on no run saw at a tip therefore ends no span (M-1); a commit that changes none of the
+        # decision log, the progress log, its archive and sdd.toml is skipped (L-4) (REQ-KITOFF-04, C-32 v0.11)
+        v0, c0 = was_set[0], was_set[1]
+        line_ = kit_line(base_c)
+        if line_ is None or c0 not in line_[0]:
+            fail(f"the first-parent line of {base_c[:12]} from commit {c0[:12]}, which set enforcement.god_risks_from_dec, cannot be"
+                 " read: the commits merged while the kit was off cannot be judged (C-32 v0.11)")
+        else:
+            commits_, states_, _ = line_
+            i0 = commits_.index(c0)
+            rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
+            def parent_of(i): return commits_[i + 1] if i + 1 < len(commits_) else None
+            todo = [i for i in range(i0, -1, -1) if states_[i] or (i + 1 < len(states_) and states_[i + 1])]   # oldest first
+            paths = (rel_dec, rel_prg, CONFIG_REL, rel_arch)
+            prefetch(f"{c}:{q}" for i in todo for c in (commits_[i], parent_of(i)) if c for q in paths)
+            def sig(c):
+                if not c: return None
+                out = []
+                for q in paths:
+                    s_ = f"{c}:{q}"
+                    if s_ not in _objects: return object()   # unknown: counts as changed (fail closed)
+                    out.append(_oids.get(s_))
+                return tuple(out)
+            n_off = len(todo)
+            todo = [i for i in todo if commits_[i] == c0 or sig(commits_[i]) != sig(parent_of(i))]
+            print(f"  {len(todo)} commit(s) merged while the kit was off judged as pushes ({n_off} off, the rest change no record)")
+            ct = {}
+            for k_ in range(0, len(todo), 500):
+                for ln in (git("show", "-s", "--format=%H %ct", *(commits_[i] for i in todo[k_:k_ + 500])) or "").split("\n"):
+                    if len(ln.split()) == 2 and ln.split()[1].isdigit():
+                        ct[ln.split()[0]] = datetime.datetime.fromtimestamp(int(ln.split()[1]), datetime.timezone.utc)
+            def prg_text_at(c):
+                out = {rel_prg: (blob_at(c, rel_prg) or "").split("\n")}
+                for f_ in (git("ls-tree", "-r", "--name-only", c, "--", rel_arch + "/") or "").split("\n"):
+                    if re.fullmatch(re.escape(rel_arch) + r"/progress-\d{4}-\d\d\.md", f_): out[f_] = (blob_at(c, f_) or "").split("\n")
+                return out
+            for i in todo:
+                x, parent, keyed = commits_[i], parent_of(i), i < i0
                 fail_x = lambda s_, x=x: fail(f"commit {x[:12]}, merged while the kit was off: {s_}")
+                k = key_at(x)
+                if keyed and (not k or k > v0):   # review round 24, L-2: the floor, as that push's check would have read it
+                    fail_x(f"configuration: enforcement.god_risks_from_dec = {k}, but commit {c0[:12]} set it to {v0}: once set it"
+                           f" is never switched off or moved later (C-32 v0.11, AC-87); DEC-{v0:03d} on stays checked")
+                if not k or k > v0: k = GOD_RISKS
+                now_x = min(CHECK_NOW, ct[x]) if x in ct else CHECK_NOW   # review round 24, L-3
                 x_dec = (blob_at(x, rel_dec) or "").split("\n")
-                dec_rules((blob_at(parent, rel_dec) or "").split("\n") if parent else None, x_dec, k, keyed, parent, fail_x)
+                dec_rules((blob_at(parent, rel_dec) or "").split("\n") if parent else None, x_dec, k, keyed, parent, fail_x,
+                          now_x, "its commit time" if now_x != CHECK_NOW else "the time of this run")
                 cut_x = next((when(ln.split("|")[2].strip()) for ln in x_dec if (m := DEC_START.match(ln)) and int(m[1]) >= k and ln.count("|") > 2), None)
                 prg_rules(prg_text_at(x), parent, k, cut_x, False, fail_x)
-            if x == c0: keyed = True
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 
