@@ -27,6 +27,37 @@ import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "@/domain/modules";
 const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
+const NOT_A_RULE_KINDS = [...new Set(Object.keys(GOD_NOT_A_RULE_CODES).map((c) => c.split(":")[1]))];
+/** A bracket code whose module prefix is computed at run time (contains %) and whose kind is a not-a-rule kind: checked by no scan
+ *  otherwise (review round 4, L1). module:%:off, a rule code, is not one. */
+const runtimeNotARule = (raise: string) =>
+  [...raise.matchAll(/\[([^\]\s]*%[^\]\s]*):([a-z_]+)\]/g)].filter((m) => NOT_A_RULE_KINDS.includes(m[2])).map((m) => m[0]);
+/** Each not-a-rule raise of a schema text against `about` (`<function>#<n>` to the table the function's nth such raise is about):
+ *  the problems, empty when every raise has an entry, every entry a raise, and each prefix is its table's owner in MODULES. */
+function notARuleOwnerProblems(schema: string, about: Record<string, string>): string[] {
+  const ownerOf = (table: string) => MODULES.find((m) => m.recordKinds.includes(table))?.id;
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  // each function's text, up to the next function's header
+  for (const text of schema.split(/^(?=CREATE OR REPLACE FUNCTION public\.)/m).filter((t) => t.startsWith("CREATE OR REPLACE FUNCTION public."))) {
+    const fn = /^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(/.exec(text)![1];
+    let n = 0;
+    for (const r of text.matchAll(/raise exception '((?:[^']|'')*)'/g)) {
+      for (const bad of runtimeNotARule(r[1])) problems.push(`${fn}: a runtime prefix on a not-a-rule code: ${bad}`);
+      for (const m of r[1].matchAll(/\[([a-z]+):([a-z_]+)\]/g)) {
+        if (!Object.hasOwn(GOD_NOT_A_RULE_CODES, `${m[1]}:${m[2]}`)) continue;
+        const key = `${fn}#${++n}`; seen.add(key);
+        const table = about[key];
+        if (table === undefined) { problems.push(`${key}: the table its not-a-rule raise is about is not named`); continue; }
+        const owner = ownerOf(table);
+        if (owner === undefined) problems.push(`${key}: ${table} is declared to no module`);
+        else if (m[1] !== owner) problems.push(`${key}: ${m[1]}:${m[2]}, but ${table} is ${owner}'s`);
+      }
+    }
+  }
+  for (const key of Object.keys(about)) if (!seen.has(key)) problems.push(`${key}: names no not-a-rule raise`);
+  return problems;
+}
 let db: Db;
 const checkValues = async (name: string) => {
   const def = (await db.query<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = $1`, [name])).rows[0].d;
@@ -306,6 +337,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     const rule = new Set(Object.keys(godRuleCodes()));
     const sorted = { refusal: 0, notARule: 0, neither: 0 };
     const undeclared: string[] = [];
+    expect(raises.flatMap(runtimeNotARule), "a not-a-rule code with a prefix computed at run time (review round 4, L1)").toEqual([]);
     for (const r of raises) {
       const code = /\[([a-z]+:(?:%:)?[a-z_]+)\]/.exec(r)?.[1];
       if (!code) { sorted.neither++; continue; }
@@ -320,29 +352,32 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     console.info(`schema scan: ${raises.length} raises; ${sorted.refusal} refusals with a declared code, ${sorted.notARule} declared not a rule, ${sorted.neither} neither`);
     expect(sorted.refusal + sorted.notARule + sorted.neither).toBe(raises.length);
   });
-  it("each raise declared not a rule is qualified by the module owning the table it is about (REQ-GOD-11; review round 3, Stephen's answer)", () => {
-    // the table each function's not-a-rule raise is about; a new such raise is added here, so its prefix is checked against MODULES
+  it("each raise declared not a rule is qualified by the module owning the table it is about (REQ-GOD-11; review rounds 3 and 4)", () => {
+    // the table each not-a-rule raise is about, keyed `<function>#<n>` for the function's nth such raise; every raise needs an entry
+    // and every entry a raise, so a new raise is added here and its prefix checked against MODULES
     const ABOUT: Record<string, string> = {
-      create_project: "users",            // the approver named does not exist: the core's record
+      "create_project#1": "users",        // the approver named does not exist: the core's record
     };
-    const ownerOf = (table: string) => MODULES.find((m) => m.recordKinds.includes(table))?.id;
-    // each function's text, up to the next function's header
-    const fns = snapshot.split(/^(?=CREATE OR REPLACE FUNCTION public\.)/m).slice(1).map((t) => [/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(/.exec(t)![1], t] as const);
-    expect(fns.length).toBeGreaterThan(100);
-    const seen: string[] = [];
-    for (const [fn, text] of fns) {
-      const raised = [...text.matchAll(/raise exception '((?:[^']|'')*)'/g)].map((r) => r[1]).join("\n");
-      for (const m of raised.matchAll(/\[([a-z]+):([a-z_]+)\]/g)) {
-        if (!Object.hasOwn(GOD_NOT_A_RULE_CODES, `${m[1]}:${m[2]}`)) continue;
-        seen.push(`${fn} ${m[1]}:${m[2]}`);
-        expect(ABOUT[fn], `${fn}: the table its not-a-rule raise is about is not named in this test`).toBeDefined();
-        expect(ownerOf(ABOUT[fn]), `${fn}: ${ABOUT[fn]} is declared to no module`).toBeDefined();
-        expect(m[1], `${fn}: ${m[1]}:${m[2]} names a module other than ${ABOUT[fn]}'s owner`).toBe(ownerOf(ABOUT[fn]));
-      }
-    }
-    expect(seen).toContain("create_project core:record_missing");
+    expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
+    expect(Object.keys(ABOUT)).toContain("create_project#1");
     // the codes are declared for both owners, one per kind, with the same sentence
     for (const kind of ["record_missing", "input_shape", "invariant"] as const)
       expect(GOD_NOT_A_RULE_CODES[`sdd:${kind}`], kind).toBe(GOD_NOT_A_RULE_CODES[`core:${kind}`]);
   });
+  it("the owner check reads each raise on its own, and refuses a runtime prefix (review round 4, M1 and L1)", () => {
+    const fn = (name: string, ...raises: string[]) =>
+      `CREATE OR REPLACE FUNCTION public.${name}(p uuid)\n RETURNS jsonb\nAS $function$\nbegin\n${raises.map((r) => `  raise exception '${r}';\n`).join("")}end $function$\n;\n`;
+    // two raises about tables of two modules, each with its owner's prefix: passes
+    const two = fn("create_package", "ERR_UNPROCESSABLE: [core:record_missing] x", "ERR_UNPROCESSABLE: [sdd:record_missing] y");
+    expect(notARuleOwnerProblems(two, { "create_package#1": "users", "create_package#2": "projects" })).toEqual([]);
+    // a second raise about an SDD table under the core prefix: fails
+    const wrong = fn("create_project", "ERR_UNPROCESSABLE: [core:record_missing] x", "ERR_UNPROCESSABLE: [core:record_missing] y");
+    expect(notARuleOwnerProblems(wrong, { "create_project#1": "users", "create_project#2": "projects" })).toEqual(["create_project#2: core:record_missing, but projects is sdd's"]);
+    // a raise with no entry, and an entry with no raise
+    expect(notARuleOwnerProblems(wrong, { "create_project#1": "users", "other#1": "users" }))
+      .toEqual(["create_project#2: the table its not-a-rule raise is about is not named", "other#1: names no not-a-rule raise"]);
+    // a not-a-rule kind under a prefix computed at run time
+    expect(notARuleOwnerProblems(fn("f", "ERR_UNPROCESSABLE: [%:record_missing] x"), {})).toEqual(["f: a runtime prefix on a not-a-rule code: [%:record_missing]"]);
+  });
+
 });
