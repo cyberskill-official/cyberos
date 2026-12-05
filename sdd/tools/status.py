@@ -198,6 +198,22 @@ def rows(path, prefix, cells_expected):
     return out
 
 if "--fetch" in ARGS: git("fetch", "-q", "origin")
+# A replayed push (review rounds 27 and 28): the run the replay of 8c starts for one push merged while the kit was off, on
+# a detached worktree of the push's last commit. It reads the kit as on (the push is judged as the gate would have judged
+# it with the kit on), replays nothing itself, so it cannot recurse, takes its time from SDD_CHECK_NOW for every clock
+# reading, and writes its failures as JSON to SDD_REPLAY_FAILS. It is one only when SDD_REPLAY_UNIT equals the nonce the
+# replaying run wrote into the event file at GITHUB_EVENT_PATH; any other value fails the run (L5). Named whenever set.
+REPLAY_UNIT, REPLAY_SET = False, os.environ.get("SDD_REPLAY_UNIT", "")
+if REPLAY_SET:
+    try: nonce_ = json.loads(Path(os.environ.get("GITHUB_EVENT_PATH", "")).read_text(encoding="utf-8")).get("sdd_replay_nonce")
+    except Exception: nonce_ = None
+    if len(REPLAY_SET) >= 32 and nonce_ == REPLAY_SET:
+        REPLAY_UNIT = True
+        warn("SDD_REPLAY_UNIT is set: this run is one replayed push of a span the kit was off, judged with the kit on, and it"
+             " replays nothing itself (REQ-KITOFF-04)")
+    else:
+        fail("SDD_REPLAY_UNIT is set, but not to the nonce of the event file at GITHUB_EVENT_PATH: only the replay of a span the"
+             " kit was off starts a replayed push; unset it (REQ-KITOFF-04)")
 NOW = datetime.datetime.now(datetime.timezone.utc)
 # the run's time for the GOD rows' upper date bound (review round 16, L2): the clock, or SDD_CHECK_NOW for the tests,
 # read only when it is a whole time cell in the fixed form, and named in the output whenever it is set to a non-empty
@@ -210,14 +226,8 @@ if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
     else:
         fail(f"SDD_CHECK_NOW ({CHECK_NOW_SET[:30]!r}) is no time \"YYYY-MM-DD HH:MM +HH\" (\"+HHMM\" or \"+HH:MM\" too) and"
              " nothing else: unset it to use the clock")
+if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads no wall clock
 
-# A replayed push (review round 27): the run the replay of 8c starts for one push merged while the kit was off, on a
-# detached worktree of the push's last commit. It reads the kit as on (the push is judged as the gate would have judged it
-# with the kit on) and replays nothing itself, so it cannot recurse; it is named in the output whenever it is set.
-REPLAY_UNIT = os.environ.get("SDD_REPLAY_UNIT", "") == "1"
-if REPLAY_UNIT:
-    warn("SDD_REPLAY_UNIT is set: this run is one replayed push of a span the kit was off, judged with the kit on, and it"
-         " replays nothing itself (REQ-KITOFF-04)")
 # The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
 # gate sets it), else the remote base branch of a pull-request run, else HEAD. review_evidence.kit_state decides it for
 # every check; any doubt is on. While off, --check says "kit off since <commit>" and passes without checking; a run
@@ -1700,21 +1710,22 @@ if GOD_RISKS and not GOD_CREATION:
                          f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
     prg_rules(p_text, base_c, GOD_RISKS, cut)
     if GOD_OFF_FROM and base_c and was_set:
-        # review rounds 23 to 27: the kit was off at the base, so pushes merged while it was off were never judged. The
+        # review rounds 23 to 28: the kit was off at the base, so pushes merged while it was off were never judged. The
         # first-parent commits of the base's line from the one that set the key on are replayed as the pushes the gate
         # would have judged with the kit on: each commit with the kit off is its own push; each maximal run of consecutive
-        # commits with the kit on, the one holding the commit that set the key included, is one push. Each push gets the
-        # gate's own check, so its verdict is the gate's by construction, nothing stricter and nothing more lenient
+        # commits with the kit on, the one holding the commit that set the key included, is one push. Every such push gets
+        # the gate's own check, so its verdict is the gate's by construction, nothing stricter and nothing more lenient
         # (REQ-KITOFF-07: the gates and the records' rules do not change): this tool runs as a push run (--check,
         # github.event.before the first parent of the push's first commit) on a detached worktree of its last commit, with
-        # the kit read as on, no replay of its own (SDD_REPLAY_UNIT), and the run's time min(this run's time, the last
-        # commit's time), rounded up to the minute; its failures are this run's, named by the push. The worktree shares
-        # this repository's objects and refs, so the history the check reads (the key's floor, the base's first-parent
-        # changes, first appearances) is what a push run then would have read. The limits: the push time is not
-        # recorded, so the last commit's time stands in for it; a commit with the kit off is one push even when it was
-        # pushed with others; refs (tags, remote-tracking branches) are read as they are now. A push whose commits change
-        # none of the decision log, the progress log, its archive and sdd.toml is skipped (L-4); a git error fails the
-        # replay, never skips it (review round 25, L-b) (REQ-KITOFF-04, C-32 v0.11)
+        # the kit read as on, no replay of its own and the run's time, for every clock reading, min(this run's time, the
+        # last commit's time) rounded up to the minute (SDD_REPLAY_UNIT, a nonce also written into the event file); its
+        # failures, read whole from the JSON it writes, are this run's, named by the push, and a run of it that does not
+        # write them fails too. No push is skipped (review round 28, M1). The worktree shares this repository's objects and
+        # refs, so the history the check reads (the key's floor, the base's first-parent changes, first appearances) is
+        # what a push run then would have read. The limits: the push time is not recorded, so the last commit's time stands
+        # in for it; a commit with the kit off is one push even when it was pushed with others; refs (tags, remote-tracking
+        # branches) are read as they are now; and the check is this run's tools, not those vendored at the push, so a rule
+        # added since applies. A git error fails the replay, never skips it (review round 25, L-b) (REQ-KITOFF-04, C-32)
         v0, c0 = was_set[0], was_set[1]
         line_ = kit_line(base_c)
         if line_ is None or c0 not in line_[0]:
@@ -1723,35 +1734,14 @@ if GOD_RISKS and not GOD_CREATION:
         else:
             commits_, states_, _ = line_
             i0 = commits_.index(c0)
-            rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
             def parent_of(i): return commits_[i + 1] if i + 1 < len(commits_) else None
-            paths = (rel_dec, rel_prg, CONFIG_REL, rel_arch)
-            prefetch(f"{c}:{q}" for i in range(i0, -1, -1) for c in (commits_[i], parent_of(i)) if c for q in paths)
-            def sig(c):
-                if not c: return None
-                out = []
-                for q in paths:
-                    s_ = f"{c}:{q}"
-                    if s_ not in _objects: return object()   # unknown: counts as changed (fail closed)
-                    if _objects[s_] and s_ not in _oids:   # present, its id not batched (exists() fell back): never "missing"
-                        oid = git("rev-parse", "--verify", "-q", s_)
-                        if not oid: return object()
-                        _oids[s_] = oid
-                    if not _objects[s_] and s_ in _fallback:   # "missing" from the fallback may be a git error: confirm it
-                        ls = git("ls-tree", c, "--", q)
-                        if ls is None or ls: return object()
-                    out.append(_oids.get(s_))
-                return tuple(out)
-            changed = {i: commits_[i] == c0 or sig(commits_[i]) != sig(parent_of(i)) for i in range(i0, -1, -1)}
             units, i = [], i0   # (first, last) indices, oldest first: an off commit alone, a run of on commits together
             while i >= 0:
                 j = i
                 if not states_[i]:
                     while j - 1 >= 0 and not states_[j - 1]: j -= 1
                 units.append((i, j)); i = j - 1
-            n_all = len(units)
-            units = [(a, b) for a, b in units if any(changed[t] for t in range(a, b - 1, -1))]
-            print(f"  {len(units)} push(es) since the key was set replayed, the kit off at the base ({n_all} in all, the rest change no record)")
+            print(f"  {len(units)} push(es) since the key was set replayed, the kit off at the base")
             ct = {}
             tips = [commits_[b] for _, b in units]
             for k_ in range(0, len(tips), 500):
@@ -1759,10 +1749,17 @@ if GOD_RISKS and not GOD_CREATION:
                     if len(ln.split()) == 2 and ln.split()[1].isdigit():
                         ct[ln.split()[0]] = datetime.datetime.fromtimestamp(int(ln.split()[1]), datetime.timezone.utc)
             if units:
-                import shutil, tempfile
+                import secrets, shutil, tempfile
                 tmp = Path(tempfile.mkdtemp(prefix="sdd-replay-")).resolve(); wt = tmp / "tree"; ev = tmp / "event.json"
+                fails_at = tmp / "fails.json"; nonce = secrets.token_hex(16)
+                def git_(*a, cwd, timeout):   # no hook of the replayed history runs (review round 28, L4)
+                    try:
+                        return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *a], cwd=cwd, capture_output=True,
+                                              timeout=timeout, env=ENV).returncode
+                    except Exception:
+                        return -1
                 try:
-                    if git("worktree", "add", "-q", "--detach", str(wt), commits_[units[0][1]]) is None:
+                    if git_("worktree", "add", "-q", "--detach", str(wt), commits_[units[0][1]], cwd=ROOT, timeout=600) != 0:
                         fail("the commits merged while the kit was off cannot be checked out (git worktree add): they cannot be"
                              " judged (C-32 v0.11)")
                         units = []
@@ -1772,18 +1769,15 @@ if GOD_RISKS and not GOD_CREATION:
                                f"commits {first[:12]}..{x[:12]}, replayed as one push (the kit on there)")
                         if x not in ct:
                             fail(f"{who}: its commit time cannot be read (git show): the push cannot be judged (C-32 v0.11)"); continue
-                        try:
-                            co = subprocess.run(["git", "checkout", "-q", "--detach", x], cwd=wt, capture_output=True, timeout=120, env=ENV).returncode
-                        except Exception:
-                            co = -1
-                        if co != 0:
+                        if git_("checkout", "-q", "--detach", x, cwd=wt, timeout=600) != 0:
                             fail(f"{who}: it cannot be checked out (git checkout): the push cannot be judged (C-32 v0.11)"); continue
-                        now_x = min(CHECK_NOW, ct[x])
+                        now_x = min(CHECK_NOW, ct[x]); by_commit = ct[x] < CHECK_NOW
                         if now_x.second or now_x.microsecond:   # a time cell holds minutes: round up, never earlier than the run
                             now_x = now_x.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
-                        ev.write_text(json.dumps({"before": parent or "0" * 40}), encoding="utf-8")
-                        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k not in ("SDD_KIT_REF", "SDD_CHECK_NOW", "SDD_ROOT")}
-                        env.update(SDD_ROOT=str(wt), SDD_REPLAY_UNIT="1", SDD_CHECK_NOW=now_x.strftime("%Y-%m-%d %H:%M +0000"),
+                        ev.write_text(json.dumps({"before": parent or "0" * 40, "sdd_replay_nonce": nonce}), encoding="utf-8")
+                        fails_at.unlink(missing_ok=True)
+                        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k not in ("SDD_KIT_REF", "SDD_CHECK_NOW", "SDD_ROOT", "SDD_REPLAY_FAILS")}
+                        env.update(SDD_ROOT=str(wt), SDD_REPLAY_UNIT=nonce, SDD_REPLAY_FAILS=str(fails_at), SDD_CHECK_NOW=now_x.strftime("%Y-%m-%d %H:%M +0000"),
                                    GITHUB_ACTIONS="true", GITHUB_WORKSPACE=str(wt), GITHUB_EVENT_NAME="push",
                                    GITHUB_EVENT_PATH=str(ev), GITHUB_REF=f"refs/heads/{GOD_WK or ''}")
                         try:
@@ -1792,13 +1786,16 @@ if GOD_RISKS and not GOD_CREATION:
                             code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
                         except Exception as e:
                             code, out, err = -1, "", str(e)
-                        found_ = [ln[len("FAIL — "):] for ln in out.split("\n") if ln.startswith("FAIL — ")]
-                        for f_ in found_: fail(f"{who}: {f_}")
-                        if code != 0 and not found_:
+                        try: found_ = json.loads(fails_at.read_text(encoding="utf-8"))
+                        except Exception: found_ = None
+                        if not isinstance(found_, list) or not all(isinstance(f_, str) for f_ in found_): found_ = None
+                        for f_ in found_ or []:   # review round 28, L2: the run's time there is the push's last commit's
+                            fail(f"{who}: {f_.replace('the time of this run', 'its last commit time') if by_commit else f_}")
+                        if found_ is None or (code != 0 and not found_):
                             last = next((ln for ln in reversed(err.strip().split("\n")) if ln.strip()), "no output")
                             fail(f"{who}: the push check did not complete (exit {code}: {short(last, 120)}): the push cannot be judged (C-32 v0.11)")
-                finally:
-                    git("worktree", "remove", "--force", str(wt)); git("worktree", "prune")
+                finally:   # never `worktree prune`: it touches other worktrees of this repository (review round 28, L4)
+                    git_("worktree", "remove", "--force", str(wt), cwd=ROOT, timeout=600)
                     shutil.rmtree(tmp, ignore_errors=True)
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
@@ -2498,4 +2495,6 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
 h("Check summary")
 print(f"  {len(FAILS)} failure(s), {len(WARNS)} warning(s)")
 for f in FAILS: print("  FAIL:", f.splitlines()[0])
+if REPLAY_UNIT and os.environ.get("SDD_REPLAY_FAILS"):   # review round 28, L3: every failure whole, for the replaying run
+    Path(os.environ["SDD_REPLAY_FAILS"]).write_text(json.dumps(FAILS), encoding="utf-8")
 if CHECK: sys.exit(1 if FAILS else 0)
