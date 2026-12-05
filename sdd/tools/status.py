@@ -110,8 +110,7 @@ def git(*args, raw=False, stdin=None):
 # Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
 # objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
 # Never persisted; a ref (HEAD) is resolved once per run, like the rest of the run's view of the repository.
-_objects, _oids = {}, {}
-_fallback = set()   # specs exists() answered one by one: a False there may be a git error, not a missing object
+_objects, _oids, _fallback = {}, {}, set()   # _fallback: specs exists() answered one by one, where False may be a git error
 FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
 def prefetch(specs):
     new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
@@ -1693,8 +1692,11 @@ if GOD_RISKS and not GOD_CREATION:
         # with the key as committed at its last commit, the base holding the key once the commit that set it lies before
         # it, rows dated no later than its last commit's time plus 24 hours (L-3); every commit after the one that set the
         # key keeps the floor (L-2); a push whose commits change none of the decision log, the progress log, its archive and
-        # sdd.toml is skipped (L-4); a git read that fails fails the replay, never skips it (review round 25, L-b)
-        # (REQ-KITOFF-04, C-32 v0.11)
+        # sdd.toml is skipped (L-4); a git read that fails fails the replay, never skips it (review round 25, L-b). The
+        # commit that set the key is replayed alone, so the commits after it keep R1; inside a run of on commits each
+        # commit is also judged against its own parent for the lines the run's base holds (R1: an edit restored later in
+        # the run still fails) and for the date of the rows it adds, bounded by its own commit time (review round 25
+        # security, findings 1 and 2) (REQ-KITOFF-04, C-32 v0.11)
         v0, c0 = was_set[0], was_set[1]
         line_ = kit_line(base_c)
         if line_ is None or c0 not in line_[0]:
@@ -1748,8 +1750,8 @@ if GOD_RISKS and not GOD_CREATION:
                     fail(f"commit {commits_[i][:12]}, replayed (the kit {'off' if states_[i] else 'on'} there): configuration:"
                          f" enforcement.god_risks_from_dec = {k}, but commit {c0[:12]} set it to {v0}: once set it is never"
                          f" switched off or moved later (C-32 v0.11, AC-87); DEC-{v0:03d} on stays checked")
-            units, i = [], i0   # (first, last) indices, oldest first: an off commit alone, a run of on commits together
-            while i >= 0:
+            units, i = [(i0, i0)], i0 - 1   # (first, last) indices, oldest first: the commit that set the key alone, then
+            while i >= 0:                   # an off commit alone and a run of on commits together
                 j = i
                 if not states_[i]:
                     while j - 1 >= 0 and not states_[j - 1]: j -= 1
@@ -1758,7 +1760,7 @@ if GOD_RISKS and not GOD_CREATION:
             units = [(a, b) for a, b in units if any(changed[t] for t in range(a, b - 1, -1))]
             print(f"  {len(units)} push(es) since the key was set replayed, the kit off at the base ({n_all} in all, the rest change no record)")
             ct = {}
-            tips = [commits_[b] for _, b in units]
+            tips = [commits_[t] for a, b in units for t in range(a, b - 1, -1)]   # a run's every commit: its rows' dates
             for k_ in range(0, len(tips), 500):
                 for ln in (git("show", "-s", "--format=%H %ct", *tips[k_:k_ + 500]) or "").split("\n"):
                     if len(ln.split()) == 2 and ln.split()[1].isdigit():
@@ -1783,6 +1785,34 @@ if GOD_RISKS and not GOD_CREATION:
                           now_x, "its commit time" if now_x != CHECK_NOW else "the time of this run")
                 cut_x = next((when(ln.split("|")[2].strip()) for ln in x_dec if (m := DEC_START.match(ln)) and int(m[1]) >= k and ln.count("|") > 2), None)
                 prg_rules(x_prg, parent, k, cut_x, False, fail_x)
+                if a == b: continue
+                # review round 25 security, finding 1: each commit of the run but its last, against its own parent
+                base_lines, prev = (p_dec.split("\n") if parent else None), (p_dec.split("\n") if parent else [])
+                for t in range(a, b, -1):
+                    t_c, t_p = commits_[t], parent_of(t)
+                    fail_t = lambda s_, t_c=t_c: fail(f"commit {t_c[:12]}, replayed inside the push {first[:12]}..{x[:12]} (the kit on there): {s_}")
+                    o_t, o_p = _oids.get(f"{t_c}:{rel_dec}"), _oids.get(f"{t_p}:{rel_dec}")
+                    if o_t and o_t == o_p: continue   # the decision log unchanged by this commit
+                    t_dec = read_at(t_c, rel_dec)
+                    if t_dec is None or t_c not in ct:
+                        fail_t(f"its decision log or its commit time cannot be read (git): the push cannot be judged (C-32 v0.11)"); break
+                    t_lines = t_dec.split("\n")
+                    if keyed and base_lines is not None:   # R1 for the lines the run's base holds
+                        for k2, ln in added_lines(base_lines, t_lines)[1]:
+                            fail_t(f"{rel_dec}: line {k2 + 1} of the base {parent[:12]} ({short(ln, 30)!r}) is changed or removed: once"
+                                   " the base holds enforcement.god_risks_from_dec every line it holds stays as written, in every"
+                                   " commit of a push; a row is corrected by a new row (C-32 v0.11, AC-87)")
+                    now_t = min(CHECK_NOW, ct[t_c])
+                    for n in added_lines(prev, t_lines)[0]:   # the rows this commit adds: dated no later than its time + 24 h
+                        ln = t_lines[n]
+                        if not (m := DEC_START.match(ln)) or int(m[1]) < k or ln.count("|") <= 2: continue
+                        cell = ln.split("|")[2].strip(); t_n = when(cell) if TIME_CELL.match(cell) else None
+                        if t_n and t_n > now_t + datetime.timedelta(hours=24):
+                            fail_t(f"{rel_dec}:{n + 1}: DEC-{m[1]} is dated {t_n:%Y-%m-%d %H:%M %z}, later than"
+                                   f" {now_t:%Y-%m-%d %H:%M %z}, {'its commit time' if now_t != CHECK_NOW else 'the time of this run'},"
+                                   " plus 24 hours: an added row is dated no later than that, so no row is dated ahead to stay the"
+                                   " latest (C-32 v0.11)")
+                    prev = t_lines
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 

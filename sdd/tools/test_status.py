@@ -3593,6 +3593,65 @@ class StatusCheck(unittest.TestCase):
                     self.assertEqual(code, 1, out[-3000:])
                     self.assertRegex(out, rf"FAIL — commits? [0-9a-f.]+, replayed[^:]*: {needle}")
 
+    def test_god_off_span_replay_checks_each_commit_of_an_on_run(self):   # review round 25 security, findings 1 and 2
+        """A run of commits with the kit on is one push for the rows added inside it, but each of its commits is also judged
+        against its own parent for the rows its base holds and for the date of the rows it adds: a row the base holds,
+        edited and restored inside the run, fails (finding 1), and so does a row dated more than 24 hours after the commit
+        that added it though the run's last commit is later (finding 1). The commit that set the key is replayed alone, so
+        a commit with the kit on after it keeps R1 (finding 2)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push(before, env=None):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, {**self.gate("push", before=before), **(env or {})})
+        with self.commit_clock(), self.fixture_branch() as g:
+            (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row0))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+            on = cfg.read_text(encoding="utf-8")
+            with self.subTest("a held row edited and restored inside a run of on commits: fails (finding 1)"):
+                cfg.write_text(on + off, encoding="utf-8")
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision", hour="11")
+                self.commit(g, "Q: the kit off, a plain row", *self.RECORDS, "sdd/sdd.toml")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "P1: the kit on", "sdd/sdd.toml"); p1 = g("rev-parse", "HEAD")
+                held = dec.read_text(encoding="utf-8")
+                dec.write_text(held.replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+                self.commit(g, "P2: the held row edited", "sdd/records/decisions.md"); p2 = g("rev-parse", "HEAD")
+                dec.write_text(held, encoding="utf-8"); self.commit(g, "P3: the held row restored", "sdd/records/decisions.md"); p3 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B: the kit off", "sdd/sdd.toml"); b = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {p2[:12]}, replayed inside the push {p1[:12]}\.\.{p3[:12]} \(the kit on there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("a row dated two days after the commit that added it, the run's last commit later: fails (finding 1)"):
+                g("reset", "-q", "--hard", a)
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "Q: the kit off", "sdd/sdd.toml")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "P1: the kit on", "sdd/sdd.toml"); p1 = g("rev-parse", "HEAD")
+                self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ahead owner tester due now", t="2099-01-03 10:00 +07")
+                r = self.god_dec("**Fixture plain row.** dated ahead of its commit", t="2099-01-03 10:05 +07")
+                self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-ahead next: none", t="2099-01-03 10:06 +07")
+                self.commit(g, "P2: a row dated two days after its commit"); p2 = g("rev-parse", "HEAD")
+                with self.commit_clock("2099-01-05T12:00:00+07:00"):
+                    with open(self.root / "README.md", "a", encoding="utf-8") as f: f.write("\nlater\n")
+                    self.commit(g, "P3: README only, two days later", "README.md"); p3 = g("rev-parse", "HEAD")
+                    cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B: the kit off", "sdd/sdd.toml"); b = g("rev-parse", "HEAD")
+                    cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b, {"SDD_CHECK_NOW": "2099-01-06 10:00 +07"})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {p2[:12]}, replayed inside the push {p1[:12]}\.\.{p3[:12]} \(the kit on there\): sdd/records/decisions\.md:\d+: {r} is dated 2099-01-03 10:05 \+0700, later than 2099-01-01 05:00 \+0000, its commit time, plus 24 hours")
+            with self.subTest("the commit that set the key and a commit with the kit on after it editing an earlier row: fails (finding 2)"):
+                g("reset", "-q", "--hard", a)
+                lines = dec.read_text(encoding="utf-8").split("\n")
+                k_ = next(i for i, x in enumerate(lines) if x.startswith("| DEC-"))
+                lines[k_] += " edited"
+                dec.write_text("\n".join(lines), encoding="utf-8")
+                self.commit(g, "P1: an earlier row edited, the kit on", "sdd/records/decisions.md"); p1 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B: the kit off", "sdd/sdd.toml"); b = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {p1[:12]}, replayed \(the kit on there\): sdd/records/decisions\.md: line {k_ + 1} of the base {a[:12]} .* is changed or removed")
+
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
         0, so a working branch deleted and recreated at a commit before the adoption is seen while such a ref holds the
