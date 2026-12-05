@@ -2,7 +2,7 @@
 id: REV-SDD-026-6
 title: Revision v0.26.6 - change manifest (no GOD act changes who is S, and T-GOD02-04d)
 date: 2026-12-05
-status: package candidate 4, review rounds 1 to 3 answered (round 3 with no finding of medium or higher, its two lows fixed), for Gate 1
+status: approved at Gate 1 (DEC-397) on package commit f9a6477cf, candidate 4, review rounds 1 to 3 answered
 derives_from: DEC-393 (Stephen: hand_over_org_admin leaves god_operations()); DEC-394 (Stephen: the files outside T-GOD02-04a's row go to a follow-up task); DEC-395 (Stephen: one revision, the task named T-GOD02-04d on -04a's branch and pull request, -04a merging only after this Gate 1); DEC-396 (correction: four approved files, the split narrowed); DEC-370 B3; analyst-handoff-10 answers 2 and 3; spec REQ-GOD-05; tasks row T-GOD02-04a; plan section 6 rows 88, 89 and GOD-02; ADR-016 point 4
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/record-god02-04a-answers-2026-12-05
