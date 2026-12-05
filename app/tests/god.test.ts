@@ -26,7 +26,7 @@ beforeAll(async () => {
 
 describe("REQ-ACC-05 grant and revoke by S only", () => {
   it("only S grants; a non-admitted user cannot hold; grant is idempotent", async () => {
-    await expect(grant(U.demo, U.demo)).rejects.toThrow(/only the organization owner grants GOD/);
+    await expect(grant(U.demo, U.demo)).rejects.toThrow(/\[god:not_owner\]/);
     await expect(grant(U.pending)).rejects.toThrow(/admitted human/);
     expect((await grant(U.stephen)).status).toBe("granted");
     expect((await grant(U.stephen)).status).toBe("unchanged");
@@ -36,7 +36,7 @@ describe("REQ-ACC-05 grant and revoke by S only", () => {
   it("a holder cannot grant GOD to others (DEC-045)", async () => {
     // Stephen is S *and* GOD; Demo gets GOD from S, then tries to pass it on
     expect((await grant(U.demo)).status).toBe("granted");
-    await expect(grant(U.outsider, U.demo)).rejects.toThrow(/only the organization owner grants GOD/);
+    await expect(grant(U.outsider, U.demo)).rejects.toThrow(/\[god:not_owner\]/);
     expect((await revoke(U.demo)).status).toBe("revoked");
     expect((await rpc("is_current_god", [U.demo]))).toBe(false);
   });
@@ -106,7 +106,9 @@ describe("AC-34 recorded and visible, never silent", () => {
   it("revoking the holder leaves recorded overrides intact and blocks new ones (REQ-ACC-05)", async () => {
     expect((await revoke(U.stephen)).status).toBe("revoked");
     expect((await db.query<{ n: number }>(`select count(*)::int as n from overrides where id = $1`, [id])).rows[0].n).toBe(1);
-    await expect(override("C-12", rev.content_sha256)).rejects.toThrow(/not a current GOD holder/);
+    // S holds GOD while S (SPEC v0.18 REQ-GOD-01, migration 0147): revoking S's own row leaves the holding as S; a revoked holder
+    // who is not S is blocked (the test above and tests/god_grants.test.ts)
+    expect(await rpc("is_current_god", [U.stephen])).toBe(true);
     expect((await rpc("revision_view", [rev.revision_id, U.stephen])).overrides).toHaveLength(1);
     expect((await grant(U.stephen)).status).toBe("granted");  // re-grant works; history keeps both rows
     expect((await db.query<{ n: number }>(`select count(*)::int as n from god_holders where user_id = $1`, [U.stephen])).rows[0].n).toBe(2);

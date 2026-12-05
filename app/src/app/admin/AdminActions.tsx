@@ -43,6 +43,68 @@ export function AttestationList({ rows }: { rows: Array<{ id: string; device: st
   );
 }
 
+/** A service identity as org_admin_view lists it (migration 0147; REQ-GOD-01, REQ-GOD-02): always an agent. */
+export type AdminIdentity = { user_id: string; name: string; kind: "agent"; answerable_email: string; unattended: boolean; created_at: string;
+  retired_at: string | null; credential_expires_at: string | null; is_god: boolean; standing_statement_sha256: string | null };
+
+/** A credential shown once (REQ-GOD-02): the answer of the request that made it is the only place it appears; the page never reads it
+ *  again, so it is kept in this component's state until the person leaves the page. */
+function ShownOnce({ credential }: { credential: string | null }) {
+  if (!credential) return null;
+  return <p data-credential-once>Copy this credential now; it is shown once and cannot be shown again: <code>{credential}</code></p>;
+}
+/** The expiry field's value as the route expects it (ISO 8601), or "" while it is empty. */
+const expiryOf = (local: string) => (local ? new Date(local).toISOString() : "");
+
+/** S registers a service identity (REQ-GOD-02): a name, the admitted person who answers for it, whether it runs unattended as a
+ *  scheduled job, and its credential's expiry; the credential is shown once in the answer. */
+export function IdentityRegister({ people }: { people: AdminUser[] }) {
+  const { run, region, busy } = useAdminAction();
+  const [name, setName] = useState(""); const [answerable, setAnswerable] = useState(people[0]?.user_id ?? "");
+  const [unattended, setUnattended] = useState(false); const [expires, setExpires] = useState(""); const [shown, setShown] = useState<string | null>(null);
+  const toId = selectedDraft(answerable, people.map((p) => ({ id: p.user_id })));
+  return (
+    <div>
+      <p><label>Name <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>{" "}
+        <label>Answers for it <select value={toId} onChange={(e) => setAnswerable(e.target.value)}>
+          {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
+        <label><input type="checkbox" checked={unattended} onChange={(e) => setUnattended(e.target.checked)} /> Runs unattended, as a scheduled job</label>{" "}
+        <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
+      <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run(api("/api/v1/admin/identities",
+        { name, answerableUserId: toId, unattended, expiresAt: expiryOf(expires), requestId: rid() }), `${name} registered.`,
+        { onOk: (r) => { setShown(r.data?.credential ?? null); setName(""); } })}>Register the identity</button>
+      <ShownOnce credential={shown} />
+      {region}
+    </div>
+  );
+}
+
+/** One identity's controls, S's (REQ-GOD-01 to REQ-GOD-03): rotate its credential (the old one ends at once; the new one is shown
+ *  once), retire it (its credential and any holding end), and grant GOD with the standing statement or revoke it. */
+export function IdentityControls({ identity }: { identity: AdminIdentity }) {
+  const { run, region, busy } = useAdminAction();
+  const [expires, setExpires] = useState(""); const [statement, setStatement] = useState(""); const [shown, setShown] = useState<string | null>(null);
+  const n = identity.name;
+  if (identity.retired_at) return null;
+  return (
+    <div>
+      <p><label>New credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label>{" "}
+        <button disabled={busy || !expires} onClick={() => void run(api(`/api/v1/admin/identities/${identity.user_id}/credentials`, { expiresAt: expiryOf(expires), requestId: rid() }),
+          `The credential of ${n} rotated; the old one has ended.`, { onOk: (r) => setShown(r.data?.credential ?? null) })}>Rotate the credential of {n}</button>{" "}
+        <button disabled={busy} onClick={() => void run(api(`/api/v1/admin/identities/${identity.user_id}/retirement`, { requestId: rid() }),
+          `${n} retired; its credential has ended${identity.is_god ? " and its override right is revoked" : ""}.`)}>Retire {n}</button></p>
+      <ShownOnce credential={shown} />
+      {identity.is_god
+        ? <button disabled={busy} onClick={() => void run(api("/api/v1/admin/god/revocations", { userId: identity.user_id, requestId: rid() }), `Override right of ${n} revoked.`)}>Revoke the override right of {n}</button>
+        : <p><label>Standing statement of the risks of {n} acting where no person directs the session
+            <textarea value={statement} maxLength={20000} onChange={(e) => setStatement(e.target.value)} /></label>{" "}
+            <button disabled={busy || !statement.trim()} onClick={() => void run(api("/api/v1/admin/god/grants", { userId: identity.user_id, standingStatement: statement, requestId: rid() }),
+              `Override right granted to ${n} with the standing statement.`)}>Approve the statement and grant the override right to {n}</button></p>}
+      {region}
+    </div>
+  );
+}
+
 export function GodToggle({ userId, email, isGod }: { userId: string; email: string; isGod: boolean }) {
   const { run, region, busy } = useAdminAction();
   return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
@@ -50,13 +112,17 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
 
 /** S hands the organization owner role to an admitted person (REQ-DIST-14, AC-64; migration 0110): choose the person, then type
  *  their address to confirm; the button names them and stays disabled until the typed address is theirs. The people who may record
- *  rule overrides are listed beside it: they keep that right after the handover, and the new owner holds it only by their own grant.
+ *  rule overrides are listed beside it: they keep that right after the handover, and the new owner holds it as owner, without a grant
+ *  (SPEC v0.18 REQ-GOD-01, superseding DEC-262 for who holds GOD). The list names every current holder, the agents and service
+ *  identities among them marked "(agent)" as the role list marks them (REQ-DIST-14: the handover screen names the current GOD
+ *  holders; review round 1, M2).
  *  On success the refreshed page no longer shows the owner's controls (the result is announced by the page's region). */
 /** The typed confirmation names the chosen person: their address, ignoring case and surrounding spaces. */
 export const confirmsName = (email: string, typed: string): boolean => typed.trim().toLowerCase() === email.trim().toLowerCase();
-export function OwnerHandover({ users }: { users: AdminUser[] }) {
+export function OwnerHandover({ users, identities = [] }: { users: AdminUser[]; identities?: AdminIdentity[] }) {
   const { run, region, busy } = useAdminAction();
-  const candidates = users.filter((u) => !u.is_org_admin); const holders = users.filter((u) => u.is_god).map((u) => u.email);
+  const candidates = users.filter((u) => !u.is_org_admin);
+  const holders = [...users.filter((u) => u.is_god).map((u) => u.email), ...identities.filter((i) => i.is_god).map((i) => `${i.name} (agent)`)];
   // the person shown, named and sent is one value: the choice while it is listed, else the first listed (selectedDraft)
   const [chosen, setChosen] = useState(candidates[0]?.user_id ?? ""); const [typed, setTyped] = useState("");
   const toId = selectedDraft(chosen, candidates.map((c) => ({ id: c.user_id }))); const to = candidates.find((c) => c.user_id === toId);
@@ -66,7 +132,7 @@ export function OwnerHandover({ users }: { users: AdminUser[] }) {
   return (
     <div>
       <p>People who may record rule overrides now: {holders.length ? holders.join(", ") : "nobody"}. A handover leaves this right as it is:
-        each keeps it until the new owner revokes it, and the new owner has it only after granting it to themselves.</p>
+        each keeps it, you too, until the new owner revokes it, and the new owner holds it as owner from the handover.</p>
       {candidates.length === 0 ? <p>No other admitted person can take the role; admit them first.</p> : <>
         <p><label>New organization owner <select value={toId} onChange={(e) => { setChosen(e.target.value); setTyped(""); }}>
           {candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select></label></p>
@@ -424,7 +490,7 @@ export function MemberKeysControl({ profileId, name, allowed, statement, stateme
 }
 
 /** S ends one person's admission (T-KEYS01-06; REQ-KEY-09, DEC-300): a reason, then a confirmation that says what ends with it. The
- *  server refuses, naming why, while the person is the owner, a current approver or evidence reviewer, or the only override holder. */
+ *  server refuses, naming why, while the person is the owner or a current approver or evidence reviewer. */
 export function AdmissionEnd({ userId, email }: { userId: string; email: string }) {
   const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [confirmed, setConfirmed] = useState(false);
   return (

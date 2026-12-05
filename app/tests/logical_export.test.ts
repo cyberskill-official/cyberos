@@ -20,6 +20,14 @@ import { MemoryExportStore, rpcClient } from "./mirror-fakes";
 import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
 import { DomainError } from "@/domain/errors";
 import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
+import { restoreExport as restoreExportInstaller } from "../installer/restore-export.mjs";
+import { restoredTableRows } from "./installer/_installed";
+import { mkdtempSync as mkdtempPending } from "node:fs";
+import { tmpdir as tmpdirPending } from "node:os";
+import { join as joinPending } from "node:path";
+/** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
+ *  pending receipt file (revision v0.26.4 reading 2). */
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
 
 const IDENTITY = "0123456789abcdef";
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer
@@ -61,6 +69,15 @@ async function populate(db: Db): Promise<{ project: string; liveCode: string; us
   await db.query(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by, reported_cost_usd, created_at)
     values ('2026-10', 1.2345, 'settled', $1, $2, 0.0001, '2026-10-22 01:02:03.456789+07')`, [randomUUID(), U.demo]);
   await db.query(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 2), ('2026-10-21 23:58:59.999999+00', 1)`);
+  // GOD acts, one applied and one proposed, and a direction token (migration 0148): restored as they were, in any state (review
+  // round 1, H1)
+  const someone = (await call(db, "god_subject_digest", ["users", R, U.stephen])).subject_sha256;
+  const applied = await call(db, "propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", R, someone, "{}", null, null, U.stephen, randomUUID()]);
+  await call(db, "approve_god_act", [applied.act_id, applied.statement_sha256, U.stephen, randomUUID()]);
+  const demo = (await call(db, "god_subject_digest", ["users", U.demo, U.stephen])).subject_sha256;
+  await call(db, "propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", U.demo, demo, "{}", null, null, U.stephen, randomUUID()]);
+  const agent = (await call(db, "register_service_identity", ["Export agent", U.stephen, false, "2099-01-01T00:00:00Z", "a".repeat(64), U.stephen, randomUUID()])).identity_id;
+  await call(db, "create_direction_token", [agent, "session-1", "2099-01-01T00:00:00Z", "b".repeat(64), U.stephen, randomUUID()]);
   await db.query(`select record_mirror_parity($1)`, [JSON.stringify({ schema: "mirror-parity/1", parity: true, unresolved: 0, hash_cursor: null, started_at: "2026-10-22T00:00:00Z", finished_at: "2026-10-22T00:01:00Z" })]);
   return { project, liveCode, usedCode };
 }
@@ -216,6 +233,9 @@ describe("the export job (in-memory Blob store)", () => {
     const manifest = JSON.parse(new TextDecoder().decode(store.files.get(`${r.prefix}manifest.json`)!.bytes)) as Manifest;
     expect(sha(store.files.get(`${r.prefix}manifest.json`)!.bytes)).toBe(r.manifest_sha256);
     expect(manifest).toMatchObject({ format: "cyberos/export/v1", identity: IDENTITY, export_id: r.export_id, schema: { migration: SCHEMA_MIGRATION } });
+    // every manifest records the installation it was taken from (revision v0.26.4 reading 2): a restore reads it to decide whether
+    // the backup is another installation's
+    expect(manifest.source_identity).toBe(IDENTITY);
     expect(manifest.tables.length).toBe(r.tables);
     for (const t of manifest.tables) {
       const f = store.files.get(`${r.prefix}${t.file}`)!;
@@ -251,7 +271,8 @@ describe("the export job (in-memory Blob store)", () => {
 
   it("retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays", async () => {
     const store = new MemoryExportStore();
-    const put = (p: string) => store.files.set(p, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    // a manifest the retention can read, from before migration 0149 (no GOD record head): it goes by the usual rule (review round 3, H2)
+    const put = (p: string) => store.files.set(p, { bytes: p.endsWith("/manifest.json") ? new TextEncoder().encode("{}") : new Uint8Array([1]), contentType: "application/json" });
     const base = Date.UTC(2026, 9, 22, 11, 30, 0); const old: string[] = [];
     for (let i = 0; i < 50; i++) { const id = exportId(new Date(base - i * 1800_000)); old.push(id); put(`exports/${IDENTITY}/${id}/manifest.json`); put(`exports/${IDENTITY}/${id}/tables/users.ndjson`); }
     const partial = exportId(new Date(base - 5 * 3600_000 - 60_000)); put(`exports/${IDENTITY}/${partial}/tables/users.ndjson`);
@@ -275,7 +296,7 @@ describe("the export job (in-memory Blob store)", () => {
 
   it("a retention failure keeps the verified export and is reported for a critical alert", async () => {
     const store = new MemoryExportStore();
-    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new TextEncoder().encode("{}"), contentType: "application/json" });
     store.failDeletes = true;
     const r = await runExport(client, store, { identity: IDENTITY, now: clock, retain: { halfHourly: 1, daily: 0 } });
     expect(r.retention.error).toMatch(/store unavailable/);
@@ -297,9 +318,10 @@ describe("restore proof: export, restore into an empty database, compare every t
   it("restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded", async () => {
     const target = await openLocal();
     const lines: string[] = [];
-    const out = await restoreExport({ source: sourceOf(store, prefix), db: target, log: (s) => lines.push(s), manifestSha256: manifestSha });
+    const out = await restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: (s) => lines.push(s), manifestSha256: manifestSha });
     console.info(lines.join("\n"));
-    const before = await tableRows(source); const after = await tableRows(target);
+    // the restore appends its own GOD record entry and that entry's stream event (T-GOD02-06, 0149): every table is otherwise the export's
+    const before = await tableRows(source); const after = await restoredTableRows(target) as Record<string, unknown[]>;
     const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
     // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after
     // its snapshot); every other row is restored exactly
@@ -314,9 +336,13 @@ describe("restore proof: export, restore into an empty database, compare every t
     const r2 = await runExport(rpcClient(target), again, { identity: IDENTITY });
     const m1 = JSON.parse(new TextDecoder().decode(store.files.get(`${prefix}manifest.json`)!.bytes)) as Manifest;
     const m2 = JSON.parse(new TextDecoder().decode(again.files.get(`${r2.prefix}manifest.json`)!.bytes)) as Manifest;
-    expect(m2.tables.map((t) => [t.name, t.rows, t.sha256])).toEqual(m1.tables.map((t) => [t.name, t.rows, t.sha256]));
-    expect(m2.sequences).toEqual(m1.sequences);
-    expect(await sequences(target)).toEqual(await sequences(source));
+    // the two tables the restore entry adds to, and their sequences, differ by that entry and its event alone (checked above)
+    const restoreAdds = (n: string) => n === "god_record" || n === "module_events";
+    expect(m2.tables.filter((t) => !restoreAdds(t.name)).map((t) => [t.name, t.rows, t.sha256])).toEqual(m1.tables.filter((t) => !restoreAdds(t.name)).map((t) => [t.name, t.rows, t.sha256]));
+    expect(m2.tables.filter((t) => restoreAdds(t.name)).map((t) => [t.name, t.rows])).toEqual(m1.tables.filter((t) => restoreAdds(t.name)).map((t) => [t.name, t.rows + 1]));
+    const restoreSeq = (s: string) => /^(god_record|module_events)_/.test(s);   // pg_sequences names them <table>_<column>_seq
+    expect(m2.sequences.filter((x) => !restoreAdds(x.table))).toEqual(m1.sequences.filter((x) => !restoreAdds(x.table)));
+    expect((await sequences(target)).filter((x) => !restoreSeq(x.s))).toEqual((await sequences(source)).filter((x) => !restoreSeq(x.s)));
     expect(out.order.indexOf("users")).toBeLessThan(out.order.indexOf("projects"));
     expect(out.order.indexOf("projects")).toBeLessThan(out.order.indexOf("memberships"));
     // the restored database works: a transition runs on it as before
@@ -332,24 +358,40 @@ describe("restore proof: export, restore into an empty database, compare every t
     expect(nonEmpty.length).toBeGreaterThanOrEqual(25);
     // the special column types and shapes are among them: numeric, uuid[], jsonb, a table without a primary key, the immutable logs
     expect(nonEmpty).toEqual(expect.arrayContaining(["allowance_reservations", "submissions", "draft_versions", "pairing_failures", "decisions",
-      "request_log", "mirror_parity_runs", "devices", "org_policy"]));
+      "request_log", "mirror_parity_runs", "devices", "org_policy", "god_acts", "god_direction_tokens"]));
+  });
+
+  it("GOD acts in any state and direction tokens round-trip through both entry points, the runbook's and the installer's (0148; review round 1, H1)", async () => {
+    const before = await tableRows(source);
+    expect((before.god_acts as Array<{ state: string }>).map((a) => a.state).sort()).toEqual(["applied", "proposed"]);
+    expect(before.god_direction_tokens).toHaveLength(1);
+    for (const restore of [restoreExport, restoreExportInstaller]) {
+      const target = await openLocal();
+      await restore({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: () => undefined, manifestSha256: manifestSha });
+      const after = await restoredTableRows(target) as Record<string, unknown[]>;   // besides the restore's own entry (T-GOD02-06)
+      for (const t of ["god_acts", "god_direction_tokens", "god_record", "god_holders"]) expect(after[t], t).toEqual(before[t]);
+      // the restored act's guard is back in force: a direct insert outside the restore is refused
+      await expect(target.query(`insert into god_acts select * from jsonb_populate_record(null::god_acts, $1)`,
+        [JSON.stringify({ ...(before.god_acts as Array<Record<string, unknown>>)[0], id: randomUUID(), request_id: randomUUID(), run_request_id: randomUUID() })]))
+        .rejects.toThrow(/proposed only by propose_god_act/);
+    }
   });
 
   it("restores from a local copy of the export directory as well (--dir)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cyberos-export-"));
     for (const [p, f] of store.files) if (p.startsWith(prefix)) { mkdirSync(dirname(join(dir, p.slice(prefix.length))), { recursive: true }); writeFileSync(join(dir, p.slice(prefix.length)), f.bytes); }
     const target = await openLocal();
-    expect((await restoreExport({ source: dirSource(dir), db: target, log: () => undefined })).manifestSha256).toBe(manifestSha);
+    expect((await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => undefined })).manifestSha256).toBe(manifestSha);
   });
 
   it("refuses a target that is not empty", async () => {
     const target = await openLocal(); await seed(target);
-    await expect(restoreExport({ source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/restore refused: the target is not empty: approver_assignments holds 1 rows/);
+    await expect(restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/restore refused: the target is not empty: approver_assignments holds 1 rows/);
   });
 
   it("refuses a target with another schema", async () => {
     const target = await openLocal(); await target.exec(`alter table lessons add column extra text`);
-    await expect(restoreExport({ source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/restore refused: table lessons differs between the target/);
+    await expect(restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/restore refused: table lessons differs between the target/);
   });
 
   const tampered = (change: (files: Map<string, Uint8Array>) => void): ExportSource => {
@@ -376,7 +418,7 @@ describe("restore proof: export, restore into an empty database, compare every t
       }), /manifest SHA-256 is [0-9a-f]{64}, expected/, manifestSha],
     ];
     for (const [what, src, err, digest] of cases) {
-      await expect(restoreExport({ source: src, db: target, log: () => undefined, manifestSha256: digest }), what).rejects.toThrow(err);
+      await expect(restoreExport({ ...RESTORE_TARGET(), source: src, db: target, log: () => undefined, manifestSha256: digest }), what).rejects.toThrow(err);
       expect(await emptyTarget(target), what).toBe(true);
     }
     await expect(verifyExport(sourceOf(store, prefix), { manifestSha256: manifestSha })).resolves.toMatchObject({ manifestSha256: manifestSha });
@@ -390,7 +432,7 @@ describe("restore proof: export, restore into an empty database, compare every t
     await target.exec(`create function zz_rewrite() returns trigger language plpgsql as $$ begin new.display_name := 'changed'; return new; end $$;
       create trigger zz_rewrite before insert on users for each row execute function zz_rewrite();
       alter table users enable always trigger zz_rewrite;`);
-    await expect(restoreExport({ source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/the restored tables do not reproduce the export; rolled back:\n {2}users:/);
+    await expect(restoreExport({ ...RESTORE_TARGET(), source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/the restored tables do not reproduce the export; rolled back:\n {2}users:/);
     expect(await emptyTarget(target)).toBe(true);
     expect((await target.query(`select count(*)::int as n from decisions`)).rows).toEqual([{ n: 0 }]);
   });
@@ -416,7 +458,7 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     if (f === fn && o.fail) return { data: null, error: { message: o.fail } };
     if (f === fn && o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
     return client.rpc(f, args);
-  } }) as unknown as Client;
+  }, from: (t: string) => (client as unknown as { from: (t: string) => unknown }).from(t) }) as unknown as Client;
 
   it("each verified export is recorded in export_runs (the health check's freshness signal)", async () => {
     const r = await runExport(client, new MemoryExportStore(), { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 12)) });

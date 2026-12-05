@@ -242,7 +242,8 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
     const crons = new Map((JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons.map((c) => [c.path, c.schedule]));
     for (const j of jobs(para)) expect(crons.has(j), j).toBe(true);
     const when: Array<[string, string, RegExp]> = [["/api/v1/cron/export", "every 30 minutes", /^\*\/30 \* \* \* \*$/], ["/api/v1/cron/mirror", "hourly", /^\d+ \* \* \* \*$/],
-      ["/api/v1/ops/health-check", "every 15 minutes", /^\*\/15 \* \* \* \*$/], ["/api/v1/ops/journal-check", "nightly", /^\d+ \d+ \* \* \*$/]];
+      ["/api/v1/ops/health-check", "every 15 minutes", /^\*\/15 \* \* \* \*$/], ["/api/v1/ops/journal-check", "nightly", /^\d+ \d+ \* \* \*$/],
+      ["/api/v1/ops/god-check", "nightly", /^\d+ \d+ \* \* \*$/]];
     for (const [j, words, cron] of when) { expect(crons.get(j), j).toMatch(cron); expect(para, j).toMatch(new RegExp(`${words}[^.]*\`${j}\`|\`${j}\`, ${words}`)); }
     // the skip log and the job's answer, as the route layer gives them
     const lib = code("app/api/_lib.ts");
@@ -302,5 +303,76 @@ describe("the guides' module parts name what exists (T-MOD01-08)", () => {
       expect(lines.filter((l) => !/[.:)"]$/.test(l.trim())), f).toEqual([]);
       expect(s, f).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u00a0]/);
     }
+  });
+});
+
+// T-GOD02-08's operator guide (revision v0.26.4): the restore receipt, its runs and the removals after review, named as the restore
+// tool and the checks have them
+describe("the operator guide's restore receipts (T-GOD02-08; revision v0.26.4)", () => {
+  const tool = readFileSync(join(APP, "installer", "restore-export.mjs"), "utf8");
+  const anchor = readFileSync(join(APP, "installer", "god-anchor.mjs"), "utf8");
+  const toolLines = guide.split("\n").filter((l) => l.includes("installer/restore-export.mjs") && l.includes("--target"));
+  it("every restore tool command it gives uses only the tool's options, and it names the receipt's options", () => {
+    const usage = /usage: restore-export\.mjs[\s\S]*?process\.exit\(2\)/.exec(tool)![0];
+    const toolOptions = new Set([...usage.matchAll(/(--[a-z][a-z0-9-]*)/g)].map((m) => m[1]));
+    expect(toolLines.length).toBeGreaterThanOrEqual(2);
+    for (const l of toolLines) expect([...l.matchAll(/(?<![\w-])(--[a-z][a-z0-9-]*)/g)].map((m) => m[1]).filter((o) => !toolOptions.has(o)), l).toEqual([]);
+    for (const o of ["--receipt", "--carry-from", "--pending-dir"]) { expect(toolOptions.has(o), o).toBe(true); expect(guide, o).toContain(`\`${o}`); }
+  });
+  it("names the pending file as the tool writes it, the store's paths, and every receipt rule the checks raise", () => {
+    expect(tool).toContain("pendingName(fields.seq, fields.entry_sha256)");
+    expect(anchor).toContain("export const pendingName = (seq, sha) => `god-restore-pending-${seq}-${sha}.json`;");
+    expect(guide).toContain("`god-restore-pending-<entry>-<digest>.json`");
+    expect(anchor).toContain("export const markerPath = (target, from) => `${RESTORES_PREFIX}${target}/carried-from-${from}.json`;");
+    expect(guide).toContain("`god-restores/<new>/carried-from-<old>.json`");
+    for (const reason of ["restore_unconfirmed", "restore_receipt_superseded", "anchor_missing", "backup_not_held", "retention_pinned", "restore_below_backup"]) {
+      expect(anchor, reason).toContain(`"${reason}"`);
+      expect(guide, reason).toContain(`\`${reason}\``);
+    }
+    // the steps an operator needs: keep the file, the descendant target, a restore in place by other means, the second carry, the marker, the removals
+    for (const s of ["Keep that file, or save the printed contents as a file, until the receipt is confirmed", "Run the new restore's pending file with `--receipt` again",
+      "A restore in place by other means (a Supabase daily backup restored over the project) is not used once the GOD record exists",
+      "run the same `--carry-from <the old identity>` into the later project as well", "run the carry again to bring that receipt over",
+      "A carry marker is no receipt", "Retention never removes a receipt, a manifest copy or a carry marker", "(remove those first)", "runbook's section 3"])
+      expect(guide, s).toContain(s);
+  });
+  it("the runbook's restore steps name the receipt", () => {
+    const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
+    const s3 = runbook.slice(runbook.indexOf("## 3."), runbook.indexOf("## 4."));
+    for (const s of ["--receipt", "--carry-from", "god-restore-pending-", "docs/guide/operator.md"]) expect(s3, s).toContain(s);
+  });
+});
+
+// review round 1 of v0.26.4 (L1, L2): the guide says what the export and the diagnostics do
+describe("the operator guide's GOD record check, as the code does it (review round 1 of v0.26.4)", () => {
+  const exportTs = readFileSync(join(APP, "src", "domain", "export.ts"), "utf8");
+  const diagnostics = readFileSync(join(APP, "installer", "diagnostics.mjs"), "utf8");
+  it("the export checks for a recovery once, before its snapshot, so a restore in that window shows as held: false (L1)", () => {
+    expect(guide).not.toContain("no restore can run in between");
+    expect(guide).toContain("The export checks for a recovery in progress once, before its snapshot, not between the snapshot and this check, so a restore begun in that window also shows as `held: false`");
+    expect(exportTs).not.toMatch(/no restore can run in between/);
+  });
+  it("section 8 says when the diagnostics run the GOD record check and what fails it (L2)", () => {
+    expect(diagnostics).toContain(`export const GOD_RECORD_MIGRATION = "0146";`);
+    const s8 = guide.slice(guide.indexOf("\n## 8."), guide.indexOf("\n## 9."));
+    for (const s of ["runs whenever the release you named has the GOD record (its migrations include 0146 or a later one)", "fails it (\"could not run\")",
+      "Without the token the check passes when the chain verifies", "names no project reference (a custom domain), fails the check"])
+      expect(s8, s).toContain(s);
+  });
+});
+
+// review round 2 of v0.26.4 (M-1, L-3)
+describe("the operator guide and the runbook, review round 2 of v0.26.4", () => {
+  it("the order of the pending files when the new restore had no token, in the guide and the runbook (L-3)", () => {
+    const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
+    // the guide states the new restore's second run once (GOD06 guide low): no "then the new one again" before the step that says it
+    expect(guide).toContain("run the new restore's pending file first, then the earlier one. Run the new restore's pending file with `--receipt` again: it now carries the earlier receipt and removes itself.");
+    expect(guide).not.toContain("then the earlier one, then the new one again");
+    expect(guide).toContain("the new restore still writes its own receipt, using the store's token, names the earlier entry");
+    expect(runbook).toContain("when the new restore had no token, run its pending file first, then the earlier one, then the new one again");
+  });
+  it("a backup's copy that cannot be read is backup_not_chain (M-1)", () => {
+    expect(guide).toContain(`or that it "cannot be read" when the file is missing or has another digest than its manifest records`);
+    expect(guide).not.toContain("copy of the record reads but is not a whole verified chain");
   });
 });

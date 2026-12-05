@@ -99,7 +99,7 @@ describe("GET /api/v1/health: the public probe", () => {
     authStatus = 500;
     const r = await res(health(req("GET")));
     expect(r.status).toBe(503);
-    expect(r.body.checks).toEqual({ app: "ok", database: "ok", auth: "fail" });
+    expect(r.body.checks).toEqual({ app: "ok", database: "ok", auth: "fail", scheduler_secret: "ok" });   // CRON_SECRET is set here (revision v0.26.2)
   });
   it("503 (not 500) when the server is not configured: each check fails on its own", async () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;

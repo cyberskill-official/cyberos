@@ -80,11 +80,14 @@ describe("a person's own key (REQ-KEY-03)", () => {
     expect(await n(`provider_key_events where profile_id = $1 and owner_user = $2`, [p, U.stephen])).toBe(1);
   });
 
-  it("an unadmitted person is refused not_owner (403) and nothing is stored; no session is 401", async () => {
+  it("an unadmitted person is refused core:not_admitted (403) and nothing is stored; no session is 401", async () => {
     const p = await cloud(); await allow(p); const before = await counts();
     as(U.pending);
-    for (const r of [await save({ profileId: p, key: KEY, requestId: randomUUID() }), await remove({ profileId: p, requestId: randomUUID() })])
-      expect(r).toMatchObject({ status: 403, body: { status: "refused", reason: "not_owner" } });
+    // the save and the removal answer the core code, as the raised form (0147, review round 1, M3)
+    expect(await save({ profileId: p, key: KEY, requestId: randomUUID() })).toMatchObject({ status: 403,
+      body: { status: "refused", error: "FORBIDDEN", reason: "core:not_admitted", message: "[core:not_admitted] Only an admitted person does this." } });
+    expect(await remove({ profileId: p, requestId: randomUUID() })).toMatchObject({ status: 403,
+      body: { status: "refused", error: "FORBIDDEN", reason: "core:not_admitted", message: "[core:not_admitted] Only an admitted person does this." } });
     as(null);
     expect((await save({ profileId: p, key: KEY, requestId: randomUUID() })).status).toBe(401);
     expect((await remove({ profileId: p, requestId: randomUUID() })).status).toBe(401);

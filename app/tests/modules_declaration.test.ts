@@ -103,7 +103,7 @@ describe("every page, route and job is declared to exactly one entry (AC-85, REQ
   it("finds the application's pages, routes and jobs", () => {
     expect(pages.length).toBeGreaterThanOrEqual(15);
     expect(routes.length).toBeGreaterThanOrEqual(100);
-    expect(crons).toHaveLength(6);
+    expect(crons).toHaveLength(7);   // 0149 (T-GOD02-06): the GOD record check
   });
   it("each page file matches exactly one screen pattern", () => {
     for (const p of pages) expect(patterns(["screens"]).filter((x) => pathMatches(x.p, p)).map((x) => `${x.module}:${x.p}`), p).toHaveLength(1);
@@ -136,7 +136,8 @@ describe("every page, route and job is declared to exactly one entry (AC-85, REQ
       "/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"]) expect(of(p), p).toBe("sdd");
     for (const p of ["/", "/admin", "/help", "/auth/signin", "/api/v1/admin/users/[userId]/admission", "/api/v1/admin/owner/handover",
       "/api/v1/admin/god/grants", "/api/v1/admin/maintenance", "/api/v1/admin/profiles", "/api/v1/health", "/api/v1/cron/export",
-      "/api/v1/cron/mirror", "/api/v1/ops/health-check"]) expect(of(p), p).toBe("core");
+      "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check", "/god", "/api/v1/god/record", "/api/v1/god/record/export",
+      "/api/v1/god/projects/[projectId]/entries"]) expect(of(p), p).toBe("core");
   });
 });
 
@@ -162,8 +163,9 @@ describe("record kinds, event kinds and core writers (ADR-014 points 1 and 4, AD
       if (e.source.digest) expect(body, `${e.kind}: ${e.source.digest}`).toMatch(new RegExp(`^  ${e.source.digest} text NOT NULL`, "m"));
     }
   });
-  it("the core publishes module_switched from set_module_state, and SDD the kinds of REQ-MOD-08", () => {
-    expect(MODULES.find((m) => m.id === "core")!.eventKinds).toEqual([{ kind: "module_switched", source: { fn: "set_module_state" } }]);
+  it("the core publishes module_switched from set_module_state and god_record_entry from append_god_entry, and SDD the kinds of REQ-MOD-08", () => {
+    expect(MODULES.find((m) => m.id === "core")!.eventKinds).toEqual([{ kind: "module_switched", source: { fn: "set_module_state" } },
+      { kind: "god_record_entry", source: { fn: "append_god_entry" } }]);   // T-GOD02-01
     const sdd = MODULES.find((m) => m.id === "sdd")!.eventKinds.map((e) => e.kind);
     for (const k of ["revision_ready", "gate1_verdict", "gate2_verdict", "delivery_submitted", "assessment_recorded", "regeneration_proof_recorded",
       "review_recorded", "independent_review_recorded", "finding_raised", "finding_resolution_recorded", "release_recorded",

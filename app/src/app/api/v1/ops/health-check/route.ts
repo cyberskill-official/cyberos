@@ -4,15 +4,15 @@
 // Scheduled every 15 minutes on Vercel Cron by app/vercel.json (DEC-179). Scheduler only (Authorization: Bearer CRON_SECRET), else 401.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
-import { DomainError } from "@/domain/errors";
-import { cronAuthorized, notifierFromEnv } from "@/ops/alerts";
+import { notifierFromEnv } from "@/ops/alerts";
 import { failedChecks, maintenanceAlert, probeChecks, runProbe } from "@/ops/health";
+import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
 
 export const GET = (req: Request) => handle(req, async () => {
-  if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
   const r = await runProbe(probeChecks(transitionClient));
   const failed = failedChecks(r);
   const notifier = notifierFromEnv();

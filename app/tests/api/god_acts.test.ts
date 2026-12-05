@@ -1,0 +1,162 @@
+// T-GOD02-03 deciding evidence, the routes (plan §6 rows GOD-02 and GOD-04; spec SPEC v0.18 REQ-GOD-04, REQ-GOD-05, REQ-GOD-09,
+// REQ-GOD-11): POST /api/v1/god/acts proposes an act and answers its statement with the digest (201), or, for an identity marked
+// unattended, applies it at once (200); GET /api/v1/god/acts/:actId reads it for its holder, approver and S (404 for anyone else);
+// /approval runs it when its approver names the digest, 403 for anyone else, 422 for another digest, 412 when stale; /cancellation
+// ends a proposed act; POST /api/v1/god/direction-tokens makes a direction token for one session, shown once; GET
+// /api/v1/god/subjects/:kind/:id answers a holder the digest an act names. An agent acts by its credential; a directed agent's act
+// waits for the person who made its token, and without one is refused 403 `direction_missing`.
+//
+// The identities' acts here run a probe operation declared in this file's database only (an operation that succeeds for an
+// identity needs T-GOD02-04 or T-GOD02-05; see tests/god_agent_acts.test.ts).
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+import { POST as register } from "@/app/api/v1/admin/identities/route";
+import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
+import { POST as proposeRoute } from "@/app/api/v1/god/acts/route";
+import { GET as viewRoute } from "@/app/api/v1/god/acts/[actId]/route";
+import { POST as approvalRoute } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { POST as cancellationRoute } from "@/app/api/v1/god/acts/[actId]/cancellation/route";
+import { POST as tokensRoute } from "@/app/api/v1/god/direction-tokens/route";
+import { GET as subjectRoute } from "@/app/api/v1/god/subjects/[kind]/[id]/route";
+import { DIRECTION_TOKEN_PREFIX } from "@/domain/god";
+
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const later = (ms: number) => new Date(Date.now() + ms).toISOString();
+const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const get = (url: string, headers: Record<string, string> = {}) => new Request(`http://test.local${url}`, { headers });
+const bearer = (c: string) => ({ authorization: `Bearer ${c}` });
+
+const digestOf = async (kind: string, id: string) => (await res(subjectRoute(get(`/api/v1/god/subjects/${kind}/${id}`), ctx({ kind, id })))).body.subject_sha256 as string;
+const propose = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  res(proposeRoute(post("/api/v1/god/acts", { ruleCodes: ["C-26"], args: {}, requestId: randomUUID(), ...body }, headers)));
+const view = (actId: string, headers: Record<string, string> = {}) => res(viewRoute(get(`/api/v1/god/acts/${actId}`, headers), ctx({ actId })));
+const approve = (actId: string, statementSha256: string, headers: Record<string, string> = {}) =>
+  res(approvalRoute(post(`/api/v1/god/acts/${actId}/approval`, { statementSha256, requestId: randomUUID() }, headers), ctx({ actId })));
+const cancel = (actId: string, headers: Record<string, string> = {}) =>
+  res(cancellationRoute(post(`/api/v1/god/acts/${actId}/cancellation`, { requestId: randomUUID() }, headers), ctx({ actId })));
+const makeToken = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  res(tokensRoute(post("/api/v1/god/direction-tokens", { requestId: randomUUID(), ...body }, headers)));
+const head = async () => Number((await state.db!.query<{ s: string }>(`select coalesce(max(seq), 0) as s from god_record`)).rows[0].s);
+
+let directed: { id: string; credential: string }; let unattended: { id: string; credential: string };
+async function identity(name: string, unattendedFlag: boolean) {
+  as(U.stephen);
+  const r = await res(register(post("/api/v1/admin/identities", { name, answerableUserId: U.demo, unattended: unattendedFlag, expiresAt: later(864e5), requestId: randomUUID() })));
+  await res(grants(post("/api/v1/admin/god/grants", { userId: r.body.identity_id, standingStatement: `Standing statement of ${name}.`, requestId: randomUUID() })));
+  return { id: r.body.identity_id as string, credential: r.body.credential as string };
+}
+
+beforeAll(async () => {
+  await boot();
+  await state.db!.exec(`
+    alter function god_operations() rename to god_operations_declared;
+    create function god_operations() returns table (name text, fn text, subject_kind text, id_arg text, kind_arg text, change text, effect text, undo text)
+    language sql stable set search_path = public as $f$
+      select * from god_operations_declared()
+      union all values ('probe', 'god_probe', 'users', 'p_user', null::text, 'none', 'Probes the dispatcher.', 'Nothing to undo.')
+    $f$;
+    create function god_probe(p_user uuid, p_actor uuid, p_request_id uuid) returns jsonb
+    language sql as $f$ select jsonb_build_object('status', 'probed', 'user_id', p_user, 'actor', p_actor) $f$;`);
+  directed = await identity("Route Agent", false);
+  unattended = await identity("Route Job", true);
+}, 120_000);
+
+describe("a person's act through the routes (AC-GOD-02, the statement and states part)", () => {
+  it("S proposes: 201 with the statement and digest; S reads it; S approves it naming the digest: 200 applied with the entry", async () => {
+    as(U.stephen);
+    const sub = await digestOf("users", U.demo);
+    expect(sub).toMatch(/^[0-9a-f]{64}$/);
+    const p = await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub });
+    expect(p).toMatchObject({ status: 201, body: { status: "proposed", state: "proposed", approver_id: U.stephen } });
+    expect(p.body.statement_sha256).toBe(sha(p.body.statement));
+    const v = await view(p.body.act_id);
+    expect(v).toMatchObject({ status: 200, body: { act_id: p.body.act_id, state: "proposed", statement: p.body.statement, can_approve: true, can_cancel: true } });
+    expect(await approve(p.body.act_id, "0".repeat(64))).toMatchObject({ status: 422, body: { reason: "statement_not_approved" } });
+    const before = await head();
+    const a = await approve(p.body.act_id, p.body.statement_sha256);
+    expect(a).toMatchObject({ status: 200, body: { status: "applied", state: "applied", approved_by: U.stephen, entry_seq: before + 2 } });
+    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 409 });
+    expect((await view(p.body.act_id)).body).toMatchObject({ state: "applied", entry_seq: before + 2, can_approve: false, can_cancel: false });
+  });
+  it("a reader not concerned is told nothing: 404 on read, approval and cancellation; a non-holder gets no digest", async () => {
+    as(U.stephen);
+    const p = await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.pending, subjectSha256: await digestOf("users", U.pending) });
+    as(U.outsider);
+    expect((await view(p.body.act_id)).status).toBe(404);
+    expect((await approve(p.body.act_id, p.body.statement_sha256)).status).toBe(404);
+    expect((await cancel(p.body.act_id)).status).toBe(404);
+    expect(await res(subjectRoute(get(`/api/v1/god/subjects/users/${U.demo}`), ctx({ kind: "users", id: U.demo })))).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+    as(U.stephen);
+    expect(await cancel(p.body.act_id)).toMatchObject({ status: 200, body: { status: "cancelled" } });
+    expect(await cancel(p.body.act_id)).toMatchObject({ status: 409 });
+  });
+  it("refusals at proposal: 403 not_god_holder, 403 with a never-set-aside code, 412 for an old digest, 422 for an undeclared code", async () => {
+    as(U.stephen);
+    const sub = await digestOf("users", U.demo);
+    as(U.outsider);
+    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+    as(U.stephen);
+    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub, ruleCodes: ["god:not_owner"] })).toMatchObject({ status: 403, body: { reason: "not_owner" } });
+    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64) })).toMatchObject({ status: 412 });
+    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub, ruleCodes: ["C-99"] })).toMatchObject({ status: 422 });
+    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub, ruleCodes: "C-26" })).toMatchObject({ status: 422 });
+  });
+  it("412 statement_stale when the subject changed after the statement; the act is then stale", async () => {
+    as(U.stephen);
+    const p = await propose({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: await digestOf("users", U.demo) });
+    await state.db!.query(`update users set display_name = 'Renamed' where id = $1`, [U.demo]);
+    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 412, body: { reason: "statement_stale" } });
+    expect((await view(p.body.act_id)).body.state).toBe("stale");
+  });
+});
+
+describe("an agent's acts through the routes (AC-GOD-04)", () => {
+  it("directed: the person makes a token (shown once), the agent proposes by credential, waits, and the person approves", async () => {
+    as(U.demo);
+    const tr = randomUUID();
+    const t = await res(tokensRoute(post("/api/v1/god/direction-tokens", { identityId: directed.id, sessionId: "route-session", requestId: tr })));
+    expect(t).toMatchObject({ status: 201, body: { status: "created", identity_id: directed.id, session_id: "route-session" } });
+    expect(t.body.token.startsWith(DIRECTION_TOKEN_PREFIX)).toBe(true);
+    expect(t.body.token_sha256).toBeUndefined();
+    const again = await res(tokensRoute(post("/api/v1/god/direction-tokens", { identityId: directed.id, sessionId: "route-session", requestId: tr })));
+    expect(again.body.token).toBeNull();   // shown once
+    as(U.stephen);
+    const sub = await digestOf("users", U.outsider);
+    as(null);
+    const body = { operation: "probe", subjectKind: "users", subjectId: U.outsider, subjectSha256: sub };
+    expect(await propose(body, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "direction_missing" } });
+    expect(await propose({ ...body, directionToken: t.body.token, sessionId: "another" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "direction_missing" } });
+    const p = await propose({ ...body, directionToken: t.body.token, sessionId: "route-session" }, bearer(directed.credential));
+    expect(p).toMatchObject({ status: 201, body: { status: "proposed", approver_id: U.demo } });
+    // the agent reads its act but does not approve it
+    expect((await view(p.body.act_id, bearer(directed.credential))).body).toMatchObject({ state: "proposed", can_approve: false });
+    expect(await approve(p.body.act_id, p.body.statement_sha256, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "statement_not_approved" } });
+    as(U.demo);
+    expect((await view(p.body.act_id)).body).toMatchObject({ holder_kind: "service", directed: true, session_id: "route-session", can_approve: true });
+    const a = await approve(p.body.act_id, p.body.statement_sha256);
+    expect(a).toMatchObject({ status: 200, body: { status: "applied", approved_by: U.demo, result: { status: "probed", actor: directed.id } } });
+    as(U.stephen);
+  });
+  it("unattended: the agent's act applies at proposal, 200, S approver of record", async () => {
+    as(U.stephen);
+    const sub = await digestOf("users", U.outsider);
+    as(null);
+    const p = await propose({ operation: "probe", subjectKind: "users", subjectId: U.outsider, subjectSha256: sub }, bearer(unattended.credential));
+    expect(p).toMatchObject({ status: 200, body: { status: "applied", state: "applied", approved_by: U.stephen, result: { status: "probed", actor: unattended.id } } });
+    as(U.stephen);
+  });
+  it("direction tokens: 403 for an agent's credential, 404 for no such identity, 422 for an unattended one or a past expiry", async () => {
+    as(null);
+    expect(await makeToken({ identityId: directed.id, sessionId: "s" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
+    as(U.demo);
+    expect((await makeToken({ identityId: randomUUID(), sessionId: "s" })).status).toBe(404);
+    expect((await makeToken({ identityId: unattended.id, sessionId: "s" })).status).toBe(422);
+    expect((await makeToken({ identityId: directed.id, sessionId: "s", expiresAt: new Date(Date.now() - 1000).toISOString() })).status).toBe(422);
+    expect((await makeToken({ identityId: directed.id, sessionId: "s", expiresAt: "soon" })).status).toBe(422);
+    as(U.stephen);
+  });
+});

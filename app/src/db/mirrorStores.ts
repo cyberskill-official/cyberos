@@ -54,7 +54,7 @@ export function vercelBlobMirror(token = process.env.BLOB_READ_WRITE_TOKEN): Mir
     list: async function* (prefix) {
       for (let cursor: string | undefined; ;) {
         const page = await list({ prefix, cursor, limit: 1000, token, abortSignal: abort() });
-        for (const b of page.blobs) yield { path: b.pathname, size: b.size };
+        for (const b of page.blobs) yield { path: b.pathname, size: b.size, uploaded_at: new Date(b.uploadedAt).toISOString() };
         if (!page.hasMore || !page.cursor) return;
         cursor = page.cursor;
       }

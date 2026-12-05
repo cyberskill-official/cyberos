@@ -71,6 +71,9 @@ th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-a
 .app-stage { margin: var(--space-1) 0 var(--space-2); }
 /* A link that is a screen's primary action takes the design system's primary button (plan §16). */
 a.cs-button[data-variant="primary"], a.cs-button[data-variant="primary"]:hover { color: var(--primary-foreground); text-decoration: none; }
+/* A name in the statement of the risks: a visible edge around the span its quotes bound, so where one name ends shows on the
+   screen, not only in the markup (T-GOD02-03; review round 12, L1). */
+[data-statement-name] { border-radius: var(--radius-sm); outline: 1px solid var(--border); outline-offset: 1px; }
 .app-inline { display: inline; }
 .app-inline-block { display: inline-block; }
 .app-block { display: block; }

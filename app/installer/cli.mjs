@@ -34,6 +34,7 @@ import { KEYS_USAGE, keysMain } from "./keys.mjs";
 import { NOTICES_USAGE, noticesMain } from "./notices.mjs";
 import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
+import { blobStore, installationIdentity } from "./god-anchor.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
 import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "./report.mjs";
@@ -280,8 +281,13 @@ export async function main(argv, io = {}) {
     const applied = await withClient(readAppliedMigrations);
     if (opts.mode === "diagnostics") {   // read-only; the text is secret-scanned before it is printed
       const signIn = await verifySignIn(values, fetchFn);
-      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn })));
-      out(diagnosticsText(diag, namedSecrets(values)));
+      // the GOD record's anchor (T-GOD02-06): the backups in the Blob store, when its token is in the environment
+      const godStore = env.BLOB_READ_WRITE_TOKEN ? await blobStore(env.BLOB_READ_WRITE_TOKEN) : null;
+      // this installation's identity from its project reference, as every reader derives it (installationIdentity; null when the URL
+      // names none: the check then says so and reports no backup, restore or receipt rule)
+      const godIdentity = godStore ? installationIdentity(values.NEXT_PUBLIC_SUPABASE_URL) : null;
+      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn, godStore, godIdentity })));
+      out(diagnosticsText(diag, { ...namedSecrets(values), BLOB_READ_WRITE_TOKEN: env.BLOB_READ_WRITE_TOKEN }));
       return diag.checks.every((c) => c.ok) ? 0 : 1;
     }
     const pending = compareMigrations(release.migrations, applied);
@@ -298,7 +304,7 @@ export async function main(argv, io = {}) {
 
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
-    let steps = [], checks = [], outcome, extra = {}, done;
+    let steps = [], checks = [], outcome, extra = {}, done, unconfirmed = null;
     const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env };
     if (opts.mode === "upgrade") {
       const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null });
@@ -311,7 +317,8 @@ export async function main(argv, io = {}) {
       done = outcome === "upgraded";
     } else if (opts.mode === "restore") {
       let lost;
-      ({ steps, checks, outcome, lost } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null, acceptMissing: opts.acceptMissing !== undefined ? Number(opts.acceptMissing) : null }));
+      ({ steps, checks, outcome, lost, unconfirmed } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null, acceptMissing: opts.acceptMissing !== undefined ? Number(opts.acceptMissing) : null,
+        ...(io.godStore !== undefined ? { godStore: io.godStore } : {}) }));
       // every stored file accepted as lost, by hash, however many (the step names the first 20; review L-2 of PR #382)
       extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 }, ...(lost?.length ? { accepted_lost: lost } : {}) };
       done = outcome === "restored";
@@ -349,6 +356,9 @@ export async function main(argv, io = {}) {
     out(`report: ${reportPath} sha256 ${digest}`);
     const DONE = { install: "installed: database verified and application deployed", upgrade: "upgraded: database verified, application deployed, recovery flag off", restore: "restored: the backup is loaded and verified" };
     out(done ? `${DONE[opts.mode]} (sdd ${releaseName(release.manifest)})` : `not ${opts.mode === "install" ? "installed" : opts.mode === "upgrade" ? "upgraded" : "restored"}: ${outcome}`);
+    // a restore whose GOD record receipt was not written is still a recovery (never refused), but the last line says what stays open
+    // (review round 1 of v0.26.4, L7): the unconfirmed entry and the pending receipt file the confirm run takes
+    if (unconfirmed) out(`GOD record: the restore entry ${unconfirmed.seq} is not yet confirmed (restore_unconfirmed, a critical break until it is): keep the pending receipt file ${unconfirmed.pending ?? "(not written: save the contents printed above as a file)"} and run node installer/restore-export.mjs --target "<the new project's session-pooler URL>" --receipt <that file> with BLOB_READ_WRITE_TOKEN`);
     return done ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }

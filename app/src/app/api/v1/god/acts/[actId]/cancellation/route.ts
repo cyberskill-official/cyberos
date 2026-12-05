@@ -1,0 +1,15 @@
+// POST /api/v1/god/acts/:actId/cancellation {requestId} — the act's holder or the person directing it cancels a proposed act: it
+// changes nothing else and adds no entry (spec SPEC v0.18 REQ-GOD-04; T-GOD02-03). 200 {status: cancelled} · 409 for an act no
+// longer proposed · 404 for anyone else.
+import { NextResponse } from "next/server";
+import { transitionClient } from "@/db/server";
+import { cancelGodAct } from "@/domain/godActs";
+import { requireUuid } from "@/domain/membership";
+import { actor, handle, json } from "../../../../../_lib";
+
+type Ctx = { params: Promise<{ actId: string }> };
+
+export const POST = (req: Request, ctx: Ctx) => handle(req, async () => {
+  const actorId = await actor(); const b = await json(req); const { actId } = await ctx.params;
+  return NextResponse.json(await cancelGodAct(transitionClient(), { actId: requireUuid(actId, "actId"), actorId, requestId: requireUuid(b.requestId, "requestId") }));
+});

@@ -46,7 +46,8 @@ function fromTable(rls: boolean) {
     const rows = async (limit: string) => {
       const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
       const conds = [...where.map(([c, v, op], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" ${op ?? "="} $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
-      const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
+      const col = (c: string) => { const m = /^(\w+)::(\w+)$/.exec(c); return c === "*" ? c : m ? `"${m[1]}"::${m[2]} as "${m[1]}"` : `"${c}"`; };   // a cast, as PostgREST names it
+      const sql = `select ${plain.map(col).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
       try { return (await callAs(rls, q)).rows; }
       catch (e) { throw new Error(`harness from("${table}"): ${(e as Error).message} (query: ${sql})`, { cause: e }); }
@@ -61,16 +62,19 @@ function fromTable(rls: boolean) {
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
       in: (c: string, v: unknown[]) => (where.push([c, v]), b), gt: (c: string, v: unknown) => (where.push([c, v, ">"]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
-      order: (c: string, o?: { ascending?: boolean }) => (orderBy.push(`"${c}"${o?.ascending === false ? " desc" : ""}`), b),
-      limit: (n: number) => ((lim = ` limit ${Math.trunc(n)}`), b), maybeSingle, then,
+      // the table's column, as PostgREST orders it, never a `col::text` alias of the same name (which would order as text)
+      order: (c: string, o?: { ascending?: boolean }) => (orderBy.push(`"${table}"."${c}"${o?.ascending === false ? " desc" : ""}`), b),
+      limit: (n: number) => ((lim = ` limit ${Math.trunc(n)}`), b),
+      range: (from: number, to: number) => ((lim = ` limit ${Math.trunc(to - from + 1)} offset ${Math.trunc(from)}`), b), maybeSingle, then,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it
     return b;
   };
 }
 
 /** The functions returning a table that the application reads row by row, answered as PostgREST answers them (an array of rows);
- *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts. */
-export const ROW_FUNCTIONS = new Set(["module_status"]);
+ *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts;
+ *  resolve_service_credential: migration 0147, read by src/domain/identities.ts. */
+export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential"]);
 
 function fakeClient(rls = false) {
   /** A function call runs as PostgREST runs it, never as the database's owner (which the module guard accepts as an owner

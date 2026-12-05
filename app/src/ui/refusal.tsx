@@ -41,8 +41,10 @@ export function refusalSentence(r: Resp): string {
   if (off) return moduleOffStatement(off);
   const mod = /^\[module:([a-z_]+)\]/.exec(str(r.data, "message") ?? "")?.[1];
   if (mod && Object.hasOwn(MODULE_CODE_TEXT, mod)) { const t = MODULE_CODE_TEXT[mod as keyof typeof MODULE_CODE_TEXT]; return `${t.sentence} ${t.clears}`; }
-  const team = str(r.data, "reason");   // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09)
-  if (isTeamCode(team)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
+  // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09). Read only when the
+  // message carries that team code: a god or core refusal's reason may share the name (not_owner; review round 2, L-c)
+  const team = str(r.data, "reason");
+  if (isTeamCode(team) && (str(r.data, "message") ?? "").startsWith(`[team:${team}]`)) return `${TEAM_CODES[team].sentence} ${teamClears(team, str(r.data, "message"))}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
   const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
   if (!said) return `${what}; ${todo}.`;
@@ -84,8 +86,9 @@ const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w
 export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
   // F-n: only the two shapes the database writes ("raised F-n", "finding F-n"); a package's own F-n ids stay; no lookbehind, which older Safari cannot parse
-  // a team-size rule's code (`[team:<code>]`, in a gate's blocker list) goes to the detail; its sentence and who clears it stay (REQ-TEAM-09)
-  const t = text.replace(/\[team:([a-z_]+)\]\s*/g, (_m, c: string) => { refs.push(`team:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  // a declared rule code (`[team:<code>]` in a gate's blocker list, REQ-TEAM-09; `[core:<code>]`, `[god:<code>]` and `[module:<code>]`
+  // in a refusal's message, migration 0147, review round 1) goes to the detail; its sentence and who clears it stay
+  const t = text.replace(/\[(team|core|god|module):([a-z_]+(?::off)?)\]\s*/g, (_m, k: string, c: string) => { refs.push(`${k}:${c}`); return ""; }).replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\b([Aa]) GOD (act|record)\b/g, (_m, a: string, w: string) => `${a}n override ${w}`).replace(/\bGOD (act|record)\b/g, "override $1").replace(/\b(grants or revokes|grant of|granted|grants) GOD\b/g, "$1 the override right").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }

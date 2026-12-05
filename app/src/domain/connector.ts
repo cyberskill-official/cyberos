@@ -1,8 +1,12 @@
 // Workstation connector (architecture §7; REQ-AI-08/09). The device token is random, returned once at pairing, and
-// only its sha256 is stored; every connector call authenticates by hashing the bearer token.
+// only its sha256 is stored; every connector call authenticates by hashing the bearer token. A service identity signed in by its
+// credential is its own connector, in a device's place (revision v0.26.2; ADR-016 point 1a; DEC-367): the device routes call the
+// `p_actor` overloads of the four connector functions with the identity's users id, and its credential is never hashed as a
+// device token (bearer refuses a value with the credential's prefix before hashing anything).
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import { CREDENTIAL_PREFIX } from "./identities";
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);
@@ -13,8 +17,14 @@ export const newToken = () => "cyb_" + randomBytes(32).toString("base64url");
 export function bearer(req: Request): string {
   const a = req.headers.get("authorization") ?? "";
   if (!a.startsWith("Bearer ") || a.length < 20) throw new DomainError("UNAUTHENTICATED", "device token required");
+  // a service credential is that and nothing else (ADR-016 point 1a): never hashed or looked up as a device token
+  if (a.slice(7).trimStart().startsWith(CREDENTIAL_PREFIX)) throw new DomainError("UNAUTHENTICATED", "device token required");
   return hashToken(a.slice(7));
 }
+/** Who holds a connector claim from the route's side: a paired device by its token's hash, or a service identity by its users id
+ *  (signed in by its credential, _lib.ts connectorCaller). */
+export type Claimant = { tokenHash: string } | { actor: string };
+const claimantArgs = (who: Claimant) => ("actor" in who ? { p_actor: who.actor } : { p_token_hash: who.tokenHash });
 /** Whether a device token's hash names a paired device that is not revoked (device_token_valid, migration 0144): the module guard
  *  signs a device route's caller in with it before it says anything of a module's state. Read only; a failed read throws. */
 export async function deviceTokenValid(db: SupabaseClient, tokenHash: string): Promise<boolean> {
@@ -32,14 +42,16 @@ export async function pairDevice(db: SupabaseClient, code: string, name: string,
   return r;
 }
 export const revokeDevice = (db: SupabaseClient, deviceId: string, actorId: string, requestId: string) => call<{ status: "revoked" }>(db, "revoke_device", { p_device: deviceId, p_actor: actorId, p_request_id: requestId });
-export const claim = (db: SupabaseClient, tokenHash: string) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown }>(db, "connector_claim", { p_token_hash: tokenHash });
+/** A device's claim carries the material; an identity's carries `material_sha256` and no material (the material is read at its
+ *  claim by using the queuing act once, T-GOD02-05; until then a job carries none). */
+export const claim = (db: SupabaseClient, who: Claimant) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown; material_sha256?: string | null }>(db, "connector_claim", claimantArgs(who));
 /** Renew, result and fail name the claim they belong to (0030): a result computed under an earlier claim is stale (412). */
-export const renew = (db: SupabaseClient, tokenHash: string, jobId: string, claimId: string) => call<{ status: "renewed" }>(db, "connector_renew", { p_token_hash: tokenHash, p_job: jobId, p_claim: claimId });
-export const result = (db: SupabaseClient, tokenHash: string, jobId: string, claimId: string, body: Record<string, unknown>, requestId: string) => call<{ status: "stored"; proposal_id: string; stale_draft: boolean; applied: false }>(db, "connector_result", { p_token_hash: tokenHash, p_job: jobId, p_claim: claimId, p_result: body, p_request_id: requestId });
+export const renew = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string) => call<{ status: "renewed" }>(db, "connector_renew", { ...claimantArgs(who), p_job: jobId, p_claim: claimId });
+export const result = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string, body: Record<string, unknown>, requestId: string) => call<{ status: "stored"; proposal_id: string; stale_draft: boolean; applied: false }>(db, "connector_result", { ...claimantArgs(who), p_job: jobId, p_claim: claimId, p_result: body, p_request_id: requestId });
 /** Fixed reasons a connector reports for a job it refused or could not complete (0028); the job ends 'failed', nothing is proposed. */
 export const FAILURE_REASONS = ["tool_call_output", "invalid_request", "invalid_output", "endpoint_refused", "runtime_error", "runtime_unavailable", "route_not_local", "capability_missing", "assurance_unmet"] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
-export const fail = (db: SupabaseClient, tokenHash: string, jobId: string, claimId: string, reason: string, detail: string | null, requestId: string) => call<{ status: "failed"; job_id: string; reason: FailureReason; proposed: false }>(db, "connector_fail", { p_token_hash: tokenHash, p_job: jobId, p_claim: claimId, p_reason: reason, p_detail: detail, p_request_id: requestId });
+export const fail = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string, reason: string, detail: string | null, requestId: string) => call<{ status: "failed"; job_id: string; reason: FailureReason; proposed: false }>(db, "connector_fail", { ...claimantArgs(who), p_job: jobId, p_claim: claimId, p_reason: reason, p_detail: detail, p_request_id: requestId });
 /** Operator attestation of one paired device (tier T2, EVAL-ATTEST-T2; migration 0029): owner only, bound to the connector's config digest. */
 export const recordAttestation = (db: SupabaseClient, a: { deviceId: string; runtime: string; configSha256: string; statements: Record<string, unknown>; expiresAt: string | null; actorId: string; requestId: string }) =>
   call<{ status: "attested"; attestation_id: string; device_id: string; config_sha256: string }>(db, "record_attestation", { p_device: a.deviceId, p_runtime: a.runtime, p_config_sha256: a.configSha256, p_statements: a.statements, p_expires_at: a.expiresAt, p_actor: a.actorId, p_request_id: a.requestId });

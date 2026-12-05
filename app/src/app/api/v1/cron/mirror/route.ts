@@ -13,7 +13,8 @@ import { transitionClient } from "@/db/server";
 import { mirrorConfigured, mirrorStores } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
 import { MIRROR_SWEEP_DEADLINE_MS, parityAlert, sweepFailedAlert, sweepMirror, type ParityReport } from "@/domain/mirror";
-import { cronAuthorized, notifierFromEnv } from "@/ops/alerts";
+import { notifierFromEnv } from "@/ops/alerts";
+import { jobGate } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ function deadlineMs(env: Record<string, string | undefined> = process.env): numb
 }
 
 export const GET = (req: Request) => handle(req, async () => {
-  if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");   // the shared check: 16 characters at least, constant time; none without CRON_SECRET
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
   if (!mirrorConfigured()) throw new DomainError("UNAVAILABLE", "BLOB_READ_WRITE_TOKEN is not set; the mirror is not configured");
   const db = transitionClient(); const notifier = notifierFromEnv();
   let report: ParityReport;

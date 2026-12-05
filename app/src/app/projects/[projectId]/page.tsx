@@ -16,6 +16,8 @@ import { ProfileSettings, type ProfileRow } from "./ProfileSettings";
 import { TeamStatement } from "@/ui/TeamStatement";
 import type { TeamStatementView } from "@/domain/team";
 import { offScreen } from "@/ui/ModuleOff";
+import type { GodProjectEntries } from "@/ops/godRecord";
+import { GodEntryList } from "@/app/god/GodEntries";
 export const dynamic = "force-dynamic";
 type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
@@ -39,6 +41,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const adm = v.is_approver ? await loadView<Admin>("project_admin_view", { p_project: projectId }) : null;
   const ts = await loadView<TeamStatementView>("project_team_statement", { p_project: projectId });   // the case the current members make (REQ-TEAM-09, 0129)
   const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
+  // the override record's entries in this project, for its members, read for the Records tab only (T-GOD02-06, 0149)
+  const ge = tab === "records" ? await loadView<GodProjectEntries>("god_entries_for_project", { p_project: projectId }) : null;
   // each package's stage, read for the Work tab only (three views per package; ponytail: one project-level read if projects grow many packages)
   const stages = tab === "work" ? await Promise.all(v.packages.map((p) => loadPackageStage(p.id))) : v.packages.map(() => undefined);
   return (
@@ -77,6 +81,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         <p data-purpose>What is recorded for the whole project: its rule overrides and its complete archive.</p>
         <p>Rule overrides recorded: <strong>{v.override_count}</strong>{v.is_god ? " · you may record rule overrides" : ""}</p>
         <OverrideList overrides={v.overrides} title="Rule overrides in this project" />
+        {ge && "data" in ge && <GodEntryList entries={ge.data.entries} title="Override record entries in this project" empty="No override act has touched this project." />}
         {v.is_approver && <Panel title="Complete project archive"><ArchiveExport projectId={projectId} /></Panel>}
       </div>
     </Shell>

@@ -118,7 +118,8 @@ describe("GET /api/v1/health: the export check (M-1)", () => {
     r = await res(health(req("GET")));
     expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
     expect(Object.keys(r.body).sort()).toEqual(["at", "checks", "status"]);
-    expect(r.body.checks).toEqual({ app: "ok", export: "fail", database: "ok", auth: "ok" });
+    // the scheduler's secret is set in this file (beforeEach) and long enough: its check (revision v0.26.2, ADR-016 point 1a) passes
+    expect(r.body.checks).toEqual({ app: "ok", export: "fail", database: "ok", auth: "ok", scheduler_secret: "ok" });
     expect(JSON.stringify(r.body)).not.toMatch(/export_id|minutes|finished|c{8}/);
     process.env.EXPORT_MAX_AGE_MINUTES = "90";
     expect((await res(health(req("GET")))).status).toBe(200);

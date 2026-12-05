@@ -1,0 +1,190 @@
+// T-GOD02-03 deciding evidence, AC-GOD-04 (plan §6 row GOD-04; spec SPEC v0.18 §26 REQ-GOD-03, REQ-GOD-04, REQ-GOD-09; migration
+// 0148). Two identities hold GOD, each granted by S with a standing statement: one directed by a person, one marked unattended. The
+// directed one's act carries a direction token a signed-in person created for its session, and waits for that person's approval in
+// their own session: the entry names that person as approver, the identity as holder and S as granter. The unattended one's act
+// applies at proposal under the standing statement: the entry names S as approver of record and cites the grant's entry, which
+// carries the standing statement and its digest. A directed act with no token, an expired token, another identity's token or
+// another session's is refused `direction_missing`, nothing stored.
+//
+// The operation the identities' acts run here is a probe declared only inside each test's transaction (rolled back): an operation
+// that succeeds for an identity needs the rules set aside (T-GOD02-04) or the delete's runner (T-GOD02-05), neither built yet. The
+// probe is the act's dispatcher's own path (declared in god_operations(), run by name), as the `probe` stream reader of
+// tests/module_events.test.ts is the reader's.
+import { describe, it, expect, beforeAll } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { open, seed, U, withRollback, type Db } from "./db";
+import { rid } from "./team-fixtures";
+import { DIRECTION_TOKEN_MAKER_TEXT, GOD_CORE_CODES, GOD_STATEMENT_TEXT } from "@/domain/god";
+
+let db: Db;
+const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const head = async () => Number((await q<{ s: string }>(`select coalesce(max(seq), 0) as s from god_record`))[0].s);
+const acts = async () => Number((await q<{ n: number }>(`select count(*)::int as n from god_acts`))[0].n);
+const later = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+/** Inside the test's transaction: an expected refusal, the transaction kept usable. */
+async function refused(fn: () => Promise<unknown>): Promise<string> {
+  await db.exec("savepoint r");
+  try { await fn(); } catch (e) { await db.exec("rollback to savepoint r"); return (e as Error).message; }
+  await db.exec("release savepoint r");
+  throw new Error("expected a refusal");
+}
+
+/** Declares the probe operation in this transaction only: god_operations() answers the declared ones and `probe`. */
+async function declareProbe() {
+  await db.exec(`
+    alter function god_operations() rename to god_operations_declared;
+    create function god_operations() returns table (name text, fn text, subject_kind text, id_arg text, kind_arg text, change text, effect text, undo text)
+    language sql stable set search_path = public as $f$
+      select * from god_operations_declared()
+      union all values ('probe', 'god_probe', 'users', 'p_user', null::text, 'none', 'Probes the dispatcher.', 'Nothing to undo.')
+    $f$;
+    create function god_probe(p_user uuid, p_note text, p_actor uuid, p_request_id uuid) returns jsonb
+    language sql as $f$ select jsonb_build_object('status', 'probed', 'user_id', p_user, 'note', p_note, 'actor', p_actor) $f$;`);
+}
+
+let person: string;       // the person directing the directed identity's session (also the one it answers to)
+let directed: string;     // an identity not marked unattended
+let unattended: string;   // an identity marked unattended
+let other: string;        // another directed identity
+let subject: string;      // whom the probe names
+const standing = { directed: "Standing statement: the directed agent may set rules aside only as its session's person approves.",
+  unattended: "Standing statement: the nightly job may run the probe; the organization owner approves it here, once." };
+let grantSeq: number;
+
+const register = async (name: string, unattendedFlag: boolean) =>
+  (await rpc("register_service_identity", [name, person, unattendedFlag, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
+const token = async (identity: string, session: string, by = person, expires = later(3_600_000)) => {
+  const t = `cyos_dir_${randomUUID()}`;
+  await rpc("create_direction_token", [identity, session, expires, sha(t), by, rid()]);
+  return t;
+};
+const propose = (actor: string, o: { token?: string | null; session?: string | null; note?: string } = {}) => q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [subject])
+  .then(([{ s }]) => rpc("propose_god_act", ["probe", JSON.stringify(["C-26"]), "users", subject, s, JSON.stringify({ p_note: o.note ?? "n" }),
+    o.token ? sha(o.token) : null, o.session ?? null, actor, rid()]));
+
+beforeAll(async () => {
+  db = await open(); await seed(db);
+  person = randomUUID(); subject = randomUUID();
+  await q(`insert into users (id, email, display_name, admitted_at) values ($1, 'director.synthetic@example.test', 'Director Person', now()), ($2, 'subject.synthetic@example.test', 'Subject Person', now())`, [person, subject]);
+  directed = await register("Directed Agent", false);
+  unattended = await register("Nightly Job", true);
+  other = await register("Other Agent", false);
+  await rpc("grant_god", [directed, standing.directed, U.stephen, rid()]);
+  await rpc("grant_god", [other, standing.directed, U.stephen, rid()]);
+  await rpc("grant_god", [unattended, standing.unattended, U.stephen, rid()]);
+  grantSeq = await head();   // the unattended identity's grant entry is the last one
+}, 120_000);
+
+describe("AC-GOD-04: a directed agent's act waits for its person; an unattended one's applies under the standing statement", () => {
+  it("directed: the act carries the person's token, waits, and is approved by that person in their own session", async () => {
+    const t = await token(directed, "session-1");
+    await withRollback(db, async () => {
+      await declareProbe();
+      const before = await head();
+      const r = await propose(directed, { token: t, session: "session-1" });
+      expect(r).toMatchObject({ status: "proposed", state: "proposed", approver_id: person });
+      expect(r.statement).toContain(`proposed by "Directed Agent" (an agent).`);
+      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverDirected} That person: "Director Person".`);
+      // the act's view: the names alone, the screen marking the agent by holder_kind, so it is never marked twice (review round 9, A-L7)
+      expect(await rpc("god_act_view", [r.act_id, person])).toMatchObject({ holder: "Directed Agent", holder_kind: "service", approver: "Director Person" });
+      expect(await head()).toBe(before);   // it waits: nothing ran, no entry
+      // the agent does not approve its own act, and S is not its approver
+      expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, directed, rid()]))).toMatch(/ERR_FORBIDDEN: \[god:statement_not_approved\]/);
+      expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, U.stephen, rid()]))).toMatch(/ERR_FORBIDDEN: \[god:statement_not_approved\]/);
+      const a = await rpc("approve_god_act", [r.act_id, r.statement_sha256, person, rid()]);
+      expect(a).toMatchObject({ status: "applied", state: "applied", approved_by: person, result: { status: "probed", user_id: subject, note: "n", actor: directed } });
+      const [e] = await q<Record<string, unknown>>(`select * from god_record where seq > $1`, [before]);
+      expect(e).toMatchObject({ entry_kind: "act", operation: "probe", act_id: r.act_id, approver_id: person, holder_id: directed, holder_kind: "service",
+        granter_id: U.stephen, statement: r.statement, statement_sha256: r.statement_sha256, cites_seq: null });
+      expect(Number(e.seq)).toBe(a.entry_seq);
+      const [row] = await q<{ direction_token: string; session_id: string; directing_user_id: string; unattended: boolean }>(
+        `select direction_token, session_id, directing_user_id, unattended from god_acts where id = $1`, [r.act_id]);
+      expect(row).toMatchObject({ session_id: "session-1", directing_user_id: person, unattended: false });
+      expect(row.direction_token).toMatch(/^[0-9a-f-]{36}$/);
+    });
+  });
+
+  it("unattended: the act applies at proposal, S approver of record, citing the grant's entry with the standing statement's digest", async () => {
+    await withRollback(db, async () => {
+      await declareProbe();
+      const before = await head();
+      const r = await propose(unattended);
+      expect(r).toMatchObject({ status: "applied", state: "applied", approved_by: U.stephen, approver_id: null, result: { status: "probed", actor: unattended } });
+      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverUnattended}\nStanding statement fingerprint: ${sha(standing.unattended)}.\n`);
+      // the subject's row is locked by the proposal that applied the act, after the GOD record's lock (M1; the probe touches no row)
+      expect((await q<{ mine: boolean }>(`select xmax::text = (txid_current() % 4294967296)::text as mine from users where id = $1`, [subject]))[0].mine).toBe(true);
+      const entries = await q<Record<string, unknown>>(`select * from god_record where seq > $1 order by seq`, [before]);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ entry_kind: "act", act_id: r.act_id, approver_id: U.stephen, holder_id: unattended, holder_kind: "service",
+        granter_id: U.stephen, statement_sha256: r.statement_sha256 });
+      expect(Number(entries[0].cites_seq)).toBe(grantSeq);
+      const [cited] = await q<Record<string, unknown>>(`select * from god_record where seq = $1`, [grantSeq]);
+      expect(cited).toMatchObject({ entry_kind: "grant", holder_id: unattended, statement: standing.unattended, statement_sha256: sha(standing.unattended) });
+      // the subject read again under the lock: a digest the record no longer has is refused, nothing stored (M1)
+      const n = await acts();
+      expect(await refused(() => rpc("propose_god_act", ["probe", JSON.stringify(["C-26"]), "users", subject, "0".repeat(64), JSON.stringify({ p_note: "n" }),
+        null, null, unattended, rid()]))).toMatch(/ERR_STALE/);
+      expect(await acts()).toBe(n);
+      // an unattended identity carries no token
+      expect(await refused(() => propose(unattended, { token: "cyos_dir_x", session: "s" }))).toMatch(/runs unattended, where no person directs the session/);
+    });
+  });
+
+  it("direction_missing, nothing stored: no token, an expired token, another identity's token, another session's", async () => {
+    const expiring = await token(directed, "session-2", person, later(300));
+    const mine = await token(directed, "session-3");
+    const others = await token(other, "session-3");
+    await new Promise((r) => setTimeout(r, 400));
+    await withRollback(db, async () => {
+      await declareProbe();
+      const before = await head(), n = await acts();
+      const missing = /ERR_FORBIDDEN: \[god:direction_missing\] An act of an agent that does not run unattended needs a valid direction token/;
+      expect(await refused(() => propose(directed))).toMatch(missing);
+      expect(await refused(() => propose(directed, { token: expiring, session: "session-2" }))).toMatch(missing);
+      expect(await refused(() => propose(directed, { token: others, session: "session-3" }))).toMatch(missing);
+      expect(await refused(() => propose(directed, { token: mine, session: "session-4" }))).toMatch(missing);
+      expect(await refused(() => propose(directed, { token: "cyos_dir_not-made-by-anyone", session: "session-3" }))).toMatch(missing);
+      expect(await head()).toBe(before); expect(await acts()).toBe(n);
+      // the token of a person no longer admitted directs nothing
+      await q(`update users set admitted_at = null where id = $1`, [person]);
+      expect(await refused(() => propose(directed, { token: mine, session: "session-3" }))).toMatch(missing);
+    });
+  });
+});
+
+describe("direction tokens (REQ-GOD-09): made by a signed-in person for one session, stored as a digest only", () => {
+  it("stored as its digest, bound to the person, the identity, the session and an expiry; the digest is not in the request log", async () => {
+    const t = `cyos_dir_${randomUUID()}`, request = rid();
+    const r = await rpc("create_direction_token", [directed, "session-9", later(60_000), sha(t), person, request]);
+    expect(r).toMatchObject({ status: "created", identity_id: directed, session_id: "session-9", token_sha256: sha(t) });
+    const [row] = await q<Record<string, unknown>>(`select * from god_direction_tokens where id = $1`, [r.token_id]);
+    expect(row).toMatchObject({ token_sha256: sha(t), identity: directed, person, session_id: "session-9" });
+    expect(JSON.stringify(row)).not.toContain(t);
+    const [log] = await q<{ response: unknown }>(`select response from request_log where request_id = $1`, [request]);
+    expect(JSON.stringify(log.response)).not.toContain(sha(t));
+  });
+  it("made by the person who answers for the identity or by S; another admitted person is refused core:not_owner (M4, interim)", async () => {
+    const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
+    await expect(rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-a"), U.demo, rid()]))
+      .rejects.toThrow(`ERR_FORBIDDEN: [core:not_owner] ${GOD_CORE_CODES.not_owner.replace(/\.$/, "")}: ${DIRECTION_TOKEN_MAKER_TEXT}`);
+    expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
+    expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-b"), U.stephen, rid()])).toMatchObject({ status: "created" });
+    expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-c"), person, rid()])).toMatchObject({ status: "created" });
+  });
+  it("refused: someone not admitted, an unknown or unattended identity, a bad session name, a past expiry, a malformed digest", async () => {
+    const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
+    const make = (identity: string, session: string, expires: string, digest: string, by: string) => rpc("create_direction_token", [identity, session, expires, digest, by, rid()]);
+    await expect(make(directed, "s", later(60_000), sha("a"), U.pending)).rejects.toThrow(/ERR_FORBIDDEN: \[core:not_admitted\]/);
+    await expect(make(directed, "s", later(60_000), sha("a"), directed)).rejects.toThrow(/\[core:not_admitted\]/);   // an identity is no person
+    await expect(make(randomUUID(), "s", later(60_000), sha("a"), person)).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(make(unattended, "s", later(60_000), sha("a"), person)).rejects.toThrow(/runs unattended; no person directs its sessions/);
+    await expect(make(directed, "a session", later(60_000), sha("a"), person)).rejects.toThrow(/name the session/);
+    await expect(make(directed, "s", new Date(Date.now() - 1000).toISOString(), sha("a"), person)).rejects.toThrow(/expiry in the future/);
+    await expect(make(directed, "s", later(60_000), "ABC", person)).rejects.toThrow(/64 lowercase hexadecimal/);
+    expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
+  });
+});

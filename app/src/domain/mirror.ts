@@ -21,7 +21,8 @@ export const MIRROR_SWEEP_DEADLINE_MS = 700_000;
 /** The longest one store call (a list page, a read, a write) may take; the real adapters also abort it (src/db/mirrorStores.ts). */
 export const MIRROR_CALL_TIMEOUT_MS = 120_000;
 
-export type Listed = { path: string; size: number };
+/** A listed object; `uploaded_at` its upload time when the store gives one (the GOD record's receipts, revision v0.26.4 readings 7 and 8). */
+export type Listed = { path: string; size: number; uploaded_at?: string };
 /** The Supabase bucket side: read-only to the mirror job. */
 export interface SourceStore { list(prefix: string): AsyncIterable<Listed>; read(path: string): Promise<Uint8Array | null> }
 /** The Blob side: written only at objects/<sha256>, replaced only when its bytes are wrong. */
