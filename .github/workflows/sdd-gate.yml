@@ -310,7 +310,7 @@ jobs:
     name: records and tool tests
     needs: [secret-preflight]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20   # one pass of the tool tests took up to 7.5 minutes (run 39189228559)
+    timeout-minutes: 35   # test_status.py slices 0/3, 1/3, 2/3 took 658, 721, 591 s locally (T-GOD02-07 round 28); 1,2/3 runs about 22 minutes
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -383,7 +383,7 @@ jobs:
     name: tool tests on Python 3.10
     needs: [secret-preflight]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb

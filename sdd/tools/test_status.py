@@ -3481,14 +3481,22 @@ class StatusCheck(unittest.TestCase):
                 code, out = push(c2)
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
-            with self.subTest("the key switched off inside the span and restored before the turn-on: fails the floor (L-2)"):
+            with self.subTest("the key switched off inside the span and restored before the turn-on: fails the floor (L-2), the batch read of sdd.toml failing too (round 29, low 2)"):
                 g("reset", "-q", "--hard", b1)
                 self.set_enforcement(god_risks_from_dec=0); self.commit(g, "B2: the key 0 while off", "sdd/sdd.toml"); b2 = g("rev-parse", "HEAD")
                 cfg.write_text(keyed_cfg + off, encoding="utf-8"); self.commit(g, "B3: the key restored", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
                 cfg.write_text(keyed_cfg, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
-                code, out = push(b3)
-                self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+                # a git whose `cat-file --batch-check` fails when every spec it is given is sdd/sdd.toml at some commit, so the
+                # walk's existence answers come from the one-by-one fallback and the later batch for the records succeeds
+                real = shutil.which("git"); d = self.tmp / "fake-git-batch"; d.mkdir(exist_ok=True)
+                (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*)\n  in=$(cat)\n'
+                                       f'  if ! printf "%s\\n" "$in" | grep -qv ":sdd/sdd.toml$"; then exit 1; fi\n'
+                                       f'  printf "%s\\n" "$in" | exec "{real}" "$@";;\nesac\nexec "{real}" "$@"\n', encoding="utf-8")
+                (d / "git").chmod(0o755)
+                for env_ in ({}, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                    code, out = push(b3, env_)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
             with self.subTest("a row dated more than 24 hours after its commit, the run later still: fails (L-3)"):
                 g("reset", "-q", "--hard", b1)
                 self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ahead owner tester due now", t="2099-01-03 10:00 +07")
@@ -3617,7 +3625,7 @@ class StatusCheck(unittest.TestCase):
                 code, out = self.rp_off_on(g, on)
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, rf"FAIL — commits {c1[:12]}\.\.{c2[:12]}, replayed as one push \(the kit on there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
-            with self.subTest("f2 and round 28 M1: an off commit moves paths.decisions and edits AGENTS.md's generated block, a later one restores both"):
+            with self.subTest("f2 and round 28 M1: an off commit edits AGENTS.md's generated block alone, another moves paths.decisions, a later one restores both"):
                 self.rp_restart(g, start)
                 agents = self.root / "AGENTS.md"; good_agents = agents.read_text(encoding="utf-8")
                 bad_agents = good_agents.replace("- Live view: `python3", "- Live view (edited by hand): `python3", 1); self.assertNotEqual(bad_agents, good_agents)
@@ -3625,17 +3633,18 @@ class StatusCheck(unittest.TestCase):
                 self.assertIn('decisions = "sdd/records/decisions.md"', on)
                 moved = on.replace('decisions = "sdd/records/decisions.md"', 'decisions = "sdd/records/decisions2.md"')
                 cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: off", "sdd/sdd.toml")
-                shutil.copy(dec, self.root / "sdd/records/decisions2.md")
-                cfg.write_text(moved + off, encoding="utf-8"); agents.write_text(bad_agents, encoding="utf-8")
-                self.commit(g, "B2: paths.decisions moved, the generated block edited, kit off", "sdd/sdd.toml", "sdd/records/decisions2.md", "AGENTS.md"); b2 = g("rev-parse", "HEAD")
+                agents.write_text(bad_agents, encoding="utf-8")
+                self.commit(g, "B2: the generated block edited alone, no record changed, kit off", "AGENTS.md"); b2 = g("rev-parse", "HEAD")
+                shutil.copy(dec, self.root / "sdd/records/decisions2.md"); cfg.write_text(moved + off, encoding="utf-8")
+                self.commit(g, "B3: paths.decisions moved, kit off", "sdd/sdd.toml", "sdd/records/decisions2.md"); b3 = g("rev-parse", "HEAD")
                 cfg.write_text(on + off, encoding="utf-8"); agents.write_text(good_agents, encoding="utf-8")
-                self.commit(g, "B3: both restored, kit off", "sdd/sdd.toml", "AGENTS.md"); b3 = g("rev-parse", "HEAD")
+                self.commit(g, "B4: both restored, kit off", "sdd/sdd.toml", "AGENTS.md"); b4 = g("rev-parse", "HEAD")
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: on", "sdd/sdd.toml")
-                code, out = self.rp_push(g, b3)
+                code, out = self.rp_push(g, b4)
                 (self.root / "sdd/records/decisions2.md").unlink(missing_ok=True)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit off there\): configuration: paths\.decisions is sdd/records/decisions2\.md, but it was sdd/records/decisions\.md")
-                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit off there\): (?!configuration: paths\.decisions).*AGENTS\.md")   # no push is skipped (M1)
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit off there\): configuration: paths\.decisions is sdd/records/decisions2\.md, but it was sdd/records/decisions\.md")
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit off there\): .*AGENTS\.md")   # a commit changing no record is replayed too (M1)
             with self.subTest("f3 and f4: the adopting push's base holds a progress row carrying override:, and its GOD row has no risks"):
                 self.rp_restart(g, start)
                 bad = self.prg("fixture progress row override:C-11 here", "reported complete", "Claude (analyst)", "fixture", t="2099-01-01 09:30 +07")
@@ -3685,9 +3694,11 @@ class StatusCheck(unittest.TestCase):
                 code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, r"FAIL — commits? [0-9a-f.]+, replayed[^:]*: the push check did not complete \(exit -9")
-            with self.subTest("SDD_REPLAY_UNIT without the nonce of the event file, or with another one: refused (L5)"):
+            with self.subTest("SDD_REPLAY_UNIT without the nonce of the event file, with another one, or with one under 32 characters: refused (L5)"):
                 ev = self.tmp / "forged-event.json"; ev.write_text(json.dumps({"before": b1, "sdd_replay_nonce": "a" * 32}), encoding="utf-8")
-                for env in ({"SDD_REPLAY_UNIT": "1"}, {"SDD_REPLAY_UNIT": "b" * 32, "GITHUB_EVENT_PATH": str(ev)}):
+                ev31 = self.tmp / "short-nonce-event.json"; ev31.write_text(json.dumps({"before": b1, "sdd_replay_nonce": "c" * 31}), encoding="utf-8")
+                for env in ({"SDD_REPLAY_UNIT": "1"}, {"SDD_REPLAY_UNIT": "b" * 32, "GITHUB_EVENT_PATH": str(ev)},
+                            {"SDD_REPLAY_UNIT": "c" * 31, "GITHUB_EVENT_PATH": str(ev31)}):   # the same nonce, one short (round 29, low 3)
                     code, out = run(self.root, env)
                     self.assertEqual(code, 1, out[-3000:])
                     self.assertIn("FAIL — SDD_REPLAY_UNIT is set, but not to the nonce of the event file at GITHUB_EVENT_PATH", out)
