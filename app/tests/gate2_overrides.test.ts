@@ -61,7 +61,7 @@ describe("record_override on a delivered version", () => {
     await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2)`, [other, U.stephen]);
     await expect(overrideByAct(rpc, [other, "C-12", "delivery", s.submission_id, s.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
     // an integrity rule is no declared rule code of a GOD act: the proposal is refused before record_override (T-GOD02-04a, H1)
-    for (const integrity of ["C-09", "C-14", "C-17"]) await expect(override(s, integrity)).rejects.toThrow(/is not a declared rule code/);
+    for (const integrity of ["C-09", "C-14", "C-17"]) await expect(override(s, integrity)).rejects.toThrow(/the rule code [A-Z0-9-]* is not declared/);
     expect((await override(s, "C-12")).status).toBe("recorded");
   });
 });

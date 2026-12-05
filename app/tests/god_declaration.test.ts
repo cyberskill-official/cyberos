@@ -27,20 +27,56 @@ import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "@/domain/modules";
 const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
-/** The one raise allowed a bracket code computed whole at run time: god_run_operation's status-form refusal, `[%]`, raised only for
- *  a reason among god_rule_texts() (review rounds 5, L3, and 6, L2: keyed on the raise's text too, found exactly once). */
-const RUNTIME_CODE_ALLOWED = [{ fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" }] as const;
-/** The bracket codes of a raise's text that contain %, other than module:%:off and the allowance above (review rounds 4, L1, and
- *  5, L3): a code computed at run time is checked by no scan, so none is written but these. */
-const runtimeCodes = (fn: string, raise: string) =>
-  [...raise.matchAll(/\[[^\]\s]*%[^\]\s]*\]/g)].map((m) => m[0])
-    .filter((c) => c !== "[module:%:off]" && !RUNTIME_CODE_ALLOWED.some((x) => x.fn === fn && x.code === c && x.text === raise));
+/** The raises allowed a code computed at run time, each keyed on its function and text and found exactly once (review rounds 5, L3,
+ *  6, L2, and 7, M1): god_run_operation's status-form refusal, `[%]`, raised only for a reason among god_rule_texts(); and the
+ *  raises of functions older than migration 0150 whose message starts with a value (`ERR_UNPROCESSABLE: % ...`): a table's name,
+ *  a load's own position, or an adapter's name the caller gives (record_migration_dry_run, set_adapter_config), so such a value
+ *  can stand where the code would. Listed so no new one is written; T-GOD02-04c sorts their raises. */
+const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[] = [
+  { fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" },
+  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has an unreadable time %" },
+  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated in the future (%)" },
+  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % needs a time in ISO 8601 with Z or an offset, not %" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % : only Gate 1 approvals are loaded (verdict %)" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % : revisions are numbered 1, 2, … without gaps and each has its content" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is approved over a draft, not over the current approved revision" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated before its actor joined the project" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated before its approver was assigned" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated before its package" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated before the revision it follows" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % names an unknown predecessor rev %" },
+  { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % was created by a non-member" },
+  { fn: "bootstrap_person", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % names %, who is not an admitted user of this installation" },
+  { fn: "forbid_change", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable" },
+  { fn: "forbid_truncate", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; TRUNCATE is refused" },
+  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable" },
+  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; a range is only ever ended, once" },
+  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; a range is only ever ended, once (% refused)" },
+  { fn: "record_migration_dry_run", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has never been configured for this project; nothing to migrate" },
+  { fn: "set_adapter_config", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is pinned to adapter version %; changing it is a migration — dry-run first (REQ-ADP-06)" },
+];
+/** The codes of a raise's text computed at run time, other than module:%:off and the allowance above (review rounds 4, L1, 5, L3,
+ *  and 7, M1 and L1): a bracket code containing %; a code position filled by a placeholder (`ERR_X: %`, the whole message after
+ *  the error computed); and a code-shaped run closed by ] whose [ is not in the literal (a placeholder supplies the bracket). A code
+ *  computed at run time is checked by no scan, so none is written but these. */
+const runtimeCodes = (fn: string, raise: string) => {
+  const found = [
+    ...[...raise.matchAll(/\[[^\]\s]*%[^\]\s]*\]/g)].map((m) => m[0]),
+    ...(/^ERR_[A-Z_]+: %/.test(raise) ? [/^ERR_[A-Z_]+: %/.exec(raise)![0]] : []),
+    ...[...raise.matchAll(/[%a-z_:]+:[a-z_]+\]/g)].filter((m) => raise[m.index - 1] !== "[").map((m) => m[0]),
+  ];
+  return found.filter((c) => c !== "[module:%:off]" && !RUNTIME_CODE_ALLOWED.some((x) => x.fn === fn && x.code === c && x.text === raise));
+};
 /** The message of each raise of the exception level in a text, any case and spacing, with or without the level (plpgsql's default
  *  is exception), a plain or an E'' string (review round 6, M1). A form it cannot read (`using message = ...`) is not returned, so
- *  raiseCount, which counts every raise not of a lower level and not a bare re-raise, differs and the scan fails. */
+ *  raiseCount, which counts every raise not of a lower level and not a bare re-raise, differs and the scan fails. An E'' string
+ *  with a numeric escape (a backslash and a digit, x, u or U), which would need Postgres's decoding, is refused (review round 7, L1). */
 const raiseTexts = (text: string) =>
   [...text.matchAll(/\braise\s+(?:exception\s+)?(E?)'((?:[^'\\]|''|\\[\s\S])*)'/gi)]
-    .map((m) => (m[1] ? m[2].replace(/\\(.)/g, "$1") : m[2]).replace(/''/g, "'"));
+    .map((m) => {
+      if (m[1] && /\\[0-7xuU]/.test(m[2])) throw new Error(`a raise in an E'' string with a numeric escape: ${m[2].slice(0, 60)}`);
+      return (m[1] ? m[2].replace(/\\(.)/g, "$1") : m[2]).replace(/''/g, "'");
+    });
 const raiseCount = (text: string) => [...text.matchAll(/\braise\b(?!\s*;)(?!\s+(?:notice|warning|info|log|debug)\b)/gi)].length;
 /** Each function and procedure of a schema text, by name (quoted or not), with its text up to the next one's header (review rounds
  *  5, L2, and 6, L1): a header whose name is not read fails, never drops the routine. */
@@ -61,8 +97,8 @@ function notARuleOwnerProblems(schema: string, about: Record<string, string>): s
   const seen = new Set<string>();
   const counts = new Map<string, number>();   // per name across its overloads, each printed as its own routine (review round 5, M1)
   for (const { fn, text } of routines(schema)) {
-    // a raise inside an EXECUTE string is read with an empty message (its quotes are doubled) and left to the main scan's
-    // "neither" sort (review round 6, L3)
+    // a raise inside an EXECUTE string would be read with an empty message (its quotes are doubled); the main scan refuses an
+    // empty one (review rounds 6, L3, and 7, L2)
     for (const r of raiseTexts(text)) {
       const quoted = JSON.stringify(r.slice(0, 60));
       for (const bad of runtimeCodes(fn, r)) problems.push(`${fn}: a code computed at run time: ${bad} in ${quoted}`);
@@ -360,6 +396,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     const raises = bodies.flatMap(raiseTexts);
     expect(raiseCount(snapshot)).toBeGreaterThanOrEqual(740);
     expect(raises.length, "every raise of the schema is read (review round 6, M1)").toBe(raiseCount(snapshot));
+    expect(raises.filter((r) => r === ""), "a raise read empty (in an EXECUTE string; review round 7, L2)").toEqual([]);
+    expect(snapshot, "an ASSERT, which raises with no code (review round 7, L3)").not.toMatch(/^\s*assert\b/im);
     // the allowance for a code computed at run time names one raise of the schema (review round 6, L2)
     for (const x of RUNTIME_CODE_ALLOWED)
       expect(routines(snapshot).filter((r) => r.fn === x.fn).flatMap((r) => raiseTexts(r.text)).filter((t) => t === x.text), x.fn).toHaveLength(1);
@@ -439,6 +477,25 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     // the allowance is keyed on its raise's text: god_run_operation's [%] in another text is refused (L2)
     expect(runtimeCodes("god_run_operation", "ERR_FORBIDDEN: [%] % and more")).toEqual(["[%]"]);
     expect(runtimeCodes("god_run_operation", "ERR_FORBIDDEN: [%] %")).toEqual([]);
+  });
+  it("a code computed at run time in any position, an E'' numeric escape, an empty raise and an ASSERT are refused (review round 7)", () => {
+    // M1: the whole message after the error filled at run time
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: %")).toEqual(["ERR_FORBIDDEN: %"]);
+    const computed = `CREATE OR REPLACE FUNCTION public.f(p uuid)\nAS $function$ begin raise exception 'ERR_FORBIDDEN: %', '[core:undeclared_rule] x'; end $function$;\n`;
+    expect(routines(computed).flatMap(({ fn, text }) => raiseTexts(text).flatMap((r) => runtimeCodes(fn, r)))).toEqual(["ERR_FORBIDDEN: %"]);
+    // L1: a numeric escape in an E'' string is refused, not misread
+    expect(() => raiseTexts("raise exception E'ERR_FORBIDDEN: \\x5Bcore:undeclared] x';")).toThrow(/numeric escape/);
+    expect(() => raiseTexts("raise exception E'ERR_FORBIDDEN: \\133core:undeclared] x';")).toThrow(/numeric escape/);
+    expect(() => raiseTexts("raise exception E'ERR_FORBIDDEN: \\u005Bcore:undeclared] x';")).toThrow(/numeric escape/);
+    // L1: a code closed by ] whose [ a placeholder supplies
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: %core:undeclared] x")).toEqual(["ERR_FORBIDDEN: %", "%core:undeclared]"]);
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: refused, %core:undeclared] x")).toEqual(["%core:undeclared]"]);
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: [core:declared] x")).toEqual([]);
+    // L2: a raise inside an EXECUTE string reads empty
+    expect(raiseTexts("execute 'select 1; raise exception ''ERR_FORBIDDEN: [core:x] y'';'")).toContain("");
+    // L3: an ASSERT at a line's start
+    expect("begin\n  ASSERT p is not null, 'x';\nend").toMatch(/^\s*assert\b/im);
+    expect("  -- reassert nothing\n  v_assertion := 1;").not.toMatch(/^\s*assert\b/im);
   });
 
 });

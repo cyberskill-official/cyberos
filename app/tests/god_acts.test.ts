@@ -659,13 +659,19 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
   });
   it("an undeclared operation, rule code, argument or kind, a repeated code, or a subject digest not the record's now", async () => {
     const n = await count();
-    await expect(propose({ op: "drop_everything", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/is not an operation a GOD act runs/);
-    await expect(propose({ op: "set_notice_setting", codes: ["C-99"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/C-99 is not a declared rule code/);
+    await expect(propose({ op: "drop_everything", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/the operation drop_everything is not one a GOD act runs/);
+    await expect(propose({ op: "set_notice_setting", codes: ["C-99"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/the rule code C-99 is not declared/);
+    // a value shaped like an error is written after a fixed phrase, never in the error's place (review round 7, L4)
+    const hostile = "ERR_FORBIDDEN: [module:not_owner]";
+    const e1 = await propose({ op: "set_notice_setting", codes: [hostile], kind: "users", id: holder, actor: holder }).catch((e: Error) => e);
+    expect((e1 as Error).message).toMatch(/^ERR_UNPROCESSABLE: the rule code ERR_FORBIDDEN: \[module:not_owner\] is not declared$/);
+    const e2 = await propose({ op: hostile, codes: ["C-26"], kind: "users", id: holder, actor: holder }).catch((e: Error) => e);
+    expect((e2 as Error).message).toMatch(/^ERR_UNPROCESSABLE: the operation ERR_FORBIDDEN: \[module:not_owner\] is not one a GOD act runs$/);
     await expect(propose({ op: "set_notice_setting", codes: [], kind: "users", id: holder, actor: holder })).rejects.toThrow(/at least one/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26", "C-26"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/named once/);
-    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_actor: U.stephen } })).rejects.toThrow(/p_actor is not an argument of set_notice_setting/);
-    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_nothing: 1 } })).rejects.toThrow(/p_nothing is not an argument/);
-    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "projects", id: project, actor: holder })).rejects.toThrow(/set_notice_setting acts on a record of kind users/);
+    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_actor: U.stephen } })).rejects.toThrow(/the argument p_actor is not one of set_notice_setting/);
+    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_nothing: 1 } })).rejects.toThrow(/the argument p_nothing is not one of/);
+    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "projects", id: project, actor: holder })).rejects.toThrow(/the operation set_notice_setting acts on a record of kind users/);
     await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "god_record", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/god_record is not one/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject fingerprint does not match/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
@@ -709,8 +715,8 @@ describe("AC-GOD-01's act part (made testable here; not T-GOD02-03's deciding ch
     const before = await head(); const n = await f.count(`god_acts`);
     expect(Object.keys(GOD_OPERATIONS)).not.toEqual(expect.arrayContaining(["grant_god"]));
     expect(Object.keys(GOD_OPERATIONS)).not.toEqual(expect.arrayContaining(["revoke_god"]));
-    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/grant_god is not an operation a GOD act runs/);
-    await expect(propose({ op: "revoke_god", codes: ["C-26"], kind: "users", id: U.stephen, actor: holder })).rejects.toThrow(/revoke_god is not an operation a GOD act runs/);
+    await expect(propose({ op: "grant_god", codes: ["C-26"], kind: "users", id: member, actor: holder })).rejects.toThrow(/the operation grant_god is not one a GOD act runs/);
+    await expect(propose({ op: "revoke_god", codes: ["C-26"], kind: "users", id: U.stephen, actor: holder })).rejects.toThrow(/the operation revoke_god is not one a GOD act runs/);
     expect(await q(`select 1 from god_holders where user_id = $1 and effective_to is null`, [member])).toHaveLength(0);
     expect(await head()).toBe(before); expect(await f.count(`god_acts`)).toBe(n);
   });

@@ -9394,7 +9394,7 @@ CREATE OR REPLACE FUNCTION public.propose_god_act(p_operation text, p_rule_codes
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; op record; v_codes text[]; c text; v_never text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
+declare v_resp jsonb; op record; v_codes text[]; c text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
         v_sha text; v_kind text; s service_identities; t god_direction_tokens; v_unattended boolean := false; v_statement text;
         v_id uuid; v_ref text; v_owner uuid; v_grant_seq bigint; v_applied jsonb; v_input jsonb; v_fixed jsonb;
         v_table boolean := coalesce(p_subject_kind, '') not in ('installation', 'job_route');
@@ -9408,7 +9408,7 @@ begin
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
   select * into op from god_operations() o where o.name = p_operation;
-  if not found then raise exception 'ERR_UNPROCESSABLE: % is not an operation a GOD act runs', coalesce(p_operation, 'no operation') using errcode = 'P0001'; end if;
+  if not found then raise exception 'ERR_UNPROCESSABLE: the operation % is not one a GOD act runs', coalesce(p_operation, 'named none') using errcode = 'P0001'; end if;
   -- the rule codes: a set of declared codes, at least one; a code no act sets aside is refused with that code (U-60 A, D-066)
   if p_rule_codes is null or jsonb_typeof(p_rule_codes) <> 'array' or jsonb_array_length(p_rule_codes) = 0
      or exists (select 1 from jsonb_array_elements(p_rule_codes) x where jsonb_typeof(x) <> 'string') then
@@ -9419,22 +9419,26 @@ begin
     raise exception 'ERR_UNPROCESSABLE: a rule code is named once' using errcode = 'P0001';
   end if;
   foreach c in array v_codes loop
-    v_never := case c
-      when 'god:not_owner' then '[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.'
-      when 'god:statement_not_approved' then '[god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint.'
-      when 'god:god_record_append_only' then '[god:god_record_append_only] A GOD record entry is never changed or deleted, also not by a GOD act.' end;
-    if v_never is not null then raise exception 'ERR_FORBIDDEN: %', v_never using errcode = 'P0001'; end if;
+    -- each never-set-aside code raised as a literal, so the schema scan reads its code (review round 7, M1)
+    if c = 'god:not_owner' then
+      raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';
+    elsif c = 'god:statement_not_approved' then
+      raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint.' using errcode = 'P0001';
+    elsif c = 'god:god_record_append_only' then
+      raise exception 'ERR_FORBIDDEN: [god:god_record_append_only] A GOD record entry is never changed or deleted, also not by a GOD act.' using errcode = 'P0001';
+    end if;
+    -- the caller's value after a fixed phrase, so it never takes the error's place (review round 7, L4)
     if not exists (select 1 from god_rule_texts() rt where rt.code = c) then
-      raise exception 'ERR_UNPROCESSABLE: % is not a declared rule code', c using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: the rule code % is not declared', c using errcode = 'P0001';
     end if;
   end loop;
   -- the subject: of the operation's kind, its digest as the holder saw it
   if op.subject_kind is not null and p_subject_kind is distinct from op.subject_kind then
-    raise exception 'ERR_UNPROCESSABLE: % acts on a record of kind %', p_operation, op.subject_kind using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: the operation % acts on a record of kind %', p_operation, op.subject_kind using errcode = 'P0001';
   end if;
   -- a delete names a record: the installation and a job route are none (review round 1, L2)
   if op.change = 'delete' and p_subject_kind in ('installation', 'job_route') then
-    raise exception 'ERR_UNPROCESSABLE: % deletes a record; the installation and a scheduled job are no record', p_operation using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: the operation % deletes a record; the installation and a scheduled job are no record', p_operation using errcode = 'P0001';
   end if;
   -- no act changes or deletes a holding's or the owner's record, or the people and agents they name (review round 1, M2). Interim
   -- and fail-closed, pending an analyst decision between REQ-GOD-05 and REQ-GOD-01 (god_owner_record_kinds)
@@ -9443,7 +9447,7 @@ begin
   end if;
   -- an operation on the actor's own record (no id argument on users): its subject is the holder (DEC-385 S2)
   if p_subject_kind = 'users' and op.id_arg is null and p_subject_id is distinct from p_actor::text then
-    raise exception 'ERR_UNPROCESSABLE: % acts on its actor''s own record; name the holder as its subject', p_operation using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: the operation % acts on its actor''s own record; name the holder as its subject', p_operation using errcode = 'P0001';
   end if;
   -- the arguments: the operation's own parameters, never its actor, its request, its subject, its kind or a fixed argument
   if jsonb_typeof(v_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the arguments are an object' using errcode = 'P0001'; end if;
@@ -9452,7 +9456,7 @@ begin
     if k in ('p_actor', 'p_request_id', coalesce(op.id_arg, ''), coalesce(op.kind_arg, '')) or coalesce(v_fixed ? k, false) or op.fn is null
        or not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = 'public' and p.proname = op.fn and k = any(p.proargnames)) then
-      raise exception 'ERR_UNPROCESSABLE: % is not an argument of %', k, p_operation using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: the argument % is not one of %', k, p_operation using errcode = 'P0001';
     end if;
   end loop;
   -- an override names the rule it records among the act's codes (review round 3, L3); record_override checks it again when applied

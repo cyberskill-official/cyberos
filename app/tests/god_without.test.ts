@@ -130,7 +130,7 @@ describe("create_project on the installation (DEC-385 S2)", () => {
     await withRollback(db, async () => {
       for (const [kind, id] of [[GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID], ["job_route", "/api/v1/jobs/notices"]])
         expect(await refused(() => rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), kind, id, "0".repeat(64), JSON.stringify({}), null, null, holder, rid()])))
-          .toMatch(/^ERR_UNPROCESSABLE: god_delete deletes a record; the installation and a scheduled job are no record/);
+          .toMatch(/^ERR_UNPROCESSABLE: the operation god_delete deletes a record; the installation and a scheduled job are no record/);
     });
   });
 });
