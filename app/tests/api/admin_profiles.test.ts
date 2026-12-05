@@ -104,7 +104,7 @@ describe("S adds a cloud profile (AC-75, REQ-KEY-11)", () => {
     expect(String(rpc)).toMatch(/only a cloud profile names an adapter and an endpoint/);
     const est = await state.db!.query(`select add_catalog_profile('local-z', 'ollama', 'local', 'm', null, 'T2', 'r', $1, now(), null, null, 0.05, $2, $3) as r`,
       ["c".repeat(64), U.stephen, randomUUID()]).catch((e: Error) => e);
-    expect(String(est)).toMatch(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: estimate_not_cloud/);
+    expect(String(est)).toMatch(/ERR_UNPROCESSABLE: \[core:estimate_not_cloud\] This is refused because only a cloud profile takes an estimated cost per request\. .* Detail: estimate_not_cloud/);
     expect(await row(r.body.profile_id)).toMatchObject({ paid: false, est_cost_usd: "0.0000" });   // a workstation entry stays unpaid (0100)
   });
 });

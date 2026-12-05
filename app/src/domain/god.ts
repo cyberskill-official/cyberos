@@ -200,14 +200,20 @@ export const GOD_CORE_CODES = {
   maintenance: "A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it.",
   // T-GOD02-04b (migration god_core_guards): the core's other rule refusals, each "This is refused because ..." and what the person
   // can do (DEC-385 S3). The raise writes the sentence, then `Detail:` and its former words.
-  record_immutable: "This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead.",
+  record_immutable: "This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead.",
   range_ended_once: "This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.",
-  evaluation_missing: "This is refused because a profile is enabled only with its evaluation record. Add the profile to the catalog again with its evaluation.",
+  evaluation_missing: "This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation.",
   conditions_not_confirmed: "This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them.",
   statement_not_confirmed: "This is refused because members' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it.",
   answerable_not_admitted: "This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.",
   identity_retired: "This is refused because this agent or service identity is retired, and a retired identity is never used again. Register a new identity instead.",
   not_project_reader: "This is refused because only a current member of the project or a GOD holder reads the project's entries in the GOD record. Ask the organization owner to add you to the project.",
+  // review round 1, M1: add_catalog_profile's checks of values the profiles table could store (REQ-GOD-05)
+  catalog_entry_incomplete: "This is refused because a catalog entry is added only with a name and a model id. Give both.",
+  workstation_runtime: "This is refused because a workstation profile runs on lmstudio or ollama. Choose one of them, or name a cloud adapter and its endpoint.",
+  workstation_route_local: "This is refused because a workstation profile's route class is local. Choose the local route class.",
+  estimate_not_cloud: "This is refused because only a cloud profile takes an estimated cost per request. Leave the estimate empty for a workstation profile.",
+  tier_not_allowed: "This is refused because a profile's tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);

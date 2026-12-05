@@ -26,7 +26,18 @@
 -- TRUNCATE            names no single row, so forbid_truncate asks with no id, which god_set_aside always answers no.
 -- the act functions   propose_god_act, approve_god_act, cancel_god_act, god_act_view, god_subject_digest, grant_god and
 --                     create_direction_token: only their input shapes and records that do not exist are sorted here; their
---                     permission, state and staleness refusals that carry no code yet stay as they were.
+--                     permission, state and staleness refusals that carry no code yet stay as they were. create_direction_token's
+--                     two coded refusals (core:not_admitted, core:not_owner) are asked of god_set_aside like any other, as AC-89
+--                     requires.
+-- the owner's records  god_owner_record_kinds (0150) lists users, service_identities, service_credentials, org_admins and
+--                     god_holders: while that interim block stands, god_run_operation refuses an act whose operation changes or
+--                     deletes one of them, so the wraps of admit_user, end_admission, retire_service_identity and
+--                     rotate_service_credential, and core:identity_retired, cannot be reached through the act path; they are
+--                     tested with a fixture act. range_end_guard asks god_set_aside for none of these tables (god_holders,
+--                     org_admins).
+-- add_catalog_profile a value the profiles table could store is checked by a rule (REQ-GOD-05): the name and model id, a
+--                     workstation's runtime, route class and estimate, the tier and the evaluation record each carry a core
+--                     rule code, asked on the installation.
 -- god_rule_texts      every rule code a GOD act names, now with the new core codes (god.ts godRuleCodes, tested equal).
 -- Without an applying act every refusal stays as it is (REQ-GOD-11): god_set_aside answers no outside an act applying in this
 -- transaction.
@@ -59,14 +70,19 @@ language sql immutable set search_path = public as $$
     ('core:not_owner', 'Only the organization owner does this.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:not_admitted', 'Only an admitted person does this.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:maintenance', 'A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('core:record_immutable', 'This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:record_immutable', 'This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:range_ended_once', 'This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('core:evaluation_missing', 'This is refused because a profile is enabled only with its evaluation record. Add the profile to the catalog again with its evaluation.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:evaluation_missing', 'This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:conditions_not_confirmed', 'This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:statement_not_confirmed', 'This is refused because members'' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:answerable_not_admitted', 'This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:identity_retired', 'This is refused because this agent or service identity is retired, and a retired identity is never used again. Register a new identity instead.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:not_project_reader', 'This is refused because only a current member of the project or a GOD holder reads the project''s entries in the GOD record. Ask the organization owner to add you to the project.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:catalog_entry_incomplete', 'This is refused because a catalog entry is added only with a name and a model id. Give both.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:workstation_runtime', 'This is refused because a workstation profile runs on lmstudio or ollama. Choose one of them, or name a cloud adapter and its endpoint.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:workstation_route_local', 'This is refused because a workstation profile''s route class is local. Choose the local route class.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:estimate_not_cloud', 'This is refused because only a cloud profile takes an estimated cost per request. Leave the estimate empty for a workstation profile.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:tier_not_allowed', 'This is refused because a profile''s tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('connector:pair_person_only', 'Only a person pairs a workstation; an agent or service identity is its own connector.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('job:scheduler_only', 'Only the scheduler runs a scheduled job.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('inference:identity_unattested', 'A job that needs an attested workstation never runs on an agent or service identity.', 'What the act lets through stays recorded; this act does not undo it.')
@@ -571,7 +587,7 @@ begin
   v_resp := replay(p_request_id, 'add_catalog_profile', p_actor); if v_resp is not null then return v_resp; end if;
   if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [core:not_owner] only the organization owner adds a catalog entry (U-04)' using errcode = 'P0001'; end if; end if;
   if coalesce(btrim(p_name), '') = '' or coalesce(btrim(p_model_id), '') = '' then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a catalog entry needs a name and a model id' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:catalog_entry_incomplete', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:catalog_entry_incomplete] This is refused because a catalog entry is added only with a name and a model id. Give both. Detail: a catalog entry needs a name and a model id' using errcode = 'P0001'; end if; end if;
   if p_adapter is not null or p_endpoint is not null then   -- REQ-KEY-11: the adapter, and an HTTPS endpoint on its provider's host (0114)
     if p_route_class is distinct from 'cloud' then
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: only a cloud profile names an adapter and an endpoint' using errcode = 'P0001'; end if;
@@ -588,16 +604,16 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: estimate_required: a cloud profile needs its estimated cost per request in USD, above zero (DEC-318)' using errcode = 'P0001'; end if;
   else   -- a workstation entry, as 0100
     if p_runtime is null or p_runtime not in ('lmstudio', 'ollama') then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: runtime must be lmstudio or ollama for a workstation profile (a cloud profile names its adapter and endpoint)' using errcode = 'P0001'; end if;
+      if not god_set_aside('core:workstation_runtime', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:workstation_runtime] This is refused because a workstation profile runs on lmstudio or ollama. Choose one of them, or name a cloud adapter and its endpoint. Detail: runtime must be lmstudio or ollama for a workstation profile (a cloud profile names its adapter and endpoint)' using errcode = 'P0001'; end if; end if;
     if p_route_class is distinct from 'local' then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: route class must be local for a workstation runtime' using errcode = 'P0001'; end if;
+      if not god_set_aside('core:workstation_route_local', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:workstation_route_local] This is refused because a workstation profile''s route class is local. Choose the local route class. Detail: route class must be local for a workstation runtime' using errcode = 'P0001'; end if; end if;
     if p_est_cost_usd is not null then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: estimate_not_cloud: only a cloud profile takes an estimated cost per request' using errcode = 'P0001'; end if;
+      if not god_set_aside('core:estimate_not_cloud', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:estimate_not_cloud] This is refused because only a cloud profile takes an estimated cost per request. Leave the estimate empty for a workstation profile. Detail: estimate_not_cloud: only a cloud profile takes an estimated cost per request' using errcode = 'P0001'; end if; end if;
   end if;
   if p_tier is null or p_tier not in ('T1', 'T2') then   -- DEC-019: T2 for protected content, T1 for synthetic fixtures; T0 never, T3 reserved
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: tier must be T1 or T2 (DEC-019)' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:tier_not_allowed', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:tier_not_allowed] This is refused because a profile''s tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2. Detail: tier must be T1 or T2 (DEC-019)' using errcode = 'P0001'; end if; end if;
   if coalesce(btrim(p_evaluation_ref), '') = '' or p_evaluation_sha256 is null or p_evaluation_sha256 !~ '^[0-9a-f]{64}$' or p_evaluated_at is null then
-    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a catalog entry needs its evaluation record: report path, its SHA-256 and the evaluation date (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:evaluation_missing', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation. Detail: a catalog entry needs its evaluation record: report path, its SHA-256 and the evaluation date (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if; end if;
   if exists (select 1 from profiles where name = p_name) then raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: a profile with this name exists' using errcode = 'P0001'; end if;
   begin
     insert into profiles (name, runtime, route_class, model_id, model_digest, tier, evaluation_ref, evaluation_sha256, evaluated_at, adapter, endpoint,
@@ -629,7 +645,7 @@ begin
   select enabled into v_prev from profiles where id = p_profile for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such profile' using errcode = 'P0001'; end if;
   if p_enabled and exists (select 1 from profiles where id = p_profile and evaluation_sha256 is null) then
-    if not god_set_aside('core:evaluation_missing', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is enabled only with its evaluation record. Add the profile to the catalog again with its evaluation. Detail: this profile has no evaluation record; add it to the catalog with its evaluation (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:evaluation_missing', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation. Detail: this profile has no evaluation record; add it to the catalog with its evaluation (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if;
   end if;
   if p_enabled and p_conditions_sha256 is distinct from v_sha then
     if not god_set_aside('core:conditions_not_confirmed', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:conditions_not_confirmed] This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them. Detail: confirm the D-022 conditions as currently shown (no provider training, retention of 30 days or less) to enable a profile; reload the page if they changed' using errcode = 'P0001'; end if;
@@ -2059,7 +2075,7 @@ begin
   -- the row is the subject: an act naming core:record_immutable for this table's row lets this one change through (ADR-016 point 4)
   v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:record_immutable', tg_table_name::text, to_jsonb(old) ->> 'id'); end if;
     if not v_aside then
-    raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead. Detail: % rows are immutable', tg_table_name using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead. Detail: % rows are immutable', tg_table_name using errcode = 'P0001';
   end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
@@ -2080,7 +2096,7 @@ begin
   -- god_set_aside always answers no (open question b of T-GOD02-04b's delivery)
   v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:record_immutable', tg_table_name::text, null::text); end if;
     if not v_aside then
-    raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead. Detail: % rows are immutable; TRUNCATE is refused', tg_table_name using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead. Detail: % rows are immutable; TRUNCATE is refused', tg_table_name using errcode = 'P0001';
   end if;
   return null;
 end $function$;
@@ -2092,19 +2108,20 @@ CREATE OR REPLACE FUNCTION public.range_end_guard()
 AS $function$
 declare v_aside boolean := false; v_cols text[] := tg_argv[0:tg_nargs - 1]; c text; o jsonb; n jsonb;
 begin
+  -- the owner's records (god_holders, org_admins) are never set aside here, while the interim block of god_owner_record_kinds stands
   if tg_op = 'DELETE' then
-    v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:record_immutable', tg_table_name::text, to_jsonb(old) ->> 'id'); end if;
-    if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead. Detail: % rows are immutable', tg_table_name using errcode = 'P0001'; end if;
+    v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if tg_table_name::text <> all(god_owner_record_kinds()) then v_aside := god_set_aside('core:record_immutable', tg_table_name::text, to_jsonb(old) ->> 'id'); end if; end if;
+    if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead. Detail: % rows are immutable', tg_table_name using errcode = 'P0001'; end if;
     return old;   -- set aside: the row goes, and the range checks below are about an update
   end if;
   if (to_jsonb(new) - v_cols) is distinct from (to_jsonb(old) - v_cols) then
-    v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:range_ended_once', tg_table_name::text, to_jsonb(old) ->> 'id'); end if;
+    v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if tg_table_name::text <> all(god_owner_record_kinds()) then v_aside := god_set_aside('core:range_ended_once', tg_table_name::text, to_jsonb(old) ->> 'id'); end if; end if;
     if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:range_ended_once] This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead. Detail: % rows are immutable; a range is only ever ended, once', tg_table_name using errcode = 'P0001'; end if;
   end if;
   foreach c in array v_cols loop
     o := to_jsonb(old) -> c; n := to_jsonb(new) -> c;
     if o is distinct from n and (jsonb_typeof(o) <> 'null' or jsonb_typeof(n) = 'null') then
-      v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:range_ended_once', tg_table_name::text, to_jsonb(old) ->> 'id'); end if;
+      v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if tg_table_name::text <> all(god_owner_record_kinds()) then v_aside := god_set_aside('core:range_ended_once', tg_table_name::text, to_jsonb(old) ->> 'id'); end if; end if;
     if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:range_ended_once] This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead. Detail: % rows are immutable; a range is only ever ended, once (% refused)', tg_table_name, c using errcode = 'P0001'; end if;
     end if;
   end loop;
@@ -2120,12 +2137,12 @@ declare v_aside boolean := false;
 begin
   if tg_op = 'DELETE' then
     v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:record_immutable', 'objects', to_jsonb(old) ->> 'sha256'); end if;
-    if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead. Detail: objects rows are immutable' using errcode = 'P0001'; end if;
+    if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead. Detail: objects rows are immutable' using errcode = 'P0001'; end if;
     return old;
   end if;
   if (to_jsonb(new) - 'mirror_status') is distinct from (to_jsonb(old) - 'mirror_status') then
     v_aside := false; if coalesce(current_setting('cyberos.god_act', true), '') <> '' then v_aside := god_set_aside('core:record_immutable', 'objects', to_jsonb(old) ->> 'sha256'); end if;
-    if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead. Detail: objects rows are immutable; only its mirror status changes' using errcode = 'P0001'; end if;
+    if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead. Detail: objects rows are immutable; only its mirror status changes' using errcode = 'P0001'; end if;
   end if;
   return new;
 end $function$;

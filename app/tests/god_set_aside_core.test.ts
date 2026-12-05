@@ -38,6 +38,14 @@ async function refusedAlways(code: string, kind: string, id: string, call: () =>
   await run(async () => { await expect(call()).rejects.toThrow(re); }, [["C-26"], kind, id]);
 }
 
+/** The same for a status-form refusal, `{status: 'refused', reason: code}`. */
+async function refusedAlwaysStatus(code: string, kind: string, id: string, call: () => Promise<unknown>) {
+  const refused = { status: "refused", reason: code };
+  await run(async () => { expect(await call()).toEqual(refused); });
+  await run(async () => { expect(await call()).toEqual(refused); }, [[code], kind, randomUUID()]);
+  await run(async () => { expect(await call()).toEqual(refused); }, [["C-26"], kind, id]);
+}
+
 const condSha = async () => (await one<{ s: string }>(`select encode(sha256(convert_to(profile_conditions(), 'UTF8')), 'hex') as s`)).s;
 const keysSha = async () => (await one<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`)).s;
 const workstationProfile = async (evaluated: boolean) => (await one<{ id: string }>(
@@ -54,8 +62,9 @@ const identity = async (actor = U.stephen) => (await one<{ r: { identity_id: str
 describe("the core's new rule codes are declared and asked of god_set_aside (DEC-385 S3; T-GOD02-04b)", () => {
   const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance"].includes(c));
   it("each is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
-    expect(added.sort()).toEqual(["answerable_not_admitted", "conditions_not_confirmed", "evaluation_missing", "identity_retired",
-      "not_project_reader", "range_ended_once", "record_immutable", "statement_not_confirmed"]);
+    expect(added.sort()).toEqual(["answerable_not_admitted", "catalog_entry_incomplete", "conditions_not_confirmed", "estimate_not_cloud",
+      "evaluation_missing", "identity_retired", "not_project_reader", "range_ended_once", "record_immutable", "statement_not_confirmed",
+      "tier_not_allowed", "workstation_route_local", "workstation_runtime"]);
     const rows = await q<{ code: string; sentence: string }>(`select code, sentence from god_rule_texts()`);
     for (const c of added) {
       const sentence = GOD_CORE_CODES[c as keyof typeof GOD_CORE_CODES];
@@ -135,6 +144,28 @@ describe("each rule code of the core's guards is set aside in a fixture act and 
     await refusedAlways("core:identity_retired", "service_identities", id, rotate);
     await run(async () => { await rotate(); }, [["core:identity_retired"], "service_identities", id]);
   });
+  it("add_catalog_profile's rule codes, each a value the profiles table could store, asked on the installation (review round 1, M1)", async () => {
+    type Entry = { runtime: string; route: string; model: string; tier: string | null; ref: string; est: number | null };
+    const base: Entry = { runtime: "ollama", route: "local", model: "m-1", tier: "T1", ref: "evaluations/m-1.md", est: null };
+    const add = (o: Partial<Entry>) => async () => {
+      const e = { ...base, ...o };
+      return (await one<{ r: { status: string } }>(`select add_catalog_profile($1, $2, $3, $4, null, $5, $6, $7, now(), null, null, $8, $9, $10) as r`,
+        [`p-${randomUUID()}`, e.runtime, e.route, e.model, e.tier, e.ref, "a".repeat(64), e.est, U.stephen, randomUUID()])).r;
+    };
+    await run(async () => { expect((await add({})()).status).toBe("added"); });
+    const cases: [string, Partial<Entry>][] = [
+      ["core:catalog_entry_incomplete", { model: " " }],
+      ["core:workstation_runtime", { runtime: "vllm" }],
+      ["core:workstation_route_local", { route: "cloud" }],
+      ["core:estimate_not_cloud", { est: 0.05 }],
+      ["core:tier_not_allowed", { tier: "T0" }],
+      ["core:evaluation_missing", { ref: "" }],
+    ];
+    for (const [code, o] of cases) {
+      await refusedAlways(code, "installation", INSTALLATION, add(o));
+      await run(async () => { expect((await add(o)()).status, code).toBe("added"); }, [[code], "installation", INSTALLATION]);
+    }
+  });
   it("core:not_project_reader (god_entries_for_project): still answered not found without an act", async () => {
     const read = () => q(`select god_entries_for_project($1, $2)`, [project, U.outsider]);
     await refusedAlways("core:not_project_reader", "projects", project, read);
@@ -163,14 +194,40 @@ describe("the codes declared before T-GOD02-04b are asked of god_set_aside where
     const person = randomUUID();
     await q(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [person, `p-${person.slice(0, 8)}@example.test`]);
     const end = async () => (await one<{ r: { status: string; reason?: string } }>(`select end_admission($1, 'fixture', $2, $3) as r`, [person, U.demo, randomUUID()])).r;
-    await run(async () => { expect(await end()).toEqual({ status: "refused", reason: "core:not_owner" }); });
-    await run(async () => { expect(await end()).toEqual({ status: "refused", reason: "core:not_owner" }); }, [["core:not_owner"], "users", randomUUID()]);
+    await refusedAlwaysStatus("core:not_owner", "users", person, end);
     await run(async () => { expect((await end()).status).not.toBe("refused"); }, [["core:not_owner"], "users", person]);
     const p = await cloudProfile();
     const save = async () => (await one<{ r: { status: string; reason?: string } }>(
       `select save_provider_key($1, $2, 'organization', 'Y2lwaGVy', 'bm9uY2U=', 1, $3, $4) as r`, [randomUUID(), p, U.pending, randomUUID()]).catch((e: Error) => ({ r: { status: "raised", reason: e.message } }))).r;
-    await run(async () => { expect(await save()).toEqual({ status: "refused", reason: "core:not_admitted" }); });
+    await refusedAlwaysStatus("core:not_admitted", "profiles", p, save);
     // not admitted set aside, the organization slot still needs the owner: core:not_owner, its own rule
     await run(async () => { expect(await save()).toEqual({ status: "refused", reason: "core:not_owner" }); }, [["core:not_admitted"], "profiles", p]);
+  });
+});
+
+describe("read_module_events and the owner's records (review round 1, M2 and L2)", () => {
+  // read_module_events is no GOD operation (god.ts GOD_OPERATIONS), so no real act reaches its wraps: they are tested with a
+  // fixture act, as the other wraps no act reaches yet are
+  const read = (reader: string) => () => q(`select * from read_module_events($1, 0, 10)`, [reader]);
+  it("module:stream_not_permitted: no module permits a reader, unless an act names it on the installation", async () => {
+    await refusedAlways("module:stream_not_permitted", "installation", INSTALLATION, read("sdd"));
+    await run(async () => { expect(await read("sdd")()).toHaveLength(0); }, [["module:stream_not_permitted"], "installation", INSTALLATION]);
+  });
+  it("module:module_off: a reader that is a module switched off reads nothing, unless an act names it on the installation", async () => {
+    const off = () => q(`select set_module_state('evolve', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+    const STREAM = "module:stream_not_permitted";
+    await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:stream_not_permitted\]/); });
+    // the stream refusal set aside, the module's own refusal stands: with an act on another subject and with one naming another code
+    await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:evolve:off\]/); }, [[STREAM], "installation", INSTALLATION]);
+    await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:/); }, [[STREAM, "module:module_off"], "installation", randomUUID()]);
+    await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:evolve:off\]/); }, [[STREAM, "C-26"], "installation", INSTALLATION]);
+    await run(async () => { await off(); expect(await read("evolve")()).toHaveLength(0); }, [[STREAM, "module:module_off"], "installation", INSTALLATION]);
+  });
+  it("range_end_guard asks god_set_aside for no owner record (god_owner_record_kinds): an act naming the row does not let it through", async () => {
+    const row = await one<{ id: string }>(`select id from org_admins where effective_to is null limit 1`);
+    const del = () => q(`delete from org_admins where id = $1`, [row.id]);
+    const rewrite = () => q(`update org_admins set effective_from = effective_from - interval '1 second' where id = $1`, [row.id]);
+    await run(async () => { await expect(del()).rejects.toThrow(/\[core:record_immutable\]/); }, [["core:record_immutable"], "org_admins", row.id]);
+    await run(async () => { await expect(rewrite()).rejects.toThrow(/\[core:range_ended_once\]/); }, [["core:range_ended_once"], "org_admins", row.id]);
   });
 });
