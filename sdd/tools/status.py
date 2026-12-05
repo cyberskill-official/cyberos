@@ -1192,6 +1192,48 @@ def key_at(commit):
     enf = data.get("enforcement", {})
     v = enf.get("god_risks_from_dec", 0) if isinstance(enf, dict) else None
     return v if type(v) is int else None
+_kit_off_blob = {}
+def kit_off_blob(oid):
+    """True when the sdd.toml blob `oid` turns the kit off, read as review_evidence.kit_state reads a configuration: [kit]
+    off = true (sdd_config.kit_off) in a file sdd_config loads with no problem; anything else is on."""
+    if oid not in _kit_off_blob:
+        off, raw = False, git("cat-file", "blob", oid, raw=True)
+        if raw is not None:
+            import tempfile
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    p = Path(d) / "sdd.toml"; p.write_bytes(raw)
+                    cfg, problems = sdd_config.load(p)
+                off = sdd_config.kit_off(cfg) and not (problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0])
+            except Exception:
+                off = False
+        _kit_off_blob[oid] = off
+    return _kit_off_blob[oid]
+def kit_on_base(base):
+    """(commit, None): `base` when the kit is on there, else the nearest commit of `base`'s first-parent line where it is
+    on (a commit without sdd.toml counts as on, as for kit_state); (None, why) when that line has none (review round 20,
+    M-1: rows merged while the kit was off are judged when it is turned on, REQ-KITOFF-04)."""
+    if not CONFIG_REL: return base, None
+    def off(c):
+        s = f"{c}:{CONFIG_REL}"
+        if not exists(s): return False
+        oid = _oids.get(s) or git("rev-parse", "--verify", "-q", s)
+        return kit_off_blob(oid) if oid else False
+    if not off(base): return base, None
+    line = git("rev-list", "--first-parent", base)
+    if line is None: return None, "its first-parent line cannot be read"
+    commits = line.split()
+    prefetch(f"{c}:{CONFIG_REL}" for c in commits)
+    for c in commits:
+        if not off(c): return c, None
+    last = commits[-1] if commits else base
+    sf = git("rev-parse", "--git-path", "shallow")
+    try: shallow = set((ROOT / sf).read_text(encoding="utf-8").split()) if sf else set()
+    except OSError: shallow = set()
+    if last in shallow:
+        return None, (f"its first-parent line ends at the shallow boundary {last[:12]} with the kit still off (fetch the full"
+                      " history)")
+    return None, f"the kit is off at {last[:12]}, where its first-parent line begins: it was off since the line began"
 GOD_CREATION = False   # a push run creating the working branch with the key off: nothing to judge (review round 14)
 def god_base():
     """(commit, found, working branch) of the base GOD rows and the key are judged against (see 8c); commit None when
@@ -1200,6 +1242,22 @@ def god_base():
     head = git("rev-parse", "--verify", "-q", "HEAD^{commit}")
     if not head: return None, False, WK
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
+    def kit_back(b):
+        # review round 20, M-1: whatever run kind computed the base, a base with the kit off already holds the lines merged
+        # while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); they are judged
+        # against the nearest commit of the base's first-parent line with the kit on (REQ-KITOFF-04)
+        if not b: return b
+        on, why = kit_on_base(b)
+        if on is None:
+            fail(f"the kit is off ([kit] off = true in {CONFIG_REL}) at the base {b[:12]} that GOD rows and"
+                 f" enforcement.god_risks_from_dec are judged against, and no commit of its first-parent line has it on ({why}):"
+                 " the lines merged while it was off cannot be judged (REQ-KITOFF-04, C-32 v0.11)")
+            return b
+        if on != b:
+            print(f"the kit is off at the base {b[:12]}: GOD rows and enforcement.god_risks_from_dec are judged against"
+                  f" {on[:12]}, the nearest commit of its first-parent line with the kit on, so the lines merged while it was"
+                  " off are judged now (REQ-KITOFF-04)")
+        return on
     base, found, reported = None, False, None
     if CI_EVENT == "pull_request":   # the gate's merge ref: the base branch's tip is its first parent
         parents = (git("rev-list", "--parents", "-n", "1", head) or "").split()[1:]
@@ -1253,6 +1311,7 @@ def god_base():
     if base is None:   # a local run (and any other CI event): the merge-base with the working branch
         base = merge_base_of(WK)
         found = bool(base)
+    base = kit_back(base)
     wk, probe = WK, base or head   # no base: HEAD's committed sdd.toml, never the working tree's alone
     where = f"{'the base ' if base else 'HEAD '}{probe[:12]}"
     raw = branch_at(probe)
@@ -1283,7 +1342,7 @@ def god_base():
              " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
         wk = at_base
         if CI_EVENT not in ("pull_request", "push"):
-            base = merge_base_of(wk); found = bool(base)
+            base = merge_base_of(wk); found = bool(base); base = kit_back(base)
     if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
         # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
         # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does

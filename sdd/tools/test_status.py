@@ -3149,6 +3149,63 @@ class StatusCheck(unittest.TestCase):
                 with self.subTest("the key 0 at HEAD, set above 0 earlier on its line: fails"):
                     self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
 
+    def test_god_lines_merged_while_the_kit_was_off_are_judged_when_it_is_turned_on(self):   # review round 20, M-1 (offgap.py)
+        """REQ-KITOFF-04: A adopts the key, B1 turns the kit off ([kit] off = true), B2 adds a GOD row holding a non-ASCII
+        character while it is off (its own run passes without checking), C turns it on. The push of C (before = B2) and a
+        pull request whose merge ref's first parent is B2 judge against A, the nearest commit of the base's first-parent
+        line with the kit on, and fail on B2's row; with no such commit (the line begins at B1, or a shallow boundary there)
+        the run fails closed, naming the reason."""
+        cfg = self.root / "sdd/sdd.toml"
+        bad = r"holds 'override:' and the non-ASCII character U\+00A7"
+        moved = r"the kit is off at the base [0-9a-f]{12}: GOD rows and enforcement\.god_risks_from_dec are judged against [0-9a-f]{12}"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+            on = cfg.read_text(encoding="utf-8")
+            cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
+            self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            self.analyst_session(f"**Fixture, § 7.** override:C-11 subject:{'e' * 40} {self.RISKS_TEXT}", hour="11")
+            self.commit(g, "B2: a GOD row merged while the kit is off"); b2 = g("rev-parse", "HEAD")
+            cfg.write_text(on, encoding="utf-8")
+            self.commit(g, "C: the kit on", "sdd/sdd.toml"); c = g("rev-parse", "HEAD")
+            with self.working_branch_at(g, c):
+                with self.subTest("the push that turns the kit on (before = B2)"):
+                    code, out = run(self.root, self.gate("push", before=b2))
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, bad); self.assertRegex(out, moved)
+                    self.assertIn(f"judged against {a[:12]}", out)
+                with self.subTest("a push from B1, where the kit is already off, to C (before = B1)"):
+                    code, out = run(self.root, self.gate("push", before=b1))
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, bad); self.assertIn(f"judged against {a[:12]}", out)
+                with self.subTest("a pull request whose merge ref's first parent is B2"):
+                    g("checkout", "-q", "--detach", b2)
+                    try:
+                        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", c)
+                        self.assertEqual(g("rev-parse", "HEAD^1"), b2)
+                        code, out = run(self.root, self.gate("pull_request"))
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, bad); self.assertIn(f"judged against {a[:12]}", out)
+                    finally:
+                        g("checkout", "-q", "-f", "feat/god-row-fixture")
+                none = r"FAIL — the kit is off \(\[kit\] off = true in sdd/sdd\.toml\) at the base [0-9a-f]{12} .*no commit of its first-parent line has it on \("
+                with self.subTest("no commit with the kit on: the line begins at B1"):
+                    g("replace", "--graft", b1)
+                    try:
+                        self.assertFailsIn(none + rf"the kit is off at {b1[:12]}, where its first-parent line begins", self.gate("push", before=b2))
+                    finally:
+                        g("replace", "-d", b1)
+                with self.subTest("no commit with the kit on: a shallow boundary at B1"):
+                    shallow = self.root / ".git/shallow"
+                    was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
+                    shallow.write_text((was or "") + b1 + "\n", encoding="utf-8")
+                    try:
+                        self.assertFailsIn(none + rf"its first-parent line ends at the shallow boundary {b1[:12]}", self.gate("push", before=b2))
+                    finally:
+                        if was is None: shallow.unlink()
+                        else: shallow.write_text(was, encoding="utf-8")
+
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
         0, so a working branch deleted and recreated at a commit before the adoption is seen while such a ref holds the

@@ -13,7 +13,7 @@ Python 3.10+, standard library only. Never touches the working repository's file
 
 The same file tests sdd_config.py's keys of constitution v0.11 (T-GOD02-07; AC-87, plan §6 row 87): `[roles] agent_account`,
 empty or a GitHub login that `[review] approval_optional_authors` lists, and `[enforcement] god_risks_from_dec`, 0 (off)
-by default, read with tomllib and with the subset parser.
+by default, read with tomllib (where it exists) and with the subset parser.
 """
 import base64, copy, os, re, shutil, sys, tempfile, unittest
 from pathlib import Path
