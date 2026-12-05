@@ -3492,7 +3492,7 @@ class StatusCheck(unittest.TestCase):
                 code, out = push(b2, {"SDD_CHECK_NOW": "2099-01-05 10:00 +07"})
                 self.assertEqual(code, 1, out[-3000:])
                 self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+: {r} is dated 2099-01-03 10:05 \+0700, later than 2099-01-01 05:00 \+0000, its commit time, plus 24 hours")
-            with self.subTest("commits changing only README.md inside the span are skipped (L-4)"):
+            with self.subTest("commits changing only README.md since the key are skipped (L-4)"):
                 g("reset", "-q", "--hard", b1)
                 for k_ in range(5):
                     with open(self.root / "README.md", "a", encoding="utf-8") as f: f.write(f"\nline {k_}\n")
@@ -3501,7 +3501,50 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
                 code, out = push(b)
                 self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
-                self.assertIn("1 commit(s) merged while the kit was off judged as pushes (6 off, the rest change no record)", out)
+                self.assertIn("2 commit(s) since the key was set judged as pushes, the kit off at the base (7 in all, the rest change no record)", out)
+
+    def test_god_off_span_replay_takes_every_commit_since_the_key(self):   # review round 24 security, findings 1 and 2
+        """The replay takes every first-parent commit from the one that set the key, not only those next to an off state:
+        two commits with the kit on, pushed together with the next turn-off, are judged (finding 1). A record file that
+        exists but whose object id is unknown (the batch read failed, so the one-by-one fallback answered) never compares
+        equal to a missing one: a commit changing only sdd.toml is not skipped as changing no record (finding 2)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push(before, env=None):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, {**self.gate("push", before=before), **(env or {})})
+        with self.commit_clock(), self.fixture_branch() as g:
+            (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row0))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml")
+            on = cfg.read_text(encoding="utf-8")
+            cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            with self.subTest("C1 on, C2 an R1 break with the kit on, C3 off, pushed together, then D on: fails (finding 1)"):
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision", hour="11")
+                self.commit(g, "B2: a plain row while off")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C1: the kit on", "sdd/sdd.toml")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+                self.commit(g, "C2: the plain row edited, the kit on", "sdd/records/decisions.md"); c2 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "C3: the kit off again", "sdd/sdd.toml"); c3 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "D: the kit on", "sdd/sdd.toml")
+                code, out = push(c3)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {c2[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("the batch read of sdd.toml fails, the key 0 inside the span: fails the floor (finding 2)"):
+                g("reset", "-q", "--hard", b1)
+                self.set_enforcement(god_risks_from_dec=0); self.commit(g, "B2: the key 0 while off", "sdd/sdd.toml"); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B3: the key restored", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                # a git whose `cat-file --batch-check` fails when every spec it is given is sdd/sdd.toml at some commit, so the
+                # walk's existence answers come from the one-by-one fallback and the later batch for the records succeeds
+                real = shutil.which("git"); d = self.tmp / "fake-git-batch"; d.mkdir(exist_ok=True)
+                (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*)\n  in=$(cat)\n'
+                                       f'  if ! printf "%s\\n" "$in" | grep -qv ":sdd/sdd.toml$"; then exit 1; fi\n'
+                                       f'  printf "%s\\n" "$in" | exec "{real}" "$@";;\nesac\nexec "{real}" "$@"\n', encoding="utf-8")
+                (d / "git").chmod(0o755)
+                code, out = push(b3, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
 
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above

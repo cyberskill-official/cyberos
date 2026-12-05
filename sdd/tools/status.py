@@ -1683,11 +1683,12 @@ if GOD_RISKS and not GOD_CREATION:
     prg_rules(p_text, base_c, GOD_RISKS, cut)
     if GOD_OFF_FROM and base_c and was_set:
         # review rounds 23 and 24: the kit was off at the base, so pushes merged while it was off were never judged. Every
-        # first-parent commit of the base's line from the one that set the key on, at which the kit was off or off at its
-        # first parent, is judged now as its push would have been with the kit on: against its first parent, with the key
-        # as committed in it, the base holding the key after the commit that set it, rows dated no later than its commit
-        # time plus 24 hours. A turn-on no run saw at a tip therefore ends no span (M-1); a commit that changes none of the
-        # decision log, the progress log, its archive and sdd.toml is skipped (L-4) (REQ-KITOFF-04, C-32 v0.11)
+        # first-parent commit of the base's line from the one that set the key on is judged now as its push would have been
+        # with the kit on: against its first parent, with the key as committed in it, the base holding the key after the
+        # commit that set it, rows dated no later than its commit time plus 24 hours. Commits with the kit on are taken too,
+        # since the tool cannot know whether a run saw them at a tip: on commits pushed together with the next turn-off were
+        # never judged (M-1, security finding 1); a commit that changes none of the decision log, the progress log, its
+        # archive and sdd.toml is skipped (L-4) (REQ-KITOFF-04, C-32 v0.11)
         v0, c0 = was_set[0], was_set[1]
         line_ = kit_line(base_c)
         if line_ is None or c0 not in line_[0]:
@@ -1698,7 +1699,7 @@ if GOD_RISKS and not GOD_CREATION:
             i0 = commits_.index(c0)
             rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
             def parent_of(i): return commits_[i + 1] if i + 1 < len(commits_) else None
-            todo = [i for i in range(i0, -1, -1) if states_[i] or (i + 1 < len(states_) and states_[i + 1])]   # oldest first
+            todo = list(range(i0, -1, -1))   # oldest first
             paths = (rel_dec, rel_prg, CONFIG_REL, rel_arch)
             prefetch(f"{c}:{q}" for i in todo for c in (commits_[i], parent_of(i)) if c for q in paths)
             def sig(c):
@@ -1707,11 +1708,15 @@ if GOD_RISKS and not GOD_CREATION:
                 for q in paths:
                     s_ = f"{c}:{q}"
                     if s_ not in _objects: return object()   # unknown: counts as changed (fail closed)
+                    if _objects[s_] and s_ not in _oids:   # present, its id not batched (exists() fell back): never "missing"
+                        oid = git("rev-parse", "--verify", "-q", s_)
+                        if not oid: return object()
+                        _oids[s_] = oid
                     out.append(_oids.get(s_))
                 return tuple(out)
-            n_off = len(todo)
+            n_all = len(todo)
             todo = [i for i in todo if commits_[i] == c0 or sig(commits_[i]) != sig(parent_of(i))]
-            print(f"  {len(todo)} commit(s) merged while the kit was off judged as pushes ({n_off} off, the rest change no record)")
+            print(f"  {len(todo)} commit(s) since the key was set judged as pushes, the kit off at the base ({n_all} in all, the rest change no record)")
             ct = {}
             for k_ in range(0, len(todo), 500):
                 for ln in (git("show", "-s", "--format=%H %ct", *(commits_[i] for i in todo[k_:k_ + 500])) or "").split("\n"):
