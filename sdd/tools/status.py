@@ -111,6 +111,7 @@ def git(*args, raw=False, stdin=None):
 # objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
 # Never persisted; a ref (HEAD) is resolved once per run, like the rest of the run's view of the repository.
 _objects, _oids = {}, {}
+_fallback = set()   # specs exists() answered one by one: a False there may be a git error, not a missing object
 FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
 def prefetch(specs):
     new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
@@ -127,7 +128,8 @@ def prefetch(specs):
             if m: _oids[s] = m[1]
 def exists(spec):
     prefetch([spec])
-    if spec not in _objects: _objects[spec] = git("cat-file", "-e", spec) is not None   # batch failed: ask one by one
+    if spec not in _objects:   # batch failed: ask one by one
+        _objects[spec] = git("cat-file", "-e", spec) is not None; _fallback.add(spec)
     return _objects[spec]
 
 def sha256(b): return hashlib.sha256(b).hexdigest()
@@ -1294,10 +1296,10 @@ def god_base():
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
     def kit_back(b):
         # review rounds 20 and 24, M-1: whatever run kind computed the base, a base with the kit off already holds lines
-        # merged while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); every
-        # commit of its first-parent line since the key was set at which the kit was off, or off at its first parent, is
-        # replayed (REQ-KITOFF-04): a turn-on that no run saw at a tip (pushed or rebase-merged with the next turn-off)
-        # does not end the span
+        # merged while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); the
+        # commits of its first-parent line since the key was set are replayed (REQ-KITOFF-04, review round 25): each with
+        # the kit off as its own push, each maximal run of consecutive commits with the kit on as one push, so a turn-on
+        # that no run saw at a tip (pushed or rebase-merged with the next turn-off) does not end the span
         if not b: return b
         on, why = kit_on_base(b)
         if on is None:
@@ -1308,9 +1310,9 @@ def god_base():
                  " the lines merged while it was off cannot be judged (REQ-KITOFF-04, C-32 v0.11)")
             return b
         if on != b:
-            print(f"the kit is off at the base {b[:12]} (judged against {on[:12]} and earlier): each commit of its first-parent"
-                  " line since enforcement.god_risks_from_dec was set at which the kit was off, or off at its first parent,"
-                  " is judged as its push would have been with the kit on (REQ-KITOFF-04)")
+            print(f"the kit is off at the base {b[:12]} (judged against {on[:12]} and earlier): the commits of its first-parent"
+                  " line since enforcement.god_risks_from_dec was set are replayed, each with the kit off as its own push and"
+                  " each run of consecutive commits with the kit on as one push, as judged with the kit on (REQ-KITOFF-04)")
         return on
     base, found, reported = None, False, None
     if CI_EVENT == "pull_request":   # the gate's merge ref: the base branch's tip is its first parent
@@ -1682,13 +1684,17 @@ if GOD_RISKS and not GOD_CREATION:
                          f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
     prg_rules(p_text, base_c, GOD_RISKS, cut)
     if GOD_OFF_FROM and base_c and was_set:
-        # review rounds 23 and 24: the kit was off at the base, so pushes merged while it was off were never judged. Every
-        # first-parent commit of the base's line from the one that set the key on is judged now as its push would have been
-        # with the kit on: against its first parent, with the key as committed in it, the base holding the key after the
-        # commit that set it, rows dated no later than its commit time plus 24 hours. Commits with the kit on are taken too,
-        # since the tool cannot know whether a run saw them at a tip: on commits pushed together with the next turn-off were
-        # never judged (M-1, security finding 1); a commit that changes none of the decision log, the progress log, its
-        # archive and sdd.toml is skipped (L-4) (REQ-KITOFF-04, C-32 v0.11)
+        # review rounds 23 to 25: the kit was off at the base, so pushes merged while it was off were never judged. The
+        # first-parent commits of the base's line from the one that set the key on are replayed as pushes judged with the
+        # kit on: each commit with the kit off as its own push, and each maximal run of consecutive commits with the kit on
+        # as one push from the first parent of its first commit to its last (the push or pull request that passed its gate
+        # run with the kit on is not failed for a correction inside it, REQ-KITOFF-07; on commits pushed together with the
+        # next turn-off are still judged, M-1 and security finding 1). Each push is judged against the commit before it,
+        # with the key as committed at its last commit, the base holding the key once the commit that set it lies before
+        # it, rows dated no later than its last commit's time plus 24 hours (L-3); every commit after the one that set the
+        # key keeps the floor (L-2); a push whose commits change none of the decision log, the progress log, its archive and
+        # sdd.toml is skipped (L-4); a git read that fails fails the replay, never skips it (review round 25, L-b)
+        # (REQ-KITOFF-04, C-32 v0.11)
         v0, c0 = was_set[0], was_set[1]
         line_ = kit_line(base_c)
         if line_ is None or c0 not in line_[0]:
@@ -1699,9 +1705,26 @@ if GOD_RISKS and not GOD_CREATION:
             i0 = commits_.index(c0)
             rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
             def parent_of(i): return commits_[i + 1] if i + 1 < len(commits_) else None
-            todo = list(range(i0, -1, -1))   # oldest first
+            def read_at(c, rel_):
+                """The text of `rel_` at commit `c`: "" when `c` holds no such file, None when git cannot read it."""
+                ls = git("ls-tree", c, "--", rel_)
+                if ls is None: return None
+                if not ls: return ""
+                t = git("cat-file", "blob", f"{c}:{rel_}")
+                return None if t is None else lf(t)
+            def prg_text_at(c):
+                """{path: lines} of the progress log and its archive at `c`, None when git cannot read one of them."""
+                t = read_at(c, rel_prg); names = git("ls-tree", "-r", "--name-only", c, "--", rel_arch + "/")
+                if t is None or names is None: return None
+                out = {rel_prg: t.split("\n")}
+                for f_ in names.split("\n"):
+                    if re.fullmatch(re.escape(rel_arch) + r"/progress-\d{4}-\d\d\.md", f_):
+                        a = read_at(c, f_)
+                        if a is None: return None
+                        out[f_] = a.split("\n")
+                return out
             paths = (rel_dec, rel_prg, CONFIG_REL, rel_arch)
-            prefetch(f"{c}:{q}" for i in todo for c in (commits_[i], parent_of(i)) if c for q in paths)
+            prefetch(f"{c}:{q}" for i in range(i0, -1, -1) for c in (commits_[i], parent_of(i)) if c for q in paths)
             def sig(c):
                 if not c: return None
                 out = []
@@ -1712,35 +1735,54 @@ if GOD_RISKS and not GOD_CREATION:
                         oid = git("rev-parse", "--verify", "-q", s_)
                         if not oid: return object()
                         _oids[s_] = oid
+                    if not _objects[s_] and s_ in _fallback:   # "missing" from the fallback may be a git error: confirm it
+                        ls = git("ls-tree", c, "--", q)
+                        if ls is None or ls: return object()
                     out.append(_oids.get(s_))
                 return tuple(out)
-            n_all = len(todo)
-            todo = [i for i in todo if commits_[i] == c0 or sig(commits_[i]) != sig(parent_of(i))]
-            print(f"  {len(todo)} commit(s) since the key was set judged as pushes, the kit off at the base ({n_all} in all, the rest change no record)")
+            changed = {i: commits_[i] == c0 or sig(commits_[i]) != sig(parent_of(i)) for i in range(i0, -1, -1)}
+            for i in range(i0 - 1, -1, -1):   # review round 24, L-2: the floor, as each commit's check would have read it
+                if not changed[i]: continue
+                k = key_at(commits_[i])
+                if not k or k > v0:
+                    fail(f"commit {commits_[i][:12]}, replayed (the kit {'off' if states_[i] else 'on'} there): configuration:"
+                         f" enforcement.god_risks_from_dec = {k}, but commit {c0[:12]} set it to {v0}: once set it is never"
+                         f" switched off or moved later (C-32 v0.11, AC-87); DEC-{v0:03d} on stays checked")
+            units, i = [], i0   # (first, last) indices, oldest first: an off commit alone, a run of on commits together
+            while i >= 0:
+                j = i
+                if not states_[i]:
+                    while j - 1 >= 0 and not states_[j - 1]: j -= 1
+                units.append((i, j)); i = j - 1
+            n_all = len(units)
+            units = [(a, b) for a, b in units if any(changed[t] for t in range(a, b - 1, -1))]
+            print(f"  {len(units)} push(es) since the key was set replayed, the kit off at the base ({n_all} in all, the rest change no record)")
             ct = {}
-            for k_ in range(0, len(todo), 500):
-                for ln in (git("show", "-s", "--format=%H %ct", *(commits_[i] for i in todo[k_:k_ + 500])) or "").split("\n"):
+            tips = [commits_[b] for _, b in units]
+            for k_ in range(0, len(tips), 500):
+                for ln in (git("show", "-s", "--format=%H %ct", *tips[k_:k_ + 500]) or "").split("\n"):
                     if len(ln.split()) == 2 and ln.split()[1].isdigit():
                         ct[ln.split()[0]] = datetime.datetime.fromtimestamp(int(ln.split()[1]), datetime.timezone.utc)
-            def prg_text_at(c):
-                out = {rel_prg: (blob_at(c, rel_prg) or "").split("\n")}
-                for f_ in (git("ls-tree", "-r", "--name-only", c, "--", rel_arch + "/") or "").split("\n"):
-                    if re.fullmatch(re.escape(rel_arch) + r"/progress-\d{4}-\d\d\.md", f_): out[f_] = (blob_at(c, f_) or "").split("\n")
-                return out
-            for i in todo:
-                x, parent, keyed = commits_[i], parent_of(i), i < i0
-                fail_x = lambda s_, x=x: fail(f"commit {x[:12]}, merged while the kit was off: {s_}")
+            for a, b in units:
+                first, x, parent, keyed = commits_[a], commits_[b], parent_of(a), a < i0
+                who = (f"commit {x[:12]}, replayed (the kit {'off' if states_[b] else 'on'} there)" if a == b else
+                       f"commits {first[:12]}..{x[:12]}, replayed as one push (the kit on there)")
+                fail_x = lambda s_, who=who: fail(f"{who}: {s_}")
+                if x not in ct:
+                    fail_x(f"its commit time cannot be read (git show): the push cannot be judged (C-32 v0.11)"); continue
+                x_dec, p_dec, x_prg = read_at(x, rel_dec), read_at(parent, rel_dec) if parent else "", prg_text_at(x)
+                p_prg = prg_text_at(parent) if parent else {}
+                if x_dec is None or p_dec is None or x_prg is None or p_prg is None:
+                    fail_x(f"the records at {x[:12]} or at its base {(parent or '')[:12]} cannot be read (git): the push cannot be"
+                           " judged (C-32 v0.11)"); continue
                 k = key_at(x)
-                if keyed and (not k or k > v0):   # review round 24, L-2: the floor, as that push's check would have read it
-                    fail_x(f"configuration: enforcement.god_risks_from_dec = {k}, but commit {c0[:12]} set it to {v0}: once set it"
-                           f" is never switched off or moved later (C-32 v0.11, AC-87); DEC-{v0:03d} on stays checked")
-                if not k or k > v0: k = GOD_RISKS
-                now_x = min(CHECK_NOW, ct[x]) if x in ct else CHECK_NOW   # review round 24, L-3
-                x_dec = (blob_at(x, rel_dec) or "").split("\n")
-                dec_rules((blob_at(parent, rel_dec) or "").split("\n") if parent else None, x_dec, k, keyed, parent, fail_x,
+                if not k or k > v0: k = GOD_RISKS   # the floor failed above
+                now_x = min(CHECK_NOW, ct[x])   # review round 24, L-3
+                x_dec = x_dec.split("\n")
+                dec_rules(p_dec.split("\n") if parent else None, x_dec, k, keyed, parent, fail_x,
                           now_x, "its commit time" if now_x != CHECK_NOW else "the time of this run")
                 cut_x = next((when(ln.split("|")[2].strip()) for ln in x_dec if (m := DEC_START.match(ln)) and int(m[1]) >= k and ln.count("|") > 2), None)
-                prg_rules(prg_text_at(x), parent, k, cut_x, False, fail_x)
+                prg_rules(x_prg, parent, k, cut_x, False, fail_x)
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 

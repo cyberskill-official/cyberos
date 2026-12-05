@@ -3329,7 +3329,7 @@ class StatusCheck(unittest.TestCase):
                 self.commit(g, "B4: the plain row edited", "sdd/records/decisions.md"); b4 = g("rev-parse", "HEAD")
                 code, out = push_of_c(b4)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b4[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+                self.assertRegex(out, rf"FAIL — commit {b4[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
             g("reset", "-q", "--hard", start)
             for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
@@ -3350,7 +3350,7 @@ class StatusCheck(unittest.TestCase):
                     self.commit(g, f"B3: the plain row {case}", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
                     code, out = push_of_c(b3)
                     self.assertEqual(code, 1, out[-3000:])
-                    self.assertRegex(out, rf"FAIL — commit {b3[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+                    self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
             with self.subTest("a shallow boundary inside the span at a commit without sdd.toml: fails closed (L-2)"):
                 g("reset", "-q", "--hard", b1)
                 g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B2: sdd.toml deleted while off")
@@ -3402,7 +3402,7 @@ class StatusCheck(unittest.TestCase):
                         text = row if "DEC" in what else "junk text, no row"
                         if where == "an off-span commit":
                             insert_mid(text); self.commit(g, "B3: a line inserted mid-log", "sdd/records/decisions.md"); prev = g("rev-parse", "HEAD")
-                            pre = rf"FAIL — commit {prev[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+"
+                            pre = rf"FAIL — commit {prev[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md:\d+"
                         else:
                             insert_mid(text); pre = r"FAIL — sdd/records/decisions\.md:\d+"
                         cfg.write_text(cfg.read_text(encoding="utf-8").replace(off, ""), encoding="utf-8")
@@ -3426,7 +3426,7 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
                 code, out = push(b3)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+: a blank line is added before line \d+, which the base holds")
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md:\d+: a blank line is added before line \d+, which the base holds")
             with self.subTest("a shallow clone whose fetched line holds no sdd/sdd.toml: the failure says so (L-2)"):
                 g("reset", "-q", "--hard", start)
                 for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
@@ -3448,8 +3448,9 @@ class StatusCheck(unittest.TestCase):
                     else: shallow.write_text(was, encoding="utf-8")
 
     def test_god_off_span_replay_survives_a_momentary_turn_on(self):   # review round 24, M-1, L-2, L-3, L-4 (probe_r24.py)
-        """The replay starts at the commit that set the key and takes every first-parent commit at which the kit was off or
-        off at its first parent: a turn-on no run saw at a tip (C1 on and C2 off pushed together) ends no span (M-1); the key
+        """The replay starts at the commit that set the key: each commit with the kit off is its own push, each run of
+        consecutive commits with the kit on one push, so a turn-on no run saw at a tip (C1 on and C2 off pushed together)
+        ends no span (M-1); the key
         switched off inside the span and restored fails the floor (L-2); a row dated more than 24 hours after its commit
         fails though the run's time is later (L-3); commits changing none of the records and sdd.toml are skipped (L-4)."""
         cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
@@ -3473,7 +3474,7 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "D: the kit on", "sdd/sdd.toml")
                 code, out = push(c2)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
             with self.subTest("the key switched off inside the span and restored before the turn-on: fails the floor (L-2)"):
                 g("reset", "-q", "--hard", b1)
                 self.set_enforcement(god_risks_from_dec=0); self.commit(g, "B2: the key 0 while off", "sdd/sdd.toml"); b2 = g("rev-parse", "HEAD")
@@ -3481,7 +3482,7 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(keyed_cfg, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
                 code, out = push(b3)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
             with self.subTest("a row dated more than 24 hours after its commit, the run later still: fails (L-3)"):
                 g("reset", "-q", "--hard", b1)
                 self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ahead owner tester due now", t="2099-01-03 10:00 +07")
@@ -3491,7 +3492,7 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
                 code, out = push(b2, {"SDD_CHECK_NOW": "2099-01-05 10:00 +07"})
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+: {r} is dated 2099-01-03 10:05 \+0700, later than 2099-01-01 05:00 \+0000, its commit time, plus 24 hours")
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md:\d+: {r} is dated 2099-01-03 10:05 \+0700, later than 2099-01-01 05:00 \+0000, its commit time, plus 24 hours")
             with self.subTest("commits changing only README.md since the key are skipped (L-4)"):
                 g("reset", "-q", "--hard", b1)
                 for k_ in range(5):
@@ -3501,7 +3502,7 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
                 code, out = push(b)
                 self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
-                self.assertIn("2 commit(s) since the key was set judged as pushes, the kit off at the base (7 in all, the rest change no record)", out)
+                self.assertIn("2 push(es) since the key was set replayed, the kit off at the base (7 in all, the rest change no record)", out)
 
     def test_god_off_span_replay_takes_every_commit_since_the_key(self):   # review round 24 security, findings 1 and 2
         """The replay takes every first-parent commit from the one that set the key, not only those next to an off state:
@@ -3522,14 +3523,14 @@ class StatusCheck(unittest.TestCase):
             with self.subTest("C1 on, C2 an R1 break with the kit on, C3 off, pushed together, then D on: fails (finding 1)"):
                 (r,) = self.analyst_session("**Fixture plain row.** a plain decision", hour="11")
                 self.commit(g, "B2: a plain row while off")
-                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C1: the kit on", "sdd/sdd.toml")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C1: the kit on", "sdd/sdd.toml"); c1 = g("rev-parse", "HEAD")
                 dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
                 self.commit(g, "C2: the plain row edited, the kit on", "sdd/records/decisions.md"); c2 = g("rev-parse", "HEAD")
                 cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "C3: the kit off again", "sdd/sdd.toml"); c3 = g("rev-parse", "HEAD")
                 cfg.write_text(on, encoding="utf-8"); self.commit(g, "D: the kit on", "sdd/sdd.toml")
                 code, out = push(c3)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {c2[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+                self.assertRegex(out, rf"FAIL — commits {c1[:12]}\.\.{c2[:12]}, replayed as one push \(the kit on there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
             with self.subTest("the batch read of sdd.toml fails, the key 0 inside the span: fails the floor (finding 2)"):
                 g("reset", "-q", "--hard", b1)
                 self.set_enforcement(god_risks_from_dec=0); self.commit(g, "B2: the key 0 while off", "sdd/sdd.toml"); b2 = g("rev-parse", "HEAD")
@@ -3544,7 +3545,53 @@ class StatusCheck(unittest.TestCase):
                 (d / "git").chmod(0o755)
                 code, out = push(b3, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, merged while the kit was off: configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+
+    def test_god_off_span_replay_judges_a_run_of_on_commits_as_one_push(self):   # review round 25, M-1, L-b (probe_rev24.py)
+        """Commits with the kit on are replayed as one push per run of consecutive ones: a push made with the kit on whose
+        later commit corrects a row an earlier one added passed its gate run and passes the replay at a later turn-on
+        (M-1); a broken row inside such a run, with no later fix, still fails, naming the run. A git read the replay needs
+        that fails (the commit times, the progress log) fails the run, never skips the push (L-b)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push(before, env=None):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, {**self.gate("push", before=before), **(env or {})})
+        with self.commit_clock(), self.fixture_branch() as g:
+            (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row0))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+            on = cfg.read_text(encoding="utf-8")
+            with self.subTest("P1 adds a row and P2 corrects it, kit on, one push that passed; then off and on: passes (M-1)"):
+                self.analyst_session("**Fixture plain row.** a plain decision", hour="11")
+                self.commit(g, "P1: a plain row")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, corrected"), encoding="utf-8")
+                self.commit(g, "P2: the row corrected in the same push", "sdd/records/decisions.md")
+                code, out = push(a)
+                self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b1)
+                self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
+            with self.subTest("a line that is no row added inside a run of on commits, never fixed: fails, naming the run"):
+                g("reset", "-q", "--hard", a)
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "Q: the kit off", "sdd/sdd.toml")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "P1: the kit on", "sdd/sdd.toml"); p1 = g("rev-parse", "HEAD")
+                with open(dec, "a", encoding="utf-8") as f: f.write("not a decision row\n")
+                self.commit(g, "P2: a line that is no row", "sdd/records/decisions.md")
+                with open(self.root / "README.md", "a", encoding="utf-8") as f: f.write("\nmore\n")
+                self.commit(g, "P3: README only", "README.md"); p3 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b1)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commits {p1[:12]}\.\.{p3[:12]}, replayed as one push \(the kit on there\): sdd/records/decisions\.md")
+            for refuse, needle in (("--format=%H %ct", r"its commit time cannot be read \(git show\)"),
+                                   ("-- sdd/records/progress.md", r"the records at [0-9a-f]{12} or at its base [0-9a-f]{12} cannot be read \(git\)")):
+                with self.subTest(f"a failed git read in the replay fails it (L-b): {refuse}"):
+                    code, out = push(b1, {"PATH": self.fake_git(refuse)["PATH"]})
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — commits? [0-9a-f.]+, replayed[^:]*: {needle}")
 
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
