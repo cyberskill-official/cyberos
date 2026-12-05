@@ -28,18 +28,30 @@ const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
 /** The one raise allowed a bracket code computed whole at run time: god_run_operation's status-form refusal, `[%]`, raised only for
- *  a reason among god_rule_texts() (review round 5, L3). */
-const RUNTIME_CODE_ALLOWED = [{ fn: "god_run_operation", code: "[%]" }] as const;
+ *  a reason among god_rule_texts() (review rounds 5, L3, and 6, L2: keyed on the raise's text too, found exactly once). */
+const RUNTIME_CODE_ALLOWED = [{ fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" }] as const;
 /** The bracket codes of a raise's text that contain %, other than module:%:off and the allowance above (review rounds 4, L1, and
  *  5, L3): a code computed at run time is checked by no scan, so none is written but these. */
 const runtimeCodes = (fn: string, raise: string) =>
   [...raise.matchAll(/\[[^\]\s]*%[^\]\s]*\]/g)].map((m) => m[0])
-    .filter((c) => c !== "[module:%:off]" && !RUNTIME_CODE_ALLOWED.some((x) => x.fn === fn && x.code === c));
-/** Each function and procedure of a schema text, by name, with its text up to the next one's header (review round 5, L2). */
+    .filter((c) => c !== "[module:%:off]" && !RUNTIME_CODE_ALLOWED.some((x) => x.fn === fn && x.code === c && x.text === raise));
+/** The message of each raise of the exception level in a text, any case and spacing, with or without the level (plpgsql's default
+ *  is exception), a plain or an E'' string (review round 6, M1). A form it cannot read (`using message = ...`) is not returned, so
+ *  raiseCount, which counts every raise not of a lower level and not a bare re-raise, differs and the scan fails. */
+const raiseTexts = (text: string) =>
+  [...text.matchAll(/\braise\s+(?:exception\s+)?(E?)'((?:[^'\\]|''|\\[\s\S])*)'/gi)]
+    .map((m) => (m[1] ? m[2].replace(/\\(.)/g, "$1") : m[2]).replace(/''/g, "'"));
+const raiseCount = (text: string) => [...text.matchAll(/\braise\b(?!\s*;)(?!\s+(?:notice|warning|info|log|debug)\b)/gi)].length;
+/** Each function and procedure of a schema text, by name (quoted or not), with its text up to the next one's header (review rounds
+ *  5, L2, and 6, L1): a header whose name is not read fails, never drops the routine. */
 const routines = (schema: string) =>
   schema.split(/^(?=CREATE OR REPLACE (?:FUNCTION|PROCEDURE) public\.)/m)
-    .map((text) => ({ fn: /^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) public\.([a-z_0-9]+)\(/.exec(text)?.[1], text }))
-    .filter((r): r is { fn: string; text: string } => r.fn !== undefined);
+    .filter((text) => /^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) public\./.test(text))
+    .map((text) => {
+      const fn = /^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) public\.(?:"([^"]+)"|([a-z_0-9]+))\(/.exec(text);
+      if (!fn) throw new Error(`a routine whose name is not read: ${text.slice(0, 80)}`);
+      return { fn: fn[1] ?? fn[2], text };
+    });
 /** Each not-a-rule raise of a schema text against `about` (`<function>#<n>` to the table the nth such raise of all the function's
  *  overloads, in the text's order, is about): the problems, empty when every raise has an entry, every entry a raise, and each
  *  prefix is its table's owner in MODULES. Each problem quotes the raise's first 60 characters (review round 5, L1). */
@@ -49,10 +61,12 @@ function notARuleOwnerProblems(schema: string, about: Record<string, string>): s
   const seen = new Set<string>();
   const counts = new Map<string, number>();   // per name across its overloads, each printed as its own routine (review round 5, M1)
   for (const { fn, text } of routines(schema)) {
-    for (const r of text.matchAll(/raise exception '((?:[^']|'')*)'/g)) {
-      const quoted = JSON.stringify(r[1].slice(0, 60));
-      for (const bad of runtimeCodes(fn, r[1])) problems.push(`${fn}: a code computed at run time: ${bad} in ${quoted}`);
-      for (const m of r[1].matchAll(/\[([a-z]+):([a-z_]+)\]/g)) {
+    // a raise inside an EXECUTE string is read with an empty message (its quotes are doubled) and left to the main scan's
+    // "neither" sort (review round 6, L3)
+    for (const r of raiseTexts(text)) {
+      const quoted = JSON.stringify(r.slice(0, 60));
+      for (const bad of runtimeCodes(fn, r)) problems.push(`${fn}: a code computed at run time: ${bad} in ${quoted}`);
+      for (const m of r.matchAll(/\[([a-z]+):([a-z_]+)\]/g)) {
         if (!Object.hasOwn(GOD_NOT_A_RULE_CODES, `${m[1]}:${m[2]}`)) continue;
         const n = (counts.get(fn) ?? 0) + 1; counts.set(fn, n);
         const key = `${fn}#${n}`; seen.add(key);
@@ -343,9 +357,13 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
   it("every raise is sorted: a refusal with a declared code, a raise declared not a rule, or neither, whose count is reported until T-GOD02-04c", () => {
     // each body, whether it ends on a line of its own or after `end ` (review round 5, M2 and L2)
     const bodies = [...snapshot.matchAll(/^AS \$(function|procedure)\$([\s\S]*?)\$\1\$;/gm)].map((m) => m[2]);
-    const raises = bodies.flatMap((b) => [...b.matchAll(/raise exception '((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'")));
-    expect(raises.length, "every raise of the schema is read").toBe(snapshot.split("raise exception '").length - 1);
-    expect(routines(snapshot).flatMap(({ fn, text }) => [...text.matchAll(/raise exception '((?:[^']|'')*)'/g)].flatMap((r) => runtimeCodes(fn, r[1]))),
+    const raises = bodies.flatMap(raiseTexts);
+    expect(raiseCount(snapshot)).toBeGreaterThanOrEqual(740);
+    expect(raises.length, "every raise of the schema is read (review round 6, M1)").toBe(raiseCount(snapshot));
+    // the allowance for a code computed at run time names one raise of the schema (review round 6, L2)
+    for (const x of RUNTIME_CODE_ALLOWED)
+      expect(routines(snapshot).filter((r) => r.fn === x.fn).flatMap((r) => raiseTexts(r.text)).filter((t) => t === x.text), x.fn).toHaveLength(1);
+    expect(routines(snapshot).flatMap(({ fn, text }) => raiseTexts(text).flatMap((r) => runtimeCodes(fn, r))),
       "a bracket code computed at run time (review rounds 4, L1, and 5, L3)").toEqual([]);
     const rule = new Set(Object.keys(godRuleCodes()));
     const sorted = { refusal: 0, notARule: 0, neither: 0 };
@@ -403,6 +421,24 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     expect(notARuleOwnerProblems(fn("f", rt), {})).toEqual([`f: a code computed at run time: [%:record_missing] in ${q60(rt)}`]);
     expect(notARuleOwnerProblems(fn("f", "ERR_FORBIDDEN: [%] %"), {})).toEqual([`f: a code computed at run time: [%] in ${q60("ERR_FORBIDDEN: [%] %")}`]);
     expect(notARuleOwnerProblems(fn("god_run_operation", "ERR_FORBIDDEN: [%] %") + fn("g", "ERR_FORBIDDEN: [module:%:off] x"), {})).toEqual([]);
+  });
+  it("every raise form is read or counted unread: any case and spacing, no level, an E'' string; using message is not read (review round 6, M1, L1, L2)", () => {
+    const read = (src: string) => ({ texts: raiseTexts(src), count: raiseCount(src) });
+    for (const src of ["raise exception 'A [core:x] b';", "RAISE EXCEPTION 'A [core:x] b';", "Raise Exception 'A [core:x] b';",
+      "raise  exception  'A [core:x] b';", "raise exception\n    'A [core:x] b';", "raise 'A [core:x] b';", "raise exception E'A [core:x] b';"])
+      expect(read(src), src).toEqual({ texts: ["A [core:x] b"], count: 1 });
+    expect(read("raise exception E'it\\'s';")).toEqual({ texts: ["it's"], count: 1 });
+    expect(read("raise exception 'it''s';")).toEqual({ texts: ["it's"], count: 1 });
+    // not read, counted: the scan's counts differ and it fails
+    expect(read("raise exception using message = 'A [core:x] b';")).toEqual({ texts: [], count: 1 });
+    // neither read nor counted: the lower levels and a bare re-raise
+    expect(read("raise notice 'n'; RAISE WARNING 'w'; raise info 'i'; raise log 'l'; raise debug 'd'; raise;")).toEqual({ texts: [], count: 0 });
+    // a quoted routine name is read, a header with no name read fails (L1)
+    expect(routines(`CREATE OR REPLACE FUNCTION public."Odd"(p uuid)\nAS $function$ begin raise 'x'; end $function$;\n`).map((r) => r.fn)).toEqual(["Odd"]);
+    expect(() => routines("CREATE OR REPLACE FUNCTION public.(p uuid)\n")).toThrow(/a routine whose name is not read/);
+    // the allowance is keyed on its raise's text: god_run_operation's [%] in another text is refused (L2)
+    expect(runtimeCodes("god_run_operation", "ERR_FORBIDDEN: [%] % and more")).toEqual(["[%]"]);
+    expect(runtimeCodes("god_run_operation", "ERR_FORBIDDEN: [%] %")).toEqual([]);
   });
 
 });
