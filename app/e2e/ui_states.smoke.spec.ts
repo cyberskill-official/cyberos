@@ -130,7 +130,7 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await harness.rpc("mark_ready", { p_revision: rev.revision_id, p_subject_sha256: rev.content_sha256, p_actor: s, p_request_id: rid() });
     // the override is a GOD act with the statement (T-GOD02-04a, H1): proposed on the project, then approved naming the statement's digest
     const act = await harness.rpc<{ act_id: string; statement_sha256: string }>("propose_god_act", { p_operation: "record_override", p_rule_codes: ["C-11"],
-      p_subject_kind: "projects", p_subject_id: project, p_subject_sha256: await harness.rpc<string>("god_subject_sha256", { p_kind: "projects", p_id: project }),
+      p_subject_kind: "projects", p_subject_id: project, p_subject_sha256: (await harness.rpc<{ subject_sha256: string }>("god_subject_digest", { p_kind: "projects", p_id: project, p_actor: s })).subject_sha256,
       p_args: { p_rule: "C-11", p_subject_kind: "revision", p_subject_id: rev.revision_id, p_subject_sha256: rev.content_sha256,
         p_rationale: "Synthetic state evidence: no second member in this project." }, p_direction_token_sha256: null, p_session_id: null, p_actor: s, p_request_id: rid() });
     const o = (await harness.rpc<{ result: { override_id: string } }>("approve_god_act", { p_act: act.act_id, p_statement_sha256: act.statement_sha256, p_actor: s,
