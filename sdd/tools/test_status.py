@@ -3217,17 +3217,29 @@ class StatusCheck(unittest.TestCase):
                     for n_ in needles: self.assertRegex(out, n_)
             # review round 21, M-1: a commit inside the span with a configuration problem, or without sdd.toml, does not end
             # the span the kit was off: the base still moves back to A
-            for variant in ("[kit] off = true and a configuration problem", "sdd.toml deleted"):
+            # review round 22, L-1: a file that does not parse is off only when its [kit] table sets off = true; a file that
+            # parses is read by sdd_config.kit_off, so off = true under another table is on and ends the span
+            for variant, text in (("[kit] off = true and a configuration problem", on + "\n[kit]\noff = true\n\n[nosuch]\nx = 1\n"),
+                                  ("sdd.toml deleted", None),
+                                  ("[kit] off = true in a file that does not parse", on + "\n[kit]\noff = true\n\n[broken\n"),
+                                  ("off = true under another table: on", on + "\n[nosuch]\noff = true\n")):
                 with self.subTest(f"B3 inside the span the kit was off: {variant}"):
                     g("reset", "-q", "--hard", b2)
-                    if variant == "sdd.toml deleted":
+                    if text is None:
                         g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B3: sdd.toml deleted while off")
                     else:
-                        cfg.write_text(on + "\n[kit]\noff = true\n\n[nosuch]\nx = 1\n", encoding="utf-8")
-                        self.commit(g, "B3: a configuration problem while off", "sdd/sdd.toml")
+                        cfg.write_text(text, encoding="utf-8")
+                        self.commit(g, f"B3: {variant}", "sdd/sdd.toml")
+                    b3 = g("rev-parse", "HEAD")
                     cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
                     self.commit(g, "B4: still off", "sdd/sdd.toml"); b4 = g("rev-parse", "HEAD")
-                    turned_on(b4, bad, rf"judged against {a[:12]}")
+                    if variant.endswith(": on"):
+                        cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                        with self.working_branch_at(g, "HEAD"):
+                            code, out = run(self.root, self.gate("push", before=b4))
+                            self.assertIn(f"judged against {b3[:12]}", out); self.assertNotRegex(out, bad)
+                    else:
+                        turned_on(b4, bad, rf"judged against {a[:12]}")
             # review round 21, H-1: the edit, removal and floor rules read the history up to the unmoved base, so a break
             # made while the kit was off fails when it is turned on
             for case in ("edited", "removed"):
@@ -3244,6 +3256,7 @@ class StatusCheck(unittest.TestCase):
                               rf"FAIL — {row2} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} on the base and is no longer in")
             with self.subTest("the key adopted while the kit was off and set back to 0 before it is turned on"):
                 g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
                 if not self.floor():   # the key not yet set where the fixture starts
                     on = cfg.read_text(encoding="utf-8")
                     cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
@@ -3255,6 +3268,78 @@ class StatusCheck(unittest.TestCase):
                     self.commit(g, "B3: the key back to 0 while off", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
                     on = cfg.read_text(encoding="utf-8").replace("\n[kit]\noff = true\n", "")
                     turned_on(b3, self.KEY0)
+
+    def test_god_rules_after_the_kit_was_off_judge_as_with_it_on(self):   # review round 22, M-1, M-2, L-2, L-3 (probe_r22.py)
+        """When the kit is turned on, the lines merged while it was off are judged as each push would have been with the kit
+        on: a key adopted inside the span makes the lines before the adoption history, so a row legal then passes (M-1),
+        also for a project that adopted the kit while off, from a commit without sdd.toml (L-3); a plain row the log held
+        with the key set and then edited or removed while off fails (M-2); a shallow boundary inside the span at a commit
+        without sdd.toml fails closed (L-2)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push_of_c(before):
+            cfg.write_text(cfg.read_text(encoding="utf-8").replace(off, ""), encoding="utf-8")
+            self.commit(g, "C: the kit on", "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, self.gate("push", before=before))
+        with self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
+            for case in ("from a commit with sdd.toml (M-1)", "a project adopting the kit while off (L-3)"):
+                with self.subTest(f"the key adopted while the kit was off, a row legal before it: passes, {case}"):
+                    g("reset", "-q", "--hard", start)
+                    for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                    if self.floor(): self.skipTest("the key is set where the fixture starts")
+                    on = cfg.read_text(encoding="utf-8")
+                    if "L-3" in case:
+                        g("rm", "-q", "--cached", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B0: no sdd.toml")
+                    cfg.write_text(on + off, encoding="utf-8")
+                    self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                    (r1,) = self.analyst_session(f"**Fixture verdict.** override:C-11 subject:{'a' * 40} reason: fixture, key 0 then")
+                    self.commit(g, "B2: an override row while the key is 0")
+                    self.set_enforcement(god_risks_from_dec=num(r1) + 1)
+                    self.commit(g, "B3: the key adopted, one past the last row", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                    self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", hour="11")
+                    self.commit(g, "B4: a GOD row with risks"); b4 = g("rev-parse", "HEAD")
+                    code, out = push_of_c(b4)
+                    self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
+                    self.assertIn(f"enforcement.god_risks_from_dec was set by commit {b3[:12]} while the kit was off", out)
+            g("reset", "-q", "--hard", start)
+            for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+            on = cfg.read_text(encoding="utf-8")
+            cfg.write_text(on + off, encoding="utf-8")
+            self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            for case in ("edited", "removed"):
+                with self.subTest(f"a plain row added and then {case} while the kit was off: fails (M-2)"):
+                    g("reset", "-q", "--hard", b1)
+                    (r,) = self.analyst_session("**Fixture plain row.** a plain decision, no override", hour="11")
+                    self.commit(g, "B2: a plain row")
+                    lines = dec.read_text(encoding="utf-8").split("\n")
+                    lines = ([x.replace("a plain decision, no override", "a plain decision, rewritten") for x in lines] if case == "edited"
+                             else [x for x in lines if not x.startswith(f"| {r} |")])
+                    dec.write_text("\n".join(lines), encoding="utf-8")
+                    self.commit(g, f"B3: the plain row {case}", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                    code, out = push_of_c(b3)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md: commit {b3[:12]}, merged while the kit was off, changes or removes the line '\| {r} \|")
+            with self.subTest("a shallow boundary inside the span at a commit without sdd.toml: fails closed (L-2)"):
+                g("reset", "-q", "--hard", b1)
+                g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B2: sdd.toml deleted while off")
+                b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8")
+                self.commit(g, "B3: still off", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                shallow = self.root / ".git/shallow"
+                was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
+                shallow.write_text((was or "") + b2 + "\n", encoding="utf-8")
+                try:
+                    code, out = push_of_c(b3)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"no commit of its first-parent line has it on \(its first-parent line ends at the shallow boundary {b2[:12]}")
+                finally:
+                    if was is None: shallow.unlink()
+                    else: shallow.write_text(was, encoding="utf-8")
 
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
