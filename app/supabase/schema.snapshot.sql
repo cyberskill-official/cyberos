@@ -8958,10 +8958,8 @@ declare v_code text := upper(regexp_replace(coalesce(p_code, ''), '[[:space:]-]'
         v_minute timestamptz := date_trunc('minute', now()); v_act uuid; v_codes text[] := '{}'; v_found boolean;
         c_ceiling constant integer := 1000; c_window constant interval := interval '10 minutes';
 begin
-  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
-  select user_id, god_act_id into v_user, v_act from pairing_codes where code = v_code and used_at is null and expires_at > now() for update;
-  v_found := found;
-  if v_found and v_act is not null then
+  select user_id, god_act_id into v_user, v_act from pairing_codes where code = v_code and used_at is null and expires_at > now();
+  if v_act is not null then                                                     -- the act first: use_god_act takes the lock shared
     begin
       v_codes := use_god_act(v_act, 'create_pairing_code', 'users', v_user::text, (select a.holder from god_acts a where a.id = v_act));
     exception when others then
@@ -8969,6 +8967,8 @@ begin
       v_codes := '{}';   -- an act no longer usable sets nothing aside: the redemption meets every rule
     end;
   end if;
+  select user_id into v_user from pairing_codes where code = v_code and used_at is null and expires_at > now() for update;
+  v_found := found;
   if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;
   if p_token_hash !~ '^[0-9a-f]{64}$' then raise exception 'ERR_UNPROCESSABLE: token hash must be a sha256 hex digest' using errcode = 'P0001'; end if;
   if coalesce(length(btrim(p_device_name)), 0) = 0 or length(p_device_name) > 100 then raise exception 'ERR_UNPROCESSABLE: device name' using errcode = 'P0001'; end if;

@@ -2,7 +2,7 @@
 id: REC-GOD02-04A-DEV-001
 kind: completion annex
 date: 2026-12-06
-status: the files T-GOD02-04a and -04d change outside both task rows, with the reason for each, as at review round 10 (b225a73d4); cited by PRG-2797
+status: the files T-GOD02-04a and -04d change outside both task rows, with the reason for each, as at review round 10 (b225a73d4) and the CI fixes; cited by PRG-2797
 derives_from: DEC-385; DEC-395; DEC-396; PRG-2797
 owner: Claude (implementer per DEC-041)
 ---
@@ -60,12 +60,18 @@ Branch impl/sdd-god-02-04a against b7ca05d33, after the review round 10 commits 
 ## Suites following other -04a changes
 
 - `app/tests/api/first_owner.test.ts`: the maintenance refusal now carries `[core:maintenance]` and its sentence first (`maintenance_guard`, DEC-386).
-- `app/tests/db/module_record_guard.test.ts`: `pair_device` joins the functions taking the god:record lock (the pairing act).
-- `app/tests/god_record.test.ts`: the same list, with `pair_device`.
-- `app/tests/module_events.test.ts`: the same list, with `pair_device`.
+- `app/tests/db/module_record_guard.test.ts`: a comment only. The list of functions naming the god:record lock leaves out `pair_device`, which takes it only through `use_god_act` (CI fixes: review5 low 5 keeps pairing free of a global lock).
+- `app/tests/god_record.test.ts`: the same comment on the same list.
+- `app/tests/module_events.test.ts`: the same comment on the same list.
 - `app/tests/logical_export.test.ts`: the fixture acts become S's own notice setting (grant_god left `god_operations()`; the owner-record guard). Its three-argument `god_subject_digest` calls are unchanged.
 - `app/tests/ui/god_statement.test.ts`: the fixture act becomes S's own notice setting, for the same reasons.
 - `app/tests/audit4_export_log.test.ts`: a test that the logged digest is the answer's, for `export_review_bundle` and the archive's four-argument form. This covers the 0149 fold-in. An earlier draft tied it to PRG-2773, which is wrong: PRG-2773 (god02-0149-headers) is about 0144's comment, which still names migration 0149 and stays open.
+
+## CI fixes (PR #648, the full suite)
+
+- `app/src/domain/keys.ts`: declares `KEY_FUNCTIONS_WITHOUT_ACTOR` (`mark_provider_key_invalid`, `provider_key_secret`), moved out of god.ts's `GOD_OUTSIDE_OPERATIONS.noActor` so that only the key module and the sender name the secret function (REQ-KEY-08, `tests/api/keys_never_returned.test.ts`); `tests/god_declaration.test.ts` reads both lists.
+- `app/tests/keys_scan.test.ts`: S ending S's own admission is answered 403 (`god:not_owner`, DEC-370 B1, the T-GOD02-02 row) instead of 409; the answer is still scanned for the key passed as its reason.
+- `app/tests/ui/stale_notice_exit.test.ts`: the `run` helper's message parameter now also takes a function of the answer (-04d's proposed message); the regexes follow that type only and still pin that each action closes the notices first.
 
 ## Comments only
 

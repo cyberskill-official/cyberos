@@ -725,10 +725,11 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  why, as the row lists them: the act functions and create_direction_token, the grant and revocation of GOD (grant_god and
  *  revoke_god leave god_operations()), the handover of who is S (hand_over_org_admin, category `owner`: S's alone, never by an
  *  act, DEC-370 B1 and B3, review round 3), the read-only functions, the sign-in functions (each acts only for the person signing in), the
- *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result, mark_provider_key_invalid,
- *  provider_key_secret and record_object_mirror, which take none either), the connector functions (the device-token and the p_actor
+ *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result and record_object_mirror, which take none
+ *  either; the key module's two are declared beside it, as KEY_FUNCTIONS_WITHOUT_ACTOR in keys.ts, so that no module but the key
+ *  module and the sender names its secret function, REQ-KEY-08), the connector functions (the device-token and the p_actor
  *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
- *  function neither in GOD_OPERATIONS nor here, or in both. */
+ *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
   grant: ["grant_god", "revoke_god"],
@@ -746,7 +747,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
     "trace_label_names", "trace_revision", "verify_handoff"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
-  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "mark_provider_key_invalid", "provider_key_secret", "record_object_mirror"],
+  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],

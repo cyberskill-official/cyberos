@@ -16,6 +16,7 @@ import {
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND,
 } from "@/domain/god";
+import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { readdirSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { MODULES } from "@/domain/modules";
@@ -285,7 +286,10 @@ function routeCalls(): Map<string, Set<string>> {
   return found;
 }
 const granted = () => new Set([...snapshot.matchAll(/^GRANT EXECUTE ON FUNCTION public\.([a-z_0-9]+)\(.*\) TO service_role;$/gm)].map((m) => m[1]));
-const outside = (): (readonly [string, string])[] => Object.entries(GOD_OUTSIDE_OPERATIONS).flatMap(([why, fns]) => (fns as readonly string[]).map((fn) => [fn, why] as const));
+// the key module's functions that take no actor are declared in keys.ts, so god.ts never names the secret function (REQ-KEY-08)
+const outside = (): (readonly [string, string])[] => [
+  ...Object.entries(GOD_OUTSIDE_OPERATIONS).flatMap(([why, fns]) => (fns as readonly string[]).map((fn) => [fn, why] as const)),
+  ...KEY_FUNCTIONS_WITHOUT_ACTOR.map((fn) => [fn, "noActor"] as const)];
 const declaredFns = (): Set<string> => new Set((Object.values(GOD_OPERATIONS).map((o) => o.fn) as (string | null)[]).filter((f): f is string => f !== null));
 const functionSource = (name: string) => [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?^\\$function\\$;`, "gm"))].map((m) => m[0]).join("\n");
 

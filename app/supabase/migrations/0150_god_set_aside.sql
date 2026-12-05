@@ -1140,20 +1140,19 @@ revoke execute on function create_pairing_code(uuid, uuid) from public, anon, au
 grant execute on function create_pairing_code(uuid, uuid) to service_role;
 
 -- one of the two declared exceptions (the other is the job gate): it uses its code's act by use_god_act and never calls
--- god_set_aside. The shared god:record lock before its first row lock or write (ADR-015 point 2), the code next, the act used once
--- (its holder the caller, the code's owner the subject), then maintenance_guard unless the act names core:maintenance, so its
--- refusal during a window with no act is kept; pair_person_only before the owner's admission; each skipped only when the act names
--- its code
+-- god_set_aside. A code read without a lock first; only a code with an act takes the GOD record's lock, through use_god_act, which
+-- takes it shared before its first row lock or write (ADR-015 point 2), so the act is used once (its holder the caller, the code's
+-- owner the subject) before the code's row is locked. A wrong guess or a code with no act takes no global lock (review5 low 5,
+-- 0072). Then maintenance_guard unless the act names core:maintenance, so its refusal during a window with no act is kept;
+-- pair_person_only before the owner's admission; each skipped only when the act names its code
 create or replace function pair_device(p_code text, p_device_name text, p_token_hash text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_code text := upper(regexp_replace(coalesce(p_code, ''), '[[:space:]-]', '', 'g')); v_user uuid; v_id uuid; v_fail integer; v_free timestamptz;
         v_minute timestamptz := date_trunc('minute', now()); v_act uuid; v_codes text[] := '{}'; v_found boolean;
         c_ceiling constant integer := 1000; c_window constant interval := interval '10 minutes';
 begin
-  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
-  select user_id, god_act_id into v_user, v_act from pairing_codes where code = v_code and used_at is null and expires_at > now() for update;
-  v_found := found;
-  if v_found and v_act is not null then
+  select user_id, god_act_id into v_user, v_act from pairing_codes where code = v_code and used_at is null and expires_at > now();
+  if v_act is not null then                                                     -- the act first: use_god_act takes the lock shared
     begin
       v_codes := use_god_act(v_act, 'create_pairing_code', 'users', v_user::text, (select a.holder from god_acts a where a.id = v_act));
     exception when others then
@@ -1161,6 +1160,8 @@ begin
       v_codes := '{}';   -- an act no longer usable sets nothing aside: the redemption meets every rule
     end;
   end if;
+  select user_id into v_user from pairing_codes where code = v_code and used_at is null and expires_at > now() for update;
+  v_found := found;
   if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;
   if p_token_hash !~ '^[0-9a-f]{64}$' then raise exception 'ERR_UNPROCESSABLE: token hash must be a sha256 hex digest' using errcode = 'P0001'; end if;
   if coalesce(length(btrim(p_device_name)), 0) = 0 or length(p_device_name) > 100 then raise exception 'ERR_UNPROCESSABLE: device name' using errcode = 'P0001'; end if;
