@@ -131,7 +131,7 @@
 --                       and approvals, which take it whole, and it refuses a call made while another act function's flag is set.
 --                       No row matched is `[god:act_not_usable]`. No maintenance check of its own. Its callers (the job gate,
 --                       pair_device, the identity's claim) and the operations run_job, queue_inference and the pairing act come
---                       with T-GOD02-04 and -05, and run_job waits on an analyst answer on its GOD record entry's subject; until then
+--                       with T-GOD02-04a and -05, and run_job waits on an analyst answer on its GOD record entry's subject; until then
 --                       no act it accepts is made but by a fixture. Following ADR-015 point 2, a caller calls use_god_act, or takes
 --                       pg_advisory_xact_lock_shared on god:record itself, before its first row lock or write: the identity's claim
 --                       takes the shared lock right after maintenance_guard, before connector_identity and expire_jobs, and its

@@ -218,7 +218,7 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     expect(await rpc("set_member_keys", [randomUUID(), true, null, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const kind of ["member", "organization"])
       expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), kind, "A".repeat(40), "B".repeat(16), 1, id, randomUUID()]), kind).toEqual(NOT_ADMITTED_STATUS);
-    // removing a key: an identity is not admitted; an admitted person not the key's owner keeps the uncoded not_owner (T-GOD02-04)
+    // removing a key: an identity is not admitted; an admitted person not the key's owner keeps the uncoded not_owner (T-GOD02-04b or -04c)
     expect(await rpc("remove_provider_key", [randomUUID(), "organization", null, "removed_by_owner", id, randomUUID()])).toEqual(NOT_ADMITTED_STATUS);
     expect(await rpc("remove_provider_key", [randomUUID(), "member", U.stephen, "removed_by_owner", U.demo, randomUUID()])).toEqual({ status: "refused", reason: "not_owner" });
     // an admitted person not S saving the organization's key is not the owner
@@ -235,7 +235,7 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
       [`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($3, $1, $2, gen_random_uuid())`, [id, U.stephen, project]],
     ];
     // never S (org_admins) and no membership or project role (the other three), each its own message (review round 4, L-d)
-    const REFUSED = [/ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity is never the organization owner\./,
+    const REFUSED = [/ERR_FORBIDDEN: \[god:not_owner\] An agent or service identity is never the organization owner, also not by a GOD act\./,
       ...[1, 2, 3].map(() => /ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no membership or project role\./)];
     for (const [i, [sql, params]] of writes.entries()) await expect(q(sql, params), sql).rejects.toThrow(REFUSED[i]);
     await asRole(db, "service_role", async () => {
@@ -245,11 +245,11 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
       expect((await q(`select count(*)::int as n from ${t} where user_id = $1`, [id]))[0], t).toEqual({ n: 0 });
   });
   it("no GOD act makes an identity S: owner_never_service calls no god_set_aside; the four triggers stand, in origin mode, as defined (REQ-GOD-02, REQ-DIST-07; review round 4, L-d)", async () => {
-    // not set aside: an identity "can never ... be S" (REQ-GOD-02, the section 2 matrix row), pending the analyst on REQ-GOD-05, so
-    // T-GOD02-04 does not wrap the org_admins trigger until that decision is recorded (review round 5, M1). The other three
-    // (no membership or project role) are a rule a GOD act may set aside (spec section 2 matrix, revision v0.26): -04 wraps them.
+    // never set aside: an identity "can never ... be S" (REQ-GOD-02, the section 2 matrix row; DEC-370 B1), so the org_admins trigger
+    // raises god:not_owner (T-GOD02-04a) and calls no god_set_aside. The other three (no membership or project role) are a rule a
+    // GOD act may set aside (spec section 2 matrix, revision v0.26): T-GOD02-04b or -04c wraps them.
     const [{ src }] = await q<{ src: string }>(`select prosrc as src from pg_proc where proname = 'owner_never_service'`);
-    expect(src).toMatch(/\[core:not_admitted\]/);
+    expect(src).toMatch(/\[god:not_owner\]/);
     expect(src).not.toMatch(/god_set_aside|god_act|is_current_god/);
     const triggers = await q<{ tbl: string; fn: string; enabled: string; def: string }>(`select t.tgrelid::regclass::text as tbl, p.proname as fn,
       t.tgenabled::text as enabled, pg_get_triggerdef(t.oid) as def from pg_trigger t join pg_proc p on p.oid = t.tgfoid

@@ -2,17 +2,23 @@
 // ADR-016 points 4 and 5; plan §24 clause 1; DEC-248 clause 1; migration 0146): god.ts declares the holder kinds, the holding's
 // and the act's states (with `applying`), the entry kinds, the GOD refusal codes of REQ-GOD-11 with their sentences, the codes
 // never set aside, and the rule codes with their sentence and undo note; the database's checks and raised codes equal it; errors.ts
-// reads `[god:<code>]` against it and declares no GOD code itself. T-GOD02-04 and T-GOD02-05 extend this file (every refusal's
-// code, set aside in a fixture act; every declared record kind's change and delete; the schema scan). The carried entries'
+// reads `[god:<code>]` against it and declares no GOD code itself. T-GOD02-04a adds the route scan, the operations, the two declared
+// exceptions, the window, the not-a-rule list and the schema scan; T-GOD02-04b, -04c and -05 extend it (every refusal's code, set
+// aside in a fixture act; every declared record kind's change and delete). The carried entries'
 // operations and statement are held to god.ts on a fixture in tests/god_carried.test.ts.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { open, seed, type Db } from "./db";
+import { open, seed, U, type Db } from "./db";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
+  GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
+  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND,
 } from "@/domain/god";
+import { readdirSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { MODULES } from "@/domain/modules";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { TEAM_CODES } from "@/domain/team";
 import { termUses } from "@/ui/terms";
@@ -78,14 +84,16 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
       expect(isGodCoreCode(w.code), w.code).toBe(true);
       expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
       const sentence = GOD_CORE_CODES[w.code as keyof typeof GOD_CORE_CODES];
-      if (w.text === sentence || w.text.startsWith(`${sentence.replace(/\.$/, "")}:`)) continue;   // the sentence, or it and a clause after it
+      // the sentence, or it and a clause after it, or it and further sentences (maintenance_guard's time, T-GOD02-04a)
+      if (w.text === sentence || w.text.startsWith(`${sentence.replace(/\.$/, "")}:`) || w.text.startsWith(`${sentence} `)) continue;
       own.push(`${w.code}: ${w.text}`);
     }
     expect(own.sort()).toEqual([...OWN_WORDS].sort());
     // the status form's reasons (`'reason', 'core:<code>'`) are declared too
     const reasons = [...snapshot.matchAll(/'core:([a-z_]+)'/g)].map((m) => m[1]);
     expect(reasons.length).toBeGreaterThanOrEqual(5);
-    for (const r of reasons) expect(isGodCoreCode(r), r).toBe(true);
+    // and the raises declared not a rule (god_not_a_rule_codes(), T-GOD02-04a)
+    for (const r of reasons) expect(isGodCoreCode(r) || Object.hasOwn(GOD_NOT_A_RULE_CODES, `core:${r}`), r).toBe(true);
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
   it("the codes never set aside are U-60 A's two and the record's own, qualified as god: codes (review round 1, M2)", () => {
@@ -97,7 +105,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(keys).toEqual(expect.arrayContaining(["team:not_owner", "module:not_owner"]));
     for (const k of keys) expect((GOD_NEVER_SET_ASIDE as readonly string[]).includes(k), k).toBe(false);
     // every rule code is qualified by its declaration, except the override rules, kept as recorded; none is a bare code name
-    for (const k of keys) expect(/^(team|module|core):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
+    for (const k of keys) expect(/^(team|module|core|connector|job|inference):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
     expect(keys.filter((k) => k === "not_owner")).toEqual([]);
   });
   it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
@@ -109,11 +117,11 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   it("the holding's states are granted and revoked", () => {
     expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
   });
-  it("the rule codes are the override rules, every team-size code, every module code and the core's owner and admission codes, each with its sentence and undo note (M3; 0147)", async () => {
+  it("the rule codes are the override rules, every team-size code, every module code, the core's owner, admission and maintenance codes and the route codes, each with its sentence and undo note (M3; 0147; T-GOD02-04a)", async () => {
     const codes = godRuleCodes();
     const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
     expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
-      ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`)].sort());
+      ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.undo, code).toBe(GOD_UNDO_RECORDED);
@@ -152,5 +160,161 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
     expect(errorsSource).toMatch(/import \{ isGodCode, isGodCoreCode, isGodRouteCode \} from "\.\/god";/);
     const code = errorsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments aside
     for (const c of Object.keys(GOD_CODES)) expect(new RegExp(`["'\`]${c}["'\`]`).test(code), c).toBe(false);
+  });
+});
+
+// ---------- T-GOD02-04a (revision v0.26.5, DEC-385 S1 to S3, DEC-386, DEC-387; AC-89 declaration, operations and scan part) ----------
+
+/** The functions a route calls, by the first string-literal argument (never a type argument) of each `.rpc(` call and of the
+ *  wrappers that pass a function name: `call(db, ...)`, `rpc(db, ...)` and `loadView(...)`, with or without a type argument. */
+function routeCalls(): Map<string, Set<string>> {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(f)) files.push(p); } };
+  walk(join(APP, "src"));
+  const found = new Map<string, Set<string>>();
+  const re = /(\.rpc|\bcall|\brpc|\bloadView)\s*(<)?/g;
+  for (const file of files) {
+    const s = readFileSync(file, "utf8");
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      let i = m.index + m[0].length;
+      if (m[2]) { let depth = 1; while (i < s.length && depth) { if (s[i] === "<") depth++; else if (s[i] === ">" && s[i - 1] !== "=") depth--; i++; } }
+      while (/\s/.test(s[i] ?? "")) i++;
+      if (s[i] !== "(") continue;
+      const lit = /^\s*(?:[A-Za-z_.]+\s*,\s*)?["'`]([a-z_0-9]+)["'`]/.exec(s.slice(i + 1, i + 300));
+      if (lit) { if (!found.has(lit[1])) found.set(lit[1], new Set()); found.get(lit[1])!.add(file.slice(APP.length + 1)); }
+    }
+  }
+  return found;
+}
+const granted = () => new Set([...snapshot.matchAll(/^GRANT EXECUTE ON FUNCTION public\.([a-z_0-9]+)\(.*\) TO service_role;$/gm)].map((m) => m[1]));
+const outside = (): (readonly [string, string])[] => Object.entries(GOD_OUTSIDE_OPERATIONS).flatMap(([why, fns]) => (fns as readonly string[]).map((fn) => [fn, why] as const));
+const declaredFns = (): Set<string> => new Set((Object.values(GOD_OPERATIONS).map((o) => o.fn) as (string | null)[]).filter((f): f is string => f !== null));
+const functionSource = (name: string) => [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?^\\$function\\$;`, "gm"))].map((m) => m[0]).join("\n");
+
+describe("every function a route calls is declared, as an operation or outside (DEC-385 S2; T-GOD02-04a)", () => {
+  it("the scan finds the calls by the first string literal, never a type argument, of .rpc( and of call, rpc and loadView", () => {
+    const calls = routeCalls();
+    expect(calls.size).toBeGreaterThan(100);
+    // a type argument is skipped, whatever it holds
+    expect(calls.has("god_act_view")).toBe(true);
+    expect([...calls.keys()].every((n) => /^[a-z_0-9]+$/.test(n))).toBe(true);
+  });
+  it("each called function granted to service_role is in god_operations() or declared outside it, never both; each outside function is granted", () => {
+    const calls = routeCalls(); const g = granted(); const ops = declaredFns(); const out = new Map<string, string>(outside());
+    const neither = [...calls.keys()].filter((n) => g.has(n) && !ops.has(n) && !out.has(n));
+    const both = [...calls.keys()].filter((n) => ops.has(n) && out.has(n));
+    expect(neither, "called, granted, and declared nowhere").toEqual([]);
+    expect(both, "declared in both").toEqual([]);
+    expect([...ops].filter((n) => out.has(n))).toEqual([]);
+    expect(outside().map(([fn]) => fn).filter((fn) => !g.has(fn)), "declared outside but not granted to service_role").toEqual([]);
+    expect(new Set(outside().map(([fn]) => fn)).size).toBe(outside().length);
+    // grant_god and revoke_god left god_operations(): only the organization owner grants and revokes GOD (REQ-GOD-01)
+    expect(out.get("grant_god")).toBe("grant"); expect(out.get("revoke_god")).toBe("grant");
+    expect(Object.keys(GOD_OPERATIONS)).not.toContain("grant_god");
+  });
+  it("each operation runs a function granted to service_role, its id argument, reads and fixed arguments its parameters; each names one subject kind", async () => {
+    const g = granted();
+    for (const [name, o] of Object.entries(GOD_OPERATIONS) as [string, { fn: string | null; subjectKind: string | null; idArg: string | null; reads?: Record<string, string>; fixed?: Record<string, string> }][]) {
+      if (o.fn === null) { expect(name).toBe("run_job"); expect(o.subjectKind).toBe(GOD_JOB_ROUTE_KIND); continue; }
+      if (name === "god_delete") continue;   // its runner comes with T-GOD02-05
+      expect(g.has(o.fn), name).toBe(true);
+      const args = (await db.query<{ a: string[] }>(`select array_agg(distinct n) as a from pg_proc p, unnest(p.proargnames) n where p.proname = $1`, [o.fn])).rows[0].a;
+      for (const a of [o.idArg, ...Object.keys(o.reads ?? {}), ...Object.keys(o.fixed ?? {}), "p_actor"].filter(Boolean)) expect(args, `${name}: ${a}`).toContain(a);
+      expect(o.subjectKind !== null && (o.subjectKind in GOD_RECORD_KIND_NAMES), name).toBe(true);
+      for (const k of Object.values(o.reads ?? {})) expect(k in GOD_RECORD_KIND_NAMES, `${name}: ${k}`).toBe(true);
+      // an operation that takes no id names the installation or the actor's own record
+      if (o.idArg === null) expect(["installation", "users"], name).toContain(o.subjectKind);
+    }
+    expect(GOD_OPERATIONS.create_project).toMatchObject({ subjectKind: "installation", idArg: null });
+  });
+  it("the job routes and their declared texts are god_job_routes(); each route file runs the shared gate and uses the act there", async () => {
+    const rows = (await db.query<{ path: string; maintenance: boolean; effect: string }>(`select * from god_job_routes() order by path`)).rows;
+    expect(Object.fromEntries(rows.map((r) => [r.path, { maintenance: r.maintenance, effect: r.effect }]))).toEqual(GOD_JOB_ROUTES);
+    for (const path of Object.keys(GOD_JOB_ROUTES)) {
+      const src = readFileSync(join(APP, "src/app", path, "route.ts"), "utf8");
+      expect(src, path).toMatch(/jobGate\(req\)/);
+      expect(src, path).toContain(`takeJobAct(req, db, "${path}")`);
+    }
+  });
+  it("the job routes' gate and pair_device are the two declared exceptions, by function: each uses an act by use_god_act and neither calls god_set_aside", async () => {
+    expect(Object.keys(GOD_DECLARED_EXCEPTIONS).sort()).toEqual(["jobGate", "pair_device"]);
+    // the gate's code, its comments left out (they name god_set_aside to say it is not called)
+    const gate = readFileSync(join(APP, "..", GOD_DECLARED_EXCEPTIONS.jobGate), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    expect(gate).toMatch(/"use_god_act"/); expect(gate).not.toMatch(/god_set_aside/);
+    const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device);
+    expect(pair).toMatch(/use_god_act\(/); expect(pair).not.toMatch(/god_set_aside/);
+    // no other function of the database uses an act
+    const users = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?^AS \$function\$([\s\S]*?)\$function\$/gm)].filter((m) => /\buse_god_act\(/.test(m[2])).map((m) => m[1]);
+    expect(users.filter((n) => n !== "use_god_act")).toEqual(["pair_device"]);
+  });
+  it("the SQL's use window is god.ts's 15 minutes (revision v0.26.2)", async () => {
+    expect(GOD_ACT_USE_WINDOW_MINUTES).toBe(15);
+    const [{ m }] = (await db.query<{ m: number }>(`select extract(epoch from god_act_use_window()) / 60 as m`)).rows;
+    expect(Number(m)).toBe(GOD_ACT_USE_WINDOW_MINUTES);
+  });
+});
+
+describe("god_set_aside: yes only for the act applying in this transaction (REQ-GOD-05; T-GOD02-04a)", () => {
+  it("the raises declared not a rule are god_not_a_rule_codes(), none a rule code", async () => {
+    const rows = (await db.query<{ code: string; sentence: string }>(`select * from god_not_a_rule_codes() order by code`)).rows;
+    expect(Object.fromEntries(rows.map((r) => [r.code, r.sentence]))).toEqual(GOD_NOT_A_RULE_CODES);
+    for (const c of Object.keys(GOD_NOT_A_RULE_CODES)) expect(isGodRuleCode(c), c).toBe(false);
+  });
+  it("an applying act's code and subject answer yes; another subject, another code, a never-set-aside or not-a-rule code, an act not applying here answer no", async () => {
+    await db.exec("begin");
+    try {
+      const subject = randomUUID(); const act = randomUUID();
+      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing"];
+      await db.query(`select set_config('cyberos.core_write', 'restore', true)`);
+      await db.query(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                 state, applying_txid, approved_by, request_id)
+               values ($1, $2, 'owner:fixture', 'gate2_accept', $3, 'submissions', $4, $5, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $6)`,
+        [act, U.stephen, codes, subject, "0".repeat(64), randomUUID()]);
+      await db.query(`select set_config('cyberos.core_write', '', true)`);
+      const ask = async (code: string, kind = "submissions", id = subject) =>
+        (await db.query<{ y: boolean }>(`select god_set_aside($1, $2, $3::text) as y`, [code, kind, id])).rows[0].y;
+      expect(await ask("C-26")).toBe(false);                                     // no act named for the transaction yet
+      await db.query(`select set_config('cyberos.god_act', $1, true)`, [act]);
+      expect(await ask("C-26")).toBe(true);
+      expect(await ask("core:maintenance")).toBe(true);
+      expect(await ask("C-26", "submissions", randomUUID())).toBe(false);       // another subject
+      expect(await ask("C-26", "package_revisions")).toBe(false);               // another kind
+      expect(await ask("C-11")).toBe(false);                                     // a code the act does not name
+      expect(await ask("god:not_owner")).toBe(false);                            // never set aside, even when named
+      expect(await ask("core:record_missing")).toBe(false);                      // not a rule, even when named
+      for (const c of [...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_NOT_A_RULE_CODES)]) expect(await ask(c), c).toBe(false);
+      // maintenance_guard asks it with the applying act's own subject: an open window passes for this act
+      await db.query(`select set_config('cyberos.god_act', '', true)`);
+      expect(await ask("C-26")).toBe(false);
+    } finally { await db.exec("rollback"); }
+  });
+});
+
+describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
+  it("every table of the schema is declared to a module or to the core", () => {
+    const tables = [...snapshot.matchAll(/^CREATE TABLE public\.([a-z_0-9]+) \(/gm)].map((m) => m[1]);
+    const declared = new Set(MODULES.flatMap((m) => m.recordKinds));
+    expect(tables.length).toBeGreaterThan(50);
+    expect(tables.filter((t) => !declared.has(t)), "a table declared to no module and not to the core").toEqual([]);
+  });
+  it("every raise is sorted: a refusal with a declared code, a raise declared not a rule, or neither, whose count is reported until T-GOD02-04c", () => {
+    const bodies = [...snapshot.matchAll(/^AS \$function\$([\s\S]*?)^\$function\$;/gm)].map((m) => m[1]);
+    const raises = bodies.flatMap((b) => [...b.matchAll(/raise exception '((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'")));
+    const rule = new Set(Object.keys(godRuleCodes()));
+    const sorted = { refusal: 0, notARule: 0, neither: 0 };
+    const undeclared: string[] = [];
+    for (const r of raises) {
+      const code = /\[([a-z]+:(?:%:)?[a-z_]+)\]/.exec(r)?.[1];
+      if (!code) { sorted.neither++; continue; }
+      const c = code.replace(/^module:%:off$/, "module:module_off");
+      if (rule.has(c) || (c.startsWith("god:") && isGodCode(c.slice(4)))) sorted.refusal++;
+      else if (c in GOD_NOT_A_RULE_CODES) sorted.notARule++;
+      else undeclared.push(code);
+    }
+    expect(undeclared, "a bracketed code neither a declared rule code, a GOD code nor declared not a rule").toEqual([]);
+    expect(sorted.refusal).toBeGreaterThan(0);
+    // reported, not failed, until T-GOD02-04c sorts the rest (each raise sorted by what it checks, never by its error name)
+    console.info(`schema scan: ${raises.length} raises; ${sorted.refusal} refusals with a declared code, ${sorted.notARule} declared not a rule, ${sorted.neither} neither`);
+    expect(sorted.refusal + sorted.notARule + sorted.neither).toBe(raises.length);
   });
 });

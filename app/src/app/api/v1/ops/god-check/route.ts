@@ -8,14 +8,14 @@
 // heartbeat; a clean run sends a heartbeat with the head. The core's job: it runs whatever a module's state (modules.ts). Scheduled
 // nightly at 19:30 UTC (02:30 Saigon) by app/vercel.json, after the journal check. The shared job gate (_jobGate.ts): the
 // scheduler's secret, else 401; a service identity 403 `[job:scheduler_only]` (the way past it, a usable run_job act, is the gate's,
-// T-GOD02-04). A break, a warning, an unreadable store or a check that could not run answers 500 so the scheduler's log marks the run.
+// T-GOD02-04a). A break, a warning, an unreadable store or a check that could not run answers 500 so the scheduler's log marks the run.
 import { NextResponse } from "next/server";
 import { runtimeEnv } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
-import { notifierFromEnv } from "@/ops/alerts";
+import { namingStarter, notifierFromEnv } from "@/ops/alerts";
 import { installationIdentity, runGodCheck } from "@/ops/godRecord";
-import { jobGate } from "../../../_jobGate";
+import { jobGate, takeJobAct } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 800;
 
 export const GET = (req: Request) => handle(req, async () => {
-  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2), unless it names a GOD act
+  const db = transitionClient();
+  const startedBy = await takeJobAct(req, db, "/api/v1/ops/god-check");   // the act used once, after the job's 503 checks (T-GOD02-04a)
   const configured = mirrorConfigured();
-  const r = await runGodCheck(transitionClient(), notifierFromEnv(), {
+  const r = await runGodCheck(db, namingStarter(notifierFromEnv(), startedBy), {
     store: configured ? vercelBlobExportStore() : null, identity: configured ? installationIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")) : null });
   // a break, a warning or a check that could not run answers 500 so the scheduler's log marks the run for an operator
   return NextResponse.json(r, { status: r.ok && !("warnings" in r) && !("store_unreadable" in r) ? 200 : 500, headers: { "cache-control": "no-store" } });

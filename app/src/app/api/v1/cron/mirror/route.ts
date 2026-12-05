@@ -13,8 +13,8 @@ import { transitionClient } from "@/db/server";
 import { mirrorConfigured, mirrorStores } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
 import { MIRROR_SWEEP_DEADLINE_MS, parityAlert, sweepFailedAlert, sweepMirror, type ParityReport } from "@/domain/mirror";
-import { notifierFromEnv } from "@/ops/alerts";
-import { jobGate } from "../../../_jobGate";
+import { namingStarter, notifierFromEnv } from "@/ops/alerts";
+import { jobGate, takeJobAct } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
@@ -27,14 +27,16 @@ function deadlineMs(env: Record<string, string | undefined> = process.env): numb
 }
 
 export const GET = (req: Request) => handle(req, async () => {
-  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2), unless it names a GOD act
   if (!mirrorConfigured()) throw new DomainError("UNAVAILABLE", "BLOB_READ_WRITE_TOKEN is not set; the mirror is not configured");
-  const db = transitionClient(); const notifier = notifierFromEnv();
+  const db = transitionClient();
+  const startedBy = await takeJobAct(req, db, "/api/v1/cron/mirror");   // the act used once, after the job's 503 checks (T-GOD02-04a)
+  const notifier = namingStarter(notifierFromEnv(), startedBy);
   let report: ParityReport;
-  try { report = await sweepMirror(db, mirrorStores(db), { deadlineMs: deadlineMs() }); }
+  try { report = await sweepMirror(db, mirrorStores(db), { deadlineMs: deadlineMs(), startedBy }); }
   catch (e) {
     if (e instanceof DomainError && e.code === "UNAVAILABLE") throw e;   // recovery in progress: refused by design (503), not a failure
-    try { await notifier.notify(sweepFailedAlert(e, new Date().toISOString())); }
+    try { await notifier.notify(sweepFailedAlert(e, new Date().toISOString(), startedBy)); }
     catch (n) { console.error(n); }   // the sweep's own error still answers 500 below
     throw e instanceof DomainError ? new Error(`mirror sweep: ${e.code} ${e.message}`) : e;
   }

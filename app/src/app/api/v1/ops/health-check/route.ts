@@ -4,18 +4,20 @@
 // Scheduled every 15 minutes on Vercel Cron by app/vercel.json (DEC-179). Scheduler only (Authorization: Bearer CRON_SECRET), else 401.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
-import { notifierFromEnv } from "@/ops/alerts";
+import { namingStarter, notifierFromEnv } from "@/ops/alerts";
 import { failedChecks, maintenanceAlert, probeChecks, runProbe } from "@/ops/health";
-import { jobGate } from "../../../_jobGate";
+import { jobGate, takeJobAct } from "../../../_jobGate";
 import { handle } from "../../../_lib";
 
 export const dynamic = "force-dynamic";
 
 export const GET = (req: Request) => handle(req, async () => {
-  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2)
+  jobGate(req);   // the shared job gate: the scheduler, else 401; a service identity 403 [job:scheduler_only] (v0.26.2), unless it names a GOD act
+  const db = transitionClient();
+  const startedBy = await takeJobAct(req, db, "/api/v1/ops/health-check");   // the act used once, after the job's 503 checks (T-GOD02-04a)
   const r = await runProbe(probeChecks(transitionClient));
   const failed = failedChecks(r);
-  const notifier = notifierFromEnv();
+  const notifier = namingStarter(notifierFromEnv(), startedBy);
   if (failed.length) await notifier.notify({ source: "health-probe", severity: "critical", summary: `${failed.join(", ")} failed`, details: { checks: r.checks }, at: r.at });
   // with the database down this read fails too; the probe's alert above already names it
   const open = failed.includes("database") ? null : await maintenanceAlert(transitionClient()).catch((e: unknown) => { console.error(e); return null; });

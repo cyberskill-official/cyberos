@@ -43,6 +43,9 @@ export type ParityReport = {
             missing_in_mirror: number; mirror_mismatch: number; mirror_unreadable: number;
             missing_in_source: number; source_mismatch: number; source_unreadable: number; orphans_in_mirror: number };
   mismatches: Mismatch[]; orphans: string[];
+  /** The identity whose run_job act started the sweep, recorded in mirror_parity_runs.started_by; absent for the scheduler (ADR-016
+   *  point 1a; T-GOD02-04a). Its alert names it. */
+  started_by?: string;
 };
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
@@ -144,21 +147,21 @@ export function parityAlert(r: ParityReport): Alert | null {
   return { source: "mirror-sweeper", severity: "critical", at: r.finished_at,
     summary: r.stopped ? `the mirror parity sweep stopped at its deadline with ${r.unchecked} object${r.unchecked === 1 ? "" : "s"} unchecked; ${findings} (runbook section 4)`
       : `${findings} in the mirror parity sweep (runbook section 4)`,
-    details: { started_at: r.started_at, unresolved: r.unresolved, counts: r.counts, mismatches: open.slice(0, LISTED), orphans: r.orphans.slice(0, LISTED),
+    details: { started_at: r.started_at, ...(r.started_by ? { started_by: r.started_by } : {}), unresolved: r.unresolved, counts: r.counts, mismatches: open.slice(0, LISTED), orphans: r.orphans.slice(0, LISTED),
       ...(r.stopped ? { stopped: r.stopped, unchecked: r.unchecked } : {}),
       ...(open.length > LISTED || r.orphans.length > LISTED ? { more: "see mirror_parity_runs" } : {}) } };
 }
 /** The operators' alert for a sweep that could not run (a store or the database failing). */
-export function sweepFailedAlert(e: unknown, at: string): Alert {
+export function sweepFailedAlert(e: unknown, at: string, startedBy: string | null = null): Alert {
   return { source: "mirror-sweeper", severity: "critical", at, summary: "the mirror parity sweep could not run",
-    details: { error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) } };
+    details: { error: (e instanceof Error ? e.message : String(e)).slice(0, 1000), ...(startedBy ? { started_by: startedBy } : {}) } };
 }
 
 /** The hourly parity sweep. Lists both sides; compares each object's presence and size on both; re-hashes the bytes of every
  *  object not yet mirrored and, within `hashBudgetBytes`, of mirrored ones in a rotation that resumes after the previous run's
  *  cursor; repairs a missing or wrong mirror copy from a verified source; records status moves and the report (0089). */
 export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: { hashBudgetBytes?: number; now?: () => Date; deadlineMs?: number;
-  callTimeoutMs?: number; clockMs?: () => number } = {}): Promise<ParityReport> {
+  callTimeoutMs?: number; clockMs?: () => number; startedBy?: string | null } = {}): Promise<ParityReport> {
   const now = opts.now ?? (() => new Date()); const budget = opts.hashBudgetBytes ?? DEFAULT_HASH_BUDGET_BYTES;
   const clockMs = opts.clockMs ?? (() => performance.now());
   const deadlineAt = clockMs() + (opts.deadlineMs ?? MIRROR_SWEEP_DEADLINE_MS);
@@ -267,7 +270,7 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
               missing_in_mirror: count("mirror", "missing"), mirror_mismatch: count("mirror", "mismatch"), mirror_unreadable: count("mirror", "unreadable"),
               missing_in_source: count("source", "missing"), source_mismatch: count("source", "mismatch"), source_unreadable: count("source", "unreadable"),
               orphans_in_mirror: orphans.length },
-    mismatches, orphans,
+    mismatches, orphans, ...(opts.startedBy ? { started_by: opts.startedBy } : {}),
   };
   await call(db, "record_mirror_parity", { p_report: report });
   return report;

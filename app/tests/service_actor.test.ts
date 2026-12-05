@@ -6,7 +6,7 @@
 // sign-in, admission or the people lists (tests/god_grants.test.ts holds the admission and list cases).
 //
 // What an identity can write without GOD: nothing, every rule refuses it (REQ-GOD-10); a write it makes under a GOD act, and the
-// entry naming it, come with T-GOD02-03 and T-GOD02-04, whose suites check the actor in the rows written.
+// entry naming it, come with T-GOD02-03 and T-GOD02-04a to -04c, whose suites check the actor in the rows written.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./api/_harness";

@@ -90,7 +90,10 @@ export const GOD_CODES = {
   god_record_append_only: { sentence: "A GOD record entry is never changed or deleted, also not by a GOD act.",
     clears: "Nobody: a correction is a new entry that cites the entry it corrects." },
   not_owner: { sentence: "Only the organization owner grants or revokes GOD, also not by a GOD act.",
-    clears: "The organization owner, on the Organization screen." },
+    clears: "The organization owner, on the Organization screen.",
+    // the org_admins trigger owner_never_service: an identity is never S, and no GOD act makes one S (DEC-370 B1; T-GOD02-04a)
+    also: [{ sentence: "An agent or service identity is never the organization owner, also not by a GOD act.",
+      clears: "Nobody: the organization owner is a person; the owner hands the role over to an admitted person." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
@@ -126,8 +129,23 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
  *  skips the statement of the risks, and the GOD record is append-only. Qualified, so team:not_owner and module:not_owner, which a
- *  GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04). */
+ *  GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a). */
 export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"] as const satisfies readonly ReturnType<typeof godCode>[];
+
+/** The raises declared not a rule (REQ-GOD-05; revision v0.26.5, DEC-385 S1 and S3; T-GOD02-04a), each with its own code: a
+ *  record that does not exist, an input of the wrong shape and the internal invariants. No GOD act names one (they are not among
+ *  the rule codes, so propose_god_act refuses them) and god_set_aside answers no for each (god_not_a_rule_codes() in migration
+ *  god_set_aside, tested equal). A raise that checks a fact together with a rule (existence and reach, belonging or state) is split
+ *  into a not-a-rule raise and a rule raise, both keeping its answer; T-GOD02-04b and T-GOD02-04c give the guards these codes. */
+export const GOD_NOT_A_RULE_CODES = {
+  "core:record_missing": "The record named does not exist.",
+  "core:input_shape": "An input is not of the shape the operation takes.",
+  "core:invariant": "This would break an internal invariant of the records, which no act changes.",
+} as const;
+export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
+/** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
+ *  SQL's god_act_use_window() is tested equal (tests/god_declaration.test.ts). */
+export const GOD_ACT_USE_WINDOW_MINUTES = 15;
 
 /** The undo note of every rule code today: setting a rule aside lets one act through, and the act's result is a record like any
  *  other, which the statement says before approval (REQ-GOD-04). A later code with a fuller note declares its own. */
@@ -136,7 +154,7 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 /** The rule codes a GOD act may set aside and the record keeps (REQ-GOD-05, REQ-GOD-06), each with its plain sentence and its undo
  *  note, which the statement of the risks shows before approval (REQ-GOD-04): the override rules (override_rules(), the closed list,
  *  as the carried entries name them, AC-88), every team-size refusal (team.ts's sentence) and the module core's refusals
- *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04 adds a code for every other refusal a guard raises, here. */
+ *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04a adds the route codes and core:maintenance; T-GOD02-04b and T-GOD02-04c add a code for every other refusal a guard raises, here. */
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
   "C-10": "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
   "C-11": "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
@@ -146,20 +164,21 @@ const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
 };
 type RuleText = { sentence: string; undo: string };
 /** The core's refusals for not being S or not an admitted person, the ones a service identity meets as an actor (REQ-GOD-02;
- *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`). A GOD act may set them aside like any
- *  other rule (D-065); the membership and role refusals come with T-GOD02-04. Read by errors.ts as `[core:<code>]`.
- *  One exception: the org_admins trigger (owner_never_service, 0147) raises `[core:not_admitted]` for a row naming a service
- *  identity, and it is not wrapped by god_set_aside and not set aside by a GOD act. The exemption rests on REQ-GOD-02 (an identity
- *  "can never sign in, be admitted or be S") and the spec's section 2 matrix row ("the identity is never S"), and it is pending an
- *  analyst decision on REQ-GOD-05, which lets every declared-code refusal be set aside: T-GOD02-04 must not treat this raise until
- *  that decision is recorded (review round 5, M1). So a GOD act's statement naming core:not_admitted does not cover a write to
- *  org_admins; tests/god_grants.test.ts checks owner_never_service calls no god_set_aside. The same code raised for a row of
- *  memberships, approver_assignments or evidence_reviewer_designations naming an identity (role_holder_person_only) is a rule a
- *  GOD act may set aside, which T-GOD02-04 wraps: the spec's section 2 matrix says holding no membership or project role is
- *  such a rule (revision v0.26; review round 4, L-d, correcting round 2, M-a and round 3, L3). */
+ *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`), and the maintenance window's
+ *  (`core:maintenance`, raised by maintenance_guard as `ERR_MAINTENANCE: [core:maintenance] <sentence>`, answered 503; DEC-386,
+ *  T-GOD02-04a). A GOD act may set them aside like any other rule (D-065); the membership and role refusals come with T-GOD02-04b
+ *  and T-GOD02-04c. Read by errors.ts as `[core:<code>]`. The maintenance sentence is a fixed text, so a window opening or ending
+ *  does not change a statement that names it (DEC-386).
+ *  The org_admins trigger (owner_never_service, 0147) raises `[god:not_owner]` for a row naming a service identity (DEC-370 B1;
+ *  T-GOD02-04a, migration god_set_aside): an identity is never S, and god:not_owner is never set aside (GOD_NEVER_SET_ASIDE), so no
+ *  GOD act makes an identity S; tests/god_grants.test.ts checks owner_never_service calls no god_set_aside. The core:not_admitted
+ *  raised for a row of memberships, approver_assignments or evidence_reviewer_designations naming an identity
+ *  (role_holder_person_only) is a rule a GOD act may set aside, which T-GOD02-04b wraps: the spec's section 2 matrix says holding
+ *  no membership or project role is such a rule (revision v0.26). */
 export const GOD_CORE_CODES = {
   not_owner: "Only the organization owner does this.",
   not_admitted: "Only an admitted person does this.",
+  maintenance: "A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -179,7 +198,7 @@ export const coreRefusalAnswer = (c: GodCoreCode) =>
  *  before the owner's admission. `job:scheduler_only`: the shared job gate (app/src/app/api/_jobGate.ts) refuses a service
  *  credential on every job route. `inference:identity_unattested`: create_inference_request refuses an identity a local job whose
  *  tier needs an attestation (T-GOD02-05). They join the rule codes a GOD act names (godRuleCodes, god_rule_texts in 0148) with the
- *  operations that set them aside by using an applied act: `run_job` (T-GOD02-03), the pairing act (T-GOD02-04) and
+ *  operations that set them aside by using an applied act: `run_job` (T-GOD02-03), the pairing act (T-GOD02-04a) and
  *  `queue_inference` (T-GOD02-05); until then no act names them. */
 export const GOD_ROUTE_CODES = {
   "connector:pair_person_only": { sentence: "Only a person pairs a workstation; an agent or service identity is its own connector.", undo: GOD_UNDO_RECORDED },
@@ -205,6 +224,7 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(TEAM_CODES) as TeamCode[]).map((c) => [`team:${c}`, { sentence: GOD_TEAM_SENTENCES[c] ?? TEAM_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
     ...MODULE_CODES.map((c) => [`module:${c}`, { sentence: MODULE_REFUSAL_SENTENCES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
+    ...(Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).map((c) => [c, GOD_ROUTE_CODES[c]] as const),
   ]));
   return ruleCodes;
 }
@@ -213,7 +233,7 @@ export const isGodRuleCode = (c: unknown): c is string => typeof c === "string" 
 // ---------- The GOD act: its operations and the statement of the risks, declared once (T-GOD02-03; spec SPEC v0.18 §26 REQ-GOD-04,
 // REQ-GOD-05, REQ-GOD-09, REQ-GOD-11, AC-GOD-02 statement and states part, AC-GOD-04; ADR-016 point 3; plan §24 clause 1; migration
 // 0148). propose_god_act builds the statement in the database from these texts, which the migration writes as god_operations(),
-// god_rule_texts() and its fixed sentences, tested equal (tests/god_acts.test.ts). T-GOD02-04 and T-GOD02-05 add their operations here.
+// god_rule_texts() and its fixed sentences, tested equal (tests/god_acts.test.ts). T-GOD02-04a declares every operation a route reaches; T-GOD02-05 adds their operations here.
 
 /** What an operation changes, which the statement and the entry say: nothing of the subject (`none`), the subject (`change`, the
  *  entry keeps the digest of what was there before) or the subject and its dependents (`delete`, the entry says the content is gone). */
@@ -221,32 +241,288 @@ export const GOD_CHANGE_KINDS = ["none", "change", "delete"] as const;
 export type GodChangeKind = (typeof GOD_CHANGE_KINDS)[number];
 type GodOperation = {
   /** The database function the act runs, with the holder as its actor, under the act's own request id, drawn at random at proposal
-   *  (never the act's id). */
-  fn: string;
-  /** The record kind its subject must be, or null for any declared record kind (a delete). */
+   *  (never the act's id); null for run_job, whose operation changes nothing but appends the act's entry (ADR-016 point 1a). */
+  fn: string | null;
+  /** The record kind its subject must be, or null for any declared record kind (a delete). For an operation that creates a record,
+   *  the record it creates in (the project for a new package, the package for a new revision), or `installation` for one created
+   *  in no record (DEC-385 S2); `users` with no idArg for an operation on the actor's own record, its subject the holder. */
   subjectKind: string | null;
-  /** The function's parameter that receives the subject's id, and the one that receives its kind (a delete only). */
-  idArg: string; kindArg?: string;
+  /** The function's parameter that receives the subject's id (null: the function takes none, god_run_operation passes none), and
+   *  the one that receives its kind (a delete only). */
+  idArg: string | null; kindArg?: string;
   change: GodChangeKind;
   /** What will change, in plain words (the statement's second part), and whether and how it can be undone (its third part). */
   effect: string; undo: string;
+  /** Each other record whose content the operation's effect depends on, by the parameter naming it and its kind (not those its
+   *  guards check): named in the act's operation_input with its content digest, and computed again at approval (DEC-385 S2). */
+  reads?: Readonly<Record<string, string>>;
+  /** Arguments the operation always passes, which the act's own arguments never name (a per-kind operation of one function). */
+  fixed?: Readonly<Record<string, string>>;
 };
 /** The operations a GOD act may run (REQ-GOD-05): each a protected operation of the application, run inside the act's transaction.
+ *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both
+ *  (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
+ *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
+ *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_delete` is declared with its statement (the dependents and what stays) here; its runner, the function god_delete, comes
  *  with T-GOD02-05, and until then an approved delete is refused as not available, changing nothing. */
 export const GOD_OPERATIONS = {
+  add_catalog_profile: { fn: "add_catalog_profile", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Adds an AI profile to the installation's catalog, with the inputs below, not yet enabled.",
+    undo: "It is not undone by this act: the organization owner disables the profile, as a new record; this one stays." },
+  add_member: { fn: "add_member", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Adds the person named in the inputs as a member of the project named as the subject.",
+    undo: "It is not undone by this act: the member is removed later, as a new record; this one stays." },
+  admit_user: { fn: "admit_user", subjectKind: "users", idArg: "p_user", change: "change",
+    effect: "Admits the person named as the subject, under the address given in the inputs.",
+    undo: "The record changes in place: the admission is ended by ending it on the Organization screen; the GOD record keeps the fingerprint of what was there before." },
+  answer_question: { fn: "answer_question", subjectKind: "questions", idArg: "p_question", change: "none",
+    effect: "Records the answer below to the clarification question named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  apply_adapter_migration: { fn: "apply_adapter_migration", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Upgrades the project's toolkit export, named in the inputs, to the version given, in the project named as the subject.",
+    undo: "It is not undone by this act: the upgrade is rolled back, as a new record; this one stays." },
+  apply_proposal: { fn: "apply_proposal", subjectKind: "proposals", idArg: "p_proposal", change: "change",
+    effect: "Applies the proposal named as the subject to its draft, with the content below, as a new draft version.",
+    undo: "The record changes in place: the draft keeps every earlier version, and a later save puts other content back; the GOD record keeps the fingerprint of what was there before." },
+  appoint_approver: { fn: "appoint_approver", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Makes the person named in the inputs the approver of the project named as the subject, ending the current approver's assignment.",
+    undo: "It is not undone by this act: another approver is appointed, as a new record; this one stays." },
+  ask_question: { fn: "ask_question", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Adds the question below to the clarification conversation named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  authorize_object_access: { fn: "authorize_object_access", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Lets the stored file named in the inputs, of the project named as the subject, be read, and records the read.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  bind_attachment: { fn: "bind_attachment", subjectKind: "object_uploads", idArg: "p_upload", change: "change",
+    effect: "Attaches the stored file of the upload named as the subject, after its size and fingerprint are verified.",
+    undo: "The record changes in place: the upload stays bound; the GOD record keeps the fingerprint of what was there before." },
+  cancel_inference_job: { fn: "cancel_inference_job", subjectKind: "inference_jobs", idArg: "p_job", change: "change",
+    effect: "Cancels the AI job named as the subject.",
+    undo: "The record changes in place: a cancelled job does not run again; a new request queues a new job; the GOD record keeps the fingerprint of what was there before." },
+  cancel_owner_recovery: { fn: "cancel_owner_recovery", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Cancels the pending recovery of the organization owner, named in the inputs by its decision.",
+    undo: "It is not undone by this act: a new recovery is started, as a new record; this one stays." },
+  create_draft: { fn: "create_draft", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Creates a draft with the title below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  create_generation_contract: { fn: "create_generation_contract", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Freezes a generation contract with the inputs below for the revision named in them, in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays.",
+    reads: {p_revision: "package_revisions"} },
+  create_inference_request: { fn: "create_inference_request", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Queues an AI job for the clarification conversation named as the subject, on the AI profile named in the inputs.",
+    undo: "It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.",
+    reads: {p_profile: "profiles"} },
+  create_package: { fn: "create_package", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Creates a package with the title below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  create_pairing_code: { fn: "create_pairing_code", subjectKind: "users", idArg: null, change: "none",
+    effect: "Issues a pairing code for a workstation of the person or identity named as the subject, valid for ten minutes and redeemed once.",
+    undo: "It is not undone by this act: an unused code expires after ten minutes, and a workstation paired with it is revoked on its own." },
+  create_project: { fn: "create_project", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Creates a project with the name below on the installation, its approver the person named in the inputs.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  create_revision: { fn: "create_revision", subjectKind: "packages", idArg: "p_package", change: "none",
+    effect: "Creates a revision with the content below in the package named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  declare_contribution: { fn: "declare_contribution", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
+    effect: "Declares the contribution below to the revision named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  deselect_context: { fn: "deselect_context", subjectKind: "context_selections", idArg: "p_selection", change: "change",
+    effect: "Removes the selected context named as the subject from its conversation.",
+    undo: "The record changes in place: the context is selected again by a new selection; the GOD record keeps the fingerprint of what was there before." },
+  designate_evidence_reviewer: { fn: "designate_evidence_reviewer", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Designates the person named in the inputs as the evidence reviewer of the project named as the subject.",
+    undo: "It is not undone by this act: another evidence reviewer is designated, as a new record; this one stays." },
+  discard_proposal: { fn: "discard_proposal", subjectKind: "proposals", idArg: "p_proposal", change: "change",
+    effect: "Discards the proposal named as the subject, so it is never applied.",
+    undo: "The record changes in place: a discarded proposal is not applied again; the GOD record keeps the fingerprint of what was there before." },
+  end_admission: { fn: "end_admission", subjectKind: "users", idArg: "p_user", change: "change",
+    effect: "Ends the admission of the person named as the subject, with the reason below, and ends their memberships and roles.",
+    undo: "The record changes in place: the person is admitted again on the Organization screen; the GOD record keeps the fingerprint of what was there before." },
+  export_project_archive: { fn: "export_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Exports the complete archive of the project named as the subject.",
+    undo: "It cannot be undone: the archive made leaves the database with whoever receives it, and its export is recorded." },
+  export_review_bundle_delivery: { fn: "export_review_bundle", subjectKind: "submissions", idArg: "p_subject", change: "none",
+    effect: "Exports the review bundle of the delivered version named as the subject.",
+    undo: "It cannot be undone: the bundle made leaves the database with whoever receives it, and its export is recorded.",
+    fixed: {p_kind: "delivery"} },
+  export_review_bundle_revision: { fn: "export_review_bundle", subjectKind: "package_revisions", idArg: "p_subject", change: "none",
+    effect: "Exports the review bundle of the revision named as the subject.",
+    undo: "It cannot be undone: the bundle made leaves the database with whoever receives it, and its export is recorded.",
+    fixed: {p_kind: "revision"} },
+  export_task_bundle: { fn: "export_task_bundle", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
+    effect: "Exports the task bundle of the tasks named below, of the revision named as the subject.",
+    undo: "It cannot be undone: the bundle made leaves the database with whoever receives it, and its export is recorded." },
+  gate1_approve: { fn: "gate1_approve", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
+    effect: "Records the Gate 1 approval of the revision named as the subject.",
+    undo: "A recorded verdict is never changed; it is not undone, and only a later act can add to the record." },
   gate2_accept: { fn: "gate2_accept", subjectKind: "submissions", idArg: "p_submission", change: "none",
     effect: "Records the delivery acceptance of the delivered version named as the subject.",
     undo: "A recorded verdict is never changed; it is not undone, and only a later act can add to the record." },
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
     undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
-  grant_god: { fn: "grant_god", subjectKind: "users", idArg: "p_user", change: "none",
-    effect: "Grants GOD to the person or identity named as the subject.",
-    undo: "The organization owner revokes the grant, which is a new entry; the grant's entry stays." },
-  revoke_god: { fn: "revoke_god", subjectKind: "users", idArg: "p_user", change: "none",
-    effect: "Revokes GOD from the person or identity named as the subject.",
-    undo: "The organization owner grants it again, which is a new entry; the revocation's entry stays." },
+  hand_over_org_admin: { fn: "hand_over_org_admin", subjectKind: "users", idArg: "p_to", change: "none",
+    effect: "Hands the organization owner's role to the person named as the subject.",
+    undo: "It is not undone by this act: the new owner hands the role over again, as a new record; this one stays." },
+  import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  mark_ready: { fn: "mark_ready", subjectKind: "package_revisions", idArg: "p_revision", change: "change",
+    effect: "Marks the revision named as the subject ready for Gate 1.",
+    undo: "The record changes in place: a ready revision is superseded only by a new revision; the GOD record keeps the fingerprint of what was there before." },
+  propose: { fn: "propose", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.",
+    undo: "It is not undone by this act: the proposal is discarded, as a new record; this one stays." },
+  raise_finding: { fn: "raise_finding", subjectKind: "submissions", idArg: "p_submission", change: "none",
+    effect: "Raises the finding below against the delivered version named as the subject.",
+    undo: "It is not undone by this act: the finding is resolved, as a new record; this one stays." },
+  reconcile_capability: { fn: "reconcile_capability", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Records the capability reconciliation below in the project named as the subject, naming the accepted delivered version given.",
+    undo: "It is not undone by this act: a later reconciliation of the capability is recorded, as a new record; this one stays.",
+    reads: {p_accepted_submission: "submissions"} },
+  record_assessment: { fn: "record_assessment", subjectKind: "submissions", idArg: "p_submission", change: "none",
+    effect: "Records the evidence assessment below of the delivered version named as the subject.",
+    undo: "It is not undone by this act: a later assessment of the criterion is recorded, as a new record; this one stays." },
+  record_assumption: { fn: "record_assumption", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Records the assumption below in the clarification conversation named as the subject.",
+    undo: "It is not undone by this act: its status is set, as a new record; this one stays." },
+  record_attestation: { fn: "record_attestation", subjectKind: "devices", idArg: "p_device", change: "none",
+    effect: "Records the confirmation below of the workstation named as the subject.",
+    undo: "It is not undone by this act: the confirmation is revoked, as a new record; this one stays." },
+  record_coverage_unit: { fn: "record_coverage_unit", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Records the source coverage unit below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_handoff: { fn: "record_handoff", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
+    effect: "Records a handoff for a coding agent of the tasks below, of the revision named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_independent_review_delivery: { fn: "record_independent_review", subjectKind: "submissions", idArg: "p_subject", change: "none",
+    effect: "Records the independent review below of the delivered version named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays.",
+    fixed: {p_kind: "delivery"} },
+  record_independent_review_revision: { fn: "record_independent_review", subjectKind: "package_revisions", idArg: "p_subject", change: "none",
+    effect: "Records the independent review below of the revision named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays.",
+    fixed: {p_kind: "revision"} },
+  record_lesson: { fn: "record_lesson", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Records the lesson below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_migration_dry_run: { fn: "record_migration_dry_run", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Records the trial run below of a toolkit export upgrade in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_override: { fn: "record_override", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Records an override of the rule named below on the revision or delivered version named in the inputs, in the project named as the subject.",
+    undo: "A recorded override is never changed or deleted; it cannot be undone, and the record keeps it with its rationale." },
+  record_projection: { fn: "record_projection", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
+    effect: "Records the toolkit export below of the revision named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_proof: { fn: "record_proof", subjectKind: "run_manifests", idArg: "p_run", change: "none",
+    effect: "Records the regeneration proof below for the run named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_release: { fn: "record_release", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Records the release below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_review: { fn: "record_review", subjectKind: "package_revisions", idArg: "p_revision", change: "none",
+    effect: "Records the review below of the revision named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_run_manifest: { fn: "record_run_manifest", subjectKind: "generation_contracts", idArg: "p_contract", change: "none",
+    effect: "Records the run manifest below under the generation contract named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  record_submission_review: { fn: "record_submission_review", subjectKind: "submissions", idArg: "p_submission", change: "none",
+    effect: "Records the review below of the delivered version named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  register_service_identity: { fn: "register_service_identity", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Registers the agent identity below on the installation and issues its credential.",
+    undo: "It is not undone by this act: the identity is retired, as a new record; this one stays." },
+  remove_member: { fn: "remove_member", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Ends the membership of the person named in the inputs in the project named as the subject.",
+    undo: "It is not undone by this act: the person is added again, as a new record; this one stays." },
+  remove_member_by_owner: { fn: "remove_member_by_owner", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Ends, as the organization owner, the membership of the person named in the inputs in the project named as the subject.",
+    undo: "It is not undone by this act: the person is added again, as a new record; this one stays." },
+  remove_provider_key: { fn: "remove_provider_key", subjectKind: "profiles", idArg: "p_profile", change: "none",
+    effect: "Removes the AI key named in the inputs from the AI profile named as the subject.",
+    undo: "It is not undone by this act: a key is saved again, as a new record; this one stays." },
+  report_progress: { fn: "report_progress", subjectKind: "packages", idArg: "p_package", change: "none",
+    effect: "Records the progress report below in the package named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  resolve_finding: { fn: "resolve_finding", subjectKind: "findings", idArg: "p_finding", change: "none",
+    effect: "Records the resolution below of the finding named as the subject.",
+    undo: "It is not undone by this act: the finding is reopened, as a new record; this one stays." },
+  resolve_review_finding: { fn: "resolve_review_finding", subjectKind: "reviews", idArg: "p_review", change: "none",
+    effect: "Records the resolution below of a finding of the review named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  retire_service_identity: { fn: "retire_service_identity", subjectKind: "service_identities", idArg: "p_identity", change: "change",
+    effect: "Retires the agent identity named as the subject, ending its credential and any GOD holding.",
+    undo: "The record changes in place: a retired identity is not brought back; a new identity is registered; the GOD record keeps the fingerprint of what was there before." },
+  revoke_attestation: { fn: "revoke_attestation", subjectKind: "device_attestations", idArg: "p_attestation", change: "change",
+    effect: "Revokes the workstation confirmation named as the subject.",
+    undo: "The record changes in place: the workstation is confirmed again by a new confirmation; the GOD record keeps the fingerprint of what was there before." },
+  revoke_device: { fn: "revoke_device", subjectKind: "devices", idArg: "p_device", change: "change",
+    effect: "Revokes the workstation named as the subject, so its token is refused.",
+    undo: "The record changes in place: the workstation is paired again as a new one; the GOD record keeps the fingerprint of what was there before." },
+  rollback_adapter_migration: { fn: "rollback_adapter_migration", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Rolls back the latest toolkit export upgrade named in the inputs, in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  rotate_service_credential: { fn: "rotate_service_credential", subjectKind: "service_identities", idArg: "p_identity", change: "change",
+    effect: "Ends the credential of the agent identity named as the subject and issues a new one.",
+    undo: "The record changes in place: the ended credential is never accepted again; the GOD record keeps the fingerprint of what was there before." },
+  run_job: { fn: null, subjectKind: "job_route", idArg: null, change: "none",
+    effect: "Lets the agent run the scheduled job named as the subject once, within fifteen minutes of the approval.",
+    undo: "A run cannot be undone: what the job sends or writes stays sent or written." },
+  save_draft: { fn: "save_draft", subjectKind: "drafts", idArg: "p_draft", change: "change",
+    effect: "Saves the content below as a new version of the draft named as the subject.",
+    undo: "The record changes in place: the draft keeps every earlier version, and a later save puts other content back; the GOD record keeps the fingerprint of what was there before." },
+  save_provider_key: { fn: "save_provider_key", subjectKind: "profiles", idArg: "p_profile", change: "none",
+    effect: "Saves the AI key below for the AI profile named as the subject.",
+    undo: "It is not undone by this act: the key is removed, as a new record; this one stays." },
+  select_context: { fn: "select_context", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Selects the context named below for the clarification conversation named as the subject.",
+    undo: "It is not undone by this act: the context is removed, as a new record; this one stays." },
+  select_project_profile: { fn: "select_project_profile", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Selects or deselects, as given, the AI profile named in the inputs for the project named as the subject.",
+    undo: "It is not undone by this act: the selection is changed again, as a new record; this one stays." },
+  set_adapter_config: { fn: "set_adapter_config", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Sets the toolkit export settings below for the project named as the subject.",
+    undo: "It is not undone by this act: the settings are set again, as a new record; this one stays." },
+  set_ai_pause: { fn: "set_ai_pause", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Pauses or resumes, as given, AI work in the project named as the subject.",
+    undo: "It is not undone by this act: it is paused or resumed again, as a new record; this one stays." },
+  set_assumption_status: { fn: "set_assumption_status", subjectKind: "assumptions", idArg: "p_assumption", change: "change",
+    effect: "Sets the status below on the assumption named as the subject.",
+    undo: "The record changes in place: the status is set again; the GOD record keeps the fingerprint of what was there before." },
+  set_authorization: { fn: "set_authorization", subjectKind: "packages", idArg: "p_package", change: "none",
+    effect: "Sets the external work setting of the package named as the subject to the state below.",
+    undo: "It is not undone by this act: the setting is changed again, as a new record; this one stays." },
+  set_full_separation: { fn: "set_full_separation", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Turns \"Require full separation\" on or off for the installation, as given.",
+    undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
+  set_maintenance: { fn: "set_maintenance", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Starts or ends the installation's maintenance window, as given, with the reason below.",
+    undo: "It is not undone by this act: the window is ended or started again, as a new record; this one stays." },
+  set_member_keys: { fn: "set_member_keys", subjectKind: "profiles", idArg: "p_profile", change: "none",
+    effect: "Allows or stops members' own AI keys for the AI profile named as the subject, as given.",
+    undo: "It is not undone by this act: it is changed again, as a new record; this one stays." },
+  set_module_state: { fn: "set_module_state", subjectKind: "installation", idArg: null, change: "none",
+    effect: "Switches the module named below on or off on the installation, as given.",
+    undo: "It is not undone by this act: it is switched the other way, as a new record; this one stays." },
+  set_notice_setting: { fn: "set_notice_setting", subjectKind: "users", idArg: null, change: "none",
+    effect: "Turns the email notices of the person or identity named as the subject on or off, as given.",
+    undo: "It is not undone by this act: it is turned the other way, as a new record; this one stays." },
+  set_profile_enabled: { fn: "set_profile_enabled", subjectKind: "profiles", idArg: "p_profile", change: "none",
+    effect: "Enables or disables, as given, the AI profile named as the subject.",
+    undo: "It is not undone by this act: it is enabled or disabled again, as a new record; this one stays." },
+  stage_attachment: { fn: "stage_attachment", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Stages an upload of the stored file described below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  start_conversation: { fn: "start_conversation", subjectKind: "projects", idArg: "p_project", change: "none",
+    effect: "Starts a clarification conversation with the intent below in the project named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
+  submit_delivery: { fn: "submit_delivery", subjectKind: "packages", idArg: "p_package", change: "none",
+    effect: "Submits the delivered version below for the package named as the subject.",
+    undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
 } as const satisfies Record<string, GodOperation>;
 export type GodOperationName = keyof typeof GOD_OPERATIONS;
 export const isGodOperation = (o: unknown): o is GodOperationName => typeof o === "string" && Object.hasOwn(GOD_OPERATIONS, o);
@@ -309,6 +585,7 @@ export const GOD_RECORD_KIND_NAMES = {
   handoffs: "handoffs for a coding agent",
   independent_reviews: "independent reviews",
   inference_jobs: "AI jobs",
+  installation: "the installation",
   installation_decisions: "installation decisions",
   installation_settings: "installation settings",
   lessons: "lessons",
@@ -384,3 +661,83 @@ export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only th
 export const DIRECTION_TOKEN_MAKER_TEXT = "the owner, or the person who answers for the identity, makes its direction tokens.";
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
+
+/** The subject of an operation that creates a record in no other record (create_project, the installation's settings): the kind
+ *  `installation`, the one kind in GOD_RECORD_KIND_NAMES that names no table, with this fixed id (revision v0.26.5, DEC-385 S2).
+ *  It is looked up in no table: its digest is that of the act's operation_input, the statement names it as "the installation" with
+ *  no id printed, and the entry records no subject id. */
+export const GOD_INSTALLATION_KIND = "installation";
+export const GOD_INSTALLATION_ID = "00000000-0000-0000-0000-000000000000";
+export const GOD_INSTALLATION_NAME = GOD_RECORD_KIND_NAMES.installation;
+/** The statement's subject line for the installation and for a job route, and the line listing the records an operation's effect
+ *  depends on (DEC-385 S2; ADR-016 point 1a), each followed by values the statement screen shows only inside expandable detail. */
+export const GOD_STATEMENT_SUBJECT_TEXT = {
+  installation: "Subject: the installation, fingerprint ",
+  jobRoute: "Subject: the scheduled job ",
+  reads: "What it depends on, each named with its fingerprint:",
+  jobRecords: "those the scheduled job writes, as said above",
+} as const;
+
+/** The job routes a run_job act names as its subject, by path (ADR-016 point 1a; revision v0.26.2): what a run does, in plain
+ *  words, which the statement says from this declared text, and whether the gate makes a maintenance check before the act is used
+ *  (DEC-386, DEC-387: export, inference, mirror and notices keep their 503 during a window, a run_job act left unused; the three
+ *  check routes make none, so use_god_act's window check governs them, and they run during a window only under an act naming
+ *  core:maintenance). Equal to the database's god_job_routes() (tests/god_declaration.test.ts). A run cannot be undone. */
+export const GOD_JOB_ROUTES = {
+  "/api/v1/cron/export": { maintenance: true,
+    effect: "Writes the installation's scheduled logical export to the export store, kept as an export run; nothing in the records changes but the run's row." },
+  "/api/v1/cron/inference": { maintenance: true,
+    effect: "Sends the queued cloud AI requests that are due to their providers, at the providers' cost to the installation, and stores their results." },
+  "/api/v1/cron/mirror": { maintenance: true,
+    effect: "Copies the stored files not yet mirrored to the mirror store and compares the two, kept as a mirror comparison run." },
+  "/api/v1/cron/notices": { maintenance: true,
+    effect: "Sends the email notices that are due to the people they name." },
+  "/api/v1/ops/health-check": { maintenance: false,
+    effect: "Checks the installation's health and sends an alert for each check that fails or a window left open." },
+  "/api/v1/ops/journal-check": { maintenance: false,
+    effect: "Checks the decision journal's chain against its kept heads and sends an alert if it is broken." },
+  "/api/v1/ops/god-check": { maintenance: false,
+    effect: "Checks the GOD record's chain and its kept exports and sends an alert if either is broken." },
+} as const satisfies Record<string, { maintenance: boolean; effect: string }>;
+export type GodJobRoute = keyof typeof GOD_JOB_ROUTES;
+export const isGodJobRoute = (p: unknown): p is GodJobRoute => typeof p === "string" && Object.hasOwn(GOD_JOB_ROUTES, p);
+/** The plain name of the subject kind run_job names, which is no record kind: the GOD record screen names it in these words. */
+export const GOD_JOB_ROUTE_KIND = "job_route";
+export const GOD_JOB_ROUTE_NAME = "a scheduled job";
+
+/** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a), by
+ *  why: the act functions, the grant and revocation of GOD, the read-only functions, the sign-in functions (each acts only for the
+ *  person signing in), the one function that takes no actor, the connector functions (the device-token and the p_actor overloads
+ *  alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
+ *  function neither in GOD_OPERATIONS nor here, or in both. */
+export const GOD_OUTSIDE_OPERATIONS = {
+  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
+  grant: ["grant_god", "revoke_god"],
+  read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
+    "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
+    "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
+    "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
+    "is_current_evidence_reviewer", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
+    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_projects", "my_provider_keys_view",
+    "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
+    "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
+    "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
+    "projection_files", "projection_source", "provider_key_secret", "provider_keys_admin_view", "recovery_imports_view", "replay",
+    "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
+    "trace_label_names", "trace_revision", "verify_handoff"],
+  signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
+  noActor: ["pair_device"],
+  connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
+  credential: ["resolve_service_credential"],
+  job: ["cloud_claim", "cloud_fail", "cloud_result", "mark_provider_key_invalid", "notice_people", "record_export_run", "record_mail_state",
+    "record_mirror_parity", "record_notice_reach",
+    "record_object_mirror"],
+} as const satisfies Record<string, readonly string[]>;
+
+/** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job
+ *  routes' gate and pair_device each use an applied act once, by use_god_act, and never call god_set_aside, since a job and a
+ *  redemption run outside the transaction that applied the act. tests/god_declaration.test.ts lists them. */
+export const GOD_DECLARED_EXCEPTIONS = {
+  jobGate: "app/src/app/api/_jobGate.ts",
+  pair_device: "pair_device",
+} as const;

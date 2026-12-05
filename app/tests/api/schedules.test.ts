@@ -18,7 +18,7 @@ describe("app/vercel.json: every scheduled job on Vercel Cron (DEC-179)", () => 
       { path: "/api/v1/cron/notices", schedule: "*/15 * * * *" },   // the notice job (T-DAY01-05; ADR-012 point 3)
       { path: "/api/v1/ops/health-check", schedule: "*/15 * * * *" },
       { path: "/api/v1/ops/journal-check", schedule: "0 19 * * *" },   // 02:00 Saigon (UTC+7)
-      { path: "/api/v1/ops/god-check", schedule: "30 19 * * *" },   // the GOD record check, nightly at 02:30 Saigon (T-GOD02-06; ADR-016 point 5)
+      { path: "/api/v1/ops/god-check", schedule: "30 19 * * *" },   // the GOD record check, nightly at 19:30 UTC, 02:30 Saigon (T-GOD02-06; ADR-016 point 5; questions batch 7 A7, DEC-376)
     ]);
   });
 

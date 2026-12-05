@@ -1,7 +1,7 @@
 // T-GOD02-02 deciding evidence, the identity on the job routes (plan §6 row GOD-01; spec SPEC v0.20 REQ-GOD-02; ADR-016 point 1a;
 // revision v0.26.2, DEC-366): every job route is behind the one shared gate (_jobGate.ts); on each a service credential is never
 // compared with the scheduler's secret and an identity's call, holding GOD, is refused `[job:scheduler_only]` and runs nothing
-// (T-GOD02-04 adds the one way past it, a usable `run_job` act); a `CRON_SECRET` with the service prefix is treated as unset and
+// (T-GOD02-04a adds the one way past it, a usable `run_job` act); a `CRON_SECRET` with the service prefix is treated as unset and
 // logged `cron_secret_service_prefix`; `/api/v1/health`'s `scheduler_secret` check fails for a secret shorter than 16 characters or
 // prefixed, is left out when none is set, and never names the value. Security-sensitive (sign-in and access rules): reviewed at
 // high effort.

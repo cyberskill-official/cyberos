@@ -23,7 +23,7 @@ export const GET = (req: Request, ctx: Ctx) => handle(req, async () => {
   const { projectId, draftId } = await ctx.params;
   const actorId = await actor();
   // the read runs under the person's session (RLS); a service identity has none, so it is refused with the declared code of a
-  // read only an admitted person makes (T-GOD02-02; REQ-GOD-02), which a GOD act may set aside with T-GOD02-04
+  // read only an admitted person makes (T-GOD02-02; REQ-GOD-02), which a GOD act may set aside with T-GOD02-04b or -04c
   if (actorIsService()) throw new DomainError("FORBIDDEN", `[core:not_admitted] ${GOD_CORE_CODES.not_admitted}`);
   return NextResponse.json(await readDraft(await sessionClient(), projectId, draftId, actorId));
 });

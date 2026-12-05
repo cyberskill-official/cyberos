@@ -63,7 +63,7 @@ const RULE_IDS = /\b(?:C|DEC|AC|U|D|F|J|T|PRG|ADR|LSN|SPEC|REV)-\d[\w-]*|\bREQ-[
 beforeAll(async () => {
   await boot(); as(U.stephen);
   const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.demo])).rows[0].s;
-  act = await rpc("propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", U.demo, sub, "{}", null, null, U.stephen, randomUUID()]);
+  act = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.demo, sub, "{}", null, null, U.stephen, randomUUID()]);
 }, 120_000);
 
 describe("the statement screen (PGlite)", () => {
@@ -120,7 +120,7 @@ describe("the statement screen (PGlite)", () => {
       const psub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
       const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, psub, "{}", null, null, U.stephen, randomUUID()]);
       const usub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;
-      const g = await rpc("propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", U.outsider, usub, "{}", null, null, U.stephen, randomUUID()]);
+      const g = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.outsider, usub, "{}", null, null, U.stephen, randomUUID()]);
       other = g.act_id;
       // the holder's name too, read live by the view for the Who acts panel, so the page is read before the names go back
       for (const [act, inside] of [[d, [names.project, names.member, names.holder]], [g, [names.person, names.holder]]] as const) {
@@ -220,7 +220,7 @@ describe("the statement screen (PGlite)", () => {
 
   it("reads the state back: after the act is cancelled it says so and offers no control", async () => {
     const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;
-    const other = await rpc("propose_god_act", ["grant_god", JSON.stringify(["C-26"]), "users", U.outsider, sub, "{}", null, null, U.stephen, randomUUID()]);
+    const other = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.outsider, sub, "{}", null, null, U.stephen, randomUUID()]);
     await rpc("cancel_god_act", [other.act_id, U.stephen, randomUUID()]);
     const html = await page(other.act_id);
     expect(html).toContain(`data-act-state="cancelled"`);
