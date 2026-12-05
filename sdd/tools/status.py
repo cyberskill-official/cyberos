@@ -211,6 +211,13 @@ if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
         fail(f"SDD_CHECK_NOW ({CHECK_NOW_SET[:30]!r}) is no time \"YYYY-MM-DD HH:MM +HH\" (\"+HHMM\" or \"+HH:MM\" too) and"
              " nothing else: unset it to use the clock")
 
+# A replayed push (review round 27): the run the replay of 8c starts for one push merged while the kit was off, on a
+# detached worktree of the push's last commit. It reads the kit as on (the push is judged as the gate would have judged it
+# with the kit on) and replays nothing itself, so it cannot recurse; it is named in the output whenever it is set.
+REPLAY_UNIT = os.environ.get("SDD_REPLAY_UNIT", "") == "1"
+if REPLAY_UNIT:
+    warn("SDD_REPLAY_UNIT is set: this run is one replayed push of a span the kit was off, judged with the kit on, and it"
+         " replays nothing itself (REQ-KITOFF-04)")
 # The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
 # gate sets it), else the remote base branch of a pull-request run, else HEAD. review_evidence.kit_state decides it for
 # every check; any doubt is on. While off, --check says "kit off since <commit>" and passes without checking; a run
@@ -221,7 +228,7 @@ KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
 for n_ in kit_notes: print(n_)
 if KIT_OFF_SINCE:
     print(f"kit off since {KIT_OFF_SINCE} ([kit] off = true in sdd/sdd.toml on {KIT_REF})" + (": the check passes without checking" if CHECK else ""))
-    if CHECK: sys.exit(0)
+    if CHECK and not REPLAY_UNIT: sys.exit(0)
 
 # 1. Repository
 h("Repository")
@@ -1239,7 +1246,11 @@ def kit_off_at(c):
     """The kit's state as committed at `c` for the walk: True off, False on, None when `c` holds no sdd.toml, KIT_UNKNOWN
     when git cannot read its id or its blob (review round 26, L-2)."""
     s = f"{c}:{CONFIG_REL}"
-    if not exists(s): return None   # no file: decided by the line (kit_line)
+    if not exists(s):
+        if s in _fallback:   # review round 27, L1: "missing" from the one-by-one fallback may be a git error: confirm it
+            ls = git("ls-tree", c, "--", CONFIG_REL)
+            if ls is None or ls: return KIT_UNKNOWN
+        return None   # no file: decided by the line (kit_line)
     oid = _oids.get(s) or git("rev-parse", "--verify", "-q", s)
     return kit_off_blob(oid) if oid else KIT_UNKNOWN
 _kit_line = {}
@@ -1432,7 +1443,7 @@ def god_base():
                 f"the base {base[:12]} that GOD rows and enforcement.god_risks_from_dec are judged against is not on the"
                 f" first-parent line of refs/remotes/origin/{wk}" + (" (shallow clone: not decided)" if shallow_ else
                 f": merge refs/remotes/origin/{wk} into this branch, or fetch it (C-32 v0.11)"))
-    off_from = kit_back(base)   # review round 23: the commits merged while the kit was off are replayed from here
+    off_from = kit_back(base) if not REPLAY_UNIT else None   # review round 23: the commits merged while the kit was off are replayed from here
     return base, found, wk, (off_from if off_from and off_from != base else None)
 GOD_BASE, GOD_BASE_FOUND, GOD_WK, GOD_OFF_FROM = god_base()
 def god_key_history(base):
@@ -1501,11 +1512,11 @@ if GOD_RISKS and not GOD_CREATION:
         """The text of `rel_` as commit `c` holds it ("" when it holds none), None when there is no commit."""
         return lf(git("cat-file", "blob", f"{c}:{rel_}") or "") if c else None
     def base_blob(rel_): return blob_at(base_c, rel_)
-    def dec_rules(base_lines, all_lines, GOD_RISKS, key_on_base, base_c, fail=fail, now=CHECK_NOW, now_what="the time of this run"):
+    def dec_rules(base_lines, all_lines, GOD_RISKS, key_on_base, base_c):
         """The line rules of the decision log for one change from `base_lines` (as commit `base_c` holds it; None: no base)
         to `all_lines`, with the key GOD_RISKS and key_on_base saying whether the base held it: R1, the append-only rule,
         the row form, numbering and time from the cut-over line, and the rules every added line meets. Run for this change
-        and, when the kit was off at the base, for each commit merged while it was off (review round 23)."""
+        and, in a replayed push, for that push (review round 27)."""
         rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
         cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
         add, gone = added_lines(base_lines, all_lines)
@@ -1567,8 +1578,8 @@ if GOD_RISKS and not GOD_CREATION:
                          " row from the cut-over"
                          " line on is dated, since the cut-over time and the progress rows judged from it are read from it"
                          " (C-32 v0.11)")
-                elif t_n > now + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
-                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {now:%Y-%m-%d %H:%M %z}, {now_what},"
+                elif t_n > CHECK_NOW + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {CHECK_NOW:%Y-%m-%d %H:%M %z}, the time of this run,"
                          " plus 24 hours: an added row is dated no later than that, so no row is dated ahead to"
                          " stay the latest (C-32 v0.11)")
                 elif latest[n] is not None and t_n < latest[n]:   # review round 15, M-D
@@ -1643,10 +1654,9 @@ if GOD_RISKS and not GOD_CREATION:
             fail(f"{rel_f} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
                  " rows are judged as git splits them, so remove it")
         p_text[rel_f] = lf(raw_p).split("\n")
-    def prg_rules(p_text, base_c, GOD_RISKS, cut, held_check=True, fail=fail):
+    def prg_rules(p_text, base_c, GOD_RISKS, cut):
         """The rules of the progress log and its archive {path: lines} for one change from commit `base_c` (None: no
-        base), with the key GOD_RISKS and the cut-over time `cut`; held_check judges the rows the base holds too (this
-        change only, review round 23)."""
+        base), with the key GOD_RISKS and the cut-over time `cut`, the rows the base holds judged too."""
         held_prg = None   # the progress lines the base holds, its archive included
         if base_c:
             base_prg = (blob_at(base_c, rel_prg) or "").split("\n")
@@ -1660,7 +1670,7 @@ if GOD_RISKS and not GOD_CREATION:
                 if not line.startswith("| PRG-"): continue
                 c = sdd_config.cells(line, 6); i = c[0]; t = when(c[1]) if len(c) > 1 else None
                 if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
-                    if held_check and cut and t and t >= cut and OVERRIDE_PRG.search(line):   # 8b's reading of a progress row (review round 13, L-3)
+                    if cut and t and t >= cut and OVERRIDE_PRG.search(line):   # 8b's reading of a progress row (review round 13, L-3)
                         fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
                     continue
                 if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
@@ -1690,19 +1700,21 @@ if GOD_RISKS and not GOD_CREATION:
                          f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
     prg_rules(p_text, base_c, GOD_RISKS, cut)
     if GOD_OFF_FROM and base_c and was_set:
-        # review rounds 23 to 26: the kit was off at the base, so pushes merged while it was off were never judged. The
+        # review rounds 23 to 27: the kit was off at the base, so pushes merged while it was off were never judged. The
         # first-parent commits of the base's line from the one that set the key on are replayed as the pushes the gate
-        # would have judged with the kit on, and each replayed push gets the verdict the gate gives that push, nothing
-        # stricter and nothing more lenient (REQ-KITOFF-07: the gates and the records' rules do not change). Each commit
-        # with the kit off is its own push; each maximal run of consecutive commits with the kit on, the one holding the
-        # commit that set the key included, is one push. A push is judged as the gate judges it, base to tip: from the
-        # first parent of its first commit to its last commit, the base keyed when it holds the key (so the run holding
-        # the commit that set it is the adopting push), with the key as committed at its last commit and rows dated no
-        # later than min(this run's time, its last commit's time) plus 24 hours (L-3; the push time is not recorded, so
-        # the last commit's time stands in for it). On commits pushed together with the next turn-off are judged too (M-1,
-        # security finding 1); every commit after the one that set the key keeps the floor (L-2); a push whose commits
-        # change none of the decision log, the progress log, its archive and sdd.toml is skipped (L-4); a git read that
-        # fails fails the replay, never skips it (review round 25, L-b) (REQ-KITOFF-04, C-32 v0.11)
+        # would have judged with the kit on: each commit with the kit off is its own push; each maximal run of consecutive
+        # commits with the kit on, the one holding the commit that set the key included, is one push. Each push gets the
+        # gate's own check, so its verdict is the gate's by construction, nothing stricter and nothing more lenient
+        # (REQ-KITOFF-07: the gates and the records' rules do not change): this tool runs as a push run (--check,
+        # github.event.before the first parent of the push's first commit) on a detached worktree of its last commit, with
+        # the kit read as on, no replay of its own (SDD_REPLAY_UNIT), and the run's time min(this run's time, the last
+        # commit's time), rounded up to the minute; its failures are this run's, named by the push. The worktree shares
+        # this repository's objects and refs, so the history the check reads (the key's floor, the base's first-parent
+        # changes, first appearances) is what a push run then would have read. The limits: the push time is not
+        # recorded, so the last commit's time stands in for it; a commit with the kit off is one push even when it was
+        # pushed with others; refs (tags, remote-tracking branches) are read as they are now. A push whose commits change
+        # none of the decision log, the progress log, its archive and sdd.toml is skipped (L-4); a git error fails the
+        # replay, never skips it (review round 25, L-b) (REQ-KITOFF-04, C-32 v0.11)
         v0, c0 = was_set[0], was_set[1]
         line_ = kit_line(base_c)
         if line_ is None or c0 not in line_[0]:
@@ -1713,24 +1725,6 @@ if GOD_RISKS and not GOD_CREATION:
             i0 = commits_.index(c0)
             rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
             def parent_of(i): return commits_[i + 1] if i + 1 < len(commits_) else None
-            def read_at(c, rel_):
-                """The text of `rel_` at commit `c`: "" when `c` holds no such file, None when git cannot read it."""
-                ls = git("ls-tree", c, "--", rel_)
-                if ls is None: return None
-                if not ls: return ""
-                t = git("cat-file", "blob", f"{c}:{rel_}")
-                return None if t is None else lf(t)
-            def prg_text_at(c):
-                """{path: lines} of the progress log and its archive at `c`, None when git cannot read one of them."""
-                t = read_at(c, rel_prg); names = git("ls-tree", "-r", "--name-only", c, "--", rel_arch + "/")
-                if t is None or names is None: return None
-                out = {rel_prg: t.split("\n")}
-                for f_ in names.split("\n"):
-                    if re.fullmatch(re.escape(rel_arch) + r"/progress-\d{4}-\d\d\.md", f_):
-                        a = read_at(c, f_)
-                        if a is None: return None
-                        out[f_] = a.split("\n")
-                return out
             paths = (rel_dec, rel_prg, CONFIG_REL, rel_arch)
             prefetch(f"{c}:{q}" for i in range(i0, -1, -1) for c in (commits_[i], parent_of(i)) if c for q in paths)
             def sig(c):
@@ -1749,13 +1743,6 @@ if GOD_RISKS and not GOD_CREATION:
                     out.append(_oids.get(s_))
                 return tuple(out)
             changed = {i: commits_[i] == c0 or sig(commits_[i]) != sig(parent_of(i)) for i in range(i0, -1, -1)}
-            for i in range(i0 - 1, -1, -1):   # review round 24, L-2: the floor, as each commit's check would have read it
-                if not changed[i]: continue
-                k = key_at(commits_[i])
-                if not k or k > v0:
-                    fail(f"commit {commits_[i][:12]}, replayed (the kit {'off' if states_[i] else 'on'} there): configuration:"
-                         f" enforcement.god_risks_from_dec = {k}, but commit {c0[:12]} set it to {v0}: once set it is never"
-                         f" switched off or moved later (C-32 v0.11, AC-87); DEC-{v0:03d} on stays checked")
             units, i = [], i0   # (first, last) indices, oldest first: an off commit alone, a run of on commits together
             while i >= 0:
                 j = i
@@ -1771,26 +1758,48 @@ if GOD_RISKS and not GOD_CREATION:
                 for ln in (git("show", "-s", "--format=%H %ct", *tips[k_:k_ + 500]) or "").split("\n"):
                     if len(ln.split()) == 2 and ln.split()[1].isdigit():
                         ct[ln.split()[0]] = datetime.datetime.fromtimestamp(int(ln.split()[1]), datetime.timezone.utc)
-            for a, b in units:
-                first, x, parent, keyed = commits_[a], commits_[b], parent_of(a), a < i0
-                who = (f"commit {x[:12]}, replayed (the kit {'off' if states_[b] else 'on'} there)" if a == b else
-                       f"commits {first[:12]}..{x[:12]}, replayed as one push (the kit on there)")
-                fail_x = lambda s_, who=who: fail(f"{who}: {s_}")
-                if x not in ct:
-                    fail_x(f"its commit time cannot be read (git show): the push cannot be judged (C-32 v0.11)"); continue
-                x_dec, p_dec, x_prg = read_at(x, rel_dec), read_at(parent, rel_dec) if parent else "", prg_text_at(x)
-                p_prg = prg_text_at(parent) if parent else {}
-                if x_dec is None or p_dec is None or x_prg is None or p_prg is None:
-                    fail_x(f"the records at {x[:12]} or at its base {(parent or '')[:12]} cannot be read (git): the push cannot be"
-                           " judged (C-32 v0.11)"); continue
-                k = key_at(x)
-                if not k or k > v0: k = GOD_RISKS   # the floor failed above
-                now_x = min(CHECK_NOW, ct[x])   # review round 24, L-3
-                x_dec = x_dec.split("\n")
-                dec_rules(p_dec.split("\n") if parent else None, x_dec, k, keyed, parent, fail_x,
-                          now_x, "its commit time" if now_x != CHECK_NOW else "the time of this run")
-                cut_x = next((when(ln.split("|")[2].strip()) for ln in x_dec if (m := DEC_START.match(ln)) and int(m[1]) >= k and ln.count("|") > 2), None)
-                prg_rules(x_prg, parent, k, cut_x, False, fail_x)
+            if units:
+                import shutil, tempfile
+                tmp = Path(tempfile.mkdtemp(prefix="sdd-replay-")).resolve(); wt = tmp / "tree"; ev = tmp / "event.json"
+                try:
+                    if git("worktree", "add", "-q", "--detach", str(wt), commits_[units[0][1]]) is None:
+                        fail("the commits merged while the kit was off cannot be checked out (git worktree add): they cannot be"
+                             " judged (C-32 v0.11)")
+                        units = []
+                    for a, b in units:
+                        first, x, parent = commits_[a], commits_[b], parent_of(a)
+                        who = (f"commit {x[:12]}, replayed (the kit {'off' if states_[b] else 'on'} there)" if a == b else
+                               f"commits {first[:12]}..{x[:12]}, replayed as one push (the kit on there)")
+                        if x not in ct:
+                            fail(f"{who}: its commit time cannot be read (git show): the push cannot be judged (C-32 v0.11)"); continue
+                        try:
+                            co = subprocess.run(["git", "checkout", "-q", "--detach", x], cwd=wt, capture_output=True, timeout=120, env=ENV).returncode
+                        except Exception:
+                            co = -1
+                        if co != 0:
+                            fail(f"{who}: it cannot be checked out (git checkout): the push cannot be judged (C-32 v0.11)"); continue
+                        now_x = min(CHECK_NOW, ct[x])
+                        if now_x.second or now_x.microsecond:   # a time cell holds minutes: round up, never earlier than the run
+                            now_x = now_x.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
+                        ev.write_text(json.dumps({"before": parent or "0" * 40}), encoding="utf-8")
+                        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k not in ("SDD_KIT_REF", "SDD_CHECK_NOW", "SDD_ROOT")}
+                        env.update(SDD_ROOT=str(wt), SDD_REPLAY_UNIT="1", SDD_CHECK_NOW=now_x.strftime("%Y-%m-%d %H:%M +0000"),
+                                   GITHUB_ACTIONS="true", GITHUB_WORKSPACE=str(wt), GITHUB_EVENT_NAME="push",
+                                   GITHUB_EVENT_PATH=str(ev), GITHUB_REF=f"refs/heads/{GOD_WK or ''}")
+                        try:
+                            r = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--check"], cwd=wt, env=env,
+                                               capture_output=True, timeout=900)
+                            code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+                        except Exception as e:
+                            code, out, err = -1, "", str(e)
+                        found_ = [ln[len("FAIL — "):] for ln in out.split("\n") if ln.startswith("FAIL — ")]
+                        for f_ in found_: fail(f"{who}: {f_}")
+                        if code != 0 and not found_:
+                            last = next((ln for ln in reversed(err.strip().split("\n")) if ln.strip()), "no output")
+                            fail(f"{who}: the push check did not complete (exit {code}: {short(last, 120)}): the push cannot be judged (C-32 v0.11)")
+                finally:
+                    git("worktree", "remove", "--force", str(wt)); git("worktree", "prune")
+                    shutil.rmtree(tmp, ignore_errors=True)
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 
