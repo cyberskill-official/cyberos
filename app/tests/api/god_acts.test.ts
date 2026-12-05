@@ -7,7 +7,7 @@
 // waits for the person who made its token, and without one is refused 403 `direction_missing`.
 //
 // The identities' acts here run a probe operation declared in this file's database only (an operation that succeeds for an
-// identity needs T-GOD02-04 or T-GOD02-05; see tests/god_agent_acts.test.ts).
+// identity needs T-GOD02-04a to -04c or T-GOD02-05; see tests/god_agent_acts.test.ts).
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
@@ -68,9 +68,10 @@ beforeAll(async () => {
 describe("a person's act through the routes (AC-GOD-02, the statement and states part)", () => {
   it("S proposes: 201 with the statement and digest; S reads it; S approves it naming the digest: 200 applied with the entry", async () => {
     as(U.stephen);
-    const sub = await digestOf("users", U.demo);
+    // grant_god left god_operations() (revision v0.26.5; T-GOD02-04a): S's own notice setting, which names its holder as the subject
+    const sub = await digestOf("users", U.stephen);
     expect(sub).toMatch(/^[0-9a-f]{64}$/);
-    const p = await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub });
+    const p = await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, args: { p_on: false } });
     expect(p).toMatchObject({ status: 201, body: { status: "proposed", state: "proposed", approver_id: U.stephen } });
     expect(p.body.statement_sha256).toBe(sha(p.body.statement));
     const v = await view(p.body.act_id);
@@ -78,13 +79,48 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     expect(await approve(p.body.act_id, "0".repeat(64))).toMatchObject({ status: 422, body: { reason: "statement_not_approved" } });
     const before = await head();
     const a = await approve(p.body.act_id, p.body.statement_sha256);
-    expect(a).toMatchObject({ status: 200, body: { status: "applied", state: "applied", approved_by: U.stephen, entry_seq: before + 2 } });
+    expect(a).toMatchObject({ status: 200, body: { status: "applied", state: "applied", approved_by: U.stephen, entry_seq: before + 1 } });
     expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 409 });
-    expect((await view(p.body.act_id)).body).toMatchObject({ state: "applied", entry_seq: before + 2, can_approve: false, can_cancel: false });
+    expect((await view(p.body.act_id)).body).toMatchObject({ state: "applied", entry_seq: before + 1, can_approve: false, can_cancel: false });
+    await state.db!.query(`select set_notice_setting(true, $1, $2)`, [U.stephen, randomUUID()]);
+  });
+  it("the installation's digest for an operation's input and a job route's for its path are readable, and the route proposes on each (T-GOD02-04d, revision v0.26.6; AC-GOD-02)", async () => {
+    as(U.stephen);
+    const zero = "00000000-0000-0000-0000-000000000000";
+    const args = { p_name: "Route project", p_approver: U.demo };
+    const inst = (q: string) => res(subjectRoute(get(`/api/v1/god/subjects/installation/${zero}${q}`), ctx({ kind: "installation", id: zero })));
+    expect(await inst("")).toMatchObject({ status: 422 });                                       // no operation named
+    expect(await inst("?operation=create_project&args=%5B%5D")).toMatchObject({ status: 422 });   // args not an object
+    const d = await inst(`?operation=create_project&args=${encodeURIComponent(JSON.stringify(args))}`);
+    expect(d).toMatchObject({ status: 200, body: { subject_kind: "installation", subject_id: zero } });
+    // the digest is the exact input's: another approver's digest names another act, refused 412 for these arguments
+    const other = await inst(`?operation=create_project&args=${encodeURIComponent(JSON.stringify({ ...args, p_name: "Another" }))}`);
+    expect(other.body.subject_sha256).not.toBe(d.body.subject_sha256);
+    expect((await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: other.body.subject_sha256, args })).status).toBe(412);
+    const pi = await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: d.body.subject_sha256, args });
+    expect(pi).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "installation" } });
+    expect(pi.body.statement).toContain("the installation");
+    expect(await cancel(pi.body.act_id)).toMatchObject({ status: 200 });
+    const path = "/api/v1/ops/journal-check";
+    const job = (p: string) => res(subjectRoute(get(`/api/v1/god/subjects/job_route/${encodeURIComponent(p)}`), ctx({ kind: "job_route", id: p })));
+    expect(await job(path)).toMatchObject({ status: 200, body: { subject_kind: "job_route", subject_id: path, subject_sha256: sha(path) } });
+    expect((await job("/api/v1/ops/no-such-job")).status).toBe(404);
+    expect((await job("/api/v1/ops/%")).status).toBe(404);                  // the id as Next decodes it, never decoded again (round 9, M3)
+    expect((await job("%E0%A4%A")).status).toBe(404);
+    // a kind a GOD act does not name: 422, as the route says (round 9, L3)
+    expect((await res(subjectRoute(get(`/api/v1/god/subjects/no_such_kind/${U.demo}`), ctx({ kind: "no_such_kind", id: U.demo })))).status).toBe(422);
+    // and the function itself, with an id no uuid, so the refusal is the kind's, not the id's (review round 10, L1)
+    await expect(state.db!.query(`select god_subject_digest('no_such_kind', 'x', $1)`, [U.stephen]))
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: a GOD act does not name a record of kind no_such_kind$/);
+    const pj = await propose({ operation: "run_job", ruleCodes: ["job:scheduler_only"], subjectKind: "job_route", subjectId: path, subjectSha256: sha(path) });
+    expect(pj).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "job_route", subject_id: path } });
+    expect(await cancel(pj.body.act_id)).toMatchObject({ status: 200 });
+    // any other kind still names a record by its id
+    expect((await propose({ operation: "create_package", subjectKind: "projects", subjectId: path, subjectSha256: sha(path) })).status).toBe(422);
   });
   it("a reader not concerned is told nothing: 404 on read, approval and cancellation; a non-holder gets no digest", async () => {
     as(U.stephen);
-    const p = await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.pending, subjectSha256: await digestOf("users", U.pending) });
+    const p = await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: await digestOf("users", U.stephen), args: { p_on: false } });
     as(U.outsider);
     expect((await view(p.body.act_id)).status).toBe(404);
     expect((await approve(p.body.act_id, p.body.statement_sha256)).status).toBe(404);
@@ -96,14 +132,14 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
   });
   it("refusals at proposal: 403 not_god_holder, 403 with a never-set-aside code, 412 for an old digest, 422 for an undeclared code", async () => {
     as(U.stephen);
-    const sub = await digestOf("users", U.demo);
+    const sub = await digestOf("users", U.stephen);
     as(U.outsider);
-    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub })).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
     as(U.stephen);
-    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub, ruleCodes: ["god:not_owner"] })).toMatchObject({ status: 403, body: { reason: "not_owner" } });
-    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64) })).toMatchObject({ status: 412 });
-    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub, ruleCodes: ["C-99"] })).toMatchObject({ status: 422 });
-    expect(await propose({ operation: "grant_god", subjectKind: "users", subjectId: U.demo, subjectSha256: sub, ruleCodes: "C-26" })).toMatchObject({ status: 422 });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["god:not_owner"] })).toMatchObject({ status: 403, body: { reason: "not_owner" } });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: "0".repeat(64) })).toMatchObject({ status: 412 });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: ["C-99"] })).toMatchObject({ status: 422 });
+    expect(await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: sub, ruleCodes: "C-26" })).toMatchObject({ status: 422 });
   });
   it("412 statement_stale when the subject changed after the statement; the act is then stale", async () => {
     as(U.stephen);

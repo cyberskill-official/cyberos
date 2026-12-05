@@ -13,5 +13,5 @@ export const ADDED_SINCE = [
   "PUT /api/v1/admin/modules/:param",   // T-MOD01-02 (REQ-MOD-03)
   "POST /api/v1/admin/identities", "POST /api/v1/admin/identities/:param/credentials", "POST /api/v1/admin/identities/:param/retirement",   // T-GOD02-02 (REQ-GOD-02)
   "POST /api/v1/god/acts/:param/approval", "POST /api/v1/god/acts/:param/cancellation",   // T-GOD02-03 (REQ-GOD-04)
-  "GET /api/v1/god/record/export",   // T-GOD02-06 (REQ-GOD-08, the GOD record export on /god)
+  "GET /api/v1/god/record/export",   // T-GOD02-06 (REQ-GOD-07 and REQ-GOD-08, the GOD record export on /god)
 ];

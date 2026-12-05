@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
+import { overrideByAct } from "./god-override-step";
 
 let db: Db; let project: string; let pkg: string; let rev: any;
 const PRESENT = "1".repeat(64); const MISSING = "2".repeat(64);
@@ -213,7 +214,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
 
   it("a GOD override of C-12 does not stand in for scope: C-32 lets overrides bypass process rules only (0076)", async () => {
     await rpc("grant_god", [U.stephen, U.stephen, randomUUID()]);
-    const o = await rpc("record_override", [project, "C-12", "delivery", outOfScope.submission_id, outOfScope.content_sha256, "test: C-12 on an out-of-scope delivery", U.stephen, randomUUID()]);
+    const o = await overrideByAct(rpc, [project, "C-12", "delivery", outOfScope.submission_id, outOfScope.content_sha256, "test: C-12 on an out-of-scope delivery", U.stephen, randomUUID()]);
     await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), o.override_id,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
       .rejects.toThrow(/outside the approved revision's tasks.*scope is never overridden/);
@@ -482,7 +483,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     await withRollback(db, async () => {
       await rpc("grant_god", [U.stephen, U.stephen, randomUUID()]);
       for (const rule of ["C-11", "C-12"]) {
-        const o = await rpc("record_override", [project, rule, "delivery", s.submission_id, s.content_sha256, `test: ${rule} on an unacknowledged run`, U.stephen, randomUUID()]);
+        const o = await overrideByAct(rpc, [project, rule, "delivery", s.submission_id, s.content_sha256, `test: ${rule} on an unacknowledged run`, U.stephen, randomUUID()]);
         await db.exec("savepoint a");
         await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), o.override_id, await notApplicable()]))
           .rejects.toThrow(new RegExp(`run\\(s\\) ${foreign.run_manifest_id} of the delivered output .*\\(DEC-136\\)`));

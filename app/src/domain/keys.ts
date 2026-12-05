@@ -35,6 +35,10 @@ export type KeyRefusal = (typeof KEY_REFUSALS)[number];
 /** The reasons a request on a cloud profile is refused for its key or requester (REQ-KEY-06), among inference_jobs' refusal reasons
  *  (inference.ts REFUSAL_REASONS imports them). */
 export const REQUEST_KEY_REFUSALS = ["requester_not_member", "key_unavailable", "key_invalid"] as const;
+/** The key module's database functions a route calls that take no actor, declared outside god_operations() here rather than in
+ *  god.ts GOD_OUTSIDE_OPERATIONS.noActor, so that only this module and the sender name the secret function (REQ-KEY-08,
+ *  tests/api/keys_never_returned.test.ts); tests/god_declaration.test.ts reads both lists (T-GOD02-04a). */
+export const KEY_FUNCTIONS_WITHOUT_ACTOR = ["mark_provider_key_invalid", "provider_key_secret"] as const;
 
 // ---------- encryption (ADR-010 point 2) ----------
 

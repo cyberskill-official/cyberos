@@ -151,7 +151,7 @@ beforeAll(async () => {
   // S removes the member's invalid key; S ends MEMBER3's admission, which removes their key; refusals of both
   as(U.stephen);
   expect((await answer("S removes a member's key", MemberKey.DELETE(req("DELETE", { requestId: rid() }), ctx({ profileId: profile, userId: U.demo })))).body).toMatchObject({ status: "removed" });
-  expect((await answer("admission end refused, owner", Admission.DELETE(req("DELETE", { reason: KEY_ORG, requestId: rid() }), ctx({ userId: U.stephen })))).status).toBe(409);
+  expect((await answer("admission end refused, owner", Admission.DELETE(req("DELETE", { reason: KEY_ORG, requestId: rid() }), ctx({ userId: U.stephen })))).status).toBe(403);   // god:not_owner since 0150 (DEC-370 B1); its answer is scanned below like every other
   expect((await answer("admission ended", Admission.DELETE(req("DELETE", { reason: "Left on 2026-11-27", requestId: rid() }), ctx({ userId: MEMBER3 })))).body).toMatchObject({ status: "ended" });
   expect(await q(`select owner_kind from provider_keys`)).toEqual([{ owner_kind: "organization" }]);   // the organization's key stays for the copies below
 

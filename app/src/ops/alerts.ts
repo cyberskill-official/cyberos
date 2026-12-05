@@ -18,6 +18,13 @@ export type Alert = {
 };
 export interface Notifier { notify(alert: Alert): Promise<void> }
 
+/** A job run under a GOD act names who started it in every alert it raises (ADR-016 point 1a; T-GOD02-04a): the identity's users.id
+ *  as `started_by` in the alert's details. A run by the scheduler (null) raises its alerts as before. */
+export function namingStarter(n: Notifier, startedBy: string | null): Notifier {
+  if (startedBy === null) return n;
+  return { notify: (a) => n.notify({ ...a, details: { ...a.details, started_by: startedBy } }) };
+}
+
 /** One message for every channel: what failed, the details and where the operator starts (runbook section 1). */
 export function alertText(a: Alert): string {
   return [`CyberOS ${a.severity === "info" ? "HEARTBEAT" : "ALERT"} [${a.severity}] ${a.source}: ${a.summary}`, `At: ${a.at}`, `Details: ${JSON.stringify(a.details)}`,

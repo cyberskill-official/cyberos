@@ -53,8 +53,7 @@ export type OwnerRecoveryView = { pending: false }
   | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
 /** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
 export const OWNER_RECOVERY_CANCEL_REFUSALS = {
-  // anyone but S: the declared core code and its sentence, answered as the raised form is (migration 0147, review round 1, M3)
-  "core:not_owner": GOD_CORE_CODES.not_owner,
+  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here
   none: "No owner recovery is pending",
   lapsed: "The owner recovery has already lapsed; nothing is pending",
   replaced: "The operator replaced that owner recovery with a new one, which is still pending; check the one shown now and cancel it if you did not expect it",
@@ -77,7 +76,7 @@ export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId:
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`
 // and changes nothing; the sentence for each is here, the screen and the route read it.
 export const HANDOVER_REFUSALS = {
-  "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
+  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here
   self: "You already hold the organization owner role; choose another person",
   "not-admitted": "That person is not admitted; admit them first",
   "not-a-person": "That account is not a person who signs in (an AI or service identity cannot hold the role)",
@@ -125,7 +124,7 @@ export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, a
 export const ADMISSION_END_REFUSALS = {
   "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   "not-admitted": "That person is not admitted; nothing to end",
-  owner: "That person is the organization owner; hand over the role first",
+  // the organization owner's own admission is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3): no reason here
   approver: "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
   "evidence-reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
 } as const;

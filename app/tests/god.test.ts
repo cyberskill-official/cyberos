@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asUser, asRole, open, seed, U, type Db } from "./db";
+import { overrideByAct } from "./god-override-step";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
 const rpc = async (fn: string, args: unknown[]) => {
@@ -16,7 +17,7 @@ const content = JSON.stringify({ spec_set: { title: "GOD pkg", text: "..." }, po
 const grant = (user: string, actor = U.stephen, req = randomUUID()) => rpc("grant_god", [user, actor, req]);
 const revoke = (user: string, actor = U.stephen, req = randomUUID()) => rpc("revoke_god", [user, actor, req]);
 const override = (rule: string, sha: string, actor = U.stephen, req = randomUUID(), rationale = "UI-pass: exercising the override path", subject = rev.revision_id) =>
-  rpc("record_override", [project, rule, "revision", subject, sha, rationale, actor, req]);
+  overrideByAct(rpc, [project, rule, "revision", subject, sha, rationale, actor, req]);
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
@@ -44,15 +45,15 @@ describe("REQ-ACC-05 grant and revoke by S only", () => {
 
 describe("AC-35 refusals", () => {
   it("non-holder, non-member, mismatched digest, integrity rule, empty rationale, delivery subject", async () => {
-    await expect(override("C-11", rev.content_sha256, U.demo)).rejects.toThrow(/not a current GOD holder/);
+    await expect(override("C-11", rev.content_sha256, U.demo)).rejects.toThrow(/\[god:not_god_holder\]/);   // refused at the proposal (T-GOD02-04a, H1)
     await grant(U.outsider);                                  // GOD but not a member of this project
     await expect(override("C-11", rev.content_sha256, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
     await revoke(U.outsider);
     await expect(override("C-11", "0".repeat(64))).rejects.toThrow(/ERR_STALE/);
     for (const integrity of ["C-07", "C-08", "C-14", "C-17", "C-30"])
-      await expect(override(integrity, rev.content_sha256)).rejects.toThrow(/not an overridable process rule/);
+      await expect(override(integrity, rev.content_sha256)).rejects.toThrow(/the rule code [A-Z0-9-]* is not declared/);   // no rule code of a GOD act (H1)
     await expect(override("C-11", rev.content_sha256, U.stephen, randomUUID(), "   ")).rejects.toThrow(/rationale is required/);
-    await expect(rpc("record_override", [project, "C-12", "delivery", randomUUID(), rev.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);   // delivery subjects are submissions (0019)
+    await expect(overrideByAct(rpc, [project, "C-12", "delivery", randomUUID(), rev.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);   // delivery subjects are submissions (0019)
     await expect(override("C-11", rev.content_sha256, U.stephen, randomUUID(), "x", randomUUID())).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("the anon and authenticated roles cannot execute the transition functions or read holders of others", async () => {
@@ -79,7 +80,10 @@ describe("AC-34 recorded and visible, never silent", () => {
     const o = await override("C-11", rev.content_sha256, U.stephen, req);
     expect(o.status).toBe("recorded"); id = o.override_id;
     const again = await override("C-11", rev.content_sha256, U.stephen, req);
-    expect(again.override_id).toBe(id);                      // C-14: retries manufacture nothing
+    // C-14: retries manufacture nothing. The retried approval replays its logged answer, which carries no operation result, so the
+    // override is looked up by its subject: still the one, the same id
+    expect(again).toMatchObject({ status: "applied" });
+    expect((await db.query<{ id: string }>(`select id from overrides where subject_id = $1`, [rev.revision_id])).rows.map((r) => r.id)).toEqual([id]);
     const row = (await db.query<any>(`select rule_id, subject_kind, subject_id, subject_sha256, actor_id, rationale, created_at from overrides where id = $1`, [id])).rows[0];
     expect(row).toMatchObject({ rule_id: "C-11", subject_kind: "revision", subject_id: rev.revision_id, subject_sha256: rev.content_sha256, actor_id: U.stephen, rationale: "UI-pass: exercising the override path" });
     expect(row.created_at).toBeTruthy();

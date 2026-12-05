@@ -145,7 +145,7 @@ describe("AC-DIST-08 through the sign-in callback", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       expect(await signIn(configured)).toBe(`${ORIGIN}/`);
-      expect(errors.mock.calls.flat().join(" ")).toMatch(/first-owner step failed: Recovery in progress/);
+      expect(errors.mock.calls.flat().join(" ")).toMatch(/first-owner step failed: \[core:maintenance\] A write is refused while a maintenance window is open: .* Recovery in progress/);   // the code and sentence first (0150)
     } finally {
       errors.mockRestore();
       await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where ended_at is null`);

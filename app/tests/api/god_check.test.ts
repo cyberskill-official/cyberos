@@ -14,7 +14,7 @@
 // that could not run, which raises a critical alert (L3). The tampers are each found by the four checkers, naming the first bad
 // entry: the job, the installer's diagnostics, the GOD record export's manifest and the complete archive's (M3). The route is behind
 // the shared job gate: no secret 401, a service credential 403 `[job:scheduler_only]` (the usable run_job act that opens it to an
-// identity is T-GOD02-04's, not built: only the refusal is tested here). Review round 3: a restore explains only the backups that do
+// identity is T-GOD02-04a's, tested in tests/api/god_job_routes.test.ts: only the refusal is tested here). Review round 3: a restore explains only the backups that do
 // not hold its entry (H1, the manifest's god_record.restores); the retention keeps every backup the record does not hold (H2); more
 // than 4 backups kept only for a restore raise retention_pinned (M1); a break is named from the backup's own copy of the record, or
 // as a bound (M2); manifests from before migration 0149 are skipped and counted (M3). Security-sensitive: reviewed at high effort.

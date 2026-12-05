@@ -6,6 +6,9 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { POST as acceptPost } from "@/app/api/v1/submissions/[submissionId]/accept/route";
 import { POST as overridePost } from "@/app/api/v1/submissions/[submissionId]/overrides/route";
+import { POST as actApproval } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { POST as registerIdentity } from "@/app/api/v1/admin/identities/route";
+import { POST as grantGod } from "@/app/api/v1/admin/god/grants/route";
 
 const rid = () => randomUUID();
 let sub: { submission_id: string; content_sha256: string };
@@ -27,20 +30,47 @@ beforeAll(async () => {
 });
 
 describe("Gate 2 with a GOD override", () => {
-  it("403 non-holder · 412 digest · 422 integrity rule · 201 C-12 · 422 bad id · 404 unknown · 200 accepted naming it · 409 · 401", async () => {
-    const override = (b: Record<string, unknown> = {}) => res(overridePost(req("POST", { projectId: state.project, rule: "C-12", subjectSha256: sub.content_sha256,
-      rationale: "evidence accepted by the GOD holder on review", requestId: rid(), ...b }), ctx({ submissionId: sub.submission_id })));
+  it("403 non-holder · 412 digest · 422 integrity rule · 201 proposed and 200 applied C-12 · 422 bad id · 404 unknown · 200 accepted naming it · 409 · 401", async () => {
+    // the statement step (T-GOD02-04a review round 1, H1): the route proposes the GOD act (201 with the statement), its approver approves
+    // it naming the statement's digest, and the approval's answer carries record_override's in `result`
+    const override = async (b: Record<string, unknown> = {}) => {
+      const p = await res(overridePost(req("POST", { projectId: state.project, rule: "C-12", subjectSha256: sub.content_sha256,
+        rationale: "evidence accepted by the GOD holder on review", requestId: rid(), ...b }), ctx({ submissionId: sub.submission_id })));
+      if (p.status !== 201) return p;
+      expect(p.body).toMatchObject({ status: "proposed", operation: "record_override", statement: expect.any(String) });
+      return res(actApproval(req("POST", { statementSha256: p.body.statement_sha256, requestId: rid() }), ctx({ actId: p.body.act_id })));
+    };
     const accept = async (b: Record<string, unknown> = {}) => res(acceptPost(req("POST", { submissionSha256: sub.content_sha256, requestId: rid(), generatedScope: await notApplicable(), ...b }), ctx({ submissionId: sub.submission_id })));
     as(U.stephen); expect((await accept()).status).toBe(422);                       // AC-16 not yet assessed
     as(U.demo); expect((await override()).status).toBe(403);                        // not a GOD holder
     as(U.stephen); expect((await override({ subjectSha256: "f".repeat(64) })).status).toBe(412);
     expect((await override({ rule: "C-14" })).status).toBe(422);                   // integrity rule
-    const o = await override(); expect(o.status).toBe(201); expect(o.body.rule_id).toBe("C-12");
+    const o = await override(); expect(o.status).toBe(200); expect(o.body.result.rule_id).toBe("C-12");
     expect((await accept({ overrideId: "nope" })).status).toBe(422);
     expect((await accept({ overrideId: rid() })).status).toBe(404);
-    const ok = await accept({ overrideId: o.body.override_id });
+    const ok = await accept({ overrideId: o.body.result.override_id });
     expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "accepted", override_rule: "C-12", overridden_blockers: ["criterion AC-16 not yet assessed"] });
-    const again = await accept(); expect(again.status).toBe(409); expect(again.body.override_id).toBe(o.body.override_id);
+    const again = await accept(); expect(again.status).toBe(409); expect(again.body.override_id).toBe(o.body.result.override_id);
     as(null); expect((await accept()).status).toBe(401); expect((await override()).status).toBe(401);
+  });
+  it("an unattended identity holding GOD: the act is applied at proposal, so record_override's refusal is the route's answer; nothing recorded (review round 10, L3)", async () => {
+    // an identity holds no membership (REQ-GOD-02; the memberships trigger refuses it with core:not_admitted), and record_override's
+    // membership check is set aside by no act until T-GOD02-04c, so today the act applied at once refuses 404 and records nothing; the
+    // 200 for status "applied" (the route's answer as POST /api/v1/god/acts gives it) is reached once that check can be set aside
+    as(U.stephen);
+    const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+      new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    const id = await res(registerIdentity(post("/api/v1/admin/identities", { name: "Override Job", answerableUserId: U.demo, unattended: true,
+      expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: rid() })));
+    expect(id.status).toBe(201);
+    expect((await res(grantGod(post("/api/v1/admin/god/grants", { userId: id.body.identity_id, standingStatement: "Standing statement of Override Job.", requestId: rid() })))).status).toBe(201);
+    const counts = async () => (await state.db!.query<{ o: number; a: number }>(
+      `select (select count(*) from overrides where actor_id = $1) as o, (select count(*) from god_acts where holder = $1) as a`, [id.body.identity_id])).rows[0];
+    as(null);                                                           // the credential alone, no session
+    const r = await res(overridePost(post(`/api/v1/submissions/${sub.submission_id}/overrides`, { projectId: state.project, rule: "C-12",
+      subjectSha256: sub.content_sha256, rationale: "applied by the unattended job", requestId: rid() }, { authorization: `Bearer ${id.body.credential}` }),
+      ctx({ submissionId: sub.submission_id })));
+    expect(r.status).toBe(404);
+    expect(await counts()).toEqual({ o: 0, a: 0 });
   });
 });

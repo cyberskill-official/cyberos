@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
-import { DIRECTION_TOKEN_PREFIX, GOD_CODES, type GodActState } from "./god";
+import { DIRECTION_TOKEN_PREFIX, GOD_CODES, type GodActState, type OverrideRule } from "./god";
 
 /** A new direction token: the prefix and 32 random bytes, base64url. */
 export const newDirectionToken = (): string => `${DIRECTION_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -57,8 +57,13 @@ export const cancelGodAct = (db: SupabaseClient, a: { actId: string; actorId: st
 export const godActView = (db: SupabaseClient, a: { actId: string; actorId: string }) =>
   call<GodActView>(db, "god_act_view", { p_act: a.actId, p_actor: a.actorId });
 
-export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string }) =>
-  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", { p_kind: a.kind, p_id: a.id, p_actor: a.actorId });
+/** The digest a holder names when proposing (spec section 6, REQ-GOD-04): a record's by its id; the installation's for the operation
+ *  and its arguments, as the act would name them; a job route's for its path (T-GOD02-04d, revision v0.26.6). Without an operation
+ *  the call names three arguments, as before. */
+export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string; operation?: string; args?: Record<string, unknown> }) =>
+  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", {
+    p_kind: a.kind, p_id: a.id, p_actor: a.actorId,
+    ...(a.operation !== undefined ? { p_operation: a.operation } : {}), ...(a.args !== undefined ? { p_args: a.args } : {}) });
 
 /** A signed-in person's direction token for one session of an identity (REQ-GOD-09): shown in this answer once (a replayed request
  *  answers without it), stored only as its digest. */
@@ -77,4 +82,16 @@ export function directionExpiry(v: unknown, now = Date.now()): string {
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   if (!Number.isFinite(t)) throw new DomainError("UNPROCESSABLE", "expiresAt must be a date and time (ISO 8601)");
   return new Date(t).toISOString();
+}
+
+/** An override of a process rule on one exact revision or delivered version, proposed as a GOD act (REQ-J05-04; revision v0.26.5;
+ *  T-GOD02-04a review round 1, H1): the operation record_override on the project, the rule overridden as the act's rule code, the
+ *  subject record, its digest and the rationale as the inputs. The answer is the proposal with the statement; the act's approver
+ *  approves it naming the statement's digest (approveGodAct), and only then is the override recorded. */
+export async function proposeOverride(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: "revision" | "delivery"; subjectId: string;
+  subjectSha256: string; rationale: string; actorId: string; requestId: string }) {
+  const project = await godSubjectDigest(db, { kind: "projects", id: a.projectId, actorId: a.actorId });
+  return proposeGodAct(db, { operation: "record_override", ruleCodes: [a.rule], subjectKind: "projects", subjectId: a.projectId,
+    subjectSha256: project.subject_sha256, actorId: a.actorId, requestId: a.requestId,
+    args: { p_rule: a.rule, p_subject_kind: a.subjectKind, p_subject_id: a.subjectId, p_subject_sha256: a.subjectSha256, p_rationale: a.rationale } });
 }

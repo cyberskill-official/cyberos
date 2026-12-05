@@ -16,6 +16,7 @@ import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/delive
 import { OverrideBadge, OverrideList, type Override } from "@/ui/Shell";
 import { ruleName } from "@/ui/refusal";
 import { GATE1_OVERRIDE_RULES, GATE2_OVERRIDE_RULES, OVERRIDE_RULES } from "@/domain/god";
+import { overrideByAct } from "../god-override-step";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const q = async (fn: string, args: unknown[]) =>
@@ -86,7 +87,7 @@ describe("the detail of an override its subject's gate does not honour says so (
     expect(renderToStaticMarkup(createElement(OverrideBadge, { decision: "approved", o: o(rule, kind) }))).not.toContain(NO_GATE);
   });
   it("on the revision page, a recorded C-12 override's detail says no gate honours it", async () => {
-    await q("record_override", [state.project, "C-12", "revision", revision.revision_id, revision.content_sha256, "recorded by direct request", U.stephen, rid()]);
+    await overrideByAct(q, [state.project, "C-12", "revision", revision.revision_id, revision.content_sha256, "recorded by direct request", U.stephen, rid()]);
     const rev = renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: revision.revision_id }) }));
     expect(rev).toMatch(new RegExp(`<strong>evidence sufficiency</strong> overridden by[\\s\\S]*?<details>[\\s\\S]*?${NO_GATE}[\\s\\S]*?</details>`));
   });
