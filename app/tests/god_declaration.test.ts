@@ -29,9 +29,12 @@ const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8")
 const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
 /** The raises allowed a code computed at run time, each keyed on its function and text and found exactly once (review rounds 5, L3,
  *  6, L2, and 7, M1): god_run_operation's status-form refusal, `[%]`, raised only for a reason among god_rule_texts(); and the
- *  raises of functions older than migration 0150 whose message starts with a value (`ERR_UNPROCESSABLE: % ...`): a table's name,
- *  a load's own position, or an adapter's name the caller gives (record_migration_dry_run, set_adapter_config), so such a value
- *  can stand where the code would. Listed so no new one is written; T-GOD02-04c sorts their raises. */
+ *  raises of functions older than migration 0150 whose message starts with a value (`ERR_UNPROCESSABLE: % ...`), so such a value
+ *  can stand where the code would: a trigger's table name (forbid_change, forbid_truncate, range_end_guard); an adapter's name the
+ *  caller gives (record_migration_dry_run, set_adapter_config); and in the bootstrap functions the seed bundle's package key
+ *  (bootstrap_load's v_where, `<key> rev <n>`, also reaching bootstrap_at and bootstrap_person) or a source reference from the
+ *  bundle (bootstrap_provenance.source_ref, as v_src), reached only by the owner's seed script (app/scripts/bootstrap-load.mjs),
+ *  never by a route (review round 8, L1). Listed so no new one is written; T-GOD02-04c sorts their raises. */
 const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[] = [
   { fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" },
   { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has an unreadable time %" },
@@ -56,14 +59,16 @@ const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[
   { fn: "set_adapter_config", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is pinned to adapter version %; changing it is a migration — dry-run first (REQ-ADP-06)" },
 ];
 /** The codes of a raise's text computed at run time, other than module:%:off and the allowance above (review rounds 4, L1, 5, L3,
- *  and 7, M1 and L1): a bracket code containing %; a code position filled by a placeholder (`ERR_X: %`, the whole message after
- *  the error computed); and a code-shaped run closed by ] whose [ is not in the literal (a placeholder supplies the bracket). A code
+ *  7, M1 and L1, and 8, L2 and L3): a bracket code containing %; a code position filled by a placeholder (`ERR_X: %`, any colon and
+ *  spacing, or a literal starting with %: the message after the error computed); a code-shaped run closed by ] whose [ is not in
+ *  the literal, and a [ followed by % whose ] is not in the literal (a placeholder supplies the other bracket). A code
  *  computed at run time is checked by no scan, so none is written but these. */
 const runtimeCodes = (fn: string, raise: string) => {
   const found = [
     ...[...raise.matchAll(/\[[^\]\s]*%[^\]\s]*\]/g)].map((m) => m[0]),
-    ...(/^ERR_[A-Z_]+: %/.test(raise) ? [/^ERR_[A-Z_]+: %/.exec(raise)![0]] : []),
+    ...(/^(?:ERR_[A-Z_]+:?\s*|\s*)%/.exec(raise) ?? []).slice(0, 1),
     ...[...raise.matchAll(/[%a-z_:]+:[a-z_]+\]/g)].filter((m) => raise[m.index - 1] !== "[").map((m) => m[0]),
+    ...[...raise.matchAll(/\[[^\]\s]*%(?![^\]\s]*\])/g)].map((m) => m[0]),
   ];
   return found.filter((c) => c !== "[module:%:off]" && !RUNTIME_CODE_ALLOWED.some((x) => x.fn === fn && x.code === c && x.text === raise));
 };
@@ -397,7 +402,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     expect(raiseCount(snapshot)).toBeGreaterThanOrEqual(740);
     expect(raises.length, "every raise of the schema is read (review round 6, M1)").toBe(raiseCount(snapshot));
     expect(raises.filter((r) => r === ""), "a raise read empty (in an EXECUTE string; review round 7, L2)").toEqual([]);
-    expect(snapshot, "an ASSERT, which raises with no code (review round 7, L3)").not.toMatch(/^\s*assert\b/im);
+    expect(bodies.filter((b) => /\bassert\b/i.test(b)), "an ASSERT, which raises with no code (review rounds 7, L3, and 8, L4)").toEqual([]);
     // the allowance for a code computed at run time names one raise of the schema (review round 6, L2)
     for (const x of RUNTIME_CODE_ALLOWED)
       expect(routines(snapshot).filter((r) => r.fn === x.fn).flatMap((r) => raiseTexts(r.text)).filter((t) => t === x.text), x.fn).toHaveLength(1);
@@ -494,8 +499,18 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     // L2: a raise inside an EXECUTE string reads empty
     expect(raiseTexts("execute 'select 1; raise exception ''ERR_FORBIDDEN: [core:x] y'';'")).toContain("");
     // L3: an ASSERT at a line's start
-    expect("begin\n  ASSERT p is not null, 'x';\nend").toMatch(/^\s*assert\b/im);
-    expect("  -- reassert nothing\n  v_assertion := 1;").not.toMatch(/^\s*assert\b/im);
+    expect("begin\n  ASSERT p is not null, 'x';\nend").toMatch(/\bassert\b/i);
+    expect("  if p is null then assert false, 'x'; end if;").toMatch(/\bassert\b/i);   // in line (review round 8, L4)
+    expect("  -- reassert nothing\n  v_assertion := 1;").not.toMatch(/\bassert\b/i);
+    // L2 (round 8): any colon and spacing before the placeholder, or a literal starting with it
+    for (const t of ["ERR_FORBIDDEN:%", "ERR_FORBIDDEN:  %", "ERR_FORBIDDEN:\t%", "ERR_FORBIDDEN %", "%", "  % x"])
+      expect(runtimeCodes("f", t), JSON.stringify(t)).toHaveLength(1);
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: refused for %")).toEqual([]);
+    // L3 (round 8): a literal [ whose ] a placeholder supplies
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: [% x")).toEqual(["[%"]);
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: [core:% x")).toEqual(["[core:%"]);
+    expect(runtimeCodes("f", "ERR_FORBIDDEN: [module:%:off] x")).toEqual([]);
+    expect(runtimeCodes("god_run_operation", "ERR_FORBIDDEN: [%] %")).toEqual([]);
   });
 
 });
