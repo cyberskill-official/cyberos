@@ -168,10 +168,19 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     await expect(rpc("rotate_service_credential", [id, new Date(Date.now() - 1000).toISOString(), digest, U.stephen, randomUUID()])).rejects.toThrow(/expiry in the future/);
     // no upper bound: the text sets none
     expect((await register({ expires: new Date(Date.now() + 50 * 365 * 864e5).toISOString() })).r.status).toBe("registered");
-    const notOwner = new RegExp(`\\[core:not_owner\\] ${GOD_CORE_CODES.not_owner.replace(".", "\\.")}`);
-    await expect(rpc("register_service_identity", ["x", U.stephen, false, later(), digest, U.demo, randomUUID()])).rejects.toThrow(notOwner);
-    await expect(rpc("rotate_service_credential", [id, later(), digest, U.demo, randomUUID()])).rejects.toThrow(notOwner);
-    await expect(rpc("retire_service_identity", [id, U.demo, randomUUID()])).rejects.toThrow(notOwner);
+    // who is S is never set aside (DEC-370 B1, B3; T-GOD02-04a review round 1, H3): god:not_owner with the row's "also" sentence
+    await expect(rpc("register_service_identity", ["x", U.stephen, false, later(), digest, U.demo, randomUUID()]))
+      .rejects.toThrow(/\[god:not_owner\] Only the organization owner registers an agent or service identity, also not by a GOD act\./);
+    await expect(rpc("rotate_service_credential", [id, later(), digest, U.demo, randomUUID()]))
+      .rejects.toThrow(/\[god:not_owner\] Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act\./);
+    // retiring an identity that holds no GOD stays a rule refusal
+    await expect(rpc("retire_service_identity", [id, U.demo, randomUUID()])).rejects.toThrow(new RegExp(`\\[core:not_owner\\] ${GOD_CORE_CODES.not_owner.replace(".", "\\.")}`));
+    // retiring one that holds GOD changes a holding: god:not_owner, and the identity stays registered and holding
+    const holding = (await register({ name: "holding agent" })).id;
+    await rpc("grant_god", [holding, STATEMENT, U.stephen, randomUUID()]);
+    await expect(rpc("retire_service_identity", [holding, U.demo, randomUUID()]))
+      .rejects.toThrow(/\[god:not_owner\] Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act\./);
+    expect(await rpc("is_current_god", [holding])).toBe(true);
     // the answerable person is an admitted person, never an identity
     await expect(rpc("register_service_identity", ["x", id, false, later(), digest, U.stephen, randomUUID()])).rejects.toThrow(/admitted person/);
     // only the digest is stored: the credential appears in no table
@@ -206,15 +215,16 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     // the status form (review round 1, M3): a refusal answered `{status: 'refused', reason}` right after the same checks names the code
     const statusForm = [...snapshot.matchAll(/not is_(?:org_admin|admitted)\(p_actor\)[^;]*? then\s+return jsonb_build_object\('status', 'refused', 'reason',\s+(?:--[^\n]*\n\s*)?([\s\S]*?)\);/g)]
       .map((m) => m[1]);
-    expect(statusForm.length).toBeGreaterThanOrEqual(5);
+    expect(statusForm.length).toBeGreaterThanOrEqual(2);   // three moved to the god:not_owner raise (T-GOD02-04a review round 1, H3)
     for (const reason of statusForm) expect(reason, reason).toMatch(/^(?:'core:(?:not_owner|not_admitted)'|case when .* then 'core:not_admitted' else 'core:not_owner' end)$/);
   });
   it("the status-form refusals answer the declared code as their reason, for an identity as for any actor (review round 1, M3)", async () => {
     const { id } = await register();
     const NOT_OWNER_STATUS = { status: "refused", reason: "core:not_owner" }, NOT_ADMITTED_STATUS = { status: "refused", reason: "core:not_admitted" };
     expect(await rpc("end_admission", [U.demo, "Left the organization", id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
-    expect(await rpc("hand_over_org_admin", [U.demo, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
-    expect(await rpc("cancel_owner_recovery", [id, randomUUID(), randomUUID()])).toEqual(NOT_OWNER_STATUS);
+    // handing over the owner's role and cancelling an owner recovery change who is S: god:not_owner, raised (review round 1, H3)
+    await expect(rpc("hand_over_org_admin", [U.demo, id, randomUUID()])).rejects.toThrow(/\[god:not_owner\] Only the organization owner hands over the organization owner's role, also not by a GOD act\./);
+    await expect(rpc("cancel_owner_recovery", [id, randomUUID(), randomUUID()])).rejects.toThrow(/\[god:not_owner\] Only the organization owner cancels an owner recovery, also not by a GOD act\./);
     expect(await rpc("set_member_keys", [randomUUID(), true, null, id, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const kind of ["member", "organization"])
       expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), kind, "A".repeat(40), "B".repeat(16), 1, id, randomUUID()]), kind).toEqual(NOT_ADMITTED_STATUS);

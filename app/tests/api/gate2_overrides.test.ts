@@ -6,6 +6,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { POST as acceptPost } from "@/app/api/v1/submissions/[submissionId]/accept/route";
 import { POST as overridePost } from "@/app/api/v1/submissions/[submissionId]/overrides/route";
+import { POST as actApproval } from "@/app/api/v1/god/acts/[actId]/approval/route";
 
 const rid = () => randomUUID();
 let sub: { submission_id: string; content_sha256: string };
@@ -27,20 +28,27 @@ beforeAll(async () => {
 });
 
 describe("Gate 2 with a GOD override", () => {
-  it("403 non-holder · 412 digest · 422 integrity rule · 201 C-12 · 422 bad id · 404 unknown · 200 accepted naming it · 409 · 401", async () => {
-    const override = (b: Record<string, unknown> = {}) => res(overridePost(req("POST", { projectId: state.project, rule: "C-12", subjectSha256: sub.content_sha256,
-      rationale: "evidence accepted by the GOD holder on review", requestId: rid(), ...b }), ctx({ submissionId: sub.submission_id })));
+  it("403 non-holder · 412 digest · 422 integrity rule · 201 proposed and 200 applied C-12 · 422 bad id · 404 unknown · 200 accepted naming it · 409 · 401", async () => {
+    // the statement step (T-GOD02-04a review round 1, H1): the route proposes the GOD act (201 with the statement), its approver approves
+    // it naming the statement's digest, and the approval's answer carries record_override's in `result`
+    const override = async (b: Record<string, unknown> = {}) => {
+      const p = await res(overridePost(req("POST", { projectId: state.project, rule: "C-12", subjectSha256: sub.content_sha256,
+        rationale: "evidence accepted by the GOD holder on review", requestId: rid(), ...b }), ctx({ submissionId: sub.submission_id })));
+      if (p.status !== 201) return p;
+      expect(p.body).toMatchObject({ status: "proposed", operation: "record_override", statement: expect.any(String) });
+      return res(actApproval(req("POST", { statementSha256: p.body.statement_sha256, requestId: rid() }), ctx({ actId: p.body.act_id })));
+    };
     const accept = async (b: Record<string, unknown> = {}) => res(acceptPost(req("POST", { submissionSha256: sub.content_sha256, requestId: rid(), generatedScope: await notApplicable(), ...b }), ctx({ submissionId: sub.submission_id })));
     as(U.stephen); expect((await accept()).status).toBe(422);                       // AC-16 not yet assessed
     as(U.demo); expect((await override()).status).toBe(403);                        // not a GOD holder
     as(U.stephen); expect((await override({ subjectSha256: "f".repeat(64) })).status).toBe(412);
     expect((await override({ rule: "C-14" })).status).toBe(422);                   // integrity rule
-    const o = await override(); expect(o.status).toBe(201); expect(o.body.rule_id).toBe("C-12");
+    const o = await override(); expect(o.status).toBe(200); expect(o.body.result.rule_id).toBe("C-12");
     expect((await accept({ overrideId: "nope" })).status).toBe(422);
     expect((await accept({ overrideId: rid() })).status).toBe(404);
-    const ok = await accept({ overrideId: o.body.override_id });
+    const ok = await accept({ overrideId: o.body.result.override_id });
     expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "accepted", override_rule: "C-12", overridden_blockers: ["criterion AC-16 not yet assessed"] });
-    const again = await accept(); expect(again.status).toBe(409); expect(again.body.override_id).toBe(o.body.override_id);
+    const again = await accept(); expect(again.status).toBe(409); expect(again.body.override_id).toBe(o.body.result.override_id);
     as(null); expect((await accept()).status).toBe(401); expect((await override()).status).toBe(401);
   });
 });

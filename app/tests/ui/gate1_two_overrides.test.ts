@@ -14,6 +14,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import { overrideByAct } from "../god-override-step";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the test reads its documented fields
@@ -31,12 +32,12 @@ beforeAll(async () => {
   pkg = (await q("create_package", [state.project, "Two overrides", U.stephen, rid()])).package_id;
   rev = await q("create_revision", [pkg, null, content, U.stephen, rid()]);   // a draft with readiness blockers (no tasks, no criteria)
   await q("declare_contribution", [rev.revision_id, U.stephen, "authored", null, U.stephen, rid()]);   // the approver contributed
-  await q("record_override", [state.project, "C-10", "revision", rev.revision_id, rev.content_sha256, "readiness waived for the test", U.stephen, rid()]);
+  await overrideByAct(q, [state.project, "C-10", "revision", rev.revision_id, rev.content_sha256, "readiness waived for the test", U.stephen, rid()]);
 });
 
 describe("Gate 1 on a draft needing two overrides is off and says why (db-gates-1#6)", () => {
   it("the server refuses the only verdict the page offers", async () => {
-    const o = (await q("record_override", [state.project, "C-10", "revision", rev.revision_id, rev.content_sha256, "again", U.stephen, rid()])).override_id;
+    const o = (await overrideByAct(q, [state.project, "C-10", "revision", rev.revision_id, rev.content_sha256, "again", U.stephen, rid()])).override_id;
     await expect(q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), o])).rejects.toThrow(/review required/);
   });
   it("the page states the reason and the ways forward, and Approve is off on this combination", async () => {
@@ -47,7 +48,7 @@ describe("Gate 1 on a draft needing two overrides is off and says why (db-gates-
     expect(SRC).toMatch(/<button disabled=\{busy \|\| !gateRationale\.trim\(\) \|\| twoOverrides\}/);
   });
   it("a recorded review override is not said to stand in on such a draft", async () => {
-    await q("record_override", [state.project, "C-11", "revision", rev.revision_id, rev.content_sha256, "review waived for the test", U.stephen, rid()]);
+    await overrideByAct(q, [state.project, "C-11", "revision", rev.revision_id, rev.content_sha256, "review waived for the test", U.stephen, rid()]);
     const html = await page();
     expect(html).not.toMatch(/a recorded override of that review by [^<]* stands in for it/);
     expect(html).toContain(REASON);

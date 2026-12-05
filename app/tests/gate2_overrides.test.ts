@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, seed, U, type Db } from "./db";
+import { overrideByAct } from "./god-override-step";
 
 type Sub = { submission_id: string; delivery_id: string; content_sha256: string };
 let db: Db; let c11: Sub; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
@@ -31,7 +32,7 @@ const assessAll = async (s: Sub, actor = R) => {
   for (const c of ["AC-10", "AC-16"]) await rpc("record_assessment", [s.submission_id, s.content_sha256, c, "satisfied", `${c} checked`, actor, randomUUID()]);
 };
 const override = (s: Sub, rule: string, sha = s.content_sha256, actor = U.stephen) =>
-  rpc("record_override", [project, rule, "delivery", s.submission_id, sha, `test: ${rule} on ${sha.slice(0, 8)}`, actor, randomUUID()]);
+  overrideByAct(rpc, [project, rule, "delivery", s.submission_id, sha, `test: ${rule} on ${sha.slice(0, 8)}`, actor, randomUUID()]);
 // Every Gate 2 decision states generated scope (AC-42, migration 0026): "not applicable" against the current inventory version
 // unless a test passes its own statement.
 const notApplicable = async () =>
@@ -55,11 +56,12 @@ describe("record_override on a delivered version", () => {
   it("is digest-checked against the exact submission and bound to its project", async () => {
     const s = await submit();
     await expect(override(s, "C-12", "0".repeat(64))).rejects.toThrow(/ERR_STALE/);
-    await expect(rpc("record_override", [project, "C-12", "delivery", randomUUID(), s.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(overrideByAct(rpc, [project, "C-12", "delivery", randomUUID(), s.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
     const other = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen])).rows[0].id;
     await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2)`, [other, U.stephen]);
-    await expect(rpc("record_override", [other, "C-12", "delivery", s.submission_id, s.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
-    for (const integrity of ["C-09", "C-14", "C-17"]) await expect(override(s, integrity)).rejects.toThrow(/not an overridable process rule/);
+    await expect(overrideByAct(rpc, [other, "C-12", "delivery", s.submission_id, s.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    // an integrity rule is no declared rule code of a GOD act: the proposal is refused before record_override (T-GOD02-04a, H1)
+    for (const integrity of ["C-09", "C-14", "C-17"]) await expect(override(s, integrity)).rejects.toThrow(/is not a declared rule code/);
     expect((await override(s, "C-12")).status).toBe("recorded");
   });
 });
@@ -109,7 +111,7 @@ describe("AC-16: only a cited C-12 override stands in for evidence sufficiency",
     const t = await submit({ output: "commit other" });
     const elsewhere = await override(t, "C-12");
     await expect(accept(s, elsewhere.override_id)).rejects.toThrow(/different subject/);
-    const onRevision = await rpc("record_override", [project, "C-11", "revision", rev.revision_id, rev.content_sha256, "revision override", U.stephen, randomUUID()]);
+    const onRevision = await overrideByAct(rpc, [project, "C-11", "revision", rev.revision_id, rev.content_sha256, "revision override", U.stephen, randomUUID()]);
     await expect(accept(s, onRevision.override_id)).rejects.toThrow(/different subject/);
     expect(await decisions(s)).toBe(0);
     expect((await accept(s)).status).toBe("accepted");                                    // plain acceptance still works

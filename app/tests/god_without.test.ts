@@ -35,9 +35,13 @@ const closeWindow = () => rpc("set_maintenance", [false, "drill over", U.stephen
 let f: ReturnType<typeof teamFixtures>;
 let holder: string;   // a person holding GOD who is not S
 let approverP: string;
-const proposeProject = (codes: string[], name: string, digest: string | null = null) =>
-  rpc("propose_god_act", ["create_project", JSON.stringify(codes), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest,
-    JSON.stringify({ p_name: name, p_approver: approverP }), null, null, holder, rid()]);
+// the proposal names the installation's digest, from the operation's input (T-GOD02-04a review round 1, M1: required for every kind)
+async function proposeProject(codes: string[], name: string) {
+  const args = JSON.stringify({ p_name: name, p_approver: approverP });
+  const digest = (await db.query<{ d: string }>(`select god_act_subject_sha256($1, $2, god_operation_input('create_project', $3::jsonb)) as d`,
+    [GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, args])).rows[0].d;
+  return rpc("propose_god_act", ["create_project", JSON.stringify(codes), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest, args, null, null, holder, rid()]);
+}
 
 /** Declares, in this transaction only, the probe operation: it reads the user named by p_target (DEC-385 S2) and changes nothing. */
 async function declareProbe() {
@@ -102,6 +106,33 @@ describe("create_project on the installation (DEC-385 S2)", () => {
       expect((await q(`select 1 from projects where name = 'Without the code'`)).length).toBe(0);
     });
   });
+  it("create_project's approver: a missing user is not a rule, a user not admitted is the admission rule, both 422 (review round 1, M2)", async () => {
+    await withRollback(db, async () => {
+      expect(await refused(() => rpc("create_project", ["No such approver", randomUUID(), U.stephen, rid()])))
+        .toBe("ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist.");
+      const waiting = randomUUID();
+      await q(`insert into users (id, email) values ($1, $2)`, [waiting, `waiting.${waiting.slice(0, 8)}@example.test`]);
+      expect(await refused(() => rpc("create_project", ["Approver waiting", waiting, U.stephen, rid()])))
+        .toBe("ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: the approver named is not admitted.");
+      expect((await q(`select 1 from projects where name in ('No such approver', 'Approver waiting')`)).length).toBe(0);
+    });
+  });
+  it("a proposal on the installation names its digest: none, or another, is refused and nothing is stored (review round 1, M1)", async () => {
+    await withRollback(db, async () => {
+      const args = JSON.stringify({ p_name: "No digest", p_approver: approverP });
+      for (const digest of [null, "0".repeat(64)])
+        expect(await refused(() => rpc("propose_god_act", ["create_project", JSON.stringify(["core:not_owner"]), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest,
+          args, null, null, holder, rid()]))).toMatch(/^ERR_STALE: the subject fingerprint does not match/);
+      expect((await q(`select 1 from god_acts where operation = 'create_project' and args->>'p_name' = 'No digest'`)).length).toBe(0);
+    });
+  });
+  it("god_delete names a record: the installation and a scheduled job are refused at the proposal (review round 1, L2)", async () => {
+    await withRollback(db, async () => {
+      for (const [kind, id] of [[GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID], ["job_route", "/api/v1/jobs/notices"]])
+        expect(await refused(() => rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), kind, id, "0".repeat(64), JSON.stringify({}), null, null, holder, rid()])))
+          .toMatch(/^ERR_UNPROCESSABLE: god_delete deletes a record; the installation and a scheduled job are no record/);
+    });
+  });
 });
 
 describe("the records an operation's effect depends on (DEC-385 S2)", () => {
@@ -164,6 +195,26 @@ describe("an open maintenance window (DEC-386, DEC-387)", () => {
       expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_acts`))[0].n)).toBe(acts);   // nothing stored
       expect(await propose(["C-26", "core:maintenance"])).toMatchObject({ status: "applied", result: { status: "probed" } });
       await closeWindow();
+    });
+  });
+});
+
+describe("an operation's status-form refusal inside an act (spec section 6 Applied; T-GOD02-04a review round 1, H4)", () => {
+  it("is raised as its declared code before any entry: the act stays proposed, no entry is written and the record is unchanged", async () => {
+    await withRollback(db, async () => {
+      const profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256)
+        values ('H4 profile', 'cloud:anthropic', 'cloud', 'm-1', repeat('a', 64)) returning id`))[0].id;
+      const args = JSON.stringify({ p_allowed: true, p_statement_sha256: null });
+      const digest = (await q<{ d: string }>(`select god_act_subject_sha256('profiles', $1, god_operation_input('set_member_keys', $2::jsonb)) as d`, [profile, args]))[0].d;
+      // the holder is not S: set_member_keys answers {status: 'refused', reason: 'core:not_owner'}, which the act does not apply
+      const r = await rpc("propose_god_act", ["set_member_keys", JSON.stringify(["core:not_owner"]), "profiles", profile, digest, args, null, null, holder, rid()]);
+      const before = await head();
+      const [row] = await q(`select * from profiles where id = $1`, [profile]);
+      expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, holder, rid()])))
+        .toBe("ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.");
+      expect(await actState(r.act_id)).toBe("proposed");
+      expect(await head()).toBe(before);
+      expect((await q(`select * from profiles where id = $1`, [profile]))[0]).toEqual(row);
     });
   });
 });

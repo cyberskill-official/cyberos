@@ -39,9 +39,8 @@ export const grantGod = (db: SupabaseClient, a: { userId: string; standingStatem
 export const revokeGod = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
   call<{ status: "revoked" | "unchanged"; user_id: string }>(db, "revoke_god", { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
 
-export const recordOverride = (db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: "revision" | "delivery"; subjectId: string; subjectSha256: string; rationale: string; actorId: string; requestId: string }) =>
-  call<{ status: "recorded"; override_id: string; rule_id: string; subject_kind: string; subject_id: string; subject_sha256: string; actor_id: string }>(db, "record_override",
-    { p_project: a.projectId, p_rule: a.rule, p_subject_kind: a.subjectKind, p_subject_id: a.subjectId, p_subject_sha256: a.subjectSha256, p_rationale: a.rationale, p_actor: a.actorId, p_request_id: a.requestId });
+// recording an override is a GOD act with the statement (REQ-J05-04; revision v0.26.5; T-GOD02-04a review round 1, H1): the routes
+// propose it through godActs.ts proposeOverride, and record_override runs only inside that act once its statement is approved
 
 // ---------- GOD over every rule and the GOD record, declared once (spec SPEC v0.18 §26 REQ-GOD-05, REQ-GOD-06, REQ-GOD-11;
 // ADR-016 points 1 to 5; plan §24 clause 1; DEC-248 clause 1; T-GOD02-01). The database's checks and raised codes are tested equal
@@ -93,7 +92,22 @@ export const GOD_CODES = {
     clears: "The organization owner, on the Organization screen.",
     // the org_admins trigger owner_never_service: an identity is never S, and no GOD act makes one S (DEC-370 B1; T-GOD02-04a)
     also: [{ sentence: "An agent or service identity is never the organization owner, also not by a GOD act.",
-      clears: "Nobody: the organization owner is a person; the owner hands the role over to an admitted person." }] },
+      clears: "Nobody: the organization owner is a person; the owner hands the role over to an admitted person." },
+    // who is S, never set aside: the refusals T-GOD02-02's row names (revision v0.26.3, DEC-370 B1 and B3; T-GOD02-04a review round 1, H3)
+    { sentence: "Only the organization owner hands over the organization owner's role, also not by a GOD act.",
+      clears: "The organization owner, on the Organization screen." },
+    { sentence: "Only the organization owner cancels an owner recovery, also not by a GOD act.",
+      clears: "The organization owner, signed in, on the Organization screen." },
+    { sentence: "Only the organization owner ends the admission of the organization owner or of a GOD holder, also not by a GOD act.",
+      clears: "The organization owner, on the People tab." },
+    { sentence: "The organization owner's own admission is not ended, also not by a GOD act.",
+      clears: "Hand over the role first; the new owner may then end this admission." },
+    { sentence: "Only the organization owner registers an agent or service identity, also not by a GOD act.",
+      clears: "The organization owner, on the People tab." },
+    { sentence: "Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.",
+      clears: "The organization owner, on the People tab." },
+    { sentence: "Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act.",
+      clears: "The organization owner, on the People tab." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
@@ -364,9 +378,6 @@ export const GOD_OPERATIONS = {
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
     undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
-  hand_over_org_admin: { fn: "hand_over_org_admin", subjectKind: "users", idArg: "p_to", change: "none",
-    effect: "Hands the organization owner's role to the person named as the subject.",
-    undo: "It is not undone by this act: the new owner hands the role over again, as a new record; this one stays." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -706,13 +717,15 @@ export const GOD_JOB_ROUTE_KIND = "job_route";
 export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 
 /** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a), by
- *  why: the act functions, the grant and revocation of GOD, the read-only functions, the sign-in functions (each acts only for the
- *  person signing in), the one function that takes no actor, the connector functions (the device-token and the p_actor overloads
- *  alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
+ *  why: the act functions, the grant and revocation of GOD, the handover of who is S (S's alone, never set aside: DEC-370 B1), the
+ *  read-only functions, the sign-in functions (each acts only for the person signing in), the functions that take no actor (the
+ *  redemption of a pairing code and the server's own cloud and key functions, which act for no one), the connector functions (the
+ *  device-token and the p_actor overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here, or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
   grant: ["grant_god", "revoke_god"],
+  owner: ["hand_over_org_admin"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
@@ -722,16 +735,14 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",
-    "projection_files", "projection_source", "provider_key_secret", "provider_keys_admin_view", "recovery_imports_view", "replay",
+    "projection_files", "projection_source", "provider_keys_admin_view", "recovery_imports_view", "replay",
     "resume_view", "revision_projections", "revision_view", "run_candidates", "separation_view", "staged_attachment",
     "trace_label_names", "trace_revision", "verify_handoff"],
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
-  noActor: ["pair_device"],
+  noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "mark_provider_key_invalid", "provider_key_secret", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential"],
-  job: ["cloud_claim", "cloud_fail", "cloud_result", "mark_provider_key_invalid", "notice_people", "record_export_run", "record_mail_state",
-    "record_mirror_parity", "record_notice_reach",
-    "record_object_mirror"],
+  job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

@@ -28,6 +28,7 @@ import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import AdminPage from "@/app/admin/page";
+import { overrideByAct } from "../god-override-step";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const SRC = fileURLToPath(new URL("../../src", import.meta.url));
@@ -295,7 +296,7 @@ describe("plain language: rendered pages (AC-55)", () => {
     const r = await q("create_revision", [pkg, null, content("the approver wrote it"), U.stephen, rid()]);
     await q("declare_contribution", [r.revision_id, U.stephen, "authored", null, U.stephen, rid()]);
     await q("mark_ready", [r.revision_id, r.content_sha256, U.stephen, rid()]);
-    const o = await q("record_override", [state.project, "C-11", "revision", r.revision_id, r.content_sha256, "no second member available this week", U.stephen, rid()]);
+    const o = await overrideByAct(q, [state.project, "C-11", "revision", r.revision_id, r.content_sha256, "no second member available this week", U.stephen, rid()]);
     await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), o.override_id]);
     const s = await q("submit_delivery", [pkg, null, "Delivery plain", r.revision_id, r.content_sha256, "commit-plain", null, null, "[]",
       JSON.stringify([{ criterion_id: "K1", result: "pass", summary: "ok" }]), null, U.demo, rid()]);

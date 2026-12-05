@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
+import { overrideByAct } from "./god-override-step";
 
 type Rev = { revision_id: string; content_sha256: string };
 type Sub = { submission_id: string; content_sha256: string; delivery_id: string };
@@ -61,7 +62,7 @@ describe("F-043 a C-10 override never stands in for attribution at Gate 1", () =
     const cur = (await db.query<{ c: string }>(`select current_approved_revision as c from packages where id = $1`, [pkg])).rows[0].c;
     return rpc<Rev>("create_revision", [pkg, cur, content(plan), U.demo, randomUUID()]);
   };
-  const c10 = (r: Rev) => rpc("record_override", [project, "C-10", "revision", r.revision_id, r.content_sha256, "test: C-10 without attribution", U.stephen, randomUUID()]);
+  const c10 = (r: Rev) => overrideByAct(rpc, [project, "C-10", "revision", r.revision_id, r.content_sha256, "test: C-10 without attribution", U.stephen, randomUUID()]);
 
   it("a draft with no contribution declared is refused even with a cited C-10 override; with a declaration it is approved", async () => {
     await rpc("grant_god", [U.stephen, U.stephen, randomUUID()]);

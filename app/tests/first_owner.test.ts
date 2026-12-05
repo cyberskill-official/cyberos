@@ -25,6 +25,16 @@ const rpc = async (fn: string, args: unknown[]) => (await db.query<{ r: Json }>(
 const firstOwner = (actor: string, req: string = randomUUID()) => rpc("first_owner", [actor, req]);
 const setEmail = (email: string | null) => rpc("set_first_owner_email", [email]);
 const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
+// who is S is never set aside (DEC-370 B1, B3; T-GOD02-04a review round 1, H3): a handover or an owner-recovery cancel by anyone but S
+// is raised as god:not_owner, its "also" sentence after the code; the savepoint keeps the test's transaction usable after the raise
+const HANDOVER_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner hands over the organization owner's role, also not by a GOD act\.$/;
+const CANCEL_NOT_OWNER = /^ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner cancels an owner recovery, also not by a GOD act\.$/;
+async function raised(fn: () => Promise<unknown>): Promise<string> {
+  await db.exec("savepoint raised");
+  try { await fn(); } catch (e) { await db.exec("rollback to savepoint raised"); return (e as Error).message; }
+  await db.exec("release savepoint raised");
+  throw new Error("expected a refusal");
+}
 
 /** What a first-owner step may write: the S rows, the decisions, the admissions and the request log entries. */
 async function recorded() {
@@ -455,7 +465,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
         ["an anonymous account", await admitted("anon", { anonymous: true }), "not-a-person"],
       );
       const before = await world();
-      expect(await handOver(heir, other), "a non-S").toEqual({ status: "refused", reason: "core:not_owner" });
+      expect(await raised(() => handOver(heir, other)), "a non-S").toMatch(HANDOVER_NOT_OWNER);
       for (const [what, to, reason] of cases) expect(await handOver(to, s), what).toEqual({ status: "refused", reason });
       expect(await world()).toEqual(before);
     });
@@ -493,7 +503,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       await db.exec("rollback to savepoint former");
       await expect(rpc("grant_god", [heir, s, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
       await db.exec("rollback to savepoint former");
-      expect(await handOver(heir, s)).toEqual({ status: "refused", reason: "core:not_owner" });
+      expect(await raised(() => handOver(heir, s))).toMatch(HANDOVER_NOT_OWNER);
       expect(await rpc("is_admitted", [s])).toBe(true);
       expect(await handOver(heir, s, req)).toEqual(r);
       expect(await world()).toEqual(after);
@@ -509,9 +519,9 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
     await withRollback(db, async () => {
       const [s] = await currentOwner();
       const a = await admitted("first.heir"); const b = await admitted("second.heir");
-      const rs = await Promise.all([handOver(a, s), handOver(b, s)]);
-      expect(rs.map((r) => r.status).sort()).toEqual(["moved", "refused"]);
-      expect(rs.find((r) => r.status === "refused")).toEqual({ status: "refused", reason: "core:not_owner" });
+      // the second is raised (god:not_owner, H3), which aborts the transaction it runs in: it runs after the first under a savepoint
+      expect((await handOver(a, s)).status).toBe("moved");
+      expect(await raised(() => handOver(b, s))).toMatch(HANDOVER_NOT_OWNER);
       expect(await count(`org_admins where effective_to is null`)).toBe(1);
       expect(await count(`installation_decisions where method = 'handover'`)).toBe(1);
     });
@@ -558,6 +568,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       expect(ra.status).toBe("moved");
       let done = false;
       const pb = sb.query<{ r: Json }>(call("hand_over_org_admin", [b, s, randomUUID()]), [b, s, randomUUID()]).finally(() => { done = true; });
+      pb.catch(() => undefined);   // raised after the commit (god:not_owner, H3): handled here, asserted below
       for (let t = 0; ; t += 50) {
         if (done) throw new Error("hand_over_org_admin did not wait for the other handover: no lock orders them");
         if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
@@ -565,7 +576,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
         await new Promise((r) => setTimeout(r, 50));
       }
       await sa.query("commit");
-      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "core:not_owner" });
+      await expect(pb).rejects.toThrow(HANDOVER_NOT_OWNER);
     });
     expect(await currentOwner()).toEqual([a]);
   });
@@ -774,7 +785,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       const email = await emailOf(heir);
       const started = await start(email);
       const before = await world();
-      for (const who of [member, heir, randomUUID()]) expect(await cancel(who, started.decision_id)).toEqual({ status: "refused", reason: "core:not_owner" });
+      for (const who of [member, heir, randomUUID()]) expect(await raised(() => cancel(who, started.decision_id))).toMatch(CANCEL_NOT_OWNER);
       expect(await world()).toEqual(before);
       const req = randomUUID();
       const r = await cancel(s, started.decision_id, req);
@@ -846,9 +857,16 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
         const [s] = await currentOwner();
         const heir = await signedIn("heir"); const other = await signedIn("other", { admitted: true });
         await start(await emailOf(heir));
-        const rs = order === "recover first" ? [await recover(heir), await handOver(other, s)]
-          : order === "handover first" ? [await handOver(other, s), await recover(heir)]
-          : await Promise.all([recover(heir), handOver(other, s)]);   // PGlite: one connection, the calls queue; the race below is real Postgres
+        // a handover after the recovered sign-in is by a former S: raised god:not_owner (H3), under a savepoint so the test's
+        // transaction stays usable, and counted here as the refusal it is
+        const handOverAfter = async () => {
+          await db.exec("savepoint handover");
+          try { const r = await handOver(other, s); await db.exec("release savepoint handover"); return r; } catch (e) {
+            await db.exec("rollback to savepoint handover"); expect((e as Error).message).toMatch(HANDOVER_NOT_OWNER); return { status: "refused" }; }
+        };
+        const rs = order === "recover first" ? [await recover(heir), await handOverAfter()]
+          : order === "handover first" ? [await handOverAfter(), await recover(heir)]
+          : await Promise.all([recover(heir), handOverAfter()]);   // PGlite: one connection, the calls queue; the race below is real Postgres
         expect(rs.filter((r) => r.status === "moved"), order).toHaveLength(1);
         expect(await count(`org_admins where effective_to is null`)).toBe(1);
         expect(await count(`installation_decisions where method = 'owner-recovery-sign-in'`)).toBeLessThanOrEqual(1);
@@ -867,6 +885,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       expect(ra.status).toBe("moved");
       let done = false;
       const pb = sb.query<{ r: Json }>(call("hand_over_org_admin", [other, s, randomUUID()]), [other, s, randomUUID()]).finally(() => { done = true; });
+      pb.catch(() => undefined);   // raised after the commit (god:not_owner, H3): handled here, asserted below
       for (let t = 0; ; t += 50) {
         if (done) throw new Error("hand_over_org_admin did not wait for the recovered sign-in: no lock orders them");
         if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
@@ -874,7 +893,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
         await new Promise((r) => setTimeout(r, 50));
       }
       await sa.query("commit");
-      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "core:not_owner" });
+      await expect(pb).rejects.toThrow(HANDOVER_NOT_OWNER);
     });
     expect(await currentOwner()).toEqual([heir]);
     expect(await pending()).toMatchObject({ email: null });

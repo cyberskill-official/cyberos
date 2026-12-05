@@ -76,8 +76,14 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(await one(`select admitted_at is not null as a, admitted_by from users where id = $1`, [u])).toEqual({ a: true, admitted_by: U.stephen });
     expect(await n(`memberships where user_id = $1 and effective_to is null`, [u])).toBe(0);   // memberships are not restored by admission
   });
+  it("refused for the organization owner: 403 god:not_owner, never set aside (DEC-370 B1; T-GOD02-04a review round 1, H3), changing nothing", async () => {
+    as(U.stephen);
+    const before = await footprint(U.stephen);
+    expect(await end(U.stephen)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner",
+      message: "[god:not_owner] The organization owner's own admission is not ended, also not by a GOD act." } });
+    expect(await footprint(U.stephen)).toEqual(before);
+  });
   it.each([
-    ["the organization owner", "owner", async () => U.stephen],
     ["a current approver", "approver", async () => { const u = await person(); await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
       await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, u, U.stephen]); return u; }],
     ["a current evidence reviewer", "evidence-reviewer", async () => { const u = await person();

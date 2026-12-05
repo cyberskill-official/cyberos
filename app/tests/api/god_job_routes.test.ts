@@ -58,6 +58,10 @@ afterEach(() => { alerts.length = 0; });
 describe("a run_job act on a job route (ADR-016 point 1a)", () => {
   it("the identity runs the job once under its act; the act is used; the alerts name the identity", async () => {
     const act = await runJob("/api/v1/ops/journal-check");
+    // the act's entry records the route's path as its subject id, text since 0150 (review round 1, H2); its digest is computed as before
+    const [entry] = await q<{ subject_kind: string; subject_id: string; ok: boolean; t: string }>(`select subject_kind, subject_id, entry_sha256 = god_entry_sha256(g) as ok,
+      pg_typeof(subject_id)::text as t from god_record g where seq = (select max(seq) from god_record where operation = 'run_job')`);
+    expect(entry).toEqual({ subject_kind: "job_route", subject_id: "/api/v1/ops/journal-check", ok: true, t: "text" });
     const out = await asIdentity(() => res(journalCheck(call("/api/v1/ops/journal-check", act))));
     expect(out.status).toBe(200);
     expect(await used(act)).toBe(true);

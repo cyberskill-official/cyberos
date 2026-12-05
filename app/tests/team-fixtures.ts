@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { U, type Db } from "./db";
 import type { TeamLabel } from "@/domain/team";
+import { overrideByAct } from "./god-override-step";
 
 export const rid = () => randomUUID();
 export function teamFixtures(getDb: () => Db) {
@@ -49,7 +50,7 @@ export function teamFixtures(getDb: () => Db) {
     /** A C-11 (or other) override on the exact revision by `holder`, made a GOD holder if not yet. */
     async override(project: string, rev: { id: string; sha: string }, holder: string, rule = "C-11") {
       await q(`insert into god_holders (user_id, granted_by) select $1, $2 where not exists (select 1 from god_holders where user_id = $1 and effective_to is null)`, [holder, U.stephen]);
-      return (await rpc("record_override", [project, rule, "revision", rev.id, rev.sha, `test: ${rule}`, holder, rid()])).override_id as string;
+      return (await overrideByAct(rpc, [project, rule, "revision", rev.id, rev.sha, `test: ${rule}`, holder, rid()])).override_id as string;
     },
     approve: (rev: { id: string; sha: string }, actor: string, override: string | null = null) => rpc("gate1_approve", [rev.id, rev.sha, actor, rid(), override]),
     label: async (decision: string) => (await one<{ l: TeamLabel | null }>(`select team_label as l from decisions where id = $1`, [decision])).l,
@@ -76,7 +77,7 @@ export function teamFixtures(getDb: () => Db) {
     deliveryReview: (sub: { id: string; sha: string }, reviewer: string) => rpc("record_submission_review", [sub.id, sub.sha, "the whole delivery", reviewer, rid()]),
     async deliveryOverride(project: string, sub: { id: string; sha: string }, holder: string, rule = "C-11") {
       await q(`insert into god_holders (user_id, granted_by) select $1, $2 where not exists (select 1 from god_holders where user_id = $1 and effective_to is null)`, [holder, U.stephen]);
-      return (await rpc("record_override", [project, rule, "delivery", sub.id, sub.sha, `test: ${rule}`, holder, rid()])).override_id as string;
+      return (await overrideByAct(rpc, [project, rule, "delivery", sub.id, sub.sha, `test: ${rule}`, holder, rid()])).override_id as string;
     },
     /** Gate 2 with generated scope stated: not applicable, or applicable with the contract and the cited run. */
     async accept(sub: { id: string; sha: string }, actor: string, o: { override?: string | null; contract?: string; run?: string } = {}) {

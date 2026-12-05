@@ -901,7 +901,7 @@ CREATE TABLE public.god_record (
   granter_id uuid,
   occurred_at timestamp with time zone NOT NULL,
   subject_kind text,
-  subject_id uuid,
+  subject_id text,
   subject_sha256 text,
   statement_sha256 text,
   statement text,
@@ -3493,7 +3493,9 @@ begin
   perform maintenance_guard();
   lock table installation_settings in exclusive mode;
   v_resp := replay(p_request_id, 'cancel_owner_recovery', p_actor); if v_resp is not null then return v_resp; end if;
-  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- 0147, M3
+  if not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner cancels an owner recovery, also not by a GOD act.' using errcode = 'P0001';
+  end if;
   select email, decision_id into v_email, v_pending from owner_recovery_pending();
   if v_email is null then
     return jsonb_build_object('status', 'refused', 'reason',
@@ -4423,7 +4425,14 @@ begin
     raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
   end if;
   perform 1 from users where id = p_approver for share;                        -- waits for an admission end in flight (0135)
-  if not is_admitted(p_approver) then raise exception 'ERR_UNPROCESSABLE: approver must be an admitted user' using errcode = 'P0001'; end if;
+  -- a missing user is not a rule; a user not admitted is the admission rule, set aside like the owner guard (DEC-385 S1, S3; review
+  -- round 1, M2), both keeping the answer 422
+  if not found then
+    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist.' using errcode = 'P0001';
+  end if;
+  if not is_admitted(p_approver) and not god_set_aside('core:not_admitted', 'installation', god_installation_id()) then
+    raise exception 'ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: the approver named is not admitted.' using errcode = 'P0001';
+  end if;
   insert into projects (name, created_by) values (p_name, p_actor) returning id into v_id;
   insert into memberships (project_id, user_id, created_by) values (v_id, p_approver, p_actor);
   insert into approver_assignments (project_id, user_id, created_by) values (v_id, p_approver, p_actor);
@@ -4843,7 +4852,14 @@ begin
   perform maintenance_guard();
   perform set_config('cyberos.core_write', 'end_admission', true);   -- a declared core writer (0144, ADR-014 point 4)
   v_resp := replay(p_request_id, 'end_admission', p_actor); if v_resp is not null then return v_resp; end if;
-  if p_actor is null or not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- M3
+  -- who is S, never set aside (revision v0.26.3, DEC-370 B1): ending S's or a holder's admission is S's alone, god:not_owner; any
+  -- other person's, the uncoded status-form core:not_owner as before (0147, M3)
+  if p_actor is null or not is_org_admin(p_actor) then
+    if is_org_admin(p_user) or is_current_god(p_user) then
+      raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner ends the admission of the organization owner or of a GOD holder, also not by a GOD act.' using errcode = 'P0001';
+    end if;
+    return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner');
+  end if;
   if p_reason is null or btrim(p_reason) = '' or length(p_reason) > 1000 then
     raise exception 'ERR_UNPROCESSABLE: give the reason for ending this admission (1 to 1000 characters)' using errcode = 'P0001';
   end if;
@@ -4852,9 +4868,11 @@ begin
   select email, admitted_at into v_email, v_admitted from users where id = p_user for update;
   if not found then raise exception 'ERR_NOT_FOUND: no such person' using errcode = 'P0001'; end if;
   -- S holds GOD while S (REQ-GOD-01), so no other holder is ever the only one: that refusal no longer arises (SPEC v0.18)
+  if v_admitted is not null and is_org_admin(p_user) then   -- S's own admission (DEC-370 B1): hand over the role first
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] The organization owner''s own admission is not ended, also not by a GOD act.' using errcode = 'P0001';
+  end if;
   v_refusal := case
     when v_admitted is null then 'not-admitted'
-    when is_org_admin(p_user) then 'owner'
     when exists (select 1 from approver_assignments a where a.user_id = p_user and a.effective_to is null and is_current_member(a.project_id, p_user)) then 'approver'
     when exists (select 1 from evidence_reviewer_designations e where e.user_id = p_user and e.effective_to is null) then 'evidence-reviewer'
   end;
@@ -6083,13 +6101,13 @@ begin
   v_result := god_run_operation(a);
   select * into op from god_operations() o where o.name = a.operation;
   select h.granted_by into v_granter from god_holders h where h.id::text = a.holder_ref;
-  -- the entry names a record's id; the installation and a job route are no record, so it records no subject id (the statement
-  -- names the job route; god_record.subject_id is a uuid)
+  -- the entry names a record's id or a job route's path (god_record.subject_id is text; questions batch 5 clarification A1); the
+  -- installation is no record and has no id of its own, so it records none (review round 1, H2)
   v_seq := append_god_entry('act', jsonb_strip_nulls(jsonb_build_object(
     'act_id', a.id, 'operation', a.operation, 'rule_codes', to_jsonb(a.rule_codes), 'approver_id', p_approver,
     'holder_id', a.holder, 'holder_kind', (select kind from users where id = a.holder), 'granter_id', v_granter,
     'subject_kind', a.subject_kind,
-    'subject_id', case when a.subject_kind in ('installation', 'job_route') then null else a.subject_id end,
+    'subject_id', case when a.subject_kind = 'installation' then null else a.subject_id end,
     'subject_sha256', a.subject_sha256,
     'statement', a.statement, 'statement_sha256', a.statement_sha256,
     'before_sha256', case when op.change in ('change', 'delete') then a.subject_sha256 end,
@@ -6693,9 +6711,6 @@ AS $function$
     ('god_delete', 'god_delete', null, 'p_id', 'p_kind', 'delete',
      'Deletes the subject record and every record listed below that depends on it.',
      'It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act.'),
-    ('hand_over_org_admin', 'hand_over_org_admin', 'users', 'p_to', null, 'none',
-     'Hands the organization owner''s role to the person named as the subject.',
-     'It is not undone by this act: the new owner hands the role over again, as a new record; this one stays.'),
     ('import_project_archive', 'import_project_archive', 'projects', 'p_project', null, 'none',
      'Imports the archive below into the project named as the subject, mapping the people as given.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
@@ -7076,6 +7091,18 @@ begin
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
     into v_list from jsonb_each(v_args) e(k, v);
   execute format('select to_jsonb(%I(%s))', op.fn, v_list) into v_result;
+  -- a refusal answered in the status form is the operation's refusal: raised in its ERR_ form, so nothing it did stays, no entry is
+  -- written and the act stays proposed (spec section 6: applied is the effect and one entry; review round 1, H4). A core or GOD
+  -- code is raised as the database raises it, with its declared sentence; any other reason as a conflict naming it
+  if jsonb_typeof(v_result) = 'object' and v_result->>'status' = 'refused' then
+    if v_result->>'reason' ~ '^(core|god|connector|job|inference):[a-z_]+$'
+       and exists (select 1 from god_rule_texts() rt where rt.code = v_result->>'reason') then
+      raise exception 'ERR_FORBIDDEN: [%] %', v_result->>'reason', (select rt.sentence from god_rule_texts() rt where rt.code = v_result->>'reason')
+        using errcode = 'P0001';
+    end if;
+    raise exception 'ERR_CONFLICT: the operation % refused: %; nothing changed', a.operation, coalesce(v_result->>'reason', 'no reason given')
+      using errcode = 'P0001';
+  end if;
   return v_result;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_run_operation(a god_acts)
@@ -7382,7 +7409,9 @@ begin
   -- the GOD record's lock next, before the rows locked below: end_admission takes it before the same rows (0147)
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
   v_resp := replay(p_request_id, 'hand_over_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'core:not_owner'); end if;   -- M3
+  if not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner hands over the organization owner''s role, also not by a GOD act.' using errcode = 'P0001';
+  end if;
   if p_to = p_actor then return jsonb_build_object('status', 'refused', 'reason', 'self'); end if;
   perform 1 from org_admins where effective_to is null for update;           -- end_admission's first row lock: waits for an end in flight (0135)
   if not is_admitted(p_to) then return jsonb_build_object('status', 'refused', 'reason', 'not-admitted'); end if;
@@ -9397,6 +9426,10 @@ begin
   if op.subject_kind is not null and p_subject_kind is distinct from op.subject_kind then
     raise exception 'ERR_UNPROCESSABLE: % acts on a record of kind %', p_operation, op.subject_kind using errcode = 'P0001';
   end if;
+  -- a delete names a record: the installation and a job route are none (review round 1, L2)
+  if op.change = 'delete' and p_subject_kind in ('installation', 'job_route') then
+    raise exception 'ERR_UNPROCESSABLE: % deletes a record; the installation and a scheduled job are no record', p_operation using errcode = 'P0001';
+  end if;
   -- no act changes or deletes a holding's or the owner's record, or the people and agents they name (review round 1, M2). Interim
   -- and fail-closed, pending an analyst decision between REQ-GOD-05 and REQ-GOD-01 (god_owner_record_kinds)
   if op.change in ('change', 'delete') and p_subject_kind = any(god_owner_record_kinds()) then
@@ -9421,8 +9454,8 @@ begin
   -- a record of a declared kind is named by its id; the installation by its fixed id; a job route by its path
   v_sha := god_act_subject_sha256(p_subject_kind, p_subject_id, v_input);
   if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  -- the installation's digest is that of the act's inputs, which the statement states: the holder may name it or leave it out
-  if (p_subject_sha256 is not null or v_table) and p_subject_sha256 is distinct from v_sha then
+  -- the digest as the holder saw it, for every kind: the installation's that of the act's inputs, a job route's its path's (M1)
+  if p_subject_sha256 is distinct from v_sha then
     raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
   end if;
   -- directed or unattended (REQ-GOD-09): decided by facts the agent cannot set
@@ -9464,7 +9497,7 @@ begin
     v_input := god_operation_input(p_operation, v_args);
     v_sha := god_act_subject_sha256(p_subject_kind, p_subject_id, v_input);
     if v_sha is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
-    if (p_subject_sha256 is not null or v_table) and v_sha is distinct from p_subject_sha256 then
+    if v_sha is distinct from p_subject_sha256 then
       raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
     end if;
   end if;
@@ -10245,6 +10278,13 @@ declare v_resp jsonb; v_id uuid; v_sha text; v_proj uuid;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'record_override', p_actor); if v_resp is not null then return v_resp; end if;
+  -- an override is a GOD act with the statement (REQ-J05-04; revision v0.26.5): only inside the act applying in this transaction
+  -- that runs record_override on this project, never called on its own
+  if not exists (select 1 from god_acts a where a.id = try_uuid(nullif(current_setting('cyberos.god_act', true), '')) and a.state = 'applying'
+                    and a.applying_txid = txid_current() and a.operation = 'record_override' and a.subject_kind = 'projects'
+                    and a.subject_id = p_project::text) then
+    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. An override is recorded only by a GOD act on its project.' using errcode = 'P0001';
+  end if;
   if not is_current_god(p_actor) then raise exception 'ERR_FORBIDDEN: not a current GOD holder' using errcode = 'P0001'; end if;
   if not is_current_member(p_project, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not (p_rule = any (override_rules())) then
@@ -10555,8 +10595,8 @@ declare v_resp jsonb; v_id uuid := gen_random_uuid(); v_cred uuid; v_name text :
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'register_service_identity', p_actor); if v_resp is not null then return v_resp; end if;
-  if p_actor is null or not is_org_admin(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
+  if p_actor is null or not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act.' using errcode = 'P0001';
   end if;
   if length(v_name) not between 1 and 200 then raise exception 'ERR_UNPROCESSABLE: name the identity (1 to 200 characters)' using errcode = 'P0001'; end if;
   if p_unattended is null then raise exception 'ERR_UNPROCESSABLE: say whether the identity runs unattended, as a scheduled job' using errcode = 'P0001'; end if;
@@ -11123,6 +11163,10 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'retire_service_identity', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_org_admin(p_actor) then
+    -- a holding identity's retirement ends a holding: who is S, never set aside (DEC-370 B1); any other, the core rule as before
+    if is_current_god(p_identity) then
+      raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act.' using errcode = 'P0001';
+    end if;
     raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
@@ -11460,8 +11504,8 @@ declare v_resp jsonb; s service_identities; v_cred uuid; h god_holders;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'rotate_service_credential', p_actor); if v_resp is not null then return v_resp; end if;
-  if p_actor is null or not is_org_admin(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
+  if p_actor is null or not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.' using errcode = 'P0001';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));           -- before the first write: a holder's rotation is an entry
   select * into s from service_identities where user_id = p_identity for update;

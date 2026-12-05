@@ -81,6 +81,9 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(written.map((w) => w.code)).toEqual(expect.arrayContaining(["not_owner", "not_admitted"]));
     const own: string[] = [];
     for (const w of written) {
+      // a raise declared not a rule (create_project's missing user, T-GOD02-04a review round 1, M2) carries its declared sentence
+      const notARule = GOD_NOT_A_RULE_CODES[`core:${w.code}` as keyof typeof GOD_NOT_A_RULE_CODES];
+      if (notARule !== undefined) { expect(`${w.spaced}${w.text}`, w.code).toBe(` ${notARule}`); continue; }
       expect(isGodCoreCode(w.code), w.code).toBe(true);
       expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
       const sentence = GOD_CORE_CODES[w.code as keyof typeof GOD_CORE_CODES];

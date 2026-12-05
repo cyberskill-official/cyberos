@@ -26,6 +26,7 @@ import RootLayout from "@/app/layout";
 import AdminPage from "@/app/admin/page";
 import { POST as maintenancePost } from "@/app/api/v1/admin/maintenance/route";
 import { POST as packagesPost } from "@/app/api/v1/projects/[projectId]/packages/route";
+import { overrideByAct } from "../god-override-step";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
@@ -118,7 +119,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const r = await q("create_revision", [pkg, null, content("the approver wrote it"), U.stephen, rid()]);
     await q("declare_contribution", [r.revision_id, U.stephen, "authored", null, U.stephen, rid()]);
     await q("mark_ready", [r.revision_id, r.content_sha256, U.stephen, rid()]);
-    const o = await q("record_override", [state.project, "C-11", "revision", r.revision_id, r.content_sha256, "no second member available this week", U.stephen, rid()]);
+    const o = await overrideByAct(q, [state.project, "C-11", "revision", r.revision_id, r.content_sha256, "no second member available this week", U.stephen, rid()]);
     expect((await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), o.override_id])).status).toBe("approved");
     // plain language (T-PILOT01-09, AC-55): the rule in plain words on the badge, its identifier one click away
     const badge = new RegExp(`approved — the review by another member overridden by ${STEPHEN} \\(`);
@@ -202,7 +203,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const w = await res(packagesPost(req("POST", { title: "during recovery", requestId: rid() }), ctx({ projectId: state.project })));
     expect(w.status).toBe(503);
     expect(w.body).toMatchObject({ error: "UNAVAILABLE" });
-    expect(w.body.message).toMatch(/^Recovery in progress since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. The system is read-only until the organization owner ends it\.$/);   // the reason is in the banner, for admitted users (0061)
+    expect(w.body.message).toMatch(/^\[core:maintenance\] A write is refused while a maintenance window is open: .+ Recovery in progress since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. The system is read-only until the organization owner ends it\.$/);   // the rule's code and sentence first (0150, DEC-387)   // the reason is in the banner, for admitted users (0061)
     expect((await res(maintenancePost(req("POST", { active: false, requestId: rid() })))).status).toBe(403);   // only S ends it
     as(U.stephen);
     const admin1 = await page(AdminPage());

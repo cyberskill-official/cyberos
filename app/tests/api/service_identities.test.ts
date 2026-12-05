@@ -79,10 +79,11 @@ describe("S registers, rotates and retires an identity; the credential is shown 
     const again = await registerOne("registered agent", { requestId });
     expect(again.body).toMatchObject({ status: "registered", identity_id: r.body.identity_id, credential: null });
   });
-  it("anyone but S is refused 403 `core:not_owner`; an expiry not in the future is 422", async () => {
+  it("anyone but S is refused 403 `god:not_owner` (never set aside, T-GOD02-04a review round 1, H3); an expiry not in the future is 422", async () => {
     as(U.demo);
     const r = await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt: later(), requestId: randomUUID() })));
-    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_owner" } });
+    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner",
+      message: "[god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act." } });
     as(U.stephen);
     for (const expiresAt of [undefined, "soon", new Date(Date.now() - 1000).toISOString()])
       expect((await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt, requestId: randomUUID() })))).status).toBe(422);
