@@ -6,7 +6,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, withRollback, U, type Db } from "./db";
-import { GOD_CORE_CODES, godRuleCodes } from "@/domain/god";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { GOD_CORE_CODES, GOD_OPERATIONS, godRuleCodes } from "@/domain/god";
 
 let db: Db;
 let project: string;
@@ -63,8 +65,9 @@ describe("the core's new rule codes are declared and asked of god_set_aside (DEC
   const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance"].includes(c));
   it("each is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
     expect(added.sort()).toEqual(["answerable_not_admitted", "catalog_entry_incomplete", "conditions_not_confirmed", "estimate_not_cloud",
-      "evaluation_missing", "identity_retired", "not_project_reader", "range_ended_once", "record_immutable", "statement_not_confirmed",
-      "tier_not_allowed", "workstation_route_local", "workstation_runtime"]);
+      "evaluation_missing", "identity_retired", "member_keys_cloud_only", "not_project_reader", "range_ended_once", "record_immutable",
+      "removal_cause_member_only", "run_starter_not_identity", "statement_not_confirmed", "tier_not_allowed", "workstation_route_local",
+      "workstation_runtime"]);
     const rows = await q<{ code: string; sentence: string }>(`select code, sentence from god_rule_texts()`);
     for (const c of added) {
       const sentence = GOD_CORE_CODES[c as keyof typeof GOD_CORE_CODES];
@@ -165,6 +168,10 @@ describe("each rule code of the core's guards is set aside in a fixture act and 
       await refusedAlways(code, "installation", INSTALLATION, add(o));
       await run(async () => { expect((await add(o)()).status, code).toBe("added"); }, [[code], "installation", INSTALLATION]);
     }
+    // a malformed SHA-256, which profiles cannot store, is an input of the wrong shape, never set aside (review round 2, L-c)
+    const badSha = () => q(`select add_catalog_profile($1, 'ollama', 'local', 'm-1', null, 'T1', 'evaluations/m-1.md', 'not-hex', now(), null, null, null, $2, $3)`,
+      [`p-${randomUUID()}`, U.stephen, randomUUID()]);
+    await run(async () => { await expect(badSha()).rejects.toThrow(/\[core:input_shape\].*evaluation SHA-256/); }, [["core:evaluation_missing"], "installation", INSTALLATION]);
   });
   it("core:not_project_reader (god_entries_for_project): still answered not found without an act", async () => {
     const read = () => q(`select god_entries_for_project($1, $2)`, [project, U.outsider]);
@@ -219,7 +226,7 @@ describe("read_module_events and the owner's records (review round 1, M2 and L2)
     await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:stream_not_permitted\]/); });
     // the stream refusal set aside, the module's own refusal stands: with an act on another subject and with one naming another code
     await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:evolve:off\]/); }, [[STREAM], "installation", INSTALLATION]);
-    await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:/); }, [[STREAM, "module:module_off"], "installation", randomUUID()]);
+    await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:stream_not_permitted\]/); }, [[STREAM, "module:module_off"], "installation", randomUUID()]);
     await run(async () => { await off(); await expect(read("evolve")()).rejects.toThrow(/\[module:evolve:off\]/); }, [[STREAM, "C-26"], "installation", INSTALLATION]);
     await run(async () => { await off(); expect(await read("evolve")()).toHaveLength(0); }, [[STREAM, "module:module_off"], "installation", INSTALLATION]);
   });
@@ -249,5 +256,62 @@ describe("who is S is never set aside: set_first_owner_email's closed step and u
     await run(async () => { await expect(toService()).rejects.toThrow(re); });
     await run(async () => { await expect(toService()).rejects.toThrow(re); }, [every(), "users", U.demo]);
     await run(async () => { await expect(toPerson()).rejects.toThrow(re); }, [every(), "users", id]);
+  });
+});
+
+describe("review round 2: the rule codes of set_member_keys, remove_provider_key and god_run_started_by, and every wrap's subject", () => {
+  it("core:member_keys_cloud_only (set_member_keys): a member-keys decision for a workstation profile", async () => {
+    const p = await workstationProfile(true);
+    const allow = async () => q(`select set_member_keys($1, true, $2, $3, $4)`, [p, await keysSha(), U.stephen, randomUUID()]);
+    await refusedAlways("core:member_keys_cloud_only", "profiles", p, allow);
+    await run(async () => { await allow(); }, [["core:member_keys_cloud_only"], "profiles", p]);
+  });
+  it("core:removal_cause_member_only (remove_provider_key): cause removed_by_s for the organization's slot", async () => {
+    const p = await cloudProfile();
+    const remove = async () => (await one<{ r: { status: string } }>(`select remove_provider_key($1, 'organization', null, 'removed_by_s', $2, $3) as r`,
+      [p, U.stephen, randomUUID()])).r;
+    await refusedAlways("core:removal_cause_member_only", "profiles", p, remove);
+    await run(async () => { expect((await remove()).status).toBe("none"); }, [["core:removal_cause_member_only"], "profiles", p]);
+    // the disjuncts the table cannot store stay an input of the wrong shape
+    await run(async () => { await expect(q(`select remove_provider_key($1, 'organization', $2, 'removed_by_owner', $2, $3)`, [p, U.stephen, randomUUID()]))
+      .rejects.toThrow(/\[core:input_shape\]/); }, [["core:removal_cause_member_only"], "profiles", p]);
+  });
+  it("core:run_starter_not_identity (god_run_started_by): a person's id as started_by; no act reaches it, so a fixture act", async () => {
+    const started = () => q(`select god_run_started_by($1::jsonb)`, [JSON.stringify({ started_by: U.stephen })]);
+    await refusedAlways("core:run_starter_not_identity", "installation", INSTALLATION, started);
+    await run(async () => { expect(await started()).toHaveLength(1); }, [["core:run_starter_not_identity"], "installation", INSTALLATION]);
+    await run(async () => { await expect(q(`select god_run_started_by($1::jsonb)`, [JSON.stringify({ started_by: randomUUID() })])).rejects.toThrow(/\[core:record_missing\]/); });
+  });
+  it("the status-form wraps: save_provider_key's and set_member_keys' core:not_owner, remove_provider_key's core:not_admitted", async () => {
+    const p = await cloudProfile();
+    const status = async (sql: string, params: unknown[]) => (await one<{ r: { status: string; reason?: string } }>(sql, params)).r;
+    const save = () => status(`select save_provider_key($1, $2, 'organization', 'Y2lwaGVy', 'bm9uY2U=', 1, $3, $4) as r`, [randomUUID(), p, U.demo, randomUUID()]);
+    await refusedAlwaysStatus("core:not_owner", "profiles", p, save);
+    // set aside, the save goes on to store the key: the fixture's ciphertext is not one the table takes, so its own check answers
+    await run(async () => { await expect(save()).rejects.toThrow(/provider_keys_ciphertext_check/); }, [["core:not_owner"], "profiles", p]);
+    const members = async () => status(`select set_member_keys($1, true, $2, $3, $4) as r`, [p, await keysSha(), U.demo, randomUUID()]);
+    await refusedAlwaysStatus("core:not_owner", "profiles", p, members);
+    await run(async () => { expect((await members()).status).not.toBe("refused"); }, [["core:not_owner"], "profiles", p]);
+    const remove = () => status(`select remove_provider_key($1, 'organization', null, 'removed_by_owner', $2, $3) as r`, [p, U.pending, randomUUID()]);
+    await refusedAlwaysStatus("core:not_admitted", "profiles", p, remove);
+    // not admitted set aside, the owner check still applies (uncoded, T-GOD02-04c)
+    await run(async () => { expect(await remove()).toEqual({ status: "refused", reason: "not_owner" }); }, [["core:not_admitted"], "profiles", p]);
+  });
+  it("every god_set_aside call in an operation's function passes that operation's subject, or the installation (review round 2, L-a)", () => {
+    const snapshot = readFileSync(join(__dirname, "..", "supabase/schema.snapshot.sql"), "utf8");
+    const ops = Object.values(GOD_OPERATIONS as Record<string, { fn: string | null; subjectKind: string | null; idArg: string | null; kindArg?: string }>);
+    const problems: string[] = [];
+    let seen = 0;
+    for (const fn of new Set(ops.map((o) => o.fn).filter((f): f is string => !!f))) {
+      const allowed = ops.filter((o) => o.fn === fn).map((o) => [o.subjectKind === null ? o.kindArg : `'${o.subjectKind}'`, o.idArg ?? (o.subjectKind === "users" ? "p_actor" : "god_installation_id()")].join(", "));   // users with no idArg: the actor's own record (DEC-385 S2)
+      allowed.push("'installation', god_installation_id()");
+      const bodies = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]);
+      for (const b of bodies) for (const m of b.matchAll(/god_set_aside\('[^']+', ((?:[^()]|\([^()]*\))*)\)/g)) {
+        seen++;
+        if (!allowed.includes(m[1])) problems.push(`${fn}: ${m[1]}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(problems).toEqual([]);
   });
 });

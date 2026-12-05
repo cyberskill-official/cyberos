@@ -41,10 +41,15 @@
 -- who is S             set_first_owner_email's closed step and users_kind_fixed decide who is or may become S: they raise
 --                     god:not_owner with its `also not by a GOD act`, as the other who-is-S refusals do (DEC-370 B3, DEC-395),
 --                     and are never set aside, since god_set_aside answers no for god:not_owner.
--- left to T-GOD02-04c the status-form refusals that carry no declared code (remove_provider_key's not_owner, end_admission's
---                     not-admitted, approver and evidence-reviewer, save_provider_key's member_keys_not_allowed) get their codes
---                     in T-GOD02-04c. Whether the act functions' and the direction token's refusals are ever set aside is for a
---                     revision; create_direction_token's two wraps stay as they are until it lands.
+-- left to T-GOD02-04c of the functions this migration redefines, the status-form refusals that carry no declared code
+--                     (remove_provider_key's not_owner, end_admission's not-admitted, approver and evidence-reviewer,
+--                     save_provider_key's member_keys_not_allowed) get their codes in T-GOD02-04c. The other core functions that
+--                     still answer uncoded status-form refusals are first_owner, start_owner_recovery, cancel_owner_recovery,
+--                     hand_over_org_admin, move_org_admin, shell_handover_issue, shell_handover_take and reserve_allowance;
+--                     where each goes is with the analyst. Whether the act functions' and the direction token's refusals are ever
+--                     set aside is for a revision; create_direction_token's two wraps stay as they are until it lands.
+-- unreachable wraps   god_run_started_by (called by record_export_run and record_mirror_parity, no GOD operation) and
+--                     read_module_events are no operation's, so no act reaches their wraps; they are tested with a fixture act.
 -- god_rule_texts      every rule code a GOD act names, now with the new core codes (god.ts godRuleCodes, tested equal).
 -- Without an applying act every refusal stays as it is (REQ-GOD-11): god_set_aside answers no outside an act applying in this
 -- transaction.
@@ -79,7 +84,7 @@ language sql immutable set search_path = public as $$
     ('core:maintenance', 'A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:record_immutable', 'This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:range_ended_once', 'This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('core:evaluation_missing', 'This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:evaluation_missing', 'This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add the catalog entry with its evaluation; a profile already in the catalog without one is added again under a new name.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:conditions_not_confirmed', 'This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:statement_not_confirmed', 'This is refused because members'' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:answerable_not_admitted', 'This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -90,6 +95,9 @@ language sql immutable set search_path = public as $$
     ('core:workstation_route_local', 'This is refused because a workstation profile''s route class is local. Choose the local route class.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:estimate_not_cloud', 'This is refused because only a cloud profile takes an estimated cost per request. Leave the estimate empty for a workstation profile.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:tier_not_allowed', 'This is refused because a profile''s tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:member_keys_cloud_only', 'This is refused because members'' own keys are allowed only for a cloud profile. Choose a cloud profile.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:removal_cause_member_only', 'This is refused because the cause removed_by_s is only for a member''s key; the organization''s key is removed by its owner. Remove it with the cause removed_by_owner.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:run_starter_not_identity', 'This is refused because a run is recorded as started by the scheduler or by an agent identity, never by a person. Leave started_by out, or name the agent identity that started the run.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('connector:pair_person_only', 'Only a person pairs a workstation; an agent or service identity is its own connector.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('job:scheduler_only', 'Only the scheduler runs a scheduled job.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('inference:identity_unattested', 'A job that needs an attested workstation never runs on an agent or service identity.', 'What the act lets through stays recorded; this act does not undo it.')
@@ -619,8 +627,10 @@ begin
   end if;
   if p_tier is null or p_tier not in ('T1', 'T2') then   -- DEC-019: T2 for protected content, T1 for synthetic fixtures; T0 never, T3 reserved
     if not god_set_aside('core:tier_not_allowed', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:tier_not_allowed] This is refused because a profile''s tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2. Detail: tier must be T1 or T2 (DEC-019)' using errcode = 'P0001'; end if; end if;
-  if coalesce(btrim(p_evaluation_ref), '') = '' or p_evaluation_sha256 is null or p_evaluation_sha256 !~ '^[0-9a-f]{64}$' or p_evaluated_at is null then
-    if not god_set_aside('core:evaluation_missing', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation. Detail: a catalog entry needs its evaluation record: report path, its SHA-256 and the evaluation date (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if; end if;
+  if p_evaluation_sha256 is not null and p_evaluation_sha256 !~ '^[0-9a-f]{64}$' then   -- a value profiles cannot store (review round 2, L-c)
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the evaluation SHA-256 is 64 lowercase hexadecimal characters' using errcode = 'P0001'; end if;
+  if coalesce(btrim(p_evaluation_ref), '') = '' or p_evaluation_sha256 is null or p_evaluated_at is null then
+    if not god_set_aside('core:evaluation_missing', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add the catalog entry with its evaluation; a profile already in the catalog without one is added again under a new name. Detail: a catalog entry needs its evaluation record: report path, its SHA-256 and the evaluation date (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if; end if;
   if exists (select 1 from profiles where name = p_name) then raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: a profile with this name exists' using errcode = 'P0001'; end if;
   begin
     insert into profiles (name, runtime, route_class, model_id, model_digest, tier, evaluation_ref, evaluation_sha256, evaluated_at, adapter, endpoint,
@@ -652,7 +662,7 @@ begin
   select enabled into v_prev from profiles where id = p_profile for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such profile' using errcode = 'P0001'; end if;
   if p_enabled and exists (select 1 from profiles where id = p_profile and evaluation_sha256 is null) then
-    if not god_set_aside('core:evaluation_missing', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation. Detail: this profile has no evaluation record; add it to the catalog with its evaluation (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:evaluation_missing', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:evaluation_missing] This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add the catalog entry with its evaluation; a profile already in the catalog without one is added again under a new name. Detail: this profile has no evaluation record; add it to the catalog with its evaluation (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if;
   end if;
   if p_enabled and p_conditions_sha256 is distinct from v_sha then
     if not god_set_aside('core:conditions_not_confirmed', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:conditions_not_confirmed] This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them. Detail: confirm the D-022 conditions as currently shown (no provider training, retention of 30 days or less) to enable a profile; reload the page if they changed' using errcode = 'P0001'; end if;
@@ -734,8 +744,11 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'remove_provider_key', p_actor); if v_resp is not null then return v_resp; end if;
   if p_owner_kind not in ('organization', 'member') or (p_owner_kind = 'organization') <> (p_owner_user is null)
-     or p_cause not in ('removed_by_owner', 'removed_by_s') or (p_cause = 'removed_by_s' and p_owner_kind <> 'member') then
+     or p_cause not in ('removed_by_owner', 'removed_by_s') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a removal names an organization slot with cause removed_by_owner, or a member slot with removed_by_owner or removed_by_s' using errcode = 'P0001';
+  end if;
+  if p_cause = 'removed_by_s' and p_owner_kind <> 'member' then   -- a cause the key events could store (review round 2, M-1)
+    if not god_set_aside('core:removal_cause_member_only', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:removal_cause_member_only] This is refused because the cause removed_by_s is only for a member''s key; the organization''s key is removed by its owner. Remove it with the cause removed_by_owner. Detail: a removal names an organization slot with cause removed_by_owner, or a member slot with removed_by_owner or removed_by_s' using errcode = 'P0001'; end if;
   end if;
   v_ok := p_actor is not null and is_admitted(p_actor) and case
     when p_owner_kind = 'organization' then is_org_admin(p_actor)
@@ -798,7 +811,9 @@ begin
   if p_allowed is null then raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: allowed must be true or false' using errcode = 'P0001'; end if;
   perform 1 from profiles where id = p_profile for update;   -- one decision at a time per profile
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such profile' using errcode = 'P0001'; end if;
-  if profile_key_provider(p_profile) is null then raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: member keys are for a cloud profile of the catalog (REQ-KEY-01)' using errcode = 'P0001'; end if;
+  if profile_key_provider(p_profile) is null then   -- a decision installation_decisions could store (review round 2, M-1)
+    if not god_set_aside('core:member_keys_cloud_only', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:member_keys_cloud_only] This is refused because members'' own keys are allowed only for a cloud profile. Choose a cloud profile. Detail: member keys are for a cloud profile of the catalog (REQ-KEY-01)' using errcode = 'P0001'; end if;
+  end if;
   if p_allowed and p_statement_sha256 is distinct from v_sha then
     if not god_set_aside('core:statement_not_confirmed', 'profiles', p_profile) then raise exception 'ERR_UNPROCESSABLE: [core:statement_not_confirmed] This is refused because members'' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it. Detail: confirm the statement about members'' own provider accounts as currently shown; reload the page if it changed' using errcode = 'P0001'; end if;
   end if;
@@ -1347,8 +1362,14 @@ CREATE OR REPLACE FUNCTION public.god_run_started_by(p_report jsonb)
 AS $function$
 declare v uuid := try_uuid(p_report->>'started_by');
 begin
-  if p_report ? 'started_by' and jsonb_typeof(p_report->'started_by') <> 'null' and (v is null or not is_service_user(v)) then
+  if p_report ? 'started_by' and jsonb_typeof(p_report->'started_by') <> 'null' and v is null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: started_by names the agent identity that started the run, or is left out for the scheduler' using errcode = 'P0001';
+  end if;
+  if v is not null and not exists (select 1 from users where id = v) then
+    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist: started_by names no user' using errcode = 'P0001';
+  end if;
+  if v is not null and not is_service_user(v) then   -- a person's id, which started_by could store (review round 2, L-d); no act reaches it
+    if not god_set_aside('core:run_starter_not_identity', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:run_starter_not_identity] This is refused because a run is recorded as started by the scheduler or by an agent identity, never by a person. Leave started_by out, or name the agent identity that started the run. Detail: started_by names the agent identity that started the run, or is left out for the scheduler' using errcode = 'P0001'; end if;
   end if;
   return v;
 end $function$;

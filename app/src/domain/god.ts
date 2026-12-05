@@ -207,7 +207,7 @@ export const GOD_CORE_CODES = {
   // can do (DEC-385 S3). The raise writes the sentence, then `Detail:` and its former words.
   record_immutable: "This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead.",
   range_ended_once: "This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.",
-  evaluation_missing: "This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add a catalog entry under a new name with its evaluation.",
+  evaluation_missing: "This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add the catalog entry with its evaluation; a profile already in the catalog without one is added again under a new name.",
   conditions_not_confirmed: "This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them.",
   statement_not_confirmed: "This is refused because members' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it.",
   answerable_not_admitted: "This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.",
@@ -219,6 +219,10 @@ export const GOD_CORE_CODES = {
   workstation_route_local: "This is refused because a workstation profile's route class is local. Choose the local route class.",
   estimate_not_cloud: "This is refused because only a cloud profile takes an estimated cost per request. Leave the estimate empty for a workstation profile.",
   tier_not_allowed: "This is refused because a profile's tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2.",
+  // review round 2: set_member_keys and remove_provider_key (M-1), god_run_started_by (L-d), values their tables could store
+  member_keys_cloud_only: "This is refused because members' own keys are allowed only for a cloud profile. Choose a cloud profile.",
+  removal_cause_member_only: "This is refused because the cause removed_by_s is only for a member's key; the organization's key is removed by its owner. Remove it with the cause removed_by_owner.",
+  run_starter_not_identity: "This is refused because a run is recorded as started by the scheduler or by an agent identity, never by a person. Leave started_by out, or name the agent identity that started the run.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
