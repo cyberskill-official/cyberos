@@ -3302,7 +3302,6 @@ class StatusCheck(unittest.TestCase):
                     self.commit(g, "B4: a GOD row with risks"); b4 = g("rev-parse", "HEAD")
                     code, out = push_of_c(b4)
                     self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
-                    self.assertIn(f"enforcement.god_risks_from_dec was set by commit {b3[:12]} while the kit was off", out)
             with self.subTest("the key set by a commit touching only sdd.toml inside the span, a plain row then edited while off: fails"):
                 # the security review of f1d47f194: the commit that set the key is not in the decision log's history, so
                 # whether a commit's first parent held the key is decided from the unfiltered first-parent line
@@ -3321,7 +3320,7 @@ class StatusCheck(unittest.TestCase):
                 self.commit(g, "B4: the plain row edited", "sdd/records/decisions.md"); b4 = g("rev-parse", "HEAD")
                 code, out = push_of_c(b4)
                 self.assertEqual(code, 1, out[-3000:])
-                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md: commit {b4[:12]}, merged while the kit was off, changes or removes the line '\| {r} \|")
+                self.assertRegex(out, rf"FAIL — commit {b4[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
             g("reset", "-q", "--hard", start)
             for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
@@ -3342,7 +3341,7 @@ class StatusCheck(unittest.TestCase):
                     self.commit(g, f"B3: the plain row {case}", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
                     code, out = push_of_c(b3)
                     self.assertEqual(code, 1, out[-3000:])
-                    self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md: commit {b3[:12]}, merged while the kit was off, changes or removes the line '\| {r} \|")
+                    self.assertRegex(out, rf"FAIL — commit {b3[:12]}, merged while the kit was off: sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
             with self.subTest("a shallow boundary inside the span at a commit without sdd.toml: fails closed (L-2)"):
                 g("reset", "-q", "--hard", b1)
                 g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B2: sdd.toml deleted while off")
@@ -3356,6 +3355,85 @@ class StatusCheck(unittest.TestCase):
                     code, out = push_of_c(b3)
                     self.assertEqual(code, 1, out[-3000:])
                     self.assertRegex(out, rf"no commit of its first-parent line has it on \(its first-parent line ends at the shallow boundary {b2[:12]}")
+                finally:
+                    if was is None: shallow.unlink()
+                    else: shallow.write_text(was, encoding="utf-8")
+
+    def test_god_off_span_commits_are_replayed_as_pushes(self):   # review round 23, H-1, L-1, L-2 (probe_r23.py)
+        """Each commit merged while the kit was off is judged as its push would have been with the kit on: after a key set
+        while off by a commit touching only sdd.toml, a backdated row DEC-0nnn or a line that is no row inserted mid-log
+        fails the same rules, whether an off-span commit or the turn-on change adds it (H-1); with the key set before the
+        span, a blank line inserted between rows added while off fails the append-only rule (L-1); in a shallow clone whose
+        fetched line holds no sdd/sdd.toml, the failure says so (L-2)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def insert_mid(text):
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            rows_ = [i for i, x in enumerate(lines) if x.startswith("| DEC-")]
+            lines.insert(rows_[len(rows_) // 2] + 1, text); dec.write_text("\n".join(lines), encoding="utf-8")
+        def push(before):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, self.gate("push", before=before))
+        row = "| DEC-0050 | 2020-01-01 10:00 +07 | **Inserted.** a backdated plain decision slipped into history | Stephen | - |"
+        with self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
+            for what, needles in (("a backdated row DEC-0050", (r"DEC-0050 is added before line \d+, which the base holds", r"DEC-0050 is not written DEC-050",
+                                                               r"DEC-0050 does not follow DEC-\d+", r"DEC-0050 is dated 2020-01-01 10:00 \+0700, earlier than")),
+                                  ("a line that is no row", (r"the line 'junk text, no row' is added before line \d+", r"is not a decision row \('junk text, no row'\)"))):
+                for where in ("an off-span commit", "the turn-on change"):
+                    with self.subTest(f"{what} inserted mid-log after a key set while off, by {where}: fails (H-1)"):
+                        g("reset", "-q", "--hard", start)
+                        for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                        if self.floor(): self.skipTest("the key is set where the fixture starts")
+                        self.commit(g, "A: start", *self.RECORDS, "sdd/sdd.toml")
+                        on = cfg.read_text(encoding="utf-8")
+                        cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                        self.set_enforcement(god_risks_from_dec=self.next_id("DEC"))
+                        self.commit(g, "B2: the key set, sdd.toml only", "sdd/sdd.toml"); prev = g("rev-parse", "HEAD")
+                        text = row if "DEC" in what else "junk text, no row"
+                        if where == "an off-span commit":
+                            insert_mid(text); self.commit(g, "B3: a line inserted mid-log", "sdd/records/decisions.md"); prev = g("rev-parse", "HEAD")
+                            pre = rf"FAIL — commit {prev[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+"
+                        else:
+                            insert_mid(text); pre = r"FAIL — sdd/records/decisions\.md:\d+"
+                        cfg.write_text(cfg.read_text(encoding="utf-8").replace(off, ""), encoding="utf-8")
+                        self.commit(g, "C: the kit on", "sdd/sdd.toml", "sdd/records/decisions.md")
+                        code, out = push(prev)
+                        self.assertEqual(code, 1, out[-3000:])
+                        for n_ in needles: self.assertRegex(out, pre + r"[: ].*" + n_)
+            with self.subTest("a blank line inserted between rows added while off, the key set before the span: fails (L-1)"):
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row0))
+                self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml")
+                on = cfg.read_text(encoding="utf-8")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                r1, _ = self.analyst_session("**Fixture plain row.** one", "**Fixture plain row.** two", hour="11")
+                self.commit(g, "B2: two plain rows")
+                lines = dec.read_text(encoding="utf-8").split("\n")
+                lines.insert(next(i for i, x in enumerate(lines) if x.startswith(f"| {r1} |")) + 1, ""); dec.write_text("\n".join(lines), encoding="utf-8")
+                self.commit(g, "B3: a blank line between them", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b3)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, merged while the kit was off: sdd/records/decisions\.md:\d+: a blank line is added before line \d+, which the base holds")
+            with self.subTest("a shallow clone whose fetched line holds no sdd/sdd.toml: the failure says so (L-2)"):
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                self.commit(g, "A: start", *self.RECORDS, "sdd/sdd.toml")
+                on = cfg.read_text(encoding="utf-8")
+                g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B1: no sdd.toml")
+                b1 = g("rev-parse", "HEAD")
+                self.own_commit(g); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: sdd.toml back", "sdd/sdd.toml")
+                shallow = self.root / ".git/shallow"
+                was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
+                shallow.write_text((was or "") + b1 + "\n", encoding="utf-8")
+                try:
+                    code, out = push(b2)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — the kit is not on \(there is no sdd/sdd\.toml\) at the base {b2[:12]} .*no fetched commit of its first-parent line holds sdd/sdd\.toml, and the line ends at the shallow boundary {b1[:12]}")
                 finally:
                     if was is None: shallow.unlink()
                     else: shallow.write_text(was, encoding="utf-8")

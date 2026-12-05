@@ -1237,8 +1237,9 @@ def kit_on_base(base):
     """(commit, None): `base` when the kit is on there, else the nearest commit of `base`'s first-parent line where it is
     on; (None, why) when that line has none (review round 20, M-1: rows merged while the kit was off are judged when it is
     turned on, REQ-KITOFF-04). A commit without sdd.toml takes the state of the nearest older commit of the line holding
-    one, on when there is none (the kit not yet adopted), so one that deletes it inside the span the kit was off does not
-    end that span (review round 21, M-1)."""
+    one, on when there is none and the line's real root is reached (the kit not yet adopted), never at a shallow boundary,
+    where what lies beyond is unknown; so one that deletes it inside the span the kit was off does not end that span
+    (review rounds 21, 22 and 23, M-1, L-2)."""
     if not CONFIG_REL: return base, None
     def off(c):
         s = f"{c}:{CONFIG_REL}"
@@ -1265,35 +1266,39 @@ def kit_on_base(base):
     for c, v in zip(commits, state):
         if not v: return c, None
     if last in shallow:
+        if not any(exists(f"{c}:{CONFIG_REL}") for c in commits):   # review round 23, L-2
+            return None, (f"no fetched commit of its first-parent line holds {CONFIG_REL}, and the line ends at the shallow"
+                          f" boundary {last[:12]} (fetch the full history)")
         return None, (f"its first-parent line ends at the shallow boundary {last[:12]} with the kit still off (fetch the full"
                       " history)")
     return None, f"the kit is off at {last[:12]}, where its first-parent line begins: it was off since the line began"
 GOD_CREATION = False   # a push run creating the working branch with the key off: nothing to judge (review round 14)
 def god_base():
-    """(commit, found, working branch, held) of the base GOD rows and the key are judged against (see 8c); commit None when
-    HEAD names no commit. Never a silent fallback (review round 4, M-1). The commit is moved back past a span the kit was
-    off (kit_back), so the lines merged while it was off are judged as added; held is the base before that move, which the
-    floor of the key, paths.decisions and the never-edited and never-removed rules read the history up to (review round
-    21, H-1)."""
+    """(commit, found, working branch, off_from) of the base GOD rows and the key are judged against (see 8c); commit None
+    when HEAD names no commit. Never a silent fallback (review round 4, M-1). off_from is None, or, when the kit is off at
+    the base, the nearest commit of the base's first-parent line with the kit on (kit_back): each commit merged since it
+    is then judged as its push would have been with the kit on (review round 23)."""
     global GOD_CREATION
     head = git("rev-parse", "--verify", "-q", "HEAD^{commit}")
     if not head: return None, False, WK, None
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
     def kit_back(b):
         # review round 20, M-1: whatever run kind computed the base, a base with the kit off already holds the lines merged
-        # while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); they are judged
-        # against the nearest commit of the base's first-parent line with the kit on (REQ-KITOFF-04)
+        # while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); each commit
+        # merged since the nearest commit of the base's first-parent line with the kit on is replayed (REQ-KITOFF-04)
         if not b: return b
         on, why = kit_on_base(b)
         if on is None:
-            fail(f"the kit is off ([kit] off = true in {CONFIG_REL}) at the base {b[:12]} that GOD rows and"
+            state = (f"the kit is off ([kit] off = true in {CONFIG_REL})" if exists(f"{b}:{CONFIG_REL}") else
+                     f"the kit is not on (there is no {CONFIG_REL})")   # review round 23, L-2
+            fail(f"{state} at the base {b[:12]} that GOD rows and"
                  f" enforcement.god_risks_from_dec are judged against, and no commit of its first-parent line has it on ({why}):"
                  " the lines merged while it was off cannot be judged (REQ-KITOFF-04, C-32 v0.11)")
             return b
         if on != b:
             print(f"the kit is off at the base {b[:12]}: GOD rows and enforcement.god_risks_from_dec are judged against"
-                  f" {on[:12]}, the nearest commit of its first-parent line with the kit on, so the lines merged while it was"
-                  " off are judged now (REQ-KITOFF-04)")
+                  f" {on[:12]}, the nearest commit of its first-parent line with the kit on: each commit merged since then is"
+                  " judged as its push would have been with the kit on (REQ-KITOFF-04)")
         return on
     base, found, reported = None, False, None
     if CI_EVENT == "pull_request":   # the gate's merge ref: the base branch's tip is its first parent
@@ -1336,7 +1341,7 @@ def god_base():
                         f" set to {kept[0]} by commit {kept[1][:12]}, reachable from a tag or a remote-tracking ref (a working"
                         " branch deleted and recreated)" if kept else " not 0 at HEAD")
                      + ": a push that creates the branch has no previous tip, so the lines it adds cannot be judged (C-32 v0.11)")
-            return head, False, WK, head
+            return head, False, WK, None
         if not before:
             fail(f"a push run whose event names no previous tip (github.event.before is {bad} in GITHUB_EVENT_PATH"
                  f" {os.environ.get('GITHUB_EVENT_PATH') or '(unset)'}): the lines the push adds cannot be judged (C-32 v0.11)")
@@ -1348,11 +1353,9 @@ def god_base():
     if base is None:   # a local run (and any other CI event): the merge-base with the working branch
         base = merge_base_of(WK)
         found = bool(base)
-    held_base = base   # review round 21, H-1: the history rules read up to the unmoved base
-    base = kit_back(base)
-    # no base: HEAD's committed sdd.toml, never the working tree's alone; the working branch is read at the unmoved base,
-    # whose configuration the working branch carries, also when the kit was adopted while off (review round 22, L-3)
-    wk, probe = WK, held_base or head
+    # no base: HEAD's committed sdd.toml, never the working tree's alone; the base is never moved, so a project that adopted
+    # the kit while it was off reads its working branch there (review round 22, L-3)
+    wk, probe = WK, base or head
     where = f"{'the base ' if base else 'HEAD '}{probe[:12]}"
     raw = branch_at(probe)
     at_base = working_name(raw) if raw is not None else None
@@ -1363,7 +1366,7 @@ def god_base():
         # above 0 (a change from a line that set it, or an adoption that sets it: adopt with 0 and set the key in a later
         # pull request); otherwise it warns, so the adopting pull request (key 0 by default) passes; a local run warns
         # (review rounds 6, 7 and 8, H-1, M-1)
-        set_in = first_key_set(f"{held_base}..{head}" if held_base else head)
+        set_in = first_key_set(f"{base}..{head}" if base else head)
         if set_in:
             (fail if CI_EVENT in ("pull_request", "push") else warn)(
                 f"{where} holds no readable {CONFIG_REL}, but commit {set_in[1][:12]} since it sets"
@@ -1382,7 +1385,7 @@ def god_base():
              " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
         wk = at_base
         if CI_EVENT not in ("pull_request", "push"):
-            base = merge_base_of(wk); found = bool(base); held_base = base; base = kit_back(base)
+            base = merge_base_of(wk); found = bool(base)
     if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
         # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
         # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does
@@ -1398,7 +1401,7 @@ def god_base():
                                       " at or after the cut-over row's time are judged as added, and the floor of"
                                       " enforcement.god_risks_from_dec is read from HEAD's history (fetch the working branch;"
                                       " C-32 v0.11)")
-        return head, False, wk, head
+        return head, False, wk, None
     if wk:
         ok = on_first_parent(base, f"refs/remotes/origin/{wk}")
         if ok is None and IN_CI and reported != f"refs/remotes/origin/{wk}":
@@ -1409,15 +1412,16 @@ def god_base():
                 f"the base {base[:12]} that GOD rows and enforcement.god_risks_from_dec are judged against is not on the"
                 f" first-parent line of refs/remotes/origin/{wk}" + (" (shallow clone: not decided)" if shallow_ else
                 f": merge refs/remotes/origin/{wk} into this branch, or fetch it (C-32 v0.11)"))
-    return base, found, wk, held_base
-GOD_BASE, GOD_BASE_FOUND, GOD_WK, GOD_HELD = god_base()
+    off_from = kit_back(base)   # review round 23: the commits merged while the kit was off are replayed from here
+    return base, found, wk, (off_from if off_from and off_from != base else None)
+GOD_BASE, GOD_BASE_FOUND, GOD_WK, GOD_OFF_FROM = god_base()
 def god_key_history(base):
     """first_key_set over `base`'s first-parent history. A side line's commits never count, so one that set a value and
     took it back cannot move the floor (review round 3, H-2)."""
     if not CONFIG_REL or not base: return None   # no commit yet: no history
     return first_key_set("--first-parent", base)
 # the floor reads the history up to the unmoved base, so a key set while the kit was off stays set (review round 21, H-1)
-was_set = god_key_history(GOD_HELD)   # none: the branch adopts the key, its own value counts
+was_set = god_key_history(GOD_BASE)   # none: the branch adopts the key, its own value counts
 if was_set:
     v0, c0, dec0 = was_set
     if GOD_RISKS == 0 or GOD_RISKS > v0:
@@ -1472,131 +1476,105 @@ if GOD_RISKS and not GOD_CREATION:
     # the cut-over line: the first row numbered the cut-over or later; past the last row when none is (review round 12, R3)
     cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
     base_c = GOD_BASE if GOD_BASE_FOUND else None   # no base: nothing is held (review round 12, R1)
-    held_c = GOD_HELD if GOD_BASE_FOUND else None   # the unmoved base: the rows it holds stay as written (review round 21, H-1)
-    moved = bool(base_c and held_c and held_c != base_c)
-    if moved and was_set and git("merge-base", "--is-ancestor", base_c, was_set[1]) is not None and was_set[1] != base_c:
-        # review round 22, M-1: the key was adopted inside the span the kit was off; the lines merged before the adoption
-        # are history, as they are with the kit on, so the line rules judge from the adoption's first parent
-        base_c = git("rev-parse", "--verify", "-q", f"{was_set[1]}^1^{{commit}}") or base_c
-        print(f"enforcement.god_risks_from_dec was set by commit {was_set[1][:12]} while the kit was off: the lines merged since"
-              f" its first parent {base_c[:12]} are judged as added, those before it are history (REQ-KITOFF-04)")
-    # the moved base holds the key: an adoption while the kit was off is the adopting change's own, so the lines it held
-    # before the cut-over are judged as added, never as held (review round 21, H-1)
-    key_on_base = bool(base_c and (god_key_history(base_c) if moved else was_set))
-    def held_dec_lines_of(c): return lf(git("cat-file", "blob", f"{c}:{rel_dec}") or "").split("\n") if c else None
-    def base_blob(rel_):
-        """The text of `rel_` as the base holds it ("" when it holds none), None when there is no base."""
-        return lf(git("cat-file", "blob", f"{base_c}:{rel_}") or "") if base_c else None
+    key_on_base = bool(base_c and was_set)
+    def blob_at(c, rel_):
+        """The text of `rel_` as commit `c` holds it ("" when it holds none), None when there is no commit."""
+        return lf(git("cat-file", "blob", f"{c}:{rel_}") or "") if c else None
+    def base_blob(rel_): return blob_at(base_c, rel_)
+    def dec_rules(base_lines, all_lines, GOD_RISKS, key_on_base, base_c, fail=fail):
+        """The line rules of the decision log for one change from `base_lines` (as commit `base_c` holds it; None: no base)
+        to `all_lines`, with the key GOD_RISKS and key_on_base saying whether the base held it: R1, the append-only rule,
+        the row form, numbering and time from the cut-over line, and the rules every added line meets. Run for this change
+        and, when the kit was off at the base, for each commit merged while it was off (review round 23)."""
+        rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
+        cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
+        add, gone = added_lines(base_lines, all_lines)
+        if key_on_base:   # R1: once the base holds the key, every line it holds stays byte for byte
+            for k, ln in gone:
+                fail(f"{rel_dec}: line {k + 1} of the base {base_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
+                     " holds enforcement.god_risks_from_dec every line it holds stays as written; a row is corrected by a new row"
+                     " (C-32 v0.11, AC-87)")
+        before, later = [], [None] * len(all_lines)   # the highest row number before each line; of a held row after it
+        top = None
+        for ln in all_lines:
+            before.append(top)
+            if m := DEC_START.match(ln): top = int(m[1]) if top is None else max(top, int(m[1]))
+        top, add_set = None, set(add)
+        # the append-only rule (review rounds 14 and 15, AO, L-a): once the base holds the key every added line, a blank one
+        # too, comes after the last line (not blank) the base holds
+        last_held = max((n for n in range(len(all_lines)) if n not in add_set and not blank(all_lines[n])), default=-1)
+        # review round 15 (M-D): the latest time of any row before each line, so an added row is never dated before it
+        latest, latest_at = [], None
+        for ln in all_lines:
+            latest.append(latest_at)
+            if DEC_START.match(ln) and ln.count("|") > 2 and (t_ := when(ln.split("|")[2].strip())):
+                latest_at = t_ if latest_at is None else max(latest_at, t_)
+        for n in range(len(all_lines) - 1, -1, -1):
+            later[n] = top
+            if n not in add_set and (m := DEC_START.match(all_lines[n])): top = int(m[1]) if top is None else max(top, int(m[1]))
+        for n in add:   # R1, R2: the added lines from the cut-over on (every added line once the base holds the key)
+            ln = all_lines[n]
+            m = DEC_START.match(ln)
+            if key_on_base and n < last_held:   # the append-only rule (review rounds 14 and 15, AO, L-a)
+                what = f"DEC-{m[1]}" if m else "a blank line" if blank(ln) else f"the line {short(ln, 30)!r}"
+                fail(f"{rel_dec}:{n + 1}: {what} is added before line {last_held + 1}, which the base holds: once the base holds"
+                     " enforcement.god_risks_from_dec the log is append-only, every added line, a blank one too, after the last"
+                     " line the base holds (C-32 v0.11)")
+            if blank(ln): continue
+            if key_on_base or n >= cut_line:   # the row form and the numbering start at the cut-over line
+                if not m:
+                    fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
+                         " exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
+                    continue
+                v, d = int(m[1]), m[1]
+                if v < GOD_RISKS:
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is added below the cut-over DEC-{GOD_RISKS:03d}: a row added from the cut-over on"
+                         " is numbered the cut-over or later (C-32 v0.11)")
+                if d != f"{v:03d}":
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is not written DEC-{v:03d}: an added row's number has three digits at least and"
+                         " no other leading zero (C-32 v0.11)")
+                if before[n] is not None and v <= before[n]:
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{before[n]:03d}: an added row is numbered above every row before"
+                         " it, so no row is slipped in among earlier ones (C-32 v0.11)")
+                if later[n] is not None and v <= later[n]:   # review round 13, L-6: above every row of the file
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is not above DEC-{later[n]:03d} after it: an added row is numbered above every"
+                         " row in the file (C-32 v0.11)")
+                cell = ln.split("|")[2].strip() if ln.count("|") > 2 else ""
+                t_n = when(cell) if TIME_CELL.match(cell) else None
+                if not t_n:   # review rounds 14, 16 and 17, L-2, L1, M-1
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d}'s time cell ({short(cell, 30)!r}) does not parse as \"YYYY-MM-DD HH:MM +HH\""
+                         " (or -HH, the hours 00 to 14, an optional MM or :MM after it, the zone directly after the time): an added"
+                         " row from the cut-over"
+                         " line on is dated, since the cut-over time and the progress rows judged from it are read from it"
+                         " (C-32 v0.11)")
+                elif t_n > CHECK_NOW + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {CHECK_NOW:%Y-%m-%d %H:%M %z}, the"
+                         " time of this run, plus 24 hours: an added row is dated no later than that, so no row is dated ahead to"
+                         " stay the latest (C-32 v0.11)")
+                elif latest[n] is not None and t_n < latest[n]:   # review round 15, M-D
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, earlier than {latest[n]:%Y-%m-%d %H:%M %z}, the"
+                         " latest time of a row before it: an added row from the cut-over line on is dated no earlier than any row"
+                         " before it in the file, so no row is backdated (C-32 v0.11)")
+            elif not base_c:
+                continue   # no base: the lines before the cut-over line are history
+            elif OVERRIDE.search(ln):   # review round 15, L-c: the adopting change adds no override: before the cut-over line
+                fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} carries override: and is added before the cut-over line"
+                     f" {cut_line + 1}: a change, the one adopting enforcement.god_risks_from_dec included, adds or edits no line"
+                     " carrying override: before it, since such a row is never judged for its risks (C-32 v0.11)")
+            # every added line, in the adopting change too, passes the line rules (review round 13, L-4)
+            if why := line_problem(ln):
+                fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} {why} (C-32 v0.11)")
     base_dec = base_blob(rel_dec)
     base_dec_lines = base_dec.split("\n") if base_dec is not None else None
-    add, gone = added_lines(base_dec_lines, all_lines)
-    if key_on_base:   # R1: once the base holds the key, every line it holds stays byte for byte
-        for k, ln in gone:
-            fail(f"{rel_dec}: line {k + 1} of the base {base_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
-                 " holds enforcement.god_risks_from_dec every line it holds stays as written; a row is corrected by a new row"
-                 " (C-32 v0.11, AC-87)")
-    if moved and was_set and base_c != held_c:
-        # review round 22, M-2: R1 for each commit merged while the kit was off whose first parent held the key, and for
-        # this change against the unmoved base, as each of those pushes would have been judged with the kit on
-        # whether a commit's first parent held the key is read from the unfiltered first-parent line, since the commit that
-        # set it may touch sdd.toml only and so be absent from the decision log's history (security review of f1d47f194)
-        h_off, span = text_log(rel_dec, "--first-parent", f"{base_c}..{held_c}"), git("rev-list", "--first-parent", f"{base_c}..{held_c}")
-        if h_off is None or span is None: fail(f"the history of {rel_dec} since {base_c[:12]} could not be read: the lines merged while the kit was off cannot be checked (C-32 v0.11)")
-        span = (span or "").split()   # newest first
-        keyed_at = set(span[:span.index(was_set[1])]) if was_set[1] in span else set(span) if key_on_base else set()
-        commit_, hunk = None, False
-        for ln in lf(h_off or "").split("\n"):
-            if ln.startswith("commit "): commit_, hunk = ln[7:], False
-            elif ln.startswith("diff --git "): hunk = False
-            elif ln.startswith("@@"): hunk = True
-            elif hunk and commit_ in keyed_at and ln.startswith("-"):
-                fail(f"{rel_dec}: commit {commit_[:12]}, merged while the kit was off, changes or removes the line"
-                     f" {short(ln[1:], 30)!r} its first parent holds: once enforcement.god_risks_from_dec is set every line of"
-                     " the log stays as written; a row is corrected by a new row (C-32 v0.11, AC-87, REQ-KITOFF-04)")
-        if god_key_history(held_c):
-            for k, ln in added_lines(held_dec_lines_of(held_c), all_lines)[1]:
-                fail(f"{rel_dec}: line {k + 1} of the base {held_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
-                     " holds enforcement.god_risks_from_dec every line it holds stays as written; a row is corrected by a new"
-                     " row (C-32 v0.11, AC-87)")
-    before, later = [], [None] * len(all_lines)   # the highest row number before each line; of a held row after it
-    top = None
-    for ln in all_lines:
-        before.append(top)
-        if m := DEC_START.match(ln): top = int(m[1]) if top is None else max(top, int(m[1]))
-    top, add_set = None, set(add)
-    # the append-only rule (review rounds 14 and 15, AO, L-a): once the base holds the key every added line, a blank one
-    # too, comes after the last line (not blank) the base holds
-    last_held = max((n for n in range(len(all_lines)) if n not in add_set and not blank(all_lines[n])), default=-1)
-    # review round 15 (M-D): the latest time of any row before each line, so an added row is never dated before it
-    latest, latest_at = [], None
-    for ln in all_lines:
-        latest.append(latest_at)
-        if DEC_START.match(ln) and ln.count("|") > 2 and (t_ := when(ln.split("|")[2].strip())):
-            latest_at = t_ if latest_at is None else max(latest_at, t_)
-    for n in range(len(all_lines) - 1, -1, -1):
-        later[n] = top
-        if n not in add_set and (m := DEC_START.match(all_lines[n])): top = int(m[1]) if top is None else max(top, int(m[1]))
-    for n in add:   # R1, R2: the added lines from the cut-over on (every added line once the base holds the key)
-        ln = all_lines[n]
-        m = DEC_START.match(ln)
-        if key_on_base and n < last_held:   # the append-only rule (review rounds 14 and 15, AO, L-a)
-            what = f"DEC-{m[1]}" if m else "a blank line" if blank(ln) else f"the line {short(ln, 30)!r}"
-            fail(f"{rel_dec}:{n + 1}: {what} is added before line {last_held + 1}, which the base holds: once the base holds"
-                 " enforcement.god_risks_from_dec the log is append-only, every added line, a blank one too, after the last"
-                 " line the base holds (C-32 v0.11)")
-        if blank(ln): continue
-        if key_on_base or n >= cut_line:   # the row form and the numbering start at the cut-over line
-            if not m:
-                fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
-                     " exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
-                continue
-            v, d = int(m[1]), m[1]
-            if v < GOD_RISKS:
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} is added below the cut-over DEC-{GOD_RISKS:03d}: a row added from the cut-over on"
-                     " is numbered the cut-over or later (C-32 v0.11)")
-            if d != f"{v:03d}":
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} is not written DEC-{v:03d}: an added row's number has three digits at least and"
-                     " no other leading zero (C-32 v0.11)")
-            if before[n] is not None and v <= before[n]:
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{before[n]:03d}: an added row is numbered above every row before"
-                     " it, so no row is slipped in among earlier ones (C-32 v0.11)")
-            if later[n] is not None and v <= later[n]:   # review round 13, L-6: above every row of the file
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} is not above DEC-{later[n]:03d} after it: an added row is numbered above every"
-                     " row in the file (C-32 v0.11)")
-            cell = ln.split("|")[2].strip() if ln.count("|") > 2 else ""
-            t_n = when(cell) if TIME_CELL.match(cell) else None
-            if not t_n:   # review rounds 14, 16 and 17, L-2, L1, M-1
-                fail(f"{rel_dec}:{n + 1}: DEC-{d}'s time cell ({short(cell, 30)!r}) does not parse as \"YYYY-MM-DD HH:MM +HH\""
-                     " (or -HH, the hours 00 to 14, an optional MM or :MM after it, the zone directly after the time): an added"
-                     " row from the cut-over"
-                     " line on is dated, since the cut-over time and the progress rows judged from it are read from it"
-                     " (C-32 v0.11)")
-            elif t_n > CHECK_NOW + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {CHECK_NOW:%Y-%m-%d %H:%M %z}, the"
-                     " time of this run, plus 24 hours: an added row is dated no later than that, so no row is dated ahead to"
-                     " stay the latest (C-32 v0.11)")
-            elif latest[n] is not None and t_n < latest[n]:   # review round 15, M-D
-                fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, earlier than {latest[n]:%Y-%m-%d %H:%M %z}, the"
-                     " latest time of a row before it: an added row from the cut-over line on is dated no earlier than any row"
-                     " before it in the file, so no row is backdated (C-32 v0.11)")
-        elif not base_c:
-            continue   # no base: the lines before the cut-over line are history
-        elif OVERRIDE.search(ln):   # review round 15, L-c: the adopting change adds no override: before the cut-over line
-            fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} carries override: and is added before the cut-over line"
-                 f" {cut_line + 1}: a change, the one adopting enforcement.god_risks_from_dec included, adds or edits no line"
-                 " carrying override: before it, since such a row is never judged for its risks (C-32 v0.11)")
-        # every added line, in the adopting change too, passes the line rules (review round 13, L-4)
-        if why := line_problem(ln):
-            fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} {why} (C-32 v0.11)")
+    dec_rules(base_dec_lines, all_lines, GOD_RISKS, key_on_base, base_c)
     lines_now = [ln for ln in all_lines if DEC_START.match(ln)]
     current = {}   # id -> its line, split on "\n" only, as git splits the history
     for ln in lines_now: current.setdefault(row_id(ln), ln)
     base_rows = {}
-    held_dec_lines = base_dec_lines if held_c == base_c else held_dec_lines_of(held_c)
-    for ln in held_dec_lines or []:
+    for ln in base_dec_lines or []:
         if ln.startswith("| DEC-"): base_rows.setdefault(row_id(ln), ln)
     seen_base = {}
-    h_base = text_log(rel_dec, "--first-parent", held_c) if held_c else ""   # the base's own line (review round 3, H-1), unmoved
+    h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else ""   # the base's own line (review round 3, H-1)
     if GOD_BASE is None or h_base is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
     replay(changes_of(h_base or ""), seen_base)
     held = set(seen_base) | set(base_rows)   # the ids the base holds; any other row is corrected freely before its merge
@@ -1606,7 +1584,7 @@ if GOD_RISKS and not GOD_CREATION:
         commit the row will first appear in on the working branch (review round 5, H-2)."""
         if i not in held: return "HEAD"
         es = seen_base.get(i)
-        return es[0][1] if es else held_c
+        return es[0][1] if es else base_c
     protected = {i for i, es in seen_base.items() if any(special(e[0]) for e in es)}
     protected |= {i for i, line in current.items() if num(i) >= GOD_RISKS and special(line)}
     for i in sorted(protected, key=num):
@@ -1618,7 +1596,7 @@ if GOD_RISKS and not GOD_CREATION:
         line = current[i]
         if i in held:   # R1: a row the base holds never changes
             es = seen_base.get(i)
-            first, at_ = (es[0][0], f"in commit {es[0][1][:12]}") if es else (base_rows.get(i), f"in the base {held_c[:12]}")
+            first, at_ = (es[0][0], f"in commit {es[0][1][:12]}") if es else (base_rows.get(i), f"in the base {base_c[:12]}")
             if first is not None and first != line:
                 fail(f"{i} is a GOD row (or the correction of one) and its text differs from its first appearance {at_} on the"
                      f" base: a row the base holds is never edited (C-32 v0.11; DEC-178 does not apply); restore it and correct it"
@@ -1645,47 +1623,79 @@ if GOD_RISKS and not GOD_CREATION:
             fail(f"{rel_f} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
                  " rows are judged as git splits them, so remove it")
         p_text[rel_f] = lf(raw_p).split("\n")
-    held_prg = None   # the progress lines the base holds, its archive included
-    if base_c:
-        base_prg = (base_blob(rel_prg) or "").split("\n")
-        base_held = set(base_prg); held_prg = set(base_held)
-        rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
-        base_arch = {}
-        for f_ in (git("ls-tree", "-r", "--name-only", base_c, "--", rel_arch + "/") or "").split("\n"):
-            if f_.endswith(".md"): base_arch[f_] = lf(git("cat-file", "blob", f"{base_c}:{f_}") or "").split("\n"); held_prg |= set(base_arch[f_])
-    for rel_f, p_lines in p_text.items():
-        for line in p_lines:
-            if not line.startswith("| PRG-"): continue
-            c = sdd_config.cells(line, 6); i = c[0]; t = when(c[1]) if len(c) > 1 else None
-            if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
-                if cut and t and t >= cut and OVERRIDE_PRG.search(line):   # 8b's reading of a progress row (review round 13, L-3)
-                    fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
-                continue
-            if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
-            if OVERRIDE.search(line):
-                fail(f"{i} is a progress row carrying override: tokens that the base does not hold: a GOD act is a decision row (C-32 v0.11)")
-            elif why := line_problem(line):
-                fail(f"{i} is a progress row that {why} (C-32 v0.11)")
-    if held_prg is not None:   # R3: the added lines that are no row (review round 13, M-3, M-4)
+    def prg_rules(p_text, base_c, GOD_RISKS, cut, held_check=True, fail=fail):
+        """The rules of the progress log and its archive {path: lines} for one change from commit `base_c` (None: no
+        base), with the key GOD_RISKS and the cut-over time `cut`; held_check judges the rows the base holds too (this
+        change only, review round 23)."""
+        held_prg = None   # the progress lines the base holds, its archive included
+        if base_c:
+            base_prg = (blob_at(base_c, rel_prg) or "").split("\n")
+            base_held = set(base_prg); held_prg = set(base_held)
+            rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
+            base_arch = {}
+            for f_ in (git("ls-tree", "-r", "--name-only", base_c, "--", rel_arch + "/") or "").split("\n"):
+                if f_.endswith(".md"): base_arch[f_] = lf(git("cat-file", "blob", f"{base_c}:{f_}") or "").split("\n"); held_prg |= set(base_arch[f_])
         for rel_f, p_lines in p_text.items():
-            if rel_f == rel_prg:   # an added line of the progress log is blank or a row, as in the decision log
-                p_add, _ = added_lines(base_prg, p_lines)
-                for n in p_add:
+            for line in p_lines:
+                if not line.startswith("| PRG-"): continue
+                c = sdd_config.cells(line, 6); i = c[0]; t = when(c[1]) if len(c) > 1 else None
+                if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
+                    if held_check and cut and t and t >= cut and OVERRIDE_PRG.search(line):   # 8b's reading of a progress row (review round 13, L-3)
+                        fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
+                    continue
+                if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
+                if OVERRIDE.search(line):
+                    fail(f"{i} is a progress row carrying override: tokens that the base does not hold: a GOD act is a decision row (C-32 v0.11)")
+                elif why := line_problem(line):
+                    fail(f"{i} is a progress row that {why} (C-32 v0.11)")
+        if held_prg is not None:   # R3: the added lines that are no row (review round 13, M-3, M-4)
+            for rel_f, p_lines in p_text.items():
+                if rel_f == rel_prg:   # an added line of the progress log is blank or a row, as in the decision log
+                    p_add, _ = added_lines(base_prg, p_lines)
+                    for n in p_add:
+                        ln = p_lines[n]
+                        if PRG_START.match(ln) or blank(ln): continue
+                        fail(f"{rel_prg}:{n + 1} is not a progress row ({short(ln, 30)!r}): an added line of the progress log is blank or"
+                             " begins exactly \"| PRG-<digits> |\", so no GOD act is recorded outside a row (C-32 v0.11)")
+                    continue
+                # an archive holds only lines moved verbatim from the base's progress log and its fixed header
+                month = re.fullmatch(r".*/progress-(\d{4}-\d\d)\.md", rel_f)[1]
+                head = {f"# Progress archive {month}", "", f"These rows were moved verbatim from {rel_prg} under DEC-155; the SHA-256 of"
+                        " this file is recorded in MANIFEST.md beside it."}
+                a_add, _ = added_lines(base_arch.get(rel_f, []), p_lines)
+                for n in a_add:
                     ln = p_lines[n]
-                    if PRG_START.match(ln) or blank(ln): continue
-                    fail(f"{rel_prg}:{n + 1} is not a progress row ({short(ln, 30)!r}): an added line of the progress log is blank or"
-                         " begins exactly \"| PRG-<digits> |\", so no GOD act is recorded outside a row (C-32 v0.11)")
-                continue
-            # an archive holds only lines moved verbatim from the base's progress log and its fixed header
-            month = re.fullmatch(r".*/progress-(\d{4}-\d\d)\.md", rel_f)[1]
-            head = {f"# Progress archive {month}", "", f"These rows were moved verbatim from {rel_prg} under DEC-155; the SHA-256 of"
-                    " this file is recorded in MANIFEST.md beside it."}
-            a_add, _ = added_lines(base_arch.get(rel_f, []), p_lines)
-            for n in a_add:
-                ln = p_lines[n]
-                if ln in head or ln in base_held: continue
-                fail(f"{rel_f}:{n + 1} ({short(ln, 30)!r}) is a line the base does not hold and not one moved verbatim from"
-                     f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
+                    if ln in head or ln in base_held: continue
+                    fail(f"{rel_f}:{n + 1} ({short(ln, 30)!r}) is a line the base does not hold and not one moved verbatim from"
+                         f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
+    prg_rules(p_text, base_c, GOD_RISKS, cut)
+    if GOD_OFF_FROM and base_c:
+        # review round 23: the kit was off at the base, so no push merged since GOD_OFF_FROM was judged; each first-parent
+        # commit of that span is judged now as its push would have been with the kit on: against its first parent, with
+        # the key as committed in it, the base holding the key once a commit before it set it (REQ-KITOFF-04, C-32 v0.11)
+        span = git("rev-list", "--first-parent", "--reverse", f"{GOD_OFF_FROM}..{base_c}")
+        if span is None:
+            fail(f"the commits merged since {GOD_OFF_FROM[:12]}, while the kit was off, cannot be listed: they cannot be judged (C-32 v0.11)")
+        span = (span or "").split()
+        c0 = was_set[1] if was_set else None
+        keyed = bool(c0) and c0 not in span   # the key set before the span: every push in it is judged with the key held
+        rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
+        def prg_text_at(c):
+            out = {rel_prg: (blob_at(c, rel_prg) or "").split("\n")}
+            for f_ in (git("ls-tree", "-r", "--name-only", c, "--", rel_arch + "/") or "").split("\n"):
+                if re.fullmatch(re.escape(rel_arch) + r"/progress-\d{4}-\d\d\.md", f_): out[f_] = (blob_at(c, f_) or "").split("\n")
+            return out
+        for x in span:
+            if keyed or x == c0:   # with the key 0 a push judges no GOD row
+                k = key_at(x)
+                if not k: k = GOD_RISKS   # unreadable, or switched off inside the span (the floor names that)
+                parent = git("rev-parse", "--verify", "-q", f"{x}^1^{{commit}}")
+                fail_x = lambda s_, x=x: fail(f"commit {x[:12]}, merged while the kit was off: {s_}")
+                x_dec = (blob_at(x, rel_dec) or "").split("\n")
+                dec_rules((blob_at(parent, rel_dec) or "").split("\n") if parent else None, x_dec, k, keyed, parent, fail_x)
+                cut_x = next((when(ln.split("|")[2].strip()) for ln in x_dec if (m := DEC_START.match(ln)) and int(m[1]) >= k and ln.count("|") > 2), None)
+                prg_rules(prg_text_at(x), parent, k, cut_x, False, fail_x)
+            if x == c0: keyed = True
     god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
     print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 
