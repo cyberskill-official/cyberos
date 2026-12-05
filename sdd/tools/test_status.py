@@ -2166,7 +2166,13 @@ class StatusCheck(unittest.TestCase):
                  ("a hex run in parentheses after the written subject", f"override:C-11 subject:{d} ({e})", seen("subject", e)),
                  ("a second hex run after the written subject", f"override:C-11 subject:{d} {d[:12]} {e}", seen("subject", e)),
                  # a subject word before the written token judges the whole clause after it (round 17, subject scope)
-                 ("a subject word before the written token", f"override:C-11 subject foo subject:{d} bar {e}", seen("subject", e)))
+                 ("a subject word before the written token", f"override:C-11 subject foo subject:{d} bar {e}", seen("subject", e)),
+                 # review round 18, L3: a word that begins with a hex run is a hex word after the written token
+                 ("0x hex after the written subject", f"override:C-11 subject:{d} 0x{e}", seen("subject", e)),
+                 ("a hex range after the written subject", f"override:C-11 subject:{d} {e[:12]}..{e[12:24]}", seen("subject", e[:12])),
+                 ("hex/hex after the written subject", f"override:C-11 subject:{d} {e}/{e[:20]}", seen("subject", e)),
+                 ("hex's after the written subject", f"override:C-11 subject:{d} {e}'s parent", seen("subject", e)),
+                 ("hex-rebased after the written subject", f"override:C-11 subject:{d} {e}-rebased", seen("subject", e)))
         rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
         self.set_god(num(rows[0]))
         code, out = run(self.root)
@@ -2185,20 +2191,25 @@ class StatusCheck(unittest.TestCase):
                   f"override:C-11 subject:{d}; {e} in the next clause",
                   # M-5: after the written token a word that is not a hex run ends what is judged (DEC-338, 339, 344, 356)
                   f"override:C-11 subject:{d} delivery-sha256:{e} scope:SDD-VER-01",
-                  f"override:C-11 subject:{d} the subject; {e} in the next clause")
+                  f"override:C-11 subject foo; subject:{d} bar {e}")   # round 18, L6: the subject word is in another clause
         agents = hashlib.sha256(subprocess.run(["git", "show", "HEAD:AGENTS.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
         rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for t in passes), f"**Note.** a plain line, Subject: {e} as prose",
                                     # M-4: a clause ends at risks:, whose citation the risks rules judge
-                                    f"**Fixture override.** override:C-11 subject:{d} the subject is the deploy commit, risks: AGENTS.md {agents}")
+                                    f"**Fixture override.** override:C-11 subject:{d} the subject is the deploy commit, risks: AGENTS.md {agents}",
+                                    # round 18, M2: a subject word in the risks: text opens no judged span
+                                    f"**Fixture override.** override:C-11 subject:{d} risks: the subject commit only changes docs, see AGENTS.md {agents}",
+                                    f"**Fixture override.** override:C-11 subject:{d} risks: a subjective judgement that commit {e} stays as it is;"
+                                    " it cannot be undone; it affects SDD-GOD-02")
         self.set_god(num(rows[0]))
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
     def test_a_look_alike_override_fails(self):   # review round 17, M-2 (probes17)
-        """An ASCII look-alike of a letter of override: (0 for o; 1, l or ! for i; 3 for e) shows a reader an override: token
-        that is not written as one, so it fails as any other such token does."""
+        """An ASCII look-alike of a letter of override: (0 for o; 1, l, | or ! for i, the cell escape \\| too; 3 for e) shows a
+        reader an override: token that is not written as one, so it fails as any other such token does."""
         e = "e" * 40
-        tokens = (f"0VERRIDE:C-12 subject:{e}", "0verride:C-12", "overr1de:C-12", "overrlde:C-12", "overr!de:C-12", "0verr1d3:C-12")
+        tokens = (f"0VERRIDE:C-12 subject:{e}", "0verride:C-12", "overr1de:C-12", "overrlde:C-12", "overr!de:C-12", "0verr1d3:C-12",
+                  "overr\\|de:C-12", "OVERR\\|DE:C-12")   # review round 18, H1: GitHub shows the cell escape as "|"
         rows = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
                                     *(f"**Hidden.** {t} a note" for t in tokens))
         self.set_god(num(rows[0]))
@@ -2208,9 +2219,11 @@ class StatusCheck(unittest.TestCase):
             with self.subTest(t):
                 self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds {re.escape(repr(t.split(':')[0] + ':'))}, which a reader takes for override:")
 
-    def test_the_subject_search_is_linear(self):   # review round 17, L-5 (perf2): a GOD line of 4000 subject words
+    def test_the_subject_search_is_linear(self):   # review rounds 17 and 18, L-5, H2 (perf2, perf18): 4000 subject words
         """The line rules, taken from status.py's own source, judge a GOD line of "subject " repeated 4000 times well under a
-        second: the clause ends are found once and the hex runs walked once."""
+        second, and so a line whose token view joins 4000 written tokens into one word, with and without 4000 hex words
+        after it, and one whose token view writes a token in each of 4000 hex words: the clause ends are found once, the hex
+        runs walked once, and a token's end and reach once per word, tokens sharing one word or one reach sharing them."""
         src = TOOL.read_text(encoding="utf-8").split("\n")
         def block(a, b):
             i = next(n for n, l in enumerate(src) if l.startswith(a)); j = next(n for n in range(i + 1, len(src)) if src[n].startswith(b))
@@ -2219,12 +2232,18 @@ class StatusCheck(unittest.TestCase):
         ns = {"re": re, "bisect": bisect, "collections": collections, "datetime": datetime, "unicodedata": unicodedata}
         for a, b in (("def short(", "def num("), ("OVERRIDE = re.compile", "def overrides("), ("DEC_START = re.compile", "def text_log(")):
             exec(block(a, b), ns)
-        line = f"| DEC-371 | 2099-01-01 10:00 +07 | override:C-12 subject:{'d' * 40} {'subject ' * 4000}| a | x |"
-        start = time.perf_counter()
-        why = ns["line_problem"](line)
-        took = time.perf_counter() - start
-        self.assertIsNone(why)
-        self.assertLess(took, 0.25, f"line_problem took {took:.2f}s")
+        head = f"| DEC-371 | 2099-01-01 10:00 +07 | override:C-12 subject:{'d' * 40} "
+        for name, body, passes in (("subject words", "subject " * 4000, True), ("tokens in one word", "subject*:" * 4000 + "x ", False),
+                                   ("tokens in one word, then hex words", "subject*:" * 4000 + "x " + "1234567 " * 4000, False),
+                                   # review round 18, H2: a token in each of 4000 hex words shares the reach found once
+                                   ("a token in each of 4000 hex words", f"dddddddsubject*:{'d' * 40} " * 4000, False)):
+            with self.subTest(name):
+                start = time.perf_counter()
+                why = ns["line_problem"](head + body + "| a | x |")
+                took = time.perf_counter() - start
+                if passes: self.assertIsNone(why)
+                else: self.assertIsNotNone(why)
+                self.assertLess(took, 0.25, f"line_problem took {took:.2f}s")
 
     def test_a_judged_line_holds_no_whitespace_but_the_space(self):   # review round 16, M1 (lp16, p16 test_a)
         """A judged line holds no whitespace but U+0020: a tab or any other Unicode space (category Zs) fails wherever it

@@ -199,7 +199,8 @@ def rows(path, prefix, cells_expected):
 if "--fetch" in ARGS: git("fetch", "-q", "origin")
 NOW = datetime.datetime.now(datetime.timezone.utc)
 # the run's time for the GOD rows' upper date bound (review round 16, L2): the clock, or SDD_CHECK_NOW for the tests,
-# read only when it is a whole time cell in the fixed form, and named in the output whenever it is set (round 17, L-1)
+# read only when it is a whole time cell in the fixed form, and named in the output whenever it is set to a non-empty
+# value (review rounds 17 and 18, L-1, L5)
 CHECK_NOW = NOW
 if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
     warn(f"SDD_CHECK_NOW is set ({CHECK_NOW_SET[:30]!r}): the run's time for the GOD rows' upper date bound is not the clock")
@@ -631,13 +632,13 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   '+%Y-%m-%d %H:%M %z' prints (review rounds 14, 16 and 17, L-2, L1, M-1), and the row is dated no earlier than the
 #   latest time of any row before it in the file (review round 15, M-D) and no later than the run's time plus 24 hours
 #   (review round 16, L2; SDD_CHECK_NOW, a whole time cell in the same form, sets the run's time for the tests: any
-#   other value fails the run, and the run warns, naming it, whenever it is set, review round 17, L-1). The pull-request
-#   run catches an out-of-order time only when it runs against the advanced base: a green check run before a later-dated
-#   row merged can still merge, and only the push run then fails; the ruleset setting "require branches to be up to date
-#   before merging" (or a merge queue) closes it (review round 17, L-4). While the base does not hold the key (the
-#   adopting change) the same holds for the added lines from the cut-over line on, every added line passes the line
-#   rules below (review round 13, L-4, L-6), and an added line before the cut-over line carrying override: fails (review
-#   round 15, L-c).
+#   other value fails the run, and the run warns, naming it, whenever it is set to a non-empty value, review rounds 17
+#   and 18, L-1, L5). The pull-request run catches an out-of-order time only when it runs against the advanced base: a
+#   green check run before a later-dated row merged can still merge, and only the push run then fails; the ruleset
+#   setting "require branches to be up to date before merging" (or a merge queue) closes it (review round 17, L-4).
+#   While the base does not hold the key (the adopting change) the same holds for the added lines from the cut-over line
+#   on, every added line passes the line rules below (review round 13, L-4, L-6), and an added line before the cut-over
+#   line carrying override: fails (review round 15, L-c).
 # - Every judged line (an added decision line, a judged progress line) holds no whitespace but the space U+0020: a tab
 #   or any other character of Unicode category Zs, Zl or Zp fails (review round 16, M1; a blank line is not judged). It
 #   holds no character of Unicode category Cc (the ASCII controls and the C1 controls U+0080 to U+009F) and none of
@@ -648,32 +649,34 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 #   ".", ",", ";" or ")" aside (review rounds 13 and 14, L-1, M-2). A GOD line is a judged line on which OVERRIDE_SEEN
 #   (below) finds override:, in the line or its token view; it is written in printable ASCII only, U+0020 to U+007E
 #   (review round 16, M2 a). A run of 8 or more non-ASCII characters, in any judged line or its token view, fails with
-#   its own message (review rounds 16 and 17, L4, L-2; a match of OVERRIDE_SEEN holding no ASCII letter is one). A GOD
-#   line holds at most one subject: token (subject: in any case directly followed by a word, L-4). In the line and in
-#   its token view a subject word is "subj" or "subject" in any case, 5 for s and 3 for e counting as the letter (review
-#   round 17, M-2, M-4); one directly followed by ":" and a character other than a space is the lower-case "subject",
-#   the written subject:<hex> token. A clause ends at ";", at a "|" other than the "\|" cell escape, or at a risks:
-#   token, whose text has its own rules (review round 17, M-3, M-4: ". " ends none, so "i.e.", "e.g.", "cf." or "no."
-#   does not). Every run of 7 or more ASCII hex digits, in either case, holding a letter a to f is judged when a subject
-#   word precedes it in its clause: once another subject word stands in the clause every such run after it in the clause
-#   is judged, the written token's words too ("subject foo subject:<hex> bar <hex>" fails); with no other subject word
-#   before it in the clause, a run after the written token is judged only in the words directly after the token, up to
-#   the first word that is not a hex run, since prose after the token states other digests (review round 17, M-5:
-#   "subject:<hex> abcdef0..." fails, while "subject:<hex> delivery-sha256:<hex>", as DEC-338, DEC-339, DEC-344 and
-#   DEC-356 write it, passes). A judged run is the written subject, a prefix of it or a string the written subject is a
-#   prefix of, case folded (review rounds 15 and 16, M-A, M2 b, L5): "the subject: package commit" passes, "subject:
-#   (<hex>)", "Subject: <HEX>", "subject, commit <hex>", "the subject, i.e. <hex>" or "subj. <hex>" naming another
-#   commit fails. Every override: on it is followed by a rule id of printable ASCII up to the next space, which is the
-#   rule 8b lists once one trailing ".", ",", ";" or ")" is taken off, so a list ("C-11,C-12", "C-11/C-12",
-#   "C-11(C-12)") fails (M-2). It shows no override: token a reader sees that is not written as one (R2): its token view
-#   (the line without "*", "_", "`", "~", "[" and "]", so no form of Markdown link joins a token, a shortcut reference
-#   "over[ride]:" included, M-3) is searched with OVERRIDE_SEEN, a pattern in which each letter of "override" is that
-#   ASCII letter in any case, an ASCII look-alike of it (0 for o; 1, l, "|" or "!" for i; 3 for e; review round 17, M-2)
+#   its own message (review rounds 16 and 17, L4, L-2). A GOD line holds at most one subject: token (subject: in any
+#   case directly followed by a word, L-4). In the line and in its token view a subject word is a word holding "subj" or
+#   "subject" in any case (review round 18, L4), 5 for s and 3 for e counting as the letter (review round 17, M-2, M-4);
+#   one directly followed by ":" and a character other than a space is the lower-case "subject", the written
+#   subject:<hex> token. A clause ends at ";", at a "|" other than the "\|" cell escape, or at a risks: token, whose
+#   text has its own rules: a subject word in a risks: text, up to the end of its cell, opens no judged span (review
+#   rounds 17 and 18, M-3, M-4, M2; ". " ends none, so "i.e.", "e.g.", "cf." or "no." does not). Every run of
+#   7 or more ASCII hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its
+#   clause: once another subject word stands in the clause every such run after it in the clause is judged, the written
+#   token's words too ("subject foo subject:<hex> bar <hex>" fails); with no other subject word before it in the clause,
+#   a run after the written token is judged only in the words directly after the token, up to the first word that does
+#   not begin with a hex run ("0x<hex>", "<hex>..<hex>", "<hex>/<hex>", "<hex>'s" and "<hex>-rebased" do; review round
+#   18, L3), since prose after the token states other digests (review round 17, M-5: "subject:<hex> abcdef0..." fails,
+#   while "subject:<hex> delivery-sha256:<hex>", as DEC-338, DEC-339, DEC-344 and DEC-356 write it, passes). A judged
+#   run is the written subject, a prefix of it or a string the written subject is a prefix of, case folded (review
+#   rounds 15 and 16, M-A, M2 b, L5): "the subject: package commit" passes, "subject: (<hex>)", "Subject: <HEX>",
+#   "subject, commit <hex>", "the subject, i.e. <hex>" or "subj. <hex>" naming another commit fails. Every override: on
+#   it is followed by a rule id of printable ASCII up to the next space, which is the rule 8b lists once one trailing
+#   ".", ",", ";" or ")" is taken off, so a list ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2). It shows no
+#   override: token a reader sees that is not written as one (R2): its token view (the line without "*", "_", "`", "~",
+#   "[" and "]", so no form of Markdown link joins a token, a shortcut reference "over[ride]:" included, M-3) is
+#   searched with OVERRIDE_SEEN, a pattern in which each letter of "override" is that ASCII letter in any case, an ASCII
+#   look-alike of it (0 for o; 1, l, "|", the "\|" cell escape or "!" for i; 3 for e; review rounds 17 and 18, M-2, H1)
 #   or any non-ASCII character, any run of non-ASCII characters may stand between them, then an optional run of non-word
 #   ASCII characters, then ":" or a non-ASCII character. Every match is ASCII "override:" followed by a rule id; the
 #   rule ids (printable ASCII up to the next space) and the subject: tokens of the matches equal those of the line as
 #   written. Non-ASCII text is allowed on a judged line that is no GOD line (a quoted answer in Vietnamese, a section
-#   sign, an em dash), short of a run OVERRIDE_SEEN matches.
+#   sign, an em dash), short of a run of 8 or more non-ASCII characters (review round 18, L2).
 # - The progress log and every progress archive are read as bytes: a line break other than \n fails, as in the decision
 #   log, and their rows are judged as git splits them, on "\n" only (review round 13, H-1). A progress row the base does
 #   not hold carrying override: fails, whatever its time cell says (R3): the decision log is the GOD record; a progress
@@ -758,9 +761,10 @@ DEC_START = re.compile(r"\| DEC-([0-9]+) \|")   # a decision row's start, exactl
 PRG_START = re.compile(r"\| PRG-[0-9]+ \|")
 SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review rounds 11 and 15, L-4, L-e)
 # R2 (review round 12): the alphabet is free; the token detection is bounded, every non-ASCII character a wildcard, and
-# a letter's ASCII look-alikes count as the letter: o 0, i 1 l | !, e 3, s 5 (review round 17, M-2)
+# a letter's ASCII look-alikes count as the letter: o 0, i 1 l | !, e 3, s 5 (review round 17, M-2); "\|", the cell
+# escape GitHub shows as "|", counts as "|" (review round 18, H1)
 NON_ASCII_ = r"[^\x00-\x7f]"
-LOOK_ALIKE = {"o": "[o0]", "i": "[i1l|!]", "e": "[e3]", "s": "[s5]"}
+LOOK_ALIKE = {"o": "[o0]", "i": r"(?:[i1l!|]|\\\|)", "e": "[e3]", "s": "[s5]"}
 OVERRIDE_SEEN = re.compile("".join(f"(?:{LOOK_ALIKE.get(c, c)}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid")
                            + f"(?:{LOOK_ALIKE['e']}|{NON_ASCII_})"
                            + r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]*?" + f"(?::|{NON_ASCII_})", re.I)
@@ -776,7 +780,11 @@ SUBJECT_SEEN = re.compile("".join(LOOK_ALIKE.get(c, c) for c in "subj") + "(?:" 
                           + ")?", re.I)   # [s5]ubj(?:[e3]ct)?
 SUBJECT_CLAUSE_END = re.compile(r";|(?<!\\)\||(?<![\w-])risks:", re.I)   # not the quoted times' CLAUSE_END
 HEX_RUN = re.compile(r"[0-9A-Fa-f]{7,}")
-HEX_WORD = re.compile(r"[^0-9A-Za-z]*[0-9A-Fa-f]{7,}[^0-9A-Za-z]*")   # a word that is a hex run, marks around it aside (M-5)
+# a word that begins with a hex run, marks and "0x" before it aside (M-5; review round 18, L3: "0x<hex>", "<hex>..<hex>",
+# "<hex>/<hex>", "<hex>'s" and "<hex>-rebased" are hex words too)
+HEX_WORD = re.compile(r"[^0-9A-Za-z]*(?:0[xX])?[0-9A-Fa-f]{7,}.*")
+# a risks: text, to the end of its cell, as RISKS below reads it: a subject word in it opens no judged span (round 18, M2)
+RISKS_SPAN = re.compile(r"(?<![\w-])risks:[ \t]*(?:\\\||[^|])*", re.I)
 NON_ASCII_RUN = re.compile(r"[^\x00-\x7f]{8,}")   # review rounds 16 and 17, L4, L-2
 HEX_LETTER = re.compile(r"[A-Fa-f]")   # a hex run judged holds a letter a to f (review round 16, L5)
 ASCII_PRINTABLE = re.compile(r"[\x20-\x7e]*")   # what a GOD line is written in (review round 16, M2 a)
@@ -803,28 +811,41 @@ def token_view(line):
     return re.sub(r"[*_`~\[\]]", "", line)
 def subject_seen_problem(text, written):
     """None when every subject word on a GOD line, printable ASCII (review rounds 15 to 17, M-A, M2 b, M-2 to M-5), shows
-    no subject but the written one `written` (None when the line writes none), else the reason. A subject word is "subj"
-    or "subject" in any case, an ASCII look-alike (5 for s, 3 for e) counting as its letter. One directly followed by ":"
-    and a character other than a space is the lower-case "subject", the written subject:<hex> token. Every run of 7 or
-    more hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its clause (up
-    to the next ";", "|" other than the "\\|" cell escape, or risks: token), and must then be the written subject, a
-    prefix of it or a string the written subject is a prefix of, case folded (L5). Once another subject word stands in
-    the clause, every such run after it in the clause is judged, the written token's words too ("subject foo
-    subject:<hex> bar <hex>" fails); a run after the written token with no other subject word before it in the clause
-    is judged only in the words directly after the token, up to the first word that is not a hex run (M-5:
+    no subject but the written one `written` (None when the line writes none), else the reason. A subject word is a word
+    holding "subj" or "subject" in any case, an ASCII look-alike (5 for s, 3 for e) counting as its letter (round 18,
+    L4); one in a risks: text, up to the end of its cell, opens no judged span (M2). One directly followed by ":" and a
+    character other than a space is the lower-case "subject", the written subject:<hex> token. Every run of 7 or more
+    hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its clause (up to
+    the next ";", "|" other than the "\\|" cell escape, or risks: token), and must then be the written subject, a prefix
+    of it or a string the written subject is a prefix of, case folded (L5). Once another subject word stands in the
+    clause, every such run after it in the clause is judged, the written token's words too ("subject foo subject:<hex>
+    bar <hex>" fails); a run after the written token with no other subject word before it in the clause is judged only
+    in the words directly after the token, up to the first word that does not begin with a hex run (M-5, L3:
     "subject:<hex> abcdef0..." fails, "subject:<hex> delivery-sha256:<hex>" passes). Linear in the line (L-5): the
-    clause ends are found once and the hex runs walked once."""
+    clause ends are found once, the hex runs walked once, and a token's end and reach found once per word (H2)."""
     ends = [c.start() for c in SUBJECT_CLAUSE_END.finditer(text)]
+    risks = [r.span() for r in RISKS_SPAN.finditer(text)]   # disjoint, in line order
     marks = []   # (start, word, where its judged span begins, where it ends, the written token?), in line order
+    r, token_end, reach = 0, -1, -1
     for m in SUBJECT_SEEN.finditer(text):
+        token = text[m.end():m.end() + 1] == ":" and text[m.end() + 1:m.end() + 2] not in ("", " ")
+        if token and m.group(0) != "subject":
+            return (f"holds {m.group(0) + ':'!r}, which a reader takes for subject: written in another form (another"
+                    " case or a look-alike letter): write subject:<hex>, in lower case")
+        while r < len(risks) and risks[r][1] <= m.start():
+            r += 1
+        if r < len(risks) and risks[r][0] <= m.start():   # in a risks: text, which its own rules judge (round 18, M2)
+            continue
         k = bisect.bisect_left(ends, m.end())
         clause = ends[k] if k < len(ends) else len(text)
-        if text[m.end():m.end() + 1] == ":" and text[m.end() + 1:m.end() + 2] not in ("", " "):
-            if m.group(0) != "subject":
-                return (f"holds {m.group(0) + ':'!r}, which a reader takes for subject: written in another form (another"
-                        " case or a look-alike letter): write subject:<hex>, in lower case")
-            token_end = NEXT_WORD.match(text, m.end()).end()
-            reach = next((w.start() for w in WORD.finditer(text, token_end) if not HEX_WORD.fullmatch(w.group(0))), len(text))
+        if token:
+            # computed once per word (review round 18, H2): tokens sharing one word share its end and reach, and a token
+            # in a hex word before the last reach shares that reach, so no word is scanned twice
+            if m.end() >= token_end:
+                token_end = NEXT_WORD.match(text, m.end()).end()
+                if token_end > reach:
+                    reach = next((w.start() for w in WORD.finditer(text, token_end) if not HEX_WORD.fullmatch(w.group(0))),
+                                 len(text))
             marks.append((m.start(), m.group(0), token_end, min(reach, clause), True))
         else:
             marks.append((m.start(), m.group(0), m.end(), clause, False))
@@ -855,7 +876,7 @@ def line_problem(line):
                 " category Cc (a tab fails as whitespace), and none of category Cf")
     view = token_view(line)
     # review rounds 16 and 17, L4, L-2: a run of 8 or more non-ASCII characters, in the line or its token view, fails on
-    # any judged line (a match of OVERRIDE_SEEN holding no ASCII letter is one)
+    # any judged line
     if run := next((m.group(0) for t in (line, view) if (m := NON_ASCII_RUN.search(t))), None):
         return (f"holds {short(run, 20)!r}, a run of non-ASCII characters a reader may take for override: (a judged line"
                 " holds no run of 8 or more non-ASCII characters)")
