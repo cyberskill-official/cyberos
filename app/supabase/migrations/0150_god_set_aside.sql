@@ -1078,6 +1078,39 @@ revoke execute on function use_god_act(uuid, text, text, text, uuid) from public
 grant execute on function use_god_act(uuid, text, text, text, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
+-- the digest a holder names (spec section 6, REQ-GOD-04; T-GOD02-04d, revision v0.26.6, DEC-394 to DEC-396): a record's, by its id; the installation's, that of the operation's
+-- input as the act would name it (the operation and its arguments given); a job route's, that of its path. Replaces 0148's form,
+-- whose id was a uuid; p_operation and p_args default to null, so a three-argument call stays as it was; a record's id is answered
+-- in its canonical form
+drop function if exists god_subject_digest(text, uuid, uuid);
+create or replace function god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text default null, p_args jsonb default null)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v text; v_id text := p_id; op record;
+begin
+  if p_actor is null or not is_current_god(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
+  end if;
+  if p_kind = 'installation' then
+    select * into op from god_operations() o where o.name = p_operation and o.subject_kind = 'installation';
+    if not found then
+      raise exception 'ERR_UNPROCESSABLE: the installation''s digest is that of an operation''s input: name an operation on the installation' using errcode = 'P0001';
+    end if;
+    if p_args is not null and jsonb_typeof(p_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the arguments are an object' using errcode = 'P0001'; end if;
+    v := god_act_subject_sha256(p_kind, p_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb)));
+  elsif p_kind = 'job_route' then
+    v := god_act_subject_sha256(p_kind, p_id, null);
+  else
+    v_id := try_uuid(p_id)::text;
+    v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;
+  end if;
+  if v is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v);
+end $$;
+revoke execute on function god_subject_digest(text, text, uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function god_subject_digest(text, text, uuid, text, jsonb) to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
 -- pairing (ADR-016 point 1a, DEC-368): the code names the act it was issued inside; the redemption uses that act once
 alter table pairing_codes add column god_act_id uuid;   -- the act; no foreign key, so god_acts stays a table nothing references (its truncate guard)
 

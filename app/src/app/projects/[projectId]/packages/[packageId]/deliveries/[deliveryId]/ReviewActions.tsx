@@ -4,11 +4,12 @@ import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useState, type ReactNode } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
-import { sha, type Override } from "@/ui/Shell";
+import { type Override } from "@/ui/Shell";
 import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
+import { overrideProposed } from "../../revisions/[revisionId]/RevisionActions";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -29,7 +30,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState("");
   const act = useAction({ lead: "Not recorded: " }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   // every action of the area closes the stale and already-decided notices first (ui-client-1#4)
-  const run = (c: ActionCall, ok: ReactNode, reset: () => void) => { setRefused(null); return act.run(c, ok, { onOk: reset }); };
+  const run = (c: ActionCall, ok: ReactNode | ((r: ApiResult) => ReactNode), reset: () => void) => { setRefused(null); return act.run(c, ok, { onOk: reset }); };
   // Gate 2 refusals like Gate 1 (spec section 13 row 3; REC-AUDIT-004 F-057): 412 shows the cited and the current subject with a
   // reload, 409 shows the existing decision; nothing is substituted or retried.
   const [refused, setRefused] = useState<Gate2Refusal | null>(null);
@@ -105,7 +106,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.filter((r) => gateRules("delivery").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
           <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
           <button disabled={busy || !oRationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/overrides`, body: { projectId, rule, subjectSha256: submissionSha, rationale: oRationale } },
-            <>Override of {ruleName(rule)} recorded on version {sha(submissionSha)}.</>, () => setORationale(""))} data-shown-value="subject to override">Record on exact version {submissionSha.slice(0, 12)}…</button><br />
+            (r) => overrideProposed(rule, submissionSha, r.data.act_id, "version"), () => setORationale(""))} data-shown-value="subject to override">Propose on exact version {submissionSha.slice(0, 12)}…</button><br />
           <small>At delivery acceptance (Gate 2) an override stands in for the review by another member or for evidence sufficiency. Never for actor, fingerprint, a superseded revision, a newer version, attribution or out-of-scope work.</small>
           <details><summary>Rules</summary><small>Review by another member C-11, evidence sufficiency C-12; out-of-scope work AC-29; the override right is the GOD role (C-32).</small></details></div>
       )}

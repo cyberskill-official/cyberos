@@ -9,6 +9,7 @@ import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportS
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
+import type { ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
@@ -38,8 +39,11 @@ export type RevisionView = {
  *  and more (trace, rule overrides), with the one primary action by viewer and state: a member marks a draft ready; a member other
  *  than the approver records the review while none is recorded on this content; the approver approves when it can be decided; after
  *  approval, the handoff is exported on the package's Work tab. `trace` and `projections` are the page's own parts, placed here. */
-/** The result message of recording an override: its subject's fingerprint in detail (AC-70). */
-export const overrideRecorded = (rule: string, subject: string) => <>Override of {ruleName(rule)} recorded on content {sha(subject)}.</>;
+/** The result message of proposing an override (REQ-J05-04, REQ-UI-06; T-GOD02-04d, revision v0.26.6): the override is a GOD act, recorded only
+ *  after its statement of the risks is approved, so the message says it is proposed and leads to the act's statement screen, where it
+ *  is approved (REQ-UI-06). Its subject's fingerprint in detail (AC-70). `on` names the subject: content of a revision, or a version. */
+export const overrideProposed = (rule: string, subject: string, actId: string, on: "content" | "version" = "content") =>
+  <>Override of {ruleName(rule)} proposed on {on} {sha(subject)}: it is recorded only after its statement of the risks is approved. <a href={`/god/acts/${actId}`}>Read and approve the statement</a>.</>;
 
 export function RevisionActions({ projectId, packageId, view: v, actorId, trace = null, projections = null }: { projectId: string; packageId: string; view: RevisionView; actorId: string;
   trace?: ReactNode; projections?: ReactNode }) {
@@ -52,7 +56,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
   // every action of the area closes the stale and already-decided notices first (ui-client-1#4)
-  const run = (c: ActionCall, okMsg: ReactNode, onOk?: () => void) => { setStale(null); setDecided(null); return act.run(c, okMsg, { onOk }); };
+  const run = (c: ActionCall, okMsg: ReactNode | ((r: ApiResult) => ReactNode), onOk?: () => void) => { setStale(null); setDecided(null); return act.run(c, okMsg, { onOk }); };
   // the refusal's way out (REC-AUDIT-005 ui-client-1#4): the notice closes and the page is read again, so a current view no longer says it is out of date
   const reload = () => { s.begin(); setStale(null); setDecided(null); s.say("Showing the current subject.", { refresh: true }); };
 
@@ -181,7 +185,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <p>You may record overrides of process rules only; each is recorded and shown, never silent.</p>
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
-            <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, overrideRecorded(rule, subject), () => setRationale(""))} data-shown-value="subject to override">Record override on this content {subject.slice(0, 12)}…</button></p>
+            <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, (r) => overrideProposed(rule, subject, r.data.act_id), () => setRationale(""))} data-shown-value="subject to override">Propose override on this content {subject.slice(0, 12)}…</button></p>
           <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
           <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
         </details>)}
