@@ -5122,7 +5122,7 @@ CREATE OR REPLACE FUNCTION public.export_project_archive(p_project uuid, p_actor
  SET search_path TO 'public'
  SET "TimeZone" TO 'UTC'
 AS $function$
-declare v_resp jsonb; v_pname text; v_id uuid; v_manifest jsonb; v_records jsonb; v_att jsonb; v_missing jsonb; v_history jsonb;
+declare v_resp jsonb; v_digest text; v_pname text; v_id uuid; v_manifest jsonb; v_records jsonb; v_att jsonb; v_missing jsonb; v_history jsonb;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'export_project_archive', p_actor); if v_resp is not null then return export_archive_response((v_resp ->> 'export_id')::uuid, p_actor); end if;
@@ -5154,8 +5154,9 @@ begin
     'completeness', jsonb_build_object('complete', jsonb_array_length(v_missing) = 0, 'missing', v_missing, 'externalOnly', '[]'::jsonb),
     'extensions', '{}'::jsonb, 'note', 'External copies cannot be recalled. Imported assertions remain claims and grant no permissions (REQ-EXP-04).');
   insert into exports (id, project_id, kind, scope, manifest, manifest_sha256, request_id, created_by)
-    values (v_id, p_project, 'project-archive', v_manifest->'export'->'scope', v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor);
-  perform log_and_return(p_request_id, 'export_project_archive', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', canonical_sha256(v_manifest)));
+    values (v_id, p_project, 'project-archive', v_manifest->'export'->'scope', v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor)
+    returning manifest_sha256 into v_digest;   -- 0149: the digest the trigger stored
+  perform log_and_return(p_request_id, 'export_project_archive', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', v_digest));
   return export_archive_response(v_id, p_actor);                                    -- built from the export row, as a retry is (F-033)
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.export_project_archive(p_project uuid, p_actor uuid, p_request_id uuid)
@@ -5178,7 +5179,7 @@ CREATE OR REPLACE FUNCTION public.export_review_bundle(p_kind text, p_subject uu
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; v_project uuid; v_pname text; v_package uuid; v_sha text; v_id uuid; v_subject jsonb; v_file jsonb; v_att jsonb;
+declare v_resp jsonb; v_digest text; v_project uuid; v_pname text; v_package uuid; v_sha text; v_id uuid; v_subject jsonb; v_file jsonb; v_att jsonb;
         v_type text; v_path text; v_manifest jsonb;
 begin
   perform maintenance_guard();
@@ -5224,8 +5225,9 @@ begin
     'completeness', jsonb_build_object('complete', jsonb_array_length(v_att) = 0, 'missing', (select coalesce(jsonb_agg(a->'sha256'), '[]'::jsonb) from jsonb_array_elements(v_att) a), 'externalOnly', '[]'::jsonb),
     'extensions', '{}'::jsonb);
   insert into exports (id, project_id, kind, scope, manifest, manifest_sha256, request_id, created_by)
-    values (v_id, v_project, 'review-bundle', v_manifest->'export'->'scope', v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor);
-  perform log_and_return(p_request_id, 'export_review_bundle', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', canonical_sha256(v_manifest)));
+    values (v_id, v_project, 'review-bundle', v_manifest->'export'->'scope', v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor)
+    returning manifest_sha256 into v_digest;   -- 0149: the digest the trigger stored
+  perform log_and_return(p_request_id, 'export_review_bundle', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', v_digest));
   return export_review_bundle_response(v_id, p_actor);                               -- built from the export row, as a retry is (F-033)
 end $function$;
 GRANT EXECUTE ON FUNCTION public.export_review_bundle(p_kind text, p_subject uuid, p_actor uuid, p_request_id uuid) TO service_role;
@@ -5329,7 +5331,7 @@ CREATE OR REPLACE FUNCTION public.export_task_bundle(p_revision uuid, p_task_ids
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; v_project uuid; v_pname text; v_status text; v_sha text; v_content jsonb; v_package uuid; v_id uuid; v_manifest jsonb; v_att jsonb; v_missing jsonb; v_tasks jsonb;
+declare v_resp jsonb; v_digest text; v_project uuid; v_pname text; v_status text; v_sha text; v_content jsonb; v_package uuid; v_id uuid; v_manifest jsonb; v_att jsonb; v_missing jsonb; v_tasks jsonb;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'export_task_bundle', p_actor); if v_resp is not null then return export_bundle_response((v_resp ->> 'export_id')::uuid, p_actor); end if;
@@ -5356,8 +5358,9 @@ begin
     'completeness', jsonb_build_object('complete', jsonb_array_length(v_missing) = 0, 'missing', v_missing, 'externalOnly', '[]'::jsonb),
     'extensions', '{}'::jsonb);
   insert into exports (id, project_id, kind, scope, manifest, manifest_sha256, request_id, created_by)
-    values (v_id, v_project, 'task-bundle', v_manifest->'export'->'scope', v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor);
-  perform log_and_return(p_request_id, 'export_task_bundle', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', canonical_sha256(v_manifest)));
+    values (v_id, v_project, 'task-bundle', v_manifest->'export'->'scope', v_manifest, canonical_sha256(v_manifest), p_request_id, p_actor)
+    returning manifest_sha256 into v_digest;   -- 0149: the digest the trigger stored
+  perform log_and_return(p_request_id, 'export_task_bundle', p_actor, jsonb_build_object('status', 'exported', 'export_id', v_id, 'manifest_sha256', v_digest));
   return export_bundle_response(v_id, p_actor);                                     -- built from the export row, as a retry is (F-033)
 end $function$;
 GRANT EXECUTE ON FUNCTION public.export_task_bundle(p_revision uuid, p_task_ids jsonb, p_actor uuid, p_request_id uuid) TO service_role;

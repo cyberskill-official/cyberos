@@ -39,8 +39,11 @@
 --                       anchor its route passes in the transaction setting cyberos.god_anchor). The manifest's digest is computed
 --                       again over the manifest with that block, so the export row holds the digest of the manifest it holds. The
 --                       task bundle, the review bundle and the archive answer from the export row, so their answers carry that
---                       digest; their request log entries, written by the unchanged export functions, keep the digest of the manifest
---                       before the block. The handoff's function is changed for it (record_handoff below).
+--                       digest; their functions and the handoff's are changed so their request log entries carry it too (below).
+-- export_task_bundle, export_review_bundle, export_project_archive (p_project, p_actor, p_request_id) redefined in place (the 0109
+--                       way, as record_handoff): each takes the digest the trigger stored (`insert ... returning manifest_sha256`)
+--                       and logs it, so the request log's digest is the one the export row, the answer and a retry's answer carry
+--                       (F-033: the log holds the export id and the manifest digest; T-GOD02-06 CI fix).
 -- record_handoff        redefined in place (the 0109 way: its stored definition, each changed line found exactly once): it takes the
 --                       digest the trigger stored (`insert ... returning id, manifest_sha256`) and uses it for handoffs.manifest_sha256
 --                       and for its answer, which its request log keeps; handoff_files and package_handoffs read that column.
@@ -299,6 +302,33 @@ begin
   end if;
   execute v_def;
   execute format('revoke execute on function %s from public, anon, authenticated; grant execute on function %s to service_role', v_fn, v_fn);
+end $$;
+
+-- the exports' request log keeps the digest the trigger stored (F-033): each export function takes it from its insert into exports
+do $$
+declare v_fn regprocedure; v_def text; x record;
+begin
+  foreach v_fn in array array['export_task_bundle(uuid, jsonb, uuid, uuid)'::regprocedure, 'export_review_bundle(text, uuid, uuid, uuid)'::regprocedure,
+                              'export_project_archive(uuid, uuid, uuid)'::regprocedure] loop
+    v_def := pg_get_functiondef(v_fn);
+    for x in select * from (values
+      ($a$declare v_resp jsonb;$a$, $a$declare v_resp jsonb; v_digest text;$a$),
+      ($a$canonical_sha256(v_manifest), p_request_id, p_actor);$a$, $a$canonical_sha256(v_manifest), p_request_id, p_actor)
+    returning manifest_sha256 into v_digest;   -- 0149: the digest the trigger stored$a$),
+      ($a$'manifest_sha256', canonical_sha256(v_manifest)));$a$, $a$'manifest_sha256', v_digest));$a$))
+      as t(anchor, replacement)
+    loop
+      if (length(v_def) - length(replace(v_def, x.anchor, ''))) / length(x.anchor) <> 1 then
+        raise exception '0149: anchor not found exactly once in %: %', v_fn, x.anchor;
+      end if;
+      v_def := replace(v_def, x.anchor, x.replacement);
+    end loop;
+    -- what is left of the old digest is the value the insert passes, which the trigger computes again
+    if (length(v_def) - length(replace(v_def, 'canonical_sha256(v_manifest)', ''))) / length('canonical_sha256(v_manifest)') <> 1 then
+      raise exception '0149: % still computes a digest other than the insert''s', v_fn;
+    end if;
+    execute v_def;   -- create or replace keeps each function's grants (the three-argument archive's revoked above)
+  end loop;
 end $$;
 
 create or replace function export_god_record(p_actor uuid, p_god_anchor jsonb) returns jsonb
