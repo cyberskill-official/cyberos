@@ -7,6 +7,8 @@ vi.mock("@/db/server", () => serverMock());
 import { POST as acceptPost } from "@/app/api/v1/submissions/[submissionId]/accept/route";
 import { POST as overridePost } from "@/app/api/v1/submissions/[submissionId]/overrides/route";
 import { POST as actApproval } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { POST as registerIdentity } from "@/app/api/v1/admin/identities/route";
+import { POST as grantGod } from "@/app/api/v1/admin/god/grants/route";
 
 const rid = () => randomUUID();
 let sub: { submission_id: string; content_sha256: string };
@@ -50,5 +52,25 @@ describe("Gate 2 with a GOD override", () => {
     expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "accepted", override_rule: "C-12", overridden_blockers: ["criterion AC-16 not yet assessed"] });
     const again = await accept(); expect(again.status).toBe(409); expect(again.body.override_id).toBe(o.body.result.override_id);
     as(null); expect((await accept()).status).toBe(401); expect((await override()).status).toBe(401);
+  });
+  it("an unattended identity holding GOD: the act is applied at proposal, so record_override's refusal is the route's answer; nothing recorded (review round 10, L3)", async () => {
+    // an identity holds no membership (REQ-GOD-02; the memberships trigger refuses it with core:not_admitted), and record_override's
+    // membership check is set aside by no act until T-GOD02-04c, so today the act applied at once refuses 404 and records nothing; the
+    // 200 for status "applied" (the route's answer as POST /api/v1/god/acts gives it) is reached once that check can be set aside
+    as(U.stephen);
+    const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+      new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    const id = await res(registerIdentity(post("/api/v1/admin/identities", { name: "Override Job", answerableUserId: U.demo, unattended: true,
+      expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: rid() })));
+    expect(id.status).toBe(201);
+    expect((await res(grantGod(post("/api/v1/admin/god/grants", { userId: id.body.identity_id, standingStatement: "Standing statement of Override Job.", requestId: rid() })))).status).toBe(201);
+    const counts = async () => (await state.db!.query<{ o: number; a: number }>(
+      `select (select count(*) from overrides where actor_id = $1) as o, (select count(*) from god_acts where holder = $1) as a`, [id.body.identity_id])).rows[0];
+    as(null);                                                           // the credential alone, no session
+    const r = await res(overridePost(post(`/api/v1/submissions/${sub.submission_id}/overrides`, { projectId: state.project, rule: "C-12",
+      subjectSha256: sub.content_sha256, rationale: "applied by the unattended job", requestId: rid() }, { authorization: `Bearer ${id.body.credential}` }),
+      ctx({ submissionId: sub.submission_id })));
+    expect(r.status).toBe(404);
+    expect(await counts()).toEqual({ o: 0, a: 0 });
   });
 });
