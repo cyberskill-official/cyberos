@@ -123,13 +123,13 @@ describe("a run names the identity that started it (started_by)", () => {
       finished_at: new Date().toISOString(), tables: 1, rows: 1, bytes: 1, ...(by === undefined ? {} : { started_by: by }) });
     const { id } = await rpc("record_export_run", [JSON.stringify(run(identity))]);
     expect((await q<{ started_by: string }>(`select started_by from export_runs where id = $1`, [id]))[0].started_by).toBe(identity);
-    await expect(rpc("record_export_run", [JSON.stringify({ ...run(U.stephen), export_id: "20261205T010203005Z" })])).rejects.toThrow(/ERR_UNPROCESSABLE: started_by/);
-    await expect(rpc("record_export_run", [JSON.stringify({ ...run(randomUUID()), export_id: "20261205T010203006Z" })])).rejects.toThrow(/ERR_UNPROCESSABLE: started_by/);
+    await expect(rpc("record_export_run", [JSON.stringify({ ...run(U.stephen), export_id: "20261205T010203005Z" })])).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: started_by/);
+    await expect(rpc("record_export_run", [JSON.stringify({ ...run(randomUUID()), export_id: "20261205T010203006Z" })])).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: started_by/);
     const { id: sched } = await rpc("record_export_run", [JSON.stringify({ ...run(), export_id: "20261205T010203007Z" })]);
     expect((await q<{ started_by: string | null }>(`select started_by from export_runs where id = $1`, [sched]))[0].started_by).toBeNull();
     const parity = { schema: "mirror-parity/1", parity: true, unresolved: 0, started_at: new Date().toISOString(), finished_at: new Date().toISOString(), started_by: identity };
     const { id: pid } = await rpc("record_mirror_parity", [JSON.stringify(parity)]);
     expect((await q<{ started_by: string }>(`select started_by from mirror_parity_runs where id = $1`, [pid]))[0].started_by).toBe(identity);
-    await expect(rpc("record_mirror_parity", [JSON.stringify({ ...parity, started_by: U.stephen })])).rejects.toThrow(/ERR_UNPROCESSABLE: started_by/);
+    await expect(rpc("record_mirror_parity", [JSON.stringify({ ...parity, started_by: U.stephen })])).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: started_by/);
   });
 });

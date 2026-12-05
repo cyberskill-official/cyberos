@@ -52,7 +52,7 @@ describe("migration 0089: the mirror's records", () => {
     const s = (await db.query<{ sha256: string }>(`select sha256 from objects`)).rows[0].sha256;
     const call = (st: unknown, d: unknown, x = s) => db.query<{ r: Record<string, unknown> }>(`select record_object_mirror($1, $2, $3) r`, [x, st, d]);
     await expect(call("pending", "x")).rejects.toThrow(/ERR_UNPROCESSABLE/);
-    await expect(call("mirrored", "  ")).rejects.toThrow(/ERR_UNPROCESSABLE: a mirror status change needs its reason/);
+    await expect(call("mirrored", "  ")).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a mirror status change needs its reason/);
     await expect(call("mirrored", "x", "f".repeat(64))).rejects.toThrow(/ERR_NOT_FOUND/);
     expect((await call("failed", "store unavailable")).rows[0].r).toEqual({ sha256: s, mirror_status: "failed", previous: "pending", changed: true });
     expect((await call("failed", "again")).rows[0].r).toMatchObject({ changed: false });

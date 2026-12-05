@@ -173,7 +173,7 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 /** The rule codes a GOD act may set aside and the record keeps (REQ-GOD-05, REQ-GOD-06), each with its plain sentence and its undo
  *  note, which the statement of the risks shows before approval (REQ-GOD-04): the override rules (override_rules(), the closed list,
  *  as the carried entries name them, AC-88), every team-size refusal (team.ts's sentence) and the module core's refusals
- *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04a adds the route codes and core:maintenance; T-GOD02-04b and T-GOD02-04c add a code for every other refusal a guard raises, here. */
+ *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04a adds the route codes and core:maintenance, T-GOD02-04b the core's other refusals (GOD_CORE_CODES); T-GOD02-04c adds a code for every other refusal a guard raises, here. */
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
   "C-10": "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
   "C-11": "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
@@ -185,19 +185,29 @@ type RuleText = { sentence: string; undo: string };
 /** The core's refusals for not being S or not an admitted person, the ones a service identity meets as an actor (REQ-GOD-02;
  *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`), and the maintenance window's
  *  (`core:maintenance`, raised by maintenance_guard as `ERR_MAINTENANCE: [core:maintenance] <sentence>`, answered 503; DEC-386,
- *  T-GOD02-04a). A GOD act may set them aside like any other rule (D-065); the membership and role refusals come with T-GOD02-04b
- *  and T-GOD02-04c. Read by errors.ts as `[core:<code>]`. The maintenance sentence is a fixed text, so a window opening or ending
+ *  T-GOD02-04a). A GOD act may set them aside like any other rule (D-065); T-GOD02-04b adds the core's other rule refusals below,
+ *  and T-GOD02-04c the SDD module's. Read by errors.ts as `[core:<code>]`. The maintenance sentence is a fixed text, so a window opening or ending
  *  does not change a statement that names it (DEC-386).
  *  The org_admins trigger (owner_never_service, 0147) raises `[god:not_owner]` for a row naming a service identity (DEC-370 B1;
  *  T-GOD02-04a, migration god_set_aside): an identity is never S, and god:not_owner is never set aside (GOD_NEVER_SET_ASIDE), so no
  *  GOD act makes an identity S; tests/god_grants.test.ts checks owner_never_service calls no god_set_aside. The core:not_admitted
  *  raised for a row of memberships, approver_assignments or evidence_reviewer_designations naming an identity
- *  (role_holder_person_only) is a rule a GOD act may set aside, which T-GOD02-04b wraps: the spec's section 2 matrix says holding
+ *  (role_holder_person_only) is a rule a GOD act may set aside, which T-GOD02-04c wraps (the trigger is on SDD's tables only, so SDD's by ADR-016 point 4): the spec's section 2 matrix says holding
  *  no membership or project role is such a rule (revision v0.26). */
 export const GOD_CORE_CODES = {
   not_owner: "Only the organization owner does this.",
   not_admitted: "Only an admitted person does this.",
   maintenance: "A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it.",
+  // T-GOD02-04b (migration god_core_guards): the core's other rule refusals, each "This is refused because ..." and what the person
+  // can do (DEC-385 S3). The raise writes the sentence, then `Detail:` and its former words.
+  record_immutable: "This is refused because these records are kept as written: they are never changed or deleted. Record a new entry instead.",
+  range_ended_once: "This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.",
+  evaluation_missing: "This is refused because a profile is enabled only with its evaluation record. Add the profile to the catalog again with its evaluation.",
+  conditions_not_confirmed: "This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them.",
+  statement_not_confirmed: "This is refused because members' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it.",
+  answerable_not_admitted: "This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.",
+  identity_retired: "This is refused because this agent or service identity is retired, and a retired identity is never used again. Register a new identity instead.",
+  not_project_reader: "This is refused because only a current member of the project or a GOD holder reads the project's entries in the GOD record. Ask the organization owner to add you to the project.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -279,8 +289,9 @@ type GodOperation = {
   fixed?: Readonly<Record<string, string>>;
 };
 /** The operations a GOD act may run (REQ-GOD-05): each a protected operation of the application, run inside the act's transaction.
- *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both
- *  (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
+ *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both,
+ *  but the key functions that take no actor, which keys.ts declares as KEY_FUNCTIONS_WITHOUT_ACTOR so this file never names the
+ *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
  *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_delete` is declared with its statement (the dependents and what stays) here; its runner, the function god_delete, comes

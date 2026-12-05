@@ -64,7 +64,7 @@ describe("an intact record verifies (REQ-GOD-07)", () => {
   });
   it("an anchor is a seq of 0 or more with its 64-hex digest, or neither", async () => {
     for (const [s, h] of [[3, null], [null, ZERO], [-1, ZERO], [1, "XYZ"]] as const)
-      await expect(q(`select verify_god_chain($1, $2)`, [s, h]), `${s} ${h}`).rejects.toThrow(/ERR_UNPROCESSABLE: an anchor is a seq of 0 or more/);
+      await expect(q(`select verify_god_chain($1, $2)`, [s, h]), `${s} ${h}`).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: an anchor is a seq of 0 or more/);
   });
 });
 

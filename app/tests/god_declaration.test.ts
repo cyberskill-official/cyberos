@@ -31,16 +31,13 @@ const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
 /** The raises allowed a code computed at run time, each keyed on its function and text and found exactly once (review rounds 5, L3,
  *  6, L2, and 7, M1): god_run_operation's status-form refusal, `[%]`, raised only for a reason among god_rule_texts(); and the
  *  raises of functions older than migration 0150 whose message starts with a value (`ERR_UNPROCESSABLE: % ...`), so such a value
- *  can stand where the code would: a trigger's table name (forbid_change, forbid_truncate, range_end_guard); an adapter's name the
- *  caller gives (record_migration_dry_run, set_adapter_config); and in the bootstrap functions the seed bundle's package key
- *  (bootstrap_load's v_where, `<key> rev <n>`, also reaching bootstrap_at and bootstrap_person) or a source reference from the
- *  bundle (bootstrap_provenance.source_ref, as v_src), reached only by the owner's seed script (app/scripts/bootstrap-load.mjs),
- *  never by a route (review round 8, L1). Listed so no new one is written; T-GOD02-04c sorts their raises. */
+ *  can stand where the code would: an adapter's name the caller gives (record_migration_dry_run, set_adapter_config); and in
+ *  bootstrap_load the seed bundle's package key (v_where, `<key> rev <n>`) or a source reference from the bundle
+ *  (bootstrap_provenance.source_ref, as v_src), reached only by the owner's seed script (app/scripts/bootstrap-load.mjs), never by
+ *  a route (review round 8, L1). Listed so no new one is written; T-GOD02-04c sorts their raises. The core's (forbid_change,
+ *  forbid_truncate, range_end_guard, bootstrap_at and bootstrap_person) start with their code since T-GOD02-04b. */
 const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[] = [
   { fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" },
-  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has an unreadable time %" },
-  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated in the future (%)" },
-  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % needs a time in ISO 8601 with Z or an offset, not %" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % : only Gate 1 approvals are loaded (verdict %)" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % : revisions are numbered 1, 2, … without gaps and each has its content" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is approved over a draft, not over the current approved revision" },
@@ -50,12 +47,6 @@ const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated before the revision it follows" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % names an unknown predecessor rev %" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % was created by a non-member" },
-  { fn: "bootstrap_person", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % names %, who is not an admitted user of this installation" },
-  { fn: "forbid_change", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable" },
-  { fn: "forbid_truncate", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; TRUNCATE is refused" },
-  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable" },
-  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; a range is only ever ended, once" },
-  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; a range is only ever ended, once (% refused)" },
   { fn: "record_migration_dry_run", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has never been configured for this project; nothing to migrate" },
   { fn: "set_adapter_config", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is pinned to adapter version %; changing it is a migration — dry-run first (REQ-ADP-06)" },
 ];
@@ -177,9 +168,14 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(written.map((w) => w.code)).toEqual(expect.arrayContaining(["not_owner", "not_admitted"]));
     const own: string[] = [];
     for (const w of written) {
-      // a raise declared not a rule (create_project's missing user, T-GOD02-04a review round 1, M2) carries its declared sentence
+      // a raise declared not a rule (create_project's missing user, T-GOD02-04a review round 1, M2) carries its declared sentence,
+      // alone or with a clause after it, the raise's former words (T-GOD02-04b)
       const notARule = GOD_NOT_A_RULE_CODES[`core:${w.code}` as keyof typeof GOD_NOT_A_RULE_CODES];
-      if (notARule !== undefined) { expect(`${w.spaced}${w.text}`, w.code).toBe(` ${notARule}`); continue; }
+      if (notARule !== undefined) {
+        expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
+        expect(w.text === notARule || w.text.startsWith(`${notARule.replace(/\.$/, "")}: `), `${w.code}: ${w.text}`).toBe(true);
+        continue;
+      }
       expect(isGodCoreCode(w.code), w.code).toBe(true);
       expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
       const sentence = GOD_CORE_CODES[w.code as keyof typeof GOD_CORE_CODES];
@@ -349,6 +345,12 @@ describe("every function a route calls is declared, as an operation or outside (
     const users = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?^AS \$function\$([\s\S]*?)\$function\$/gm)].filter((m) => /\buse_god_act\(/.test(m[2])).map((m) => m[1]);
     expect(users.filter((n) => n !== "use_god_act")).toEqual(["pair_device"]);
   });
+  it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
+    const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
+    const use = pair.indexOf("use_god_act("), lock = pair.search(/\bfor update\b/);
+    expect(use).toBeGreaterThan(0); expect(lock).toBeGreaterThan(0);
+    expect(use, "use_god_act before the first `for update`").toBeLessThan(lock);
+  });
   it("the SQL's use window is god.ts's 15 minutes (revision v0.26.2)", async () => {
     expect(GOD_ACT_USE_WINDOW_MINUTES).toBe(15);
     const [{ m }] = (await db.query<{ m: number }>(`select extract(epoch from god_act_use_window()) / 60 as m`)).rows;
@@ -434,6 +436,132 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     // and every entry a raise, so a new raise is added here and its prefix checked against MODULES
     const ABOUT: Record<string, string> = {
       "create_project#1": "users",        // the approver named does not exist: the core's record (one overload)
+      // the core's functions (T-GOD02-04b): each raise's table, the record that does not exist, the input's or the invariant's
+      "acceptance_blockers_unscoped#1": "submissions",
+      "counted_scope_runs#1": "submissions",
+      "scope_blockers#1": "submissions",
+      "submission_blockers#1": "submissions",
+      "project_team_case#1": "projects",
+      "proof_write_rule#1": "run_manifests",
+      "team_case#1": "packages",
+      "team_actor_allowed#1": "submissions",
+      "team_actor_allowed#2": "submissions",
+      "cloud_renew#1": "inference_jobs",
+      "settle_reservation#1": "allowance_reservations",
+      "settle_reservation#2": "allowance_reservations",
+      "settle_reservation#3": "allowance_reservations",
+      "module_status#1": "module_switches",
+      "maintenance_view#1": "users",
+      "add_catalog_profile#1": "profiles",
+      "add_catalog_profile#2": "profiles",
+      "add_catalog_profile#3": "profiles",
+      "add_catalog_profile#4": "profiles",
+      "add_catalog_profile#5": "profiles",
+      "add_catalog_profile#6": "profiles",
+      "add_catalog_profile#7": "profiles",
+      "add_catalog_profile#8": "profiles",
+      "add_catalog_profile#9": "profiles",
+      "add_catalog_profile#10": "profiles",
+      "add_catalog_profile#11": "profiles",
+      "add_catalog_profile#12": "profiles",
+      "add_catalog_profile#13": "profiles",
+      "add_catalog_profile#14": "profiles",
+      "set_profile_enabled#1": "profiles",
+      "set_profile_enabled#2": "profiles",
+      "save_provider_key#1": "provider_keys",
+      "save_provider_key#2": "provider_keys",
+      "save_provider_key#3": "provider_keys",
+      "remove_provider_key#1": "provider_keys",
+      "reset_provider_keys#1": "provider_keys",
+      "set_member_keys#1": "profiles",
+      "set_member_keys#2": "profiles",
+      "set_member_keys#3": "profiles",
+      "admit_user#1": "users",
+      "end_admission#1": "users",
+      "end_admission#2": "users",
+      "register_service_identity#1": "service_identities",
+      "register_service_identity#2": "service_identities",
+      "register_service_identity#3": "service_identities",
+      "register_service_identity#4": "service_identities",
+      "retire_service_identity#1": "service_identities",
+      "rotate_service_credential#1": "service_credentials",
+      "rotate_service_credential#2": "service_credentials",
+      "rotate_service_credential#3": "service_credentials",
+      "create_direction_token#1": "god_direction_tokens",
+      "create_direction_token#2": "god_direction_tokens",
+      "create_direction_token#3": "god_direction_tokens",
+      "users_kind_fixed#1": "users",
+      "set_first_owner_email#1": "installation_settings",
+      "set_first_owner_email#2": "installation_settings",
+      "record_mail_verification#1": "installation_settings",
+      "set_maintenance#1": "maintenance_windows",
+      "set_maintenance#2": "maintenance_windows",
+      "set_module_state#1": "module_switches",
+      "read_module_events#1": "module_events",
+      "publish_event#1": "module_events",
+      "replay#1": "request_log",
+      "mirror_objects#1": "objects",
+      "record_object_mirror#1": "objects",
+      "record_object_mirror#2": "objects",
+      "record_object_mirror#3": "objects",
+      "record_export_run#1": "export_runs",
+      "record_mirror_parity#1": "mirror_parity_runs",
+      "god_run_started_by#1": "export_runs",
+      "bootstrap_at#1": "bootstrap_loads",
+      "bootstrap_at#2": "bootstrap_loads",
+      "bootstrap_at#3": "bootstrap_loads",
+      "bootstrap_person#1": "users",
+      "god_record_check#1": "god_record",
+      "god_record_check#2": "god_record",
+      "god_record_check#3": "god_record",
+      "god_record_check#4": "god_record",
+      "god_record_check#5": "god_record",
+      "god_record_check#6": "god_record",
+      "god_record_check#7": "god_record",
+      "god_record_check#8": "god_record",
+      "god_record_check#9": "god_record",
+      "god_record_check#10": "god_record",
+      "god_record_check#11": "god_record",
+      "god_record_check#12": "god_record",
+      "god_record_check#13": "god_record",
+      "god_record_check#14": "god_record",
+      "verify_god_chain#1": "god_record",
+      "record_god_restore#1": "god_record",
+      "record_god_restore#2": "god_record",
+      "record_god_restore#3": "god_record",
+      "god_act_subject_sha256#1": "god_acts",
+      "god_subject_sha256#1": "god_acts",
+      "god_statement#1": "god_acts",
+      "god_subject_digest#1": "god_acts",
+      "god_subject_digest#2": "god_acts",
+      "god_subject_digest#3": "god_acts",
+      "god_subject_digest#4": "god_acts",
+      "god_run_operation#1": "god_acts",
+      "god_run_operation#2": "god_acts",
+      "propose_god_act#1": "god_acts",
+      "propose_god_act#2": "god_acts",
+      "propose_god_act#3": "god_acts",
+      "propose_god_act#4": "god_acts",
+      "propose_god_act#5": "god_acts",
+      "propose_god_act#6": "god_acts",
+      "propose_god_act#7": "god_acts",
+      "propose_god_act#8": "god_acts",
+      "propose_god_act#9": "god_acts",
+      "propose_god_act#10": "god_acts",
+      "propose_god_act#11": "god_acts",
+      "propose_god_act#12": "god_acts",
+      "propose_god_act#13": "god_acts",
+      "propose_god_act#14": "god_acts",
+      "approve_god_act#1": "god_acts",
+      "grant_god#1": "god_holders",
+      "god_acts_guard#1": "god_acts",
+      "god_acts_guard#2": "god_acts",
+      "god_acts_guard#3": "god_acts",
+      "god_acts_guard#4": "god_acts",
+      "god_acts_guard#5": "god_acts",
+      "god_acts_guard#6": "god_acts",
+      "god_acts_no_truncate#1": "god_acts",
+      "profile_enable_guard#1": "profiles",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

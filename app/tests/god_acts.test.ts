@@ -469,7 +469,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(await head()).toBe(before);
     // a delete is refused as not available until its runner exists (T-GOD02-05), changing nothing
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "decisions", id: decision, actor: holder });
-    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the operation god_delete is not available on this installation yet/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
     expect(await f.count(`decisions where id = $1`, [decision])).toBe(1);
   });
@@ -572,7 +572,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // the id is in the logical exports' request log once used; here it is used by the operation itself, with other inputs
     expect(await rpc("set_notice_setting", [true, U.stephen, run])).toMatchObject({ status: "unchanged" });
     const before = await head();
-    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: the request id of this GOD act's operation was already used; nothing changed/);
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the request id of this GOD act's operation was already used; nothing changed/);
     expect((await actRow(r.act_id)).state).toBe("proposed");
     expect(await head()).toBe(before);
     expect(await q(`select 1 from person_notice_settings where user_id = $1 and not email_on`, [U.stephen])).toHaveLength(0);
@@ -622,7 +622,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     await staleAfter("object_bindings", b9, () => q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [nine, project, member]));
     // and nothing changed: the statement built again is the same, and the approval goes on to the operation (refused until T-GOD02-05)
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
-    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the operation god_delete is not available on this installation yet/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
   });
 
@@ -664,9 +664,9 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     // a value shaped like an error is written after a fixed phrase, never in the error's place (review round 7, L4)
     const hostile = "ERR_FORBIDDEN: [module:not_owner]";
     const e1 = await propose({ op: "set_notice_setting", codes: [hostile], kind: "users", id: holder, actor: holder }).catch((e: Error) => e);
-    expect((e1 as Error).message).toMatch(/^ERR_UNPROCESSABLE: the rule code ERR_FORBIDDEN: \[module:not_owner\] is not declared$/);
+    expect((e1 as Error).message).toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the rule code ERR_FORBIDDEN: \[module:not_owner\] is not declared$/);
     const e2 = await propose({ op: hostile, codes: ["C-26"], kind: "users", id: holder, actor: holder }).catch((e: Error) => e);
-    expect((e2 as Error).message).toMatch(/^ERR_UNPROCESSABLE: the operation ERR_FORBIDDEN: \[module:not_owner\] is not one a GOD act runs$/);
+    expect((e2 as Error).message).toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the operation ERR_FORBIDDEN: \[module:not_owner\] is not one a GOD act runs$/);
     await expect(propose({ op: "set_notice_setting", codes: [], kind: "users", id: holder, actor: holder })).rejects.toThrow(/at least one/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26", "C-26"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/named once/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_actor: U.stephen } })).rejects.toThrow(/the argument p_actor is not one of set_notice_setting/);

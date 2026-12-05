@@ -57,18 +57,18 @@ describe("S adds a cloud profile (AC-75, REQ-KEY-11)", () => {
     const rpc = (args: unknown[]) => state.db!.query(`select add_catalog_profile(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args);
     const base = (endpoint: string, adapter = "anthropic") => [`direct-${randomUUID().slice(0, 8)}`, `cloud:${adapter}`, "cloud", "m", null, "T2",
       EVAL.evaluationRef, EVAL.evaluationSha256, EVAL.evaluatedAt, adapter, endpoint, 0.05, U.stephen, randomUUID()];
-    await expect(rpc(base("http://api.anthropic.com/v1/messages"))).rejects.toThrow(/ERR_UNPROCESSABLE: endpoint_not_https/);
-    await expect(rpc(base("https://evil.example/v1/messages"))).rejects.toThrow(/ERR_UNPROCESSABLE: endpoint_wrong_host/);
-    await expect(rpc(base("https://api.anthropic.com/v1/messages", "nope"))).rejects.toThrow(/ERR_UNPROCESSABLE: adapter_unknown/);
+    await expect(rpc(base("http://api.anthropic.com/v1/messages"))).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: endpoint_not_https/);
+    await expect(rpc(base("https://evil.example/v1/messages"))).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: endpoint_wrong_host/);
+    await expect(rpc(base("https://api.anthropic.com/v1/messages", "nope"))).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: adapter_unknown/);
     await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint, paid, est_cost_usd) values ('sql-cloud', 'cloud:anthropic', 'cloud', 'm', 'anthropic', 'https://evil.example/', true, 0.05)`))
       .rejects.toThrow(/profiles_endpoint_check/);
     await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint, paid, est_cost_usd) values ('sql-local', 'ollama', 'local', 'm', 'anthropic', 'https://api.anthropic.com/', true, 0.05)`))
       .rejects.toThrow(/profiles_cloud_fields_check/);
     const noEstimate = base("https://api.anthropic.com/v1/messages"); noEstimate[11] = null;
-    await expect(rpc(noEstimate)).rejects.toThrow(/ERR_UNPROCESSABLE: estimate_required/);
+    await expect(rpc(noEstimate)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: estimate_required/);
     for (const est of [0, -1, 0.00004, "NaN"]) {
       const b = base("https://api.anthropic.com/v1/messages"); b[11] = est;
-      await expect(rpc(b), String(est)).rejects.toThrow(/ERR_UNPROCESSABLE: estimate_required/);
+      await expect(rpc(b), String(est)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: estimate_required/);
     }
     await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint) values ('sql-unpaid', 'cloud:anthropic', 'cloud', 'm', 'anthropic', 'https://api.anthropic.com/v1/messages')`))
       .rejects.toThrow(/profiles_cloud_estimate_check/);   // DEC-318: unpaid, for any writer
@@ -104,7 +104,7 @@ describe("S adds a cloud profile (AC-75, REQ-KEY-11)", () => {
     expect(String(rpc)).toMatch(/only a cloud profile names an adapter and an endpoint/);
     const est = await state.db!.query(`select add_catalog_profile('local-z', 'ollama', 'local', 'm', null, 'T2', 'r', $1, now(), null, null, 0.05, $2, $3) as r`,
       ["c".repeat(64), U.stephen, randomUUID()]).catch((e: Error) => e);
-    expect(String(est)).toMatch(/ERR_UNPROCESSABLE: estimate_not_cloud/);
+    expect(String(est)).toMatch(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: estimate_not_cloud/);
     expect(await row(r.body.profile_id)).toMatchObject({ paid: false, est_cost_usd: "0.0000" });   // a workstation entry stays unpaid (0100)
   });
 });

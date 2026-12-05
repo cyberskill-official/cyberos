@@ -111,7 +111,7 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     expect((await res(subjectRoute(get(`/api/v1/god/subjects/no_such_kind/${U.demo}`), ctx({ kind: "no_such_kind", id: U.demo })))).status).toBe(422);
     // and the function itself, with an id no uuid, so the refusal is the kind's, not the id's (review round 10, L1)
     await expect(state.db!.query(`select god_subject_digest('no_such_kind', 'x', $1)`, [U.stephen]))
-      .rejects.toThrow(/^ERR_UNPROCESSABLE: a GOD act does not name a record of kind no_such_kind$/);
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a GOD act does not name a record of kind no_such_kind$/);
     const pj = await propose({ operation: "run_job", ruleCodes: ["job:scheduler_only"], subjectKind: "job_route", subjectId: path, subjectSha256: sha(path) });
     expect(pj).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "job_route", subject_id: path } });
     expect(await cancel(pj.body.act_id)).toMatchObject({ status: 200 });
