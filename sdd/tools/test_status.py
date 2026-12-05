@@ -3347,6 +3347,12 @@ class StatusCheck(unittest.TestCase):
         notmerge = r"FAIL — a pull-request run \(GITHUB_EVENT_NAME=pull_request\) whose HEAD is not the gate's merge ref"
         local = r"WARNING: GITHUB_ACTIONS is true, but this repository \(.*\) is not at or inside GITHUB_WORKSPACE"
         elsewhere = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, elsewhere, True)
+        # The fixture clones the committed HEAD, which is a merge commit right after a branch merges its base; put a plain
+        # commit on top so HEAD is no merge ref whatever the clone's source is, and take it off afterwards.
+        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+        head = g("rev-parse", "HEAD")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "fixture work")
+        self.addCleanup(g, "reset", "-q", "--soft", head)
         for ws, gate_run in ((self.root, True), (self.root.parent, True), (self.root / "sdd", False), (elsewhere, False)):
             with self.subTest(str(ws)):
                 code, out = run(self.root, {**self.gate(), "GITHUB_WORKSPACE": str(ws)})
