@@ -1498,16 +1498,18 @@ if GOD_RISKS and not GOD_CREATION:
     if moved and was_set and base_c != held_c:
         # review round 22, M-2: R1 for each commit merged while the kit was off whose first parent held the key, and for
         # this change against the unmoved base, as each of those pushes would have been judged with the kit on
-        keyed, h_off = key_on_base, text_log(rel_dec, "--first-parent", f"{base_c}..{held_c}")
-        if h_off is None: fail(f"the history of {rel_dec} since {base_c[:12]} could not be read: the lines merged while the kit was off cannot be checked (C-32 v0.11)")
+        # whether a commit's first parent held the key is read from the unfiltered first-parent line, since the commit that
+        # set it may touch sdd.toml only and so be absent from the decision log's history (security review of f1d47f194)
+        h_off, span = text_log(rel_dec, "--first-parent", f"{base_c}..{held_c}"), git("rev-list", "--first-parent", f"{base_c}..{held_c}")
+        if h_off is None or span is None: fail(f"the history of {rel_dec} since {base_c[:12]} could not be read: the lines merged while the kit was off cannot be checked (C-32 v0.11)")
+        span = (span or "").split()   # newest first
+        keyed_at = set(span[:span.index(was_set[1])]) if was_set[1] in span else set(span) if key_on_base else set()
         commit_, hunk = None, False
         for ln in lf(h_off or "").split("\n"):
-            if ln.startswith("commit "):
-                if commit_ == was_set[1]: keyed = True
-                commit_, hunk = ln[7:], False
+            if ln.startswith("commit "): commit_, hunk = ln[7:], False
             elif ln.startswith("diff --git "): hunk = False
             elif ln.startswith("@@"): hunk = True
-            elif hunk and keyed and ln.startswith("-"):
+            elif hunk and commit_ in keyed_at and ln.startswith("-"):
                 fail(f"{rel_dec}: commit {commit_[:12]}, merged while the kit was off, changes or removes the line"
                      f" {short(ln[1:], 30)!r} its first parent holds: once enforcement.god_risks_from_dec is set every line of"
                      " the log stays as written; a row is corrected by a new row (C-32 v0.11, AC-87, REQ-KITOFF-04)")

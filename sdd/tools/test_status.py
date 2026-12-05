@@ -3303,6 +3303,25 @@ class StatusCheck(unittest.TestCase):
                     code, out = push_of_c(b4)
                     self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
                     self.assertIn(f"enforcement.god_risks_from_dec was set by commit {b3[:12]} while the kit was off", out)
+            with self.subTest("the key set by a commit touching only sdd.toml inside the span, a plain row then edited while off: fails"):
+                # the security review of f1d47f194: the commit that set the key is not in the decision log's history, so
+                # whether a commit's first parent held the key is decided from the unfiltered first-parent line
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                if self.floor(): self.skipTest("the key is set where the fixture starts")
+                self.commit(g, "A: start", *self.RECORDS, "sdd/sdd.toml")
+                on = cfg.read_text(encoding="utf-8")
+                cfg.write_text(on + off, encoding="utf-8")
+                self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                self.set_enforcement(god_risks_from_dec=self.next_id("DEC"))
+                self.commit(g, "B2: the key set, sdd.toml only", "sdd/sdd.toml")
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision, no override", hour="11")
+                self.commit(g, "B3: a plain row")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision, no override", "a plain decision, rewritten"), encoding="utf-8")
+                self.commit(g, "B4: the plain row edited", "sdd/records/decisions.md"); b4 = g("rev-parse", "HEAD")
+                code, out = push_of_c(b4)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md: commit {b4[:12]}, merged while the kit was off, changes or removes the line '\| {r} \|")
             g("reset", "-q", "--hard", start)
             for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
