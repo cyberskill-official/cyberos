@@ -1037,7 +1037,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
   });
   it("the subject id is text (ADR-016 point 1a): a record kind's subject named by anything but its id is refused, nothing stored", async () => {
     const before = await f.count(`god_acts`);
-    await expect(propose({ op: "create_package", codes: ["C-26"], kind: "projects", id: "/api/v1/cron/export", sha: "0".repeat(64), actor: holder }))
+    await expect(propose({ op: "hand_over_org_admin", codes: ["C-26"], kind: "users", id: "/api/v1/cron/export", sha: "0".repeat(64), actor: holder }))
       .rejects.toThrow(/a GOD act names a record of a declared kind by its id/);
     expect(await f.count(`god_acts`)).toBe(before);
     expect((await q<{ t: string }>(`select format_type(atttypid, atttypmod) as t from pg_attribute where attrelid = 'god_acts'::regclass and attname = 'subject_id'`))[0].t).toBe("text");

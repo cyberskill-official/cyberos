@@ -218,3 +218,62 @@ describe("an operation's status-form refusal inside an act (spec section 6 Appli
     });
   });
 });
+
+describe("an override is a GOD act with the statement (REQ-J05-04; T-GOD02-04a review rounds 1, H1, and 2, H-b, M-a, M-d)", () => {
+  /** A project whose approver holds GOD, and a ready revision of theirs: the override's subject. */
+  async function overrideCase() {
+    const p = await f.person("Override Holder");
+    await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [p, U.stephen]);
+    const { project, pkg } = await f.project(p);
+    const rev = await f.revision(pkg, p);
+    const digest = (await q<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [project]))[0].s;
+    const propose = (codes: string[], rule: string, subjectId: string = project) => rpc("propose_god_act", ["record_override", JSON.stringify(codes), "projects", subjectId,
+      digest, JSON.stringify({ p_rule: rule, p_subject_kind: "revision", p_subject_id: rev.id, p_subject_sha256: rev.sha, p_rationale: "by act" }), null, null, p, rid()]);
+    const overrides = async () => Number((await q<{ n: string }>(`select count(*) as n from overrides where subject_id = $1`, [rev.id]))[0].n);
+    return { p, project, rev, propose, overrides };
+  }
+  it("record_override called outside an applying act on its project is refused; proposed, nothing is recorded; approved, it is", async () => {
+    await withRollback(db, async () => {
+      const c = await overrideCase();
+      expect(await refused(() => rpc("record_override", [c.project, "C-11", "revision", c.rev.id, c.rev.sha, "direct", c.p, rid()])))
+        .toMatch(/^ERR_FORBIDDEN: \[god:statement_not_approved\] .*An override is recorded only by a GOD act on its project\.$/);
+      const r = await c.propose(["C-11"], "C-11");
+      expect(r).toMatchObject({ status: "proposed", statement: expect.any(String) });
+      expect(await c.overrides()).toBe(0);
+      const a = await rpc("approve_god_act", [r.act_id, r.statement_sha256, c.p, rid()]);
+      expect(a).toMatchObject({ status: "applied", result: { status: "recorded", rule_id: "C-11", subject_id: c.rev.id } });
+      expect((await q<{ e: string }>(`select operation as e from god_record where seq = $1`, [a.entry_seq]))[0].e).toBe("record_override");
+    });
+  });
+  it("an act stated for one rule records no override of another: the rule is among the act's codes (M-a)", async () => {
+    await withRollback(db, async () => {
+      const c = await overrideCase();
+      const r = await c.propose(["C-11"], "C-12");
+      expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, c.p, rid()])))
+        .toMatch(/^ERR_FORBIDDEN: \[god:statement_not_approved\] .*An override is recorded only by a GOD act on its project\.$/);
+      expect(await actState(r.act_id)).toBe("proposed");
+      expect(await c.overrides()).toBe(0);
+    });
+  });
+  it("record_override's own closed list still refuses a declared code that is no overridable process rule (M-d)", async () => {
+    await withRollback(db, async () => {
+      const c = await overrideCase();
+      const r = await c.propose(["core:not_owner"], "core:not_owner");   // a declared rule code, so the proposal stands
+      expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, c.p, rid()])))
+        .toBe("ERR_UNPROCESSABLE: rule core:not_owner is not an overridable process rule (C-32); integrity rules can never be overridden");
+      expect(await actState(r.act_id)).toBe("proposed");
+      expect(await c.overrides()).toBe(0);
+    });
+  });
+  it("a record's id named in capitals is stored in its canonical form, so the act's gate, its entry and the screens' filters agree (H-b)", async () => {
+    await withRollback(db, async () => {
+      const c = await overrideCase();
+      const r = await c.propose(["C-11"], "C-11", c.project.toUpperCase());
+      expect(r.subject_id).toBe(c.project);
+      expect((await q<{ s: string }>(`select subject_id as s from god_acts where id = $1`, [r.act_id]))[0].s).toBe(c.project);
+      const a = await rpc("approve_god_act", [r.act_id, r.statement_sha256, c.p, rid()]);
+      expect(a.result).toMatchObject({ status: "recorded" });
+      expect((await q<{ s: string }>(`select subject_id as s from god_record where seq = $1`, [a.entry_seq]))[0].s).toBe(c.project);
+    });
+  });
+});

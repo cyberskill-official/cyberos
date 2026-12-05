@@ -378,6 +378,9 @@ export const GOD_OPERATIONS = {
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
     undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
+  hand_over_org_admin: { fn: "hand_over_org_admin", subjectKind: "users", idArg: "p_to", change: "none",
+    effect: "Hands the organization owner's role to the person named as the subject.",
+    undo: "It is not undone by this act: the new owner hands the role over again, as a new record; this one stays." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -717,15 +720,15 @@ export const GOD_JOB_ROUTE_KIND = "job_route";
 export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 
 /** The functions granted to service_role that a route calls and no GOD act runs (revision v0.26.5, DEC-385 S2; T-GOD02-04a), by
- *  why: the act functions, the grant and revocation of GOD, the handover of who is S (S's alone, never set aside: DEC-370 B1), the
- *  read-only functions, the sign-in functions (each acts only for the person signing in), the functions that take no actor (the
- *  redemption of a pairing code and the server's own cloud and key functions, which act for no one), the connector functions (the
- *  device-token and the p_actor overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
+ *  why, as the row lists them: the act functions and create_direction_token, the grant and revocation of GOD (grant_god and
+ *  revoke_god leave god_operations()), the read-only functions, the sign-in functions (each acts only for the person signing in), the
+ *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result, mark_provider_key_invalid,
+ *  provider_key_secret and record_object_mirror, which take none either), the connector functions (the device-token and the p_actor
+ *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here, or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
   grant: ["grant_god", "revoke_god"],
-  owner: ["hand_over_org_admin"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",

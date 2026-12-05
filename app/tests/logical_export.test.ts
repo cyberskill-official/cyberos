@@ -75,9 +75,8 @@ async function populate(db: Db): Promise<{ project: string; liveCode: string; us
   const self = (await call(db, "god_subject_digest", ["users", U.stephen, U.stephen])).subject_sha256;
   const applied = await call(db, "propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, self, JSON.stringify({ p_on: true }), null, null, U.stephen, randomUUID()]);
   await call(db, "approve_god_act", [applied.act_id, applied.statement_sha256, U.stephen, randomUUID()]);
-  // the proposed act: S's own notice setting again (no act names another person's record since T-GOD02-04a review round 1)
-  const again = (await call(db, "god_subject_digest", ["users", U.stephen, U.stephen])).subject_sha256;
-  await call(db, "propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, again, JSON.stringify({ p_on: false }), null, null, U.stephen, randomUUID()]);
+  const demo = (await call(db, "god_subject_digest", ["users", U.demo, U.stephen])).subject_sha256;
+  await call(db, "propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.demo, demo, "{}", null, null, U.stephen, randomUUID()]);
   const agent = (await call(db, "register_service_identity", ["Export agent", U.stephen, false, "2099-01-01T00:00:00Z", "a".repeat(64), U.stephen, randomUUID()])).identity_id;
   await call(db, "create_direction_token", [agent, "session-1", "2099-01-01T00:00:00Z", "b".repeat(64), U.stephen, randomUUID()]);
   await db.query(`select record_mirror_parity($1)`, [JSON.stringify({ schema: "mirror-parity/1", parity: true, unresolved: 0, hash_cursor: null, started_at: "2026-10-22T00:00:00Z", finished_at: "2026-10-22T00:01:00Z" })]);

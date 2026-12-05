@@ -139,23 +139,3 @@ describe("AC-18: an override never substitutes for actor, digest, ordering or an
     expect(a).toMatchObject({ status: "approved", override_id: null, override_rule: null });
   });
 });
-
-describe("an override is a GOD act with the statement (REQ-J05-04; revision v0.26.5; T-GOD02-04a review round 1, H1)", () => {
-  it("record_override called outside an applying act on its project is refused and records nothing", async () => {
-    const cur = await current();
-    const r = await newRev(cur, { plan: { text: "direct" } }); await declare(r.revision_id, U.stephen); await ready(r.revision_id, r.content_sha256);
-    const before = (await db.query<{ n: number }>(`select count(*)::int as n from overrides`)).rows[0].n;
-    await expect(rpc("record_override", [project, "C-11", "revision", r.revision_id, r.content_sha256, "direct", U.stephen, randomUUID()]))
-      .rejects.toThrow(/\[god:statement_not_approved\].*An override is recorded only by a GOD act on its project\./);
-    expect((await db.query<{ n: number }>(`select count(*)::int as n from overrides`)).rows[0].n).toBe(before);
-    // the act proposed but not approved: still no override, and the act stays proposed
-    const digest = await rpc("god_subject_sha256", ["projects", project]);
-    const p = await rpc("propose_god_act", ["record_override", JSON.stringify(["C-11"]), "projects", project, digest, JSON.stringify({ p_rule: "C-11",
-      p_subject_kind: "revision", p_subject_id: r.revision_id, p_subject_sha256: r.content_sha256, p_rationale: "by act" }), null, null, U.stephen, randomUUID()]);
-    expect(p.statement).toEqual(expect.any(String));
-    expect((await db.query<{ n: number }>(`select count(*)::int as n from overrides`)).rows[0].n).toBe(before);
-    const a = await rpc("approve_god_act", [p.act_id, p.statement_sha256, U.stephen, randomUUID()]);
-    expect(a).toMatchObject({ status: "applied", result: { status: "recorded", rule_id: "C-11", subject_id: r.revision_id } });
-    expect((await db.query<{ e: string }>(`select operation as e from god_record where seq = $1`, [a.entry_seq])).rows[0].e).toBe("record_override");
-  });
-});

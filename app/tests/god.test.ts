@@ -80,8 +80,10 @@ describe("AC-34 recorded and visible, never silent", () => {
     const o = await override("C-11", rev.content_sha256, U.stephen, req);
     expect(o.status).toBe("recorded"); id = o.override_id;
     const again = await override("C-11", rev.content_sha256, U.stephen, req);
-    expect(again).toMatchObject({ status: "applied" });      // C-14: the retried approval replays (its logged answer has no result)
-    expect((await db.query<{ n: number }>(`select count(*)::int as n from overrides where subject_id = $1`, [rev.revision_id])).rows[0].n).toBe(1);   // retries manufacture nothing
+    // C-14: retries manufacture nothing. The retried approval replays its logged answer, which carries no operation result, so the
+    // override is looked up by its subject: still the one, the same id
+    expect(again).toMatchObject({ status: "applied" });
+    expect((await db.query<{ id: string }>(`select id from overrides where subject_id = $1`, [rev.revision_id])).rows.map((r) => r.id)).toEqual([id]);
     const row = (await db.query<any>(`select rule_id, subject_kind, subject_id, subject_sha256, actor_id, rationale, created_at from overrides where id = $1`, [id])).rows[0];
     expect(row).toMatchObject({ rule_id: "C-11", subject_kind: "revision", subject_id: rev.revision_id, subject_sha256: rev.content_sha256, actor_id: U.stephen, rationale: "UI-pass: exercising the override path" });
     expect(row.created_at).toBeTruthy();

@@ -6,10 +6,12 @@
 // unattended, applied at once under the standing statement with the organization owner as approver of record. 403
 // `not_god_holder` for anyone without GOD; 403 `direction_missing` for an agent not marked unattended without a valid token for its
 // session; 403 with the code itself for a rule no act sets aside (`not_owner`, `statement_not_approved`, `god_record_append_only`);
-// 412 when the subject digest is not the record's now; 422 for an undeclared operation, rule code or argument.
+// 412 when the subject digest is not the record's now; 422 for an undeclared operation, rule code or argument. subjectId is a
+// record's id, the installation's fixed id, or for subjectKind job_route the route's path (T-GOD02-04a review round 2, M-b).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
+import { GOD_JOB_ROUTE_KIND } from "@/domain/god";
 import { proposeGodAct } from "@/domain/godActs";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../_lib";
@@ -26,7 +28,8 @@ export const POST = (req: Request) => handle(req, async () => {
   if (b.args !== undefined && (typeof b.args !== "object" || b.args === null || Array.isArray(b.args))) throw new DomainError("UNPROCESSABLE", "args must be an object");
   const r = await proposeGodAct(transitionClient(), {
     operation: text(b.operation, "operation"), ruleCodes: b.ruleCodes as string[], subjectKind: text(b.subjectKind, "subjectKind"),
-    subjectId: requireUuid(b.subjectId, "subjectId"), subjectSha256: text(b.subjectSha256, "subjectSha256"),
+    // a job route is named by its path; any other subject by its id (T-GOD02-04a review round 2, M-b)
+    subjectId: b.subjectKind === GOD_JOB_ROUTE_KIND ? text(b.subjectId, "subjectId") : requireUuid(b.subjectId, "subjectId"), subjectSha256: text(b.subjectSha256, "subjectSha256"),
     args: (b.args ?? {}) as Record<string, unknown>, directionToken: optional(b.directionToken, "directionToken"),
     sessionId: optional(b.sessionId, "sessionId"), actorId, requestId: requireUuid(b.requestId, "requestId") });
   return NextResponse.json(r, { status: r.status === "proposed" ? 201 : 200, headers: { "cache-control": "no-store" } });

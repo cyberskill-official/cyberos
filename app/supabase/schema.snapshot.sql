@@ -6711,6 +6711,9 @@ AS $function$
     ('god_delete', 'god_delete', null, 'p_id', 'p_kind', 'delete',
      'Deletes the subject record and every record listed below that depends on it.',
      'It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act.'),
+    ('hand_over_org_admin', 'hand_over_org_admin', 'users', 'p_to', null, 'none',
+     'Hands the organization owner''s role to the person named as the subject.',
+     'It is not undone by this act: the new owner hands the role over again, as a new record; this one stays.'),
     ('import_project_archive', 'import_project_archive', 'projects', 'p_project', null, 'none',
      'Imports the archive below into the project named as the subject, mapping the people as given.',
      'It cannot be undone in the application: the record it adds is never changed or deleted, and stays.'),
@@ -7265,22 +7268,34 @@ $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_statement_label(p_user uuid)
 
 -- god_subject_digest
-CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id uuid, p_actor uuid)
+CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text DEFAULT NULL::text, p_args jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v text;
+declare v text; v_id text := p_id; op record;
 begin
   if p_actor is null or not is_current_god(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
-  v := god_subject_sha256(p_kind, p_id);
+  if p_kind = 'installation' then
+    select * into op from god_operations() o where o.name = p_operation and o.subject_kind = 'installation';
+    if not found then
+      raise exception 'ERR_UNPROCESSABLE: the installation''s digest is that of an operation''s input: name an operation on the installation' using errcode = 'P0001';
+    end if;
+    if p_args is not null and jsonb_typeof(p_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: the arguments are an object' using errcode = 'P0001'; end if;
+    v := god_act_subject_sha256(p_kind, p_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb)));
+  elsif p_kind = 'job_route' then
+    v := god_act_subject_sha256(p_kind, p_id, null);
+  else
+    v_id := try_uuid(p_id)::text;
+    v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;
+  end if;
   if v is null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  return jsonb_build_object('subject_kind', p_kind, 'subject_id', p_id, 'subject_sha256', v);
+  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v);
 end $function$;
-GRANT EXECUTE ON FUNCTION public.god_subject_digest(p_kind text, p_id uuid, p_actor uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text, p_args jsonb) TO service_role;
 
 -- god_subject_project
 CREATE OR REPLACE FUNCTION public.god_subject_project(p_kind text, p_id text)
@@ -9398,6 +9413,9 @@ declare v_resp jsonb; op record; v_codes text[]; c text; v_never text; v_args js
 begin
   perform set_config('cyberos.god_act_fn', 'propose_god_act', true);   -- the act function of this transaction (N6, P3)
   v_resp := replay(p_request_id, 'propose_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
+  -- a record's id in its canonical form (lowercase, hyphenated), so the act, its entry and every comparison with an id read from a
+  -- table agree (review round 2, H-b); a job route's path and the installation's id stay as named
+  if v_table then p_subject_id := coalesce(try_uuid(p_subject_id)::text, p_subject_id); end if;
   if p_actor is null or not is_current_god(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
   end if;
@@ -10279,10 +10297,11 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'record_override', p_actor); if v_resp is not null then return v_resp; end if;
   -- an override is a GOD act with the statement (REQ-J05-04; revision v0.26.5): only inside the act applying in this transaction
-  -- that runs record_override on this project, never called on its own
+  -- that runs record_override on this project, never called on its own, and that names the rule overridden among its rule codes, so
+  -- an act stated for one rule records no override of another (review round 2, M-a)
   if not exists (select 1 from god_acts a where a.id = try_uuid(nullif(current_setting('cyberos.god_act', true), '')) and a.state = 'applying'
                     and a.applying_txid = txid_current() and a.operation = 'record_override' and a.subject_kind = 'projects'
-                    and a.subject_id = p_project::text) then
+                    and a.subject_id = p_project::text and p_rule = any(a.rule_codes)) then
     raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. An override is recorded only by a GOD act on its project.' using errcode = 'P0001';
   end if;
   if not is_current_god(p_actor) then raise exception 'ERR_FORBIDDEN: not a current GOD holder' using errcode = 'P0001'; end if;

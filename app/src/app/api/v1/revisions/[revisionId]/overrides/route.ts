@@ -1,8 +1,10 @@
-// POST /api/v1/revisions/:id/overrides {projectId, rule, subjectSha256, rationale, requestId} — a current GOD holder records an
-// override of a process rule on this exact revision (REQ-J05-04; AC-34 visible, AC-35 refusals). 403 unless G; 404 not a member.
-// Since T-GOD02-04a (revision v0.26.5; review round 1, H1) the override is a GOD act with the statement: this route proposes the
-// act (operation record_override on the project, the rule as its code) and answers 201 with the statement and its digest; the
-// override is recorded when the act's approver approves it (POST /api/v1/god/acts/:id/approval).
+// POST /api/v1/revisions/:id/overrides {projectId, rule, subjectSha256, rationale, requestId} — a current GOD holder proposes an
+// override of a process rule on this exact revision (REQ-J05-04; AC-34 visible, AC-35 refusals). Since T-GOD02-04a (revision v0.26.5;
+// review rounds 1, H1, and 2, L-a) the override is a GOD act with the statement: this route proposes the act (operation
+// record_override on the project, the rule as its code) and answers 201 proposed, with the statement and its digest; nothing is
+// recorded yet. 403 not a current GOD holder · 412 the project changed since its digest was read · 422 integrity rule or empty
+// rationale. The override is recorded when the act's approver approves the statement (POST /api/v1/god/acts/:id/approval), which
+// answers 404 for a holder not a member of the project or a subject not in it, 412 for a digest that no longer matches the subject.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireText, requireUuid } from "@/domain/membership";

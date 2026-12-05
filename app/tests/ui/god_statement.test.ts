@@ -62,10 +62,8 @@ const RULE_IDS = /\b(?:C|DEC|AC|U|D|F|J|T|PRG|ADR|LSN|SPEC|REV)-\d[\w-]*|\bREQ-[
 
 beforeAll(async () => {
   await boot(); as(U.stephen);
-  // an act on the holder's own record: no act changes a person's record any more (grant_god in T-GOD02-04a, admit_user and
-  // hand_over_org_admin in its review round 1, H3 and the owner-record guard), so the users subject is the holder's own notice setting
-  const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.stephen])).rows[0].s;
-  act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, sub, JSON.stringify({ p_on: true }), null, null, U.stephen, randomUUID()]);
+  const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.demo])).rows[0].s;
+  act = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.demo, sub, "{}", null, null, U.stephen, randomUUID()]);
 }, 120_000);
 
 describe("the statement screen (PGlite)", () => {
@@ -121,12 +119,11 @@ describe("the statement screen (PGlite)", () => {
       await setName(U.demo, names.member); await setName(U.stephen, names.holder); await setName(U.outsider, names.person);
       const psub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [state.project])).rows[0].s;
       const d = await rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), "projects", state.project, psub, "{}", null, null, U.stephen, randomUUID()]);
-      // the person the subject is: the holder's own record (the only users subject an act names since T-GOD02-04a review round 1)
-      const usub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.stephen])).rows[0].s;
-      const g = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, usub, JSON.stringify({ p_on: true }), null, null, U.stephen, randomUUID()]);
+      const usub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;
+      const g = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.outsider, usub, "{}", null, null, U.stephen, randomUUID()]);
       other = g.act_id;
       // the holder's name too, read live by the view for the Who acts panel, so the page is read before the names go back
-      for (const [act, inside] of [[d, [names.project, names.member, names.holder]], [g, [names.holder]]] as const) {
+      for (const [act, inside] of [[d, [names.project, names.member, names.holder]], [g, [names.person, names.holder]]] as const) {
         expect(statementSections(act.statement).missing).toEqual([]);
         const html = unescape(await page(act.act_id));
         for (const n of inside) expect(html).toContain(span(n));
@@ -222,8 +219,8 @@ describe("the statement screen (PGlite)", () => {
   });
 
   it("reads the state back: after the act is cancelled it says so and offers no control", async () => {
-    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.stephen])).rows[0].s;
-    const other = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, sub, JSON.stringify({ p_on: false }), null, null, U.stephen, randomUUID()]);
+    const sub = (await state.db!.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;
+    const other = await rpc("propose_god_act", ["hand_over_org_admin", JSON.stringify(["C-26"]), "users", U.outsider, sub, "{}", null, null, U.stephen, randomUUID()]);
     await rpc("cancel_god_act", [other.act_id, U.stephen, randomUUID()]);
     const html = await page(other.act_id);
     expect(html).toContain(`data-act-state="cancelled"`);

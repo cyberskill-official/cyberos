@@ -124,7 +124,7 @@ export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, a
 export const ADMISSION_END_REFUSALS = {
   "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   "not-admitted": "That person is not admitted; nothing to end",
-  owner: "That person is the organization owner; hand over the role first",
+  // the organization owner's own admission is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3): no reason here
   approver: "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
   "evidence-reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
 } as const;
