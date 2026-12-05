@@ -20,6 +20,8 @@ import { ADMISSION_END_REFUSALS, admissionEndMessage, type AdmissionEndRefusal }
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { refusalSentence, refusalDetail, refusal, Plain, plain } from "@/ui/refusal";
+import { TEAM_CODES, teamClears } from "@/domain/team";
+import { GOD_CODES, type GodCode } from "@/domain/god";
 import { requireKind } from "@/domain/exports";
 import ProjectPage from "@/app/projects/[projectId]/page";
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
@@ -165,13 +167,13 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(refusalSentence(r(403, "FORBIDDEN", "only the requester cancels its request")))
       .toBe("Only the requester cancels its request; ask someone whose role allows it if this needs doing.");
     // every end-of-admission refusal, in each SDD state, carries one remedy: its own where it names one, otherwise the code's
-    // (not-owner and not-admitted name none), never both (review round 4, L-1)
-    const generic: Partial<Record<AdmissionEndRefusal, string>> = { "not-owner": "; ask someone whose role allows it if this needs doing",
+    // (core:not_owner and not-admitted name none), never both (review round 4, L-1); the declared core sentence ends with its period
+    const generic: Partial<Record<AdmissionEndRefusal, string>> = { "core:not_owner": "; ask someone whose role allows it if this needs doing",
       "not-admitted": "; reload the page, check what changed and try again" };
     for (const reason of Object.keys(ADMISSION_END_REFUSALS) as AdmissionEndRefusal[]) for (const sdd of ["on", "off", null] as const) {
       const msg = admissionEndMessage(reason, sdd);
-      expect(refusalSentence(r(reason === "not-owner" ? 403 : 409, reason === "not-owner" ? "FORBIDDEN" : "CONFLICT", msg)), `${reason} ${sdd}`)
-        .toBe(`${msg}${generic[reason] ?? ""}.`);
+      expect(refusalSentence(r(reason === "core:not_owner" ? 403 : 409, reason === "core:not_owner" ? "FORBIDDEN" : "CONFLICT", msg)), `${reason} ${sdd}`)
+        .toBe(`${msg.replace(/\.$/, "")}${generic[reason] ?? ""}.`);
     }
     expect(admissionEndMessage("evidence-reviewer", "off"))
       .toBe("That person is the current evidence reviewer of a project; switch SDD on, on the Organization screen's Modules tab, then designate a replacement");
@@ -201,6 +203,53 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(html).toMatch(/<details>[\s\S]*CONFLICT \(409\): review required[\s\S]*\(C-11\)[\s\S]*<\/details>/);
   });
 
+  it("a declared rule code in a message ([core:], [god:], [module:], [team:]) goes to the detail, never the sentence (review round 1)", () => {
+    expect(plain("[core:not_owner] Only the organization owner does this.")).toEqual({ text: "Only the organization owner does this.", refs: ["core:not_owner"] });
+    expect(plain("[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.").refs).toEqual(["god:not_owner"]);
+    expect(plain("[module:not_owner] Only the organization owner switches a module on or off.").text).toBe("Only the organization owner switches a module on or off.");
+    expect(plain("[module:sdd:off] SDD is off.").refs).toEqual(["module:sdd:off"]);
+    expect(plain("[team:not_owner] Only S.").refs).toEqual(["team:not_owner"]);
+    // the answers as the routes send them, each reason as the route sets it (tests/api/god_grants.test.ts): a god or core refusal
+    // whose reason shares the name not_owner with a team code reads its own message, never the team's sentence (review round 2, L-c)
+    const answer = (reason: string, message: string) => ({ ok: false, status: 403, data: { error: "FORBIDDEN", reason, message } });
+    const ASK = "; ask someone whose role allows it if this needs doing.";
+    const cases: Array<[string, string, string]> = [
+      ["not_owner", "[god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.",
+        `Only the organization owner grants or revokes the override right, also not by an override act${ASK}`],
+      ["core:not_owner", "[core:not_owner] Only the organization owner does this.", `Only the organization owner does this${ASK}`],
+      ["core:not_admitted", "[core:not_admitted] Only an admitted person does this.", `Only an admitted person does this${ASK}`],
+      ["not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`, `${TEAM_CODES.not_owner.sentence} ${teamClears("not_owner", `[team:not_owner] ${TEAM_CODES.not_owner.sentence}`)}`],
+    ];
+    for (const [reason, message, shown] of cases) {
+      expect(refusalSentence(answer(reason, message)), message).toBe(shown);
+      expect(refusalDetail(answer(reason, message)), message).toContain(message);
+    }
+  });
+  it("every GOD refusal sentence and remedy reads plainly: the override right, an override act, the override record (review round 2, L-b)", () => {
+    const plainly: Record<GodCode, [string, string]> = {
+      god_record_append_only: ["An override record entry is never changed or deleted, also not by an override act.", "Nobody: a correction is a new entry that cites the entry it corrects."],
+      not_owner: ["Only the organization owner grants or revokes the override right, also not by an override act.", "The organization owner, on the Organization screen."],
+      standing_statement_missing: ["A grant of the override right to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
+        "The organization owner approves the standing statement with the grant."],
+      statement_not_approved: ["An override act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.", "The act's approver approves the statement as it was shown."],
+      statement_stale: ["The statement no longer describes the act: the holding, the subject or what the statement lists changed after it was stated.", "The holder proposes the act again, and its approver approves the new statement."],
+      not_god_holder: ["Only a current override-right holder proposes an override act.", "The organization owner grants the override right first."],
+      direction_missing: [GOD_CODES.direction_missing.sentence, GOD_CODES.direction_missing.clears],
+      credential_expired: [GOD_CODES.credential_expired.sentence, GOD_CODES.credential_expired.clears],
+      act_not_usable: ["This override act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current override-right holder.",
+        GOD_CODES.act_not_usable.clears],   // revision v0.26.2
+    };
+    for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
+      expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);
+    }
+    // each `also` sentence and its remedy read plainly too (review round 10, A-L3)
+    const [inside] = GOD_CODES.act_not_usable.also;
+    expect(plain(`[god:act_not_usable] ${inside.sentence}`)).toEqual({ text: "This override act cannot be used here: it is used inside another override act's work.", refs: ["god:act_not_usable"] });
+    expect(plain(inside.clears).text).toBe("Nobody at the screen: the code that calls the act calls it outside another override act's work.");
+    // grant_god's refusal of the statement with a person's grant (0147; review round 3, L1)
+    expect(plain("the standing statement goes with a grant to an agent or service identity; a person is granted GOD without it").text)
+      .toBe("the standing statement goes with a grant to an agent or service identity; a person is granted the override right without it");
+  });
   it("plain() moves only the SDD process's own ids; a package's criterion ids stay as written", () => {
     expect(plain("criterion C-1 has no task; see D-2 and U-3")).toEqual({ text: "criterion C-1 has no task; see D-2 and U-3", refs: [] });
     expect(plain("criteria AC-1 and C-7 (AC-1, C-2) are not covered").text).toBe("criteria AC-1 and C-7 (AC-1, C-2) are not covered");

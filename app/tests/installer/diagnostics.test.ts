@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
 import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from "../../installer/diagnostics.mjs";
+import { receiptBytes, receiptPath } from "../../installer/god-anchor.mjs";
 import { configDigest } from "../../installer/report.mjs";
 import { readOnly } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
@@ -22,6 +23,87 @@ const run = async (db: Awaited<ReturnType<typeof installed>>) =>
     signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" } }));
 
 describe("diagnostics on an installation (REQ-DIST-08)", () => {
+  // T-GOD02-06 (REQ-GOD-07; ADR-016 point 5): the GOD record's chain against the anchor, the check the nightly job runs; each tamper
+  // on its own installation, so each is found alone and named by its own first bad entry (review round 1, M3)
+  const identity = "0123456789abcdef";
+  const godDiagnose = (db: Awaited<ReturnType<typeof installed>>, godStore?: { list(prefix: string): AsyncIterable<{ path: string }>; read(path: string): Promise<Uint8Array | null> }) =>
+    readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
+      values: { ...values(), FIRST_OWNER_EMAIL: OWNER }, signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" }, ...(godStore ? { godStore, godIdentity: identity } : {}) }));
+  /** The manifest's tables for a backup `id` made now, as the export writes them: the god_record file, the record's own rows in every
+   *  column's text form, put into the store (a backup whose own copy cannot be read warns backup_not_chain; review round 2 of v0.26.4,
+   *  M-1). */
+  const godTables = async (db: Awaited<ReturnType<typeof installed>>, id: string, put: (path: string, bytes: Uint8Array) => void) => {
+    const t = (await db.query<{ t: { columns: Array<{ name: string }>; rows: Array<Array<string | null>> } }>(
+      `select t from jsonb_array_elements(export_snapshot() -> 'tables') t where t ->> 'name' = 'god_record'`)).rows[0].t;
+    const file = new TextEncoder().encode(t.rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    put(`exports/${identity}/${id}/tables/god_record.ndjson`, file);
+    return [{ name: "god_record", file: "tables/god_record.ndjson", columns: t.columns, rows: t.rows.length, sha256: createHash("sha256").update(file).digest("hex") }];
+  };
+  /** An installation with four GOD record entries and a store whose one backup records its head and its own copy of the record. */
+  const godInstallation = async () => {
+    const db = await installed();
+    await seed(db);
+    for (let i = 0; i < 4; i++) await db.query(`select append_god_entry('grant', jsonb_build_object('holder_id', gen_random_uuid()::text, 'holder_kind', 'person'))`);
+    const head = (await db.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0];
+    const files = new Map<string, Uint8Array>();
+    const tables = await godTables(db, "20260101T000000000Z", (p, b) => files.set(p, b));
+    files.set(`exports/${identity}/20260101T000000000Z/manifest.json`,
+      new TextEncoder().encode(JSON.stringify({ tables, god_record: { head: { seq: Number(head.seq), entry_sha256: head.entry_sha256 } } })));
+    const godStore = { async *list(prefix: string) { for (const path of [...files.keys()].sort()) if (path.startsWith(prefix)) yield { path }; },
+      read: async (p: string) => files.get(p) ?? null };
+    return { db, godStore };
+  };
+  const tamper = (db: Awaited<ReturnType<typeof installed>>, change: string) =>
+    db.exec(`alter table god_record disable trigger god_record_no_change; ${change}; alter table god_record enable always trigger god_record_no_change;`);
+  it("checks the GOD record: verified from the first entry without a store, and against the backup's head with one", async () => {
+    const { db, godStore } = await godInstallation();
+    const ok = await godDiagnose(db);
+    expect(ok.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: true, detail: expect.stringMatching(/^verified from the first entry: 4 entries; no backup store given/) });
+    expect(ok.god_record).toMatchObject({ ok: true, head_seq: 4, anchor_source: "none", first_bad_seq: null });
+    const anchored = await godDiagnose(db, godStore);
+    expect(anchored.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: true, detail: `verified: 4 entries, against the backup ${identity}/20260101T000000000Z (entry 4)` });
+  });
+  for (const [what, change, first] of [["an altered entry", `update god_record set holder_kind = 'service' where seq = 2`, 2],
+    ["a removed middle entry", `delete from god_record where seq = 3`, 3], ["the newest two entries removed", `delete from god_record where seq > 2`, 3]] as const)
+    it(`${what}: reported by the number of the first bad entry, against the backup's head`, async () => {
+      const { db, godStore } = await godInstallation();
+      await tamper(db, change);
+      const bad = await godDiagnose(db, godStore);
+      expect(bad.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false, detail: expect.stringMatching(new RegExp(`^the chain is broken at entry ${first} \\(an entry changed, removed or missing`)) });
+      expect(bad.god_record).toMatchObject({ ok: false, anchor_source: "backup", anchor_seq: 4, backup: `${identity}/20260101T000000000Z`, first_bad_seq: first, reason: "chain" });
+    });
+  // review round 4, M2: the diagnostics raise retention_pinned as the nightly job does (the reviewer's P5 state, with the retention's
+  // default settings): restores each citing the then-newest backup, more than four of those backups kept only for that
+  it("more than four backups kept only because a restore entry cites them: retention_pinned, as the nightly job raises it", async () => {
+    const db = await installed();
+    await seed(db);
+    for (let i = 0; i < 4; i++) await db.query(`select append_god_entry('grant', jsonb_build_object('holder_id', gen_random_uuid()::text, 'holder_kind', 'person'))`);
+    const files = new Map<string, Uint8Array>();
+    const headNow = async () => { const h = (await db.query<{ seq: string; entry_sha256: string }>(`select seq, entry_sha256 from god_record_head()`)).rows[0]; return { seq: Number(h.seq), entry_sha256: h.entry_sha256 }; };
+    const restores: Array<{ seq: number; entry_sha256: string }> = [];
+    const backup = async (d: number) => {
+      const id = `2026${String(Math.floor((d - 1) / 28) + 1).padStart(2, "0")}${String(((d - 1) % 28) + 1).padStart(2, "0")}T000000000Z`;
+      const tables = await godTables(db, id, (p, b) => files.set(p, b));
+      const bytes = new TextEncoder().encode(JSON.stringify({ export_id: id, tables, god_record: { head: await headNow(), restores } }));
+      files.set(`exports/${identity}/${id}/manifest.json`, bytes);
+      return { name: `${identity}/${id}`, sha256: createHash("sha256").update(bytes).digest("hex") };
+    };
+    for (let d = 1; d <= 5; d++) {   // each restore cites the newest backup, whose head is the record's
+      const b = await backup(d); const h = await headNow();
+      await db.query(`select record_god_restore($1, $2, $3, $4)`, [b.name, b.sha256, h.seq, h.entry_sha256]);
+      const r = await headNow(); restores.push(r);
+      // each restore confirmed by its receipt, with no manifest copy beside it, so the cited backups stay pinned (reading 11)
+      files.set(receiptPath(identity, r.seq, r.entry_sha256), receiptBytes({ seq: r.seq, entry_sha256: r.entry_sha256, backup: b.name,
+        manifest_sha256: b.sha256, source_identity: null, identity }));
+    }
+    for (let d = 6; d <= 55; d++) await backup(d);   // 48 half-hourly and 30 daily kept: the five cited backups only for the restores
+    const godStore = { async *list(prefix: string) { for (const path of [...files.keys()].sort()) if (path.startsWith(prefix)) yield { path }; },
+      read: async (path: string) => files.get(path) ?? null };
+    const d = await godDiagnose(db, godStore);
+    expect(d.god_record).toMatchObject({ ok: true, first_bad_seq: null, warnings: [{ reason: "retention_pinned", count: 5 }] });
+    expect(d.checks.find((c) => c.name === "GOD record")).toMatchObject({ ok: false,
+      detail: expect.stringMatching(/^retention_pinned: 5 backups are kept only because a restore entry lacking its receipt or manifest copy cites them \(more than 4\): entry \d+ /) });
+  });
   it("a fresh installation: every check passes and no inference profile is enabled", async () => {
     const d = await run(await installed());
     expect(d.format).toBe(DIAGNOSTICS_FORMAT);

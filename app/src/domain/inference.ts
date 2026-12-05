@@ -46,13 +46,19 @@ export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: 
 export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "cap" ? 402 : 423);
 
 /** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or
- *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. */
+ *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. A claim's holder is a
+ *  workstation, a service identity as its own connector, or the server (revision v0.26.2, migration 0147): `held_by` names it while
+ *  claimed, `waiting_for` names who will take a queued job, and `identity` names the identity a job belongs to or is held by (an
+ *  identity's queued local job waits for that identity, never for a workstation). */
+export const JOB_CLAIMANTS = ["workstation", "identity", "server"] as const;
+export type JobClaimant = (typeof JOB_CLAIMANTS)[number];
 export type JobView = {   // reason: the refusal reason for refused, the failure reason for failed, plain text otherwise
   job_id: string; status: JobStatus; state: "waiting" | "unavailable" | "running" | "completed" | "failed" | "expired" | "cancelled" | "refused";
   reason: string | null; failure: { reason: string; detail: string } | null; attempts: number;
-  availability: Array<{ at: string; event: "lease_lapsed" | "expired_waiting" | "expired_running"; device_id?: string; detail: string }>;
+  availability: Array<{ at: string; event: "lease_lapsed" | "expired_waiting" | "expired_running"; device_id?: string | null; identity_id?: string; detail: string }>;
   expires_at: string | null; proposal_id: string | null; stale_draft: boolean | null; assurance_tier: string | null;
   workstation: { paired_devices: number; last_seen_at: string | null; connected: boolean }; manual_work_available: true;
+  held_by?: JobClaimant | null; waiting_for?: JobClaimant | null; identity?: { identity_id: string; name: string } | null;
 };
 export const jobView = (db: SupabaseClient, jobId: string, actorId: string) => call<JobView>(db, "inference_job_view", { p_job: jobId, p_actor: actorId });
 export const cancelJob = (db: SupabaseClient, jobId: string, actorId: string, requestId: string) =>

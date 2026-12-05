@@ -1,5 +1,7 @@
 // GET /api/v1/health — public health probe for an uptime monitor (T-PLAN02-08; plan section 3.2; runbook section 1): 200 when
-// the app, the database and Supabase Auth answer, 503 otherwise. The body names each check's ok/fail and the time only; it
+// the app, the database and Supabase Auth answer, 503 otherwise. Its `scheduler_secret` check (revision v0.26.2; ADR-016 point
+// 1a) fails, and the probe answers 503, when CRON_SECRET is shorter than 16 characters or starts with the service credential's
+// prefix, and is left out when none is set; it never names the value. The body names each check's ok/fail and the time only; it
 // never alerts (anyone may call it): the scheduled /api/v1/ops/health-check does. Security headers come from the middleware.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

@@ -5,7 +5,8 @@
 // entry; help reads the terms from here (src/ui/help.ts). The database's switchable ids (migration 0143) are tested equal to this
 // file (tests/modules_switch.test.ts, T-MOD01-02); its declared record kinds, its record-kind triggers and its core writers'
 // table (migration 0144) too (tests/db/module_record_guard.test.ts, T-MOD01-03); its event kinds, stream readers and module ids
-// in the stream (migration 0145) too (tests/module_events.test.ts, tests/module_events_reader.test.ts, T-MOD01-05). The guard at
+// in the stream (migration 0145) too (tests/module_events.test.ts, tests/module_events_reader.test.ts, T-MOD01-05), and the core's
+// god_record_entry (migration 0146) too (tests/god_record.test.ts, T-GOD02-01). The guard at
 // every entry reads this file: the route wrapper (app/src/app/api/_lib.ts), the page loader (screenOff and offered in
 // app/src/ui/load.ts) and the job routes.
 //
@@ -29,6 +30,14 @@ export const moduleOffCode = (id: string) => `[module:${id}:off]`;
 export const MODULE_CODE_TEXT = {
   not_owner: { sentence: "Only the organization owner switches a module on or off.", clears: "The organization owner, on the Organization screen's Modules tab." },
 } as const satisfies Partial<Record<ModuleCode, { sentence: string; clears: string }>>;
+/** Each module refusal's plain sentence, as the database writes it after its code (migrations 0143 to 0145; module_off's in lower
+ *  case before a semicolon): the rule
+ *  code's sentence in god.ts (GOD_RULE_CODES, `module:<code>`), which a GOD act's statement shows (REQ-GOD-04, REQ-GOD-05). */
+export const MODULE_REFUSAL_SENTENCES = {
+  module_off: "This module is off on this installation.",
+  not_owner: MODULE_CODE_TEXT.not_owner.sentence,
+  stream_not_permitted: "The module declaration permits this reader to read no module's events.",
+} as const satisfies Record<ModuleCode, string>;
 /** A module as people read it: its name, and its name spelled out where it has one (REQ-MOD-10). */
 export const moduleLabel = (m: Pick<ModuleEntry, "name" | "fullName">) => (m.fullName ? `${m.name} (${m.fullName})` : m.name);
 /** The module-off statement (spec §13 "Module off", REQ-MOD-04): the module, that it is off, and that the organization owner
@@ -103,19 +112,21 @@ const CORE: ModuleEntry = {
   id: "core", name: "Core", switchable: false,
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
-  screens: ["/", "/admin", "/help"],
+  screens: ["/", "/admin", "/help", "/god/*"],   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
   operations: [
     "/auth/*",
     "/api/v1/admin/users/*",            // admission and its end
     "/api/v1/admin/owner/*",            // the owner's handover and recovery
     "/api/v1/admin/god/*",              // GOD grants and revocations
+    "/api/v1/admin/identities/*",       // service identities: registration, credential rotation, retirement (REQ-GOD-02)
+    "/api/v1/god/*",                    // GOD acts, their statement, approval and cancellation, and direction tokens (REQ-GOD-04, REQ-GOD-09); the GOD record, its export and a project's entries (REQ-GOD-08)
     "/api/v1/admin/maintenance",
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
   ],
-  // the backup (D-025) and the health check
-  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check"],
+  // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
+  jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
   recordKinds: [
     "users", "org_admins", "god_holders", "installation_settings", "installation_decisions", "shell_handovers", "maintenance_windows",
     "org_policy", "profiles", "profile_enablements", "request_log", "export_runs", "export_files", "objects", "object_mirror_log",
@@ -126,8 +137,16 @@ const CORE: ModuleEntry = {
     "module_switches",                  // the switch's history (migration 0143)
     "module_record_kinds", "module_core_writers",   // the declaration's mirror in the database (migration 0144)
     "module_events",                    // the stream (migration 0145; ADR-015 point 1)
+    "god_record",                       // the GOD record, append-only and chained (migration 0146; ADR-016 point 5)
+    "service_identities", "service_credentials",   // service identities and their credentials (migration 0147; ADR-016 point 1)
+    "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
   ],
-  eventKinds: [{ kind: "module_switched", source: { fn: "set_module_state" } }],
+  eventKinds: [
+    { kind: "module_switched", source: { fn: "set_module_state" } },
+    // each GOD record entry, published by its one writer (migration 0146; ADR-015 point 2, ADR-016 point 5; T-GOD02-01): its
+    // subject the entry's id, its digest the entry's entry_sha256, its actor the entry's approver, else its holder
+    { kind: "god_record_entry", source: { fn: "append_god_entry" } },
+  ],
   streamReaders: [],
   terms: [],                           // every glossary term is SDD's (REQ-MOD-02); the roles part of help's frame is the core's
   coreWriters: [

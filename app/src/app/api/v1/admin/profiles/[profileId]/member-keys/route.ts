@@ -1,6 +1,6 @@
 // POST /api/v1/admin/profiles/:id/member-keys {allowed, statementSha256?, requestId} — S allows member keys for one cloud profile, after
 // reading the statement about members' own provider accounts (its SHA-256 as shown), or withdraws them, which removes every member
-// key of that profile in the same change (T-KEYS01-02; REQ-KEY-02, AC-KEY-01, AC-74; DEC-300). 200 · 403 not_owner · 404 · 422.
+// key of that profile in the same change (T-KEYS01-02; REQ-KEY-02, AC-KEY-01, AC-74; DEC-300). 200 · 403 `core:not_owner` · 404 · 422.
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
 import { keyAnswer, setMemberKeys } from "@/domain/keys";

@@ -12,12 +12,16 @@
 // secret or token, a window left open, a killed function, a removed cron). One indexed read (ops_freshness); when nothing in the
 // environment expects an export and that read fails, the check is left out (the database check reports the failure); the body
 // still names only ok/fail.
+// The scheduler's secret (revision v0.26.2; ADR-016 point 1a): the `scheduler_secret` check fails when CRON_SECRET is shorter than
+// 16 characters or starts with a service credential's prefix (cronAuthorized then authorizes nothing, so every job route answers
+// 401 and no job runs), and is left out when none is set, so an installation without a scheduler stays healthy. It never names the
+// value; the public /api/v1/health shows it, so an operator sees a secret the scheduled probe itself could never report.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Alert } from "./alerts";
+import { schedulerSecretState, type Alert } from "./alerts";
 
 export type CheckState = "ok" | "fail";
 /** A check that resolves "skip" does not apply to this deployment and is left out of the result. */
-export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void | "skip"> };
+export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void | "skip">; scheduler_secret?: () => Promise<void | "skip"> };
 export type ProbeResult = { status: CheckState; checks: { app: CheckState } & Partial<Record<keyof ProbeChecks, CheckState>>; at: string };
 export const EXPORT_MAX_AGE_MINUTES = 45;
 export const MAINTENANCE_ALERT_HOURS = 4;
@@ -56,8 +60,15 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
     if (!at) throw new Error("no verified export recorded");
     if (Date.now() - new Date(at).getTime() > maxMs) throw new Error(`the newest verified export finished at ${at}, more than ${maxMs / 60_000} minutes ago`);
   };
+  const schedulerSecret = async (): Promise<void | "skip"> => {
+    const state = schedulerSecretState(env);
+    if (state === "unset") return "skip";
+    if (state === "short") throw new Error("CRON_SECRET is shorter than 16 characters");
+    if (state === "prefixed") throw new Error("CRON_SECRET starts with a service credential's prefix (cron_secret_service_prefix)");
+  };
   return {
     export: exportCheck,
+    scheduler_secret: schedulerSecret,
     database: async () => {
       const { error } = await client().from("projects").select("id").eq("id", NIL).maybeSingle();
       if (error) throw new Error(error.message);

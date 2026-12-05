@@ -8,8 +8,14 @@ import { SCHEMA_MIGRATION, buildExport, type Snapshot } from "@/domain/export";
 import { openLocal, seed, U } from "../db";
 import { buildBackup, changedTables, fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
-import { tableRows } from "./_installed";
+import { restoredTableRows, tableRows } from "./_installed";
 import { tmp } from "./_world";
+import { mkdtempSync as mkdtempPending } from "node:fs";
+import { tmpdir as tmpdirPending } from "node:os";
+import { join as joinPending } from "node:path";
+/** The restore's target in the tests: an identity as one derived from a project reference, and a directory of its own for the
+ *  pending receipt file (revision v0.26.4 reading 2). */
+const RESTORE_TARGET = () => ({ identity: "0123456789abcdef", pendingDir: mkdtempPending(joinPending(tmpdirPending(), "god-pending-")) });
 
 describe("the installer's backup", () => {
   it("restores into a fresh database with every table equal", async () => {
@@ -19,15 +25,15 @@ describe("the installer's backup", () => {
     const b = await takeBackup(db, { dir, migration: "0094" });
     expect(b.rows).toBeGreaterThan(0);
     const target = await openLocal();
-    await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
-    expect(await tableRows(target)).toEqual(await tableRows(db));
+    await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
+    expect(await restoredTableRows(target)).toEqual(await tableRows(db));   // besides the restore's own GOD record entry (T-GOD02-06)
   });
   it("writes the files the logical export writes (buildExport parity)", async () => {
     const db = await openLocal();
     await seed(db);
     const snap = (await db.query<{ s: Snapshot }>("select export_snapshot() as s")).rows[0].s;
     const meta = { identity: "x", exportId: "20261029T000000000Z", startedAt: "2026-10-29T00:00:00.000Z" };
-    const mine = buildBackup(snap, { ...meta, migration: SCHEMA_MIGRATION, store: "s" });
+    const mine = buildBackup(snap, { ...meta, migration: SCHEMA_MIGRATION, store: "s", sourceIdentity: meta.identity });   // both record the installation (v0.26.4)
     const theirs = buildExport(snap, meta);
     expect(mine.files.map((f) => [f.path, Buffer.from(f.bytes).toString("hex")])).toEqual(theirs.files.map((f) => [f.path.slice(`exports/x/${meta.exportId}/`.length), Buffer.from(f.bytes).toString("hex")]));
     expect({ ...mine.manifest, store: theirs.manifest.store }).toEqual(theirs.manifest);
@@ -60,8 +66,8 @@ describe("the installer's backup holds no provider key", () => {
     expect(readdirSync(join(dir, "tables"))).not.toContain("provider_keys.ndjson");
     expect(readdirSync(join(dir, "tables")).map((f) => readFileSync(join(dir, "tables", f), "utf8")).join("")).not.toContain("CCCCCCCC");
     const target = await openLocal();
-    await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
+    await restoreExport({ ...RESTORE_TARGET(), source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
-    expect(await tableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
+    expect(await restoredTableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
   });
 });

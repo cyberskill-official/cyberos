@@ -20,6 +20,8 @@ import type { IndependentReview } from "@/domain/independentReviews";
 import { TEAM_CODES, UNCOUNTED_PROOF_TEXT, type TeamCase } from "@/domain/team";
 import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 import { offScreen } from "@/ui/ModuleOff";
+import type { GodEntry, GodProjectEntries } from "@/ops/godRecord";
+import { GodBadges } from "@/app/god/GodEntries";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -79,6 +81,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
+  // the override acts whose subject is a version here or its acceptance, shown where that evidence appears (AC-GOD-02; T-GOD02-06, 0149)
+  const ge = await loadView<GodProjectEntries>("god_entries_for_project", { p_project: v.delivery.project_id });
+  const godEntries: GodEntry[] = "data" in ge ? ge.data.entries : [];
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
   const provs = new Map(await Promise.all(v.submissions.flatMap((s) => [["submissions", s.id], ...s.evidence.map((e) => ["evidence_items", e.id]), ...s.assessments.map((a) => ["assessments", a.id])])
     .map(async ([table, id]) => [id, await loadProvenance(projectId, table, id)] as const)));
@@ -115,8 +120,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
           {assessFirst && evidenceOf(s)}
 
+          <GodBadges entries={godEntries} subjectId={s.id} decision={`version ${s.version}`} />
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
-            <OverrideBadge decision="accepted" o={s.decision.override} /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
+            <OverrideBadge decision="accepted" o={s.decision.override} /><GodBadges entries={godEntries} subjectId={s.decision.id} decision="accepted" /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />

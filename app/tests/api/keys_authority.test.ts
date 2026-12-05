@@ -1,6 +1,6 @@
 // T-KEYS01-02 deciding evidence, route part (spec REQ-KEY-02, REQ-KEY-04, REQ-KEY-08; AC-KEY-01 permission part, AC-74 authority
 // and withdrawal; plan §6 rows KEY-01 and 74): only S saves, replaces or removes the organization's key and allows or withdraws
-// member keys; an approver, a member, a GOD holder and an unadmitted user are refused by direct request with the code not_owner and
+// member keys; an approver, a member, a GOD holder and an unadmitted user are refused by direct request with a declared code (core:not_owner, core:not_admitted or not_owner) and
 // nothing is stored; allowing is recorded as an installation decision with the profile, actor, time and the SHA-256 of the
 // statement shown; withdrawal removes every member key of the profile in the same change; without a key-encryption key every key
 // action answers key_unavailable; a key in an address is refused; no answer carries a key. The real route handlers run on PGlite.
@@ -50,13 +50,15 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
     expect(await n(`provider_keys where profile_id = $1`, [p])).toBe(0);
   });
   it.each([["an approver", APPROVER], ["a member", U.demo], ["a GOD holder", GOD], ["an unadmitted user", U.pending]])(
-    "%s is refused not_owner (403) to save or remove it, and nothing is stored", async (_, who) => {
+    "%s is refused (403: core:not_admitted if not admitted, else core:not_owner to save and not_owner to remove) to save or remove it, and nothing is stored", async (_, who) => {
       as(U.stephen); const p = await cloud();
       await orgKey(p, { key: KEY, requestId: randomUUID() });
       const before = await counts();
       as(who);
-      for (const r of [await orgKey(p, { key: MKEY, requestId: randomUUID() }), await orgKey(p, { requestId: randomUUID() }, "DELETE")])
-        expect(r).toMatchObject({ status: 403, body: { status: "refused", reason: "not_owner" } });
+      // the save answers the core code (0147, review round 1, M3): not admitted first, else not S; the removal keeps not_owner
+      expect(await orgKey(p, { key: MKEY, requestId: randomUUID() })).toMatchObject({ status: 403,
+        body: { status: "refused", error: "FORBIDDEN", reason: who === U.pending ? "core:not_admitted" : "core:not_owner" } });
+      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { status: "refused", reason: who === U.pending ? "core:not_admitted" : "not_owner" } });
       expect(await counts()).toEqual(before);
     });
   it("no session is 401; a key in the address is refused before anything is read; a malformed key is refused without echoing it", async () => {
@@ -100,14 +102,14 @@ describe("member keys: S allows and withdraws them per profile (REQ-KEY-02, AC-K
     expect((await memberKeys(p, { allowed: true, statementSha256: sha, requestId: randomUUID() })).body).toMatchObject({ status: "unchanged" });
   });
   it.each([["an approver", APPROVER], ["a member", U.demo], ["a GOD holder", GOD], ["an unadmitted user", U.pending]])(
-    "%s is refused not_owner (403) to allow or withdraw, and nothing is recorded", async (_, who) => {
+    "%s is refused core:not_owner (403) to allow or withdraw, and nothing is recorded", async (_, who) => {
       as(U.stephen); const p = await cloud(); const sha = await statementSha();
       await memberKeys(p, { allowed: true, statementSha256: sha, requestId: randomUUID() });
       await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: U.demo, requestId: randomUUID() });
       const before = await counts();
       as(who);
       for (const allowed of [true, false]) expect(await memberKeys(p, { allowed, statementSha256: sha, requestId: randomUUID() }))
-        .toMatchObject({ status: 403, body: { status: "refused", reason: "not_owner" } });
+        .toMatchObject({ status: 403, body: { status: "refused", error: "FORBIDDEN", reason: "core:not_owner", message: "[core:not_owner] Only the organization owner does this." } });
       expect(await counts()).toEqual(before);
     });
   it("withdrawal is recorded and removes every member key of that profile in the same change, each with the cause withdrawn; other profiles keep theirs", async () => {

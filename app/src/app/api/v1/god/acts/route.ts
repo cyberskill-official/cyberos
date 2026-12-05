@@ -1,0 +1,33 @@
+// POST /api/v1/god/acts {operation, ruleCodes, subjectKind, subjectId, subjectSha256, args?, directionToken?, sessionId?, requestId}
+// — a current GOD holder proposes a GOD act (spec SPEC v0.18 REQ-GOD-04, REQ-GOD-05, REQ-GOD-09; ADR-016 point 3; T-GOD02-03). The
+// database builds the statement of the risks from the declared texts and answers it with its digest: 201 {status: proposed, act_id,
+// statement, statement_sha256, approver_id} for a person's act (its holder approves it) and for an agent's directed act (the person
+// who made the direction token approves it, in their own session); 200 {status: applied, entry_seq, result} for an agent marked
+// unattended, applied at once under the standing statement with the organization owner as approver of record. 403
+// `not_god_holder` for anyone without GOD; 403 `direction_missing` for an agent not marked unattended without a valid token for its
+// session; 403 with the code itself for a rule no act sets aside (`not_owner`, `statement_not_approved`, `god_record_append_only`);
+// 412 when the subject digest is not the record's now; 422 for an undeclared operation, rule code or argument.
+import { NextResponse } from "next/server";
+import { transitionClient } from "@/db/server";
+import { DomainError } from "@/domain/errors";
+import { proposeGodAct } from "@/domain/godActs";
+import { requireUuid } from "@/domain/membership";
+import { actor, handle, json } from "../../../_lib";
+
+const text = (v: unknown, name: string): string => {
+  if (typeof v !== "string" || !v) throw new DomainError("UNPROCESSABLE", `${name} must be text`);
+  return v;
+};
+const optional = (v: unknown, name: string): string | undefined => (v === undefined || v === null ? undefined : text(v, name));
+
+export const POST = (req: Request) => handle(req, async () => {
+  const actorId = await actor(); const b = await json(req);
+  if (!Array.isArray(b.ruleCodes) || b.ruleCodes.some((c) => typeof c !== "string")) throw new DomainError("UNPROCESSABLE", "ruleCodes must be a list of rule codes");
+  if (b.args !== undefined && (typeof b.args !== "object" || b.args === null || Array.isArray(b.args))) throw new DomainError("UNPROCESSABLE", "args must be an object");
+  const r = await proposeGodAct(transitionClient(), {
+    operation: text(b.operation, "operation"), ruleCodes: b.ruleCodes as string[], subjectKind: text(b.subjectKind, "subjectKind"),
+    subjectId: requireUuid(b.subjectId, "subjectId"), subjectSha256: text(b.subjectSha256, "subjectSha256"),
+    args: (b.args ?? {}) as Record<string, unknown>, directionToken: optional(b.directionToken, "directionToken"),
+    sessionId: optional(b.sessionId, "sessionId"), actorId, requestId: requireUuid(b.requestId, "requestId") });
+  return NextResponse.json(r, { status: r.status === "proposed" ? 201 : 200, headers: { "cache-control": "no-store" } });
+});

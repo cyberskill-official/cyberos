@@ -67,10 +67,10 @@ describe("the route files", () => {
     for (const r of ROUTES) for (const m of methodsOf(r))
       expect(r.src, `${m} ${r.pattern}`).toMatch(new RegExp(`export const ${m} = \\((?:req|_req)(?:: \\w+)?(?:, [^)]*)?\\) => handle\\(req, async`));
   });
-  it("SIGN_IN_BY is the routes' own sign-in: the device routes read the device token, pairing signs in no one, every other SDD route calls actor()", () => {
+  it("SIGN_IN_BY is the routes' own sign-in: the device routes read the device token or a service credential (connectorCaller, revision v0.26.2), pairing signs in no one, every other SDD route calls actor()", () => {
     for (const r of sddRoutes) {
-      if (device(r.pattern)) { expect(r.src, r.pattern).toMatch(/bearer\(req\)/); expect(r.src, r.pattern).not.toMatch(/\bactor\(\)/); }
-      else if (noSignIn(r.pattern)) expect(r.src, r.pattern).not.toMatch(/\bactor\(\)|bearer\(req\)/);
+      if (device(r.pattern)) { expect(r.src, r.pattern).toMatch(/connectorCaller\(req\)/); expect(r.src, r.pattern).not.toMatch(/\bactor\(\)/); }
+      else if (noSignIn(r.pattern)) expect(r.src, r.pattern).not.toMatch(/\bactor\(\)|bearer\(req\)|connectorCaller\(req\)/);
       else expect(r.src, r.pattern).toMatch(/\bactor\(\)/);
     }
     for (const p of [...SIGN_IN_BY.device, ...SIGN_IN_BY.none]) expect(sddRoutes.some((r) => pathMatches(p, r.pattern)), p).toBe(true);
