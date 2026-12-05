@@ -27,31 +27,40 @@ import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "@/domain/modules";
 const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
-const NOT_A_RULE_KINDS = [...new Set(Object.keys(GOD_NOT_A_RULE_CODES).map((c) => c.split(":")[1]))];
-/** A bracket code whose module prefix is computed at run time (contains %) and whose kind is a not-a-rule kind: checked by no scan
- *  otherwise (review round 4, L1). module:%:off, a rule code, is not one. */
-const runtimeNotARule = (raise: string) =>
-  [...raise.matchAll(/\[([^\]\s]*%[^\]\s]*):([a-z_]+)\]/g)].filter((m) => NOT_A_RULE_KINDS.includes(m[2])).map((m) => m[0]);
-/** Each not-a-rule raise of a schema text against `about` (`<function>#<n>` to the table the function's nth such raise is about):
- *  the problems, empty when every raise has an entry, every entry a raise, and each prefix is its table's owner in MODULES. */
+/** The one raise allowed a bracket code computed whole at run time: god_run_operation's status-form refusal, `[%]`, raised only for
+ *  a reason among god_rule_texts() (review round 5, L3). */
+const RUNTIME_CODE_ALLOWED = [{ fn: "god_run_operation", code: "[%]" }] as const;
+/** The bracket codes of a raise's text that contain %, other than module:%:off and the allowance above (review rounds 4, L1, and
+ *  5, L3): a code computed at run time is checked by no scan, so none is written but these. */
+const runtimeCodes = (fn: string, raise: string) =>
+  [...raise.matchAll(/\[[^\]\s]*%[^\]\s]*\]/g)].map((m) => m[0])
+    .filter((c) => c !== "[module:%:off]" && !RUNTIME_CODE_ALLOWED.some((x) => x.fn === fn && x.code === c));
+/** Each function and procedure of a schema text, by name, with its text up to the next one's header (review round 5, L2). */
+const routines = (schema: string) =>
+  schema.split(/^(?=CREATE OR REPLACE (?:FUNCTION|PROCEDURE) public\.)/m)
+    .map((text) => ({ fn: /^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) public\.([a-z_0-9]+)\(/.exec(text)?.[1], text }))
+    .filter((r): r is { fn: string; text: string } => r.fn !== undefined);
+/** Each not-a-rule raise of a schema text against `about` (`<function>#<n>` to the table the nth such raise of all the function's
+ *  overloads, in the text's order, is about): the problems, empty when every raise has an entry, every entry a raise, and each
+ *  prefix is its table's owner in MODULES. Each problem quotes the raise's first 60 characters (review round 5, L1). */
 function notARuleOwnerProblems(schema: string, about: Record<string, string>): string[] {
   const ownerOf = (table: string) => MODULES.find((m) => m.recordKinds.includes(table))?.id;
   const problems: string[] = [];
   const seen = new Set<string>();
-  // each function's text, up to the next function's header
-  for (const text of schema.split(/^(?=CREATE OR REPLACE FUNCTION public\.)/m).filter((t) => t.startsWith("CREATE OR REPLACE FUNCTION public."))) {
-    const fn = /^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(/.exec(text)![1];
-    let n = 0;
+  const counts = new Map<string, number>();   // per name across its overloads, each printed as its own routine (review round 5, M1)
+  for (const { fn, text } of routines(schema)) {
     for (const r of text.matchAll(/raise exception '((?:[^']|'')*)'/g)) {
-      for (const bad of runtimeNotARule(r[1])) problems.push(`${fn}: a runtime prefix on a not-a-rule code: ${bad}`);
+      const quoted = JSON.stringify(r[1].slice(0, 60));
+      for (const bad of runtimeCodes(fn, r[1])) problems.push(`${fn}: a code computed at run time: ${bad} in ${quoted}`);
       for (const m of r[1].matchAll(/\[([a-z]+):([a-z_]+)\]/g)) {
         if (!Object.hasOwn(GOD_NOT_A_RULE_CODES, `${m[1]}:${m[2]}`)) continue;
-        const key = `${fn}#${++n}`; seen.add(key);
+        const n = (counts.get(fn) ?? 0) + 1; counts.set(fn, n);
+        const key = `${fn}#${n}`; seen.add(key);
         const table = about[key];
-        if (table === undefined) { problems.push(`${key}: the table its not-a-rule raise is about is not named`); continue; }
+        if (table === undefined) { problems.push(`${key}: the table its not-a-rule raise is about is not named: ${quoted}`); continue; }
         const owner = ownerOf(table);
-        if (owner === undefined) problems.push(`${key}: ${table} is declared to no module`);
-        else if (m[1] !== owner) problems.push(`${key}: ${m[1]}:${m[2]}, but ${table} is ${owner}'s`);
+        if (owner === undefined) problems.push(`${key}: ${table} is declared to no module: ${quoted}`);
+        else if (m[1] !== owner) problems.push(`${key}: ${m[1]}:${m[2]}, but ${table} is ${owner}'s: ${quoted}`);
       }
     }
   }
@@ -332,12 +341,15 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     expect(tables.filter((t) => !declared.has(t)), "a table declared to no module and not to the core").toEqual([]);
   });
   it("every raise is sorted: a refusal with a declared code, a raise declared not a rule, or neither, whose count is reported until T-GOD02-04c", () => {
-    const bodies = [...snapshot.matchAll(/^AS \$function\$([\s\S]*?)^\$function\$;/gm)].map((m) => m[1]);
+    // each body, whether it ends on a line of its own or after `end ` (review round 5, M2 and L2)
+    const bodies = [...snapshot.matchAll(/^AS \$(function|procedure)\$([\s\S]*?)\$\1\$;/gm)].map((m) => m[2]);
     const raises = bodies.flatMap((b) => [...b.matchAll(/raise exception '((?:[^']|'')*)'/g)].map((m) => m[1].replace(/''/g, "'")));
+    expect(raises.length, "every raise of the schema is read").toBe(snapshot.split("raise exception '").length - 1);
+    expect(routines(snapshot).flatMap(({ fn, text }) => [...text.matchAll(/raise exception '((?:[^']|'')*)'/g)].flatMap((r) => runtimeCodes(fn, r[1]))),
+      "a bracket code computed at run time (review rounds 4, L1, and 5, L3)").toEqual([]);
     const rule = new Set(Object.keys(godRuleCodes()));
     const sorted = { refusal: 0, notARule: 0, neither: 0 };
     const undeclared: string[] = [];
-    expect(raises.flatMap(runtimeNotARule), "a not-a-rule code with a prefix computed at run time (review round 4, L1)").toEqual([]);
     for (const r of raises) {
       const code = /\[([a-z]+:(?:%:)?[a-z_]+)\]/.exec(r)?.[1];
       if (!code) { sorted.neither++; continue; }
@@ -356,7 +368,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     // the table each not-a-rule raise is about, keyed `<function>#<n>` for the function's nth such raise; every raise needs an entry
     // and every entry a raise, so a new raise is added here and its prefix checked against MODULES
     const ABOUT: Record<string, string> = {
-      "create_project#1": "users",        // the approver named does not exist: the core's record
+      "create_project#1": "users",        // the approver named does not exist: the core's record (one overload)
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");
@@ -364,20 +376,33 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     for (const kind of ["record_missing", "input_shape", "invariant"] as const)
       expect(GOD_NOT_A_RULE_CODES[`sdd:${kind}`], kind).toBe(GOD_NOT_A_RULE_CODES[`core:${kind}`]);
   });
-  it("the owner check reads each raise on its own, and refuses a runtime prefix (review round 4, M1 and L1)", () => {
+  it("the owner check reads each raise on its own, across overloads, and refuses a code computed at run time (review rounds 4 and 5)", () => {
     const fn = (name: string, ...raises: string[]) =>
-      `CREATE OR REPLACE FUNCTION public.${name}(p uuid)\n RETURNS jsonb\nAS $function$\nbegin\n${raises.map((r) => `  raise exception '${r}';\n`).join("")}end $function$\n;\n`;
+      `CREATE OR REPLACE FUNCTION public.${name}(p uuid)\n RETURNS jsonb\nAS $function$\nbegin\n${raises.map((r) => `  raise exception '${r}';\n`).join("")}end $function$;\n`;
+    const q60 = (t: string) => JSON.stringify(t.slice(0, 60));
+    const x = "ERR_UNPROCESSABLE: [core:record_missing] x", y = "ERR_UNPROCESSABLE: [core:record_missing] y";
     // two raises about tables of two modules, each with its owner's prefix: passes
-    const two = fn("create_package", "ERR_UNPROCESSABLE: [core:record_missing] x", "ERR_UNPROCESSABLE: [sdd:record_missing] y");
+    const two = fn("create_package", x, "ERR_UNPROCESSABLE: [sdd:record_missing] y");
     expect(notARuleOwnerProblems(two, { "create_package#1": "users", "create_package#2": "projects" })).toEqual([]);
-    // a second raise about an SDD table under the core prefix: fails
-    const wrong = fn("create_project", "ERR_UNPROCESSABLE: [core:record_missing] x", "ERR_UNPROCESSABLE: [core:record_missing] y");
-    expect(notARuleOwnerProblems(wrong, { "create_project#1": "users", "create_project#2": "projects" })).toEqual(["create_project#2: core:record_missing, but projects is sdd's"]);
+    // a second raise about an SDD table under the core prefix: fails, quoting the raise
+    const wrong = fn("create_project", x, y);
+    expect(notARuleOwnerProblems(wrong, { "create_project#1": "users", "create_project#2": "projects" }))
+      .toEqual([`create_project#2: core:record_missing, but projects is sdd's: ${q60(y)}`]);
     // a raise with no entry, and an entry with no raise
     expect(notARuleOwnerProblems(wrong, { "create_project#1": "users", "other#1": "users" }))
-      .toEqual(["create_project#2: the table its not-a-rule raise is about is not named", "other#1: names no not-a-rule raise"]);
-    // a not-a-rule kind under a prefix computed at run time
-    expect(notARuleOwnerProblems(fn("f", "ERR_UNPROCESSABLE: [%:record_missing] x"), {})).toEqual(["f: a runtime prefix on a not-a-rule code: [%:record_missing]"]);
+      .toEqual([`create_project#2: the table its not-a-rule raise is about is not named: ${q60(y)}`, "other#1: names no not-a-rule raise"]);
+    // two overloads of one name, each printed as its own routine: the count runs on, so the second overload's raise is #2 (M1)
+    const overloads = fn("grant_god", x) + fn("grant_god", y);
+    expect(notARuleOwnerProblems(overloads, { "grant_god#1": "users", "grant_god#2": "projects" }))
+      .toEqual([`grant_god#2: core:record_missing, but projects is sdd's: ${q60(y)}`]);
+    expect(notARuleOwnerProblems(overloads, { "grant_god#1": "users" })).toEqual([`grant_god#2: the table its not-a-rule raise is about is not named: ${q60(y)}`]);
+    // a procedure is read too (L2)
+    expect(notARuleOwnerProblems(fn("p", x).replace("FUNCTION", "PROCEDURE"), {})).toEqual([`p#1: the table its not-a-rule raise is about is not named: ${q60(x)}`]);
+    // a code computed at run time, of any kind; module:%:off and god_run_operation's [%] are allowed (L3)
+    const rt = "ERR_UNPROCESSABLE: [%:record_missing] x";
+    expect(notARuleOwnerProblems(fn("f", rt), {})).toEqual([`f: a code computed at run time: [%:record_missing] in ${q60(rt)}`]);
+    expect(notARuleOwnerProblems(fn("f", "ERR_FORBIDDEN: [%] %"), {})).toEqual([`f: a code computed at run time: [%] in ${q60("ERR_FORBIDDEN: [%] %")}`]);
+    expect(notARuleOwnerProblems(fn("god_run_operation", "ERR_FORBIDDEN: [%] %") + fn("g", "ERR_FORBIDDEN: [module:%:off] x"), {})).toEqual([]);
   });
 
 });
