@@ -3,6 +3,7 @@ import { loadView, trailNames, frameData, viewerRoles } from "@/ui/load";
 import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions } from "./CoverageActions";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type Unit = { unit: string; classification: string; rationale: string; provenance: Record<string, unknown>; eligibility: string; versions: number; last_proof: { id: string; kind: string; verdict: string; run_manifest_id: string; at: string } | null };
 // AC-31 asks for rationale and provenance from the first GUI: the recorded provenance (source digest, contract, run manifest, commit, …)
@@ -13,6 +14,7 @@ const Provenance = ({ p }: { p: Record<string, unknown> | null }) => {
     : <ul className="app-list-flush">{entries.map(([k, v]) => <li key={k}>{k}: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>)}</ul>;
 };
 export default async function CoveragePage({ params }: { params: Promise<{ projectId: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/coverage"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId } = await params;
   const l = await loadView<Unit[]>("coverage_inventory", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;

@@ -3,11 +3,13 @@ import { currentUserId } from "@/db/server";
 import { frameData } from "@/ui/load";
 import { Gate, Shell } from "@/ui/Shell";
 import { Term } from "@/ui/Term";
+import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { termUses } from "@/ui/terms";
 import { STAGES, primaryAction, stageOf, type Stage } from "@/ui/steps";
 import { ROLES, type RoleId } from "@/ui/roles";
 import { EXAMPLE, EXAMPLE_ACTORS, EXAMPLE_MARK } from "@/ui/example";
 import { ExampleDelivery, ExamplePackage, ExampleRevision, ExampleStage, exampleWords } from "@/ui/ExampleView";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 // The example (T-DAY01-08; REQ-DAY-09, AC-DAY-06, AC-77 example part; plan §19 "Help and example"): `/help/example?stage=&role=`
@@ -17,6 +19,7 @@ export const dynamic = "force-dynamic";
 // sign-in screen. No form, no request route, no hook: the only links are to other stages and roles of the example and to help.
 
 export default async function Example({ searchParams }: { searchParams?: Promise<{ stage?: string | string[]; role?: string | string[]; signin?: string | string[] }> }) {
+  const moduleOff = await offScreen("/help/example"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const actorId = await currentUserId();
   const q = (await searchParams) ?? {};
   if (!actorId) return <Gate state="signed-out" signin={typeof q.signin === "string" ? q.signin : undefined} />;
@@ -37,7 +40,7 @@ export default async function Example({ searchParams }: { searchParams?: Promise
         <li key={id}><Link href={href(id, role.id)} aria-current={id === stage ? "page" : undefined}>{st.title}</Link></li>)}</ol></nav>
       <nav aria-label="Example role"><ul className="app-inline">{ROLES.map((r) =>
         <li key={r.id}><Link href={href(stage, r.id)} aria-current={r.id === role.id ? "page" : undefined}>{r.words}</Link></li>)}</ul></nav>
-      {words.length > 0 && <p>The words used here: {words.map((w, i) => <span key={w}>{i ? ", " : ""}<Term>{w}</Term></span>)}. <Link href={`/help?stage=${stage}#stage-${stage}`}>This stage in the journey</Link>.</p>}
+      {words.length > 0 && <p>The words used here: {words.map((w, i) => <span key={w}>{i ? ", " : ""}<Term offered={OWN_MODULE_SCREEN}>{w}</Term></span>)}. <Link href={`/help?stage=${stage}#stage-${stage}`}>This stage in the journey</Link>.</p>}
       <p data-example-action>Seen as {role.words}: {action ? `your main action at this stage is “${action}”.` : `nothing is yours to do at this stage${s.actor ? `; the ${s.actor} takes the next step` : ""}.`}</p>
       <ExampleStage stage={stage} />
       <ExamplePackage at={EXAMPLE[stage]} />

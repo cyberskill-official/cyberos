@@ -1,5 +1,5 @@
 import { arrange } from "@/ui/roles";
-import { loadView, frameData } from "@/ui/load";
+import { loadView, frameData, hiddenWhy, moduleStatesNow, offered } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -10,11 +10,19 @@ import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
+import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
+import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
 import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
+import { TERMS } from "@/ui/terms";
 export const dynamic = "force-dynamic";
+
+const ORGANIZATION = TERMS.find((t) => t.term === "Organization")!;
+/** The purpose line's core-only sentence, while the Projects tab (SDD's) is not offered: the glossary's Organization entry is SDD's
+ *  and names projects, so this screen keeps its own sentence (spec §13; review round 3, L-A; review round 4, M-1). */
+const PURPOSE_ALONE = "The organization owner's administration: people, AI, maintenance and modules.";
 
 type View = {
   pending: Array<{ user_id: string; email: string; created_at: string }>;
@@ -44,32 +52,46 @@ type AdminProps = { searchParams?: Promise<{ tab?: string | string[] }> };
 export default function AdminPage(): Promise<ReactElement>;
 export default function AdminPage(props: AdminProps): Promise<ReactElement>;
 export default async function AdminPage(props?: AdminProps) {
+  const moduleOff = await offScreen("/admin"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const searchParams = props?.searchParams;
   const l = await loadView<View>("org_admin_view", {});
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
-  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
+  // each switchable module's state as the server holds it, read once for the whole page (review round 2, L4; DEC-248 clauses 2 and 4)
+  const states = await moduleStatesNow();
+  const frame = await frameData(states);   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
-  // the four tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance. All are rendered
-  // on the server and the others hidden, so what the screen offered before stays in its markup
-  const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" ? t : "people";
+  // the tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance; Modules, after
+  // Maintenance (REQ-MOD-03). All are rendered on the server and the others hidden, so what the screen offered before stays in its markup
+  const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" || t === "modules" ? t : "people";
   const tabHref = (k: string) => (k === "people" ? "/admin" : `/admin?tab=${k}`);
-  const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"]];
-  const panel = (k: string, label: string, children: ReactNode) => <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{children}</div>;
+  const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"], ["modules", "Modules"]];
+  // a tab, section or link of a module that is off is not offered (REQ-MOD-09, AC-85; the Projects tab is SDD's, REQ-MOD-02); the
+  // tab's own address shows the module-off statement in its panel, never its content
+  const ok = await offered(states);
+  const tabModule = (k: string) => (ok(tabHref(k)) ? null : MODULES.find((x) => x.tabs?.includes(tabHref(k))) ?? null);
+  const panel = (k: string, label: string, children: ReactNode) => { const off = tabModule(k);
+    return <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{off ? <ModuleOffStatement module={off} unread={hiddenWhy(states, off)?.why === "unread"} /> : children}</div>; };
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
-  const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
-  const imports = "data" in ri ? ri.data.imports : null;
+  // a part of a module that is off is neither shown nor read (review round 2, L3): the recovery imports, the attestations and the
+  // full-separation setting are SDD's records
+  const ri = ok(PART_OPERATIONS.recoveryImport) ? await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {}) : null;
+  const imports = ri === null ? [] : "data" in ri ? ri.data.imports : null;
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
   const kv = await loadView<KeysAdminView>("provider_keys_admin_view", {});
   const keys = "data" in kv ? kv.data : null;
-  const sl = await loadView<SeedLoad>("bootstrap_load_view", {});
+  const switchable = MODULES.filter((m) => m.switchable);
+  // the seed load is a record of SDD's (bootstrap_loads): while its module is off it is neither read nor shown (review round 1, L1)
+  const seedModule = MODULES.find((x) => x.recordKinds.includes("bootstrap_loads"));
+  const seedOff = !!seedModule && shownState(states, seedModule.id) === "off";
+  const sl = seedOff ? null : await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
-  const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
-  const attestations = "data" in al ? al.data.attestations : null;
+  const al = ok(PART_OPERATIONS.attestations) ? await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {}) : null;
+  const attestations = al && "data" in al ? al.data.attestations : null;
   const or = await loadView<OwnerRecoveryView>("owner_recovery_view", {});
   const recovery = "data" in or ? or.data : null;
-  const sv = await loadView<SeparationView>("separation_view", {});   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
-  const separation = "data" in sv ? sv.data : null;
+  const sv = ok(tabHref("projects")) ? await loadView<SeparationView>("separation_view", {}) : null;   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
+  const separation = sv && "data" in sv ? sv.data : null;
   const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
     current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
@@ -77,10 +99,11 @@ export default async function AdminPage(props?: AdminProps) {
   return (
     <Shell frame={frame}>
       <h1>Organization</h1>
-      <p data-purpose>The organization owner&apos;s administration: people, projects, AI and maintenance. It shows no project content: names, roles and members only.</p>
-      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
+      {/* the glossary's sentence while the Projects tab is offered, the screen's own core-only one otherwise (review round 3, L-A) */}
+      <p data-purpose>{`${ok(tabHref("projects")) ? ORGANIZATION.explain : PURPOSE_ALONE} It shows no project content: names, roles and members only.`}</p>
+      <Tabs label="Organization" tabs={TABS.filter(([k]) => ok(tabHref(k))).map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)}
         upFront={arrange("organization", ["organization-owner"], { profile: (catalog?.profiles.length ?? 1) > 0,
-          maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }).upFront} />
+          maintenance: !maint || !imports || !recovery || maint.active || imports.length > 0 || recovery.pending }, false, ok).upFront} />
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">
@@ -151,7 +174,7 @@ export default async function AdminPage(props?: AdminProps) {
           {!keys ? <p>The AI keys are unavailable right now.</p> : keys.profiles.length === 0 ? <p>No cloud profile is in the catalog, so no key can be saved.</p> :
             <ul>{keys.profiles.map((p) => (
               <li key={p.profile_id}><strong>{p.name}</strong> ({p.provider}{p.enabled ? "" : ", not enabled"})
-                <p><Term>Organization</Term> key: {slotText(p.organization_key)}</p>
+                <p><Term states={states}>Organization</Term> key: {slotText(p.organization_key)}</p>
                 <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
                 <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
                 <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />
@@ -161,14 +184,14 @@ export default async function AdminPage(props?: AdminProps) {
               </li>))}</ul>}
         </Panel>
       </section>
-      <section id="attestations">
+      {ok(PART_OPERATIONS.attestations) && <section id="attestations">
         <Panel title="Workstation attestations">
           <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner confirms it again.</p>
           {!attestations ? <p>The attestation list is unavailable right now.</p> : attestations.length === 0 ? <p>No workstation has been attested yet.</p> :
             <AttestationList rows={attestations.map((a) => ({ id: a.attestation_id, device: a.device_name, owner: a.owner_email, current: a.state === "current",
               text: <>{a.device_name} ({a.owner_email}): {a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration {sha(a.config_sha256)}, attested {when(a.attested_at)}, until {when(a.expires_at)} — {STATE[a.state](a)}</> }))} />}
         </Panel>
-      </section>
+      </section>}
       </>)}
       {panel("maintenance", "Maintenance", <>
       <section id="maintenance">
@@ -184,7 +207,7 @@ export default async function AdminPage(props?: AdminProps) {
           </>}
         </Panel>
       </section>
-      <section id="recovery-import">
+      {ok(PART_OPERATIONS.recoveryImport) && <section id="recovery-import">
         <Panel title="Recovery import">
           <p>Imports one project archive.</p>
           <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
@@ -194,8 +217,8 @@ export default async function AdminPage(props?: AdminProps) {
             <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
               {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
         </Panel>
-      </section>
-      {"data" in sl && <Panel title="Seed load">
+      </section>}
+      {sl && "data" in sl && <Panel title="Seed load">
         <p>Seed load (this product&apos;s records, loaded once).</p>
         {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
           : <p>Not loaded. The seed is loaded once, by the organization owner, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
@@ -209,6 +232,20 @@ export default async function AdminPage(props?: AdminProps) {
                 it, cancel it and ask your operator why it was started.</p>
               <p>Started by the operator {recovery.operator}, who gave this reason: {recovery.reason}</p>
               <OwnerRecoveryCancel decisionId={recovery.decision_id} email={recovery.email} /></>}
+        </Panel>
+      </section>
+      </>)}
+      {panel("modules", "Modules", <>
+      <section id="modules">
+        <Panel title="Modules">
+          <p>Each module of this installation, on or off. Only you switch a module, and each change is recorded with you and the time. A module that is off keeps every record, and switching it on continues from what is stored.</p>
+          {/* the state the server holds, per module; one whose state could not be read says so and offers no switch */}
+          <ul aria-label="Modules">{switchable.map((m) => {
+            // the declared deciders (T-MOD01-08 audit, L-3): a state not read is hiddenWhy's "unread"; otherwise the state held
+            const name = moduleLabel(m);
+            return hiddenWhy(states, m)?.why === "unread" ? <li key={m.id}>{name}: its state is unavailable right now; try again shortly.</li>
+              : <li key={m.id}>{name}: <strong>{shownState(states, m.id)}</strong> <ModuleSwitch id={m.id} name={m.name} state={shownState(states, m.id)} /></li>;
+          })}</ul>
         </Panel>
       </section>
       </>)}

@@ -4,6 +4,7 @@ import { Gate, Panel, Shell } from "@/ui/Shell";
 import { TERMS } from "@/ui/terms";
 import { CAUSE_TEXT, type KEY_EVENTS, type MyKeysView, type SlotView } from "@/domain/keys";
 import { KeyControl } from "./KeyActions";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 // My AI keys (T-KEYS01-03; spec REQ-KEY-03, REQ-KEY-07, REQ-KEY-10, REQ-UI-04): the person's own provider key per cloud profile that
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 // server holds it, never the key; save, replace and remove through the shared action hook; and their own history entries. The
 // primary action is saving a key for the first allowed profile without one (PRIMARY_ACTIONS, my-ai-keys).
 export default async function KeysPage() {
+  const moduleOff = await offScreen("/keys"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const v = await loadView<MyKeysView>("my_provider_keys_view", {});
   if (v.actorId === null) return <Gate state="signed-out" />;
   if ("error" in v && v.error !== "FORBIDDEN") return <Gate state={v.error} />;

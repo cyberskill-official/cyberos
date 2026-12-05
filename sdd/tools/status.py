@@ -210,6 +210,18 @@ if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
         fail(f"SDD_CHECK_NOW ({CHECK_NOW_SET[:30]!r}) is no time \"YYYY-MM-DD HH:MM +HH\" (\"+HHMM\" or \"+HH:MM\" too) and"
              " nothing else: unset it to use the clock")
 
+# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
+# gate sets it), else the remote base branch of a pull-request run, else HEAD. review_evidence.kit_state decides it for
+# every check; any doubt is on. While off, --check says "kit off since <commit>" and passes without checking; a run
+# without --check, which a person starts, still reports everything.
+import review_evidence
+KIT_REF = os.environ.get("SDD_KIT_REF") or (f"origin/{os.environ['GITHUB_BASE_REF']}" if os.environ.get("GITHUB_BASE_REF") else "HEAD")
+KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
+for n_ in kit_notes: print(n_)
+if KIT_OFF_SINCE:
+    print(f"kit off since {KIT_OFF_SINCE} ([kit] off = true in sdd/sdd.toml on {KIT_REF})" + (": the check passes without checking" if CHECK else ""))
+    if CHECK: sys.exit(0)
+
 # 1. Repository
 h("Repository")
 for p_ in sdd_config.PROBLEMS: fail(f"configuration: {p_}")

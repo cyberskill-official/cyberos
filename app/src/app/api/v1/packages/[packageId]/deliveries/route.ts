@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { parseSubmission, submitDelivery } from "@/domain/deliveries";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(req, async () => {
   const { packageId } = await ctx.params; const actorId = await actor();
   const r = await submitDelivery(transitionClient(), parseSubmission(await json(req), packageId, actorId));
   return NextResponse.json(r, { status: 201 });

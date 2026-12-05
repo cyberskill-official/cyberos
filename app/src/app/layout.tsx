@@ -2,15 +2,20 @@ import type { ReactNode } from "react";
 import "@cyberskill/design/styles.css";
 import "./globals.css";
 import type { MaintenanceState } from "@/domain/maintenance";
-import { loadView, turnCountOf } from "@/ui/load";
+import { loadView, offered, turnCountOf } from "@/ui/load";
+import { PART_OPERATIONS } from "@/domain/modules";
 import { currentUserId } from "@/db/server";
 import { TITLE, titleFor } from "@/ui/steps";
 import { MaintenanceBanner } from "@/ui/Maintenance";
 /** The tab's title carries the count of waiting items from the first render (REQ-DAY-04; T-DAY01-04): the same derivation as the
- *  frame's number, "not known" when it cannot be read; the product name alone when signed out. */
+ *  frame's number, "not known" when it cannot be read; the product name alone when signed out, and while the count's module is
+ *  off (the frame hides its number then too; T-MOD01-03, review round 1, L1). */
 export async function generateMetadata() {
   const actorId = await currentUserId().catch(() => null);
-  return { title: actorId ? titleFor(await turnCountOf(actorId).catch(() => null)) : TITLE };
+  if (!actorId) return { title: TITLE };
+  // a count whose module's state could not be read is not shown (offered's one fallback; review round 2, L4)
+  const counted = (await offered())(PART_OPERATIONS.turnCount);
+  return { title: counted ? titleFor(await turnCountOf(actorId).catch(() => null)) : TITLE };
 }
 // Every page renders per request, so Next.js can put the per-request CSP nonce on its inline scripts (T-SEC01-02, AC-38);
 // this includes the not-found page, which would otherwise be prerendered without a nonce.

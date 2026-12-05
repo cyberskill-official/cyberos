@@ -2,12 +2,14 @@ import Link from "next/link";
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { SubmitForm, type RunCandidate } from "./SubmitForm";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 type Pkg = { package: { id: string; title: string; current_approved_revision: string | null } };
 type Rev = { revision: { id: string; rev: number; content_sha256: string }; content: { criteria?: Array<{ id: string; text: string; check?: string }> }; members: Array<{ user_id: string; email: string }> };
 type Del = { delivery: { id: string; title: string; package_id: string }; can_add_version: boolean; submissions: Array<{ version: number }> };
 // Result form (T-GUI04-01, REQ-J05-01, AC-15): submits against the package's current approved revision; ?delivery=<id> adds a new version.
 export default async function NewDelivery({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams: Promise<{ delivery?: string }> }) {
+  const moduleOff = await offScreen("/projects/[projectId]/packages/[packageId]/deliveries/new"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const { projectId, packageId } = await params; const { delivery } = await searchParams;
   const p = await loadView<Pkg>("package_view", { p_package: packageId });
   if (!p.actorId) return <Gate state="signed-out" />; if ("error" in p) return <Gate state={p.error} />;

@@ -38,7 +38,8 @@ describe("harness from(): errors are loud, hidden rows are absent", () => {
     as(U.demo);
     await expect((await session()).from("users").select("no_such_column").eq("id", U.demo).maybeSingle()).rejects.toThrow(/no_such_column/);
     const c = await session();
-    await expect(Promise.all([c.from("users").select("id").eq("id", U.demo).maybeSingle(), c.from("users").select("id").eq("id", U.demo).maybeSingle()]))
-      .rejects.toThrow(/asRole/);
+    // concurrent calls are queued, one at a time on PGlite's one connection, each under its own role (review round 8, H1)
+    expect(await Promise.all([c.from("users").select("id").eq("id", U.demo).maybeSingle(), c.from("users").select("id").eq("id", U.demo).maybeSingle()]))
+      .toEqual([{ data: { id: U.demo }, error: null }, { data: { id: U.demo }, error: null }]);
   });
 });

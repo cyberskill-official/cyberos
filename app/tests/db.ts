@@ -52,8 +52,11 @@ async function openRemote(url: string): Promise<Db> {
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
-  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations'`);
-  // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on
+  // the module declaration's tables (0144) hold the migrations' rows, not test data: the reset leaves them as migrated
+  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename not in ('schema_migrations', 'module_record_kinds', 'module_core_writers')`);
+  // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on. The
+  // module guard (0144) has no exit for it: the reset runs as the tables' owner, which it accepts as an owner session (ADR-014
+  // point 4); the setting lets no other role past it
   if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
   await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
   // No harness grants: the privileges under test are exactly those the migrations declare (T-SEC01-04, ADR-008).
@@ -194,14 +197,20 @@ export type Session = { pid: number; query<T = unknown>(sql: string, params?: un
 
 /** Remote mode only (PGlite is one connection, so nothing interleaves there): `n` dedicated pool connections for race tests
  *  (REC-AUDIT-004 F-088 to F-091, audit4-db-staging). They run as the login role, as the other tests' function calls do (the
- *  functions authorize by their actor argument), and are destroyed afterwards, never pooled, since a race may leave a
- *  transaction open. */
-export async function withSessions(db: Db, n: number, fn: (sessions: Session[]) => Promise<void>) {
+ *  functions authorize by their actor argument), or, given `role`, under that role for the whole session, as a route's request
+ *  runs (the module guard accepts the login role, the tables' owner, as an owner session: ADR-014 point 4, tasks v0.24). This
+ *  helper is the only other place a test changes role (privileges.test.ts allows this file). The connections are destroyed
+ *  afterwards, never pooled, since a race may leave a transaction open or a role set. */
+export async function withSessions(db: Db, n: number, fn: (sessions: Session[]) => Promise<void>, opts: { role?: DbRole } = {}) {
   const connect = (db as any).session as undefined | (() => Promise<PoolClient>);
   if (!connect) throw new Error("withSessions: remote mode only (STAGING_DATABASE_URL)");
+  if (opts.role !== undefined && !DB_ROLES.includes(opts.role)) throw new Error(`withSessions: unknown role ${JSON.stringify(opts.role)}`);
   const clients: PoolClient[] = [];
   try {
-    for (let i = 0; i < n; i++) clients.push(await connect());
+    for (let i = 0; i < n; i++) {
+      const c = await connect(); clients.push(c);
+      if (opts.role) await c.query(`set role ${opts.role}`);
+    }
     const sessions = await Promise.all(clients.map(async (c) => ({
       pid: (await c.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0].pid,
       query: (sql: string, params?: unknown[]) => c.query(sql, params as any[]) as any,

@@ -84,7 +84,7 @@ async function send(label: string, jobId: string, scenario: StubProvider["scenar
   sentKeys.push(...stub.requests.map((r) => String(r.headers["x-api-key"])));
   return outcome;
 }
-const orgKey = (body: unknown, url?: string) => OrgKey.POST(new Request(url ?? "http://test.local/x", { method: "POST", headers: { "content-type": "application/json" },
+const orgKey = (body: unknown, url?: string) => OrgKey.POST(new Request(url ?? "http://test.local/api/v1/admin/profiles/p/organization-key", { method: "POST", headers: { "content-type": "application/json" },
   body: typeof body === "string" ? body : JSON.stringify(body) }), ctx({ profileId: profile }));
 
 beforeAll(async () => {
@@ -116,12 +116,12 @@ beforeAll(async () => {
   as(U.stephen);
   expect((await answer("bad shape", orgKey({ key: `${KEY_ORG} ${KEY_MEMBER}`, requestId: rid() }))).status).toBe(422);
   expect((await answer("bad shape, newline", orgKey({ key: `${KEY_ORG}\n`, requestId: rid() }))).status).toBe(422);
-  expect((await answer("key in the address", orgKey({ key: KEY_ORG, requestId: rid() }, `http://test.local/x?key=${encodeURIComponent(KEY_ORG)}`))).status).toBe(422);
+  expect((await answer("key in the address", orgKey({ key: KEY_ORG, requestId: rid() }, `http://test.local/api/v1/admin/profiles/p/organization-key?key=${encodeURIComponent(KEY_ORG)}`))).status).toBe(422);
   expect((await answer("body not JSON", orgKey(`key=${encodeURIComponent(KEY_ORG)}&raw=${KEY_ORG}`))).status).toBe(422);
   expect((await answer("request id not a UUID", orgKey({ key: KEY_ORG, requestId: KEY_ORG }))).status).toBe(422);
   as(U.demo);
   expect((await answer("not_owner", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "not_owner" });
-  expect((await answer("own key in the address", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() }, `http://test.local/x?key=${KEY_MEMBER}`)))).status).toBe(422);
+  expect((await answer("own key in the address", OwnKey.POST(req("POST", { profileId: profile, key: KEY_MEMBER, requestId: rid() }, `http://test.local/api/v1/keys?key=${KEY_MEMBER}`)))).status).toBe(422);
   expect((await answer("own key, bad shape", OwnKey.POST(req("POST", { profileId: profile, key: ` ${KEY_MEMBER}`, requestId: rid() })))).status).toBe(422);
   expect((await answer("removal of another's key, not S", MemberKey.DELETE(req("DELETE", { requestId: rid() }), ctx({ profileId: profile, userId: MEMBER3 })))).status).toBe(403);
   as(null);

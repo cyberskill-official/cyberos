@@ -7,7 +7,7 @@ import { transitionClient } from "@/db/server";
 import { OWNER_RECOVERY_CANCEL_REFUSALS, cancelOwnerRecovery, requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../../_lib";
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handle(req, async () => {
   const actorId = await actor(); const b = await json(req);
   const r = await cancelOwnerRecovery(transitionClient(), { actorId, decisionId: requireUuid(b.decisionId, "decisionId"), requestId: requireUuid(b.requestId, "requestId") });
   if (r.status === "cancelled") return NextResponse.json(r, { status: 200 });

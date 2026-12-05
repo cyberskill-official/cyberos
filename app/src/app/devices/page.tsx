@@ -5,12 +5,14 @@ import { Gate, Panel, Shell } from "@/ui/Shell";
 import { attestationEnds, noAttestationText } from "@/ui/attestation";
 import { AttestForm, DeviceControls, PairingCode, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
+import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 // My workstation (T-PLAN03-07, pairing-attestation-gui; REQ-AI-08–11; EVAL-ATTEST-T2; as three steps, REQ-J01-07 (3), T-UX01-03):
 // issue a pairing code for the connector, see the paired devices and their current T2 attestation, attest or revoke. Only the
 // member's own devices and pairing codes are read (the server functions refuse anyone else's: 0010, 0029).
 export default async function DevicesPage() {
+  const moduleOff = await offScreen("/devices"); if (moduleOff) return moduleOff;   // the module gate, after sign-in and before any read (T-MOD01-03)
   const actorId = await currentUserId();
   if (!actorId) return <Gate state="signed-out" />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))

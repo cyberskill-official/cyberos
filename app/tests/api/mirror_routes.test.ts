@@ -162,7 +162,9 @@ describe("GET /api/v1/cron/mirror (hourly sweeper)", () => {
   it("a sweep reaching its deadline (MIRROR_SWEEP_DEADLINE_MS) answers 200 with the partial report and alerts", async () => {
     const [first] = [...mirror.files.keys()].filter((k) => k.startsWith("objects/")).sort();
     mirror.stalled.add(first);
-    process.env.MIRROR_SWEEP_DEADLINE_MS = "300";
+    // against hosted Postgres the sweep's database calls before the listing take longer than 300 ms, and a deadline reached
+    // inside the listing is a failure (500), not a partial report; 5 s leaves the listing done and the stalled read to meet it
+    process.env.MIRROR_SWEEP_DEADLINE_MS = process.env.STAGING_DATABASE_URL ? "5000" : "300";
     try {
       const r = await cron(BEARER);
       expect(r).toMatchObject({ status: 200, body: { stopped: "deadline", alerted: true } });

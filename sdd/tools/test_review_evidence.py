@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review_evidence.verdict, decide and review_config (DEC-070, DEC-077, DEC-086, DEC-099)."""
-import re, sys, unittest
+import importlib.util, re, sys, unittest, unittest.mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contextlib, io
@@ -84,22 +84,28 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sdd.toml"
-            self.assertEqual(optional_authors(p), [])                                  # missing file
+            with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "not found"):   # missing file: the check fails
+                optional_authors(p)
             p.write_text("[review]\napproval_optional_authors = [\"zintaen\"\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # malformed TOML
-            p.write_text("[review]\napproval_optional_authors = \"zintaen\"\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # wrong type
-            p.write_text("[review]\napproval_optional_authors = []\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # explicitly empty
-            p.write_text("[project]\nname = \"x\"\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # section absent
-            p.write_text("[review]\napproval_optional_authors = [\"zintaen\"]\n", encoding="utf-8")
-            self.assertEqual(optional_authors(p), [])                                  # incomplete file (project values missing)
+            with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "not valid TOML|subset"):   # malformed TOML
+                optional_authors(p)
+            p.write_bytes(b"[review]\napproval_optional_authors = [\"zintaen\"] # \xff\n")
+            with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "utf-8"):   # not UTF-8
+                optional_authors(p)
             full = REPO_TOML.read_text(encoding="utf-8")
+            # a problem in [review] fails the check too (round 3, coordinator ruling): no list is dropped
+            for name, text, problem in (
+                    ("wrong type", "[review]\napproval_optional_authors = \"zintaen\"\n", "must be a list of strings"),
+                    ("approvers missing", "[review]\napproval_optional_authors = []\n", "missing review.approvers"),
+                    ("section absent", "[project]\nname = \"x\"\n", "missing review.approval_optional_authors"),
+                    ("the only approver is not exempt", with_approvers(full, '["cyberskill-demo"]'),
+                     "review.approvers: cyberskill-demo's own pull requests can never be approved")):
+                with self.subTest(name):
+                    p.write_text(text, encoding="utf-8")
+                    with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*" + re.escape(problem)):
+                        optional_authors(p)
             p.write_text(full, encoding="utf-8")
             self.assertEqual(optional_authors(p), ["zintaen"])                         # complete file, explicit list
-            p.write_text(with_approvers(full, '["cyberskill-demo"]'), encoding="utf-8")
-            self.assertEqual(review_config(p), ([], []))                               # invalid: the exempt author is not an approver
             p.write_text(with_approvers(full, '["zintaen", "cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), (["zintaen"], ["zintaen", "cyberskill-demo"]))
 
@@ -114,14 +120,136 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
                 self.assertIn(edit[0], full)
                 p.write_text(full.replace(*edit, 1), encoding="utf-8")
                 self.assertEqual(review_config(p), ([], ["zintaen", "cyberskill-demo"]), edit)   # exemptions off, approvers kept
-            for edit in (('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["not a login"]'),
-                         ('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = "zintaen"')):
-                p.write_text(full.replace(*edit, 1), encoding="utf-8")
-                self.assertEqual(review_config(p), ([], []), edit)   # [review] itself is broken: nothing to keep
+            # [review] itself is broken: the check fails, whatever the approvals, naming sdd_config's own problem
+            # (round 3, coordinator ruling: a string list, a non-string entry, an unknown key, [review] not a table)
+            no_table = "review = 1\n" + full.replace("\n[review]\n", "\n[review_was]\n", 1)
+            for text, problem in ((full.replace('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["not a login"]', 1), "review.approvers"),
+                                  (full.replace('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = "zintaen"', 1), "review.approvers must be a list of strings"),
+                                  (full.replace('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["zintaen", 1]', 1), "review.approvers must be a list of strings"),
+                                  (full.replace('approval_optional_authors = ["zintaen"]', 'approval_optional_authors = "zintaen"', 1), "review.approval_optional_authors must be a list of strings"),
+                                  (full.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1), "unknown key review.surplus"),
+                                  (no_table, "unknown section [review]")):
+                with self.subTest(problem=problem):
+                    self.assertNotEqual(text, full)
+                    p.write_text(text, encoding="utf-8")
+                    with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*" + re.escape(problem)):
+                        review_config(p)
+            # a problem elsewhere that only echoes "review." is not one in [review] (review round 4, L1)
+            p.write_text(full + '\n[[roles.former]]\nrole = "review.x"\nname = "X"\nuntil = "2026-01-01 00:00 +07"\n', encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(review_evidence.review_config(p), ([], ["zintaen", "cyberskill-demo"]))
+            self.assertIn("roles.former: role 'review.x' is not approver", out.getvalue())
+            self.assertFalse(review_evidence.REVIEW_PROBLEM.search("roles.former: role 'review.x' is not approver, evidence_reviewer or god"))
             out = io.StringIO()
             p.write_text(full.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'), encoding="utf-8")
             with contextlib.redirect_stdout(out): review_evidence.review_config(p)
             self.assertIn("docs.constitution_id", out.getvalue()); self.assertIn("approvers kept", out.getvalue())
+
+
+class ReviewConfigFromHead(unittest.TestCase):
+    """review_config reads sdd/sdd.toml as committed at HEAD, never the checked-out file (T-KITOFF01 review round 3,
+    coordinator ruling): a working-tree-encoding line cannot drop the approvers or the exempt authors."""
+
+    def setUp(self):
+        import tempfile, shutil
+        self.root = Path(tempfile.mkdtemp(prefix="sdd-review-config-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.full = with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]')
+        self.git("init", "-q", "-b", "main")
+        (self.root / "sdd").mkdir()
+        (self.root / "sdd/sdd.toml").write_text(self.full, encoding="utf-8")
+        self.git("add", "-A"); self.git("commit", "-q", "-m", "config")
+
+    def git(self, *args):
+        import subprocess
+        return subprocess.run(["git", *IDENTITY, *args], cwd=self.root, capture_output=True, text=True, check=True).stdout
+
+    def config(self):
+        with unittest.mock.patch("sdd_config.CONFIG_FILE", self.root / "sdd/sdd.toml"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.review_config(root=self.root)
+
+    def test_a_working_tree_encoding_cannot_drop_the_lists(self):
+        import sdd_config
+        (self.root / ".gitattributes").write_text("sdd/sdd.toml working-tree-encoding=UTF-16\n", encoding="utf-8")
+        self.git("add", ".gitattributes"); self.git("commit", "-q", "-m", "attributes")
+        (self.root / "sdd/sdd.toml").unlink(); self.git("checkout", "--", "sdd/sdd.toml")   # checked out again: UTF-16
+        checked_out = (self.root / "sdd/sdd.toml").read_bytes()
+        self.assertTrue(checked_out.startswith((b"\xff\xfe", b"\xfe\xff")), checked_out[:8])
+        _, problems = sdd_config.load(self.root / "sdd/sdd.toml")   # the checked-out file reads as no configuration
+        self.assertTrue(any("defaults used" in p for p in problems), problems)
+        self.assertEqual(self.config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))   # HEAD's blob: both lists
+
+    def test_an_unreadable_blob_fails_the_check(self):
+        import os
+        for name, data in (("not UTF-8", self.full.encode() + b"# \xff\n"), ("not TOML", b"[review\n")):
+            with self.subTest(name):
+                (self.root / "sdd/sdd.toml").write_bytes(data)
+                self.git("add", "-A"); self.git("commit", "-q", "-m", name)
+                (self.root / "sdd/sdd.toml").write_text(self.full, encoding="utf-8")   # the working file is fine
+                with self.assertRaises(review_evidence.ConfigUnreadable):
+                    self.config()
+                env = {"REPO": "o/r", "PR": "1", "AUTHOR": "someone", "HEAD": "0" * 40}
+                out = io.StringIO()
+                with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch("sdd_config.ROOT", self.root), \
+                        unittest.mock.patch("sdd_config.CONFIG_FILE", self.root / "sdd/sdd.toml"), \
+                        unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[rv("x", "APPROVED")]), \
+                        contextlib.redirect_stdout(out):
+                    self.assertEqual(review_evidence.main([]), 1)
+                self.assertIn("cannot be read, or its [review] has a problem, so neither its approvers nor its exempt "
+                              "authors are known", out.getvalue())
+
+    def test_a_wrong_review_value_at_head_fails_the_check(self):   # round 3, coordinator ruling
+        import os
+        (self.root / "sdd/sdd.toml").write_text(self.full.replace('approvers = ["zintaen", "cyberskill-demo"]',
+                                                                  'approvers = "zintaen"', 1), encoding="utf-8")
+        self.git("add", "-A"); self.git("commit", "-q", "-m", "approvers as a string")
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, r"\[review\] has a problem.*review\.approvers must be a list"):
+            self.config()
+        env = {"REPO": "o/r", "PR": "1", "AUTHOR": "zintaen", "HEAD": "0" * 40}   # an exempt author, approved: still fails
+        out = io.StringIO()
+        with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch("sdd_config.ROOT", self.root), \
+                unittest.mock.patch("sdd_config.CONFIG_FILE", self.root / "sdd/sdd.toml"), \
+                unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[rv("cyberskill-demo", "APPROVED")]), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(review_evidence.main([]), 1)
+        self.assertIn("review.approvers must be a list of strings", out.getvalue())
+        self.assertIn("review-evidence: failed", out.getvalue())
+
+    def test_a_base_with_sdd_toml_and_no_kit_py_decides_the_lists(self):   # review round 4, M2
+        # the adoption step writes the pull request's kit.py and sdd.toml into the checkout when the base has no
+        # sdd/kit.py; the base's committed sdd/sdd.toml still decides, so the pull request cannot widen its own lists
+        self.assertFalse((self.root / "sdd/kit.py").exists())
+        (self.root / "sdd/sdd.toml").write_text(
+            with_approvers(self.full, '["someone"]').replace('approval_optional_authors = ["zintaen"]',
+                                                             'approval_optional_authors = ["zintaen", "someone"]', 1),
+            encoding="utf-8")
+        self.assertEqual(self.config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))
+
+    def test_a_blob_git_cannot_read_is_never_taken_for_no_file(self):   # review round 4, L2
+        import subprocess
+        self.assertIsNone(review_evidence._blob(self.root, "HEAD", "sdd/none.toml"))   # readable, no such path
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "git cannot read"):
+            review_evidence._blob(self.root, "f" * 40, "sdd/sdd.toml")   # a revision git does not have
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "git cannot read"):
+            review_evidence._blob(self.root.parent / "no-such-repository", "HEAD", "sdd/sdd.toml")   # git cannot run there
+        # the blob named in HEAD's tree is missing from the object store (a partial clone that cannot fetch it)
+        oid = self.git("rev-parse", "HEAD:sdd/sdd.toml").strip()
+        (self.root / ".git/objects" / oid[:2] / oid[2:]).unlink()
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "git cannot read HEAD:sdd/sdd.toml"):
+            review_evidence._blob(self.root, "HEAD", "sdd/sdd.toml")
+        with self.assertRaises(review_evidence.ConfigUnreadable):   # never the working file in its place
+            self.config()
+        since, notes = review_evidence.kit_state("HEAD", self.root)
+        self.assertIsNone(since); self.assertIn("git cannot read", notes[0])
+
+    def test_with_no_blob_the_adopting_pull_requests_file_is_read(self):
+        self.git("rm", "-q", "--cached", "sdd/sdd.toml"); self.git("commit", "-q", "-m", "no config at HEAD")
+        self.assertEqual(self.config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))   # the file written out
+        (self.root / "sdd/sdd.toml").unlink()
+        with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "not found"):   # neither: the check fails
+            self.config()
 
 
 class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an empty list counts any non-author
@@ -214,6 +342,608 @@ class Workflows(unittest.TestCase):
             text = (self.ROOT / p).read_text(encoding="utf-8")
             self.assertFalse(any(l.lstrip().startswith("concurrency:") for l in text.splitlines()), p)   # job level too
             self.assertIn("edited]", text)
+
+
+IDENTITY = ["-c", "user.name=kit-test", "-c", "user.email=kit@test.invalid", "-c", "commit.gpgsign=false"]
+OFF = "off = true\n"   # appended to the fixture's configuration, which ends with its [kit] table
+# what git before 2.38 gives for `git merge-tree --write-tree <tip> <head>` (git 2.37.0, review round 11, M1)
+OLD_GIT = (128, "", "fatal: unknown rev --write-tree\n")
+
+
+class KitOff(unittest.TestCase):
+    """While the base branch sets [kit] off = true, review-evidence and status.py --check say "kit off since <commit>"
+    and pass; review-evidence still applies the review rule, no author exempt, to a change of sdd/sdd.toml other than
+    the off setting alone and to a change of sdd/kit.py or one of the three workflow files (proposal 35)."""
+
+    def setUp(self):
+        import tempfile, shutil
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-kitoff-rev-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / "p"
+        (self.root / "sdd").mkdir(parents=True)
+        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + '\n[kit]\npackage = ""\n'   # no pin, as in the kit's repository
+        self.git("init", "-q", "-b", "main")
+        self.write("sdd/sdd.toml", self.base_toml)
+        self.write("sdd/kit.py", "# installer\n")
+        for wf in ("sdd-gate.yml", "review-evidence.yml", "review-evidence-rerun.yml", "kit-update.yml"):
+            self.write(f".github/workflows/{wf}", f"name: {wf}\n")
+        self.write("README.md", "readme\n")
+        self.commit("base")
+
+    def git(self, *args):
+        import subprocess
+        return subprocess.run(["git", *IDENTITY, *args], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+
+    def write(self, rel, text):
+        (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / rel).write_text(text, encoding="utf-8")
+
+    def commit(self, msg):
+        self.git("add", "-A"); self.git("commit", "-q", "-m", msg)
+        return self.git("rev-parse", "HEAD")
+
+    def turn_off(self):   # a pull request merged into main: the merge commit turned the kit off
+        self.git("checkout", "-q", "-b", "turn-off")
+        self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("kit: off")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge turn-off", "turn-off")
+        return self.git("rev-parse", "HEAD")
+
+    def branch(self, name, edits):   # a pull request's head: edits {path: text or None (delete)}
+        self.git("checkout", "-q", "-b", name, "main")
+        for rel, text in edits.items():
+            if text is None: (self.root / rel).unlink()
+            else: self.write(rel, text)
+        head = self.commit(name)
+        self.git("checkout", "-q", "main")
+        return head
+
+    def state(self, ref="main"):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.kit_state(ref, self.root)
+
+    def test_state_is_read_from_the_base_and_names_the_merge(self):
+        self.assertEqual(self.state(), (None, []))
+        merge = self.turn_off()
+        self.assertEqual(self.state(), (merge, []))
+        # the pull request that turns it on again is judged with the base's state (REQ-KITOFF-04)
+        head = self.branch("turn-on", {"sdd/sdd.toml": self.base_toml})
+        self.assertEqual(self.state("main"), (merge, []))
+        self.assertEqual(self.state(head), (None, []))
+        import subprocess, os
+        r = subprocess.run([sys.executable, "-B", str(Path(review_evidence.__file__)), "--kit-state", "--ref", "main"],
+                           env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, f"off since {merge}"), r.stderr)
+
+    def test_any_doubt_is_on(self):
+        self.write("sdd/sdd.toml", self.base_toml + "off = false\n"); self.commit("off = false")
+        self.assertEqual(self.state()[0], None)   # a refused value was never set
+        self.write("sdd/sdd.toml", self.base_toml.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "x"') + OFF)
+        self.commit("off with a configuration problem")
+        since, notes = self.state()
+        self.assertIsNone(since); self.assertIn("has a problem", notes[0])
+        self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("off")
+        self.assertIsNotNone(self.state()[0])
+        for bad in ("--output=x", "", "no-such-ref"):   # never an option, never an unreadable revision
+            self.assertIsNone(self.state(bad)[0], bad)
+        shallow = self.tmp / "shallow"   # a shallow clone hides the commit that set it: on
+        import subprocess
+        subprocess.run(["git", "clone", "-q", "--depth=1", self.root.as_uri(), str(shallow)], check=True, capture_output=True)
+        since, notes = review_evidence.kit_state("HEAD", shallow)
+        self.assertIsNone(since); self.assertIn("shallow", notes[0])
+        with unittest.mock.patch.dict(sys.modules, {"kit": None}):   # kit.py not beside the tool (a vendored copy)
+            since, notes = self.state()
+        self.assertIsNone(since); self.assertIn("was not found", notes[0])
+
+    def test_guarded_changes(self):
+        self.turn_off()
+        cases = {
+            "readme": ({"README.md": "x\n"}, []),
+            "only off removed": ({"sdd/sdd.toml": self.base_toml}, []),
+            "comment only": ({"sdd/sdd.toml": self.base_toml.replace("[review]", "[review]\n# note", 1) + OFF}, ["sdd/sdd.toml"]),
+            "review value": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["zintaen", "someone"]') + OFF}, ["sdd/sdd.toml"]),
+            "enforcement value": ({"sdd/sdd.toml": self.base_toml.replace("live_session_hours = 6", "live_session_hours = 9", 1) + OFF}, ["sdd/sdd.toml"]),
+            "roles value": ({"sdd/sdd.toml": self.base_toml.replace('approver = "Stephen Cheng"', 'approver = "Someone Else"', 1) + OFF}, ["sdd/sdd.toml"]),
+            "pin key": ({"sdd/sdd.toml": self.base_toml.replace('package = ""', 'package = "ghcr.io/o/sdd-kit"', 1) + OFF}, ["sdd/sdd.toml"]),
+            "off and a key": ({"sdd/sdd.toml": with_approvers(self.base_toml, '["zintaen", "someone"]')}, ["sdd/sdd.toml"]),
+            "installer": ({"sdd/kit.py": "# changed\n"}, ["sdd/kit.py"]),
+            "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
+            "review workflow deleted": ({".github/workflows/review-evidence.yml": None}, [".github/workflows/review-evidence.yml"]),
+            "update workflow": ({".github/workflows/kit-update.yml": "x\n"}, [".github/workflows/kit-update.yml"]),
+            "rerun workflow": ({".github/workflows/review-evidence-rerun.yml": "x\n"}, []),   # not one of the three
+        }
+        for name, (edits, want) in cases.items():
+            with self.subTest(name):
+                head = self.branch(name.replace(" ", "-"), edits)
+                self.assertEqual(review_evidence.guarded_changes("main", head, self.root), want)
+        self.assertIsNone(review_evidence.guarded_changes("main", "f" * 40, self.root))   # an unknown head: cannot tell
+        # deleting sdd/sdd.toml is refused, approved or not: the next run would find no file (review round 5, L2)
+        head = self.branch("deleted-config", {"sdd/sdd.toml": None})
+        with self.assertRaisesRegex(review_evidence.ReviewRefused, "this pull request deletes sdd/sdd.toml"):
+            review_evidence.guarded_changes("main", head, self.root)
+        self.assertEqual(review_evidence.review_refusal(self.base_toml + OFF, None), "this pull request deletes sdd/sdd.toml")
+        self.assertIsNone(review_evidence.review_refusal(None, None))
+        self.assertIsNone(review_evidence.review_refusal(with_approvers(self.base_toml, '"zintaen"'), None))   # base refused
+        self.assertIsNone(review_evidence.guarded_changes("main", "--output=x", self.root))
+
+    def test_only_off_changed(self):
+        import os
+        base = '[project]\nname = "x"\n\n[kit]\npackage = ""\n'
+        for force in ("0", "1"):
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                only = review_evidence.only_off_changed
+                self.assertTrue(only(base + "off = true\n", base))
+                self.assertTrue(only(base, base + "off = true   # off\n"))
+                self.assertFalse(only(base + "off = true\n", base.replace('"x"', '"y"')))
+                self.assertFalse(only(base, base + "# a comment\n"))
+                self.assertFalse(only(base, None))
+                self.assertFalse(only(base, base + "off = [\n"))   # unreadable
+                # [project] off is no [kit] setting
+                self.assertFalse(only(base, base.replace('name = "x"\n', 'name = "x"\noff = true\n')))
+        # review round 1, H1: a change of the off line to any other value or form is a change of the configuration
+        on = base + "off = true\n"
+        for force in ("0", "1"):
+            for value in ("false", '"no"', '"true"', "1", "[]", "{ a = 1 }", "true\noff = true"):
+                with self.subTest(force=force, value=value), \
+                        unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                    self.assertFalse(review_evidence.only_off_changed(on, base + f"off = {value}\n"))
+                    self.assertFalse(review_evidence.only_off_changed(base + f"off = {value}\n", base))
+            with self.subTest(force=force, form="quoted"), \
+                    unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.assertFalse(review_evidence.only_off_changed(on, base + '"off" = true\n'))
+        # a line that only looks like the setting, inside a multi-line string of another table, is a change
+        a = '[kit]\npackage = ""\n[docs]\nnote = """\n[kit]\noff = 1\n"""\n'
+        self.assertFalse(review_evidence.only_off_changed(a, a.replace("off = 1\n", "")))
+
+    def criss_cross(self):
+        """A criss-cross history in which the pull request rolls sdd/kit.py back without showing it against one of its
+        two merge bases: main changes the installer (X); side, from before X, merges X but keeps the old installer
+        (S1); main merges side's earlier commit (M1). Merging S1 into M1 lands the old installer."""
+        self.git("checkout", "-q", "-b", "side")
+        self.write("README.md", "side\n"); y = self.commit("Y")
+        self.git("checkout", "-q", "main")
+        self.write("sdd/kit.py", "# installer v2\n"); x = self.commit("X")
+        self.git("checkout", "-q", "side")
+        self.git("merge", "-q", "--no-ff", "--no-commit", x)
+        self.write("sdd/kit.py", "# installer\n")   # the old installer, kept in the merge
+        s1 = self.commit("S1: merge X, keep the old installer")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "M1", y)
+        return s1
+
+    def test_a_criss_cross_merge_cannot_hide_a_guarded_change(self):   # review round 1, H2
+        head = self.criss_cross()
+        self.assertEqual(len(self.git("merge-base", "--all", "main", head).split()), 2)
+        self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/kit.py"])
+        real = review_evidence._git_rc   # a git without merge-tree --write-tree: every merge base is asked
+        def old_git(root, *args):
+            return OLD_GIT if args[:2] == ("merge-tree", "--write-tree") else real(root, *args)
+        with unittest.mock.patch.object(review_evidence, "_git_rc", old_git):
+            self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/kit.py"])
+            self.assertEqual(review_evidence.guarded_changes("main", self.branch("plain", {"README.md": "y\n"}), self.root), [])
+
+    def test_a_conflict_means_the_rule_applies(self):
+        a = self.branch("one", {"README.md": "one\n"})
+        self.write("README.md", "main\n"); self.commit("main moves")
+        self.assertIsNone(review_evidence.guarded_changes("main", a, self.root))
+
+    def test_only_an_unknown_rev_write_tree_takes_the_fallback(self):   # review round 10, L2; round 11, M1
+        # git before 2.38 reads --write-tree as a revision and exits 128 with `unknown rev --write-tree`; any other
+        # failure (a 128 with another message, such as a failed lazy fetch, a 129, a 2) is no old git: it cannot
+        # tell, so the rule applies and the refusals are not judged
+        head = self.branch("installer", {"sdd/kit.py": "# installer v2\n"})
+        real = review_evidence._git_rc
+        cases = ((OLD_GIT, ["sdd/kit.py"]),
+                 ((128, "", "  fatal: unknown rev --write-tree  \n\n"), ["sdd/kit.py"]),
+                 ((128, "", "fatal: could not fetch 0123abcd from promisor remote\n"), None),
+                 ((128, "", ""), None),
+                 ((129, "", "usage: git merge-tree [--write-tree] [<options>] <branch1> <branch2>\n"), None),
+                 ((129, "", "fatal: unknown rev --write-tree\n"), None),
+                 ((2, "", ""), None))
+        for result, expected in cases:
+            failing = lambda root, *a, r=result: r if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
+            with self.subTest(result=result), unittest.mock.patch.object(review_evidence, "_git_rc", failing):
+                self.assertEqual(review_evidence.guarded_changes("main", head, self.root), expected)
+
+    def test_kit_py_and_kit_state_differ_only_toward_writing_nothing(self):   # review round 1, M1
+        # kit.py stands alone (the update job has nothing else) and judges only [kit]; kit_state loads the whole
+        # configuration. Same history, both deciders: they agree except where the rest of the file has a problem,
+        # where kit.py reads off (the update job writes nothing) and kit_state reads on (the checks run in full).
+        import kit
+        merge = self.turn_off()
+        self.assertEqual((kit.state(self.root, self.root / "sdd/sdd.toml", "main"), self.state()[0]),
+                         (f"off since {merge}", merge))
+        broken = self.base_toml.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "x"') + OFF
+        self.write("sdd/sdd.toml", broken); self.commit("a problem outside [kit]")
+        self.assertEqual(kit.state(self.root, self.root / "sdd/sdd.toml", "main"), f"off since {merge}")
+        self.assertIsNone(self.state()[0])
+        for text in (self.base_toml + "off = false\n", self.base_toml + '"off" = true\n', self.base_toml):
+            with self.subTest(text=text[-16:]):
+                self.write("sdd/sdd.toml", text); self.commit("kit")
+                try:
+                    theirs = kit.state(self.root, self.root / "sdd/sdd.toml", "main")
+                except kit.KitError:
+                    theirs = "on"
+                self.assertEqual((theirs, self.state()[0]), ("on", None))
+
+    def test_judge_while_off(self):
+        since = "c" * 40
+        approve = [rv("cyberskill-demo", "APPROVED")]
+        LIST = ["zintaen", "cyberskill-demo"]
+        def no_reviews(): raise AssertionError("reviews asked while nothing guarded changed")
+        passed, lines = review_evidence.judge(since, "someone", H, ["zintaen"], LIST, no_reviews, lambda: [])
+        self.assertTrue(passed); self.assertIn(f"kit off since {since}", lines[-1])
+        for author in ("zintaen", "someone"):   # an exempt and a non-exempt author
+            for guarded in (lambda: ["sdd/sdd.toml"], lambda: None):
+                with self.subTest(author=author, guarded=guarded()):
+                    passed, lines = review_evidence.judge(since, author, H, ["zintaen"], LIST, lambda: [], guarded)
+                    self.assertFalse(passed); self.assertIn("no author exempt", lines[0]); self.assertIn(f"kit off since {since}", lines[0])
+                    passed, _ = review_evidence.judge(since, author, H, ["zintaen"], LIST, lambda: approve, guarded)
+                    self.assertTrue(passed)
+        # on: the rule as it stands, exemptions included
+        self.assertTrue(review_evidence.judge(None, "zintaen", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
+        self.assertFalse(review_evidence.judge(None, "someone", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
+
+    def test_a_pin_or_off_setting_kit_py_refuses_fails_whatever_the_approvals(self):   # review round 2, M1
+        # on a base that installs the kit, merging an sdd/sdd.toml kit.py refuses would stop every later run of both
+        # checks at `kit.py install`, the repairing pull request's included: no approval lets it through
+        import json, os
+        pin = json.loads((Path(review_evidence.__file__).parent / "fixtures/kit-off/project.json").read_text())["pin"]
+        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + "\n[kit]\n" + "".join(f'{k} = "{v}"\n' for k, v in pin.items())
+        self.write("sdd/sdd.toml", self.base_toml); self.commit("pin")
+        since = self.turn_off()
+        off = self.base_toml + OFF
+        refused = {"off = false": off.replace(OFF, "off = false\n"), "quoted off": off.replace(OFF, '"off" = true\n'),
+                   "two off lines": off + OFF, "broken pin": off.replace(pin["sha256"], "xyz"),
+                   "pin key removed": off.replace(f'version = "{pin["version"]}"\n', ""),
+                   "unknown key": off + 'mirror = "x"\n', "deleted": None}
+        allowed = {"turn on": (self.base_toml, []), "readme": (None, []),
+                   "review value": (with_approvers(self.base_toml, '["zintaen", "someone"]') + OFF, ["sdd/sdd.toml"]),
+                   "new pin": (off.replace(f'version = "{pin["version"]}"', 'version = "1.2.4"'), ["sdd/sdd.toml"])}
+        heads = {name: self.branch("refused-" + name.replace(" ", "-").replace('"', ""), {"sdd/sdd.toml": text})
+                 for name, text in refused.items()}
+        heads.update({name: self.branch("allowed-" + name.replace(" ", "-"),
+                                        {"README.md": "x\n"} if text is None else {"sdd/sdd.toml": text})
+                      for name, (text, _) in allowed.items()})
+        approve = [rv("cyberskill-demo", "APPROVED")]
+        for force in ("0", "1"):
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                for name in refused:
+                    with self.subTest(force=force, case=name):
+                        guarded = lambda: review_evidence.guarded_changes("main", heads[name], self.root)
+                        with self.assertRaises(review_evidence.ConfigRefused):
+                            guarded()
+                        for author in ("zintaen", "someone"):
+                            passed, lines = review_evidence.judge(since, author, H, ["zintaen"], [], lambda: approve, guarded)
+                            self.assertFalse(passed)
+                            self.assertIn("kit.py refuses sdd/sdd.toml", lines[0])
+                            self.assertIn("would stop at `kit.py install`", lines[-1])
+                            self.assertNotIn(str(self.tmp), "\n".join(lines))   # sdd/sdd.toml, not a temporary file
+                for name, (_, want) in allowed.items():
+                    with self.subTest(force=force, case=name):
+                        self.assertEqual(review_evidence.guarded_changes("main", heads[name], self.root), want)
+        # a base with no pin kit.py accepts (the kit's own repository installs nothing): judged as before
+        self.assertIsNone(review_evidence.pin_refusal('[kit]\npackage = ""\n', '[kit]\npackage = ""\noff = false\n'))
+        self.assertIsNone(review_evidence.pin_refusal(None, "x"))
+
+    def test_a_review_value_review_config_refuses_fails_whatever_the_approvals(self):   # review round 4, M1
+        # after such a merge every run of review-evidence fails on the base's [review], the repairing pull request's
+        # included: refused here as kit.py's refusals are, whatever the approvals
+        import os
+        since = self.turn_off()
+        off = self.base_toml + OFF
+        full = '["zintaen", "cyberskill-demo"]'
+        refused = {"approvers a string": (with_approvers(off, '"zintaen"'), "review.approvers must be a list of strings"),
+                   "the only approver not exempt": (with_approvers(off, '["someone"]'), "can never be approved"),
+                   "unknown key": (off.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1), "unknown key review.surplus"),
+                   "approvers missing": (re.sub(r"(?m)^approvers = .*\n", "", off), "missing review.approvers"),
+                   "turned on too": (with_approvers(self.base_toml, '"zintaen"'), "review.approvers must be a list")}
+        heads = {name: self.branch("review-" + name.replace(" ", "-"), {"sdd/sdd.toml": text})
+                 for name, (text, _) in refused.items()}
+        self.assertIn(f"approvers = {full}", off)
+        approve = [rv("cyberskill-demo", "APPROVED"), rv("zintaen", "APPROVED")]
+        for force in ("0", "1"):
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                for name, (_, problem) in refused.items():
+                    with self.subTest(force=force, case=name):
+                        guarded = lambda: review_evidence.guarded_changes("main", heads[name], self.root)
+                        with self.assertRaisesRegex(review_evidence.ReviewRefused, r"\[review\] has a problem.*" + re.escape(problem)):
+                            guarded()
+                        for author in ("zintaen", "someone"):
+                            passed, lines = review_evidence.judge(since, author, H, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                                  lambda: approve, guarded)
+                            self.assertFalse(passed)
+                            self.assertIn("review-evidence refuses sdd/sdd.toml", lines[0]); self.assertIn(problem, lines[0])
+                            self.assertIn("every run of review-evidence", lines[-1])
+                            self.assertNotIn(str(self.tmp), "\n".join(lines))
+        # a base whose own [review] is refused is not judged here: review_config fails that run before anything else
+        self.assertIsNone(review_evidence.review_refusal(with_approvers(off, '"zintaen"'), with_approvers(off, '"x"')))
+        self.assertIsNone(review_evidence.review_refusal(None, with_approvers(off, '"zintaen"')))   # adoption: no base
+        # valid TOML the subset reader cannot read: without tomllib it is refused, approved or not, since review_config
+        # on that interpreter could not read it as the base on the next run (review round 4, ruling on M1: fail closed)
+        literal = off.replace('name = "CyberOS"', "name = 'CyberOS'", 1)   # a literal string: valid TOML, not the subset
+        self.assertNotEqual(literal, off)
+        head = self.branch("literal-string", {"sdd/sdd.toml": literal})
+        guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+        with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1"}):
+            self.assertIn("outside the TOML subset read without tomllib", review_evidence.review_refusal(off, literal))
+            with self.assertRaisesRegex(review_evidence.ReviewRefused, "outside the TOML subset"):
+                guarded()
+            for author in ("zintaen", "someone"):
+                passed, lines = review_evidence.judge(since, author, H, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                      lambda: approve, guarded)
+                self.assertFalse(passed); self.assertIn("review-evidence refuses sdd/sdd.toml", lines[0])
+        if importlib.util.find_spec("tomllib"):   # with tomllib the same file reads, and only needs the approval
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "0"}):
+                self.assertIsNone(review_evidence.review_refusal(off, literal))
+                self.assertEqual(guarded(), ["sdd/sdd.toml"])
+
+    def test_a_config_object_git_cannot_fetch_fails_and_asks_for_a_re_run(self):   # review round 5, M1
+        # the workflow's checkout is a blob:none partial clone: when the lazy fetch of the pull request's sdd/sdd.toml
+        # fails, neither refusal can be judged, so the check fails whatever the approvals and asks for a re-run
+        import os, shutil, subprocess
+        since = self.turn_off()
+        head = self.branch("breaks-review", {"sdd/sdd.toml": with_approvers(self.base_toml, '"zintaen"') + OFF})
+        self.git("config", "uploadpack.allowFilter", "true"); self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        clone = self.tmp / "clone"
+        subprocess.run(["git", *IDENTITY, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://" + str(self.root),
+                        str(clone)], check=True, capture_output=True)
+        run = lambda *a: subprocess.run(["git", *IDENTITY, "-C", str(clone), *a], check=True, capture_output=True)
+        run("sparse-checkout", "set", "--no-cone", "/sdd/kit.py", "/sdd/sdd.toml"); run("checkout", "-q", "main")
+        run("fetch", "--no-tags", "-q", "origin", head)
+        gone = self.tmp / "gone"
+        shutil.move(str(self.root), str(gone))   # the lazy fetch now fails
+        try:
+            guarded = lambda: review_evidence.guarded_changes("HEAD", head, clone)
+            with self.assertRaisesRegex(review_evidence.ConfigUnfetched,
+                                        r"cannot read sdd/sdd\.toml to judge this pull request: .*; re-run"):
+                guarded()
+            approve = [rv("cyberskill-demo", "APPROVED", commit=head), rv("zintaen", "APPROVED", commit=head)]
+            for author in ("zintaen", "someone"):
+                passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                      lambda: approve, guarded)
+                self.assertFalse(passed)
+                self.assertIn("cannot read sdd/sdd.toml to judge this pull request", lines[0])
+                self.assertIn("re-run this check", lines[-1])
+            # a revision git cannot read is still "cannot tell" (the rule applies), not this failure
+            self.assertIsNone(review_evidence.guarded_changes("HEAD", "f" * 40, clone))
+        finally:
+            shutil.move(str(gone), str(self.root))
+        with self.assertRaises(review_evidence.ReviewRefused):   # fetched once origin is back: judged, and refused
+            review_evidence.guarded_changes("HEAD", head, clone)
+
+    def test_without_merge_tree_the_base_tip_decides_the_refusals(self):   # review round 5, L1
+        # git before 2.38: the changed paths come from each merge base, but the refusals compare with the base tip's
+        # file, the one the next run reads, never with a merge base's
+        broken = with_approvers(self.base_toml, '"zintaen"') + OFF
+        self.write("sdd/sdd.toml", broken); self.commit("broken at the merge base")
+        head = self.branch("adds-surplus", {"sdd/sdd.toml": broken.replace("\n[review]\n", "\n[review]\nsurplus = 1\n", 1)})
+        self.write("sdd/sdd.toml", self.base_toml + OFF); self.commit("base repaired")
+        real = review_evidence._git_rc
+        fallback = lambda root, *a: OLD_GIT if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)
+        for name, patch in (("merge-tree", real), ("fallback", fallback)):
+            with self.subTest(name), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
+                with self.assertRaisesRegex(review_evidence.ReviewRefused, r"unknown key review\.surplus"):
+                    review_evidence.guarded_changes("main", head, self.root)
+
+    def entry_commit(self, parent, entries, remove=()):
+        """A commit on `parent` whose tree differs in index entries only, made with a separate index and no checkout (a
+        symlink holding a whole file as its target cannot be checked out): entries [(mode, oid, path)]."""
+        import os, subprocess
+        env = {**os.environ, "GIT_INDEX_FILE": str(self.tmp / "entry-index")}
+        g = lambda *a: subprocess.run(["git", *IDENTITY, *a], cwd=self.root, env=env, capture_output=True, text=True,
+                                      check=True).stdout.strip()
+        g("read-tree", parent)
+        for path in remove:
+            g("update-index", "--force-remove", path)
+        for mode, oid, path in entries:
+            g("update-index", "--add", "--cacheinfo", f"{mode},{oid},{path}")
+        return g("commit-tree", g("write-tree"), "-p", parent, "-m", "entries")
+
+    def fallbacks(self):
+        """(name, _git_rc) for the merge-tree path and for a git without merge-tree --write-tree (before 2.38)."""
+        real = review_evidence._git_rc
+        return (("merge-tree", real),
+                ("fallback", lambda root, *a: OLD_GIT if a[:2] == ("merge-tree", "--write-tree") else real(root, *a)))
+
+    def test_a_symlink_directory_or_submodule_at_sdd_toml_is_refused(self):   # review round 6, H1 and L1
+        # a symlink holding the file's exact bytes as its target, a directory, or a submodule at sdd/sdd.toml: refused
+        # whatever the approvals, read from the tree entry before any blob, so a directory or a submodule is never
+        # "cannot read, re-run"
+        since = self.turn_off()
+        blob = self.git("rev-parse", "main:sdd/sdd.toml")
+        cases = {"symlink, the same bytes": ([("120000", blob, "sdd/sdd.toml")], (), "mode 120000 blob"),
+                 "directory": ([("100644", blob, "sdd/sdd.toml/x")], ("sdd/sdd.toml",), "mode 040000 tree"),
+                 "submodule": ([("160000", "1" * 40, "sdd/sdd.toml")], (), "mode 160000 commit")}
+        approve = [rv("cyberskill-demo", "APPROVED"), rv("zintaen", "APPROVED")]
+        for name, (entries, remove, kind) in cases.items():
+            head = self.entry_commit("main", entries, remove)
+            for path, patch in self.fallbacks():
+                with self.subTest(name, path=path), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
+                    guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                    with self.assertRaisesRegex(review_evidence.NotRegular,
+                                                "sdd/sdd.toml is not a regular file \\(" + re.escape(kind)):
+                        guarded()
+                    for author in ("zintaen", "someone"):
+                        passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                              lambda: approve, guarded)
+                        self.assertFalse(passed)
+                        self.assertIn("sdd/sdd.toml is not a regular file", lines[0])
+                        self.assertIn("make it a regular file", lines[-1])
+                        self.assertNotIn("re-run", "\n".join(lines))
+
+    def test_a_tree_entry_git_cannot_list_fails_and_asks_for_a_re_run(self):   # review round 7, L1
+        # `git ls-tree` fails (an error or a timeout) on revisions git reads: it is "cannot read, re-run" whatever the
+        # approvals, never "git cannot tell", which an approval passes, so a symlink cannot slip through that way
+        since = self.turn_off()
+        blob = self.git("rev-parse", "main:sdd/sdd.toml")
+        heads = {"symlink": self.entry_commit("main", [("120000", blob, "sdd/sdd.toml")]),
+                 "regular file": self.branch("adds-a-comment", {"sdd/sdd.toml": self.base_toml + OFF + "# note\n"})}
+        real = review_evidence._git_bytes
+        no_ls_tree = lambda root, *a: None if a[:1] == ("ls-tree",) else real(root, *a)
+        approve = [rv("cyberskill-demo", "APPROVED"), rv("zintaen", "APPROVED")]
+        for name, head in heads.items():
+            for path, patch in self.fallbacks():
+                with self.subTest(name, path=path), unittest.mock.patch.object(review_evidence, "_git_rc", patch), \
+                        unittest.mock.patch.object(review_evidence, "_git_bytes", no_ls_tree):
+                    guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                    with self.assertRaisesRegex(review_evidence.ConfigUnfetched,
+                                                r"cannot read sdd/sdd\.toml to judge this pull request: "
+                                                r"git cannot list sdd/sdd\.toml in .*; re-run"):
+                        guarded()
+                    for author in ("zintaen", "someone"):
+                        passed, lines = review_evidence.judge(since, author, head, ["zintaen"], ["zintaen", "cyberskill-demo"],
+                                                              lambda: approve, guarded)
+                        self.assertFalse(passed)
+                        self.assertIn("re-run this check", lines[-1])
+                        self.assertNotIn("git cannot tell", "\n".join(lines))
+            with self.subTest(name, unpatched=True):   # git lists it again: judged as usual
+                if name == "symlink":
+                    with self.assertRaises(review_evidence.NotRegular):
+                        review_evidence.guarded_changes("main", head, self.root)
+                else:
+                    self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/sdd.toml"])
+        with unittest.mock.patch.object(review_evidence, "_git_bytes", no_ls_tree):   # a revision git cannot read
+            self.assertIsNone(review_evidence.guarded_changes("main", "f" * 40, self.root))
+            # _entry itself (guarded_changes stops before it on such a revision): ConfigUnreadable, never the
+            # BlobUnreadable that asks for a re-run (review round 8, L2)
+            with self.assertRaises(review_evidence.ConfigUnreadable) as caught:
+                review_evidence._entry(self.root, "f" * 40, "sdd/sdd.toml")
+            self.assertNotIsInstance(caught.exception, review_evidence.BlobUnreadable)
+
+    def test_a_mode_change_of_sdd_toml_needs_the_approval(self):   # review round 6, H1
+        # the exec bit set, or cleared again, with the same bytes: a change of sdd/sdd.toml other than the off setting
+        since = self.turn_off()
+        blob = self.git("rev-parse", "main:sdd/sdd.toml")
+        exec_on = self.entry_commit("main", [("100755", blob, "sdd/sdd.toml")])
+        self.git("merge", "-q", "--ff-only", exec_on)   # a base whose sdd/sdd.toml has the exec bit set
+        exec_off = self.entry_commit("main", [("100644", blob, "sdd/sdd.toml")])
+        (self.tmp / "on.toml").write_text(self.base_toml, encoding="utf-8")
+        on_blob = self.git("hash-object", "-w", str(self.tmp / "on.toml"))
+        off_too = self.entry_commit("main", [("100644", on_blob, "sdd/sdd.toml")])   # exec bit cleared, kit turned on
+        for path, patch in self.fallbacks():
+            with self.subTest(path=path), unittest.mock.patch.object(review_evidence, "_git_rc", patch):
+                self.assertEqual(review_evidence.guarded_changes(f"{exec_on}~1", exec_on, self.root), ["sdd/sdd.toml"])
+                for head in (exec_off, off_too):
+                    self.assertEqual(review_evidence.guarded_changes("main", head, self.root), ["sdd/sdd.toml"])
+                    guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                    self.assertFalse(review_evidence.judge(since, "zintaen", head, ["zintaen"], [], lambda: [], guarded)[0])
+                    approve = [rv("cyberskill-demo", "APPROVED", commit=head)]
+                    self.assertTrue(review_evidence.judge(since, "zintaen", head, ["zintaen"], [], lambda: approve, guarded)[0])
+
+    def test_bytes_that_are_not_utf8_are_judged_as_install_reads_them(self):   # review round 3, H1 and L3
+        # git's output was decoded leniently and written back as UTF-8, while `kit.py install` decodes the committed
+        # file strictly: a pull request changing only the off line's comment to an invalid byte passed with no
+        # approval, and every later run then stopped at install. The blobs are now judged as bytes.
+        import json, os, kit
+        pin = json.loads((Path(review_evidence.__file__).parent / "fixtures/kit-off/project.json").read_text())["pin"]
+        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + "\n[kit]\n" + "".join(f'{k} = "{v}"\n' for k, v in pin.items())
+        self.write("sdd/sdd.toml", self.base_toml); self.commit("pin")
+        since = self.turn_off()
+        off = (self.base_toml + OFF).encode()
+        cases = {"in the off line's comment": off.replace(OFF.encode(), b"off = true # \xff\n"),
+                 "in another comment": off + b"# \xff\n",
+                 "in the off line's comment, turning on": self.base_toml.encode() + b"# \xff\n"}
+        heads = {}
+        for name, data in cases.items():
+            self.git("checkout", "-q", "-b", "bytes-" + name.replace(" ", "-").replace("'", "").replace(",", ""), "main")
+            (self.root / "sdd/sdd.toml").write_bytes(data)
+            heads[name] = self.commit(name)
+            self.git("checkout", "-q", "main")
+        approve = [rv("cyberskill-demo", "APPROVED")]
+        for force in ("0", "1"):
+            with unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                for name, data in cases.items():
+                    with self.subTest(force=force, case=name):
+                        self.assertFalse(review_evidence.only_off_changed(off, data))   # a change, never "only off"
+                        self.assertIn("utf-8", review_evidence.pin_refusal(off, data))
+                        guarded = lambda: review_evidence.guarded_changes("main", heads[name], self.root)
+                        with self.assertRaises(review_evidence.ConfigRefused):
+                            guarded()
+                        passed, lines = review_evidence.judge(since, "someone", H, [], [], lambda: approve, guarded)
+                        self.assertFalse(passed); self.assertIn("kit.py refuses sdd/sdd.toml", lines[0])
+                        # L3: such a commit is never read as off, by kit.py --ref or by kit_state
+                        with self.assertRaisesRegex(kit.KitError, "not UTF-8"):
+                            kit.state(self.root, self.root / "sdd/sdd.toml", heads[name])
+                        self.assertIsNone(self.state(heads[name])[0])
+
+    def test_a_line_separator_in_the_off_line_is_tomls_to_judge(self):   # review round 3, M2
+        # with tomllib, U+2028 in a comment is TOML and no line break: turning on by removing that off line changes
+        # only the off setting; the fallback readers refuse the character, so the change counts as one
+        import importlib.util, os
+        base = '[project]\nname = "x"\n\n[kit]\npackage = ""\n'
+        on = base
+        off = base + "off = true   # a\u2028b\n"
+        for force in ("0", "1"):
+            tomllib = force == "0" and importlib.util.find_spec("tomllib") is not None   # Python 3.10 has none
+            with self.subTest(force=force), unittest.mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):
+                self.assertEqual(review_evidence.only_off_changed(off, on), tomllib)
+                self.assertEqual(review_evidence.only_off_changed(off.encode(), on.encode()), tomllib)
+                # a [kit] off line hidden after U+2028 in another table's comment is no line: the texts differ
+                hidden = base.replace('name = "x"\n', 'name = "x"  # \u2028off = true\n')
+                self.assertFalse(review_evidence.only_off_changed(hidden, on))
+
+    def test_main_reads_the_base_checkout(self):
+        import os
+        merge = self.turn_off()
+        heads = {"readme": self.branch("pr-readme", {"README.md": "x\n"}),
+                 "installer": self.branch("pr-kit", {"sdd/kit.py": "# changed\n"})}
+        env = {"REPO": "o/r", "PR": "1", "AUTHOR": "zintaen"}
+        for name, want in (("readme", 0), ("installer", 1)):
+            with self.subTest(name), unittest.mock.patch.dict(os.environ, {**env, "HEAD": heads[name]}), \
+                    unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[]), \
+                    unittest.mock.patch.object(review_evidence, "review_config", return_value=(["zintaen"], [])), \
+                    unittest.mock.patch("sdd_config.ROOT", self.root):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out): code = review_evidence.main([])
+                self.assertEqual(code, want, out.getvalue()); self.assertIn(f"kit off since {merge}", out.getvalue())
+
+    def test_status_check_passes_while_off(self):
+        import os, subprocess
+        status = Path(review_evidence.__file__).with_name("status.py")
+        env = {**os.environ, "SDD_ROOT": str(self.root)}
+        for k in ("SDD_KIT_REF", "GITHUB_BASE_REF"): env.pop(k, None)
+        r = subprocess.run([sys.executable, "-B", str(status), "--check"], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 1, r.stdout[-2000:])   # on: the fixture has no records, the check fails
+        merge = self.turn_off()
+        r = subprocess.run([sys.executable, "-B", str(status), "--check"], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        self.assertIn(f"kit off since {merge}", r.stdout)
+        head = self.branch("turn-on", {"sdd/sdd.toml": self.base_toml})   # checked out, judged with the base's state
+        self.git("checkout", "-q", head)
+        self.git("update-ref", "refs/remotes/origin/main", "main")   # a pull-request run's remote base branch
+        for ref_env, want in (({"SDD_KIT_REF": "main"}, 0), ({"GITHUB_BASE_REF": "main"}, 0), ({}, 1)):
+            with self.subTest(ref_env):   # HEAD (the turning-on head) is on; the base is off
+                r = subprocess.run([sys.executable, "-B", str(status), "--check"], env={**env, **ref_env},
+                                   capture_output=True, text=True, timeout=300)
+                self.assertEqual(r.returncode, want, r.stdout[-2000:])
+                self.assertEqual(f"kit off since {merge}" in r.stdout, want == 0)
+
+
+class KitOffWorkflows(unittest.TestCase):
+    """The three workflow templates read the kit's state from the base branch with its whole history."""
+    T = Path(__file__).resolve().parent / "templates"
+
+    def test_templates(self):
+        gate = (self.T / "sdd-gate.yml").read_text(encoding="utf-8")
+        self.assertIn('review_evidence.py --kit-state --ref "$ref"', gate)
+        # the base branch's tip when the run starts (a re-run reads the current state), never the event's base.sha
+        self.assertIn('ref="refs/remotes/origin/$BASE_REF"', gate); self.assertNotIn("base.sha", gate)
+        self.assertIn('echo "SDD_KIT_REF=$ref" >> "$GITHUB_ENV"', gate)
+        self.assertLess(gate.index("id: kit"), gate.index("status.py --check"))
+        self.assertIn("fetch-depth: 0", gate)
+        self.assertIn("if: steps.kit.outputs.off != 'true'\n        run: python3 @@TOOLS@@/sdd_docs.py --check", gate)
+        # the installed form drops the tool tests with this pattern (sdd_init.py): name and run stay adjacent
+        self.assertRegex(gate, r"      - name: Tool tests[^\n]*\n        run: test \"\$\{\{ steps.kit.outputs.off \}\}\" = true \|\| ")
+        rev = (self.T / "review-evidence-installed.yml").read_text(encoding="utf-8")
+        self.assertIn("fetch-depth: 0", rev); self.assertNotIn("--depth=1", rev)
+        self.assertIn("re-run\n# review-evidence and the gate on every open pull request", rev)
+        self.assertLess(rev.index('git fetch --no-tags -q origin "$HEAD"'), rev.index("run: python3 .sdd/kit/sdd/tools/review_evidence.py"))
+        upd = (self.T / "kit-update.yml").read_text(encoding="utf-8")
+        check = upd.split("\n  propose:\n")[0]
+        self.assertIn("fetch-depth: 0", check); self.assertIn("sdd/kit.py state --root . --ref HEAD", check)
+        self.assertLess(check.index("id: kit"), check.index("id: up"))
+        self.assertIn("id: up\n        if: steps.kit.outputs.off != 'true'", check)
 
 
 if __name__ == "__main__":

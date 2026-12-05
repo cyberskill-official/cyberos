@@ -5,7 +5,7 @@ import { transitionClient } from "@/db/server";
 import { bearer, fail } from "@/domain/connector";
 import { requireText, requireUuid } from "@/domain/membership";
 import { handle, json } from "../../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ jobId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ jobId: string }> }) => handle(req, async () => {
   const { jobId } = await ctx.params; const b = await json(req);
   const detail = typeof b.detail === "string" ? b.detail.slice(0, 500) : null;
   return NextResponse.json(await fail(transitionClient(), bearer(req), requireUuid(jobId, "jobId"), requireUuid(b.claimId, "claimId"), requireText(b.reason, "reason", 40), detail, requireUuid(b.requestId, "requestId")));

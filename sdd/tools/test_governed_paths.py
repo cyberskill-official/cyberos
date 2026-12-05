@@ -899,5 +899,110 @@ class GovernedPaths(unittest.TestCase):
         self.assertIn("governed-paths", next(l for l in jobs["gate"][0] if l.strip().startswith("needs:")))
 
 
+KIT_OFF_STEP = "CyberOS refuses the kit's off setting (proposal 33)"
+
+
+def kit_off_script(wf):
+    """The shell of the records job's kit-off refusal step (T-KITOFF01-04), dedented."""
+    sys.path.insert(0, str(HERE)); import governed_paths as gp
+    step = next(s for s in gp.workflow_jobs(wf)["records"][1] if s[0].strip() == f"- name: {KIT_OFF_STEP}")
+    at = next(n for n, l in enumerate(step) if l.strip() == "run: |")
+    body = step[at + 1:]
+    pad = min(len(l) - len(l.lstrip()) for l in body)
+    return "\n".join(l[pad:] for l in body) + "\n"
+
+
+def tomllib_on_path():
+    """The step runs the PATH's python3 (the runner's, also in the Python 3.10 job, whose setup leaves PATH alone)."""
+    return subprocess.run(["python3", "-I", "-c", "import tomllib"], capture_output=True).returncode == 0
+
+
+@unittest.skipUnless(tomllib_on_path(), "the PATH's python3 has no tomllib; the step needs 3.11 or later, as the runner's has")
+class KitOffRefused(unittest.TestCase):
+    """CyberOS's own gate fails when sdd/sdd.toml's [kit] has an off key, with any value, naming proposal 33
+    (REQ-KITOFF-06, AC-86, T-KITOFF01-04). The step's own script, cut from the workflow, runs on sample files."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        cls.script = kit_off_script(cls.wf)
+
+    def run_step(self, toml_text):
+        with tempfile.TemporaryDirectory() as d:
+            if toml_text is not None:
+                (Path(d) / "sdd").mkdir(); (Path(d) / "sdd/sdd.toml").write_text(toml_text, encoding="utf-8")
+            r = subprocess.run(["bash", "-e", "-c", self.script], cwd=d, capture_output=True, text=True)
+            return r.returncode, r.stdout + r.stderr
+
+    def test_every_off_key_fails_and_names_proposal_33(self):
+        for label, text in (
+                ("off = true", "[kit]\noff = true\n"),
+                ("off = false", "[kit]\noff = false\n"),
+                ('off = "no"', '[kit]\noff = "no"\n'),
+                ('off="x" beside the empty pin keys', '[kit]\npackage = ""\nversion = ""\noff="x"\n'),
+                ("off = 0", "[kit]\noff = 0\n"),
+                ("off = []", "[kit]\noff = []\n"),
+                ('quoted key "off"', '[kit]\n"off" = true\n'),
+                ("literal quoted key 'off'", "[kit]\n'off' = false\n"),
+                ("escaped quoted key", '[kit]\n"\\u006ff\\u0066" = true\n'),
+                ("dotted kit.off at the top", "kit.off = true\n"),
+                ('dotted "kit".off', '"kit".off = "no"\n'),
+                ("dotted kit.off under the table", "[kit]\nversion = \"\"\n[kit.off]\n"),
+                ("inline table", "kit = { off = true }\n"),
+                ("spaced header", "[ kit ]\n  off   =   true   # a comment\n"),
+                ("after other tables", '[repository]\ngoverned = ["sdd"]\n\n[kit]\npackage = ""\noff = true\n'),
+                ("array of tables [[kit]]", "[[kit]]\noff = true\n"),
+                ("second [[kit]] element", '[[kit]]\nversion = ""\n[[kit]]\noff = false\n')):
+            with self.subTest(label):
+                code, out = self.run_step(text)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("proposal 33", out)
+                self.assertIn("[kit] has an off key", out)
+                # an annotation on the run, so the pull request shows it (AC-86)
+                self.assertRegex(out, r"(?m)^::error::sdd/sdd.toml: \[kit\] has an off key .*proposal 33")
+
+    def test_the_value_is_shown_as_kit_py_shows_it(self):
+        for text, shown in (("[kit]\noff = true\n", "off = true"), ("[kit]\noff = false\n", "off = false"),
+                            ('[kit]\noff = "no"\n', 'off = "no"'), ("[kit]\noff = 0\n", "off = 0"),
+                            ("[kit]\noff = []\n", "off = a list"), ("[kit.off]\n", "off = a dict")):
+            with self.subTest(text):
+                code, out = self.run_step(text)
+                self.assertNotEqual(code, 0, out); self.assertIn(f"({shown})", out)
+
+    def test_no_off_key_passes(self):
+        for label, text in (
+                ("no sdd.toml", None),
+                ("no [kit]", '[repository]\ngoverned = ["sdd"]\n'),
+                ("[kit] without off", '[kit]\npackage = ""\nversion = ""\nsha256 = ""\nsigner = ""\n'),
+                ("off in another table", "[repository]\noff = true\n[kit]\n"),
+                ("a key that only starts with off", "[kit]\noffline = true\n"),
+                ("off only in a comment", "[kit]\n# off = true\n"),
+                ("off only in a string", '[kit]\nversion = "off = true"\n'),
+                ("[[kit]] without off", '[[kit]]\nversion = ""\n'),
+                ("the repository's own sdd.toml", (REPO / "sdd/sdd.toml").read_text(encoding="utf-8"))):
+            with self.subTest(label):
+                code, out = self.run_step(text)
+                self.assertEqual(code, 0, out)
+                self.assertIn("[kit] has no off key (proposal 33)", out)
+
+    def test_a_file_that_does_not_parse_fails_closed(self):
+        code, out = self.run_step("[kit]\noff = \n")
+        self.assertNotEqual(code, 0, out); self.assertIn("fails closed (proposal 33)", out)
+        self.assertRegex(out, r"(?m)^::error::sdd/sdd.toml could not be read as TOML")
+
+    def test_the_step_is_this_repositorys_only(self):
+        # a step of the records job, which needs the secret preflight, with an isolated python3 and nothing from the
+        # event; the kit's templates and tools carry no such step, so other projects keep the setting (plan §6 row 86)
+        self.assertIn(f"- name: {KIT_OFF_STEP}", self.wf)
+        self.assertEqual(self.wf.count(KIT_OFF_STEP), 1)
+        self.assertNotIn("${{", self.script)
+        self.assertEqual(re.findall(r"\bpython3\b(?:\s+-\w+)*", self.script), ["python3 -I -c"])
+        shipped = [p for p in (HERE / "templates").rglob("*") if p.is_file()]
+        shipped += [p for p in HERE.glob("*.py") if not p.name.startswith("test_")]
+        self.assertTrue(shipped)
+        for p in shipped:
+            self.assertNotIn("proposal 33", p.read_text(encoding="utf-8", errors="replace"), p)
+
+
 if __name__ == "__main__":
     unittest.main()

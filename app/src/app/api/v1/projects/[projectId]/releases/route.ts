@@ -6,7 +6,7 @@ import { transitionClient } from "@/db/server";
 import { recordRelease } from "@/domain/capabilities";
 import { requireUuid } from "@/domain/membership";
 import { actor, handle, json } from "../../../../_lib";
-export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(async () => {
+export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(req, async () => {
   const { projectId } = await ctx.params; const actorId = await actor();
   return NextResponse.json(await recordRelease(transitionClient(), requireUuid(projectId, "projectId"), await json(req), actorId), { status: 201 });
 });

@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { boot, state, serverMock, authEnv, res, SUPA } from "./_harness";
+import { boot, state, serverMock, authEnv, req, res, SUPA } from "./_harness";
 import { U, type Db } from "../db";
 import type { JournalEntry } from "@/ops/journal";
 vi.mock("@/db/server", async (orig) => ({ ...(await orig<object>()), ...serverMock() }));   // the middleware keeps the real session code
@@ -80,7 +80,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); delete process.en
 
 describe("GET /api/v1/health: the public probe", () => {
   it("200 with each check ok; the body carries only check states and a time; no-store", async () => {
-    const r = await health();
+    const r = await health(req("GET"));
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");
     const body = await r.json();
@@ -89,7 +89,7 @@ describe("GET /api/v1/health: the public probe", () => {
     expect(posted).toEqual([]);   // the public probe never alerts (anyone may call it)
   });
   it("503 when the database is unreachable; no error text, host or row in the body", async () => {
-    const r = await withDatabaseDown(() => health());
+    const r = await withDatabaseDown(() => health(req("GET")));
     expect(r.status).toBe(503);
     const text = await r.text();
     expect(JSON.parse(text)).toMatchObject({ status: "fail", checks: { app: "ok", database: "fail", auth: "ok" } });
@@ -97,13 +97,13 @@ describe("GET /api/v1/health: the public probe", () => {
   });
   it("503 when Supabase Auth's JWKS does not answer 200", async () => {
     authStatus = 500;
-    const r = await res(health());
+    const r = await res(health(req("GET")));
     expect(r.status).toBe(503);
     expect(r.body.checks).toEqual({ app: "ok", database: "ok", auth: "fail" });
   });
   it("503 (not 500) when the server is not configured: each check fails on its own", async () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const r = await res(health());
+    const r = await res(health(req("GET")));
     expect(r.status).toBe(503);
     expect(r.body.checks.auth).toBe("fail");
   });

@@ -205,6 +205,9 @@ class Release(unittest.TestCase):
         self.assertIn("packages: read", gate)
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py --check", gate)
         self.assertNotIn("Tool tests", gate)
+        # the kit's state is read by the installed tools, so the install runs first (review round 1, L4)
+        self.assertLess(gate.index("- name: Install the pinned SDD kit"), gate.index("- name: Kit state"))
+        self.assertLess(gate.index("- name: Kit state"), gate.index("status.py --check"))
         # a pull request into another branch, retargeted later, keeps no green check (review 6066329394, M1)
         self.assertIn("branches: [main]\n    types: [opened, synchronize, reopened, edited]", gate)
         self.assertIn('test "$BASE_REF" = "main"', gate)
@@ -214,7 +217,12 @@ class Release(unittest.TestCase):
         # kit-docs-audit 5: the adopting pull request (no sdd/kit.py on its base) installs its own pin, after the base
         # checkout and before the install; every later one the base's
         self.assertLess(rev.index("ref: ${{ github.event.pull_request.base.ref }}"), rev.index('git show "$HEAD:sdd/kit.py"'))
-        self.assertLess(rev.index('git show "$HEAD:sdd/kit.py"'), rev.index("python3 -I sdd/kit.py install --root ."))
+        install = rev.index('python3 -I "$src/sdd/kit.py" install --root . --config "$src/sdd/sdd.toml"')
+        self.assertLess(rev.index('git show "$HEAD:sdd/kit.py"'), install)
+        # the base commit's installer and pin, copied with git show, never the checked-out files (review round 3, M1)
+        self.assertLess(rev.index('git show "HEAD:sdd/kit.py" > "$src/sdd/kit.py"'), install)
+        self.assertLess(rev.index('git show "HEAD:sdd/sdd.toml" > "$src/sdd/sdd.toml"'), install)
+        self.assertNotIn("python3 -I sdd/kit.py install", rev)
         self.assertIn("::notice::the base branch has no sdd/kit.py", rev)
         for wf in (gate, rev):   # accurate headers, and no ids that only mean something in the kit's repository
             self.assertIn("both `gate` and `review-evidence`", wf)
