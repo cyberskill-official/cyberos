@@ -12037,9 +12037,10 @@ begin
   if v_prev is not distinct from v_email then
     return jsonb_build_object('status', 'unchanged', 'first_owner_email', v_email);
   end if;
-  -- closed for good once any S has ever existed (also one from before this migration, with no decision row: review low 4)
+  -- closed for good once any S has ever existed (also one from before this migration, with no decision row: review low 4); who is
+  -- S, never set aside (DEC-370 B3, DEC-395): god:not_owner, which god_set_aside always answers no
   if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
-    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: the first-owner step is closed (an organization admin exists or existed, or was admitted by it)' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act.' using errcode = 'P0001';
   end if;
   insert into installation_settings (id, first_owner_email, updated_at) values (1, v_email, now())
     on conflict (id) do update set first_owner_email = excluded.first_owner_email, updated_at = excluded.updated_at;
@@ -13018,8 +13019,9 @@ CREATE OR REPLACE FUNCTION public.users_kind_fixed()
  SET search_path TO 'public'
 AS $function$
 begin
+  -- who is S, never set aside (DEC-370 B3, DEC-395): god:not_owner, which god_set_aside always answers no
   if new.kind is distinct from old.kind then
-    raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: a person never becomes a service identity, nor an identity a person' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act.' using errcode = 'P0001';
   end if;
   return new;
 end $function$;

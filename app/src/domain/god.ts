@@ -107,7 +107,12 @@ export const GOD_CODES = {
     { sentence: "Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.",
       clears: "The organization owner, on the People tab." },
     { sentence: "Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act.",
-      clears: "The organization owner, on the People tab." }] },
+      clears: "The organization owner, on the People tab." },
+    // who is S, never set aside (DEC-370 B3, DEC-395; T-GOD02-04b): set_first_owner_email's closed step and users_kind_fixed
+    { sentence: "The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act.",
+      clears: "Nobody: the first owner is set once; the organization owner hands the role over on the Organization screen." },
+    { sentence: "A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act.",
+      clears: "Nobody: register a new agent or service identity, or admit the person." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",

@@ -38,6 +38,13 @@
 -- add_catalog_profile a value the profiles table could store is checked by a rule (REQ-GOD-05): the name and model id, a
 --                     workstation's runtime, route class and estimate, the tier and the evaluation record each carry a core
 --                     rule code, asked on the installation.
+-- who is S             set_first_owner_email's closed step and users_kind_fixed decide who is or may become S: they raise
+--                     god:not_owner with its `also not by a GOD act`, as the other who-is-S refusals do (DEC-370 B3, DEC-395),
+--                     and are never set aside, since god_set_aside answers no for god:not_owner.
+-- left to T-GOD02-04c the status-form refusals that carry no declared code (remove_provider_key's not_owner, end_admission's
+--                     not-admitted, approver and evidence-reviewer, save_provider_key's member_keys_not_allowed) get their codes
+--                     in T-GOD02-04c. Whether the act functions' and the direction token's refusals are ever set aside is for a
+--                     revision; create_direction_token's two wraps stay as they are until it lands.
 -- god_rule_texts      every rule code a GOD act names, now with the new core codes (god.ts godRuleCodes, tested equal).
 -- Without an applying act every refusal stays as it is (REQ-GOD-11): god_set_aside answers no outside an act applying in this
 -- transaction.
@@ -1053,8 +1060,9 @@ CREATE OR REPLACE FUNCTION public.users_kind_fixed()
  SET search_path TO 'public'
 AS $function$
 begin
+  -- who is S, never set aside (DEC-370 B3, DEC-395): god:not_owner, which god_set_aside always answers no
   if new.kind is distinct from old.kind then
-    raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: a person never becomes a service identity, nor an identity a person' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act.' using errcode = 'P0001';
   end if;
   return new;
 end $function$;
@@ -1077,9 +1085,10 @@ begin
   if v_prev is not distinct from v_email then
     return jsonb_build_object('status', 'unchanged', 'first_owner_email', v_email);
   end if;
-  -- closed for good once any S has ever existed (also one from before this migration, with no decision row: review low 4)
+  -- closed for good once any S has ever existed (also one from before this migration, with no decision row: review low 4); who is
+  -- S, never set aside (DEC-370 B3, DEC-395): god:not_owner, which god_set_aside always answers no
   if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
-    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: the first-owner step is closed (an organization admin exists or existed, or was admitted by it)' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act.' using errcode = 'P0001';
   end if;
   insert into installation_settings (id, first_owner_email, updated_at) values (1, v_email, now())
     on conflict (id) do update set first_owner_email = excluded.first_owner_email, updated_at = excluded.updated_at;

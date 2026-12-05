@@ -194,7 +194,7 @@ describe("existing installations (CyberSkill's main and pilot already have an S)
       const before = await recorded();
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
       await db.exec("savepoint refused");   // the refusal aborts the transaction up to here
-      await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the first-owner step is closed/);
+      await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
       await db.exec("rollback to savepoint refused");
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
       expect(await recorded()).toEqual(before);
@@ -332,7 +332,7 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
   });
 
   it("the configured email cannot be changed once the step has closed", async () => {
-    await expect(setEmail("someone.new@first-owner.example.test")).rejects.toThrow(/ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the first-owner step is closed/);
+    await expect(setEmail("someone.new@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
     expect(await setEmail("owner@first-owner.example.test")).toEqual({ status: "unchanged", first_owner_email: "owner@first-owner.example.test" });
   });
 

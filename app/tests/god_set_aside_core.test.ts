@@ -57,7 +57,7 @@ const cloudProfile = async () => (await one<{ id: string }>(
   [`c-${randomUUID()}`])).id;
 const identity = async (actor = U.stephen) => (await one<{ r: { identity_id: string } }>(
   `select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
-  [`agent-${randomUUID().slice(0, 8)}`, actor, "b".repeat(64), randomUUID()])).r.identity_id;
+  [`agent-${randomUUID().slice(0, 8)}`, actor, (randomUUID() + randomUUID()).replace(/-/g, ""), randomUUID()])).r.identity_id;   // a fresh credential fingerprint each
 
 describe("the core's new rule codes are declared and asked of god_set_aside (DEC-385 S3; T-GOD02-04b)", () => {
   const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance"].includes(c));
@@ -229,5 +229,25 @@ describe("read_module_events and the owner's records (review round 1, M2 and L2)
     const rewrite = () => q(`update org_admins set effective_from = effective_from - interval '1 second' where id = $1`, [row.id]);
     await run(async () => { await expect(del()).rejects.toThrow(/\[core:record_immutable\]/); }, [["core:record_immutable"], "org_admins", row.id]);
     await run(async () => { await expect(rewrite()).rejects.toThrow(/\[core:range_ended_once\]/); }, [["core:range_ended_once"], "org_admins", row.id]);
+  });
+});
+
+describe("who is S is never set aside: set_first_owner_email's closed step and users_kind_fixed raise god:not_owner (DEC-370 B3, DEC-395)", () => {
+  // an act naming every rule code a GOD act names, and god:not_owner itself, on the refusal's own subject
+  const every = () => [...Object.keys(godRuleCodes()), "god:not_owner"];
+  it("the first-owner step, closed once an organization owner exists, stays closed inside any act", async () => {
+    const set = () => q(`select set_first_owner_email($1)`, [`new-${randomUUID().slice(0, 8)}@first-owner.example.test`]);
+    const re = /ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./;
+    await run(async () => { await expect(set()).rejects.toThrow(re); });
+    await run(async () => { await expect(set()).rejects.toThrow(re); }, [every(), "installation", INSTALLATION]);
+  });
+  it("a person never becomes an identity, nor an identity a person, inside any act", async () => {
+    const id = await identity();
+    const toService = () => q(`update users set kind = 'service' where id = $1`, [U.demo]);
+    const toPerson = () => q(`update users set kind = 'person' where id = $1`, [id]);
+    const re = /ERR_FORBIDDEN: \[god:not_owner\] A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act\./;
+    await run(async () => { await expect(toService()).rejects.toThrow(re); });
+    await run(async () => { await expect(toService()).rejects.toThrow(re); }, [every(), "users", U.demo]);
+    await run(async () => { await expect(toPerson()).rejects.toThrow(re); }, [every(), "users", id]);
   });
 });
