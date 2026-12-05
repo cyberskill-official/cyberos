@@ -4,7 +4,7 @@ import ast, hashlib, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent / "status.py"
-NAMES = {"git", "_objects", "_oids", "FOUND", "prefetch", "exists", "_holds", "_graph", "_ancestors", "ancestors", "holds"}
+NAMES = {"git", "_objects", "_oids", "_fallback", "FOUND", "prefetch", "exists", "_holds", "_graph", "_ancestors", "ancestors", "holds"}
 
 def helpers(root):
     """The batch helpers of status.py, without running the module (it is a script)."""
