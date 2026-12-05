@@ -25,7 +25,7 @@ function argsOf(v: string | null): Record<string, unknown> | undefined {
 export const GET = (req: Request, ctx: Ctx) => handle(req, async () => {
   const actorId = await actor(); const { kind, id } = await ctx.params; const q = new URL(req.url).searchParams;
   if (kind === GOD_JOB_ROUTE_KIND) {
-    return NextResponse.json(await godSubjectDigest(transitionClient(), { kind, id: decodeURIComponent(id), actorId }), { headers: { "cache-control": "no-store" } });
+    return NextResponse.json(await godSubjectDigest(transitionClient(), { kind, id, actorId }), { headers: { "cache-control": "no-store" } });
   }
   const operation = q.get("operation") ?? undefined;
   return NextResponse.json(await godSubjectDigest(transitionClient(), { kind, id: requireUuid(id, "id"), actorId, operation, args: argsOf(q.get("args")) }),

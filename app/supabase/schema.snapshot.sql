@@ -7288,6 +7288,8 @@ begin
     v := god_act_subject_sha256(p_kind, p_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb)));
   elsif p_kind = 'job_route' then
     v := god_act_subject_sha256(p_kind, p_id, null);
+  elsif not god_kind_named(p_kind) then
+    raise exception 'ERR_UNPROCESSABLE: a GOD act does not name a record of kind %', p_kind using errcode = 'P0001';
   else
     v_id := try_uuid(p_id)::text;
     v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;

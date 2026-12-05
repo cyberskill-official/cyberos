@@ -181,8 +181,8 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {trace && <details><summary>Trace: each criterion with its tasks, deliveries, evidence, assessments and verdicts</summary>{trace}</details>}
         <details><summary>Rule overrides on this revision ({v.overrides.length})</summary><OverrideList overrides={v.overrides} title="Rule overrides on this revision" /></details>
         {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
-        <details><summary>Record a rule override</summary>
-          <p>You may record overrides of process rules only; each is recorded and shown, never silent.</p>
+        <details><summary>Propose a rule override</summary>
+          <p>You may propose overrides of process rules only, each as a GOD act; it is recorded, and then shown, once its statement of the risks is approved, never silently.</p>
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
             <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, (r) => overrideProposed(rule, subject, r.data.act_id), () => setRationale(""))} data-shown-value="subject to override">Propose override on this content {subject.slice(0, 12)}…</button></p>

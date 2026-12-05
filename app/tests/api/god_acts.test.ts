@@ -102,9 +102,13 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     expect(pi.body.statement).toContain("the installation");
     expect(await cancel(pi.body.act_id)).toMatchObject({ status: 200 });
     const path = "/api/v1/ops/journal-check";
-    const job = (p: string) => res(subjectRoute(get(`/api/v1/god/subjects/job_route/${encodeURIComponent(p)}`), ctx({ kind: "job_route", id: encodeURIComponent(p) })));
+    const job = (p: string) => res(subjectRoute(get(`/api/v1/god/subjects/job_route/${encodeURIComponent(p)}`), ctx({ kind: "job_route", id: p })));
     expect(await job(path)).toMatchObject({ status: 200, body: { subject_kind: "job_route", subject_id: path, subject_sha256: sha(path) } });
     expect((await job("/api/v1/ops/no-such-job")).status).toBe(404);
+    expect((await job("/api/v1/ops/%")).status).toBe(404);                  // the id as Next decodes it, never decoded again (round 9, M3)
+    expect((await job("%E0%A4%A")).status).toBe(404);
+    // a kind a GOD act does not name: 422, as the route says (round 9, L3)
+    expect((await res(subjectRoute(get(`/api/v1/god/subjects/no_such_kind/${U.demo}`), ctx({ kind: "no_such_kind", id: U.demo })))).status).toBe(422);
     const pj = await propose({ operation: "run_job", ruleCodes: ["job:scheduler_only"], subjectKind: "job_route", subjectId: path, subjectSha256: sha(path) });
     expect(pj).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "job_route", subject_id: path } });
     expect(await cancel(pj.body.act_id)).toMatchObject({ status: 200 });

@@ -60,6 +60,14 @@ describe("independent review digests (AC-70)", () => {
     expect(src).not.toContain("Record override on this content");
     expect(delivery).toContain("Propose on exact version");
     expect(delivery).not.toContain("Record on exact version");
+    // the sections' lead texts say proposed, recorded once the statement is approved (review round 9, M1)
+    expect(src).toContain("<summary>Propose a rule override</summary>");
+    expect(src).not.toContain("Record a rule override");
+    expect(src).not.toContain("You may record overrides");
+    expect(src).toContain("once its statement of the risks is approved");
+    expect(delivery).not.toContain("you may record overrides");
+    expect(delivery).not.toContain("recorded and displayed, never silent");
+    expect(delivery).toContain("recorded, and then shown, once that statement is approved");
   });
   it("self-test: a digest outside detail is found", () => {
     expect(problems(`<p>report ${REPORT}</p>`)).toHaveLength(1);
