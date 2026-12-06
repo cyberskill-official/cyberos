@@ -11,7 +11,8 @@
 #                      change touches app/ or this workflow.
 #   records          — backup files, ignore rules, records check, generated docs, stored reports, on every change.
 #   tool-tests       — the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
-#                      four runners, two test processes on each (CI speed, 2026-12-06), on every change.
+#                      four runners, two test processes on each (CI speed, 2026-12-06). A pull request that changes
+#                      nothing but sdd/records/ or app/ skips them; a push runs them always.
 #   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same tool tests there on
 #                      four runners, unless the change touches nothing but sdd/records/ or app/; gitleaks on PATH too.
 #   semgrep          — Semgrep (DEC-071; T-QUAL01-01).
@@ -360,11 +361,12 @@ jobs:
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
 
-  # The tool tests on the runner's python3 (CI speed, 2026-12-06, lever 1 that Stephen approved). Four runners
+  # The tool tests on the runner's python3 (CI speed, 2026-12-06, levers 1 and 2 that Stephen approved). Four runners
   # run two test processes each, so the tests are in eight parts. Each runner has its own checkout, since the status
   # tests share one mutable fixture. test_status.py is sliced (SDD_TEST_SHARD, test_status.shard); each other module
-  # runs whole in one part. The parts are balanced by measured durations, and the job fails when a part fails. They run
-  # on every change. test_governed_paths.py pins this job and tools-py310: the same parts, every module once, every
+  # runs whole in one part. The parts are balanced by measured durations, and the job fails when a part fails. A pull
+  # request that changes nothing but sdd/records/ or app/ skips the tests (the records job checks the records); a push
+  # runs them always. test_governed_paths.py pins this job and tools-py310: the same parts, every module once, every
   # slice of test_status.py once.
   tool-tests:
     name: tool tests ${{ matrix.part }} of 4
@@ -412,8 +414,27 @@ jobs:
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
           echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
           tar xzf "${f}" gitleaks && ./gitleaks version
+      # the same rule as in tools-py310, but a push always runs the tests (test_governed_paths.py pins these steps)
+      - name: Did the change touch more than sdd/records/ or app/?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then echo "tools=true" >> "$GITHUB_OUTPUT"; echo "a push run: running the tool tests"; exit 0; fi
+          base="$PR_BASE"
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
+          fi
+          files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
+          if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only sdd/records/ and app/ changed since $base (the records job checks the records)"
+          fi
       # the two processes of this runner's part of the plan above; the step fails when either fails
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
+        if: steps.scope.outputs.tools == 'true'
         env:
           SHARD_A: ${{ matrix.shard_a }}
           TESTS_A: ${{ matrix.tests_a }}
@@ -480,7 +501,7 @@ jobs:
           python-version: "3.10"
           update-environment: false
       # Python 3.10 matters for tool code (LSN-015), so a change to nothing but records or app/ runs only the records check
-      # here; tool-tests runs every tool test on every change (test_governed_paths.py pins these steps)
+      # here, as tool-tests skips its tests on such a pull request (test_governed_paths.py pins these steps)
       - name: Did the change touch more than sdd/records/ or app/?
         id: scope
         env:
@@ -496,7 +517,7 @@ jobs:
           if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
             echo "tools=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (tool-tests runs them all)"
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job checks the records)"
           fi
       - name: Records check on Python 3.10
         run: '"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check'

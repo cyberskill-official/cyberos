@@ -52,7 +52,7 @@ TOOL_JOBS = (("tool-tests", "python3"), ("tools-py310", '"${{ steps.py310.output
 FIELDS = ("shard_a", "tests_a", "shard_b", "tests_b")
 def unittest_run(runner):
     d = "--durations 10 " if runner == "python3" else ""
-    return ["if: steps.scope.outputs.tools == 'true'"] * (runner != "python3") + ["env:", *(f"{f.upper()}: ${{{{ matrix.{f} }}}}" for f in FIELDS), "run: |",
+    return ["if: steps.scope.outputs.tools == 'true'", "env:", *(f"{f.upper()}: ${{{{ matrix.{f} }}}}" for f in FIELDS), "run: |",
             f'SDD_TEST_SHARD="$SHARD_A" PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest {d}$TESTS_A & a=$!',
             f'SDD_TEST_SHARD="$SHARD_B" PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest {d}$TESTS_B || bad=1',
             'wait "$a" || bad=1', 'exit "${bad:-0}"']
@@ -96,8 +96,11 @@ def plan_problems(job, parts):
 
 # The scope rule: Python 3.10 runs the tool tests unless the change touches nothing but sdd/records/ or app/, and always
 # the records check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these
-# steps, in this order, right after the setup of Python 3.10 and nothing after them but the tests
-PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (tool-tests runs them all)"', 'fi']
+# steps, in this order, right after the setup of Python 3.10 and nothing after them but the tests. tool-tests decides
+# the same way on a pull request; a push runs its tests always
+PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job checks the records)"', 'fi']
+TOOLS_SCOPE = PY310_SCOPE[:5] + ['run: |', 'if [ "$EVENT" != pull_request ]; then echo "tools=true" >> "$GITHUB_OUTPUT"; echo "a push run: running the tool tests"; exit 0; fi', 'base="$PR_BASE"'] \
+    + PY310_SCOPE[8:-2] + ['echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only sdd/records/ and app/ changed since $base (the records job checks the records)"', 'fi']
 PY310_RECORDS = ['- name: Records check on Python 3.10', 'run: \'"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check\'']
 # the records job runs these checks on every change, with no condition, and no tool test
 RECORDS_STEPS = (("- name: Records check", "run: python3 sdd/tools/status.py --check"),
@@ -153,9 +156,9 @@ def layout_problems(wf):
             out.append(f"job {job} has no checksum-verified gitleaks")
     if plans["tool-tests"] != plans["tools-py310"]: out.append("jobs tool-tests and tools-py310 do not run the same parts")
     tt_steps = [[l.strip() for l in st if l.strip()] for st in jobs["tool-tests"][1]]
-    if len(tt_steps) != 3 or not tt_steps[0][0].startswith("- uses: actions/checkout@") \
-            or not tt_steps[1][0].startswith("- name: gitleaks for the scan tests"):
-        out.append("job tool-tests's steps are not checkout, gitleaks, the tests, in that order")
+    if len(tt_steps) != 4 or not tt_steps[0][0].startswith("- uses: actions/checkout@") \
+            or not tt_steps[1][0].startswith("- name: gitleaks for the scan tests") or tt_steps[2] != TOOLS_SCOPE:
+        out.append("job tool-tests's steps are not checkout, gitleaks, the scope (a push runs the tests always), the tests, in that order")
     rec_steps = [[l.strip() for l in st if l.strip()] for st in jobs["records"][1]]
     for name, run in RECORDS_STEPS:
         if [name, run] not in rec_steps: out.append(f"job records does not run {run.split(' ', 1)[1]!r} on every change")
@@ -747,6 +750,7 @@ class GovernedPaths(unittest.TestCase):
         at = lambda start, old, new: wf[:start] + wf[start:].replace(old, new, 1)   # the first `old` from `start` on
         spec = re.search(r'shard_[ab]: "(\d+),(\d+(?:,\d+)*/\d+)"', wf[tt:])   # a slice of two indices or more
         self.assertIsNotNone(spec, "the plan has no process with two slices of test_status.py")
+        scope_tt = wf.index("      - name: Did the change touch more than", tt); tests_tt = wf.index("      - name: Status-check", tt)
         part4 = wf.index("          - part: 4\n", tt); part4_end = wf.index("    env:\n", part4)
         py_tests = re.search(r"(?m)^ +tests_b: (.*)$", wf[py:])[1]
         # tools-py310 with the shards and tests of its first part's two processes swapped: a valid plan, not tool-tests's
@@ -775,8 +779,14 @@ class GovernedPaths(unittest.TestCase):
                 ("test_status unsliced in one process", at(tt, spec[0], f'{spec[0].split(":")[0]}: ""'), "unsliced"),
                 ("test_status sliced in two ways", at(tt, spec[0], spec[0].replace("/", "0/")), "slice"),
                 ("fail-fast left on", at(tt, "fail-fast: false", "fail-fast: true"), "fail-fast"),
-                ("the tests' step may fail", at(tt, "tests (seeded faults must fail)\n        env:", "tests (seeded faults must fail)\n        continue-on-error: true\n        env:"), "both must pass"),
+                ("the tests' step may fail", at(tt, "tests (seeded faults must fail)\n        if:", "tests (seeded faults must fail)\n        continue-on-error: true\n        if:"), "both must pass"),
                 ("the 3.10 tests' step may fail", at(py, "if: steps.scope.outputs.tools == 'true'\n        env:", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        env:"), "both must pass"),
+                ("the tool tests skipped on another condition", at(tests_tt, "if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'"), "both must pass"),
+                ("a push no longer runs the tool tests always", at(tt, 'if [ "$EVENT" != pull_request ]; then echo "tools=true"', 'if [ "$EVENT" = push ]; then echo "tools=true"'), "a push runs the tests always"),
+                ("the tool-test scope ignores more paths", at(tt, "'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'"), "a push runs the tests always"),
+                ("the tool-test scope skips without a base", at(tt, 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base'), "a push runs the tests always"),
+                ("the tool-test scope moved after the tests", wf[:scope_tt] + wf[tests_tt:py].rstrip("\n") + "\n" + wf[scope_tt:tests_tt].rstrip("\n") + "\n\n" + wf[py:], "in that order"),
+                ("a step before the tool-test scope", at(tt, "      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than"), "in that order"),
                 ("3.10 scope always skips", at(py, 'echo "tools=true" >> "$GITHUB_OUTPUT"\n          else', 'echo "tools=false" >> "$GITHUB_OUTPUT"\n          else'), "scope"),
                 ("3.10 scope ignores more paths", at(py, "'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'"), "scope"),
                 ("3.10 scope skips without a base", at(py, 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base'), "scope"),
