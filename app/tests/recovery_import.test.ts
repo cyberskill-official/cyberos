@@ -272,6 +272,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       // the project an act's subject is in (0149): reads only the subject row's project_id, to show the entry to that project's
       // members; it never reads a claim's content nor decides a permission
       god_subject_project: "the subject row's project_id",
+      // a check of a record that is no operation's subject (0152; review of 8530b79eb, M1): reads the checked row by its declared
+      // table name, only to compare its id, request id and foreign keys with the applying act's subject; it decides nothing alone
+      god_set_aside_record: "the checked row, compared with the act's subject",
     };
     const dynamic = (await db.query<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~* '\\mexecute\\M' and p.prosrc ~ '%I' order by 1`)).rows.map((r) => r.proname);

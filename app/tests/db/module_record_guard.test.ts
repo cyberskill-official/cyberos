@@ -326,8 +326,9 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // dynamic SQL is what a text scan cannot read: the functions that run it are pinned, so a new one is read before it is added
     // (export_snapshot, a security-definer function, which could not change the role, builds its reads of each table from the catalog;
     // the GOD acts' functions of 0148 and 0149 (god_subject_project), each security definer, read and lock the act's subject by its declared table name, and
-    // god_run_operation calls the declared core operation by name; pinned at the merge with SDD-GOD-02)
-    const dynamic = ["approve_god_act", "export_snapshot", "god_dependents", "god_run_operation", "god_statement", "god_subject_project", "god_subject_sha256", "propose_god_act"];
+    // god_run_operation calls the declared core operation by name; pinned at the merge with SDD-GOD-02; god_set_aside_record (0152)
+    // reads the checked row by its declared table name, to compare it with the act's subject)
+    const dynamic = ["approve_god_act", "export_snapshot", "god_dependents", "god_run_operation", "god_set_aside_record", "god_statement", "god_subject_project", "god_subject_sha256", "propose_god_act"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
     for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
     // the scan is not blind

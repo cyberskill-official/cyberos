@@ -40,14 +40,14 @@ describe("sealing a key (ADR-010 point 2)", () => {
 
 describe("the key-encryption keys are optional server-only configuration (REQ-KEY-07)", () => {
   const b64 = (b: Buffer) => b.toString("base64");
-  it("without CURRENT there are none, and every key action answers key_unavailable without touching the database", async () => {
+  it("without CURRENT there are none, and every key action answers core:key_unavailable without touching the database (decryptForSend: key_unavailable)", async () => {
     expect(providerKeyEncryptionKeys({})).toBeNull();
     expect(providerKeyEncryptionKeys({ PROVIDER_KEY_ENCRYPTION_KEY_V1: b64(KEK1) })).toBeNull();
     const db = { rpc: vi.fn() } as never;
     expect(await saveKey(db, { profileId: randomUUID(), ownerKind: "organization", key: KEY, actorId: randomUUID(), requestId: randomUUID() }, null))
-      .toEqual({ status: "refused", reason: "key_unavailable" });
+      .toEqual({ status: "refused", reason: "core:key_unavailable" });
     expect(await removeKey(db, { profileId: randomUUID(), ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: randomUUID(), requestId: randomUUID() }, null))
-      .toEqual({ status: "refused", reason: "key_unavailable" });
+      .toEqual({ status: "refused", reason: "core:key_unavailable" });
     expect(await decryptForSend(db, randomUUID(), null)).toEqual({ ok: false, code: "key_unavailable" });
     expect((db as unknown as { rpc: ReturnType<typeof vi.fn> }).rpc).not.toHaveBeenCalled();
   });

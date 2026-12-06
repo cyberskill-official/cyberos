@@ -693,6 +693,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "connector_replay#1": "request_log",
       "connector_result#1": "devices",
       "create_generation_contract#1": "package_revisions",
+      "create_generation_contract#2": "generation_contracts",   // the deciding checks it would store (review of 29e77c747, M4)
       "create_inference_request#1": "conversations",
       "create_revision#1": "packages",
       "create_revision#2": "package_revisions",

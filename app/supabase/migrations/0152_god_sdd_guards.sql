@@ -13,18 +13,27 @@
 --                     sdd:record_missing, sdd:input_shape or sdd:invariant (core: when the table is the core's), then its
 --                     sentence, `:` and the former words. god_set_aside always answers no for these codes.
 -- a split check       a check of a fact together with a rule is split (DEC-385 S1). The rule is asked of god_set_aside. A
---                     missing record answers with the rule's own words, but no act sets it aside. So the answer does not
---                     tell whether the record exists (DEC-160), and no act lets a missing record through. revoke_device and
---                     record_attestation answer sdd:not_device_owner so, the others C-06-membership.
+--                     missing record gets the same raise as the rule, but no act sets it aside, so no act lets a missing
+--                     record through. revoke_device and record_attestation raise sdd:not_device_owner so, the others
+--                     C-06-membership.
+-- not found           a missing record (sdd:record_missing) and a non-member (C-06-membership) both raise ERR_NOT_FOUND.
+--                     The API removes the text of an ERR_NOT_FOUND (errors.ts fromPostgres), so both get 404 with the
+--                     same body and no reason. The code in the raise does not get to the client, and the answer does not
+--                     tell whether the record exists (DEC-160).
 -- subjects            an operation's own subject (god.ts GOD_OPERATIONS). An operation with two entries asks for the entry
---                     that p_kind names. A function that is no operation asks with the record it checks. A check of a
---                     project's record asks god_set_aside_in_project: the act sets the rule aside only when its subject
---                     lies in that project (god_acts.subject_project). A check of a person asks with that person's users
---                     row. Only bootstrap_load, which checks no record, asks with the applying act's subject
---                     (god_act_subject_kind, god_act_subject_id), as maintenance_guard does. A row trigger asks with its
---                     table and the row's id, and only when an act is set (cyberos.god_act), as 0151's triggers do. The
---                     writer may not execute god_set_aside. So the trigger calls it in its own statement, which runs only
---                     when an act is set, and a labelled block skips the raise when the act sets the rule aside.
+--                     that p_kind names. A function that is no operation asks god_set_aside_record with the record it
+--                     checks. The act sets the rule aside for that record only when the record is the act's subject, or
+--                     the operation binds it to the subject: a row that refers to the subject, a row that the subject
+--                     refers to, or a row that the operation wrote under its own request id. As an extra guard, a record
+--                     in a project must be in the project of the subject (god_acts.subject_project). A check of a person
+--                     asks with that person's users row. Three functions check no record of their own and ask with the
+--                     applying act's subject (god_act_subject_kind, god_act_subject_id): bootstrap_load,
+--                     maintenance_guard and module_write_allowed. A row trigger asks with its table and the row's id,
+--                     and only when an act is set (cyberos.god_act), as 0151's triggers do. The writer may not execute
+--                     god_set_aside. So the trigger calls it in its own statement, which runs only when an act is set,
+--                     and a labelled block skips the raise when the act sets the rule aside.
+-- deciding checks     create_generation_contract: a value that is not a list is sdd:input_shape (not a rule). An empty
+--                     list is the rule sdd:deciding_checks_missing: a contract names at least one approved deciding check.
 -- status forms        every status-form refusal with no declared code now answers a code as its reason (DEC-398, DEC-403):
 --                     who is S        a cause of god:not_owner, never set aside, with `cause` naming it (first_owner's
 --                                     closed, start_owner_recovery's current-owner, hand_over_org_admin's self and
@@ -32,7 +41,10 @@
 --                     not a rule      a fact, a configuration or a malformed input: core:owner_email_not_configured,
 --                                     core:owner_email_misconfigured, core:user_row_missing, core:never_owned,
 --                                     core:recovery_lapsed, core:handover_unknown, core:input_shape (with `cause`),
---                                     core:record_missing and sdd:record_missing.
+--                                     core:record_missing, sdd:record_missing and sdd:key_unavailable (no usable key
+--                                     is saved: with no key there is nothing to send, so no act sets it aside).
+--                                     core:key_unavailable is the key routes' answer when no
+--                                     key-encryption key is configured (keys.ts, before the database).
 --                     never list      a code that no declared operation answers: core:handover_used,
 --                                     core:handover_expired, core:handover_verifier, sdd:pairing_invalid, sdd:pairing_locked
 --                                     and sdd:requester_not_member. These functions do not call god_set_aside.
@@ -41,8 +53,9 @@
 --                                     core:member_keys_not_allowed, core:recovery_replaced, C-06-membership,
 --                                     sdd:allowance_cap, sdd:ai_paused, sdd:profile_unavailable and sdd:key_invalid.
 --                     The stored inference_jobs.refusal_reason keeps its values (its check constraint). The answer maps it
---                     to its code with inference_refusal_code, also where the sender ends a job key_unavailable. No act
---                     sets sdd:key_unavailable aside in create_inference_request: with no key there is nothing to send.
+--                     to its code with inference_refusal_code, also where the sender ends a job key_unavailable.
+-- connector routes    the connector's result and fail routes keep the former words in `message` and give the code in
+--                     `reason`, so a workstation installed before this migration reads the refusal as before.
 -- the never list      god_never_set_aside() declares it once. god_set_aside and propose_god_act read it.
 -- god_run_operation   passes on every declared reason an operation returns, with its code: a rule code with its sentence,
 --                     a not-a-rule code with its own answer, a never-list code as one. A reason that no declaration holds
@@ -115,6 +128,7 @@ AS $function$
     ('sdd:person_not_member', 'This is refused because the person named must be a current member of the project. Add the person to the project first.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:subject_changed', 'This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:revision_not_ready', 'This is refused because the revision is not ready. Mark it ready first.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('sdd:deciding_checks_missing', 'This is refused because a generation contract names at least one approved deciding check. Name the approved deciding checks.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:revision_not_approved', 'This is refused because only a revision that passed Gate 1 is used here. Use the approved revision.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:revision_decided', 'This is refused because the revision is already decided and takes no new contribution. Declare it on a new revision.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:revision_superseded', 'This is refused because a newer approved revision exists. Work from the current approved revision.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -176,7 +190,6 @@ AS $function$
     ('sdd:status_forward_only', 'This is refused because a revision''s status only moves forward. Create a new revision instead.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:ai_paused', 'This is refused because AI is paused for this project. Ask the approver to resume it.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:profile_unavailable', 'This is refused because the AI profile is not enabled or not selected for this project. Choose an enabled profile of the project.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('sdd:key_unavailable', 'This is refused because no usable provider key is set for this profile. Ask for a key to be saved.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:key_invalid', 'This is refused because the provider refused the stored key. Save a new key.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('sdd:allowance_cap', 'This is refused because the period''s AI allowance would be exceeded. Wait for the next period, or ask the owner for a larger allowance.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:not_key_owner', 'This is refused because only the key''s owner removes a member''s key, and only the organization owner removes the organization''s key. Ask that person.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -205,7 +218,9 @@ AS $function$
     ('core:user_row_missing', 'The account has no user record yet.'),
     ('core:never_owned', 'This installation has never had an organization owner.'),
     ('core:recovery_lapsed', 'The pending owner recovery lapsed.'),
-    ('core:handover_unknown', 'The sign-in handover code is unknown.')
+    ('core:handover_unknown', 'The sign-in handover code is unknown.'),
+    ('sdd:key_unavailable', 'No usable provider key is saved for this profile.'),
+    ('core:key_unavailable', 'The operator has not configured key encryption in this installation.')
 $function$;
 CREATE OR REPLACE FUNCTION public.god_never_set_aside()
  RETURNS TABLE(code text)
@@ -433,19 +448,40 @@ AS $function$
   select a.subject_id from god_acts a
    where a.id = try_uuid(nullif(current_setting('cyberos.god_act', true), '')) and a.state = 'applying' and a.applying_txid = txid_current()
 $function$;
-CREATE OR REPLACE FUNCTION public.god_set_aside_in_project(p_code text, p_project uuid)
+CREATE OR REPLACE FUNCTION public.god_set_aside_record(p_code text, p_kind text, p_id uuid)
  RETURNS boolean
- LANGUAGE sql
+ LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  -- a check of a project's record is set aside only when the applying act's subject lies in that project
-  select p_project is not null
-     and coalesce((select a.subject_project = p_project from god_acts a
-                    where a.id = try_uuid(nullif(current_setting('cyberos.god_act', true), '')) and a.state = 'applying'
-                      and a.applying_txid = txid_current()), false)
-     and god_set_aside(p_code, god_act_subject_kind(), god_act_subject_id())
-$function$;
+-- a check in a function that is no operation, of the record it checks (ADR-016 point 4: the subject decides; review of 8530b79eb,
+-- M1). The applying act sets the rule aside for the record only when the record is the act's subject, or the operation binds the
+-- record to the subject: a row that refers to the subject by its id, or a row that the act's operation wrote under its own
+-- request id. As an extra guard, a record in a project must be in the project of the subject. The guard does not decide.
+declare a god_acts; v_project uuid; v_row jsonb; fk record;
+begin
+  if p_id is null or not god_set_aside(p_code, god_act_subject_kind(), god_act_subject_id()) then return false; end if;
+  select * into a from god_acts where id = try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
+  v_project := god_subject_project(p_kind, p_id::text);
+  if v_project is not null and v_project is distinct from a.subject_project then return false; end if;
+  if a.subject_kind = p_kind and a.subject_id = p_id::text then return true; end if;
+  if not god_kind_named(p_kind) or not god_kind_named(a.subject_kind) then return false; end if;
+  execute format('select to_jsonb(t) from public.%I t where t.id = $1', p_kind) into v_row using p_id;
+  if v_row is null then return false; end if;
+  -- a row that the act's own operation wrote
+  if a.run_request_id is not null and v_row->>'request_id' = a.run_request_id::text then return true; end if;
+  -- a row that refers to the subject by its id (a single-column foreign key from the record's table to the subject's table)
+  for fk in select att.attname::text as col
+              from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
+              join pg_attribute att on att.attrelid = c.conrelid and att.attnum = c.conkey[1]
+              join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
+              join pg_class rc on rc.oid = c.confrelid
+             where c.contype = 'f' and cardinality(c.conkey) = 1 and n.nspname = 'public' and ra.attname = 'id'
+               and cl.relname = p_kind and rc.relname = a.subject_kind loop
+    if v_row->>fk.col = a.subject_id then return true; end if;
+  end loop;
+  return false;
+end $function$;
 CREATE OR REPLACE FUNCTION public.inference_refusal_code(p_reason text)
  RETURNS text
  LANGUAGE sql
@@ -463,7 +499,7 @@ AS $function$
 $function$;
 revoke execute on function god_act_subject_kind() from public, anon, authenticated, service_role;
 revoke execute on function god_act_subject_id() from public, anon, authenticated, service_role;
-revoke execute on function god_set_aside_in_project(text, uuid) from public, anon, authenticated, service_role;
+revoke execute on function god_set_aside_record(text, text, uuid) from public, anon, authenticated, service_role;
 revoke execute on function inference_refusal_code(text) from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
@@ -773,7 +809,7 @@ begin
   perform expire_jobs();                                                                             -- expired estimates released before the count (F-094)
   select cap_usd into v_cap from org_policy where id = 1 for update;                                                   -- concurrent reservations serialize here
   select coalesce(sum(amount_usd), 0) into v_used from allowance_reservations where period = current_period() and status in ('reserved', 'settled');
-  if p_amount > 0 and v_used + p_amount > v_cap and not god_set_aside_in_project('sdd:allowance_cap', (select j.project_id from inference_jobs j where j.id = p_job)) then
+  if p_amount > 0 and v_used + p_amount > v_cap and not god_set_aside_record('sdd:allowance_cap', 'inference_jobs', p_job) then
     v_resp := jsonb_build_object('status', 'refused', 'reason', 'sdd:allowance_cap', 'cap_usd', v_cap, 'committed_usd', v_used, 'requested_usd', p_amount, 'period', current_period());
   else
     insert into allowance_reservations (job_id, period, amount_usd, status, request_id, created_by) values (p_job, current_period(), p_amount, 'reserved', p_request_id, p_actor) returning id into v_id;
@@ -1446,7 +1482,7 @@ CREATE OR REPLACE FUNCTION public.capability_view(p_project uuid, p_actor uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object(
     'project', (select jsonb_build_object('id', id, 'name', name) from projects where id = p_project),
     'is_approver', is_current_approver(p_project, p_actor),
@@ -1477,16 +1513,16 @@ begin
   v_tier := v_a->>'tier';
   if tier_rank(v_tier) is null or v_tier = 'T3' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: unknown or reserved assurance tier' using errcode = 'P0001'; end if;
   if tier_rank(v_tier) < tier_rank(v_required) then
-    if not god_set_aside_in_project('sdd:assurance_below_required', (select j.project_id from inference_jobs j where j.id = p_job)) then raise exception 'ERR_UNPROCESSABLE: [sdd:assurance_below_required] This is refused because the result''s assurance is below what this job needs. Run the job on a workstation that meets it. Detail: assurance % below the required %', v_tier, v_required using errcode = 'P0001'; end if;
+    if not god_set_aside_record('sdd:assurance_below_required', 'inference_jobs', p_job) then raise exception 'ERR_UNPROCESSABLE: [sdd:assurance_below_required] This is refused because the result''s assurance is below what this job needs. Run the job on a workstation that meets it. Detail: assurance % below the required %', v_tier, v_required using errcode = 'P0001'; end if;
   end if;
-  if v_tier = 'T0' then if not god_set_aside_in_project('sdd:assurance_below_required', (select j.project_id from inference_jobs j where j.id = p_job)) then raise exception 'ERR_UNPROCESSABLE: [sdd:assurance_below_required] This is refused because the result''s assurance is below what this job needs. Run the job on a workstation that meets it. Detail: assurance T0 is never accepted' using errcode = 'P0001'; end if; end if;
+  if v_tier = 'T0' then if not god_set_aside_record('sdd:assurance_below_required', 'inference_jobs', p_job) then raise exception 'ERR_UNPROCESSABLE: [sdd:assurance_below_required] This is refused because the result''s assurance is below what this job needs. Run the job on a workstation that meets it. Detail: assurance T0 is never accepted' using errcode = 'P0001'; end if; end if;
   if v_tier = 'T2' then
     v_att := current_attestation(p_device);
     if v_att is null or v_att->>'id' is distinct from v_a->>'attestation_id' then
-      if not god_set_aside_in_project('sdd:attestation_lapsed', (select j.project_id from inference_jobs j where j.id = p_job)) then raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_lapsed] This is refused because the workstation''s confirmation lapsed. Confirm the workstation again. Detail: attestation lapsed (not the current attestation of this device)' using errcode = 'P0001'; end if;
+      if not god_set_aside_record('sdd:attestation_lapsed', 'inference_jobs', p_job) then raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_lapsed] This is refused because the workstation''s confirmation lapsed. Confirm the workstation again. Detail: attestation lapsed (not the current attestation of this device)' using errcode = 'P0001'; end if;
     end if;
     if v_att->>'config_sha256' is distinct from v_a->>'config_sha256' then
-      if not god_set_aside_in_project('sdd:attestation_lapsed', (select j.project_id from inference_jobs j where j.id = p_job)) then raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_lapsed] This is refused because the workstation''s confirmation lapsed. Confirm the workstation again. Detail: attestation lapsed (configuration changed since attestation)' using errcode = 'P0001'; end if;
+      if not god_set_aside_record('sdd:attestation_lapsed', 'inference_jobs', p_job) then raise exception 'ERR_UNPROCESSABLE: [sdd:attestation_lapsed] This is refused because the workstation''s confirmation lapsed. Confirm the workstation again. Detail: attestation lapsed (configuration changed since attestation)' using errcode = 'P0001'; end if;
     end if;
   end if;
 end $function$;
@@ -1768,7 +1804,7 @@ CREATE OR REPLACE FUNCTION public.coverage_inventory(p_project uuid, p_actor uui
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('unit', c.unit, 'classification', c.classification, 'rationale', c.rationale, 'provenance', c.provenance, 'eligibility', c.eligibility,
       'last_proof', (select jsonb_build_object('id', p.id, 'kind', p.kind, 'verdict', p.verdict, 'run_manifest_id', p.run_manifest_id, 'at', p.created_at) from proofs p where p.id = c.last_proof_id),
       'versions', (select count(*) from coverage_units x where x.project_id = c.project_id and x.unit = c.unit)) order by c.unit)
@@ -1809,7 +1845,10 @@ begin
       if not god_set_aside('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: only the approver binds a generation contract to a revision' using errcode = 'P0001'; end if;
     end if;
   end if;
-  if jsonb_typeof(p_deciding_checks) <> 'array' or jsonb_array_length(p_deciding_checks) = 0 then if not god_set_aside('sdd:revision_not_approved', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:revision_not_approved] This is refused because only a revision that passed Gate 1 is used here. Use the approved revision. Detail: deciding checks must be approved before generation' using errcode = 'P0001'; end if; end if;
+  if jsonb_typeof(p_deciding_checks) is distinct from 'array' then
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: deciding checks must be approved before generation' using errcode = 'P0001';
+  end if;
+  if jsonb_array_length(p_deciding_checks) = 0 then if not god_set_aside('sdd:deciding_checks_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:deciding_checks_missing] This is refused because a generation contract names at least one approved deciding check. Name the approved deciding checks. Detail: deciding checks must be approved before generation' using errcode = 'P0001'; end if; end if;
   select coalesce(max(version), 0) + 1 into v_version from generation_contracts where project_id = p_project and name = p_name;
   v_sha := canonical_sha256(jsonb_build_object('name', p_name, 'version', v_version, 'recipe_sha256', p_recipe_sha256, 'allowed_inputs', p_allowed_inputs, 'dependency_pins', p_dependency_pins, 'profile_bounds', p_profile_bounds, 'declared_network', p_declared_network, 'deciding_checks', p_deciding_checks));
   insert into generation_contracts (project_id, revision_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_by)
@@ -1948,7 +1987,7 @@ declare v_project uuid; v_q jsonb; v_open integer;
 begin
   select project_id into v_project from conversations where id = p_conversation;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'conversations', p_conversation) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   select jsonb_build_object('question_id', id, 'seq', seq, 'text', text, 'source', source) into v_q
     from questions where conversation_id = p_conversation and status = 'open' order by seq limit 1;
   select count(*) into v_open from questions where conversation_id = p_conversation and status = 'open';
@@ -2023,7 +2062,7 @@ declare v record; v_case text;
 begin
   select * into v from deliveries where id = p_delivery;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', v.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'deliveries', v.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   v_case := team_case(v.package_id)->>'case';   -- 0126: the proof shown and the proof control follow the package's case
   return jsonb_build_object(
     'delivery', jsonb_build_object('id', v.id, 'project_id', v.project_id, 'package_id', v.package_id, 'title', v.title, 'created_at', v.created_at),
@@ -2206,7 +2245,7 @@ CREATE OR REPLACE FUNCTION public.evidence_reviewer_history(p_project uuid, p_ac
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object('current', current_evidence_reviewer(p_project),
     'history', coalesce((select jsonb_agg(jsonb_build_object('user_id', d.user_id, 'email', u.email, 'effective_from', d.effective_from, 'effective_to', d.effective_to,
                  'designated_by', (select email from users where id = d.designated_by), 'ended_by', (select email from users where id = d.ended_by)) order by d.effective_from desc, d.created_at desc)
@@ -2236,7 +2275,7 @@ begin
   select * into e from exports where id = p_export and kind = 'project-archive';
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   if not is_current_approver(e.project_id, p_actor) then
-    if not god_set_aside_in_project('sdd:not_approver', e.project_id) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: complete archive is exported only by the current approver (U-04)' using errcode = 'P0001'; end if;
+    if not god_set_aside_record('sdd:not_approver', 'exports', e.id) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: complete archive is exported only by the current approver (U-04)' using errcode = 'P0001'; end if;
   end if;
   select coalesce(jsonb_agg(jsonb_build_object('at', created_at, 'operation', operation, 'actor_id', actor_id, 'request_id', request_id) order by created_at), '[]'::jsonb)
     into v_history from request_log
@@ -2269,7 +2308,7 @@ declare e exports; v_rev uuid; v_ids jsonb; v_content jsonb; v_tasks jsonb; v_au
 begin
   select * into e from exports where id = p_export and kind = 'task-bundle';
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(e.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', e.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(e.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'exports', e.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   v_rev := (e.scope ->> 'revision_id')::uuid; v_ids := e.scope -> 'task_ids';
   select content into v_content from package_revisions where id = v_rev;
   select coalesce(jsonb_agg(t), '[]'::jsonb) into v_tasks from jsonb_array_elements(coalesce(v_content -> 'tasks', '[]'::jsonb)) t
@@ -2405,9 +2444,9 @@ declare e exports; v_rec jsonb; v_file jsonb;
 begin
   select * into e from exports where id = p_export and kind = 'review-bundle';
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(e.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', e.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(e.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'exports', e.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   if not is_current_approver(e.project_id, p_actor) then
-    if not god_set_aside_in_project('sdd:not_approver', e.project_id) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: only the project approver exports a review bundle' using errcode = 'P0001'; end if;
+    if not god_set_aside_record('sdd:not_approver', 'exports', e.id) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: only the project approver exports a review bundle' using errcode = 'P0001'; end if;
   end if;
   v_rec := e.manifest -> 'records' -> 0;
   v_file := review_bundle_file(e.scope ->> 'subject_kind', (e.scope ->> 'subject_id')::uuid);
@@ -2722,11 +2761,11 @@ begin
   select * into o from overrides where id = p_override;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: override not found' using errcode = 'P0002'; end if;
   if o.subject_kind <> p_kind or o.subject_id <> p_subject then
-    if not god_set_aside_in_project('sdd:override_other_subject', god_subject_project(o.subject_kind, o.subject_id::text)) then raise exception 'ERR_UNPROCESSABLE: [sdd:override_other_subject] This is refused because the override was recorded on another subject. Record an override on this subject. Detail: override % was recorded on a different subject', p_override using errcode = 'P0001'; end if;
+    if not god_set_aside_record('sdd:override_other_subject', 'overrides', p_override) then raise exception 'ERR_UNPROCESSABLE: [sdd:override_other_subject] This is refused because the override was recorded on another subject. Record an override on this subject. Detail: override % was recorded on a different subject', p_override using errcode = 'P0001'; end if;
   end if;
-  if o.subject_sha256 <> p_sha then if not god_set_aside_in_project('sdd:subject_changed', god_subject_project(o.subject_kind, o.subject_id::text)) then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: override digest does not match the subject' using errcode = 'P0001'; end if; end if;
+  if o.subject_sha256 <> p_sha then if not god_set_aside_record('sdd:subject_changed', 'overrides', p_override) then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: override digest does not match the subject' using errcode = 'P0001'; end if; end if;
   if not (o.rule_id = any (p_allowed)) then
-    if not god_set_aside_in_project('sdd:override_not_for_gate', god_subject_project(o.subject_kind, o.subject_id::text)) then raise exception 'ERR_UNPROCESSABLE: [sdd:override_not_for_gate] This is refused because the override''s rule does not apply to this gate. Use a rule this gate honours. Detail: override of % does not apply to this gate (accepted: %)', o.rule_id, array_to_string(p_allowed, ', ') using errcode = 'P0001'; end if;
+    if not god_set_aside_record('sdd:override_not_for_gate', 'overrides', p_override) then raise exception 'ERR_UNPROCESSABLE: [sdd:override_not_for_gate] This is refused because the override''s rule does not apply to this gate. Use a rule this gate honours. Detail: override of % does not apply to this gate (accepted: %)', o.rule_id, array_to_string(p_allowed, ', ') using errcode = 'P0001'; end if;
   end if;
   return o.rule_id;
 end $function$;
@@ -2853,7 +2892,7 @@ declare h handoffs;
 begin
   select * into h from handoffs where id = p_handoff;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(h.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', h.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(h.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'handoffs', h.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object('handoff_id', h.id, 'manifest', (select manifest from exports where id = h.export_id), 'manifest_sha256', h.manifest_sha256, 'files', h.files);
 end $function$;
 CREATE OR REPLACE FUNCTION public.handoff_source(p_revision uuid, p_actor uuid)
@@ -2866,7 +2905,7 @@ declare r package_revisions; p packages;
 begin
   select * into r from package_revisions where id = p_revision;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(r.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', r.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(r.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'package_revisions', r.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   select * into p from packages where id = r.package_id;
   return jsonb_build_object(
     'revision', jsonb_build_object('id', r.id, 'rev', r.rev, 'status', r.status, 'content', r.content, 'content_sha256', r.content_sha256, 'created_at', r.created_at),
@@ -3179,7 +3218,7 @@ begin
   end if;
   select * into v_job from inference_jobs where id = p_job;
   if not found then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if;   -- a missing record answers as the rule does, never set aside (DEC-160)
-  if not is_current_member(v_job.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', v_job.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_job.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'inference_jobs', v_job.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   select count(*), max(last_seen_at) into v_devices, v_seen from devices where user_id = v_job.created_by and revoked_at is null;
   v_connected := v_seen is not null and v_seen > now() - interval '45 seconds';
   v_cloud := exists (select 1 from profiles where id = v_job.profile_id and route_class = 'cloud');   -- sent by the server, never a workstation (0114)
@@ -3238,7 +3277,7 @@ begin
     if is_service_user(p_user) then
       raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act. An agent or service identity runs AI jobs only while it holds GOD.' using errcode = 'P0001';
     end if;
-    if not god_set_aside_in_project('C-06-membership', v_job.project_id) then raise exception 'ERR_FORBIDDEN: [C-06-membership] This needs an admitted member of the project. Detail: membership no longer current' using errcode = 'P0001'; end if;
+    if not god_set_aside_record('C-06-membership', 'inference_jobs', v_job.id) then raise exception 'ERR_FORBIDDEN: [C-06-membership] This needs an admitted member of the project. Detail: membership no longer current' using errcode = 'P0001'; end if;
   end if;
   return v_job;
 end $function$;
@@ -3268,7 +3307,7 @@ begin
     if is_service_user(p_user) then
       raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act. An agent or service identity runs AI jobs only while it holds GOD.' using errcode = 'P0001';
     end if;
-    if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_FORBIDDEN: [C-06-membership] This needs an admitted member of the project. Detail: membership no longer current' using errcode = 'P0001'; end if;
+    if not god_set_aside_record('C-06-membership', 'inference_jobs', p_job) then raise exception 'ERR_FORBIDDEN: [C-06-membership] This needs an admitted member of the project. Detail: membership no longer current' using errcode = 'P0001'; end if;
   end if;
   update inference_jobs set lease_until = now() + make_interval(secs => p_seconds)
    where id = p_job and device_id is not distinct from p_device and identity_id is not distinct from p_identity and claim_id = p_claim
@@ -3412,8 +3451,8 @@ begin
   if p_lock then select * into u from object_uploads where id = p_upload for update;
   else select * into u from object_uploads where id = p_upload; end if;
   if not found then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if;   -- a missing record answers as the rule does, never set aside (DEC-160)
-  if not is_current_member(u.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', u.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- no existence probe (DEC-160)
-  if u.created_by is distinct from p_actor then if not god_set_aside_in_project('sdd:not_uploader', u.project_id) then raise exception 'ERR_FORBIDDEN: [sdd:not_uploader] This is refused because only the member who staged an upload binds it. Ask that member, or stage the file again.' using errcode = 'P0001'; end if; end if;
+  if not is_current_member(u.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'object_uploads', u.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- no existence probe (DEC-160)
+  if u.created_by is distinct from p_actor then if not god_set_aside_record('sdd:not_uploader', 'object_uploads', u.id) then raise exception 'ERR_FORBIDDEN: [sdd:not_uploader] This is refused because only the member who staged an upload binds it. Ask that member, or stage the file again.' using errcode = 'P0001'; end if; end if;
   return u;
 end $function$;
 CREATE OR REPLACE FUNCTION public.package_deliveries(p_package uuid, p_actor uuid)
@@ -3426,7 +3465,7 @@ declare v_project uuid;
 begin
   select project_id into v_project from packages where id = p_package;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'packages', p_package) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'title', d.title, 'created_at', d.created_at,
       'latest_version', (select max(version) from submissions s where s.delivery_id = d.id),
       'latest_blockers', (select submission_blockers(s.id) from submissions s where s.delivery_id = d.id order by s.version desc limit 1)) order by d.created_at desc)
@@ -3442,7 +3481,7 @@ declare v_project uuid;
 begin
   select project_id into v_project from packages where id = p_package;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'packages', p_package) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'revision_id', h.revision_id, 'task_ids', to_jsonb(h.task_ids), 'base_ref', h.base_ref, 'patch_ref', h.patch_ref,
       'from_agent', h.from_agent, 'to_agent', h.to_agent, 'previous_id', h.previous_id, 'manifest_sha256', h.manifest_sha256,
       'by', (select email from users where id = h.created_by), 'at', h.created_at, 'verify', verify_handoff(h.id, p_actor)) order by h.created_at desc)
@@ -3478,7 +3517,7 @@ declare v_project uuid;
 begin
   select project_id into v_project from packages where id = p_package;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'packages', p_package) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object(
     'package', (select jsonb_build_object('id', id, 'project_id', project_id, 'title', title, 'current_approved_revision', current_approved_revision) from packages where id = p_package),
     'is_approver', is_current_approver(v_project, p_actor),
@@ -3566,7 +3605,7 @@ CREATE OR REPLACE FUNCTION public.project_adapters(p_project uuid, p_actor uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object('is_approver', is_current_approver(p_project, p_actor),
     'adapters', jsonb_build_array(adapter_config(p_project, 'speckit'), adapter_config(p_project, 'openspec')),
     'history', coalesce((select jsonb_agg(jsonb_build_object('adapter', c.adapter, 'generation', c.generation, 'enabled', c.enabled, 'declared', c.declared,
@@ -3584,7 +3623,7 @@ CREATE OR REPLACE FUNCTION public.project_admin_view(p_project uuid, p_actor uui
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_approver(p_project, p_actor) then if not god_set_aside_in_project('sdd:not_approver', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver.' using errcode = 'P0001'; end if; end if;
+  if not is_current_approver(p_project, p_actor) then if not god_set_aside_record('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver.' using errcode = 'P0001'; end if; end if;
   return jsonb_build_object(
     'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email, 'is_approver', is_current_approver(p_project, m.user_id)) order by u.email)
                  from memberships m join users u on u.id = m.user_id where m.project_id = p_project and m.effective_to is null), '[]'::jsonb),
@@ -3601,7 +3640,7 @@ CREATE OR REPLACE FUNCTION public.project_drafts(p_project uuid, p_actor uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return query
     select d.id, d.title, d.current_version, coalesce(max(v.created_at), d.created_at)
     from drafts d left join draft_versions v on v.draft_id = d.id
@@ -3614,7 +3653,7 @@ CREATE OR REPLACE FUNCTION public.project_profiles_view(p_project uuid, p_actor 
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- DEC-160
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;   -- DEC-160
   return jsonb_build_object('is_approver', is_current_approver(p_project, p_actor),
     'profiles', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'runtime', p.runtime, 'model_id', p.model_id, 'enabled', p.enabled,
                   'selected', pp.profile_id is not null, 'is_default', coalesce(pp.is_default, false)) order by p.name)
@@ -3629,7 +3668,7 @@ CREATE OR REPLACE FUNCTION public.project_projection_sources(p_project uuid, p_a
 AS $function$
 declare v_cfg jsonb;
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   v_cfg := adapter_config(p_project, p_adapter);
   return jsonb_build_object('config', v_cfg, 'sources', coalesce((select jsonb_agg(projection_source(p.current_approved_revision, p_adapter, p_actor)
         || jsonb_build_object('published', (select jsonb_build_object('id', x.id, 'manifest', x.manifest, 'config_generation', x.config_generation)
@@ -3645,7 +3684,7 @@ CREATE OR REPLACE FUNCTION public.project_team_statement(p_project uuid, p_actor
 AS $function$
 declare v_case jsonb;
 begin
-  if p_actor is null or not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if p_actor is null or not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   v_case := project_team_case(p_project);
   return jsonb_build_object(
     'counted', jsonb_array_length(v_case->'counted'),
@@ -3662,7 +3701,7 @@ CREATE OR REPLACE FUNCTION public.project_view(p_project uuid, p_actor uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_current_member(p_project, p_actor) then if not god_set_aside_in_project('C-06-membership', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p_project, p_actor) then if not god_set_aside_record('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object(
     'project', (select jsonb_build_object('id', id, 'name', name) from projects where id = p_project),
     'is_approver', is_current_approver(p_project, p_actor),
@@ -3688,7 +3727,7 @@ declare p projections;
 begin
   select * into p from projections where id = p_projection;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(p.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', p.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(p.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'projections', p.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object('manifest', p.manifest, 'manifest_sha256', p.manifest_sha256, 'namespace', p.namespace, 'files', p.files);
 end $function$;
 CREATE OR REPLACE FUNCTION public.projection_source(p_revision uuid, p_adapter text, p_actor uuid)
@@ -3701,7 +3740,7 @@ declare r package_revisions; v jsonb;
 begin
   select * into r from package_revisions where id = p_revision;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(r.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', r.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(r.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'package_revisions', r.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   select jsonb_build_object('revision_id', r.id, 'rev', r.rev, 'status', r.status, 'content', r.content, 'content_sha256', r.content_sha256, 'created_at', r.created_at,
       'package_id', p.id, 'package_title', p.title, 'project_id', r.project_id, 'project_name', pr.name,
       'package_ordinal', (select count(*) from packages q where q.project_id = p.project_id and (q.created_at, q.id) <= (p.created_at, p.id)),
@@ -4487,7 +4526,7 @@ declare v_project uuid;
 begin
   select project_id into v_project from package_revisions where id = p_revision;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'package_revisions', p_revision) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object(
     'adapters', jsonb_build_array(adapter_config(v_project, 'speckit'), adapter_config(v_project, 'openspec')),
     'projections', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'adapter', p.adapter, 'adapter_version', p.adapter_version, 'template_digest', p.template_digest,
@@ -4506,7 +4545,7 @@ declare v_project uuid; v_package uuid; v_content jsonb;
 begin
   select project_id, package_id, content into v_project, v_package, v_content from package_revisions where id = p_revision;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'package_revisions', p_revision) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return jsonb_build_object(
     'revision', (select jsonb_build_object('id', id, 'package_id', package_id, 'project_id', project_id, 'rev', rev, 'status', status, 'predecessor_id', predecessor_id, 'content_sha256', content_sha256, 'ready_at', ready_at, 'created_at', created_at, 'created_by', created_by, 'out_of_date', revision_out_of_date(id)) from package_revisions where id = p_revision),
     'content', v_content,
@@ -4615,7 +4654,7 @@ declare v_project uuid; v_revision uuid;
 begin
   select project_id, current_approved_revision into v_project, v_revision from packages where id = p_package;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'packages', p_package) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'output_commit', x.output_commit, 'created_at', x.created_at,
              'recorded_by', (select email from users where id = x.created_by),
              'out_of_scope_tasks', case when v_revision is null then '[]'::jsonb else run_out_of_scope_tasks(x.id, v_revision) end) order by x.created_at desc, x.id)
@@ -4992,8 +5031,8 @@ declare s submissions;
 begin
   select * into s from submissions where id = p_submission;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(s.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', s.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
-  if p_submission_sha256 is distinct from s.content_sha256 then if not god_set_aside_in_project('sdd:subject_changed', s.project_id) then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: submission digest does not match' using errcode = 'P0001'; end if; end if;
+  if not is_current_member(s.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'submissions', s.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if p_submission_sha256 is distinct from s.content_sha256 then if not god_set_aside_record('sdd:subject_changed', 'submissions', s.id) then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: submission digest does not match' using errcode = 'P0001'; end if; end if;
   return s;
 end $function$;
 CREATE OR REPLACE FUNCTION public.submit_delivery(p_package uuid, p_delivery uuid, p_title text, p_revision uuid, p_revision_sha256 text, p_output_ref text, p_output_sha256 text, p_tool_label text, p_declarations jsonb, p_evidence jsonb, p_note text, p_actor uuid, p_request_id uuid, p_runs jsonb DEFAULT '[]'::jsonb)
@@ -5124,7 +5163,7 @@ declare v_project uuid; v_content jsonb; v_sha text; v_status text; v_package uu
 begin
   select project_id, content, content_sha256, status, package_id into v_project, v_content, v_sha, v_status, v_package from package_revisions where id = p_revision;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(v_project, p_actor) then if not god_set_aside_in_project('C-06-membership', v_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(v_project, p_actor) then if not god_set_aside_record('C-06-membership', 'package_revisions', p_revision) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   v_tasks := case when jsonb_typeof(v_content->'tasks') = 'array' then v_content->'tasks' else '[]'::jsonb end;
   v_task_ids := coalesce((select jsonb_agg(t->>'id') from jsonb_array_elements(v_tasks) t where t->>'id' is not null), '[]'::jsonb);
   return jsonb_build_object(
@@ -5156,7 +5195,7 @@ declare h handoffs; v_current uuid; v_auth text; v_reasons text[] := '{}';
 begin
   select * into h from handoffs where id = p_handoff;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if not is_current_member(h.project_id, p_actor) then if not god_set_aside_in_project('C-06-membership', h.project_id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+  if not is_current_member(h.project_id, p_actor) then if not god_set_aside_record('C-06-membership', 'handoffs', h.id) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   select current_approved_revision into v_current from packages where id = h.package_id;
   v_auth := coalesce(current_authorization(h.package_id), 'active');
   if v_current is distinct from h.revision_id then v_reasons := v_reasons || 'the approved revision changed after this handoff; reconcile against the current revision before continuing'::text; end if;

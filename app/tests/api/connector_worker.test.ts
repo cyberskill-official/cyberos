@@ -29,6 +29,14 @@ import type { RuntimeConfig } from "../../connector/runtime.ts";
 import { lmstudio } from "../../connector/adapters.ts";
 import { configDigest } from "../../connector/assurance.ts";
 
+/** resultRefusal as connector/worker.ts had it before migration 0152 (no codes, no refusalWords): the copy on a workstation that
+ *  was not updated. The connector routes must keep the words this copy reads (review of 29e77c747, M2). */
+function preCodeResultRefusal(message: string): "invalid_output" | "tool_call_output" | "assurance_unmet" | null {
+  if (message.startsWith("tool-call outputs are rejected")) return "tool_call_output";
+  if (/^(invalid_output: |unknown result field |proposal must be an object$|result must be an object$)/.test(message)) return "invalid_output";
+  if (/^(result carries no observed assurance$|unknown or reserved assurance tier$|assurance |attestation lapsed )/.test(message)) return "assurance_unmet";
+  return null;
+}
 const SERVER = "https://sdd.test";
 const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "qwen3-8b" };
 const rid = () => randomUUID();
@@ -207,16 +215,24 @@ describe("negative route tests (plan §4.6)", () => {
     // match what connector_result really raises, so a migration that rewords a refusal fails here instead of rethrowing at run time
     // and ending `connector run`
     const job = await queueJob(); const c = await claimed();
+    let answered: { message: string; reason?: string } | undefined;
     try {
       const base = serverFetch();
       const rewriting = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (!new URL(String(input)).pathname.endsWith("/result")) return base(input, init);
-        return base(input, { ...init, body: JSON.stringify(mutate(JSON.parse(String(init?.body)))) });
+        const r = await base(input, { ...init, body: JSON.stringify(mutate(JSON.parse(String(init?.body)))) });
+        answered = await r.clone().json() as { message: string; reason?: string };
+        return r;
       }) as typeof fetch);
       const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: rewriting, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
       expect(o).toMatchObject({ kind: "failed", reason }); expect((o as { detail: string }).detail).toMatch(message);
       const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toMatchObject({ reason }); expect(String(row.failure!.detail)).toMatch(message);
       expect(await proposalsFor(job)).toBe(0);
+      // review of 29e77c747, M2: a workstation installed before 0152 reads the route's `message` with its own resultRefusal, which
+      // knows no codes. The message is in the former words, so that copy finds the same reason. The code is in `reason`.
+      expect(answered!.message).toMatch(message);
+      expect(preCodeResultRefusal(answered!.message)).toBe(reason);
+      expect(answered!.reason).toMatch(/^(sdd|core|inference):[a-z_]+$/);
     } finally {
       // on a mismatch the refusal is rethrown and the job stays claimed; end it so the later tests claim afresh (review on PR #265, finding 8)
       if ((await jobRow(job)).status === "claimed") await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());

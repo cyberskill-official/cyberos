@@ -73,13 +73,13 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
     expect(JSON.stringify(bad.body)).not.toContain("short key");
     expect(await n(`provider_keys where profile_id = $1`, [p])).toBe(0);
   });
-  it("without a key-encryption key every key action answers key_unavailable (503) and nothing is stored; the rest serves", async () => {
+  it("without a key-encryption key every key action answers core:key_unavailable (503) and nothing is stored; the rest serves", async () => {
     as(U.stephen); const p = await cloud();
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {
       const before = await counts();
       for (const r of [await orgKey(p, { key: KEY, requestId: randomUUID() }), await orgKey(p, { requestId: randomUUID() }, "DELETE")])
-        expect(r).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });
+        expect(r).toMatchObject({ status: 503, body: { status: "refused", reason: "core:key_unavailable" } });
       expect(await counts()).toEqual(before);
       expect((await memberKeys(p, { allowed: true, statementSha256: await statementSha(), requestId: randomUUID() })).status).toBe(200);
     } finally { Object.assign(process.env, KEK); }

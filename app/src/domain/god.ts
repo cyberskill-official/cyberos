@@ -264,6 +264,10 @@ export const GOD_NOT_A_RULE_CODES = {
   "core:never_owned": "This installation has never had an organization owner.",
   "core:recovery_lapsed": "The pending owner recovery lapsed.",
   "core:handover_unknown": "The sign-in handover code is unknown.",
+  // review of 29e77c747, M3 and L3: a missing key is a fact, and a missing key-encryption key a configuration. No act sets either
+  // aside: with no key, or no key-encryption key, there is nothing to send.
+  "sdd:key_unavailable": "No usable provider key is saved for this profile.",
+  "core:key_unavailable": "The operator has not configured key encryption in this installation.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -294,6 +298,8 @@ export const GOD_SDD_CODES = {
   person_not_member: "This is refused because the person named must be a current member of the project. Add the person to the project first.",
   subject_changed: "This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again.",
   revision_not_ready: "This is refused because the revision is not ready. Mark it ready first.",
+  // review of 29e77c747, M4: create_generation_contract with an empty list of deciding checks
+  deciding_checks_missing: "This is refused because a generation contract names at least one approved deciding check. Name the approved deciding checks.",
   revision_not_approved: "This is refused because only a revision that passed Gate 1 is used here. Use the approved revision.",
   revision_decided: "This is refused because the revision is already decided and takes no new contribution. Declare it on a new revision.",
   revision_superseded: "This is refused because a newer approved revision exists. Work from the current approved revision.",
@@ -355,7 +361,6 @@ export const GOD_SDD_CODES = {
   status_forward_only: "This is refused because a revision's status only moves forward. Create a new revision instead.",
   ai_paused: "This is refused because AI is paused for this project. Ask the approver to resume it.",
   profile_unavailable: "This is refused because the AI profile is not enabled or not selected for this project. Choose an enabled profile of the project.",
-  key_unavailable: "This is refused because no usable provider key is set for this profile. Ask for a key to be saved.",
   key_invalid: "This is refused because the provider refused the stored key. Save a new key.",
   allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the owner for a larger allowance.",
 } as const;

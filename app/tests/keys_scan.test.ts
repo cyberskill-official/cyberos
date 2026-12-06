@@ -128,9 +128,9 @@ beforeAll(async () => {
   expect((await answer("signed out", orgKey({ key: KEY_ORG, requestId: rid() }))).status).toBe(401);
   as(U.stephen);
   process.env.PROVIDER_KEY_ENCRYPTION_KEY_V1 = KEY_ORG;   // an operator pastes the provider key where the key-encryption key goes
-  expect((await answer("malformed key-encryption key", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "key_unavailable" });
+  expect((await answer("malformed key-encryption key", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "core:key_unavailable" });
   for (const k of Object.keys(KEK_ENV)) delete process.env[k];
-  expect((await answer("no key-encryption key", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "key_unavailable" });
+  expect((await answer("no key-encryption key", orgKey({ key: KEY_ORG, requestId: rid() }))).body).toMatchObject({ status: "refused", reason: "core:key_unavailable" });
   Object.assign(process.env, KEK_ENV);
 
   // the cloud sends: a member's key and the organization's key out through the stub, then a 401 on the member's key

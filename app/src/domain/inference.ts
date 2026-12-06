@@ -47,8 +47,10 @@ export type InferenceRequestResult = {
 export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: string; profileId: string | null; operation: string; promptVersion: string; actorId: string; requestId: string }) =>
   call<InferenceRequestResult>(db, "create_inference_request", { p_conversation: a.conversationId, p_profile: a.profileId, p_operation: a.operation, p_prompt_version: a.promptVersion, p_actor: a.actorId, p_request_id: a.requestId });
 
-/** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). */
-export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "sdd:allowance_cap" ? 402 : 423);
+/** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). The cap is
+ *  `sdd:allowance_cap` since migration 0152, and `cap` in a response stored before it (review of 29e77c747, L2). */
+export const inferenceHttpStatus = (r: InferenceRequestResult) =>
+  (r.status === "queued" ? 202 : r.reason === "sdd:allowance_cap" || (r.reason as string | null) === "cap" ? 402 : 423);
 
 /** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or
  *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. A claim's holder is a

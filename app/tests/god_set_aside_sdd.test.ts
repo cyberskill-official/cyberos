@@ -20,7 +20,6 @@ beforeAll(async () => { db = await open(); ({ project } = await seed(db)); });
 afterAll(async () => { await db.close?.(); });
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase/schema.snapshot.sql"), "utf8");
-const migration = readFileSync(join(__dirname, "..", "supabase/migrations/0152_god_sdd_guards.sql"), "utf8");
 const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows;
 const one = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await q<T>(sql, params))[0];
 const rid = () => randomUUID();
@@ -121,41 +120,47 @@ describe("the declarations: SDD's codes, the status-form codes and the never lis
     }
   });
   it("the new helpers have no EXECUTE beyond the owner", async () => {
-    for (const fn of ["god_act_subject_kind()", "god_act_subject_id()", "god_never_set_aside()", "inference_refusal_code(text)", "god_set_aside_in_project(text, uuid)"])
+    for (const fn of ["god_act_subject_kind()", "god_act_subject_id()", "god_never_set_aside()", "inference_refusal_code(text)", "god_set_aside_record(text, text, uuid)"])
       for (const role of ["anon", "authenticated", "service_role"])
         expect((await one<{ y: boolean }>(`select has_function_privilege($1, $2, 'execute') as y`, [role, `public.${fn}`])).y, `${role} ${fn}`).toBe(false);
   });
 });
 
 describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-GOD-11; T-GOD02-04c)", () => {
-  // the codes that guards ask; key_unavailable is answered, but with no key there is nothing to send, so no act sets it aside
-  const asked = Object.keys(GOD_SDD_CODES).filter((c) => c !== "key_unavailable");
-  it("each code but key_unavailable is asked in at least one god_set_aside call", () => {
-    const named = new Set([...snapshot.matchAll(/god_set_aside(?:_in_project)?\('sdd:([a-z_]+)'/g)].map((m) => m[1]));
-    expect(asked.filter((c) => !named.has(c))).toEqual([]);
+  it("each code is asked in at least one god_set_aside call (sdd:key_unavailable is a fact: review of 29e77c747, M3)", () => {
+    const named = new Set([...snapshot.matchAll(/god_set_aside(?:_record)?\('sdd:([a-z_]+)'/g)].map((m) => m[1]));
+    expect(Object.keys(GOD_SDD_CODES).filter((c) => !named.has(c))).toEqual([]);
     expect(named.has("key_unavailable")).toBe(false);
   });
-  it("a function that is no operation asks with the record it checks (its project or its person); a row trigger with its table and row", () => {
+  it("over the whole snapshot, a function that is no operation asks with the record it checks; only three declared functions ask with the act's subject", () => {
+    // review of 8530b79eb, L4: bootstrap_load, maintenance_guard and module_write_allowed check no record of their own
+    const ACT_SUBJECT = new Set(["bootstrap_load", "maintenance_guard", "module_write_allowed"]);
     const opFns = new Set(Object.values(GOD_OPERATIONS as Record<string, { fn: string | null }>).map((o) => o.fn).filter(Boolean));
-    const problems: string[] = [];
-    for (const m of migration.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$;/gm)) {
+    const problems: string[] = []; let checked = 0;
+    for (const m of snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$;/gm)) {
       const [body, fn] = [m[0], m[1]];
-      if (opFns.has(fn)) continue;   // the operations' subjects: tests/god_set_aside_core.test.ts
+      if (opFns.has(fn) || fn === "god_set_aside" || fn === "god_set_aside_record") continue;   // the operations' subjects: tests/god_set_aside_core.test.ts
       const trigger = /RETURNS trigger/.test(body.slice(0, body.indexOf("AS $function$")));
-      for (const c of body.matchAll(/god_set_aside\('[^']+', ((?:[^()]|\([^()]*\))*)\)/g)) {
-        // only a check with no record of its own asks with the act's own subject (security review of 29e77c747)
-        const ok = trigger ? c[1] === "tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')"
-          : fn === "god_set_aside_in_project" || (fn === "bootstrap_load" ? c[1] === "god_act_subject_kind(), god_act_subject_id()" : /^'users', [a-z_.]+::text$/.test(c[1]));
-        if (!ok) problems.push(`${fn}: ${c[1]}`);
+      for (const c of body.matchAll(/\bgod_set_aside(_record)?\(/g)) {
+        checked++;
+        // the arguments, read to the closing parenthesis
+        let depth = 1, i = c.index + c[0].length;
+        for (; i < body.length && depth > 0; i++) depth += body[i] === "(" ? 1 : body[i] === ")" ? -1 : 0;
+        const args = body.slice(c.index + c[0].length, i - 1).replace(/^'[^']+', /, "");   // without the code
+        // the record checked: a named kind (a literal), or a row trigger's own table; never the act's subject read back
+        const recordForm = /^'[a-z_]+', /.test(args) || (trigger && /^tg_table_name::text, /.test(args));
+        if (recordForm && !/god_act_subject|subject_kind|subject_id|v_kind/.test(args)) continue;
+        if (ACT_SUBJECT.has(fn) && !c[1]) continue;
+        problems.push(`${fn}: ${args}`);
       }
-      // a check of a project's record names that project, never the act's subject
-      for (const c of body.matchAll(/god_set_aside_in_project\('[^']+', ((?:[^()]|\([^()]*\))*)\)/g))
-        if (/god_act_subject/.test(c[1])) problems.push(`${fn}: ${c[1]}`);
       // a row trigger runs as the writer, who may not execute god_set_aside: every call is its own statement, run only when an act is set
-      if (trigger) for (const c of body.matchAll(/god_set_aside\(/g))
+      if (trigger && /god_set_aside\(/.test(body) && /<<god_aside>>/.test(body)) for (const c of body.matchAll(/god_set_aside\(/g))
         expect(body.slice(Math.max(0, c.index - 160), c.index), fn).toMatch(/<<god_aside>> begin if coalesce\(current_setting\('cyberos\.god_act', true\), ''\) <> '' then if $/);
     }
+    expect(checked).toBeGreaterThan(60);
     expect(problems).toEqual([]);
+    // each of the three still asks with the act's subject, and with nothing else
+    for (const fn of ACT_SUBJECT) expect(new RegExp(`FUNCTION public\\.${fn}\\(`).test(snapshot), fn).toBe(true);
   });
   it("god_act_subject_kind and god_act_subject_id answer null without an applying act, and its subject inside one", async () => {
     await run(async () => { expect(await one(`select god_act_subject_kind() as k, god_act_subject_id() as i`)).toEqual({ k: null, i: null }); });
@@ -224,6 +229,22 @@ describe("each kind of wrap sets aside its rule in a fixture act and refuses wit
     // set aside, the next check speaks: the inputs (here of the wrong shape) or the actor's own state
     await run(async () => { await expect(attest()).rejects.not.toThrow(/\[sdd:not_device_owner\]/); }, [["sdd:not_device_owner"], "devices", theirs]);
   });
+  it("create_generation_contract: deciding checks not a list is sdd:input_shape, never set aside; an empty list is sdd:deciding_checks_missing (review of 29e77c747, M4)", async () => {
+    const contract = (checks: string) => status(`select create_generation_contract($1, null, $2, $3, '[]'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, $4::jsonb, $5, $6) as r`,
+      [project, `gen-${randomUUID().slice(0, 8)}`, "a".repeat(64), checks, U.demo, rid()]);
+    // not a list: a malformed input, not a rule, also inside an act naming every code
+    for (const v of ['{"x":1}', '"x"', "null"]) {
+      await run(async () => { await expect(contract(v)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[sdd:input_shape\] An input is not of the shape the operation takes: deciding checks must be approved before generation$/); });
+      await run(async () => { await expect(contract(v)).rejects.toThrow(/\[sdd:input_shape\]/); }, [every(), "projects", project]);
+    }
+    // an empty list: the rule, set aside only by an act on the project that names it
+    await refusedAlways("sdd:deciding_checks_missing", "projects", project, () => contract("[]"),
+      /^ERR_UNPROCESSABLE: \[sdd:deciding_checks_missing\] This is refused because a generation contract names at least one approved deciding check\. Name the approved deciding checks\. Detail: deciding checks must be approved before generation$/);
+    await run(async () => { expect((await contract("[]")).status).toBe("frozen"); }, [["sdd:deciding_checks_missing"], "projects", project]);
+    await run(async () => { expect((await contract('["npm test"]')).status).toBe("frozen"); });
+    // the answer keeps the former words after Detail:, so a reader of the former text reads them as before
+    await run(async () => { try { await contract("[]"); } catch (e) { expect(refusalWords((e as Error).message.replace(/^ERR_UNPROCESSABLE: /, ""))).toBe("deciding checks must be approved before generation"); } });
+  });
   it("a row trigger: role_holder_person_only's core:not_admitted, set aside only on its table's row (SDD's trigger)", async () => {
     await withRollback(db, async () => {
       const i = await identity();
@@ -260,15 +281,55 @@ describe("a check of another record is never set aside by an act on another subj
       await expect(one(`select project_view($1, $2) as r`, [other, U.outsider])).rejects.toThrow(notMember);
     }, [["C-06-membership"], "projects", project]);
   });
-  it("god_set_aside_in_project answers no without an act, with no project, with another code and with another project", async () => {
-    const ask = (code: string, p: string | null) => one<{ r: boolean }>(`select god_set_aside_in_project($1, $2::uuid) as r`, [code, p]);
-    await run(async () => { expect((await ask("C-06-membership", project)).r).toBe(false); });
+  it("exact scope: an act whose subject is another record of project A does not let a non-member read project A (review of 8530b79eb, M1)", async () => {
+    const notMember = /^ERR_NOT_FOUND: \[C-06-membership\] This needs an admitted member of the project\./;
+    const pkg = (await one<{ id: string }>(`insert into packages (project_id, title, created_by) values ($1, 'P', $2) returning id`, [project, U.stephen])).id;
+    await run(async () => { await expect(view()).rejects.toThrow(notMember); }, [["C-06-membership"], "packages", pkg]);
+  });
+  it("a child-kind subject: an act on a conversation of project A sets aside current_question for that conversation only, never project_view of A", async () => {
+    const notMember = /^ERR_NOT_FOUND: \[C-06-membership\] This needs an admitted member of the project\./;
+    const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
+    const conv = async () => (await one<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [project, draft, U.demo])).id;
+    const [c1, c2] = [await conv(), await conv()];
+    const question = (c: string) => one(`select current_question($1, $2) as r`, [c, U.outsider]);
+    await run(async () => { await expect(question(c1)).rejects.toThrow(notMember); });
+    await run(async () => { expect((await question(c1)).r).toBeTruthy(); }, [["C-06-membership"], "conversations", c1]);
+    await run(async () => { await expect(question(c2)).rejects.toThrow(notMember); }, [["C-06-membership"], "conversations", c1]);
+    await run(async () => { await expect(view()).rejects.toThrow(notMember); }, [["C-06-membership"], "conversations", c1]);
+  });
+  it("god_set_aside_record: the subject itself, a row that refers to the subject, a row the act's operation wrote; nothing else", async () => {
+    const ask = (code: string, kind: string, id: string | null) => one<{ r: boolean }>(`select god_set_aside_record($1, $2, $3::uuid) as r`, [code, kind, id]);
+    const other = (await one<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen])).id;
+    const exportRow = async (p: string, request: string) => (await one<{ id: string }>(
+      `insert into exports (project_id, kind, scope, manifest, manifest_sha256, request_id, created_by) values ($1, 'task-bundle', '{}', '{}', $2, $3, $4) returning id`,
+      [p, "0".repeat(64), request, U.stephen])).id;
+    const runRequest = async () => (await one<{ r: string }>(`select run_request_id::text as r from god_acts where id = current_setting('cyberos.god_act')::uuid`)).r;
+    await run(async () => { expect((await ask("C-06-membership", "projects", project)).r).toBe(false); });   // no act
+    // the act's subject is the project: the project, and a row of this project that refers to it
     await run(async () => {
-      expect((await ask("C-06-membership", project)).r).toBe(true);
-      expect((await ask("C-06-membership", null)).r).toBe(false);
-      expect((await ask("sdd:not_approver", project)).r).toBe(false);
-      expect((await ask("C-06-membership", randomUUID())).r).toBe(false);
+      const mine = await exportRow(project, rid()); const theirs = await exportRow(other, rid());
+      expect((await ask("C-06-membership", "projects", project)).r).toBe(true);
+      expect((await ask("C-06-membership", "exports", mine)).r).toBe(true);
+      expect((await ask("C-06-membership", "exports", theirs)).r).toBe(false);
+      expect((await ask("C-06-membership", "projects", other)).r).toBe(false);
+      expect((await ask("C-06-membership", "projects", null)).r).toBe(false);
+      expect((await ask("sdd:not_approver", "projects", project)).r).toBe(false);   // a code the act does not name
+      expect((await ask("C-06-membership", "exports", randomUUID())).r).toBe(false);   // no such row
     }, [["C-06-membership"], "projects", project]);
+    // the act's subject is a conversation: an export of the same project is bound only when the act's operation wrote it
+    const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
+    const conv = (await one<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [project, draft, U.demo])).id;
+    await run(async () => {
+      const written = await exportRow(project, await runRequest()); const unrelated = await exportRow(project, rid());
+      expect((await ask("C-06-membership", "exports", written)).r).toBe(true);
+      expect((await ask("C-06-membership", "exports", unrelated)).r).toBe(false);
+      expect((await ask("C-06-membership", "projects", project)).r).toBe(false);   // the parent of the subject is not bound
+    }, [["C-06-membership"], "conversations", conv]);
+    // the extra guard: a row of another project is never bound, also when the act's operation wrote it
+    await run(async () => {
+      const written = await exportRow(other, await runRequest());
+      expect((await ask("C-06-membership", "exports", written)).r).toBe(false);
+    }, [["C-06-membership"], "conversations", conv]);
   });
   it("a check of a person asks with that person: my_provider_keys_view's core:not_admitted, set aside only on the person's users row", async () => {
     const fresh = await person(false);
