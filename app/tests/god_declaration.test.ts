@@ -127,7 +127,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_HOLDER_KINDS]).toEqual(["person", "service"]);
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
-  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7) and queue_holder_not_identity (Q-C), each with its plain sentence and who clears it", () => {
+  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7) and queue_holder_not_identity (DEC-422), each with its plain sentence and who clears it", () => {
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_missing", "direction_not_admitted",
       "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "not_act_party", "not_direction_maker", "not_god_holder",
       "not_owner", "queue_holder_not_identity", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);

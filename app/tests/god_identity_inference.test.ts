@@ -344,10 +344,13 @@ describe("expire_jobs: a lapsed claim of a job with a queuing act ends; it is ne
       await q(`update inference_jobs set status = 'claimed', identity_id = $2, lease_until = now() - interval '1 second', claim_id = gen_random_uuid() where id = $1`, [jobId, identity]);
       await rpc("expire_jobs", {});
       const j = await job(jobId);
-      return { status: j.status as string, event: (j.availability as Array<{ event: string }>).at(-1)?.event };
+      const last = (j.availability as Array<{ event: string; detail: string; identity_id?: string }>).at(-1)!;
+      return { status: j.status as string, event: last.event, detail: last.detail, identity_id: last.identity_id };
     };
-    expect(await lapse(null)).toEqual({ status: "expired", event: "lease_lapsed_used_act" });
-    expect(await lapse(unattended.id)).toEqual({ status: "expired", event: "lease_lapsed_used_act" });
+    expect(await lapse(null)).toEqual({ status: "expired", event: "lease_lapsed_used_act", identity_id: undefined,
+      detail: "the server's send ended without a result (stopped or timed out); the GOD act that queued the job was used, so the job is not queued again" });
+    expect(await lapse(unattended.id)).toEqual({ status: "expired", event: "lease_lapsed_used_act", identity_id: unattended.id,
+      detail: "the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again" });
   });
 });
 

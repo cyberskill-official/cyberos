@@ -5108,7 +5108,9 @@ begin
   -- the queuing act was used at the claim, so the job is not queued again: its lapsed claim ends it (ADR-016 point 1a; DEC-368)
   update inference_jobs set status = 'expired', lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed_used_act',
-           'detail', 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again')
+           'detail', case when identity_id is not null then 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again'
+                          when device_id is not null then 'the workstation stopped renewing its lease; the GOD act that queued the job was used, so the job is not queued again'
+                          else 'the server''s send ended without a result (stopped or timed out); the GOD act that queued the job was used, so the job is not queued again' end)
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
    where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null;
   update inference_jobs set status = 'queued', device_id = null, identity_id = null, lease_until = null, claim_id = null,
