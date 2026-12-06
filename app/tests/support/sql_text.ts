@@ -1,7 +1,7 @@
 // SQL text helpers for the static checks of the tests (tests/keys_export_denylist.test.ts, tests/god_set_aside_sdd.test.ts). One
-// scanner reads a function or view body from left to right. It finds each comment and each literal that is outside a comment, and
-// each literal that is outside a comment is read as one piece. Thus a "--" in a literal does not start a comment, and a quote in
-// a comment does not start a literal.
+// scanner reads a function or view body from left to right. It finds each comment and each literal outside a comment. It reads
+// each such literal as one piece. Thus a "--" in a literal does not start a comment, and a quote in a comment does not start a
+// literal.
 
 /** A literal as the scanner found it. `raw` is its source text with the quotes. `text` is its content: each quote and each
  *  backslash escape in it becomes a space, so the content cannot look like a second literal. */
