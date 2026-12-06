@@ -171,13 +171,16 @@ class StatusCheck(unittest.TestCase):
             self.assertIn('git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=\'%H%n%an <%ae>%n%cn <%ce>%n%B\' ${tip:+"${tip}..HEAD"}; }', text)
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
-        # T-1, review 6083604295: both Python jobs run the scan tests with the checksum-verified gitleaks on PATH
-        for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
-            self.assertRegex(jobs[job], r'(?m)^ +(?:SDD_TEST_SHARD=\S+ )?PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
+        # T-1, review 6083604295: both tool-test jobs run the scan tests with the checksum-verified gitleaks on PATH, in
+        # each process of each part (CI speed, 2026-12-06); their parts list test_status.py
+        for job, runner in (("tool-tests", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+            for x in "AB":
+                self.assertRegex(jobs[job], rf'(?m)^ +SDD_TEST_SHARD="\$SHARD_{x}" PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + rf' -m unittest [^\n]*\$TESTS_{x}')
+            self.assertRegex(jobs[job], r"(?m)^ +tests_[ab]: [^\n]*sdd/tools/test_status\.py")
         # one gitleaks pin across the workflow (precheck.sh reads the first)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_VERSION: (\S+)", wf))), 1)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_SHA256: (\S+)", wf))), 1)
-        for job in ("records", "tools-py310"):
+        for job in ("tool-tests", "tools-py310"):
             self.assertIn('echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -', jobs[job])
 
     def test_00_real_ledger_passes(self):   # on the real sdd.toml, DEC-155's keys included
@@ -1746,25 +1749,18 @@ class StatusCheck(unittest.TestCase):
         cases += [("a line of prose", "Note: nothing here {n}"), ("a zero-width space", "​"), ("a bare pipe", "|"),
                   ("a no-break space, no blank (review round 15, L-a)", "\u00a0"), ("a unit separator (L-a)", "\x1f"),
                   ("a row-like line without spaces", "|DEC-{n}| 2099-01-01 10:07 +07 | **Inserted.** over[ride](https://x.y):C-12 | Stephen Cheng (verdict) | x |")]
-        for name, line in cases:
-            with self.subTest(name):
-                self.tearDown(); self.setUp()
-                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-                self.set_god(num(row))
-                self.assertFails(self.NOT_ROW.format(n=self.append_dec(line.format(n=num(row) + 1))))
-        for name, line in (("spaces", "  "), ("a tab", "\t")):   # blank lines pass; a no-break space is no blank (review round 15, L-a)
-            with self.subTest(f"a blank line: {name}"):
-                self.tearDown(); self.setUp()
-                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
-                self.set_god(num(row))
-                self.append_dec(line)
-                code, out = run(self.root)
-                self.assertEqual(code, 0, out[-3000:])
-        with self.subTest("trailing spaces on the fixture's own row"):
+        # every case's line appended after one GOD row, one run: the run names each line by its number (CI speed)
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        self.set_god(num(row))
+        self.assertEachFails([(name, self.NOT_ROW.format(n=self.append_dec(line.format(n=num(row) + 1)))) for name, line in cases])
+        # blank lines pass, and so do trailing spaces on the fixture's own row; a no-break space is no blank (review round
+        # 15, L-a). All three in one run, which passes only when none of them fails
+        with self.subTest("blank lines of spaces and of a tab, and trailing spaces on the fixture's own row"):
             self.tearDown(); self.setUp()
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
             self.set_god(num(row))
             dec = self.root / "sdd/records/decisions.md"; dec.write_text(dec.read_text(encoding="utf-8").rstrip("\n") + "  \n", encoding="utf-8")
+            self.append_dec("  "); self.append_dec("\t")
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-3000:])
         with self.subTest("a trailing tab on the fixture's own row fails (review round 16, M1)"):
@@ -1781,12 +1777,17 @@ class StatusCheck(unittest.TestCase):
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-3000:])
         # before the cut-over line: judged once the base holds the key (R1), and then every line the base holds stays
-        for name, line in (("quoted row", "> " + self.HIDDEN.replace("{id}", "**DEC-100**")), ("prose", "Override noted: C-11 was set aside"),
-                           ("a token only a reader sees", "a note: over​ride for C-11"),
-                           ("a row-like line with a link-form override", "|DEC-050| 2026-09-01 10:00 +07 | **Inserted.** over[ride](https://x.y):C-12 subject:" + "e" * 40 + " | Stephen Cheng (verdict) | x |")):
-            self.tearDown(); self.setUp()
-            with self.subTest(f"before the cut-over, the base holding the key: {name}"), self.god_on_base():
-                self.assertFails(self.NOT_ROW.format(n=self.line_at(5, line)))
+        # the four lines inserted together, one run; each is found by its own text, so each needle names its own line
+        early = (("quoted row", "> " + self.HIDDEN.replace("{id}", "**DEC-100**")), ("prose", "Override noted: C-11 was set aside"),
+                 ("a token only a reader sees", "a note: over​ride for C-11"),
+                 ("a row-like line with a link-form override", "|DEC-050| 2026-09-01 10:00 +07 | **Inserted.** over[ride](https://x.y):C-12 subject:" + "e" * 40 + " | Stephen Cheng (verdict) | x |"))
+        self.tearDown(); self.setUp()
+        with self.god_on_base():
+            for k, (_, line) in enumerate(early): self.line_at(5 + k, line)
+            lines = (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8").split("\n")
+            for _, line in early: self.assertEqual(lines.count(line), 1, line)
+            self.assertEachFails([(f"before the cut-over, the base holding the key: {name}", self.NOT_ROW.format(n=lines.index(line) + 1))
+                                  for name, line in early])
         self.tearDown(); self.setUp()
         with self.subTest("before the cut-over, the base not holding the key: the line rules still apply (review round 13, L-4)"):
             (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
@@ -1874,33 +1875,39 @@ class StatusCheck(unittest.TestCase):
     ASCII_ONLY = r"holds '.*' and the non-ASCII character U\+[0-9A-F]{4} .*: a line on which a reader sees override: \(a GOD line\) is written in printable ASCII only"
     NON_ASCII_RUN = r"holds '.*', a run of non-ASCII characters a reader may take for override:"
 
-    def test_a_decision_row_hiding_an_override_token_fails(self):   # review rounds 10 to 12, M-2, M-1, H-1: the token view
-        for token in ("over​ride:C-11", "override：C-11", "ｏverride:C-11", "override\\:C-11", "override&#58;C-11",
-                      "override&colon;C-11", "override&amp;#58;C-11", "*override*:C-11", "override<!-- -->:C-11", "`override`:C-11",
-                      "over<b></b>ride:C-11", "~~over~~ride:C-11", "over_ride:C-11", "override :C-11", "override — C-11",
-                      # round 12 (hidden.log): a link, joining, variation and combining marks, look-alike letters and colons
-                      "override[:](https://x.y)C-12", "over[ride](https://x.y):C-12", "over͏ride:C-12", "override️:C-12",
-                      "overrid̲e:C-12", "оverride:C-12", "overrideːC-12", "override։C-12", "override꞉C-12",
-                      "override∶C-12", "overㅤride:C-12", "<!-- override:C-11 --> override&#58;C-12", "override:`C-12`"):
-            with self.subTest(token):
-                self.tearDown(); self.setUp()
-                row, hid = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
-                                                f"**Hidden.** {token} subject:{'e' * 40}")
-                self.set_god(num(row))
-                self.assertFails(self.HIDING.format(row=hid))
-        # S-A (round 12): a comment holding a token, an entity making another; S-B: a rule id or subject not ASCII
-        for name, text, needle in (
-                ("S-A", f"<!-- override:C-11 subject:{'d' * 40} --> override&#58;C-12 subject:{'e' * 40}", r"holds HTML \('<!'"),
-                ("a no-break hyphen in the rule", "override:C‑11", self.ASCII_ONLY),
-                ("an Arabic-Indic digit in the rule", "override:C-1٢", self.ASCII_ONLY),
-                ("a full-width subject", "override:C-11 subject:" + "ｄ" * 40, self.NON_ASCII_RUN),
-                ("a Cyrillic subject", "override:C-11 subject:" + "а" * 40, self.NON_ASCII_RUN),
-                ("a backslash", "override:C-11 subject:" + "d" * 40 + " a \\n b", r"holds a backslash other than the \\\| cell escape")):
+    def assertEachFails(self, cases, env=None):
+        """One status.py run for several seeded faults: [(name, needle)], each needle names its own row or line, so each
+        fault is found on its own. The run fails, and each needle is a subtest of its own (CI speed: one run, not one for each)."""
+        code, out = run(self.root, env)
+        self.assertEqual(code, 1, out[-3000:])
+        for name, needle in cases:
             with self.subTest(name):
-                self.tearDown(); self.setUp()
-                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
-                self.set_god(num(row))
-                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+                self.assertRegex(out, needle)
+
+    def test_a_decision_row_hiding_an_override_token_fails(self):   # review rounds 10 to 12, M-2, M-1, H-1: the token view
+        # each hidden token is a row of its own in one session, and the run must name each row (CI speed: one run)
+        tokens = ("over​ride:C-11", "override：C-11", "ｏverride:C-11", "override\\:C-11", "override&#58;C-11",
+                  "override&colon;C-11", "override&amp;#58;C-11", "*override*:C-11", "override<!-- -->:C-11", "`override`:C-11",
+                  "over<b></b>ride:C-11", "~~over~~ride:C-11", "over_ride:C-11", "override :C-11", "override — C-11",
+                  # round 12 (hidden.log): a link, joining, variation and combining marks, look-alike letters and colons
+                  "override[:](https://x.y)C-12", "over[ride](https://x.y):C-12", "over͏ride:C-12", "override️:C-12",
+                  "overrid̲e:C-12", "оverride:C-12", "overrideːC-12", "override։C-12", "override꞉C-12",
+                  "override∶C-12", "overㅤride:C-12", "<!-- override:C-11 --> override&#58;C-12", "override:`C-12`")
+        row, *hidden = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
+                                            *(f"**Hidden.** {token} subject:{'e' * 40}" for token in tokens))
+        self.set_god(num(row))
+        self.assertEachFails([(token, self.HIDING.format(row=hid)) for token, hid in zip(tokens, hidden)])
+        # S-A (round 12): a comment holding a token, an entity making another; S-B: a rule id or subject not ASCII
+        cases = (("S-A", f"<!-- override:C-11 subject:{'d' * 40} --> override&#58;C-12 subject:{'e' * 40}", r"holds HTML \('<!'"),
+                 ("a no-break hyphen in the rule", "override:C‑11", self.ASCII_ONLY),
+                 ("an Arabic-Indic digit in the rule", "override:C-1٢", self.ASCII_ONLY),
+                 ("a full-width subject", "override:C-11 subject:" + "ｄ" * 40, self.NON_ASCII_RUN),
+                 ("a Cyrillic subject", "override:C-11 subject:" + "а" * 40, self.NON_ASCII_RUN),
+                 ("a backslash", "override:C-11 subject:" + "d" * 40 + " a \\n b", r"holds a backslash other than the \\\| cell escape"))
+        self.tearDown(); self.setUp()
+        rows = self.analyst_session(*(f"**Fixture override.** {text} {self.RISKS_TEXT}" for _, text, _ in cases))
+        self.set_god(num(rows[0]))
+        self.assertEachFails([(name, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}") for (name, _, needle), row in zip(cases, rows)])
         with self.subTest("plain prose and the cell escape pass"):   # the one-person-mode template and a \| (round 16, M2 a)
             self.tearDown(); self.setUp()
             (row,) = self.analyst_session(f"**Fixture override.** Override (C-32 one-person mode) with the overrides below:"
@@ -2136,7 +2143,7 @@ class StatusCheck(unittest.TestCase):
 
     def test_a_written_rule_id_is_the_one_8b_lists(self):   # review round 13, M-2, L-1, L-2 (probes P5, P11)
         d, e = "d" * 40, "e" * 40
-        for name, text, needle in (
+        fails = (
                 ("a comma list", f"override:C-11,C-12 subject:{d}", r"holds override:C-11,C-12 but 8b lists the rule 'C-11'"),
                 ("a slash list", f"override:C-11/C-12 subject:{d}", r"holds override:C-11/C-12 but 8b lists the rule 'C-11'"),
                 ("a plus list", f"override:C-11+C-12 subject:{d}", r"holds override:C-11\+C-12 but 8b lists the rule 'C-11'"),
@@ -2155,25 +2162,25 @@ class StatusCheck(unittest.TestCase):
                 ("a short subject", f"override:C-11 subject:abc12", r"holds subject:'abc12', which is not"),
                 ("two marks after the subject", f"override:C-11 subject:{d}).", rf"holds subject:'{d[:24]}', which is not"),
                 ("only the subjects differ (L-2; round 15, M-A finds it first)", f"override:C-11 subject:{d} *subject*:{e}",
-                 rf"holds 'subject' followed in its clause by '{e[:16]}', which a reader takes for a subject 8b does not list")):
-            with self.subTest(name):
-                self.tearDown(); self.setUp()
-                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
-                self.set_god(num(row))
-                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
-        for name, text in (("a trailing full stop", f"override:C-11. subject:{d}"), ("in parentheses", f"(override:C-11) subject:{d}"),
-                           ("trailing comma and semicolon", f"override:C-11, override:C-12; subject:{d}"),
-                           # review round 14, M-2: only a subject: directly followed by a word is the hex form
-                           ("a subject in prose", f"override:C-11 subject:{d} as the subject: package commit"),
-                           ("a full stop after the subject", f"override:C-11 subject:{d}."),
-                           ("a subject in parentheses", f"(override:C-11 subject:{d})"),
-                           ("subject: then a word of six hex digits", f"override:C-11 subject:{d}; the subject: decade later")):
-            with self.subTest(f"passes: {name}"):
-                self.tearDown(); self.setUp()
-                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
-                self.set_god(num(row))
-                code, out = run(self.root)
-                self.assertEqual(code, 0, out[-3000:])
+                 rf"holds 'subject' followed in its clause by '{e[:16]}', which a reader takes for a subject 8b does not list"))
+        # each case is a row of its own in one session, one run; each needle names its row (CI speed)
+        rows = self.analyst_session(*(f"**Fixture override.** {text} {self.RISKS_TEXT}" for _, text, _ in fails))
+        self.set_god(num(rows[0]))
+        self.assertEachFails([(name, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}") for (name, _, needle), row in zip(fails, rows)])
+        passes = (("a trailing full stop", f"override:C-11. subject:{d}"), ("in parentheses", f"(override:C-11) subject:{d}"),
+                  ("trailing comma and semicolon", f"override:C-11, override:C-12; subject:{d}"),
+                  # review round 14, M-2: only a subject: directly followed by a word is the hex form
+                  ("a subject in prose", f"override:C-11 subject:{d} as the subject: package commit"),
+                  ("a full stop after the subject", f"override:C-11 subject:{d}."),
+                  ("a subject in parentheses", f"(override:C-11 subject:{d})"),
+                  ("subject: then a word of six hex digits", f"override:C-11 subject:{d}; the subject: decade later"))
+        # the passing cases together, one run, which passes only when no row of them fails (CI speed)
+        with self.subTest("passes: " + "; ".join(name for name, _ in passes)):
+            self.tearDown(); self.setUp()
+            rows = self.analyst_session(*(f"**Fixture override.** {text} {self.RISKS_TEXT}" for _, text in passes))
+            self.set_god(num(rows[0]))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
 
     CONTROLS = {"SOH": ("over\x01ride:C-12", "0001"), "DEL": ("overrid\x7fe:C-12", "007F"),
                 "a backspace overprint": ("overridX\x08e:C-12", "0008"), "ESC[0m": ("over\x1b[0mride:C-12", "001B")}
@@ -2395,34 +2402,45 @@ class StatusCheck(unittest.TestCase):
         """From the cut-over line on an added row's time cell begins exactly "YYYY-MM-DD HH:MM +HH" or "-HH", an optional
         ":MM" after it, the zone directly after the time, and the row is dated no later than the run's time plus 24 hours."""
         e = "e" * 40
-        for name, t in (("a zone read from 'PR-23'", "2098-12-31 20:00 PR-23"), ("'UTC'", "2099-01-01 11:05 UTC"),
-                        ("no zone", "2099-01-01 11:05"), ("a zone after a word", "2099-01-01 11:05 at +07"),
-                        ("no space before the zone", "2099-01-01 11:05+07"),
-                        # review round 17, M-1: the hours 00 to 14, the minutes 00 to 59
-                        ("a zone of +23", "2099-01-01 11:05 +23"), ("a zone of +1500", "2099-01-01 11:05 +1500"),
-                        ("a zone of +07:60", "2099-01-01 11:05 +07:60"), ("a zone of three digits", "2099-01-01 11:05 +070")):
-            self.tearDown(); self.setUp()
-            with self.subTest(f"fails: {name}"), self.god_on_base():
+        # the rows of every case appended together after one base that holds the key, one run; each needle names its row's
+        # line and number (CI speed)
+        with self.god_on_base():
+            fails = []
+            for name, t in (("a zone read from 'PR-23'", "2098-12-31 20:00 PR-23"), ("'UTC'", "2099-01-01 11:05 UTC"),
+                            ("no zone", "2099-01-01 11:05"), ("a zone after a word", "2099-01-01 11:05 at +07"),
+                            ("no space before the zone", "2099-01-01 11:05+07"),
+                            # review round 17, M-1: the hours 00 to 14, the minutes 00 to 59
+                            ("a zone of +23", "2099-01-01 11:05 +23"), ("a zone of +1500", "2099-01-01 11:05 +1500"),
+                            ("a zone of +07:60", "2099-01-01 11:05 +07:60"), ("a zone of three digits", "2099-01-01 11:05 +070")):
                 n = self.next_id("DEC")
                 k = self.append_dec(f"| DEC-{n:03d} | {t} | **Second.** override:C-12 subject:{e} {self.RISKS_TEXT} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
-                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: DEC-{n:03d}'s time cell \('{re.escape(t)}'\) does not parse as")
-        for name, t, env, ok in (("+05:30, the minutes after a colon", "2099-01-01 06:00 +05:30", None, True),
-                                 # review round 17, M-1: "+0700" is what date '+%Y-%m-%d %H:%M %z' prints
-                                 ("+0700, a zone of four digits", "2099-01-01 11:05 +0700", None, True),
-                                 ("+07:00", "2099-01-01 11:05 +07:00", None, True), ("+07", "2099-01-01 11:05 +07", None, True),
-                                 ("+0030 at the run's time plus 24 hours", "2099-01-02 05:30 +0030", None, True),
-                                 ("-0030, west of UTC, an hour later", "2099-01-02 05:30 -0030", None, False),
-                                 ("the run's time plus 24 hours", "2099-01-02 12:00 +07", None, True),
-                                 ("a minute later", "2099-01-02 12:01 +07", None, False),
-                                 ("2099 by the clock", "2099-01-01 11:05 +07", {"SDD_CHECK_NOW": ""}, False)):
+                fails.append((f"fails: {name}", rf"FAIL — sdd/records/decisions\.md:{k}: DEC-{n:03d}'s time cell \('{re.escape(t)}'\) does not parse as"))
+            self.assertEachFails(fails)
+        # the rows of the cases below, appended together, one run; each check names its row's number (CI speed); the case
+        # that needs another clock has its own run
+        def dated(cases, env=None):
             self.tearDown(); self.setUp()
-            with self.subTest(name), self.god_on_base():
-                n = self.next_id("DEC")
-                self.append_dec(f"| DEC-{n:03d} | {t} | **Second.** a plain row | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+            with self.god_on_base():
+                rows = []
+                for name, t, ok in cases:
+                    n = self.next_id("DEC")
+                    self.append_dec(f"| DEC-{n:03d} | {t} | **Second.** a plain row | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+                    rows.append((name, n, ok))
                 code, out = run(self.root, env)
-                ahead = rf"FAIL — sdd/records/decisions\.md:\d+: DEC-{n:03d} is dated .*, later than .*, the time of this run, plus 24 hours"
-                if ok: self.assertNotRegex(out, ahead); self.assertNotRegex(out, rf"DEC-{n:03d}'s time cell")
-                else: self.assertRegex(out, ahead)
+                for name, n, ok in rows:
+                    with self.subTest(name):
+                        ahead = rf"FAIL — sdd/records/decisions\.md:\d+: DEC-{n:03d} is dated .*, later than .*, the time of this run, plus 24 hours"
+                        if ok: self.assertNotRegex(out, ahead); self.assertNotRegex(out, rf"DEC-{n:03d}'s time cell")
+                        else: self.assertRegex(out, ahead)
+        dated((("+05:30, the minutes after a colon", "2099-01-01 06:00 +05:30", True),
+               # review round 17, M-1: "+0700" is what date '+%Y-%m-%d %H:%M %z' prints
+               ("+0700, a zone of four digits", "2099-01-01 11:05 +0700", True),
+               ("+07:00", "2099-01-01 11:05 +07:00", True), ("+07", "2099-01-01 11:05 +07", True),
+               ("-0030, west of UTC, an hour later", "2099-01-02 05:30 -0030", False),
+               ("+0030 at the run's time plus 24 hours", "2099-01-02 05:30 +0030", True),
+               ("a minute later", "2099-01-02 12:01 +07", False),
+               ("the run's time plus 24 hours", "2099-01-02 12:00 +07", True)))
+        dated((("2099 by the clock", "2099-01-01 11:05 +07", False),), {"SDD_CHECK_NOW": ""})
         self.tearDown(); self.setUp()
         with self.subTest("SDD_CHECK_NOW that is no time"), self.god_on_base():
             for v in ("tomorrow", "2099-01-01 12:00 +07 and more", "2099-01-01 12:00 +23", "2099-01-01 12:00"):   # round 17, L-1
@@ -4279,8 +4297,9 @@ class Precheck(unittest.TestCase):
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         pre = self.PRE.read_text(encoding="utf-8")
-        tests = lambda t: sorted({m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})   # the gate's halves, precheck's groups
-        self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        tests = lambda t, line: sorted({m for l in re.findall(line, t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})
+        # the same tool tests: precheck's groups, and the gate's parts (CI speed, 2026-12-06)
+        self.assertEqual(tests(pre, r"python3 -m unittest[^\n]*"), tests(wf, r"(?m)^ +tests_[ab]: [^\n]*"))
         # its groups run at once, and any group's failure fails the rehearsal (#318 review L4)
         groups = re.findall(r"(?m)^(?:SDD_TEST_SHARD=\S+ )?python3 -m unittest -q [^\n]*", pre)
         self.assertTrue(groups[-1].endswith(" || bad=1"), groups[-1])
@@ -4343,7 +4362,11 @@ class ShardSplit(unittest.TestCase):
                                    if isinstance(c, type) and issubclass(c, unittest.TestCase))
         ids = lambda spec: [t.id() for t in shard(whole, spec)]
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
-        for slices in (["0,3,5/6", "1,2,4/6"], ["0/2", "1/2"]):   # the gate's halves, precheck's halves
+        # the gate's slices, as the tool-tests job's parts give them (CI speed, 2026-12-06)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        gate = [x for x in re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', job_texts(wf)["tool-tests"]) if x]
+        self.assertGreater(len(gate), 1, gate)
+        for slices in (gate, ["0/2", "1/2"]):   # the gate's slices, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
