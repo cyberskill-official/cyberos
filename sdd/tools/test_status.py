@@ -191,7 +191,7 @@ class StatusCheck(unittest.TestCase):
 
     def test_task_status_is_one_of_the_four_declared_words(self):   # REC-AUDIT-005 H7: another word skipped every completion rule
         self.prg("task:T-GUI01-01 — fixture", "Reported complete", "Claude (implementer)", "files: AGENTS.md")
-        self.assertFails(r"task:T-GUI01-01 status 'Reported complete' is not one of not started / in progress / blocked / reported complete")
+        self.assertFails(r"task:T-GUI01-01 status 'Reported complete' is not one of not started / in progress / blocked / reported complete \(the status values of sdd/tasks/tasks\.md\)")
 
     def test_task_status_words_are_the_ones_agents_md_declares(self):   # one declaration: AGENTS.md's task-row line (DEC-248 clause 1)
         line = next(l for l in (REPO / "AGENTS.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Task rows carry"))
@@ -199,6 +199,14 @@ class StatusCheck(unittest.TestCase):
         used = re.search(r'^TASK_STATUS = re\.compile\(r"\(([^)]+)\)', (REPO / "sdd/tools/status.py").read_text(encoding="utf-8"), re.M).group(1).split("|")
         self.assertEqual(used, said)
         self.assertEqual(len(said), 4)
+        # REC-AUDIT-006 TOOL-11: the failure names the tasks file, and every file a project reads them in lists the same
+        # words: CyberOS's tasks.md and the kit's templates of tasks.md and progress.md (the kit's AGENTS.md has none)
+        tasks_line = lambda p: next(l for l in p.read_text(encoding="utf-8").splitlines() if l.startswith("- **Status values:**"))
+        for p in (REPO / "sdd/tasks/tasks.md", REPO / "sdd/tools/templates/tasks.md"):
+            with self.subTest(p=p.name, where=p.parent.name):
+                self.assertEqual(re.findall(r"`([a-z ]+)`", tasks_line(p)), said)
+        progress = next(l for l in (REPO / "sdd/tools/templates/progress.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Columns:"))
+        self.assertEqual(re.search(r"status \(([^)]+)\)", progress).group(1).split(" / "), said)
 
     def test_files_must_exist_in_git(self):
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
@@ -416,6 +424,21 @@ class StatusCheck(unittest.TestCase):
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
         self.assertFails(r"gate verdict while spec debt is open: .*spec-debt-DEC-900")
 
+    def test_spec_debt_reads_the_open_item_grammar(self):   # review round 1 L-1: a trailing dot ends the id in 9e too
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.prg("Fixture spec debt", "in progress", "Claude (analyst)", "opens pending:spec-debt-DEC-902. owner tester due now", t="2099-01-01 10:01 +07")
+        self.prg("Fixture revision", "reported complete", "Claude (analyst)", "the revision states it, resolves:spec-debt-DEC-902", t="2099-01-01 10:02 +07")
+        self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
+        # review round 2 L2-1: a hyphen before the token opens nothing, in section 8 and in the caveat check alike
+        quoted = self.prg("Fixture quoted token row", "in progress", "Claude (analyst)", "TODO, the text quotes no-pending:fx-q", t="2099-01-01 10:06 +07")
+        code, out = run(self.root)
+        # the clone carries the repository's own open spec debt (for example spec-debt-DEC-416), so check only the fixture's id
+        self.assertNotRegex(out, r"records a gate verdict while spec debt is open: [^\n]*spec-debt-DEC-902")
+        self.assertNotRegex(self.section(out, "Open items"), r"\n  spec-debt-DEC-902\.? +open")
+        self.assertNotRegex(self.section(out, "Open items"), r"\n  fx-q +open")
+        self.assertIn(f"  {quoted} [", self.section(out, "Untracked caveats"))   # the strong caveat is not tracked by a token
+        self.assertNotRegex(out, rf"{quoted} opens fx-q")
+
     def test_open_items_replay_both_logs_in_time_order(self):   # REC-AUDIT-005 tools-ci-1#3: the order 9e reads
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.prg("Fixture opens an item a later decision closes", "in progress", "Claude (analyst)", "pending:fx-late owner tester due now", t="2099-01-01 10:01 +07")
@@ -451,11 +474,12 @@ class StatusCheck(unittest.TestCase):
 
     def with_evidence_restored(self, body):
         manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"; saved = manifest.read_text(encoding="utf-8")
-        before = {p for p in (self.root / "sdd/records/evidence/ci").iterdir()}
+        dirs = [self.root / "sdd/records/evidence" / k for k in ("ci", "staging")]   # a staging fixture stores under staging/
+        before = {p for d in dirs if d.is_dir() for p in d.iterdir()}
         try: body()
         finally:
             manifest.write_text(saved, encoding="utf-8")
-            for p in set((self.root / "sdd/records/evidence/ci").iterdir()) - before: shutil.rmtree(p)
+            for p in {p for d in dirs if d.is_dir() for p in d.iterdir()} - before: shutil.rmtree(p)
 
     def stored_digest(self): return self.stored_report()[1]
 
@@ -534,6 +558,28 @@ class StatusCheck(unittest.TestCase):
         def body():
             self.v04_completion(f"report-sha256:{self.archive_fixture(self.head, head_matches='no')}")
             self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
+        self.with_evidence_restored(body)
+
+    def staging_fixture(self, commit, tests, failed):
+        """Store a staging report of `commit` whose counts are `tests` and `failed`; returns its digest."""
+        f = self.tmp / f"staging-{commit[:8]}-{tests}-{failed}.json"
+        import json
+        f.write_text(json.dumps({"numTotalTests": tests, "numPassedTests": tests - failed, "numFailedTests": failed, "success": failed == 0}), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-B", str(TOOL.parent / "archive_evidence.py"), "archive", "--kind", "staging", "--commit", commit,
+                            "--report", str(f), "--run", "fixture run", "--progress", "PRG-999"], env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return re.search(r"report-sha256:([0-9a-f]{64})", r.stdout + r.stderr).group(1)
+
+    def test_a_staging_report_of_no_test_does_not_count(self):   # REC-AUDIT-005 class 5: Failed 0 alone is no pass
+        def body():
+            self.v04_completion(f"report-sha256:{self.staging_fixture(self.head, 0, 0)}")
+            self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
+        self.with_evidence_restored(body)
+
+    def test_a_staging_report_of_one_passing_test_counts(self):   # the control for the test above
+        def body():
+            self.v04_completion(f"report-sha256:{self.staging_fixture(self.head, 1, 0)}")
+            code, out = run(self.root); self.assertEqual(code, 0, out[-3000:])
         self.with_evidence_restored(body)
 
     def test_fresh_report_of_the_bound_commit_passes(self):   # the control for the two tests above
@@ -802,6 +848,21 @@ class StatusCheck(unittest.TestCase):
         p = self.root / "README.md"
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
         self.assertFails(r"README.md: generated status block is stale")
+
+    def test_only_the_exact_verdict_words_approve(self):   # REC-AUDIT-005 class 5: status.py and sdd_docs.py, one rule
+        docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                                      capture_output=True, text=True, timeout=60).stdout
+        before = re.search(r"- Governing approved subject: .*", docs()).group(0)
+        self.dec(f"**Fixture gate.** gate:1 verdict:approval subject:{'d' * 40} scope:SDD-ZZPEND-01")
+        code, out = run(self.root)
+        self.assertNotIn("SDD-ZZPEND-01 (", out)    # "approval" only starts like approve: it authorizes no scope
+        self.assertIn(before, docs())               # the governing subject stays the last real approval
+        for word in ("approve", "approved"):        # the control: both exact words authorize and govern
+            with self.subTest(word=word):
+                d = self.dec(f"**Fixture gate.** gate:1 verdict:{word} subject:{'e' * 40} scope:SDD-ZZ{word.upper()}-01")
+                code, out = run(self.root)
+                self.assertIn(f"SDD-ZZ{word.upper()}-01 ({d})", out)
+                self.assertIn(f"- Governing approved subject: `eeeeeeee` ({d})", docs())
 
     def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
         docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
@@ -4153,6 +4214,34 @@ class Precheck(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
             r = self.run_pre("--skip-app", "--allow-partial", SEMGREP="no-such-semgrep-xyz", GITLEAKS=leaks_ok)
             self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn("semgrep: no, gitleaks: yes", r.stdout)
+
+    def test_skip_app_is_a_partial_pass_and_an_empty_base_is_named(self):   # REC-AUDIT-005 tools-ci-2#0 and class 5
+        pre = self.PRE.read_text(encoding="utf-8")
+        tail = pre[pre.index('if [ "$SKIP_APP" != yes ]; then'):]   # the verdict block alone: the whole run is the rehearsal
+        def verdict(skip_app, skipped=""):
+            script = f'step() {{ echo "STEP $1"; }}\nSKIP_APP={skip_app}\nskipped=({skipped})\ncd() {{ return 0; }}\nenv() {{ return 0; }}\n' + tail
+            return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60).stdout
+        out = verdict("yes")
+        self.assertIn("precheck passed (partial: app typecheck and tests (--skip-app) not run here) - this is not a full rehearsal of the gate.", out)
+        self.assertNotIn("should pass on GitHub too", out); self.assertNotIn("the gate will run", out)
+        out = verdict("yes", '"semgrep"')
+        self.assertIn("partial: semgrep,app typecheck and tests (--skip-app) not run here", out)
+        out = verdict("no")   # the app step stubbed out: nothing skipped is the full pass
+        self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed — the sdd gate should pass on GitHub too.", out)
+        # governed paths (review round 1 L-11): run precheck.sh's own lines with no merge base. git finds none, and an
+        # echo stub stands in for python3. The notice comes first, then governed_paths runs with the empty base.
+        lines = pre[pre.index('working="$('):pre.index('python3 sdd/tools/governed_paths.py --base "$base"')]
+        lines += 'python3 sdd/tools/governed_paths.py --base "$base"\n'
+        stubs = ('python3() { if [ "$2" = get ]; then echo work-branch; else echo "RAN python3 $*"; fi; }\n'
+                 'git() { return 1; }\n')
+        out = subprocess.run(["bash", "-c", stubs + lines], capture_output=True, text=True, timeout=60).stdout
+        notice = ("notice: no merge base with origin/work-branch: checking every file of HEAD "
+                  "(run git fetch origin work-branch to compare as the gate does)")
+        self.assertIn(notice, out); self.assertIn("RAN python3 sdd/tools/governed_paths.py --base \n", out)
+        self.assertLess(out.index(notice), out.index("RAN python3 sdd/tools/governed_paths.py"))
+        stubs = stubs.replace("git() { return 1; }", "git() { echo abc123; }")   # the control: a merge base, no notice
+        out = subprocess.run(["bash", "-c", stubs + lines], capture_output=True, text=True, timeout=60).stdout
+        self.assertNotIn("notice:", out); self.assertIn("RAN python3 sdd/tools/governed_paths.py --base abc123", out)
 
     def pins(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")

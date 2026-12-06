@@ -4,7 +4,7 @@ reaching the production tree fails, a patch fails, the expiry fails. Synthetic a
 
   python3 -m unittest sdd/tools/test_audit_exception.py
 """
-import datetime, sys, unittest
+import contextlib, datetime, io, json, os, sys, unittest, unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -62,6 +62,47 @@ class AuditException(unittest.TestCase):
     def test_expired_fails(self):
         fails, _ = ae.judge(full(), CLEAN, "4.0.7", DAY + datetime.timedelta(days=1))
         self.assertTrue(any("expired" in f for f in fails))
+
+    def test_renewed_to_2027_01_17_with_the_same_conditions(self):   # REC-AUDIT-006 TOOL-5, Stephen's renewal
+        self.assertEqual(ae.EXPIRES, datetime.date(2027, 1, 17))
+        self.assertEqual((ae.ADVISORY, ae.PACKAGE, ae.RANGE, ae.FAIL_AT), ("GHSA-fc5q-39xc-vjpf", "picomatch", "<=4.0.7", ("high", "critical")))
+        self.assertEqual(ae.judge(full(), CLEAN, "4.0.7", datetime.date(2026, 12, 19))[0], [])   # the old expiry passed
+
+    def test_expiry_warning_covers_the_last_seven_days_only(self):
+        day = datetime.timedelta(days=1)
+        self.assertIsNone(ae.expiry_warning(DAY - 8 * day))
+        for left in range(0, 8):
+            with self.subTest(left=left):
+                w = ae.expiry_warning(DAY - left * day)
+                self.assertIn(f"expires on {DAY} ({left} day{'' if left == 1 else 's'} left)", w)
+                self.assertIn(f"before the gate fails on {DAY + day}", w)
+        self.assertIsNone(ae.expiry_warning(DAY + day))   # after expiry judge() fails; no warning on top
+
+    def run_main(self, today, ci, actions=None):
+        def npm(app, *args):
+            return "4.0.7\n" if args[0] == "view" else json.dumps(full() if "--omit=dev" not in args else CLEAN)
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+        if ci: env["GITHUB_ACTIONS"] = "true"
+        if actions is not None: env["GITHUB_ACTIONS"] = actions
+        out = io.StringIO()
+        with unittest.mock.patch.object(ae, "npm", npm), unittest.mock.patch.object(ae, "utc_today", return_value=today), \
+                unittest.mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out):
+            code = ae.main()
+        return code, out.getvalue()
+
+    def test_main_prints_the_expiry_warning_in_the_last_week(self):
+        code, out = self.run_main(DAY - datetime.timedelta(days=8), ci=True)
+        self.assertEqual(code, 0, out); self.assertNotIn("expires soon", out); self.assertNotIn("WARNING", out)
+        code, out = self.run_main(DAY - datetime.timedelta(days=7), ci=True)
+        self.assertEqual(code, 0, out)   # a warning only: the run still passes
+        self.assertIn(f"::warning title=Dependency audit exception expires soon::the exception for {ae.ADVISORY} expires on {DAY} (7 days left)", out)
+        code, out = self.run_main(DAY, ci=False)
+        self.assertEqual(code, 0, out); self.assertIn(f"WARNING the exception for {ae.ADVISORY} expires on {DAY} (0 days left)", out)
+        code, out = self.run_main(DAY, ci=False, actions="false")   # review round 2 L2-7: "false" is a local run
+        self.assertEqual(code, 0, out); self.assertNotIn("::warning", out)
+        self.assertIn(f"WARNING the exception for {ae.ADVISORY} expires on {DAY} (0 days left)", out)
+        code, out = self.run_main(DAY + datetime.timedelta(days=1), ci=False)
+        self.assertEqual(code, 1, out); self.assertIn("expired", out); self.assertNotIn("WARNING", out)
 
     def test_advisory_elsewhere_is_not_excepted(self):   # the advisory counts only in the picomatch entry itself
         fails, _ = ae.judge(full(evil={"severity": "critical", "via": [dict(ADV)]}), CLEAN, "4.0.7", DAY)
