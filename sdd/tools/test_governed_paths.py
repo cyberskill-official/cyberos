@@ -94,7 +94,8 @@ def plan_problems(job, parts):
     return out
 
 
-# The scope rule: Python 3.10 runs the tool tests unless the change touches nothing but sdd/records/ or app/, and always
+# The scope rule: Python 3.10 runs the tool tests unless the change touches nothing but files under app/ that the tool
+# tests do not read, and always
 # the records check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these
 # steps, in this order, right after the setup of Python 3.10 and nothing after them but the tests. tool-tests decides
 # the same way on a pull request; a push runs its tests always
@@ -123,6 +124,8 @@ def layout_problems(wf):
         return set(re.findall(r"[\w-]+", line.split(":", 1)[1])) if line else set()
     missing = [j for j in MANDATORY + ("gate",) if j not in jobs]
     if missing: return [f"job {j} missing" for j in missing]
+    for j in MANDATORY + ("gate",):   # a job that may fail reports success to gate (review L1)
+        if any(l.strip().startswith("continue-on-error:") for l in jobs[j][0]): out.append(f"job {j} has continue-on-error, so a failure can pass")
     keys, steps = jobs["gate"]
     if not any(l.strip() == "if: always()" for l in keys): out.append("gate does not run if: always()")
     if needs("gate") != set(jobs) - {"gate"}: out.append(f"gate needs {sorted(needs('gate'))}, not every other job {sorted(set(jobs) - {'gate'})}")
@@ -779,6 +782,8 @@ class GovernedPaths(unittest.TestCase):
                 ("test_status unsliced in one process", at(tt, spec[0], f'{spec[0].split(":")[0]}: ""'), "unsliced"),
                 ("test_status sliced in two ways", at(tt, spec[0], spec[0].replace("/", "0/")), "slice"),
                 ("fail-fast left on", at(tt, "fail-fast: false", "fail-fast: true"), "fail-fast"),
+                ("the tool-test job may fail", at(tt, "    timeout-minutes: 20\n", "    timeout-minutes: 20\n    continue-on-error: true\n"), "continue-on-error"),
+                ("one 3.10 part may fail", at(py, "    timeout-minutes: 20\n", "    timeout-minutes: 20\n    continue-on-error: ${{ matrix.part == 4 }}\n"), "continue-on-error"),
                 ("the tests' step may fail", at(tt, "tests (seeded faults must fail)\n        if:", "tests (seeded faults must fail)\n        continue-on-error: true\n        if:"), "both must pass"),
                 ("the 3.10 tests' step may fail", at(py, "if: steps.scope.outputs.tools == 'true'\n        env:", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        env:"), "both must pass"),
                 ("the tool tests skipped on another condition", at(tests_tt, "if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'"), "both must pass"),

@@ -9,11 +9,11 @@
 #   app              — dependency audit, ESLint and the schema snapshot always (T-QUAL01-01, T-QUAL01-02); typecheck,
 #                      Vitest (PGlite, the checksum-verified gitleaks on PATH) and the SHA-bound report only when the
 #                      change touches app/ or this workflow.
-#   records          — backup files, ignore rules, records check, generated docs, stored reports, on every change.
-#   tool-tests       — the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
+#   records          - backup files, ignore rules, records check, generated docs, stored reports, on every change.
+#   tool-tests       - the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
 #                      four runners, two test processes on each (CI speed, 2026-12-06). A pull request that changes
 #                      nothing but app/ files the tests do not read skips them; a push runs them always.
-#   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same tool tests there on
+#   tools-py310      - the records check on Python 3.10, the kit's floor (LSN-015), and the same tool tests there on
 #                      four runners, unless the change touches nothing but app/ files the tests do not read; gitleaks
 #                      on PATH too.
 #   semgrep          — Semgrep (DEC-071; T-QUAL01-01).
@@ -365,10 +365,10 @@ jobs:
   # The tool tests on the runner's python3 (CI speed, 2026-12-06, levers 1 and 2 that Stephen approved). Four runners
   # run two test processes each, so the tests are in eight parts. Each runner has its own checkout, since the status
   # tests share one mutable fixture. test_status.py is sliced (SDD_TEST_SHARD, test_status.shard); each other module
-  # runs whole in one part. The parts are balanced by measured durations, and the job fails when a part fails. A pull
-  # request that changes nothing but files under app/ that the tool tests do not read skips the tests; a change to
-  # sdd/records/ runs them, since the tests read the records. A push runs them always. test_governed_paths.py pins this job and tools-py310: the same parts, every module once, every
-  # slice of test_status.py once.
+  # runs whole in one part. Measured durations set the parts, and the job fails when a part fails. A pull request
+  # that changes nothing but files under app/ that the tool tests do not read skips the tests; a change to
+  # sdd/records/ runs them, since the tests read the records. A push runs them always. test_governed_paths.py pins
+  # this job and tools-py310: the same parts, every module once, every slice of test_status.py once.
   tool-tests:
     name: tool tests ${{ matrix.part }} of 4
     needs: [secret-preflight]
