@@ -82,6 +82,10 @@ export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: 
   return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
 }
 
+/** Did the server record an AI request under its request id? A success, or a refusal it captured (402 cap, 423 paused or no key:
+ *  composeOutcome shows it as a result). Then the intent ends, and the next click sends a new request (REC-AUDIT-006 H-1, R2-L3). */
+export const inferenceSettled = (r: Resp): boolean => !!r && (r.ok || composeOutcome(r).kind === "result");
+
 /** The draft "Start discovery" uses: the one picked if it is still listed, else the first listed (j02-draft-selector:
  *  the selection was set once from the first render, so a draft created afterwards left the button disabled). */
 export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string }>): string {

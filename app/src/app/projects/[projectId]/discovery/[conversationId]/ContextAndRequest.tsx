@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
 import { focusLost, useAction } from "@/ui/announce";
-import { aiRefusalText, applyRemoval, composeOutcome, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { aiRefusalText, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { sha } from "@/ui/Shell";
 
@@ -161,7 +161,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     // the route stores a refused request (402 cap, 423 paused or no key) under its id: a captured answer ends the intent, so a
     // click after AI resumes or a key is saved sends a new request (REC-AUDIT-006 review round 1, H-1)
     const r = await send({ url: `/api/v1/inference/requests`, body: { conversationId, profileId: null },
-      settled: (x) => x.ok || composeOutcome(x as Resp).kind === "result" });
+      settled: (x) => inferenceSettled(x as Resp) });
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }
     if (o.result.status === "queued") { setJob(null); setFollowed({ id: o.result.job_id, mine: true }); }

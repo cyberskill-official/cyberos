@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { composeOutcome, intentIds, intentSender } from "@/ui/outcomes";
+import { composeOutcome, inferenceSettled, intentIds, intentSender } from "@/ui/outcomes";
 
 type Sent = { url: string; body: unknown; method?: string };
 type Res = { ok: boolean; status: number; data: unknown };
@@ -89,7 +89,7 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
 // When the intent kept that id, the next click replayed the old refusal after AI resumed or a key was saved, until a reload.
 describe("a refusal the server stored under the request id ends the intent (review round 1, H-1)", () => {
   const R = { url: "/api/v1/inference/requests", body: { conversationId: "c1", profileId: null },
-    settled: (x: { ok: boolean; status?: number; data?: unknown }) => x.ok || composeOutcome(x as Res).kind === "result" };
+    settled: (x: { ok: boolean; status?: number; data?: unknown }) => inferenceSettled(x as Res) };
   const captured = (status: number, reason: string): Res => ({ ok: false, status,
     data: { status: "refused", reason, request: {}, request_sha256: "a".repeat(64), allowance: { cap_usd: 1 } } });
   it("a captured 423 (AI paused) ends the intent: the next click, after AI resumes, sends a new request id", async () => {
@@ -111,6 +111,33 @@ describe("a refusal the server stored under the request id ends the intent (revi
   });
   it("the AI request section passes that test to send", () => {
     const code = src("app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx");
-    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, body: \{ conversationId, profileId: null \},\s*settled: \(x\) => x\.ok \|\| composeOutcome\(x as Resp\)\.kind === "result" \}/);
+    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, body: \{ conversationId, profileId: null \},\s*settled: \(x\) => inferenceSettled\(x as Resp\) \}/);
+  });
+  // R2-L3: the one test, directly
+  it("inferenceSettled: a success or a captured refusal is settled; no answer, a 409 or an uncaptured refusal is not", () => {
+    expect(inferenceSettled({ ok: true, status: 202, data: {} })).toBe(true);
+    expect(inferenceSettled(captured(402, "cap"))).toBe(true);
+    expect(inferenceSettled(captured(423, "paused"))).toBe(true);
+    expect(inferenceSettled(null)).toBe(false);
+    expect(inferenceSettled({ ok: false, status: 409, data: { error: "CONFLICT", message: "waiting" } })).toBe(false);
+    expect(inferenceSettled({ ok: false, status: 423, data: { error: "LOCKED", message: "in maintenance" } })).toBe(false);
+    expect(inferenceSettled({ ok: false, status: 500, data: captured(423, "paused").data })).toBe(false);   // a 500 is never captured
+    expect(composeOutcome(captured(423, "paused")).kind).toBe("result");   // the same rule composeOutcome shows
+  });
+});
+
+// R2-L2: mark_ready records a 422 (blocked) under its request id, so the 422 ends the intent; a click after the fix sends a new id.
+describe("Mark ready: a blocked answer ends the intent (R2-L2)", () => {
+  const R = { url: "/api/v1/revisions/r1/ready", body: { subjectSha256: "s" },
+    settled: (x: { ok: boolean; status?: number }) => x.ok || x.status === 422 };
+  it("a 422 then a new id; no answer keeps the id", async () => {
+    const f = fake([{ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "blocked" } }, NO_ANSWER, { ok: true, status: 200, data: {} }]);
+    await f.send(R); await f.send(R); await f.send(R);
+    expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
+    expect(idOf(f.sent[2])).toBe(idOf(f.sent[1]));
+  });
+  it("RevisionActions passes that test to send", () => {
+    const code = src("app", "projects", "[projectId]", "packages", "[packageId]", "revisions", "[revisionId]", "RevisionActions.tsx");
+    expect(code).toMatch(/url: `\/api\/v1\/revisions\/\$\{rev\.id\}\/ready`, body: \{ subjectSha256: subject \},[^}]*settled: \(x\) => x\.ok \|\| x\.status === 422 \}/);
   });
 });
