@@ -126,18 +126,26 @@ describe("no builder reads provider_keys (source check)", () => {
    *  result in lower case. */
   const lex = lexSql;
 
-  const ident = String.raw`(?:"[^"]+"|[a-z_][a-z0-9_$]*)`;
+  /** An unquoted name as PostgreSQL reads it: a letter, an underscore or a non-ASCII character first, then also digits and $. */
+  const WORD = String.raw`[a-z_\u{80}-\u{10ffff}][a-z0-9_$\u{80}-\u{10ffff}]*`;
+  const ident = String.raw`(?:"(?:[^"]|"")+"|${WORD})`;
   const qualified = String.raw`${ident}(?:\s*\.\s*${ident})?`;
-  const WRITES = new RegExp(String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?(${qualified})`, "g");
+  const WRITES = new RegExp(String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?(${qualified})`, "gu");
   const truncated = String.raw`(?:only\s+)?${qualified}(?:\s*\*)?`;
-  const TRUNCATES = new RegExp(String.raw`\btruncate(?:\s+table)?\s+(${truncated}(?:\s*,\s*${truncated})*)`, "g");
+  const TRUNCATES = new RegExp(String.raw`\btruncate(?:\s+table)?\s+(${truncated}(?:\s*,\s*${truncated})*)`, "gu");
+  /** The names in a lexed body. A double-quoted name counts without its quotes. An unquoted word counts too, also a word in a
+   *  double-quoted name. The two passes are separate, so an unpaired double quote in a literal cannot hide a word. */
+  const UNQUOTED = new RegExp(String.raw`(?<![a-z0-9_$\u{80}-\u{10ffff}])${WORD}`, "gu");
+  const names = (text: string): Set<string> =>
+    new Set([...[...text.matchAll(/"((?:[^"]|"")+)"/g)].map((m) => m[1].replace(/""/g, '"')), ...(text.match(UNQUOTED) ?? [])]);
   /** The tables that a lexed body writes to, by name without the schema. A truncate can name a list of tables, each with an
    *  optional only, an optional schema and an optional *; each table of the list counts (review of 78cc0e6bd, M-1). */
   const writtenTables = (text: string): string[] =>
     [...[...text.matchAll(WRITES)].map((m) => m[1]), ...[...text.matchAll(TRUNCATES)].flatMap((m) => m[1].split(","))].map(tableName);
   /** A table of a write or a truncate list, by name without only, the schema, the * and the double quotes. */
   function tableName(t: string): string {
-    return t.trim().replace(/^only\s+/, "").replace(/\s*\*$/, "").split(".").pop()!.trim().replace(/"/g, "");
+    const last = t.trim().replace(/^only\s+/, "").replace(/\s*\*$/, "").split(".").pop()!.trim();
+    return last.startsWith('"') ? last.slice(1, -1).replace(/""/g, '"') : last;
   }
 
   type Walk = (roots: string[], texts?: Array<[string, string]>) => Map<string, string>;
@@ -147,10 +155,13 @@ describe("no builder reads provider_keys (source check)", () => {
    *  What the walk does:
    *  - It reads the functions of every schema except pg_catalog and information_schema. It also reads each trigger function.
    *  - It takes a function's body from prosrc. When prosrc is empty (a BEGIN ATOMIC body), it takes pg_get_functiondef.
-   *  - It splits each lexed body into words. A word is a letter or an underscore, then letters, digits or underscores. The walk
-   *    follows each word that is the name of a function or view that it read. The word does not have to be a call. A column,
-   *    a variable, a part of a qualified name or a word in a literal with that name counts too. A word in a literal must count:
-   *    a literal can go to a helper that runs it (execute) or to a function that runs a query text (query_to_xml).
+   *  - It splits each lexed body into names. A name is a double-quoted name without its quotes, or an unquoted word: a letter,
+   *    an underscore or a non-ASCII character, then also digits and $. The walk follows each name that is the name of a
+   *    function or view that it read. The name does not have to be a call. A column, a variable, a part of a qualified name or
+   *    a word in a literal with that name counts too. A word in a literal must count: a literal can go to a helper that runs it
+   *    (execute) or to a function that runs a query text (query_to_xml).
+   *  - It compares names in lower case on both sides, also a double-quoted name. PostgreSQL folds only an unquoted name, so the
+   *    walk can follow a function that differs only in case from the name in the body. It does not miss a name.
    *  - When a body writes to a table (insert into, update, delete from, merge into, truncate of one table or of a list), the
    *    walk also reads the text of each trigger of that table and the default expressions of its columns. The trigger text is
    *    pg_get_triggerdef from FOR EACH on: the WHEN clause, the trigger function and its arguments (review of 3c4fc55f8, M-2).
@@ -158,14 +169,20 @@ describe("no builder reads provider_keys (source check)", () => {
    *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
    *    3c4fc55f8, M-1).
    *  - The walk follows a trigger on a view as a trigger of the table name.
-   *  - It skips one compared literal, by name: in god_set_aside, the text = 'god_delete'. There god_set_aside compares an act's
-   *    operation with that value. The comparison calls nothing. This is the same kind of named exception as
-   *    export_excluded_tables in the check below.
+   *  - It skips literals in two functions, by name. These are the same kind of named exception as export_excluded_tables in
+   *    the check below.
+   *    - In god_set_aside, it skips the text = 'god_delete'. There god_set_aside compares an act's operation with that value.
+   *      The comparison calls nothing.
+   *    - In god_acts_guard, it skips each literal. The literals hold the names of act functions. Some literals are compared
+   *      with the session's act function, and some are error messages. Neither calls a function. The walk asserts that
+   *      god_acts_guard holds no sink that runs a text (execute, *_to_xml, ts_stat, ts_rewrite). Thus an edit that adds
+   *      dynamic SQL to god_acts_guard makes the test fail.
    *  What the walk does not do:
    *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
    *    No static walk can follow such a name.
-   *  - It does not decode an escape in an escape string: \xHH, an octal escape such as \160, \uXXXX or \UXXXXXXXX. It does not
-   *    decode a Unicode string (U&'...'). Such a literal can spell a name with escapes, and the walk does not see that name.
+   *  - It does not decode an escape in an escape string: \xHH, an octal escape such as \160, \uXXXX or \UXXXXXXXX. It decodes a
+   *    Unicode string (U&'...') and a Unicode name (U&"...") only with the default escape character. It does not decode them
+   *    after a UESCAPE clause. Such a literal or name can spell a name with escapes, and the walk does not see that name.
    *  - It does not read pg_catalog or information_schema.
    *  - It follows a name by its text only. It does not resolve overloads, schemas or search_path. Thus it can follow more
    *    functions than a call reaches. It finds the triggers, the column defaults and the base tables of a table by the table
@@ -174,27 +191,31 @@ describe("no builder reads provider_keys (source check)", () => {
    *    walks each such text from the catalog (implicitTexts()). It also lists the routes that have no text. */
   async function walker(db: Db): Promise<Walk> {
     const defs = new Map<string, string>();
-    for (const r of (await db.query<{ name: string; body: string }>(`select lower(p.proname) as name,
+    // Each name is in lower case by toLowerCase, as the lexed bodies are. SQL lower() can leave a non-ASCII letter as it is.
+    for (const r of (await db.query<{ name: string; body: string }>(`select p.proname as name,
           string_agg(case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end, E'\\n') as body
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname not in ('pg_catalog', 'information_schema') or p.oid in (select tgfoid from pg_trigger) group by 1
-      union all select lower(viewname), definition from pg_views where schemaname not in ('pg_catalog', 'information_schema')`)).rows) {
-      const old = defs.get(r.name);
-      defs.set(r.name, old === undefined ? r.body : `${old}\n${r.body}`);
+      union all select viewname, definition from pg_views where schemaname not in ('pg_catalog', 'information_schema')`)).rows) {
+      const name = r.name.toLowerCase(); const old = defs.get(name);
+      defs.set(name, old === undefined ? r.body : `${old}\n${r.body}`);
     }
-    const byTable = async (sql: string) => {
+    const byTable = async (sql: string, lower: boolean) => {
       const m = new Map<string, string[]>();
-      for (const r of (await db.query<{ tbl: string; v: string }>(sql)).rows) m.set(r.tbl, [...(m.get(r.tbl) ?? []), r.v]);
+      for (const r of (await db.query<{ tbl: string; v: string }>(sql)).rows) {
+        const tbl = r.tbl.toLowerCase(); const v = lower ? r.v.toLowerCase() : r.v;
+        m.set(tbl, [...(m.get(tbl) ?? []), v]);
+      }
       return m;
     };
-    const triggers = await byTable(`select lower(c.relname) as tbl, ${TRIGGER_TEXT("t.oid")} as v from pg_trigger t
-        join pg_class c on c.oid = t.tgrelid where not t.tgisinternal`);
-    const defaults = await byTable(`select lower(c.relname) as tbl, pg_get_expr(d.adbin, d.adrelid) as v
-        from pg_attrdef d join pg_class c on c.oid = d.adrelid`);
-    const bases = await byTable(`select distinct lower(v.relname) as tbl, lower(b.relname) as v from pg_rewrite r
+    const triggers = await byTable(`select c.relname as tbl, ${TRIGGER_TEXT("t.oid")} as v from pg_trigger t
+        join pg_class c on c.oid = t.tgrelid where not t.tgisinternal`, false);
+    const defaults = await byTable(`select c.relname as tbl, pg_get_expr(d.adbin, d.adrelid) as v
+        from pg_attrdef d join pg_class c on c.oid = d.adrelid`, false);
+    const bases = await byTable(`select distinct v.relname as tbl, b.relname as v from pg_rewrite r
         join pg_class v on v.oid = r.ev_class and v.relkind = 'v'
         join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
-        join pg_class b on b.oid = d.refobjid and b.oid <> v.oid where r.rulename = '_RETURN'`);
+        join pg_class b on b.oid = d.refobjid and b.oid <> v.oid where r.rulename = '_RETURN'`, true);
     /** The table, and when it is a view, the tables and views that the view refers to, step by step. */
     const written = (tbl: string): Set<string> => {
       const out = new Set([tbl]); const todo = [tbl];
@@ -202,10 +223,10 @@ describe("no builder reads provider_keys (source check)", () => {
       return out;
     };
     return (roots, texts = []) => {
-      const seen = new Map<string, string>(); const todo = [...roots.map((r) => r.toLowerCase())];
+      const seen = new Map<string, string>(); const todo = roots.map((r) => r.toLowerCase());
       const keep = (key: string, text: string) => { if (!seen.has(key)) { const e = lex(text); seen.set(key, e); follow(e); } };
       const follow = (text: string) => {
-        for (const w of new Set(text.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
+        for (const w of names(text)) { const k = w.toLowerCase(); if (defs.has(k) && !seen.has(k)) todo.push(k); }
         for (const tbl of writtenTables(text)) for (const t of written(tbl)) {
           if (triggers.has(t)) keep(`triggers of ${t}`, triggers.get(t)!.join("\n"));
           if (defaults.has(t)) keep(`column defaults of ${t}`, defaults.get(t)!.join("\n"));
@@ -218,10 +239,17 @@ describe("no builder reads provider_keys (source check)", () => {
         const body = lex(defs.get(name)!);
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
-        follow(name === "god_set_aside" ? body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''") : body);
+        follow(name === "god_set_aside" ? body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''") : name === "god_acts_guard" ? withoutLiterals(body) : body);
       }
       return seen;
     };
+  }
+  /** god_acts_guard's lexed body without its literals. The literals hold act function names; the walk does not follow them.
+   *  The body must hold no sink that runs a text: execute (other than execute function), a function that runs a query text
+   *  (query_to_xml and each other *_to_xml), ts_stat or ts_rewrite. */
+  function withoutLiterals(body: string): string {
+    expect(body.match(/\bexecute\b(?!\s+function\b)|\w*_to_xml\w*|\bts_stat\b|\bts_rewrite\b/g), "god_acts_guard holds a sink that runs a text").toBeNull();
+    return body.replace(/'[^']*'/g, "''");
   }
   /** SQL: the text of trigger `oid` from FOR EACH on. It holds the WHEN clause, the trigger function and its arguments. It
    *  leaves out the table name: the trigger belongs to the table, and the table name there is not a read. */
@@ -232,7 +260,10 @@ describe("no builder reads provider_keys (source check)", () => {
   }
   /** The reached functions whose body names provider_keys or the secret function, except export_excluded_tables. */
   const readers = (seen: Map<string, string>) =>
-    [...seen].filter(([name, body]) => name !== "export_excluded_tables" && /\bprovider_keys\b|provider_key_secret/.test(body)).map(([n]) => n);
+    [...seen].filter(([name, body]) => name !== "export_excluded_tables" && READS_KEYS.test(body)).map(([n]) => n);
+  /** A body that names provider_keys or the secret function, or that calls a function that copies a whole schema or database
+   *  (schema_to_xml, database_to_xml and their _and_xmlschema forms). Those copy provider_keys without its name. */
+  const READS_KEYS = /\bprovider_keys\b|provider_key_secret|\b(?:schema|database)_to_xml(?:_and_xmlschema)?\b/;
   const BUILDER_FUNCTIONS = ["export_task_bundle", "export_project_archive", "trace_revision", "handoff_source", "record_handoff", "handoff_files",
     "projection_source", "record_projection", "projection_files", "export_snapshot", "record_export_run"];
   it("no database function or view a builder reaches names provider_keys or the secret function; the declared list is the one exception", async () => {
@@ -250,8 +281,10 @@ describe("no builder reads provider_keys (source check)", () => {
     // probe_leak, which reads the table. A seed without `leak` names the table in its own body. For each seed, the walk must
     // reach a function that the check reports. Reviews of 2d9270e22 (M-A), bf7a7daff (M-1, M-2, M-3, L-4) and 78cc0e6bd (M-1,
     // L-2) found these routes. Seed z1 shows that the walk reads a view. Review of 3c4fc55f8 found seeds v1 to v4 (M-1, M-2).
+    // Review of 2c0c029b9 found seeds m1a to m1c (M-1), m2a and m2b (M-2) and l1a and l1b (L-1). A seed with `reader` must reach
+    // that function.
     const pl = (body: string) => `language plpgsql as $f$ declare n bigint; begin ${body} end $f$`;
-    const seeds: Array<{ id: string; leak: boolean; sql: string }> = [
+    const seeds: Array<{ id: string; leak: boolean; reader?: string; sql: string }> = [
       { id: "a: a table name in a literal that query_to_xml runs", leak: false,
         sql: `returns xml language sql as $f$ select query_to_xml('select ciphertext from provider_keys', true, false, '') $f$` },
       { id: "b: execute of a literal query", leak: false, sql: `returns void ${pl(`execute 'select count(*) from provider_keys' into n;`)}` },
@@ -289,6 +322,15 @@ describe("no builder reads provider_keys (source check)", () => {
         sql: `returns void ${pl(`insert into probe_vw2 (n) values (1);`)}` },
       { id: "v3: a trigger WHEN clause on a table the builder writes to", leak: true, sql: `returns void ${pl(`insert into probe_tw values (1);`)}` },
       { id: "v4: a trigger argument that the trigger function executes", leak: true, sql: `returns void ${pl(`insert into probe_ta values (1);`)}` },
+      { id: "m1a: a $ in the name of the reader", leak: true, reader: "probe$leak", sql: `returns bigint language sql as $f$ select probe$leak() $f$` },
+      { id: "m1b: a double-quoted name with a hyphen", leak: true, reader: "probe-leak", sql: `returns bigint language sql as $f$ select "probe-leak"() $f$` },
+      { id: "m1c: a non-ASCII letter in the name of the reader", leak: true, reader: "probe_l\u00ebak",
+        sql: `returns bigint language sql as $f$ select probe_l\u00ebak() $f$` },
+      { id: "m2a: schema_to_xml copies each table of the schema", leak: false,
+        sql: `returns xml language sql as $f$ select schema_to_xml('public', true, false, '') $f$` },
+      { id: "m2b: database_to_xml copies each table", leak: false, sql: `returns xml language sql as $f$ select database_to_xml(true, false, '') $f$` },
+      { id: "l1a: a Unicode name for the table", leak: false, sql: `returns bigint language sql as $f$ select count(*) from U&"provider\\005fkeys" $f$` },
+      { id: "l1b: a Unicode string that execute runs", leak: true, sql: `returns void ${pl(`execute U&'select probe\\005fleak()';`)}` },
     ];
     await clean.db.exec("begin");
     try {
@@ -315,12 +357,15 @@ describe("no builder reads provider_keys (source check)", () => {
         create table probe_tw (n int);
         create trigger probe_tw_before before insert on probe_tw for each row when (probe_leak() >= 0) execute function probe_noop();
         create table probe_ta (n int);
-        create trigger probe_ta_before before insert on probe_ta for each row execute function probe_targ('select probe_leak()');`);
+        create trigger probe_ta_before before insert on probe_ta for each row execute function probe_targ('select probe_leak()');
+        create function probe$leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
+        create function "probe-leak"() returns bigint language sql as $$ select count(*) from provider_keys $$;
+        create function probe_l\u00ebak() returns bigint language sql as $$ select count(*) from provider_keys $$;`);
       for (const [i, s] of seeds.entries()) await clean.db.exec(`create function probe_builder_${i}() ${s.sql}`);
       const misses: string[] = [];
       for (const [i, s] of seeds.entries()) {
         const root = `probe_builder_${i}`; const found = readers(await reachable(clean.db, [root]));
-        if (!found.includes(s.leak ? "probe_leak" : root)) misses.push(s.id);
+        if (!found.includes(s.reader ?? (s.leak ? "probe_leak" : root))) misses.push(s.id);
       }
       expect(misses).toEqual([]);
     } finally {
@@ -337,26 +382,25 @@ describe("no builder reads provider_keys (source check)", () => {
   const userNs = (oid: string) => `${oid} in (select oid from pg_namespace where nspname not in ${SYSTEM})`;
 
   /** The texts in the catalog that PostgreSQL can run without a call by name in a body that the walk reads. Each item is a
-   *  label and a text, from every schema except pg_catalog and information_schema. blindRoutes() walks each text. Where the
-   *  definition names the table that the object belongs to, the text leaves out that name: the name there is not a read.
+   *  label and a text, from every schema except pg_catalog and information_schema. blindRoutes() walks each text. The text
+   *  of a trigger, an index and a rule starts after the name of the table that the object belongs to. That name is not a read.
    *  T1. Row-level security policy: pg_policies qual and with_check. A read or a write of the table runs them.
    *  T2. Check and exclusion constraint, also a domain check: pg_get_constraintdef. A write runs it.
    *  T3. Argument default: pg_get_expr of pg_proc.proargdefaults. A call that leaves out an argument runs it. The walk reads
    *      prosrc, not proargdefaults.
-   *  T4. Trigger: pg_get_triggerdef from FOR EACH on (the WHEN clause, the function and its arguments). A trigger runs only at a
-   *      write to its table. The walk reads the triggers of each table that a body writes to by name. Thus T4 holds only the
-   *      triggers of a table that gets writes without its name: an inheritance child or a partition, the child of a foreign key
-   *      with CASCADE, SET NULL or SET DEFAULT, and a truncate trigger of the child of any foreign key (TRUNCATE ... CASCADE).
-   *      This limit is necessary. god_acts_guard compares the name of the session's act function with literals such as
-   *      'propose_god_act'. The walk follows each such literal as a word, and those act functions reach the key functions. The
-   *      comparison calls nothing. Each write to god_acts names the table, so the walk reads the trigger where a body writes to it.
+   *  T4. Trigger: pg_get_triggerdef from FOR EACH on (the WHEN clause, the function and its arguments). A write to the table
+   *      runs it. T4 holds each trigger. A write can come without the table name in a body: from a foreign key action, a
+   *      TRUNCATE ... CASCADE, an inheritance parent, a partitioned table, dynamic SQL or the application code. The walk skips
+   *      the literals of god_acts_guard. Those literals hold act function names, in comparisons and in error messages.
    *  T5. Column default and generated column: pg_get_expr of pg_attrdef. A SET DEFAULT foreign key action runs a default without
    *      the table name in a body.
    *  T6. Index expression and partial index predicate: pg_get_indexdef from USING on, for an index with an expression or a
    *      predicate. A write runs them. An exclusion constraint keeps its expressions here too.
    *  T7. Partition key: pg_get_partkeydef. A write to the partitioned table runs its expressions (review of 3c4fc55f8, M-3).
    *  T8. View and materialized view: pg_get_viewdef. A policy, a rule or a refresh runs it.
-   *  T9. Rewrite rule other than the _RETURN rule of a view: pg_get_ruledef from the condition on. A write runs it. */
+   *  T9. Rewrite rule other than the _RETURN rule of a view: pg_get_ruledef after "TO <table> ", that is the condition (if
+   *      any) and the commands. A write runs it. In PostgreSQL's regular expressions, the first quantifier sets the greed of
+   *      the whole expression. Thus ".*?" makes each quantifier lazy, and the literal space after the table name ends it. */
   async function implicitTexts(db: Db): Promise<Array<[string, string]>> {
     return (await db.query<{ label: string; text: string }>(`
         select 'policy ' || o.policyname || ' on ' || o.tablename as label, concat_ws(E'\\n', o.qual, o.with_check) as text
@@ -367,9 +411,6 @@ describe("no builder reads provider_keys (source check)", () => {
           from pg_proc f where f.proargdefaults is not null and ${userNs("f.pronamespace")}
       union all select 'trigger ' || t.tgname || ' on ' || c.relname, ${TRIGGER_TEXT("t.oid")}
           from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and ${userNs("c.relnamespace")}
-            and (t.tgrelid in (select inhrelid from pg_inherits)
-              or t.tgrelid in (select conrelid from pg_constraint where contype = 'f' and (confdeltype in ('c', 'n', 'd') or confupdtype in ('c', 'n', 'd')))
-              or t.tgtype & 32 <> 0 and t.tgrelid in (select conrelid from pg_constraint where contype = 'f'))   -- 32: TRUNCATE
       union all select case when t.attgenerated <> '' then 'generated column ' else 'default of ' end || c.relname || '.' || t.attname,
             pg_get_expr(a.adbin, a.adrelid)
           from pg_attrdef a join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum join pg_class c on c.oid = a.adrelid
@@ -380,7 +421,7 @@ describe("no builder reads provider_keys (source check)", () => {
       union all select 'partition key of ' || c.relname, pg_get_partkeydef(c.oid) from pg_class c where c.relkind = 'p' and ${userNs("c.relnamespace")}
       union all select case c.relkind when 'm' then 'materialized view ' else 'view ' end || c.relname, pg_get_viewdef(c.oid)
           from pg_class c where c.relkind in ('v', 'm') and ${userNs("c.relnamespace")}
-      union all select 'rule ' || r.rulename || ' on ' || c.relname, regexp_replace(pg_get_ruledef(r.oid), '^CREATE RULE .*? TO \\S+', '')
+      union all select 'rule ' || r.rulename || ' on ' || c.relname, regexp_replace(pg_get_ruledef(r.oid), '^CREATE RULE .*? TO [^ ]+ ', '')
           from pg_rewrite r join pg_class c on c.oid = r.ev_class where r.rulename <> '_RETURN' and ${userNs("c.relnamespace")}`))
       .rows.map((r) => [r.label, r.text]);
   }
@@ -414,10 +455,13 @@ describe("no builder reads provider_keys (source check)", () => {
    *      calls their functions.
    *  16. Encoding conversion (pg_conversion.conproc). A conversion between encodings calls it.
    *  17. Extended statistics (pg_statistic_ext, through pg_depend). ANALYZE computes their expressions.
+   *  18. A parent or a child of provider_keys (pg_inherits, also a partition). A read of a parent reads the rows of
+   *      provider_keys without its name. Each read of provider_keys also returns the rows of a child, so a child can hold
+   *      key rows under another name. The real schema has neither (review of 2c0c029b9, M-3).
    *  The guard has no entry for these. The reason follows each item.
    *  - A foreign key action, a TRUNCATE ... CASCADE, an inheritance child and a partition. Each runs triggers, defaults,
-   *    generated columns, checks and indexes of a table that no body names. The guard walks the checks, the defaults and the
-   *    indexes of each table (T2, T5, T6). It walks the triggers of each table that such a write reaches (T4).
+   *    generated columns, checks and indexes of a table that no body names. The guard walks the checks, the defaults, the
+   *    indexes and the triggers of each table (T2, T5, T6, T4).
    *  - A publication (pg_publication). Its row filter can call only immutable built-in functions. A publication runs no code
    *    at a write.
    *  - A subscription (pg_subscription). Its apply worker runs outside each builder call. The application makes no
@@ -458,7 +502,10 @@ describe("no builder reads provider_keys (source check)", () => {
       union all select 'conversion ' || v.conname from pg_conversion v where ${userFn("v.conproc")}
       union all select distinct 'statistics ' || s.stxname || ' calls ' || p.proname from pg_statistic_ext s
           join pg_depend d on d.classid = 'pg_statistic_ext'::regclass and d.objid = s.oid and d.refclassid = 'pg_proc'::regclass
-          join pg_proc p on p.oid = d.refobjid and ${userNs("p.pronamespace")}`)).rows.map((r) => r.route));
+          join pg_proc p on p.oid = d.refobjid and ${userNs("p.pronamespace")}
+      union all select 'parent of provider_keys ' || h.inhparent::regclass::text from pg_inherits h where h.inhrelid = 'public.provider_keys'::regclass
+      union all select 'child of provider_keys ' || h.inhrelid::regclass::text from pg_inherits h where h.inhparent = 'public.provider_keys'::regclass`))
+      .rows.map((r) => r.route));
     return routes.sort();
   }
   it("no catalog text that PostgreSQL runs without a call by name reaches a reader; no route of the closed list appears in the schema (reviews of 78cc0e6bd, c683b85f1 and 3c4fc55f8)", async () => {
@@ -580,7 +627,14 @@ describe("no builder reads provider_keys (source check)", () => {
         create policy probe_gpt_direct on probe_gpt for select using (exists (select 1 from provider_keys));
         create table probe_gck (n int constraint probe_gck_text check (query_to_xml('select probe_gr()', true, false, '') is not null));
         create function probe_gad(x xml default query_to_xml('select probe_gr()', true, false, '')) returns int language plpgsql as
-          $$ begin return length(x::text); end $$;`);
+          $$ begin return length(x::text); end $$;
+        -- Review of 2c0c029b9: a trigger on a table with no foreign key and no parent (H-1), and a parent and a child of
+        -- provider_keys (M-3). The rollback below removes them.
+        create table probe_gdw (n int);
+        create trigger probe_gdw_before before insert on probe_gdw for each row execute function probe_gtr();
+        create table probe_kpar (like provider_keys);
+        alter table provider_keys inherit probe_kpar;
+        create table probe_kchi () inherits (provider_keys);`);
       const found = await blindRoutes(clean.db);
       const routes = [
         // the texts (implicitTexts(), T1 to T9)
@@ -607,6 +661,9 @@ describe("no builder reads provider_keys (source check)", () => {
         "policy probe_gpt_direct on probe_gpt reaches its own text",          // E3: the policy names provider_keys
         "constraint probe_gck_text on probe_gck reaches probe_gr",            // F: a query text in a literal
         "argument defaults of probe_gad reaches probe_gr",                    // G: a query text in a literal, plpgsql
+        // review of 2c0c029b9
+        "trigger probe_gdw_before on probe_gdw reaches probe_gr",             // H-1: no foreign key, no parent
+        "parent of provider_keys probe_kpar", "child of provider_keys probe_kchi",   // M-3 (18)
         // the routes without text (the closed list of blindRoutes())
         "aggregate probe_gagg",                                               // 1
         "window function probe_gwin",                                         // 2
@@ -635,5 +692,17 @@ describe("no builder reads provider_keys (source check)", () => {
     } finally {
       await clean.db.exec("rollback");
     }
+  });
+  it("the walk fails when god_acts_guard holds a sink that runs a text (its literals are skipped only while it has none)", async () => {
+    for (const sink of ["execute 'select 1';", "perform query_to_xml('select 1', true, false, '');", "perform ts_stat('select 1');"]) {
+      await clean.db.exec("begin");
+      try {
+        await clean.db.exec(`create or replace function god_acts_guard() returns trigger language plpgsql as $f$ begin ${sink} return new; end $f$`);
+        await expect(reachable(clean.db, ["god_acts_guard"]), sink).rejects.toThrow(/god_acts_guard holds a sink that runs a text/);
+      } finally {
+        await clean.db.exec("rollback");
+      }
+    }
+    expect(readers(await reachable(clean.db, ["god_acts_guard"]))).toEqual([]);
   });
 });
