@@ -12,9 +12,10 @@
 #   records          — backup files, ignore rules, records check, generated docs, stored reports, on every change.
 #   tool-tests       — the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
 #                      four runners, two test processes on each (CI speed, 2026-12-06). A pull request that changes
-#                      nothing but sdd/records/ or app/ skips them; a push runs them always.
+#                      nothing but app/ files the tests do not read skips them; a push runs them always.
 #   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same tool tests there on
-#                      four runners, unless the change touches nothing but sdd/records/ or app/; gitleaks on PATH too.
+#                      four runners, unless the change touches nothing but app/ files the tests do not read; gitleaks
+#                      on PATH too.
 #   semgrep          — Semgrep (DEC-071; T-QUAL01-01).
 #   gate             — if: always(), needs every job above; its first and only step fails unless each of them reported
 #                      exactly success (a failure, a cancellation, a skip or a missing result all fail it). gate is the
@@ -365,8 +366,8 @@ jobs:
   # run two test processes each, so the tests are in eight parts. Each runner has its own checkout, since the status
   # tests share one mutable fixture. test_status.py is sliced (SDD_TEST_SHARD, test_status.shard); each other module
   # runs whole in one part. The parts are balanced by measured durations, and the job fails when a part fails. A pull
-  # request that changes nothing but sdd/records/ or app/ skips the tests (the records job checks the records); a push
-  # runs them always. test_governed_paths.py pins this job and tools-py310: the same parts, every module once, every
+  # request that changes nothing but files under app/ that the tool tests do not read skips the tests; a change to
+  # sdd/records/ runs them, since the tests read the records. A push runs them always. test_governed_paths.py pins this job and tools-py310: the same parts, every module once, every
   # slice of test_status.py once.
   tool-tests:
     name: tool tests ${{ matrix.part }} of 4
@@ -415,7 +416,7 @@ jobs:
           echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
           tar xzf "${f}" gitleaks && ./gitleaks version
       # the same rule as in tools-py310, but a push always runs the tests (test_governed_paths.py pins these steps)
-      - name: Did the change touch more than sdd/records/ or app/?
+      - name: Did the change touch more than app/, or a file under app/ that the tool tests read?
         id: scope
         env:
           EVENT: ${{ github.event_name }}
@@ -427,10 +428,16 @@ jobs:
             echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
           fi
           files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
-          if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
+          # the tool tests read these files under app/, so a change to one of them runs the tests:
+          #   app/installer/ (test_sdd_release: signer.pub and the installer files of a release)
+          #   app/supabase/ (test_sdd_release: the migrations and the schema snapshot; test_status copies the migrations)
+          #   app/tests/no_cyberskill_values.test.ts (test_sdd_release reads it)
+          #   app/README.md (test_status copies it into its fixture)
+          read='^app/(installer/|supabase/|tests/no_cyberskill_values\.test\.ts$|README\.md$)'
+          if printf '%s\n' "$files" | grep -qvE '^(app/|$)' || printf '%s\n' "$files" | grep -qE "$read"; then
             echo "tools=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only sdd/records/ and app/ changed since $base (the records job checks the records)"
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only app/ changed since $base, and no file under app/ that the tool tests read"
           fi
       # the two processes of this runner's part of the plan above; the step fails when either fails
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
@@ -500,9 +507,9 @@ jobs:
         with:
           python-version: "3.10"
           update-environment: false
-      # Python 3.10 matters for tool code (LSN-015), so a change to nothing but records or app/ runs only the records check
-      # here, as tool-tests skips its tests on such a pull request (test_governed_paths.py pins these steps)
-      - name: Did the change touch more than sdd/records/ or app/?
+      # Python 3.10 matters for tool code (LSN-015), so a change to nothing but app/ files the tool tests do not read runs
+      # only the records check here, the same rule as in tool-tests (test_governed_paths.py pins these steps)
+      - name: Did the change touch more than app/, or a file under app/ that the tool tests read?
         id: scope
         env:
           EVENT: ${{ github.event_name }}
@@ -514,10 +521,16 @@ jobs:
             echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
           fi
           files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
-          if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
+          # the tool tests read these files under app/, so a change to one of them runs the tests:
+          #   app/installer/ (test_sdd_release: signer.pub and the installer files of a release)
+          #   app/supabase/ (test_sdd_release: the migrations and the schema snapshot; test_status copies the migrations)
+          #   app/tests/no_cyberskill_values.test.ts (test_sdd_release reads it)
+          #   app/README.md (test_status copies it into its fixture)
+          read='^app/(installer/|supabase/|tests/no_cyberskill_values\.test\.ts$|README\.md$)'
+          if printf '%s\n' "$files" | grep -qvE '^(app/|$)' || printf '%s\n' "$files" | grep -qE "$read"; then
             echo "tools=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job checks the records)"
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only app/ changed since $base, and no file under app/ that the tool tests read"
           fi
       - name: Records check on Python 3.10
         run: '"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check'

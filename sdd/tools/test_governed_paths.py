@@ -98,9 +98,9 @@ def plan_problems(job, parts):
 # the records check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these
 # steps, in this order, right after the setup of Python 3.10 and nothing after them but the tests. tool-tests decides
 # the same way on a pull request; a push runs its tests always
-PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job checks the records)"', 'fi']
+PY310_SCOPE = ['- name: Did the change touch more than app/, or a file under app/ that the tool tests read?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'read=\'^app/(installer/|supabase/|tests/no_cyberskill_values\\.test\\.ts$|README\\.md$)\'', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(app/|$)\' || printf \'%s\\n\' "$files" | grep -qE "$read"; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
 TOOLS_SCOPE = PY310_SCOPE[:5] + ['run: |', 'if [ "$EVENT" != pull_request ]; then echo "tools=true" >> "$GITHUB_OUTPUT"; echo "a push run: running the tool tests"; exit 0; fi', 'base="$PR_BASE"'] \
-    + PY310_SCOPE[8:-2] + ['echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only sdd/records/ and app/ changed since $base (the records job checks the records)"', 'fi']
+    + PY310_SCOPE[8:-2] + ['echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
 PY310_RECORDS = ['- name: Records check on Python 3.10', 'run: \'"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check\'']
 # the records job runs these checks on every change, with no condition, and no tool test
 RECORDS_STEPS = (("- name: Records check", "run: python3 sdd/tools/status.py --check"),
@@ -164,7 +164,7 @@ def layout_problems(wf):
         if [name, run] not in rec_steps: out.append(f"job records does not run {run.split(' ', 1)[1]!r} on every change")
     if any(" -m unittest " in l for st in rec_steps for l in st): out.append("job records runs tool tests, which are in tool-tests")
     py_steps = [[l.strip() for l in st if l.strip()] for st in jobs["tools-py310"][1]]
-    if PY310_SCOPE not in py_steps: out.append("job tools-py310 does not decide its scope exactly as pinned (fails closed, records and app/ only)")
+    if PY310_SCOPE not in py_steps: out.append("job tools-py310 does not decide its scope exactly as pinned (fails closed, app/ files the tests do not read only)")
     if PY310_RECORDS not in py_steps: out.append("job tools-py310 does not always run the records check")
     setup = next((i for i, st in enumerate(py_steps) if "id: py310" in st), -1)
     if setup != 2 or py_steps[setup + 1:setup + 3] != [PY310_SCOPE, PY310_RECORDS] or len(py_steps) != setup + 4:
@@ -783,12 +783,17 @@ class GovernedPaths(unittest.TestCase):
                 ("the 3.10 tests' step may fail", at(py, "if: steps.scope.outputs.tools == 'true'\n        env:", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        env:"), "both must pass"),
                 ("the tool tests skipped on another condition", at(tests_tt, "if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'"), "both must pass"),
                 ("a push no longer runs the tool tests always", at(tt, 'if [ "$EVENT" != pull_request ]; then echo "tools=true"', 'if [ "$EVENT" = push ]; then echo "tools=true"'), "a push runs the tests always"),
-                ("the tool-test scope ignores more paths", at(tt, "'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'"), "a push runs the tests always"),
+                ("the tool-test scope ignores more paths", at(tt, "'^(app/|$)'", "'^(sdd/|app/|$)'"), "a push runs the tests always"),
+                ("the tool-test scope skips a records change", at(tt, "'^(app/|$)'", "'^(sdd/records/|app/|$)'"), "a push runs the tests always"),
+                ("the tool-test scope skips an installer change", at(tt, "read='^app/(installer/|", "read='^app/("), "a push runs the tests always"),
+                ("the tool-test scope skips a file the tests read", at(tt, ' || printf \'%s\\n\' "$files" | grep -qE "$read"', ""), "a push runs the tests always"),
                 ("the tool-test scope skips without a base", at(tt, 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base'), "a push runs the tests always"),
                 ("the tool-test scope moved after the tests", wf[:scope_tt] + wf[tests_tt:py].rstrip("\n") + "\n" + wf[scope_tt:tests_tt].rstrip("\n") + "\n\n" + wf[py:], "in that order"),
                 ("a step before the tool-test scope", at(tt, "      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than"), "in that order"),
                 ("3.10 scope always skips", at(py, 'echo "tools=true" >> "$GITHUB_OUTPUT"\n          else', 'echo "tools=false" >> "$GITHUB_OUTPUT"\n          else'), "scope"),
-                ("3.10 scope ignores more paths", at(py, "'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'"), "scope"),
+                ("3.10 scope ignores more paths", at(py, "'^(app/|$)'", "'^(sdd/|app/|$)'"), "scope"),
+                ("3.10 scope skips a records change", at(py, "'^(app/|$)'", "'^(sdd/records/|app/|$)'"), "scope"),
+                ("3.10 scope skips a migration change", at(py, "|supabase/|", "|"), "scope"),
                 ("3.10 scope skips without a base", at(py, 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base'), "scope"),
                 ("3.10 records check dropped", at(py, "      - name: Records check on Python 3.10\n", "      - name: Records check on Python 3.10\n        if: false\n"), "records check"),
                 ("3.10 scope moved after the tests", wf[:py] + wf[py:sem].replace(wf[wf.index("      - name: Did the change touch more than", py):wf.index("      - name: Records check on Python 3.10")], "", 1).rstrip("\n") + "\n" + wf[wf.index("      - name: Did the change touch more than", py):wf.index("      - name: Records check on Python 3.10")] + wf[sem:], "in that order"),
