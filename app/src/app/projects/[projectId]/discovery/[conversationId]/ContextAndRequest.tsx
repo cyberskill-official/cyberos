@@ -158,7 +158,10 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const request = () => guard(async () => {
     // Classify before rendering (REC-AUDIT-004 F-056): an error body is a message, never a result; the screen and its text stay.
     s.begin();
-    const r = await send({ url: `/api/v1/inference/requests`, body: { conversationId, profileId: null } });
+    // the route stores a refused request (402 cap, 423 paused or no key) under its id: a captured answer ends the intent, so a
+    // click after AI resumes or a key is saved sends a new request (REC-AUDIT-006 review round 1, H-1)
+    const r = await send({ url: `/api/v1/inference/requests`, body: { conversationId, profileId: null },
+      settled: (x) => x.ok || composeOutcome(x as Resp).kind === "result" });
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }
     if (o.result.status === "queued") { setJob(null); setFollowed({ id: o.result.job_id, mine: true }); }

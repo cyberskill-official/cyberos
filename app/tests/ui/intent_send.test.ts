@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { intentIds, intentSender } from "@/ui/outcomes";
+import { composeOutcome, intentIds, intentSender } from "@/ui/outcomes";
 
 type Sent = { url: string; body: unknown; method?: string };
 type Res = { ok: boolean; status: number; data: unknown };
@@ -82,7 +82,35 @@ describe("the discovery screen sends through the shared hook (UI-1)", () => {
     for (const fn of ["add", "remove", "request", "cancel"]) expect(s, fn).toMatch(new RegExp(`const ${fn} = \\([^)]*\\) => guard\\(async \\(\\) => \\{`));
     expect(s).toMatch(/send\(\{ url: `\/api\/v1\/conversations\/\$\{conversationId\}\/context\/\$\{x\}`, body: \{\}, method: "DELETE", idIn: "query" \}\)/);
     expect(s).toMatch(/cancel: \(id\) => send\(\{ url: `\/api\/v1\/inference\/jobs\/\$\{id\}\/cancel`, body: \{\} \}\)/);
-    expect(s).toMatch(/send\(\{ url: `\/api\/v1\/inference\/requests`, body: \{ conversationId, profileId: null \} \}\)/);
   });
 });
 
+// Review round 1, H-1: create_inference_request stores a refused request (402 cap, 423 paused, profile or key) under its request id.
+// When the intent kept that id, the next click replayed the old refusal after AI resumed or a key was saved, until a reload.
+describe("a refusal the server stored under the request id ends the intent (review round 1, H-1)", () => {
+  const R = { url: "/api/v1/inference/requests", body: { conversationId: "c1", profileId: null },
+    settled: (x: { ok: boolean; status?: number; data?: unknown }) => x.ok || composeOutcome(x as Res).kind === "result" };
+  const captured = (status: number, reason: string): Res => ({ ok: false, status,
+    data: { status: "refused", reason, request: {}, request_sha256: "a".repeat(64), allowance: { cap_usd: 1 } } });
+  it("a captured 423 (AI paused) ends the intent: the next click, after AI resumes, sends a new request id", async () => {
+    const f = fake([captured(423, "paused"), { ok: true, status: 202, data: {} }]);
+    expect((await f.send(R)).status).toBe(423);
+    expect((await f.send(R)).ok).toBe(true);
+    expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
+  });
+  it("a captured 402 (cap) ends the intent too", async () => {
+    const f = fake([captured(402, "cap"), captured(402, "cap")]);
+    await f.send(R); await f.send(R);
+    expect(idOf(f.sent[1])).not.toBe(idOf(f.sent[0]));
+  });
+  it("no answer, or a refusal with no captured request (nothing stored), keeps the id for the retry", async () => {
+    const f = fake([NO_ANSWER, { ok: false, status: 423, data: { error: "LOCKED", message: "in maintenance" } }, { ok: true, status: 202, data: {} }]);
+    await f.send(R); await f.send(R); await f.send(R);
+    expect(idOf(f.sent[1])).toBe(idOf(f.sent[0])); expect(idOf(f.sent[2])).toBe(idOf(f.sent[0]));
+    expect(f.sent[0].body).toEqual({ conversationId: "c1", profileId: null, requestId: "id-1" });   // settled is not sent
+  });
+  it("the AI request section passes that test to send", () => {
+    const code = src("app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx");
+    expect(code).toMatch(/url: `\/api\/v1\/inference\/requests`, body: \{ conversationId, profileId: null \},\s*settled: \(x\) => x\.ok \|\| composeOutcome\(x as Resp\)\.kind === "result" \}/);
+  });
+});
