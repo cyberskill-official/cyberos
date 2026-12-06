@@ -276,12 +276,25 @@ describe("configuration (AC-DAY-04, AC-78)", () => {
 
 // review L-3 (DEC-248 clause 1): the outcome codes and the mail states are declared once; the database's check lists equal them
 import { readFileSync } from "node:fs";
-import { OUTCOMES } from "@/domain/notices";
+import { NOTICE_RUN_STATES, OUTCOMES } from "@/domain/notices";
 describe("the declared codes equal the database's lists (DEC-248)", () => {
   it("sent_notices.outcome and installation_settings.mail_state", () => {
     const sql = readFileSync(new URL("../supabase/migrations/0137_notices.sql", import.meta.url), "utf8");
     const list = (re: RegExp) => [...re.exec(sql)![1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
     expect(list(/outcome\s+text not null check \(outcome in \(([^)]*)\)\)/)).toEqual([...OUTCOMES]);
     expect(list(/mail_state is null or mail_state in \(([^)]*)\)/)).toEqual(["verified", "changed_since_verification"]);
+  });
+  // sm2 C-6: the run's states are one const list; the current schema stores every state but not_configured, which is null
+  it("NOTICE_RUN_STATES equals the current schema's mail_state check plus not_configured (null)", () => {
+    const snap = readFileSync(new URL("../supabase/schema.snapshot.sql", import.meta.url), "utf8");
+    const stored = (text: string) => {
+      const m = /CONSTRAINT installation_settings_mail_state_check CHECK \(\(\(mail_state IS NULL\) OR \(mail_state = ANY \(ARRAY\[([^\]]+)\]\)\)\)\)/.exec(text);
+      if (!m) throw new Error("the schema snapshot declares no installation_settings_mail_state_check of this form");
+      return [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
+    };
+    expect(stored(snap)).toEqual(NOTICE_RUN_STATES.filter((x) => x !== "not_configured").sort());
+    // a seeded drift is seen, and a changed form is an error, not a pass
+    expect(stored(snap.replace("'verified'::text, ", "'verified'::text, 'paused'::text, "))).toContain("paused");
+    expect(() => stored("")).toThrow(/declares no/);
   });
 });

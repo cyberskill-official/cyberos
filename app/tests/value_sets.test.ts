@@ -12,10 +12,11 @@ import { PROGRESS_STATUSES } from "@/domain/packages";
 import { CLASSES, ELIG, KINDS } from "@/domain/source";
 import { GATE1_OVERRIDE_RULES, GATE2_OVERRIDE_RULES, OVERRIDE_RULES } from "@/domain/god";
 import { FAILURE_REASONS } from "@/domain/connector";
-import { JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
+import { IN_FLIGHT_STATUSES, JOB_CLAIMANTS, JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
 import { PROPOSAL_STATUSES } from "@/domain/discovery";
 import { HANDOVER_REFUSALS, INSTALLATION_DECISION_METHODS } from "@/domain/membership";
-import { KEY_EVENTS, OWNER_KINDS, REMOVAL_CAUSES, STORED_STATES } from "@/domain/keys";
+import { KEY_EVENTS, KEY_REFUSALS, OWNER_KINDS, REMOVAL_CAUSES, SLOT_STATES, STORED_STATES } from "@/domain/keys";
+import { REVIEWER_KINDS } from "@/domain/independentReviews";
 import { open, type Db } from "./db";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
@@ -55,6 +56,7 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["provider_key_events_event_check", KEY_EVENTS],   // REQ-KEY-10
   ["provider_key_events_cause_check", REMOVAL_CAUSES],   // REQ-KEY-07: the causes of a removal
   ["inference_jobs_key_source_check", OWNER_KINDS],   // REQ-KEY-05: a request's key source (0117)
+  ["independent_reviews_reviewer_kind_check", REVIEWER_KINDS],   // sm2 C-6: who made an independent review (0123)
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {
@@ -116,5 +118,60 @@ describe("the rules each gate honours equal the list its gate function accepts (
   it("a seeded difference is seen", () => {
     expect(honoured("v := gate_override_rule(p_override, 'revision', p_revision, v_sha, array['C-10', 'C-12']);")).not.toEqual([...GATE1_OVERRIDE_RULES]);
     expect(() => honoured("select 1;")).toThrow(/no rule list/);
+  });
+});
+
+// sm2 C-6 (DEC-248 clause 1): lists that a database function states in its own body, not in a check constraint. Each is read from
+// the function as the schema snapshot holds it, so a change on one side fails here.
+describe("lists stated in a function's body equal the app's lists (sm2 C-6)", () => {
+  const fnBody = (fn: string, text = snapshot) => {
+    const at = text.indexOf(`CREATE OR REPLACE FUNCTION public.${fn}(`);
+    if (at < 0) throw new Error(`the schema snapshot defines no function ${fn}`);
+    return text.slice(at, text.indexOf("$function$;", at));
+  };
+  const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort();
+  /** Every `status in (...)` list of the one-in-flight trigger: the statuses that count as in flight. */
+  const inFlight = (text = snapshot) => [...fnBody("inference_jobs_one_in_flight", text).matchAll(/status in \(([^)]+)\)/g)].map((m) => quoted(m[1]));
+  /** The values inference_job_view gives in held_by (v_holder) and waiting_for: who holds or will take a job. */
+  const claimants = (text = snapshot) => {
+    const b = fnBody("inference_job_view", text);
+    const holder = /v_holder := ([\s\S]*?);/.exec(b), waiting = /'waiting_for', (case[\s\S]*?end end)/.exec(b);
+    if (!holder || !waiting) throw new Error("inference_job_view sets no held_by or waiting_for of this form");
+    return sorted([...`${holder[1]} ${waiting[1]}`.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1]));
+  };
+  /** The states provider_key_slot answers: the stored states, and each literal 'state' it builds (none, removed). */
+  const slotStates = (text = snapshot) =>
+    sorted([...declared("provider_keys_state_check", text), ...[...fnBody("provider_key_slot", text).matchAll(/'state', '([a-z_]+)'/g)].map((m) => m[1])]);
+  /** The refusal reasons the key actions' functions return that are not core codes (the core codes have their own answer). */
+  const KEY_ACTION_FUNCTIONS = ["save_provider_key", "remove_provider_key", "set_member_keys"];
+  const keyReasons = (text = snapshot) => sorted(KEY_ACTION_FUNCTIONS.flatMap((f) => [...fnBody(f, text).matchAll(/'reason', '([a-z_:]+)'/g)].map((m) => m[1]))
+    .filter((r) => !r.startsWith("core:")));
+  /** The codes keys.ts answers by itself, with no database function: key_unavailable when no key-encryption key is configured
+   *  (REQ-KEY-07, ADR-010 point 2), and key_invalid, the stored state a request meets (inference_jobs_refusal_reason_check). */
+  const APP_SIDE_KEY_REFUSALS = ["key_invalid", "key_unavailable"];
+
+  it("IN_FLIGHT_STATUSES equals each status list of inference_jobs_one_in_flight", () => {
+    const lists = inFlight();
+    expect(lists.length).toBeGreaterThan(0);
+    for (const l of lists) expect(sorted(l)).toEqual(sorted(IN_FLIGHT_STATUSES));
+  });
+  it("JOB_CLAIMANTS equals the values of held_by and waiting_for in inference_job_view", () => {
+    expect(claimants()).toEqual(sorted(JOB_CLAIMANTS));
+  });
+  it("SLOT_STATES equals the states provider_key_slot answers", () => {
+    expect(slotStates()).toEqual(sorted(SLOT_STATES));
+  });
+  it("KEY_REFUSALS equals the key actions' own reasons plus the codes keys.ts answers by itself", () => {
+    expect(keyReasons().length).toBeGreaterThan(0);
+    expect(keyReasons().every((r) => !APP_SIDE_KEY_REFUSALS.includes(r))).toBe(true);
+    expect(sorted([...keyReasons(), ...APP_SIDE_KEY_REFUSALS])).toEqual(sorted(KEY_REFUSALS));
+  });
+  it("a seeded drift is seen by each reader, and a missing form is an error, not a pass", () => {
+    expect(inFlight(snapshot.replace("status in ('queued', 'claimed') and exists", "status in ('queued', 'claimed', 'leased') and exists")).flat()).toContain("leased");
+    expect(claimants(snapshot.replace("else 'server' end end;", "else 'robot' end end;"))).toContain("robot");
+    expect(slotStates(snapshot.replace("jsonb_build_object('state', 'none')", "jsonb_build_object('state', 'empty')"))).toContain("empty");
+    expect(keyReasons(snapshot.replace("'reason', 'not_owner');", "'reason', 'not_yours');"))).toContain("not_yours");
+    expect(() => fnBody("no_such_function")).toThrow(/defines no function/);
+    expect(() => claimants(snapshot.replace("v_holder := case", "v_owner := case"))).toThrow(/sets no held_by/);
   });
 });
