@@ -1,18 +1,18 @@
 ---
 id: BASELINE-SDD-001
 version: 0.10
-status: draft for Stephen's acceptance (proposal, not accepted); the readable list of the v0.10 deltas. Named `yyyy.m.10` (for example `2026.12.10`) when the calver revision passes Gate 1 first (DEC-373)
+status: draft for Stephen's acceptance (proposal, not accepted), with the merged text (subject sha256 eed0af0fe19a7121c70674fa8de02d8cca39aa6ed9b87d43a5ca446b8f40775d, 436660 bytes); the readable list of the v0.10 deltas. Named `yyyy.m.10` (for example `2026.12.10`) when the calver revision passes Gate 1 first (DEC-373)
 derives_from: v0.9 accepted subject sha256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef (docs/product/baseline-v0.9.md, DEC-383)
 revision_scope: DEC-424, DEC-425, DEC-428, DEC-429 and DEC-430 - the agent merge path: after Gate 1 the agent merges its own pull requests, and only a dangerous pull request needs Stephen's approval
 open_item: revision-agent-merge-path (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-agent-merge-path-draft.md revision 6
 owner: Stephen Cheng
 prepared: 2026-12-07 (Claude, analyst)
-merged_text: docs/product/baseline-v0.10.md (to follow, with the byte count and SHA-256 of its subject, before acceptance)
+merged_text: docs/product/baseline-v0.10.md (not accepted; subject_sha256 eed0af0fe19a7121c70674fa8de02d8cca39aa6ed9b87d43a5ca446b8f40775d, subject_bytes 436660; built by sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py)
 ---
 
 # CyberOS Product Baseline v0.10 - the agent merge path (draft)
 
-**What this is.** v0.10 = accepted v0.9 plus the additive deltas below, the same pattern as v0.3 to v0.9. No sentence of v0.9 is removed. Where v0.10 departs from one, a qualifying clause appended to it says so (section 3). The merged full text will be `docs/product/baseline-v0.10.md`, with the byte count and SHA-256 of its subject in its header. Stephen accepts it by a statement that names that SHA-256 and confirms the items marked P. Accepting v0.10 is not Gate 1. It authorizes no implementation, setting change, push, merge or release. The GOD developer mode revision changes the baseline later, as v0.11, on top of v0.10.
+**What this is.** v0.10 = accepted v0.9 plus the additive deltas below, the same pattern as v0.3 to v0.9. No sentence of v0.9 is removed. Where v0.10 departs from one, a qualifying clause appended to it says so (section 3). The merged full text is `docs/product/baseline-v0.10.md`, with the byte count and SHA-256 of its subject in its header. Stephen accepts it by a statement that names that SHA-256 and confirms the items marked P. Accepting v0.10 is not Gate 1. It authorizes no implementation, setting change, push, merge or release. The GOD developer mode revision changes the baseline later, as v0.11, on top of v0.10.
 
 **Source labels.** **H** recorded decision (a DEC row). **P** proposal or reading of this draft, which Stephen confirms or changes at acceptance. "v0.10 proposal N" means proposal N of the new §6 subsection (section 4).
 
@@ -35,19 +35,19 @@ v0.9 says that an exempt author's pull request passes the review rule with no ap
 
 ## 3. Qualifying clauses appended to v0.9 sentences
 
-Each clause is appended in the merged text to the end of the named row cell or sentence. Where the key names a phrase, the clause goes right after that phrase. Nothing is removed.
+Each clause is appended in the merged text to the end of the sentence that holds the quoted phrase, or to the end of the named table cell. At the end of a cell, which has no full stop, the clause follows a full stop, and its own final full stop is left out, as the cells of the table rows end. Nothing is removed.
 
 | Where | Clause appended |
 |---|---|
-| D-064, "While it is off `review-evidence` still applies the review rule, with no author exempt, to any change of `sdd/sdd.toml` other than a change of the off setting alone, and any change of `sdd/kit.py` or the kit's workflow files" | Under v0.10 this covers a change of any workflow file under `.github/workflows/`, not only the kit's own (v0.10 proposal 3). While the kit is off, the exceptions of the agent account also hold (D-078). |
-| D-064, "The pull request that turns it off follows the project's review rule as it stands, exempt authors included (U-57 B, DEC-340)" | Under v0.10 the agent account is not exempt for this pull request, because turning the kit off is a dangerous change (D-078). U-57 B holds for the other exempt authors, and only when each commit is theirs (D-079). |
+| D-064, "While it is off `review-evidence` still applies the review rule, with no author exempt, to any change of `sdd/sdd.toml` other than a change of the off setting alone, and any change of `sdd/kit.py` or the kit's workflow files" | Under v0.10 that rule covers a change of any workflow file under `.github/workflows/`, not only the kit's own (v0.10 proposal 3), and while the kit is off the exceptions of the agent account also hold (D-078). |
+| D-064, the decision cell, ending "exempt authors included (U-57 B, DEC-340)" | Under v0.10 the agent account is not exempt for this pull request, because turning the kit off is a dangerous change (D-078); U-57 B holds for the other exempt authors, and only when each commit is theirs (D-079). |
 | U-57, the answer cell | Under v0.10 the agent account is excepted (D-078), and an exempt author's exemption needs each commit to be that author's (D-079). |
 | D-077, "pushes branches only" | Under v0.10 a runner pushes its branch, opens a pull request and merges it by the agent merge rule (D-078), where v0.10 proposal 6 allows it; elsewhere it pushes and opens the pull request only. |
-| D-077, "never a right to change rulesets" | Under v0.10 its code-host token has Contents write and Pull requests write, with no administration right; Workflows write only on CyberSkill's own runner (v0.10 proposal 7). |
-| R-62, mitigation cell, "branches only" | Under v0.10 a runner also merges its own pull requests that are not dangerous; a dangerous one waits for S's grant and Stephen's approval (D-078). |
+| D-077, "never a right to change rulesets" | Under v0.10 its code-host token has Contents write and Pull requests write, with no administration right, and Workflows write only on CyberSkill's own runner (v0.10 proposal 7). |
+| R-62, the mitigation cell | Under v0.10 a runner also merges its own pull requests that are not dangerous; a dangerous one waits for S's grant and Stephen's approval (D-078). |
 | AC-MOD-07, "by an author in `review.approval_optional_authors` it passes with none (U-57 B)" | Under v0.10, by the agent account it fails without Stephen's approval, also while the kit is off (D-078); by another exempt author it passes with none only when each commit is that author's (D-079). |
-| docs/product/baseline-v0.9.md:698 (§ non-goals), "except the review rule for `sdd/sdd.toml`, `sdd/kit.py` and its workflows" | Under v0.10 the review rule while off covers every workflow file, and the exceptions of the agent account hold while off (D-078). The GOD part of the same sentence ("Under v0.7 the GOD integrity limits are lifted ...") is changed later by baseline v0.11 (the GOD developer mode revision), on top of this clause. |
-| docs/product/baseline-v0.9.md:844 (§6, "What stays checked while off (proposal 35)"), "and any change of `sdd/kit.py` or the kit's workflow files" | Under v0.10, any change of a workflow file under `.github/workflows/` (v0.10 proposal 3), and every dangerous pull request of the agent account (D-078). |
+| §6 non-goals of 1.0, the gates item, "except the review rule for `sdd/sdd.toml`, `sdd/kit.py` and its workflows" (docs/product/baseline-v0.9.md line 698) | Under v0.10 the review rule while off covers every workflow file, and the exceptions of the agent account hold while off (D-078); the GOD part of this item ("Under v0.7 the GOD integrity limits are lifted ...") is changed later by baseline v0.11 (the GOD developer mode revision). |
+| §6, "What stays checked while off (proposal 35)", "and any change of `sdd/kit.py` or the kit's workflow files" (docs/product/baseline-v0.9.md line 844) | Under v0.10 the rule also covers any change of a workflow file under `.github/workflows/` (v0.10 proposal 3), and every dangerous pull request of the agent account needs Stephen's approval (D-078). |
 
 ## 4. New subsection at the end of §6: The agent merge path - v0.10 (D-078, D-079)
 
