@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
-import { DIRECTION_TOKEN_MAKER_TEXT, GOD_CORE_CODES, GOD_STATEMENT_TEXT } from "@/domain/god";
+import { GOD_STATEMENT_TEXT } from "@/domain/god";
 
 let db: Db;
 const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
@@ -167,10 +167,12 @@ describe("direction tokens (REQ-GOD-09): made by a signed-in person for one sess
     const [log] = await q<{ response: unknown }>(`select response from request_log where request_id = $1`, [request]);
     expect(JSON.stringify(log.response)).not.toContain(sha(t));
   });
-  it("made by the person who answers for the identity or by S; another admitted person is refused core:not_owner (M4, interim)", async () => {
+  it("made by the person who answers for the identity or by S (DEC-370 B5); another admitted person is answered not found, as for an unknown identity (v0.26.3)", async () => {
     const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
-    await expect(rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-a"), U.demo, rid()]))
-      .rejects.toThrow(`ERR_FORBIDDEN: [core:not_owner] ${GOD_CORE_CODES.not_owner.replace(/\.$/, "")}: ${DIRECTION_TOKEN_MAKER_TEXT}`);
+    const other = await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-a"), U.demo, rid()]).catch((e: Error) => e.message);
+    const unknown = await rpc("create_direction_token", [randomUUID(), "s-m4", later(60_000), sha("m4-u"), U.demo, rid()]).catch((e: Error) => e.message);
+    expect(other).toMatch(/ERR_NOT_FOUND/);
+    expect(other).toBe(unknown);   // the same answer: it does not disclose that the identity exists
     expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
     expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-b"), U.stephen, rid()])).toMatchObject({ status: "created" });
     expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-c"), person, rid()])).toMatchObject({ status: "created" });

@@ -222,7 +222,7 @@ export const GOD_CORE_CODES = {
   // review round 2: set_member_keys and remove_provider_key (M-1), god_run_started_by (L-d), values their tables could store
   member_keys_cloud_only: "This is refused because members' own keys are allowed only for a cloud profile. Choose a cloud profile.",
   removal_cause_member_only: "This is refused because the cause removed_by_s is only for a member's key; the organization's key is removed by its owner. Remove it with the cause removed_by_owner.",
-  run_starter_not_identity: "This is refused because a run is recorded as started by the scheduler or by an agent identity, never by a person. Leave started_by out, or name the agent identity that started the run.",
+  run_starter_not_identity: "This is refused because a run is recorded as started by the scheduler or by an agent or service identity, never by a person. Leave started_by out, or name the agent or service identity that started the run.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -697,9 +697,9 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  GOD). Equal to the database's god_owner_record_kinds() (tests/god_acts.test.ts). */
 export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
 export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
-/** Who makes a direction token (review round 1, M4): the person who answers for the identity, or S; anyone else is refused
- *  `[core:not_owner]` with this clause after the core sentence. Settled by DEC-370 B5: only the answerable person or S makes a
- *  token. */
+/** Who makes a direction token (review round 1, M4): the person who answers for the identity, or S. DEC-370 B5 settles who makes
+ *  a token; revision v0.26.3 (DEC-370) settles that anyone else is answered ERR_NOT_FOUND, as for an unknown identity, so the
+ *  answer does not disclose that the identity exists (create_direction_token, migration god_core_guards). */
 export const DIRECTION_TOKEN_MAKER_TEXT = "the owner, or the person who answers for the identity, makes its direction tokens.";
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";

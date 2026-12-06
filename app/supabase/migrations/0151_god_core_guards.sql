@@ -51,9 +51,10 @@
 -- unreachable wraps   god_run_started_by (called by record_export_run and record_mirror_parity, no GOD operation) and
 --                     read_module_events are no operation's, so no act reaches their wraps; they are tested with a fixture act.
 -- the module switch  module_write_allowed gains the set-aside branch ADR-014 point 4 asks for: a write module_record_guard
---                     refuses [module:<id>:off] goes through while a GOD act naming module:module_off applies whose subject is a
---                     record of the table written (the trigger is per statement and sees no row, so the act's own subject, its
---                     kind the table's); never a TRUNCATE. Its stale comment naming migration 0149 is corrected (PRG-2805).
+--                     refuses [module:<id>:off] goes through while a GOD act naming module:module_off applies, asked with the
+--                     act's own subject as maintenance_guard asks (ADR-016 point 4; the trigger is per statement and names no
+--                     row), whatever tables its operation writes; never a TRUNCATE. Its stale comment naming migration 0149 is
+--                     corrected (PRG-2805).
 -- god_rule_texts      every rule code a GOD act names, now with the new core codes (god.ts godRuleCodes, tested equal).
 -- Without an applying act every refusal stays as it is (REQ-GOD-11): god_set_aside answers no outside an act applying in this
 -- transaction.
@@ -101,7 +102,7 @@ language sql immutable set search_path = public as $$
     ('core:tier_not_allowed', 'This is refused because a profile''s tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:member_keys_cloud_only', 'This is refused because members'' own keys are allowed only for a cloud profile. Choose a cloud profile.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('core:removal_cause_member_only', 'This is refused because the cause removed_by_s is only for a member''s key; the organization''s key is removed by its owner. Remove it with the cause removed_by_owner.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('core:run_starter_not_identity', 'This is refused because a run is recorded as started by the scheduler or by an agent identity, never by a person. Leave started_by out, or name the agent identity that started the run.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('core:run_starter_not_identity', 'This is refused because a run is recorded as started by the scheduler or by an agent or service identity, never by a person. Leave started_by out, or name the agent or service identity that started the run.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('connector:pair_person_only', 'Only a person pairs a workstation; an agent or service identity is its own connector.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('job:scheduler_only', 'Only the scheduler runs a scheduled job.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('inference:identity_unattested', 'A job that needs an attested workstation never runs on an agent or service identity.', 'What the act lets through stays recorded; this act does not undo it.')
@@ -1048,10 +1049,11 @@ begin
   end if;
   select * into s from service_identities where user_id = p_identity for share;
   if not found or s.retired_at is not null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  -- the person who answers for the identity, or S (review round 1, M4). Interim and fail-closed, pending an analyst decision on who
-  -- may direct an identity's session (REQ-GOD-09 says only "a signed-in person")
+  -- the person who answers for the identity, or S (review round 1, M4; settled by DEC-370 B5). Anyone else is answered as for an
+  -- unknown identity, ERR_NOT_FOUND, so the answer does not disclose that the identity exists (ADR-016 point 3; v0.26.3, DEC-370).
+  -- The rule code and its wrap stay until revision v0.26.7 recodes them (T-GOD02-04b review round 3, H-2)
   if p_actor is distinct from s.answerable_user_id and not is_org_admin(p_actor) then
-    if not god_set_aside('core:not_owner', 'service_identities', p_identity) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this: the owner, or the person who answers for the identity, makes its direction tokens.' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:not_owner', 'service_identities', p_identity) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   end if;
   if s.unattended then
     raise exception 'ERR_UNPROCESSABLE: this identity runs unattended; no person directs its sessions' using errcode = 'P0001';
@@ -1373,7 +1375,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist: started_by names no user' using errcode = 'P0001';
   end if;
   if v is not null and not is_service_user(v) then   -- a person's id, which started_by could store (review round 2, L-d); no act reaches it
-    if not god_set_aside('core:run_starter_not_identity', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:run_starter_not_identity] This is refused because a run is recorded as started by the scheduler or by an agent identity, never by a person. Leave started_by out, or name the agent identity that started the run. Detail: started_by names the agent identity that started the run, or is left out for the scheduler' using errcode = 'P0001'; end if;
+    if not god_set_aside('core:run_starter_not_identity', 'installation', god_installation_id()) then raise exception 'ERR_UNPROCESSABLE: [core:run_starter_not_identity] This is refused because a run is recorded as started by the scheduler or by an agent or service identity, never by a person. Leave started_by out, or name the agent or service identity that started the run. Detail: started_by names the agent identity that started the run, or is left out for the scheduler' using errcode = 'P0001'; end if;
   end if;
   return v;
 end $function$;
@@ -2199,7 +2201,7 @@ begin
   -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
   -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
   -- after it waits for the switch's commit and reads its result. Lock order (review round 3, M-A): the GOD record's lock first
-  -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
+  -- (ADR-016; a function that takes it does so before its first write of a switchable module's record
   -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
   perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
   -- the statement's kind, for module_write_allowed: a TRUNCATE is never let through by a GOD act (T-GOD02-04b)
@@ -2234,16 +2236,14 @@ begin
   if exists (select 1 from module_core_writers where kind = 'owner session')
      and pg_has_role(v_role, (select relowner from pg_class where oid = p_table), 'MEMBER') then return true; end if;
   -- a GOD act that sets the switch aside is applying in this transaction (ADR-014 point 4, ADR-016; T-GOD02-04b, migration
-  -- god_core_guards): it names module:module_off and its subject is a record of this very table, and god_set_aside answers for
-  -- that code and subject. The trigger is per statement and sees no row, so the subject is the act's own, accepted only when its
-  -- kind is the table written: an act on one table's record opens no write on another table, and the act's transaction runs only
-  -- its operation's function (god_run_operation). A TRUNCATE names no record and is never let through this way
-  -- (module_record_guard marks it in cyberos.module_guard_op).
+  -- god_core_guards): it names module:module_off, and god_set_aside answers for that code and the act's own subject. The trigger
+  -- is per statement and names no row, so, as maintenance_guard does (ADR-016 point 4), it asks with the applying act's subject:
+  -- the act's transaction runs only its operation's function (god_run_operation), whatever tables that function writes. A
+  -- TRUNCATE names no record and is never let through this way (module_record_guard marks it in cyberos.module_guard_op).
   if v_act is not null and coalesce(current_setting('cyberos.module_guard_op', true), '') <> 'TRUNCATE' then
     select a.subject_kind, a.subject_id into v_kind, v_id from god_acts a
       where a.id = v_act and a.state = 'applying' and a.applying_txid = txid_current();
-    if v_kind is not null and v_kind = (select c.relname::text from pg_class c where c.oid = p_table)
-       and god_set_aside('module:module_off', v_kind, v_id) then return true; end if;
+    if v_kind is not null and god_set_aside('module:module_off', v_kind, v_id) then return true; end if;
   end if;
   return false;
 end $function$;

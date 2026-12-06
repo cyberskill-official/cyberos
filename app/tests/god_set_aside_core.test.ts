@@ -297,14 +297,13 @@ describe("review round 2: the rule codes of set_member_keys, remove_provider_key
     // not admitted set aside, the owner check still applies (uncoded, T-GOD02-04c)
     await run(async () => { expect(await remove()).toEqual({ status: "refused", reason: "not_owner" }); }, [["core:not_admitted"], "profiles", p]);
   });
-  it("every god_set_aside call in an operation's function passes that operation's subject, or the installation (review round 2, L-a)", () => {
+  it("every god_set_aside call in an operation's function passes that operation's subject (review round 2, L-a)", () => {
     const snapshot = readFileSync(join(__dirname, "..", "supabase/schema.snapshot.sql"), "utf8");
     const ops = Object.values(GOD_OPERATIONS as Record<string, { fn: string | null; subjectKind: string | null; idArg: string | null; kindArg?: string }>);
     const problems: string[] = [];
     let seen = 0;
     for (const fn of new Set(ops.map((o) => o.fn).filter((f): f is string => !!f))) {
       const allowed = ops.filter((o) => o.fn === fn).map((o) => [o.subjectKind === null ? o.kindArg : `'${o.subjectKind}'`, o.idArg ?? (o.subjectKind === "users" ? "p_actor" : "god_installation_id()")].join(", "));   // users with no idArg: the actor's own record (DEC-385 S2)
-      allowed.push("'installation', god_installation_id()");
       const bodies = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]);
       for (const b of bodies) for (const m of b.matchAll(/god_set_aside\('[^']+', ((?:[^()]|\([^()]*\))*)\)/g)) {
         seen++;
@@ -316,22 +315,47 @@ describe("review round 2: the rule codes of set_member_keys, remove_provider_key
   });
 });
 
-describe("the module switch is set aside only by an act on a record of the table written (ADR-014 point 4; module_write_allowed)", () => {
-  // the trigger is per statement and sees no row: a zero-row statement meets it, as a route's write does, under service_role
+describe("the module switch is set aside by an act naming module:module_off, asked with the act's own subject (ADR-014 point 4, ADR-016 point 4)", () => {
+  // the trigger is per statement and names no row: as maintenance_guard does, module_write_allowed asks with the applying act's
+  // subject, whatever tables its operation writes. The writes run under service_role, as a route's request does
   const pkg = async () => (await one<{ id: string }>(`select id from packages limit 1`))?.id ?? randomUUID();
   const sddOff = () => q(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
-  const write = (t: string) => asRole(db, "service_role", () => q(`update public.${t} set id = id where false`));
   const OFF = /\[module:sdd:off\]/;
-  it("refused without an act, with an act on another subject, and with an act naming another code; let through by the matching act", async () => {
-    const id = await pkg();
-    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); });
-    // another subject: a record of another table opens no write on this one, nor does the installation
-    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); }, [["module:module_off"], "projects", project]);
-    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); }, [["module:module_off"], "installation", INSTALLATION]);
-    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); }, [["C-26"], "packages", id]);
-    await run(async () => { await sddOff(); await write("packages"); }, [["module:module_off"], "packages", id]);
-    // the act on a package opens no write on another table of the module
-    await run(async () => { await sddOff(); await expect(write("package_revisions")).rejects.toThrow(OFF); }, [["module:module_off"], "packages", id]);
+  it("create_package with SDD off: refused without an act and with an act naming another code; an act naming module:module_off on its project writes packages and authorizations", async () => {
+    const title = `switch-${randomUUID().slice(0, 8)}`;
+    const create = () => asRole(db, "service_role", async () => (await one<{ r: { package_id: string } }>(
+      `select create_package($1, $2, $3, $4) as r`, [project, title, U.stephen, randomUUID()])).r);
+    await run(async () => { await sddOff(); await expect(create()).rejects.toThrow(OFF); });
+    await run(async () => { await sddOff(); await expect(create()).rejects.toThrow(OFF); }, [["C-26"], "projects", project]);
+    await run(async () => {
+      await sddOff();
+      const { package_id } = await create();
+      expect(await q(`select 1 from packages where id = $1 and title = $2`, [package_id, title])).toHaveLength(1);
+      expect(await q(`select 1 from authorizations where package_id = $1`, [package_id])).toHaveLength(1);
+    }, [["module:module_off"], "projects", project]);
+    expect(await q(`select 1 from packages where title = $1`, [title])).toHaveLength(0);   // rolled back
+  });
+  it("a real TRUNCATE under service_role, inside an act naming module:module_off on the table's record, is refused and changes nothing", async () => {
+    // SDD's kinds no foreign key references and no other trigger guards against TRUNCATE; service_role is granted TRUNCATE on one
+    // inside the rolled-back transaction, so only module_record_guard decides
+    const [leaf] = (await q<{ t: string }>(`select k.record_kind as t from module_record_kinds k where k.module = 'sdd'
+        and not exists (select 1 from pg_constraint f where f.contype = 'f' and f.confrelid = ('public.' || k.record_kind)::regclass)
+        and not exists (select 1 from pg_trigger g join pg_proc p on p.oid = g.tgfoid where g.tgrelid = ('public.' || k.record_kind)::regclass
+                        and (g.tgtype::int & 32) <> 0 and p.proname <> 'module_record_guard')
+      order by 1`)).map((r) => r.t);
+    expect(leaf).toBeTruthy();
+    const count = async () => (await one<{ n: number }>(`select count(*)::int as n from public."${leaf}"`)).n;
+    await run(async () => {
+      await sddOff();
+      await q(`grant truncate on public."${leaf}" to service_role`);
+      const before = await count();
+      await q("savepoint tr");
+      await q("set local role service_role");
+      const err = await q(`truncate public."${leaf}"`).then(() => null, (e: Error) => e);
+      await q("rollback to savepoint tr");
+      expect(err?.message, leaf).toMatch(OFF);
+      expect(await count()).toBe(before);
+    }, [["module:module_off"], leaf, randomUUID()]);
   });
   it("a TRUNCATE names no record: no act lets it through (module_record_guard marks the statement's kind)", async () => {
     const id = await pkg();
