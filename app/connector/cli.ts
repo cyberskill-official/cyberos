@@ -29,7 +29,7 @@ import { SERVICE_CREDENTIAL_RE, deviceAccount, platformStore, runtimeAccount } f
 import { adapterFor } from "./adapters.ts";
 import { runtimeFetch } from "./runtime.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
-import { DeviceRefused, QUEUE_UNATTESTED_CODE, queueAct, serverClient } from "./server.ts";
+import { DeviceRefused, queueAct, queueLogLines, serverClient } from "./server.ts";
 import { pollLoop, runJob, stopOnSignals } from "./worker.ts";
 import { blindRuns, runEvaluation } from "./eval.ts";
 import { scoreEvaluation } from "./eval-score.ts";
@@ -94,11 +94,7 @@ async function main(argv: string[]): Promise<number> {
     const token = sessionId ? await stdinText() : undefined;   // the direction token: never on the command line, never printed
     if (sessionId && !token) { console.error("queue --session reads the direction token from stdin; none was given"); return 2; }
     const r = await queueAct(server, cfg.request, randomUUID(), sessionId && token ? { token, sessionId } : undefined);
-    log(r.status === "applied" ? `GOD act ${r.act_id} applied: job ${r.result?.job_id ?? "none"} ${r.result?.status ?? ""}`.trim()
-      : `GOD act ${r.act_id} proposed; it waits for the approval of the person directing this session (statement ${r.statement_sha256})`);
-    if (r.ruleCodes.includes(QUEUE_UNATTESTED_CODE)) {
-      log(`${r.status === "applied" ? "" : "When the act is applied: "}The job needs an attested workstation. No attestation covers this identity. No connector claims the job. It waits, then expires.`);
-    }
+    for (const line of queueLogLines(r)) log(line);
     return 0;
   }
   const runtimeToken = () => (cfg.runtime.kind === "lmstudio" ? store.get(runtimeAccount(cfg.runtime.origin)) : Promise.resolve(null));

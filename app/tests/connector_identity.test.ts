@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SERVICE_CREDENTIAL_RE, deviceAccount, memoryStore } from "../connector/credentials.ts";
 import { parseConfig } from "../connector/config.ts";
-import { ActRefused, DeviceRefused, QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE, queueAct, serverClient, type ActProposal, type Claimed, type ServerClient } from "../connector/server.ts";
+import { ActRefused, DeviceRefused, QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE, queueAct, queueLogLines, serverClient, type ActProposal, type Claimed, type ServerClient } from "../connector/server.ts";
 import { claimMaterial, runJob } from "../connector/worker.ts";
 import { JobRefused } from "../connector/runtime.ts";
 
@@ -64,6 +64,16 @@ describe("queue: one queue_inference act for the configured request, through the
     const no = fake({ needsAttestation: false });
     await queueAct(no.server, REQUEST, randomUUID());
     expect(no.seen.proposal?.ruleCodes).toEqual([...QUEUE_RULE_CODES]);
+  });
+  it("the queue command's log: an applied act and a proposed act, each with the waiting line when the job needs an attested workstation", () => {
+    const wait = "The job needs an attested workstation. No attestation covers this identity. No connector claims the job. It waits, then expires.";
+    const codes = [...QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE];
+    expect(queueLogLines({ status: "applied", act_id: "a1", result: { status: "queued", job_id: "j1" }, ruleCodes: codes }))
+      .toEqual(["GOD act a1 applied: job j1 queued", wait]);
+    expect(queueLogLines({ status: "proposed", act_id: "a2", statement_sha256: "s", ruleCodes: codes }))
+      .toEqual(["GOD act a2 proposed; it waits for the approval of the person directing this session (statement s)", `When the act is applied: ${wait}`]);
+    expect(queueLogLines({ status: "applied", act_id: "a3", result: { status: "queued", job_id: "j3" }, ruleCodes: [...QUEUE_RULE_CODES] }))
+      .toEqual(["GOD act a3 applied: job j3 queued"]);                       // control: no waiting line
   });
   it("unattended: no token and no session are sent (control); a refusal is the act's, with the server's words", async () => {
     const { server, seen } = fake();

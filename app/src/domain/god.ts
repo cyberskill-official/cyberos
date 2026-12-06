@@ -196,7 +196,7 @@ export const GOD_CODES = {
     clears: "The person who answers for the identity, or the organization owner, signed in." },
   identity_unattended: { sentence: "An agent or service identity that runs unattended takes no direction token: no person directs its sessions.",
     clears: "Nobody: its acts apply at once under its standing statement." },
-  // Q-C, Stephen's decision (T-GOD02-05): propose_god_act and queue_inference refuse a queuing act of a person.
+  // DEC-422 (T-GOD02-05): propose_god_act and queue_inference refuse a queuing act of a person.
   // A person makes the AI request in the project as a member, with no act.
   queue_holder_not_identity: { sentence: "Only an agent or service identity queues an AI job by a GOD act.",
     clears: "A member of the project makes the AI request in the project, with no act." },
@@ -222,7 +222,7 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
  *  module:not_owner, which a GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a;
  *  migration god_core_guards); and credential_expired, which only the credential lookup raises (identities.ts resolveCredential),
  *  outside the declared operations, so no declared operation answers it (REQ-GOD-05, DEC-403; AC-89); and queue_holder_not_identity,
- *  which propose_god_act and queue_inference raise (Q-C). */
+ *  which propose_god_act and queue_inference raise (DEC-422). */
 export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only",
   "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
   "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",

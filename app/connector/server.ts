@@ -39,8 +39,18 @@ export type ServerClient = {
 export const QUEUE_RULE_CODES = ["C-06-membership"] as const;
 /** The rule code a queuing act also names when the server says that the job needs an attested workstation. No attestation covers
  *  an identity. The act sets the refusal aside, and its statement says that the job waits unclaimed and expires (ADR-016 point 1a).
- *  The server decides the need with the same rule as the refusal (profile_needs_attestation). */
+ *  The server decides the need with the same rule as the refusal (identity_job_unattested). */
 export const QUEUE_UNATTESTED_CODE = "inference:identity_unattested";
+/** The lines the `queue` command logs for its answer. A job that needs an attested workstation gets one more line. For an act
+ *  that waits for approval, that line starts with "When the act is applied: ". */
+export function queueLogLines(r: ActAnswer & { ruleCodes: string[] }): string[] {
+  const lines = [r.status === "applied" ? `GOD act ${r.act_id} applied: job ${r.result?.job_id ?? "none"} ${r.result?.status ?? ""}`.trim()
+    : `GOD act ${r.act_id} proposed; it waits for the approval of the person directing this session (statement ${r.statement_sha256})`];
+  if (r.ruleCodes.includes(QUEUE_UNATTESTED_CODE)) {
+    lines.push(`${r.status === "applied" ? "" : "When the act is applied: "}The job needs an attested workstation. No attestation covers this identity. No connector claims the job. It waits, then expires.`);
+  }
+  return lines;
+}
 /** The server refused the GOD act itself (its proposal or its digest), with the server's own message. */
 export class ActRefused extends Error {}
 

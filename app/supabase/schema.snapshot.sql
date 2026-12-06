@@ -5110,15 +5110,14 @@ begin
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed_used_act',
            'detail', 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again')
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
-   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null
-     and identity_id is not null;   -- only an identity's claim used the act; a person's job never gets this event (defence in depth)
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null;
   update inference_jobs set status = 'queued', device_id = null, identity_id = null, lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed', 'device_id', device_id,
            'detail', case when device_id is not null then 'the workstation stopped renewing its lease (asleep, disconnected, runtime unloaded or stopped)'
                           when identity_id is not null then 'the agent identity stopped renewing its lease; the job waits for its next claim'
                           else 'the server''s send ended without a result (stopped or timed out); the job waits for the next send' end)
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
-   where status = 'claimed' and lease_until < now() and expires_at >= now() and (queue_act_id is null or identity_id is null);   -- every other lapsed claim
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is null;
   update inference_jobs set status = 'refused', refusal_reason = inference_request_refusal(project_id, profile_id), expires_at = null
    where status = 'queued' and inference_request_refusal(project_id, profile_id) is not null;   -- REQ-AI-13: ended, never handed out (0105)
   perform settle_job_reservation(x, null) from unnest(v_sent) x;   -- DEC-323: settled at the estimate, before the releases below
@@ -10343,7 +10342,8 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code % is not declared', c using errcode = 'P0001';
     end if;
   end loop;
-  -- only an agent or service identity queues its job by a GOD act (Q-C): a person's act is refused here, not left proposed
+  -- only an agent or service identity queues its job by a GOD act (DEC-422). propose_god_act refuses the act of a person here.
+  -- No act stays proposed.
   if p_operation = 'queue_inference' and not is_service_user(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:queue_holder_not_identity] Only an agent or service identity queues an AI job by a GOD act.' using errcode = 'P0001';
   end if;
@@ -10574,7 +10574,7 @@ begin
   if p_queue_request_id is null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: name the request id the queue command gives' using errcode = 'P0001';
   end if;
-  -- only an agent or service identity queues its job by this act; a person makes the request as a member (Q-C, Stephen's decision)
+  -- only an agent or service identity queues its job by this act (DEC-422). A person makes the request as a member, with no act
   if not is_service_user(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:queue_holder_not_identity] Only an agent or service identity queues an AI job by a GOD act.' using errcode = 'P0001';
   end if;

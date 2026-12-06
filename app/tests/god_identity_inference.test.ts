@@ -297,7 +297,7 @@ describe("create_inference_request refuses an identity a local job that needs an
   });
 });
 
-describe("queue_inference refuses a holder that is not an agent or service identity (Q-C, Stephen's decision)", () => {
+describe("queue_inference refuses a holder that is not an agent or service identity (DEC-422)", () => {
   it("a person GOD holder who is a member is refused [god:queue_holder_not_identity] at proposal; no act is written and no job is queued", async () => {
     await rpc("grant_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
     try {
@@ -337,8 +337,8 @@ describe("queue_inference refuses a holder that is not an agent or service ident
   });
 });
 
-describe("expire_jobs: each lapsed claim takes one branch (rest review round 2, L-2)", () => {
-  it("a lapsed claim with a queuing act and no identity is requeued, never given lease_lapsed_used_act; an identity's ends expired (control)", async () => {
+describe("expire_jobs: a lapsed claim of a job with a queuing act ends; it is never queued again (ADR-016 point 1a)", () => {
+  it("with no identity on the job it also ends expired with lease_lapsed_used_act; an identity's job ends the same way (control)", async () => {
     const lapse = async (identity: string | null) => {
       const jobId = (await queue(unattended, await conversation(), local)).body.result.job_id as string;
       await q(`update inference_jobs set status = 'claimed', identity_id = $2, lease_until = now() - interval '1 second', claim_id = gen_random_uuid() where id = $1`, [jobId, identity]);
@@ -346,7 +346,7 @@ describe("expire_jobs: each lapsed claim takes one branch (rest review round 2, 
       const j = await job(jobId);
       return { status: j.status as string, event: (j.availability as Array<{ event: string }>).at(-1)?.event };
     };
-    expect(await lapse(null)).toEqual({ status: "queued", event: "lease_lapsed" });
+    expect(await lapse(null)).toEqual({ status: "expired", event: "lease_lapsed_used_act" });
     expect(await lapse(unattended.id)).toEqual({ status: "expired", event: "lease_lapsed_used_act" });
   });
 });
