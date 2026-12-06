@@ -66,20 +66,47 @@ final class ShellControllerTests: XCTestCase {
         }
     }
 
-    // REC-AUDIT-006 L-7: the page posts /auth/signout and the load fails. The shell shows the unreachable screen and clears the
-    // sign-out flag, so the next load that finishes does not remove every website data type. A cancelled load (the sign-out post
-    // replaces the page in flight) keeps the flag.
-    func testAFailedSignOutLoadClearsTheSignOutFlag() async throws {
+    // REC-AUDIT-006 L-7 and R2-H1: the page posts /auth/signout and a load fails. A cancelled load (the sign-out post replaces the
+    // page in flight) changes nothing.
+    func testACancelledLoadKeepsTheSignOut() async throws {
         let c = ShellController(defaults: suite, dataStore: .nonPersistent())
-        c.pageSignOutStarted()
-        c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
-        XCTAssertTrue(c.signingOut, "a replaced load is not a failure")
-        c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost))
-        XCTAssertFalse(c.signingOut, "the next finished load would clear every website data type")
+        c.signOutEvent(.pagePosted)
+        await c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        XCTAssertEqual(c.signOut, .posted, "a replaced load is not a failure")
+    }
+
+    // R2-H1: the installation answered the post (the session ended there) and the load after it failed. Every website data type
+    // goes at once and the unreachable screen shows, so the person does not need a second sign-out.
+    func testAnAnsweredSignOutWhoseNextLoadFailsLeavesNoWebsiteData() async throws {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let c = ShellController(defaults: suite, dataStore: store)
+        try await loaded(c)
+        let seeded = await records(store, WKWebsiteDataStore.allWebsiteDataTypes())
+        XCTAssertFalse(seeded.isEmpty, "the page stored nothing: the test proves nothing")
+        c.signOutEvent(.pagePosted)
+        c.signOutEvent(.serverAnswered)
+        XCTAssertEqual(c.signOut, .answered)
+        await c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost))
+        let left = await records(store, WKWebsiteDataStore.allWebsiteDataTypes())
+        XCTAssertEqual(left.map(\.displayName), [])
         XCTAssertEqual(c.screen, .unreachable)
+        XCTAssertEqual(c.signOut, .idle)
         XCTAssertEqual(c.origin?.absoluteString, origin, "a page sign-out keeps the address")
-        c.pageSignOutStarted()
-        c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse))
-        XCTAssertFalse(c.signingOut, "any failure that is not a cancel ends the sign-out")
+    }
+
+    // L-7: no answer to the post, so the session did not end. Nothing is removed, and the state is idle again, so the next load that
+    // finishes does not remove every website data type. Any failure that is not a cancel does this.
+    func testAnUnansweredSignOutWhoseLoadFailsKeepsWebsiteDataAndEndsTheSignOut() async throws {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let c = ShellController(defaults: suite, dataStore: store)
+        try await loaded(c)
+        for code in [NSURLErrorCannotConnectToHost, NSURLErrorBadServerResponse] {
+            c.signOutEvent(.pagePosted)
+            await c.failed(NSError(domain: NSURLErrorDomain, code: code))
+            XCTAssertEqual(c.signOut, .idle, "code \(code)")
+            let kept = await records(store, [WKWebsiteDataTypeLocalStorage])
+            XCTAssertFalse(kept.isEmpty, "code \(code): the session did not end, so its data stays")
+        }
+        XCTAssertEqual(c.screen, .unreachable)
     }
 }

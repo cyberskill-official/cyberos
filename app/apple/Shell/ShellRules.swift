@@ -223,3 +223,48 @@ enum Clearing {
         }
     }
 }
+
+// MARK: - Sign-out of the web view (REQ-APP-05; AC-APP-03; AC-76; REC-AUDIT-006 R2-H1, R2-L6)
+
+/// The one state of a sign-out in the web view, declared once (DEC-248 clause 1). The controller keeps one value and changes it
+/// only through `on(_:)`; it then carries out the effect.
+enum SignOut: Equatable {
+    /// No sign-out is in flight.
+    case idle
+    /// The page posted /auth/signout to its own origin. The installation did not answer yet, so the session can still be live.
+    case posted
+    /// The installation answered the post (a redirect or a response for /auth/signout). The session ended on the server.
+    case answered
+    /// "Sign out and forget this address": every website data type and the address go, whether the installation answers or not.
+    case forgetting
+
+    enum Event: CaseIterable { case pagePosted, forgetStarted, serverAnswered, loadFinished, loadFailed }
+
+    enum Effect: Equatable {
+        case none
+        /// Remove every website data type, then load the origin again (the page shows sign-in).
+        case clearAndReload
+        /// Remove every website data type, then show the unreachable screen. The session ended on the server, so local data must
+        /// not stay, and the person must not need a second sign-out.
+        case clearAndShowUnreachable
+        /// Remove every website data type and the address.
+        case forget
+    }
+
+    /// The next state and the effect. `loadFailed` is a failure that is not a cancel: a cancelled load was replaced by another.
+    func on(_ event: Event) -> (SignOut, Effect) {
+        switch (self, event) {
+        case (_, .forgetStarted): return (.forgetting, .none)
+        case (.forgetting, .pagePosted), (.forgetting, .serverAnswered): return (.forgetting, .none)
+        case (_, .pagePosted): return (.posted, .none)
+        case (.posted, .serverAnswered): return (.answered, .none)
+        case (_, .serverAnswered): return (self, .none)
+        case (.idle, .loadFinished), (.idle, .loadFailed): return (.idle, .none)
+        case (.posted, .loadFinished), (.answered, .loadFinished): return (.idle, .clearAndReload)
+        case (.forgetting, .loadFinished), (.forgetting, .loadFailed): return (.idle, .forget)
+        case (.answered, .loadFailed): return (.idle, .clearAndShowUnreachable)
+        // no answer: the session did not end, so nothing is removed, and a later load does not remove everything either
+        case (.posted, .loadFailed): return (.idle, .none)
+        }
+    }
+}
