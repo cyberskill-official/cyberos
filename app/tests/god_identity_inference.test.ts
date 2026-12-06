@@ -297,6 +297,31 @@ describe("create_inference_request refuses an identity a local job that needs an
   });
 });
 
+describe("queue_inference refuses a holder that is not an agent or service identity (Q-C, Stephen's decision)", () => {
+  it("a person GOD holder who is a member is refused [god:queue_holder_not_identity]; no job is queued and none carries the act's id", async () => {
+    await rpc("grant_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
+    try {
+      const conv = await conversation();
+      const args = queueArgs(local);
+      const { subject_sha256 } = await rpc("god_subject_digest", { p_kind: "conversations", p_id: conv, p_actor: U.demo, p_operation: "queue_inference", p_args: JSON.stringify(args) });
+      const a = await rpc("propose_god_act", { p_operation: "queue_inference", p_rule_codes: JSON.stringify(["sdd:ai_paused"]), p_subject_kind: "conversations",
+        p_subject_id: conv, p_subject_sha256: subject_sha256, p_args: JSON.stringify(args), p_direction_token_sha256: null, p_session_id: null, p_actor: U.demo, p_request_id: rid() });
+      expect(a.status).toBe("proposed");
+      await expect(rpc("approve_god_act", { p_act: a.act_id, p_statement_sha256: a.statement_sha256, p_actor: U.demo, p_request_id: rid() }))
+        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:queue_holder_not_identity\] Only an agent or service identity queues an AI job by a GOD act\./);
+      expect(await q(`select id from inference_jobs where conversation_id = $1 or queue_act_id = $2`, [conv, a.act_id])).toEqual([]);
+    } finally {
+      await rpc("revoke_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
+    }
+  });
+  it("control: the identity's same act is applied and its job carries the act's id", async () => {
+    const conv = await conversation();
+    const r = await queue(unattended, conv, local);
+    expect(r.body).toMatchObject({ status: "applied", result: { status: "queued" } });
+    expect((await job(r.body.result.job_id)).queue_act_id).toBe(r.body.act_id);
+  });
+});
+
 describe("queue names inference:identity_unattested when the server says the job needs an attested workstation (ADR-016 point 1a)", () => {
   const request = (conversation: string, profile: string) => ({ conversation, profile, operation: "discovery.propose", promptVersion: "gen-draft-v1" });
   it("a T2 profile: both codes, the act applies, the job waits unclaimed and its statement says so", async () => {

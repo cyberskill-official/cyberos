@@ -19,6 +19,7 @@
 --                     that of its inputs with the conversation. Its operation_input names each draft_versions row of the material
 --                     with its digest, so approval computes them again. In its applying transaction it creates the request and,
 --                     for a local job, stores material_sha256 and inference_jobs.queue_act_id. It answers the job id, no material.
+--                     It refuses a holder that is not an agent or service identity [god:queue_holder_not_identity].
 -- the claim           connector_claim (the identity's form) uses the queuing act once, reads the material by god_read inside that
 --                     use and answers material_text only when its SHA-256 is material_sha256. Else, or when the act cannot be
 --                     used, or when the job has no queuing act, the job ends invalid_request and the claim answers none.
@@ -960,6 +961,10 @@ begin
   if p_queue_request_id is null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: name the request id the queue command gives' using errcode = 'P0001';
   end if;
+  -- only an agent or service identity queues its job by this act; a person makes the request as a member (Q-C, Stephen's decision)
+  if not is_service_user(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:queue_holder_not_identity] Only an agent or service identity queues an AI job by a GOD act.' using errcode = 'P0001';
+  end if;
   v_resp := create_inference_request(p_conversation, p_profile, p_operation, p_prompt_version, p_actor, p_request_id);
   v_job := try_uuid(v_resp->>'job_id');
   if v_resp->>'status' = 'queued'
@@ -1517,7 +1522,8 @@ begin
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed_used_act',
            'detail', 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again')
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
-   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null;
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null
+     and identity_id is not null;   -- only an identity's claim used the act; a person's job never gets this event (defence in depth)
   update inference_jobs set status = 'queued', device_id = null, identity_id = null, lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed', 'device_id', device_id,
            'detail', case when device_id is not null then 'the workstation stopped renewing its lease (asleep, disconnected, runtime unloaded or stopped)'
@@ -1635,3 +1641,39 @@ AS $function$
 begin
   return connector_material_from(p_job, false, null);
 end $function$;
+
+-- the codes never set aside: god_never_set_aside() as 0152 wrote it, with god:queue_holder_not_identity (Q-C)
+CREATE OR REPLACE FUNCTION public.god_never_set_aside()
+ RETURNS TABLE(code text)
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  values
+    ('god:not_owner'),
+    ('god:statement_not_approved'),
+    ('god:god_record_append_only'),
+    ('god:standing_statement_missing'),
+    ('god:statement_stale'),
+    ('god:not_god_holder'),
+    ('god:direction_missing'),
+    ('god:act_not_usable'),
+    ('god:not_act_party'),
+    ('god:act_not_proposed'),
+    ('god:subject_stale'),
+    ('god:holder_not_admitted'),
+    ('god:statement_not_for_person'),
+    ('god:identity_retired'),
+    ('god:direction_not_admitted'),
+    ('god:not_direction_maker'),
+    ('god:identity_unattended'),
+    ('god:credential_expired'),
+    ('god:queue_holder_not_identity'),
+    -- T-GOD02-04c: status-form codes that no declared operation answers, directly or through a function it calls (DEC-403)
+    ('core:handover_used'),
+    ('core:handover_expired'),
+    ('core:handover_verifier'),
+    ('sdd:pairing_invalid'),
+    ('sdd:pairing_locked'),
+    ('sdd:requester_not_member')
+$function$;

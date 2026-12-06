@@ -5110,7 +5110,8 @@ begin
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed_used_act',
            'detail', 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again')
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
-   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null;
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null
+     and identity_id is not null;   -- only an identity's claim used the act; a person's job never gets this event (defence in depth)
   update inference_jobs set status = 'queued', device_id = null, identity_id = null, lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed', 'device_id', device_id,
            'detail', case when device_id is not null then 'the workstation stopped renewing its lease (asleep, disconnected, runtime unloaded or stopped)'
@@ -6919,6 +6920,7 @@ AS $function$
     ('god:not_direction_maker'),
     ('god:identity_unattended'),
     ('god:credential_expired'),
+    ('god:queue_holder_not_identity'),
     -- T-GOD02-04c: status-form codes that no declared operation answers, directly or through a function it calls (DEC-403)
     ('core:handover_used'),
     ('core:handover_expired'),
@@ -10556,6 +10558,10 @@ begin
   end if;
   if p_queue_request_id is null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: name the request id the queue command gives' using errcode = 'P0001';
+  end if;
+  -- only an agent or service identity queues its job by this act; a person makes the request as a member (Q-C, Stephen's decision)
+  if not is_service_user(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:queue_holder_not_identity] Only an agent or service identity queues an AI job by a GOD act.' using errcode = 'P0001';
   end if;
   v_resp := create_inference_request(p_conversation, p_profile, p_operation, p_prompt_version, p_actor, p_request_id);
   v_job := try_uuid(v_resp->>'job_id');

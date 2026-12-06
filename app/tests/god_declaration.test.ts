@@ -130,7 +130,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2) and the act path's own (revision v0.26.7), each with its plain sentence and who clears it", () => {
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_missing", "direction_not_admitted",
       "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "not_act_party", "not_direction_maker", "not_god_holder",
-      "not_owner", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
+      "not_owner", "queue_holder_not_identity", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
@@ -435,8 +435,9 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     }
     expect(problems).toEqual([]);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
-    // godActs.ts raises (approveGodAct), and credential_expired, which only the credential lookup raises (identities.ts)
-    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired"]);
+    // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), and
+    // queue_holder_not_identity, which the operation queue_inference raises (Q-C)
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired", "god:queue_holder_not_identity"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });
