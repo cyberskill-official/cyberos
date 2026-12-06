@@ -2713,8 +2713,8 @@ begin
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   if not is_current_member(v_project, p_actor) then if not god_set_aside('C-06-membership', 'proposals', p_proposal) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   if v_status <> 'proposed' then if not god_set_aside('sdd:proposal_decided', 'proposals', p_proposal) then raise exception 'ERR_UNPROCESSABLE: [sdd:proposal_decided] This is refused because the proposal is already applied or discarded. Ask for a new proposal. Detail: proposal already %', v_status using errcode = 'P0001'; end if; end if;
-  -- the inner form: this function checked the actor's membership of v_project above, so a check of the draft is not asked again
-  -- (review of 71a615c0f, H1). save_draft_write still checks that the draft is in v_project.
+  -- the inner form: this function checked the actor's membership of v_project above, so it does not ask a check of the draft
+  -- again (review of 71a615c0f, H1). save_draft_write still checks that the draft is in v_project.
   v_save := save_draft_write(v_project, v_draft, v_base, coalesce(p_content, v_content), p_actor, gen_random_uuid());
   if v_save->>'status' = 'saved' then
     update proposals set status = 'applied', applied_version = (v_save->>'version')::integer where id = p_proposal;
@@ -5818,21 +5818,33 @@ CREATE OR REPLACE FUNCTION public.gate_override_rule(p_override uuid, p_kind tex
  SET search_path TO 'public'
 AS $function$
 -- the gate's own subject decides (review of 71a615c0f, H1): p_kind 'revision' is gate1_approve's package_revisions, 'delivery' is
--- gate2_accept's submissions. An act on the override row is no act on the gate's subject, so it sets nothing aside here.
-declare o record;
+-- gate2_accept's submissions. An act on the override row is no act on the gate's subject, so it sets nothing aside here. An override
+-- of another project is never set aside (review of 0056662e4, M-1): the gate would then show that project's rationale and actor.
+-- v_aside is the one place that maps p_kind to the subject's table. Each code has its own literal call, so the static scans read it.
+declare o record; v_code text;
 begin
   select * into o from overrides where id = p_override;
   if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: override not found' using errcode = 'P0002'; end if;
-  if o.subject_kind <> p_kind or o.subject_id <> p_subject then
-    if not (case p_kind when 'revision' then god_set_aside('sdd:override_other_subject', 'package_revisions', p_subject::text)
-                          when 'delivery' then god_set_aside('sdd:override_other_subject', 'submissions', p_subject::text) else false end) then raise exception 'ERR_UNPROCESSABLE: [sdd:override_other_subject] This is refused because the override was recorded on another subject. Record an override on this subject. Detail: override % was recorded on a different subject', p_override using errcode = 'P0001'; end if;
-  end if;
-  if o.subject_sha256 <> p_sha then if not (case p_kind when 'revision' then god_set_aside('sdd:subject_changed', 'package_revisions', p_subject::text)
-                          when 'delivery' then god_set_aside('sdd:subject_changed', 'submissions', p_subject::text) else false end) then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: override digest does not match the subject' using errcode = 'P0001'; end if; end if;
-  if not (o.rule_id = any (p_allowed)) then
-    if not (case p_kind when 'revision' then god_set_aside('sdd:override_not_for_gate', 'package_revisions', p_subject::text)
-                          when 'delivery' then god_set_aside('sdd:override_not_for_gate', 'submissions', p_subject::text) else false end) then raise exception 'ERR_UNPROCESSABLE: [sdd:override_not_for_gate] This is refused because the override''s rule does not apply to this gate. Use a rule this gate honours. Detail: override of % does not apply to this gate (accepted: %)', o.rule_id, array_to_string(p_allowed, ', ') using errcode = 'P0001'; end if;
-  end if;
+  foreach v_code in array array['sdd:override_other_subject', 'sdd:subject_changed', 'sdd:override_not_for_gate'] loop
+    -- the three checks, in their former order: each refuses only when its former condition is true
+    if not coalesce(case v_code when 'sdd:override_other_subject' then o.subject_kind <> p_kind or o.subject_id <> p_subject
+                                when 'sdd:subject_changed' then o.subject_sha256 <> p_sha
+                                else not (o.rule_id = any (p_allowed)) end, false) then continue; end if;
+    -- the set-aside: the override must be of the subject's project, and the act must name the code and the gate's subject
+    if coalesce(case p_kind
+         when 'revision' then o.project_id = (select r.project_id from package_revisions r where r.id = p_subject)
+                              and case v_code when 'sdd:override_other_subject' then god_set_aside('sdd:override_other_subject', 'package_revisions', p_subject::text)
+                                              when 'sdd:subject_changed' then god_set_aside('sdd:subject_changed', 'package_revisions', p_subject::text)
+                                              else god_set_aside('sdd:override_not_for_gate', 'package_revisions', p_subject::text) end
+         when 'delivery' then o.project_id = (select s.project_id from submissions s where s.id = p_subject)
+                              and case v_code when 'sdd:override_other_subject' then god_set_aside('sdd:override_other_subject', 'submissions', p_subject::text)
+                                              when 'sdd:subject_changed' then god_set_aside('sdd:subject_changed', 'submissions', p_subject::text)
+                                              else god_set_aside('sdd:override_not_for_gate', 'submissions', p_subject::text) end
+       end, false) then continue; end if;
+    if v_code = 'sdd:override_other_subject' then raise exception 'ERR_UNPROCESSABLE: [sdd:override_other_subject] This is refused because the override was recorded on another subject. Record an override on this subject. Detail: override % was recorded on a different subject', p_override using errcode = 'P0001'; end if;
+    if v_code = 'sdd:subject_changed' then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: override digest does not match the subject' using errcode = 'P0001'; end if;
+    raise exception 'ERR_UNPROCESSABLE: [sdd:override_not_for_gate] This is refused because the override''s rule does not apply to this gate. Use a rule this gate honours. Detail: override of % does not apply to this gate (accepted: %)', o.rule_id, array_to_string(p_allowed, ', ') using errcode = 'P0001';
+  end loop;
   return o.rule_id;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.gate_override_rule(p_override uuid, p_kind text, p_subject uuid, p_sha text, p_allowed text[]) TO service_role;
@@ -7683,31 +7695,27 @@ AS $function$
 -- a check in a function that is no operation, of the record it checks (ADR-016 point 4). god_set_aside decides. This helper only
 -- maps the record to the applying act's subject. The record maps when it is the subject, or when an entry of the allow list below
 -- binds it to the subject (review of 71a615c0f, M1). A record in a project must also be in the project of the subject.
-declare a god_acts; v_project uuid; v_row jsonb; b record;
+declare a god_acts; v_project uuid; v_request text;
 begin
   if p_id is null or not god_set_aside(p_code, god_act_subject_kind(), god_act_subject_id()) then return false; end if;
   select * into a from god_acts where id = try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
   v_project := god_subject_project(p_kind, p_id::text);
   if v_project is not null and v_project is distinct from a.subject_project then return false; end if;
   if a.subject_kind = p_kind and a.subject_id = p_id::text then return true; end if;
-  -- the allow list: (checked table, column, subject table), from the operations that reach this helper (scratchpad M1 result).
-  -- A column request_id binds a row that the act's own operation wrote under its run request id. Each other column binds a row
-  -- that refers to the subject by its id. No other row maps: no parent of the subject, no self-reference.
-  for b in select * from (values ('exports', 'project_id', 'projects'),                  -- export_archive_response
-                                 ('inference_jobs', 'conversation_id', 'conversations'), -- reserve_allowance
-                                 ('exports', 'request_id', 'package_revisions'),         -- export_bundle_response, export_review_bundle_response
-                                 ('exports', 'request_id', 'submissions'),               -- export_review_bundle_response
-                                 ('inference_jobs', 'request_id', 'conversations')       -- reserve_allowance
-                         ) l(kind, col, subject)
-            where l.kind = p_kind and l.subject = a.subject_kind loop
-    if v_row is null then
-      execute format('select to_jsonb(t) from public.%I t where t.id = $1', p_kind) into v_row using p_id;
-      if v_row is null then return false; end if;
-    end if;
-    if b.col = 'request_id' and a.run_request_id is not null and v_row->>'request_id' = a.run_request_id::text then return true; end if;
-    if b.col <> 'request_id' and v_row->>b.col = a.subject_id then return true; end if;
-  end loop;
-  return false;
+  -- the allow list: (checked table, subject table). An entry binds a row of the checked table that the act's own operation wrote
+  -- under its run request id (review of 0056662e4, L-1). A row that only refers to the subject is not bound. The entries come from
+  -- the operations that reach this helper: export_project_archive (export_archive_response), export_task_bundle
+  -- (export_bundle_response), export_review_bundle_revision and _delivery (export_review_bundle_response) and
+  -- create_inference_request (reserve_allowance). tests/god_set_aside_sdd.test.ts walks the calls and checks this list.
+  if a.run_request_id is null or not exists (select 1 from (values ('exports', 'projects'),
+                                                                   ('exports', 'package_revisions'),
+                                                                   ('exports', 'submissions'),
+                                                                   ('inference_jobs', 'conversations')) l(kind, subject)
+                                               where l.kind = p_kind and l.subject = a.subject_kind) then
+    return false;
+  end if;
+  execute format('select t.request_id::text from public.%I t where t.id = $1', p_kind) into v_request using p_id;
+  return coalesce(v_request = a.run_request_id::text, false);
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_set_aside_record(p_code text, p_kind text, p_id uuid)
 
@@ -12358,7 +12366,8 @@ CREATE OR REPLACE FUNCTION public.save_draft_write(p_project uuid, p_draft uuid,
  SET search_path TO 'public'
 AS $function$
 -- the inner form of save_draft, with no membership check (review of 71a615c0f, H1). Only save_draft and apply_proposal call it.
--- Each checks the actor's membership of p_project first. This form checks that the draft is in p_project.
+-- Each checks the actor's membership of p_project first, or an act on its own subject sets that check aside. This form checks
+-- that the draft is in p_project.
 declare
   v_current integer;
   v_current_content jsonb;
