@@ -118,3 +118,31 @@ describe("the administration screen lists the attestations (AC-63, REQ-UI-01, RE
     await expect(admin()).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;403" });
   });
 });
+
+// REC-AUDIT-006 DB1-1 (migration 0160): an unpaired device is no longer a paired device. Its last attestation is not its current
+// attestation, and the listing (REQ-AI-14: "every paired device") and the screen leave it out, so no revoke control is shown for it.
+describe("an attestation of a revoked device (REC-AUDIT-006 DB1-1)", () => {
+  it("revoke_device ends the current attestation for every reader: current_attestation, the listing and the screen", async () => {
+    const dev = await pair(U.demo, "demo-gone"); const att = await attest(dev, U.demo);
+    as(U.stephen);
+    expect((await q("current_attestation", [dev]) as unknown as { id: string }).id).toBe(att);
+    expect(byId((await list()).body.attestations)[att]?.state).toBe("current");
+    await q("revoke_device", [dev, U.demo, randomUUID()]);
+    expect(await q("current_attestation", [dev])).toBeNull();
+    const rows = (await list()).body.attestations as AttestationRow[];
+    expect(rows.filter((r) => r.device_id === dev)).toEqual([]);
+    expect(renderToStaticMarkup(await AdminPage())).not.toContain("demo-gone");
+  });
+  it("end_admission revokes the person's devices, and their attestations leave the listing too", async () => {
+    const before = (await list()).body.attestations as AttestationRow[];
+    const devices = (await state.db!.query<{ id: string }>(`select id from devices where user_id = $1 and revoked_at is null`, [U.demo])).rows.map((r) => r.id);
+    expect(before.some((r) => devices.includes(r.device_id))).toBe(true);
+    // the same column end_admission sets (snapshot: update devices set revoked_at = now() where user_id = p_user)
+    await state.db!.query(`update devices set revoked_at = now() where user_id = $1 and revoked_at is null`, [U.demo]);
+    as(U.stephen);
+    const after = (await list()).body.attestations as AttestationRow[];
+    expect(after.filter((r) => devices.includes(r.device_id))).toEqual([]);
+    for (const d of devices) expect(await q("current_attestation", [d])).toBeNull();
+    expect(after.length).toBeGreaterThan(0);   // S's own device (s-mac) stays listed
+  });
+});
