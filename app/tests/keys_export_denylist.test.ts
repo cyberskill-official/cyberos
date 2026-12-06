@@ -120,9 +120,11 @@ describe("no builder reads provider_keys (source check)", () => {
     expect(modules.filter((p) => READS.test(code(readFileSync(p, "utf8")))).map((p) => relative(APP, p))).toEqual([]);
   });
 
-  /** Every function and view of public reachable from `roots` by name, with its body (comments removed). The walk follows a name
-   *  in the code of a body. It does not follow a name in a string literal (god_set_aside compares an act's operation with the
-   *  literal 'god_delete' and calls nothing by it), except in a body that runs dynamic SQL (execute), which can call by a literal.
+  /** Every function and view of public reachable from `roots` by name, with its body (comments removed). The walk follows every
+   *  name in a body, also a name in a string literal: a literal can go to a helper that runs it (execute) or to a function that
+   *  runs a query text (query_to_xml). The one literal it does not follow is a compared one (= 'god_delete', <> '...', != '...'):
+   *  a compared value calls nothing (god_set_aside compares an act's operation with 'god_delete'). An escape string (E'...') is
+   *  first read without its backslash escapes, so an escaped quote does not end it early and hide a call after it.
    *  The check of what a reached body names reads the whole body, its literals included. */
   async function reachable(db: Db, roots: string[]): Promise<Map<string, string>> {
     const defs = new Map<string, string>();
@@ -135,7 +137,8 @@ describe("no builder reads provider_keys (source check)", () => {
       const name = todo.pop()!;
       if (seen.has(name) || !defs.has(name)) continue;
       const body = defs.get(name)!; seen.set(name, body);
-      const code = /\bexecute\b/i.test(body) ? body : body.replace(/'(?:[^']|'')*'/g, "''");
+      const plain = body.replace(/\b[eE]'((?:[^'\\]|\\[\s\S]|'')*)'/g, (_, s: string) => `'${s.replace(/\\[\s\S]/g, " ")}'`);
+      const code = plain.replace(/(=|<>|!=)\s*'(?:[^']|'')*'/g, "$1 ''");
       for (const w of new Set(code.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
     }
     return seen;
@@ -153,5 +156,21 @@ describe("no builder reads provider_keys (source check)", () => {
   it("the same walk finds the key functions that do read the table (the check is not blind)", async () => {
     const seen = await reachable(clean.db, ["save_provider_key", "provider_key_secret"]);
     expect([...seen].filter(([, body]) => /\bprovider_keys\b/.test(body)).map(([n]) => n)).toEqual(expect.arrayContaining(["save_provider_key", "provider_key_secret"]));
+    // seeded leaks that call by a name in a literal (review of 2d9270e22, M-A): (c) a builder gives 'select probe_leak()' to a
+    // helper that runs it; (d) query_to_xml runs the literal; (e) an escape string with an escaped quote and a '= ' in it is
+    // followed by a real call. The walk must reach probe_leak, which reads the table, from each of them.
+    const probes = ["probe_builder_c", "probe_builder_d", "probe_builder_e"];
+    await clean.db.exec(`
+      create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
+      create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;
+      create function probe_builder_c() returns void language plpgsql as $$ begin perform probe_run('select probe_leak()'); end $$;
+      create function probe_builder_d() returns xml language sql as $$ select query_to_xml('select probe_leak()', true, false, '') $$;
+      create function probe_builder_e(v text) returns void language plpgsql as $$
+        begin if v = E'a\\' = ' then null; end if; perform probe_leak(); if v = 'z' then null; end if; end $$;`);
+    try {
+      for (const p of probes) expect((await reachable(clean.db, [p])).has("probe_leak"), p).toBe(true);
+    } finally {
+      await clean.db.exec(`drop function ${probes.map((p) => (p === "probe_builder_e" ? `${p}(text)` : `${p}()`)).join(", ")}, probe_run(text), probe_leak()`);
+    }
   });
 });
