@@ -137,12 +137,19 @@ export async function decryptForSend(db: SupabaseClient, keyId: string, keks: Pr
 
 /** The HTTP status of each refusal code; the body names the code (DEC-248 clause 4). */
 export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { not_owner: 403, member_keys_not_allowed: 403, key_invalid: 409, key_unavailable: 503 };
-/** A key action's answer: the refusal with its code and status, else the state and time with 200. Never a key. */
-export const keyAnswer = (r: { status: string; reason?: unknown }) => r.status === "refused" && coreReasonCode(r.reason)
-  ? NextResponse.json({ ...r, ...coreRefusalAnswer(coreReasonCode(r.reason)!) }, { status: 403, headers: { "cache-control": "no-store" } })
-  : r.status === "refused"
-  ? NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason as KeyRefusal] }, { status: KEY_REFUSAL_STATUS[r.reason as KeyRefusal] ?? 403, headers: { "cache-control": "no-store" } })
-  : NextResponse.json(r, { headers: { "cache-control": "no-store" } });
+const isKeyRefusal = (v: unknown): v is KeyRefusal => typeof v === "string" && (KEY_REFUSALS as readonly string[]).includes(v);
+/** A key action's answer: the refusal with its code and status, else the state and time with 200. Never a key. A refusal reason
+ *  that is not declared (not a core code and not in KEY_REFUSALS) is a fault of the code, not a state of the slot: the answer is
+ *  500 INTERNAL and the server log names the reason (sm2 C-7; DEC-248 clause 4). The log holds the reason code only, never a key. */
+export const keyAnswer = (r: { status: string; reason?: unknown }) => {
+  const headers = { "cache-control": "no-store" };
+  if (r.status !== "refused") return NextResponse.json(r, { headers });
+  const core = coreReasonCode(r.reason);
+  if (core) return NextResponse.json({ ...r, ...coreRefusalAnswer(core) }, { status: 403, headers });
+  if (isKeyRefusal(r.reason)) return NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason] }, { status: KEY_REFUSAL_STATUS[r.reason], headers });
+  console.error(`key action: undeclared refusal reason ${JSON.stringify(r.reason)}`);
+  return NextResponse.json({ error: "INTERNAL" }, { status: 500, headers });
+};
 /** A key is accepted only in the body of one request, never in an address (REQ-KEY-08): a key route refuses any query string. */
 export function noAddressKey(req: Request) {
   if (new URL(req.url).search) throw new DomainError("UNPROCESSABLE", "a key route takes no query string; send the key in the request body only");
