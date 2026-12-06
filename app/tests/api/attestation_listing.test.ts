@@ -134,15 +134,13 @@ describe("an attestation of a revoked device (REC-AUDIT-006 DB1-1)", () => {
     expect(renderToStaticMarkup(await AdminPage())).not.toContain("demo-gone");
   });
   it("end_admission revokes the person's devices, and their attestations leave the listing too", async () => {
-    const before = (await list()).body.attestations as AttestationRow[];
-    const devices = (await state.db!.query<{ id: string }>(`select id from devices where user_id = $1 and revoked_at is null`, [U.demo])).rows.map((r) => r.id);
-    expect(before.some((r) => devices.includes(r.device_id))).toBe(true);
-    // the same column end_admission sets (snapshot: update devices set revoked_at = now() where user_id = p_user)
-    await state.db!.query(`update devices set revoked_at = now() where user_id = $1 and revoked_at is null`, [U.demo]);
+    const dev = await pair(U.outsider, "outsider-mac"); const att = await attest(dev, U.outsider);
     as(U.stephen);
+    expect(byId((await list()).body.attestations)[att]?.state).toBe("current");
+    expect(await q("end_admission", [U.outsider, "left the organization", U.stephen, randomUUID()])).toMatchObject({ status: "ended" });
+    expect(await q("current_attestation", [dev])).toBeNull();
     const after = (await list()).body.attestations as AttestationRow[];
-    expect(after.filter((r) => devices.includes(r.device_id))).toEqual([]);
-    for (const d of devices) expect(await q("current_attestation", [d])).toBeNull();
-    expect(after.length).toBeGreaterThan(0);   // S's own device (s-mac) stays listed
+    expect(after.filter((r) => r.device_id === dev)).toEqual([]);
+    expect(after.some((r) => r.device_id === devC)).toBe(true);   // S's own device (s-mac) stays listed
   });
 });
