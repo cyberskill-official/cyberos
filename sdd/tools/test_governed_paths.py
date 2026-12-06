@@ -41,31 +41,80 @@ def step_script(wf):
 GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 
 # The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
-MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tools-py310", "semgrep")
+MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tool-tests", "tools-py310", "semgrep")
 MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "audit_exception", "kit", "release_notes",
                                                      "kit_install", "kit_release", "sdd_release", "governed_paths"))
-# Each Python job runs its modules as two halves on the runner's two cores, test_status.py sliced between them
-# (SDD_TEST_SHARD, test_status.shard), and fails when either half fails: exactly these lines
-KIT_HALF = ["sdd/tools/test_governed_paths.py", "sdd/tools/test_kit.py", "sdd/tools/test_status.py"]
+STATUS = "sdd/tools/test_status.py"
+# CI speed (2026-12-06): each tool-test job runs its tests on four runners, two processes on each, from a matrix of four
+# parts (part, shard_a, tests_a, shard_b, tests_b); test_status.py is sliced between processes (SDD_TEST_SHARD,
+# test_status.shard). The step of each part runs exactly these lines and fails when either process fails
+TOOL_JOBS = (("tool-tests", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"'))
+FIELDS = ("shard_a", "tests_a", "shard_b", "tests_b")
 def unittest_run(runner):
-    p = f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ' + ("--durations 10 " if runner == "python3" else "")
-    rest = [m for m in MODULES if m not in KIT_HALF] + ["sdd/tools/test_status.py"]
-    return ["run: |", f"SDD_TEST_SHARD=0,3,5/6 {p}{' '.join(KIT_HALF)} & kit=$!", f"SDD_TEST_SHARD=1,2,4/6 {p}{' '.join(rest)} || bad=1",
-            'wait "$kit" || bad=1', 'exit "${bad:-0}"']
+    d = "--durations 10 " if runner == "python3" else ""
+    return ["if: steps.scope.outputs.tools == 'true'", "env:", *(f"{f.upper()}: ${{{{ matrix.{f} }}}}" for f in FIELDS), "run: |",
+            f'SDD_TEST_SHARD="$SHARD_A" PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest {d}$TESTS_A & a=$!',
+            f'SDD_TEST_SHARD="$SHARD_B" PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest {d}$TESTS_B || bad=1',
+            'wait "$a" || bad=1', 'exit "${bad:-0}"']
 
-# Python 3.10 runs the tool tests unless the change touches nothing but sdd/records/ or app/, and always the records
-# check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these steps, in this
-# order, right after the setup of Python 3.10 and nothing after them
-PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job runs them all)"', 'fi']
+
+def plan_of(keys):
+    """The parts of a tool-test job's matrix, read from its key lines: [{"part": n, "shard_a": ..., ...}], in order."""
+    parts = []
+    for l in keys:
+        st = l.strip()
+        if m := re.fullmatch(r"- part: (\d+)", st): parts.append({"part": int(m[1])})
+        elif parts and (m := re.fullmatch(r"(shard_[ab]|tests_[ab]): ?(.*)", st)): parts[-1][m[1]] = m[2].strip().strip('"')
+    return parts
+
+
+def plan_problems(job, parts):
+    """What a plan breaks, [] when nothing: four parts numbered 1 to 4, each with two processes; every module but
+    test_status.py in exactly one process; the slices of test_status.py, all of one n, each index below n exactly once;
+    a process without test_status.py has no slice."""
+    out = []
+    if [p.get("part") for p in parts] != [1, 2, 3, 4] or any(f not in p for p in parts for f in FIELDS):
+        return [f"job {job} does not run four parts, 1 to 4, each with shard_a, tests_a, shard_b and tests_b"]
+    procs = [(p[f"shard_{x}"], p[f"tests_{x}"].split()) for p in parts for x in "ab"]
+    mods = [m for _, tests in procs for m in tests]
+    if any(not tests for _, tests in procs) or sorted(set(mods)) != MODULES or any(mods.count(m) != 1 for m in MODULES if m != STATUS):
+        out.append(f"job {job} does not run every tool-test module, each but test_status.py in exactly one process")
+    slices = []
+    for spec, tests in procs:
+        if STATUS not in tests:
+            if spec: out.append(f"job {job} gives the slice {spec!r} to a process without test_status.py")
+            continue
+        m = re.fullmatch(r"(\d+(?:,\d+)*)/(\d+)", spec)
+        if not m: out.append(f"job {job} runs test_status.py unsliced or with the slice {spec!r} in one process"); continue
+        slices.append(([int(x) for x in m[1].split(",")], int(m[2])))
+    ns = {n for _, n in slices}
+    idx = sorted(i for keep, _ in slices for i in keep)
+    if slices and (len(ns) != 1 or idx != list(range(next(iter(ns))))):
+        out.append(f"job {job} does not run each slice of test_status.py exactly once (slices {[(k, n) for k, n in slices]})")
+    return out
+
+
+# The scope rule: Python 3.10 runs the tool tests unless the change touches nothing but files under app/ that the tool
+# tests do not read, and always
+# the records check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these
+# steps, in this order, right after the setup of Python 3.10 and nothing after them but the tests. tool-tests decides
+# the same way on a pull request; a push runs its tests always
+PY310_SCOPE = ['- name: Did the change touch more than app/, or a file under app/ that the tool tests read?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'read=\'^app/(installer/|supabase/|tests/no_cyberskill_values\\.test\\.ts$|README\\.md$)\'', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(app/|$)\' || printf \'%s\\n\' "$files" | grep -qE "$read"; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
+TOOLS_SCOPE = PY310_SCOPE[:5] + ['run: |', 'if [ "$EVENT" != pull_request ]; then echo "tools=true" >> "$GITHUB_OUTPUT"; echo "a push run: running the tool tests"; exit 0; fi', 'base="$PR_BASE"'] \
+    + PY310_SCOPE[8:-2] + ['echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped: only app/ changed since $base, and no file under app/ that the tool tests read"', 'fi']
 PY310_RECORDS = ['- name: Records check on Python 3.10', 'run: \'"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check\'']
-PY310_IF = "if: steps.scope.outputs.tools == 'true'"
+# the records job runs these checks on every change, with no condition, and no tool test
+RECORDS_STEPS = (("- name: Records check", "run: python3 sdd/tools/status.py --check"),
+                 ("- name: Generated status blocks are current", "run: python3 sdd/tools/sdd_docs.py --check"),
+                 ("- name: Stored test reports verify (ADR-007 §8, T-EVID01-02)", "run: python3 sdd/tools/archive_evidence.py verify"))
 
 
 def layout_problems(wf):
     """What the workflow text breaks of the split gate's cross-job guarantees, [] when nothing: gate runs always, needs
     every other job (MANDATORY among them) and asserts each one's exact success in its first step, before anything else
-    on its runner; the secret preflight needs governed-paths and every other worker needs the preflight; both Python jobs
-    run every module with the checksum-verified gitleaks on PATH, one of them on Python 3.10; governed-paths stays
+    on its runner; the secret preflight needs governed-paths and every other worker needs the preflight; both tool-test
+    jobs run the same four parts, every module once and every slice of test_status.py once, with the checksum-verified
+    gitleaks on PATH, one of them on Python 3.10; the records job runs its checks on every change; governed-paths stays
     isolated (a checkout without credentials, then the check)."""
     sys.path.insert(0, str(HERE)); import governed_paths as gp
     jobs, out = gp.workflow_jobs(wf), []
@@ -75,6 +124,8 @@ def layout_problems(wf):
         return set(re.findall(r"[\w-]+", line.split(":", 1)[1])) if line else set()
     missing = [j for j in MANDATORY + ("gate",) if j not in jobs]
     if missing: return [f"job {j} missing" for j in missing]
+    for j in MANDATORY + ("gate",):   # a job that may fail reports success to gate (review L1)
+        if any(l.strip().startswith("continue-on-error:") for l in jobs[j][0]): out.append(f"job {j} has continue-on-error, so a failure can pass")
     keys, steps = jobs["gate"]
     if not any(l.strip() == "if: always()" for l in keys): out.append("gate does not run if: always()")
     if needs("gate") != set(jobs) - {"gate"}: out.append(f"gate needs {sorted(needs('gate'))}, not every other job {sorted(set(jobs) - {'gate'})}")
@@ -91,20 +142,32 @@ def layout_problems(wf):
     if needs("secret-preflight") != {"governed-paths"}: out.append("secret-preflight does not need governed-paths alone")
     for job in sorted(set(jobs) - {"gate", "governed-paths", "secret-preflight"}):
         if "secret-preflight" not in needs(job): out.append(f"job {job} runs without needing secret-preflight")
-    for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+    plans = {}
+    for job, runner in TOOL_JOBS:
+        keys, steps = jobs[job]
         body = text(job)
-        step = next(([l.strip() for l in s] for s in jobs[job][1] if any(" -m unittest " in l for l in s)), [])
-        run = step[1:] if step and step[0].startswith("- name: ") else []   # the name, then exactly the run block: no if or continue-on-error
-        lines = [l for l in run if " -m unittest " in l]
-        if sorted({m for l in lines for m in re.findall(r"sdd/tools/test_\w+\.py", l)}) != MODULES: out.append(f"job {job} does not run every tool-test module")
-        if not lines or any(not re.sub(r"^SDD_TEST_SHARD=\S+ ", "", l).startswith(f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ') for l in lines):
+        plans[job] = plan_of(keys)
+        out += plan_problems(job, plans[job])
+        if not any(re.fullmatch(r"fail-fast: false(?: +#.*)?", l.strip()) for l in keys): out.append(f"job {job} does not set fail-fast: false, so one part could hide another")
+        step = next(([l.strip() for l in s] for s in steps if any(" -m unittest " in l for l in s)), [])
+        lines = [l for l in step if " -m unittest " in l]
+        if not lines or any(not re.sub(r'^SDD_TEST_SHARD="\$SHARD_[AB]" ', "", l).startswith(f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ') for l in lines):
             out.append(f"job {job} runs its tests without gitleaks on PATH")
-        if run != ([PY310_IF] if job == "tools-py310" else []) + unittest_run(runner):
-            out.append(f"job {job} does not run its tests as the two halves that both must pass")
+        if step[1:] != unittest_run(runner):   # the name, then exactly these lines: no other condition, no continue-on-error
+            out.append(f"job {job} does not run its part's two processes so that both must pass")
         if 'echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -' not in body or 'tar xzf "${f}" gitleaks && ./gitleaks version' not in body:
             out.append(f"job {job} has no checksum-verified gitleaks")
+    if plans["tool-tests"] != plans["tools-py310"]: out.append("jobs tool-tests and tools-py310 do not run the same parts")
+    tt_steps = [[l.strip() for l in st if l.strip()] for st in jobs["tool-tests"][1]]
+    if len(tt_steps) != 4 or not tt_steps[0][0].startswith("- uses: actions/checkout@") \
+            or not tt_steps[1][0].startswith("- name: gitleaks for the scan tests") or tt_steps[2] != TOOLS_SCOPE:
+        out.append("job tool-tests's steps are not checkout, gitleaks, the scope (a push runs the tests always), the tests, in that order")
+    rec_steps = [[l.strip() for l in st if l.strip()] for st in jobs["records"][1]]
+    for name, run in RECORDS_STEPS:
+        if [name, run] not in rec_steps: out.append(f"job records does not run {run.split(' ', 1)[1]!r} on every change")
+    if any(" -m unittest " in l for st in rec_steps for l in st): out.append("job records runs tool tests, which are in tool-tests")
     py_steps = [[l.strip() for l in st if l.strip()] for st in jobs["tools-py310"][1]]
-    if PY310_SCOPE not in py_steps: out.append("job tools-py310 does not decide its scope exactly as pinned (fails closed, records and app/ only)")
+    if PY310_SCOPE not in py_steps: out.append("job tools-py310 does not decide its scope exactly as pinned (fails closed, app/ files the tests do not read only)")
     if PY310_RECORDS not in py_steps: out.append("job tools-py310 does not always run the records check")
     setup = next((i for i, st in enumerate(py_steps) if "id: py310" in st), -1)
     if setup != 2 or py_steps[setup + 1:setup + 3] != [PY310_SCOPE, PY310_RECORDS] or len(py_steps) != setup + 4:
@@ -679,42 +742,77 @@ class GovernedPaths(unittest.TestCase):
         self.assertFalse(any("/governed_paths.py\" --base" in "\n".join(s) for s in gsteps), "the check is not run inside gate")
 
     def test_the_gate_split_keeps_its_guarantees(self):
-        # the gate split of 2026-10-19: the real workflow holds every cross-job guarantee, and each seeded weakening of
-        # one is caught (a [gate-change] declaration lets the change pass governed_paths.py, not this test)
+        # the gate split of 2026-10-19 and the tool-test parts of 2026-12-06: the real workflow holds every cross-job
+        # guarantee, and each seeded weakening of one is caught (a [gate-change] declaration lets the change pass
+        # governed_paths.py, not this test)
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.assertEqual(layout_problems(wf), [])
         gate = wf.index("\n  gate:\n"); rec = wf.index("\n  records:\n"); py = wf.index("\n  tools-py310:\n")
-        gp = wf.index("\n  governed-paths:\n")
+        gp = wf.index("\n  governed-paths:\n"); tt = wf.index("\n  tool-tests:\n")
         sem = wf.index("\n  semgrep:\n")
+        at = lambda start, old, new: wf[:start] + wf[start:].replace(old, new, 1)   # the first `old` from `start` on
+        spec = re.search(r'shard_[ab]: "(\d+),(\d+(?:,\d+)*/\d+)"', wf[tt:])   # a slice of two indices or more
+        self.assertIsNotNone(spec, "the plan has no process with two slices of test_status.py")
+        scope_tt = wf.index("      - name: Did the change touch more than", tt); tests_tt = wf.index("      - name: Status-check", tt)
+        part4 = wf.index("          - part: 4\n", tt); part4_end = wf.index("    env:\n", part4)
+        py_tests = re.search(r"(?m)^ +tests_b: (.*)$", wf[py:])[1]
+        # tools-py310 with the shards and tests of its first part's two processes swapped: a valid plan, not tool-tests's
+        m = re.search(r'(?m)^( +shard_a: )(.*)\n( +tests_a: )(.*)\n( +shard_b: )(.*)\n( +tests_b: )(.*)$', wf[py:])
+        swapped = wf[py:py + m.start()] + f"{m[1]}{m[6]}\n{m[3]}{m[8]}\n{m[5]}{m[2]}\n{m[7]}{m[4]}"
+        self.assertNotEqual(m[4], m[8])
         for label, text, want in (
-                ("a mandatory job dropped from gate's needs", wf[:gate] + wf[gate:].replace(", semgrep]", "]", 1), "semgrep"),
+                ("a mandatory job dropped from gate's needs", at(gate, ", semgrep]", "]"), "semgrep"),
+                ("the tool-test job dropped from gate's needs", at(gate, " tool-tests,", ""), "tool-tests"),
                 ("gate no longer asserts a job", wf.replace('          check app "$APP"\n', "", 1), "app"),
+                ("gate no longer asserts the tool tests", wf.replace('          check tool-tests "$TOOLS"\n', "", 1), "tool-tests"),
                 ("gate asserts a job against another's result", wf.replace('check records "$RECORDS"', 'check records "$APP"', 1), "records"),
                 ("gate's check accepts more than success", wf.replace('[ "$2" = success ]', '[ "$2" != failure ]', 1), "success"),
-                ("gate without if: always()", wf[:gate] + wf[gate:].replace("    if: always()\n", "", 1), "always"),
-                ("a step before gate's assertion", wf[:gate] + wf[gate:].replace("    steps:\n", "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n", 1), "first step"),
-                ("a worker that no longer needs the preflight", wf[:sem] + wf[sem:].replace("needs: [secret-preflight]", "needs: [governed-paths]", 1), "semgrep"),
-                ("Python 3.10 dropped", wf[:py] + wf[py:].replace('python-version: "3.10"', 'python-version: "3.12"', 1), "3.10"),
-                ("a module dropped on 3.10", wf[:py] + wf[py:].replace(" sdd/tools/test_kit.py", "", 1), "tools-py310"),
-                ("a module dropped on the runner's python3", wf[:rec] + wf[rec:].replace(" sdd/tools/test_governed_paths.py", "", 1), "records"),
-                ("gitleaks off the tests' PATH", wf[:py] + wf[py:].replace('PATH="$RUNNER_TEMP/gitleaks:$PATH" ', "", 1), "gitleaks"),
-                ("test_status sliced so a slice is lost", wf[:rec] + wf[rec:].replace("SDD_TEST_SHARD=1,2,4/6 ", "SDD_TEST_SHARD=1,2/6 ", 1), "two halves"),
-                ("test_status unsliced in one half only", wf[:py] + wf[py:].replace("SDD_TEST_SHARD=0,3,5/6 ", "", 1), "two halves"),
-                ("the tests' step may fail", wf[:rec] + wf[rec:].replace("tests (seeded faults must fail)\n        run: |", "tests (seeded faults must fail)\n        continue-on-error: true\n        run: |", 1), "two halves"),
-                ("the 3.10 tests' step may fail", wf[:py] + wf[py:].replace("if: steps.scope.outputs.tools == 'true'\n        run: |", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        run: |", 1), "two halves"),
-                ("3.10 scope always skips", wf[:py] + wf[py:].replace('echo "tools=true" >> "$GITHUB_OUTPUT"\n          else', 'echo "tools=false" >> "$GITHUB_OUTPUT"\n          else', 1), "scope"),
-                ("3.10 scope ignores more paths", wf[:py] + wf[py:].replace("'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'", 1), "scope"),
-                ("3.10 scope skips without a base", wf[:py] + wf[py:].replace('echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base', 1), "scope"),
-                ("3.10 records check dropped", wf[:py] + wf[py:].replace("      - name: Records check on Python 3.10\n", "      - name: Records check on Python 3.10\n        if: false\n", 1), "records check"),
-                ("3.10 scope moved after the tests", wf[:py] + wf[py:wf.index("\n  semgrep:\n")].replace(wf[wf.index("      - name: Did the change touch more than"):wf.index("      - name: Records check on Python 3.10")], "", 1).rstrip("\n") + "\n" + wf[wf.index("      - name: Did the change touch more than"):wf.index("      - name: Records check on Python 3.10")] + wf[wf.index("\n  semgrep:\n"):], "in that order"),
-                ("a step before the 3.10 scope", wf[:py] + wf[py:].replace("      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than", 1), "in that order"),
-                ("3.10 tests skipped on another condition", wf[:py] + wf[py:].replace("if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'", 1), "two halves"),
-                ("a half no longer fails the job", wf[:rec] + wf[rec:].replace('wait "$kit" || bad=1', 'wait "$kit" || true', 1), "two halves"),
-                ("the halves' result ignored", wf[:py] + wf[py:].replace('exit "${bad:-0}"', "exit 0", 1), "two halves"),
-                ("a half not waited for", wf[:rec] + wf[rec:].replace('          wait "$kit" || bad=1\n', "", 1), "two halves"),
-                ("gitleaks unverified", wf[:rec] + wf[rec:].replace(' | sha256sum -c -', "", 1), "checksum"),
-                ("the governed-paths job given a needs", wf[:gp] + wf[gp:].replace("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    needs: [app]\n", 1), "governed-paths"),
-                ("the governed-paths job given a step", wf[:gp] + wf[gp:].replace("      - name: Governed paths", "      - run: true\n      - name: Governed paths", 1), "governed-paths"),
+                ("gate without if: always()", at(gate, "    if: always()\n", ""), "always"),
+                ("a step before gate's assertion", at(gate, "    steps:\n", "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"), "first step"),
+                ("a worker that no longer needs the preflight", at(sem, "needs: [secret-preflight]", "needs: [governed-paths]"), "semgrep"),
+                ("the tool tests no longer need the preflight", at(tt, "needs: [secret-preflight]", "needs: [governed-paths]"), "tool-tests"),
+                ("Python 3.10 dropped", at(py, 'python-version: "3.10"', 'python-version: "3.12"'), "3.10"),
+                ("a module dropped on 3.10", at(py, " sdd/tools/test_kit.py", ""), "tools-py310"),
+                ("a module dropped on the runner's python3", at(tt, " sdd/tools/test_governed_paths.py", ""), "tool-tests"),
+                ("a module run twice", at(tt, f"tests_b: {py_tests}", f"tests_b: {py_tests} sdd/tools/test_kit.py" if "test_kit.py" not in py_tests else f"tests_b: {py_tests} sdd/tools/test_sdd_release.py"), "exactly one process"),
+                ("the two jobs run other parts", wf[:py] + swapped + wf[py + len(swapped):], "same parts"),
+                ("a part dropped", wf[:part4] + wf[part4_end:], "four parts"),
+                ("gitleaks off the tests' PATH", at(py, 'PATH="$RUNNER_TEMP/gitleaks:$PATH" ', ""), "gitleaks"),
+                ("test_status sliced so a slice is lost", at(tt, spec[0], f'{spec[0].split(":")[0]}: "{spec[2]}"'), "slice"),
+                ("test_status unsliced in one process", at(tt, spec[0], f'{spec[0].split(":")[0]}: ""'), "unsliced"),
+                ("test_status sliced in two ways", at(tt, spec[0], spec[0].replace("/", "0/")), "slice"),
+                ("fail-fast left on", at(tt, "fail-fast: false", "fail-fast: true"), "fail-fast"),
+                ("the tool-test job may fail", at(tt, "    timeout-minutes: 20\n", "    timeout-minutes: 20\n    continue-on-error: true\n"), "continue-on-error"),
+                ("one 3.10 part may fail", at(py, "    timeout-minutes: 20\n", "    timeout-minutes: 20\n    continue-on-error: ${{ matrix.part == 4 }}\n"), "continue-on-error"),
+                ("the tests' step may fail", at(tt, "tests (seeded faults must fail)\n        if:", "tests (seeded faults must fail)\n        continue-on-error: true\n        if:"), "both must pass"),
+                ("the 3.10 tests' step may fail", at(py, "if: steps.scope.outputs.tools == 'true'\n        env:", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        env:"), "both must pass"),
+                ("the tool tests skipped on another condition", at(tests_tt, "if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'"), "both must pass"),
+                ("a push no longer runs the tool tests always", at(tt, 'if [ "$EVENT" != pull_request ]; then echo "tools=true"', 'if [ "$EVENT" = push ]; then echo "tools=true"'), "a push runs the tests always"),
+                ("the tool-test scope ignores more paths", at(tt, "'^(app/|$)'", "'^(sdd/|app/|$)'"), "a push runs the tests always"),
+                ("the tool-test scope skips a records change", at(tt, "'^(app/|$)'", "'^(sdd/records/|app/|$)'"), "a push runs the tests always"),
+                ("the tool-test scope skips an installer change", at(tt, "read='^app/(installer/|", "read='^app/("), "a push runs the tests always"),
+                ("the tool-test scope skips a file the tests read", at(tt, ' || printf \'%s\\n\' "$files" | grep -qE "$read"', ""), "a push runs the tests always"),
+                ("the tool-test scope skips without a base", at(tt, 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base'), "a push runs the tests always"),
+                ("the tool-test scope moved after the tests", wf[:scope_tt] + wf[tests_tt:py].rstrip("\n") + "\n" + wf[scope_tt:tests_tt].rstrip("\n") + "\n\n" + wf[py:], "in that order"),
+                ("a step before the tool-test scope", at(tt, "      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than"), "in that order"),
+                ("3.10 scope always skips", at(py, 'echo "tools=true" >> "$GITHUB_OUTPUT"\n          else', 'echo "tools=false" >> "$GITHUB_OUTPUT"\n          else'), "scope"),
+                ("3.10 scope ignores more paths", at(py, "'^(app/|$)'", "'^(sdd/|app/|$)'"), "scope"),
+                ("3.10 scope skips a records change", at(py, "'^(app/|$)'", "'^(sdd/records/|app/|$)'"), "scope"),
+                ("3.10 scope skips a migration change", at(py, "|supabase/|", "|"), "scope"),
+                ("3.10 scope skips without a base", at(py, 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base'), "scope"),
+                ("3.10 records check dropped", at(py, "      - name: Records check on Python 3.10\n", "      - name: Records check on Python 3.10\n        if: false\n"), "records check"),
+                ("3.10 scope moved after the tests", wf[:py] + wf[py:sem].replace(wf[wf.index("      - name: Did the change touch more than", py):wf.index("      - name: Records check on Python 3.10")], "", 1).rstrip("\n") + "\n" + wf[wf.index("      - name: Did the change touch more than", py):wf.index("      - name: Records check on Python 3.10")] + wf[sem:], "in that order"),
+                ("a step before the 3.10 scope", at(py, "      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than"), "in that order"),
+                ("3.10 tests skipped on another condition", at(py, "if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'"), "both must pass"),
+                ("a process no longer fails the job", at(tt, 'wait "$a" || bad=1', 'wait "$a" || true'), "both must pass"),
+                ("the processes' result ignored", at(py, 'exit "${bad:-0}"', "exit 0"), "both must pass"),
+                ("a process not waited for", at(tt, '          wait "$a" || bad=1\n', ""), "both must pass"),
+                ("gitleaks unverified", at(tt, ' | sha256sum -c -', ""), "checksum"),
+                ("the records check run only on a condition", at(rec, "      - name: Records check\n", "      - name: Records check\n        if: false\n"), "status.py --check"),
+                ("the generated-docs check dropped", at(rec, "run: python3 sdd/tools/sdd_docs.py --check", "run: true"), "sdd_docs.py --check"),
+                ("the evidence verify dropped", at(rec, "run: python3 sdd/tools/archive_evidence.py verify", "run: true"), "archive_evidence.py verify"),
+                ("the governed-paths job given a needs", at(gp, "    timeout-minutes: 5\n", "    timeout-minutes: 5\n    needs: [app]\n"), "governed-paths"),
+                ("the governed-paths job given a step", at(gp, "      - name: Governed paths", "      - run: true\n      - name: Governed paths"), "governed-paths"),
                 ("the governed-paths checkout keeps credentials", wf.replace("persist-credentials: false", "persist-credentials: true", 1), "governed-paths")):
             with self.subTest(change=label):
                 self.assertNotEqual(text, wf)
