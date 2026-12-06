@@ -1,16 +1,18 @@
 -- CyberOS SDD - schema v0, part 159: the state audit's fixes of the GOD act (T-GOD02-08; spec REQ-GOD-04, REQ-GOD-05, REQ-DAY-04;
--- DEC-248 clauses 2 and 4). It depends on 0157 and 0158. Functions it redefines keep their signatures, attributes and grants. It does
--- not change god_acts_guard.
+-- DEC-248 clauses 2 and 4). It depends on 0157 and 0158. The functions it redefines keep their signatures, attributes and grants.
+-- It does not change god_acts_guard.
 --
--- use state      god_act_use_state(act) gives the use state of an act: none (the act is not applied, or its operation is not one
---                that a later request uses), unused, used, lapsed (its use window ended) or holding_changed (its holder's holding
---                is not the one the act was approved under). use_god_act uses an act only in the state unused, from this one
---                function. god_act_view returns used_at and use_state (audit M-1).
--- awaits         god_act_awaits(act, actor) says if the act waits for the actor's approval: it is proposed, not unattended, the
---                actor is its approver and admitted, its direction token is valid or it has none, and its holder's holding is
---                the one it was proposed under. god_act_view's can_approve and the My work item of resume_view use it.
---                approve_god_act keeps its ordered refusals, each with its code; an act whose holding changed is made stale
---                there (audit M-2).
+-- use state       god_act_use_state(act) gives the use state of an act. The states are none, used, lapsed, holding_changed and
+--                 unused. none means that the act is not applied, or that no later request uses its operation. lapsed means
+--                 that the use window ended. holding_changed means that the holding of the holder is not the holding at the
+--                 approval. use_god_act uses an act only in the state unused. god_act_view returns used_at and use_state.
+--                 (Audit M-1.)
+-- approval state  god_act_approval_state(act, actor) gives the approval state of an act for one actor. The states are
+--                 not_proposed, not_approver, token_not_valid, holding_changed and waits. god_act_awaits(act, actor) is true
+--                 only in the state waits. god_act_view returns approval_state and can_approve from these functions. The My
+--                 work item of resume_view uses god_act_awaits. approve_god_act keeps its refusals and their codes. It uses
+--                 the state holding_changed to make the act stale. (Audit M-2; review round 1, M-1 and L-1.)
+-- grants          the new functions have no EXECUTE beyond the owner.
 
 create or replace function god_act_use_state(a god_acts) returns text
 language sql stable security definer set search_path to 'public' as $$
@@ -26,12 +28,20 @@ language sql stable security definer set search_path to 'public' as $$
 $$;
 revoke execute on function god_act_use_state(god_acts) from public, anon, authenticated, service_role;
 
+create or replace function god_act_approval_state(a god_acts, p_actor uuid) returns text
+language sql stable security definer set search_path to 'public' as $$
+  select case
+    when a.state <> 'proposed' or a.unattended then 'not_proposed'
+    when p_actor is null or p_actor is distinct from coalesce(a.directing_user_id, a.holder) or not is_admitted(p_actor) then 'not_approver'
+    when a.direction_token is not null and direction_token_state(a.direction_token) is distinct from 'valid' then 'token_not_valid'
+    when god_holding_ref(a.holder) is distinct from a.holder_ref then 'holding_changed'
+    else 'waits' end
+$$;
+revoke execute on function god_act_approval_state(god_acts, uuid) from public, anon, authenticated, service_role;
+
 create or replace function god_act_awaits(a god_acts, p_actor uuid) returns boolean
 language sql stable security definer set search_path to 'public' as $$
-  select coalesce(a.state = 'proposed' and not a.unattended and p_actor is not null
-    and p_actor = coalesce(a.directing_user_id, a.holder) and is_admitted(p_actor)
-    and (a.direction_token is null or direction_token_state(a.direction_token) = 'valid')
-    and god_holding_ref(a.holder) is not distinct from a.holder_ref, false)
+  select god_act_approval_state(a, p_actor) = 'waits'
 $$;
 revoke execute on function god_act_awaits(god_acts, uuid) from public, anon, authenticated, service_role;
 
@@ -109,8 +119,8 @@ begin
     'created_at', a.created_at, 'decided_at', a.decided_at, 'entry_seq', v_seq, 'direction_token_state', v_state,
     -- each a boolean, never null: an act with no directing person or no approver yet answers false (review round 6, L2)
     -- a directed act is approved only while its token is valid; the organization owner cancels it once the token is not valid
-    -- the one function that says if the act waits for this actor's approval, as My work says it (audit M-2)
-    'can_approve', god_act_awaits(a, p_actor),
+    -- the one function that says if the act waits for this actor's approval. My work uses it too (audit M-2)
+    'can_approve', god_act_awaits(a, p_actor), 'approval_state', god_act_approval_state(a, p_actor),
     'used_at', a.used_at, 'use_state', god_act_use_state(a),   -- audit M-1
     'can_cancel', coalesce(a.state = 'proposed' and (p_actor = a.holder or p_actor = a.directing_user_id
                            or (is_org_admin(p_actor) and v_state is distinct from 'valid' and v_state is not null)), false));
@@ -339,7 +349,7 @@ begin
                                                         when 'users' then (select u.email from users u where u.id::text = a.subject_id) end,
                                     a.subject_id) as subject
             from god_acts a
-           where god_act_awaits(a, p_actor)) x;   -- the one function, as god_act_view's can_approve (audit M-2)
+           where a.state = 'proposed' and god_act_awaits(a, p_actor)) x;   -- the function that can_approve uses (audit M-2)
   else
     v_projects := '[]'::jsonb;
   end if;
@@ -355,4 +365,70 @@ begin
   end if;
 
   return jsonb_build_object('projects', v_projects, 'admission', v_admission, 'god_acts', v_god);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text;
+begin
+  perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
+  v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
+  select * into a from god_acts where id = p_act for update;
+  if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  v_approver := coalesce(a.directing_user_id, a.holder);
+  -- not the act's holder, approver or S: nothing disclosed (DEC-160), the code in the message only (revision v0.26.7, DEC-399)
+  if p_actor is null or (p_actor is distinct from v_approver and p_actor is distinct from a.holder and not is_org_admin(p_actor)) then
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+  end if;
+  if a.state <> 'proposed' then
+    raise exception 'ERR_CONFLICT: [god:act_not_proposed] Only a proposed GOD act is approved or cancelled. Detail: this GOD act is %; only a proposed act is approved', a.state using errcode = 'P0001';
+  end if;
+  if p_actor is distinct from v_approver or not is_admitted(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver approves it, signed in themselves.' using errcode = 'P0001';
+  end if;
+  if p_statement_sha256 is distinct from a.statement_sha256 then
+    raise exception 'ERR_UNPROCESSABLE: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. The fingerprint named is not this statement''s.' using errcode = 'P0001';
+  end if;
+  -- a directed act's token is valid at the approval too (revision v0.26.8): refused, the act stays proposed, and the organization owner
+  -- may cancel it. The GOD record's lock, held here, serializes this check with a revocation, an end of admission and a change of
+  -- the identity's answerable person
+  if a.direction_token is not null then
+    v_state := direction_token_state(a.direction_token);
+    if v_state is distinct from 'valid' then
+      raise exception 'ERR_FORBIDDEN: [god:direction_missing] An act of an agent that does not run unattended needs a valid direction token a signed-in person created for this session. Detail: the direction token is %', v_state using errcode = 'P0001';
+    end if;
+  end if;
+  -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
+  if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;
+  select * into op from god_operations() o where o.name = a.operation;
+  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete, FOR NO KEY UPDATE
+  -- for any other operation (review rounds 2, M-A, and 3, L1 and M3); the installation and a job route are no row
+  if a.subject_kind not in ('installation', 'job_route') then
+    execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
+                   a.subject_kind) using a.subject_id::uuid;
+  end if;
+  -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
+  v_input := god_operation_input(a.operation, a.args, a.subject_id);
+  v_sha := god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input);
+  -- the holding, the subject, the operation's input and the statement as they are now (spec section 6, REQ-GOD-05): changed since
+  -- the statement, the act is stale and nothing else changes (review rounds 3, M1 and M3, and 4, M-1)
+  -- the holding from god_act_approval_state, the function that can_approve and My work use (review round 1, L-1). After the
+  -- refusals above, its state is holding_changed or waits; any state but waits makes the act stale
+  if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null or v_sha is distinct from a.subject_sha256
+     or v_input is distinct from a.operation_input
+     or god_not_owner_cause(a.operation, a.subject_kind, a.subject_id, a.args) is not null   -- came under who is S since the proposal (DEC-370)
+     or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
+                      a.directing_user_id, a.unattended, v_input) is distinct from a.statement then
+    update god_acts set state = 'stale', decided_at = now() where id = p_act;
+    return god_act_fn_done(god_log_and_return(p_request_id, 'approve_god_act', p_actor, jsonb_build_object('status', 'stale', 'act_id', p_act,
+      'state', 'stale', 'reason', 'statement_stale')));
+  end if;
+  v_applied := god_apply_act(p_act, p_actor, null);
+  perform god_log_and_return(p_request_id, 'approve_god_act', p_actor, v_applied - 'result');   -- the operation's result only in this answer
+  return god_act_fn_done(v_applied);
 end $function$;

@@ -2,10 +2,10 @@
 -- DEC-398, DEC-403, DEC-404; spec section 26 REQ-GOD-05 and REQ-GOD-11, AC-89; ADR-016 point 4; plan section 24 rows GOD-05 and
 -- 89). This migration depends on 0151 and 0155. It redefines the functions below as the snapshot holds them after 0151, with the change of 0155.
 -- Signatures, attributes and grants do not change. The base merge renumbered it from 0152. It runs after 0152 to 0155 of the app
--- batch and keeps their changes. From 0155 (REC-AUDIT-006 round 4 L-a): the sentence of team:independent_review_incomplete names
--- the cause "a report you uploaded" in the raise text and in god_rule_texts. record_independent_review reads the upload whoever
--- made it. An upload by another person is part of the refused condition, so a GOD act that sets the code aside covers it
--- (base-merge review M-1).
+-- batch and keeps their changes. It keeps the sentence change of 0155 (REC-AUDIT-006 round 4 L-a): the sentence of
+-- team:independent_review_incomplete names the cause "a report you uploaded" in the raise text and in god_rule_texts. 0155 required
+-- the actor's own upload in the SELECT of record_independent_review. This migration moves that condition into the refused condition,
+-- so a GOD act that sets the code aside covers an upload by another person (base-merge review M-1).
 -- One function is new: save_draft_write, the inner form of save_draft. It has no EXECUTE beyond the owner.
 --
 -- The functions are SDD's: the functions and tables on SDD's list of the module declaration (ADR-016 point 4). connector_replay

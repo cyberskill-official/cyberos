@@ -2396,7 +2396,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (417 names, 429 signatures): final definitions after all migrations
+-- Functions (418 names, 430 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2841,7 +2841,9 @@ begin
   v_sha := god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input);
   -- the holding, the subject, the operation's input and the statement as they are now (spec section 6, REQ-GOD-05): changed since
   -- the statement, the act is stale and nothing else changes (review rounds 3, M1 and M3, and 4, M-1)
-  if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is null or v_sha is distinct from a.subject_sha256
+  -- the holding from god_act_approval_state, the function that can_approve and My work use (review round 1, L-1). After the
+  -- refusals above, its state is holding_changed or waits; any state but waits makes the act stale
+  if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null or v_sha is distinct from a.subject_sha256
      or v_input is distinct from a.operation_input
      or god_not_owner_cause(a.operation, a.subject_kind, a.subject_id, a.args) is not null   -- came under who is S since the proposal (DEC-370)
      or god_statement(a.holder, a.operation, a.rule_codes, a.subject_kind, a.subject_id, v_sha, a.args,
@@ -6212,6 +6214,22 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.generation_proof_assessor_ok(p_proof uuid, p_submission uuid) TO service_role;
 
+-- god_act_approval_state
+CREATE OR REPLACE FUNCTION public.god_act_approval_state(a god_acts, p_actor uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case
+    when a.state <> 'proposed' or a.unattended then 'not_proposed'
+    when p_actor is null or p_actor is distinct from coalesce(a.directing_user_id, a.holder) or not is_admitted(p_actor) then 'not_approver'
+    when a.direction_token is not null and direction_token_state(a.direction_token) is distinct from 'valid' then 'token_not_valid'
+    when god_holding_ref(a.holder) is distinct from a.holder_ref then 'holding_changed'
+    else 'waits' end
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_act_approval_state(a god_acts, p_actor uuid)
+
 -- god_act_awaits
 CREATE OR REPLACE FUNCTION public.god_act_awaits(a god_acts, p_actor uuid)
  RETURNS boolean
@@ -6219,10 +6237,7 @@ CREATE OR REPLACE FUNCTION public.god_act_awaits(a god_acts, p_actor uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce(a.state = 'proposed' and not a.unattended and p_actor is not null
-    and p_actor = coalesce(a.directing_user_id, a.holder) and is_admitted(p_actor)
-    and (a.direction_token is null or direction_token_state(a.direction_token) = 'valid')
-    and god_holding_ref(a.holder) is not distinct from a.holder_ref, false)
+  select god_act_approval_state(a, p_actor) = 'waits'
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_act_awaits(a god_acts, p_actor uuid)
 
@@ -6353,8 +6368,8 @@ begin
     'created_at', a.created_at, 'decided_at', a.decided_at, 'entry_seq', v_seq, 'direction_token_state', v_state,
     -- each a boolean, never null: an act with no directing person or no approver yet answers false (review round 6, L2)
     -- a directed act is approved only while its token is valid; the organization owner cancels it once the token is not valid
-    -- the one function that says if the act waits for this actor's approval, as My work says it (audit M-2)
-    'can_approve', god_act_awaits(a, p_actor),
+    -- the one function that says if the act waits for this actor's approval. My work uses it too (audit M-2)
+    'can_approve', god_act_awaits(a, p_actor), 'approval_state', god_act_approval_state(a, p_actor),
     'used_at', a.used_at, 'use_state', god_act_use_state(a),   -- audit M-1
     'can_cancel', coalesce(a.state = 'proposed' and (p_actor = a.holder or p_actor = a.directing_user_id
                            or (is_org_admin(p_actor) and v_state is distinct from 'valid' and v_state is not null)), false));
@@ -12442,7 +12457,7 @@ begin
                                                         when 'users' then (select u.email from users u where u.id::text = a.subject_id) end,
                                     a.subject_id) as subject
             from god_acts a
-           where god_act_awaits(a, p_actor)) x;   -- the one function, as god_act_view's can_approve (audit M-2)
+           where a.state = 'proposed' and god_act_awaits(a, p_actor)) x;   -- the function that can_approve uses (audit M-2)
   else
     v_projects := '[]'::jsonb;
   end if;

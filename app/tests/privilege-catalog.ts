@@ -425,6 +425,12 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "a direction token's state: revoked, expired, not_directable or valid (REQ-GOD-09); called only by database functions" },
   { kind: "function", object: "public.direction_token_json(uuid)", since: "0158",
     reason: "a direction token as the views show it, with the proposed acts that carry it when it is not valid; called only by the views" },
+  { kind: "function", object: "public.god_act_use_state(god_acts)", since: "0159",
+    reason: "an applied act's use state: none, used, lapsed, holding_changed or unused (T-GOD02-08 audit M-1); called only by database functions" },
+  { kind: "function", object: "public.god_act_approval_state(god_acts, uuid)", since: "0159",
+    reason: "an act's approval state for one actor (T-GOD02-08 audit M-2); called only by database functions" },
+  { kind: "function", object: "public.god_act_awaits(god_acts, uuid)", since: "0159",
+    reason: "whether an act waits for one actor's approval (T-GOD02-08 audit M-2); called only by database functions" },
   { kind: "function", object: "public.god_entry_groups()", since: "0158",
     reason: "each GOD record entry with the root entry it corrects and the projects its corrections name (REQ-GOD-06); called only by god_entries_for_project" },
 ];

@@ -23,7 +23,7 @@ import { AUTH_STAND_IN, asRole, open, seed, U, withRollback, withSessions, type 
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_ACT_APPROVAL_STATES, GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
 import { wordingProblems } from "../e2e/support/wording";
@@ -83,6 +83,15 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
   it("an applied act's use states are god.ts's GOD_ACT_USE_STATES, in the order god_act_use_state() decides them (state audit of T-GOD02-08, M-1)", async () => {
     const def = (await q<{ d: string }>(`select pg_get_functiondef('god_act_use_state(god_acts)'::regprocedure) as d`))[0].d;
     expect([...def.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual([...GOD_ACT_USE_STATES]);
+  });
+  it("an act's approval states are god.ts's GOD_ACT_APPROVAL_STATES, in the order god_act_approval_state() decides them (review round 1, M-1)", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('god_act_approval_state(god_acts,uuid)'::regprocedure) as d`))[0].d;
+    expect([...def.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual([...GOD_ACT_APPROVAL_STATES]);
+    // god_act_awaits, the approval and the views read the same function
+    const awaits = (await q<{ d: string }>(`select pg_get_functiondef('god_act_awaits(god_acts,uuid)'::regprocedure) as d`))[0].d;
+    expect(awaits).toContain("god_act_approval_state(a, p_actor) = 'waits'");
+    const approveDef = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid)'::regprocedure) as d`))[0].d;
+    expect(approveDef).toContain("if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null");
   });
   it("the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes()", async () => {
     const rows = await q<{ code: string; sentence: string; undo: string }>(`select code, sentence, undo from god_rule_texts() order by code`);
@@ -464,15 +473,17 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
   it("an act whose holding changed waits for nobody: the screen offers no approval and My work lists it no more, as the approval makes it stale (state audit of T-GOD02-08, M-2)", async () => {
     await withRollback(db, async () => {
       const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
-      const waits = async () => ({ view: (await rpc("god_act_view", [r.act_id, holder])).can_approve as boolean,
-        myWork: ((await rpc("resume_view", [holder])).god_acts as { href: string }[]).some((i) => i.href === `/god/acts/${r.act_id}`) });
-      expect(await waits()).toEqual({ view: true, myWork: true });
+      const waits = async () => { const v = await rpc("god_act_view", [r.act_id, holder]); return { view: v.can_approve as boolean, state: v.approval_state as string,
+        myWork: ((await rpc("resume_view", [holder])).god_acts as { href: string }[]).some((i) => i.href === `/god/acts/${r.act_id}`) }; };
+      expect(await waits()).toEqual({ view: true, state: "waits", myWork: true });
+      expect((await rpc("god_act_view", [r.act_id, U.stephen])).approval_state).toBe("not_approver");   // S reads the act, but is not its approver
       await rpc("revoke_god", [holder, U.stephen, rid()]);
-      expect(await waits()).toEqual({ view: false, myWork: false });
+      expect(await waits()).toEqual({ view: false, state: "holding_changed", myWork: false });
       await rpc("grant_god", [holder, U.stephen, rid()]);                 // a new holding: still not the one the act was proposed under
-      expect(await waits()).toEqual({ view: false, myWork: false });
+      expect(await waits()).toEqual({ view: false, state: "holding_changed", myWork: false });
       expect((await rpc("god_act_view", [r.act_id, holder])).can_cancel).toBe(true);   // the holder can still cancel it
       expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale" });
+      expect((await rpc("god_act_view", [r.act_id, holder])).approval_state).toBe("not_proposed");
     });
   });
 
@@ -977,6 +988,9 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
     });
   });
   it("god_act_view gives each applied act's use state and used_at from god_act_use_state(), the one function use_god_act uses (state audit of T-GOD02-08, M-1)", async () => {
+    // use_god_act selects and updates by the same function
+    const useDef = (await q<{ d: string }>(`select pg_get_functiondef('use_god_act(uuid,text,text,text,uuid)'::regprocedure) as d`))[0].d;
+    expect(useDef.match(/god_act_use_state\(a\) = 'unused'/g)?.length).toBe(2);
     await withRollback(db, async () => {
       const view = async (act: string) => { const v = await rpc("god_act_view", [act, U.stephen]); return { use_state: v.use_state, used: v.used_at !== null }; };
       const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });

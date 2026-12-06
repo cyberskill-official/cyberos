@@ -271,12 +271,12 @@ describe("AC-99: a direction token's state, its revocation, and the acts that ca
       expect(p).toMatchObject({ state: "proposed" });
       // while the token is valid, S neither approves nor cancels an act it does not hold or direct
       expect(await refused(() => rpc("cancel_god_act", [p.act_id, U.stephen, rid()]))).toMatch(/^ERR_FORBIDDEN: \[god:not_act_party\]/);
-      expect(await rpc("god_act_view", [p.act_id, person])).toMatchObject({ direction_token_state: "valid", can_approve: true });
+      expect(await rpc("god_act_view", [p.act_id, person])).toMatchObject({ direction_token_state: "valid", can_approve: true, approval_state: "waits" });
       expect(await rpc("revoke_direction_token", [await tokenId(t), U.stephen, rid()])).toMatchObject({ status: "revoked" });   // S revokes it
       const before = await head();
       expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, person, rid()]))).toMatch(missing("revoked"));
       expect(await head()).toBe(before);
-      expect(await rpc("god_act_view", [p.act_id, person])).toMatchObject({ direction_token_state: "revoked", can_approve: false });
+      expect(await rpc("god_act_view", [p.act_id, person])).toMatchObject({ direction_token_state: "revoked", can_approve: false, approval_state: "token_not_valid" });
       expect(await rpc("god_act_view", [p.act_id, U.stephen])).toMatchObject({ can_cancel: true });
       expect(await rpc("cancel_god_act", [p.act_id, U.stephen, rid()])).toMatchObject({ status: "cancelled" });
       expect(await head()).toBe(before);

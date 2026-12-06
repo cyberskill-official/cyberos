@@ -401,6 +401,7 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     expect(ids).toContain("`Authorization: Bearer cyos_svc_...`");
     expect(code("domain/identities.ts")).toContain(`export const CREDENTIAL_PREFIX = "cyos_svc_";`);
     expect(code("domain/identities.ts")).toContain("[god:credential_expired]");
+    expect(ids).toContain("`god:credential_expired`");
     for (const c of ["god:not_owner", "god:standing_statement_missing", "god:identity_retired"]) {
       expect(ids + grants, c).toContain(`\`${c}\``);
       expect(snapshot, c).toContain(`[${c}]`);
@@ -408,6 +409,17 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     // only the organization owner registers an identity or rotates a credential (god:not_owner, never set aside)
     expect(snapshot).toContain("[god:not_owner] Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.");
     expect(snapshot).toContain("[god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement");
+  });
+
+  it("the six GOD controls of the Organization screen send one request id for each intent (state audit of T-GOD02-08, M-3)", () => {
+    const admin = code("app/admin/AdminActions.tsx");
+    const fn = (name: string) => { const i = admin.indexOf(`export function ${name}(`); expect(i, name).toBeGreaterThanOrEqual(0); return admin.slice(i, admin.indexOf("\nexport ", i + 1)); };
+    for (const name of ["IdentityRegister", "IdentityControls", "GodToggle"]) {
+      const f = fn(name);
+      expect(f, name).not.toContain("rid()");          // no request id made in the click: useAction's intent sender gives it
+      expect(f, name).not.toMatch(/run\(api\(/);       // a promise skips the intent sender
+      expect(f, name).toMatch(/run\(\{ url: /);
+    }
   });
 
   it("the approver's guide: the badge as the delivery screen shows it, and the entry it opens", () => {
@@ -423,12 +435,15 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
   it("the operator's guide: an act applied or used in a window names core:maintenance, and what can be lost to the restore (DEC-386, DEC-387)", () => {
     const title = "**Override acts and direction tokens during a maintenance window (REQ-GOD-05, REQ-GOD-09; DEC-386, DEC-387).**";
     const w = para(guide, title);
-    for (const s of ["every write is refused with `core:maintenance`", "Only an act that names `core:maintenance` is applied or used during a window",
+    for (const s of ["the application refuses every write with `core:maintenance`", "Only an act that names `core:maintenance` is applied or used during a window",
       "A restore can lose or overwrite the write of an act applied during a window", "A proposal, a cancellation, a direction token and a revocation made during a window can also be lost to the restore"])
       expect(w, s).toContain(s);
-    // the three places an act is applied or used refuse it in a window unless it names the maintenance rule: approval, an unattended
-    // identity's proposal (applied at once), and its use by a gate
-    expect(snapshot.match(/if (v_unattended and )?not \('core:maintenance' = any\((a\.rule_codes|v_codes)\)\) then perform maintenance_guard\(\); end if;/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    // the three places where an act is applied or used refuse it in a window unless it names the maintenance rule: the approval, the
+    // proposal of an identity that runs unattended (applied at once), and the use by a gate. Each function body is checked by name.
+    const body = (name: string) => { const m = new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`).exec(snapshot); expect(m, name).not.toBeNull(); return m![0]; };
+    expect(body("approve_god_act")).toContain("if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;");
+    expect(body("propose_god_act")).toContain("if v_unattended and not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
+    expect(body("use_god_act")).toContain("if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
     expect(snapshot).toContain("raise exception 'ERR_MAINTENANCE: [core:maintenance]");
     // section 6's recovery flag and section 7's recovery mode point to it
     const s6 = guide.slice(guide.indexOf("\n## 6."), guide.indexOf("\n## 7."));

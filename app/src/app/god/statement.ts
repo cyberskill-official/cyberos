@@ -1,7 +1,7 @@
 // The statement of the risks as the screen shows it (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, §13 "Statement of the risks"): the
 // text the database built and keeps, with its digest, read back from the server and split at the five declared headings
 // (god.ts GOD_STATEMENT_PARTS), never rebuilt or reworded here, so what the approver reads is what the digest names.
-import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActState, type GodActUseState } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActApprovalState, type GodActState, type GodActUseState } from "@/domain/god";
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
@@ -100,9 +100,9 @@ export function shownLines(title: StatementSection["title"] | null, lines: strin
 
 /** What the screen says of an act's state, the state as the server holds it (DEC-248 clause 4). */
 export const ACT_STATE_TEXT: Record<GodActState, string> = {
-  proposed: "Proposed: nothing has changed. It waits for its approver to approve the statement below, or to cancel it.",
+  proposed: "Proposed: nothing has changed. The act runs only when its approver approves the statement below.",
   applying: "Being applied now.",
-  applied: "Applied: the act ran and its entry is in the override record.",
+  applied: "Applied: its approver approved the statement, and its entry is in the override record.",
   cancelled: "Cancelled: nothing changed and no entry was added.",
   stale: "Stale: the holding, the subject or what the statement lists changed after the statement was made, so nothing changed and no entry was added. Propose the act again to approve a new statement.",
 };
@@ -113,5 +113,14 @@ export const ACT_USE_STATE_TEXT: Record<GodActUseState, string | null> = {
   used: "Used: the request that the act lets through came, and the act cannot be used again.",
   lapsed: "Not used, and its time to be used ended: propose the act again.",
   holding_changed: "Not used, and it cannot be used: its holder's override right changed after the approval. Propose the act again.",
+};
+/** What the screen says of a proposed act's approval state for the reader, from the server (review round 1, M-1). The states that
+ *  need no line say nothing: the token's state has its own line on the screen. */
+export const ACT_APPROVAL_STATE_TEXT: Record<GodActApprovalState, string | null> = {
+  not_proposed: null,
+  not_approver: null,
+  token_not_valid: null,
+  holding_changed: "Its holder's override right changed after the proposal, so nobody can approve it. Cancel it, or propose it again.",
+  waits: "It waits for your approval: approve the statement below, or cancel the act.",
 };
 export const isActState = (s: unknown): s is GodActState => typeof s === "string" && (GOD_ACT_STATES as readonly string[]).includes(s);
