@@ -62,7 +62,9 @@ const identity = async (actor = U.stephen) => (await one<{ r: { identity_id: str
   [`agent-${randomUUID().slice(0, 8)}`, actor, (randomUUID() + randomUUID()).replace(/-/g, ""), randomUUID()])).r.identity_id;   // a fresh credential fingerprint each
 
 describe("the core's new rule codes are declared and asked of god_set_aside (DEC-385 S3; T-GOD02-04b)", () => {
-  const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance"].includes(c));
+  // the status-form codes of T-GOD02-04c (DEC-398): tests/god_set_aside_sdd.test.ts
+  const statusForm = ["admission_not_current", "member_keys_not_allowed", "not_key_owner", "person_is_approver", "person_is_evidence_reviewer", "recovery_replaced"];
+  const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance", ...statusForm].includes(c));
   it("each is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
     expect(added.sort()).toEqual(["answerable_not_admitted", "catalog_entry_incomplete", "conditions_not_confirmed", "estimate_not_cloud",
       "evaluation_missing", "identity_retired", "member_keys_cloud_only", "not_project_reader", "range_ended_once", "record_immutable",
@@ -351,8 +353,8 @@ describe("review round 2: the rule codes of set_member_keys, remove_provider_key
     await run(async () => { expect((await members()).status).not.toBe("refused"); }, [["core:not_owner"], "profiles", p]);
     const remove = () => status(`select remove_provider_key($1, 'organization', null, 'removed_by_owner', $2, $3) as r`, [p, U.pending, randomUUID()]);
     await refusedAlwaysStatus("core:not_admitted", "profiles", p, remove);
-    // not admitted set aside, the owner check still applies (uncoded, T-GOD02-04c)
-    await run(async () => { expect(await remove()).toEqual({ status: "refused", reason: "not_owner" }); }, [["core:not_admitted"], "profiles", p]);
+    // not admitted set aside, the owner check still applies, with its own code (T-GOD02-04c)
+    await run(async () => { expect(await remove()).toEqual({ status: "refused", reason: "core:not_key_owner" }); }, [["core:not_admitted"], "profiles", p]);
   });
   it("every god_set_aside call in an operation's function passes that operation's subject (review round 2, L-a)", () => {
     const snapshot = readFileSync(join(__dirname, "..", "supabase/schema.snapshot.sql"), "utf8");

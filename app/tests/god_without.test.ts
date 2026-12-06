@@ -277,7 +277,7 @@ describe("an override is a GOD act with the statement (REQ-J05-04; T-GOD02-04a r
       const c = await overrideCase();
       const r = await c.propose(["core:not_owner"], "core:not_owner");   // a declared rule code, so the proposal stands
       expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, c.p, rid()])))
-        .toBe("ERR_UNPROCESSABLE: rule core:not_owner is not an overridable process rule (C-32); integrity rules can never be overridden");
+        .toBe("ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: rule core:not_owner is not an overridable process rule (C-32); integrity rules can never be overridden");
       expect(await actState(r.act_id)).toBe("proposed");
       expect(await c.overrides()).toBe(0);
     });

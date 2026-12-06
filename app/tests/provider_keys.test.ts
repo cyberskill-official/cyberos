@@ -89,8 +89,8 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
       expect(await save(p, KEY, U.demo)).toEqual({ status: "refused", reason: "core:not_owner" });
       for (const who of [U.pending, randomUUID()]) expect(await save(p, KEY, who)).toEqual({ status: "refused", reason: "core:not_admitted" });
       await save(p);
-      // the removal: an actor not admitted answers core:not_admitted (0147, M3); an admitted person not the key's owner keeps not_owner
-      for (const [who, reason] of [[U.demo, "not_owner"], [U.pending, "core:not_admitted"]]) expect(await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: who, requestId: randomUUID() }, KEKS))
+      // the removal: an actor not admitted answers core:not_admitted (0147, M3); an admitted person not the key's owner is core:not_key_owner (T-GOD02-04c)
+      for (const [who, reason] of [[U.demo, "core:not_key_owner"], [U.pending, "core:not_admitted"]]) expect(await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: who, requestId: randomUUID() }, KEKS))
         .toEqual({ status: "refused", reason });
       expect([await count("provider_keys"), await count("provider_key_events")]).toEqual([1, 1]);
     });
@@ -98,7 +98,7 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
   it("while member keys are not allowed for a profile, a member's save is refused member_keys_not_allowed and nothing is stored", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await cloud();
-      for (const who of [U.demo, U.stephen]) expect(await save(p, KEY, who, "member")).toEqual({ status: "refused", reason: "member_keys_not_allowed" });
+      for (const who of [U.demo, U.stephen]) expect(await save(p, KEY, who, "member")).toEqual({ status: "refused", reason: "core:member_keys_not_allowed" });
       expect([await count("provider_keys"), await count("provider_key_events"), await count(`request_log where operation = 'save_provider_key'`)]).toEqual([0, 0, 0]);
     });
   });
@@ -109,8 +109,8 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
       await db.query(`insert into provider_keys (id, profile_id, owner_kind, owner_user, provider, state, ciphertext, nonce, kek_version, saved_by)
                       values ($1, $2, 'member', $3, 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $3)`, [randomUUID(), p, U.demo]);
       const rm = (actorId: string, cause: "removed_by_owner" | "removed_by_s") => removeKey(client(), { profileId: p, ownerKind: "member", ownerUser: U.demo, cause, actorId, requestId: randomUUID() }, KEKS);
-      expect(await rm(U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });
-      expect(await rm(U.outsider, "removed_by_s")).toEqual({ status: "refused", reason: "not_owner" });
+      expect(await rm(U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "core:not_key_owner" });
+      expect(await rm(U.outsider, "removed_by_s")).toEqual({ status: "refused", reason: "core:not_key_owner" });
       expect(await rm(U.stephen, "removed_by_s")).toMatchObject({ status: "removed" });
       expect((await events()).at(-1)).toMatchObject({ owner_kind: "member", owner_user: U.demo, actor_id: U.stephen, event: "removed", cause: "removed_by_s" });
     });

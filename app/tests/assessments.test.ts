@@ -121,9 +121,9 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
 
   it("refused: a declared contributor, the submitter of that delivery, the approver, another member, a non-member; recorded: the evidence reviewer", async () => {
     const byDemo = await submitAs(U.demo, [U.demo]);
-    await expect(assessOn(byDemo, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: only the project's evidence reviewer/);      // contributor and submitter, not E
-    await expect(assessOn(byDemo, U.stephen)).rejects.toThrow(/ERR_FORBIDDEN: only the project's evidence reviewer/);   // the approver
-    await expect(assessOn(byDemo, R2)).rejects.toThrow(/ERR_FORBIDDEN: only the project's evidence reviewer/);          // another member
+    await expect(assessOn(byDemo, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )only the project's evidence reviewer/);      // contributor and submitter, not E
+    await expect(assessOn(byDemo, U.stephen)).rejects.toThrow(/ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )only the project's evidence reviewer/);   // the approver
+    await expect(assessOn(byDemo, R2)).rejects.toThrow(/ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )only the project's evidence reviewer/);          // another member
     await expect(assessOn(byDemo, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);                                        // a non-member
     const ok = await assessOn(byDemo, R);
     expect(ok).toMatchObject({ status: "assessed", version: 1 });

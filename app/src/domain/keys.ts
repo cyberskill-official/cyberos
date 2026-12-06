@@ -26,11 +26,13 @@ export const KEY_EVENTS = ["saved", "replaced", "removed", "marked_invalid"] as 
  *  operator's reset when the key-encryption key is lost. */
 export const REMOVAL_CAUSES = ["removed_by_owner", "withdrawn", "admission_ended", "removed_by_s", "restored", "kek_unavailable"] as const;
 export type RemovalCause = (typeof REMOVAL_CAUSES)[number];
-/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `not_owner` is remove_provider_key's for
- *  an admitted person who is not the key's owner; a save or a removal refused for an actor not admitted, the organization's key
- *  saved by anyone but S, and S's member-key permission refused to anyone but S answer the core codes instead (`core:not_admitted`,
- *  `core:not_owner`; migration 0147, review round 1, M3), which keyAnswer answers as the raised form is. */
-export const KEY_REFUSALS = ["member_keys_not_allowed", "key_unavailable", "key_invalid", "not_owner"] as const;
+/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `core:not_key_owner` is
+ *  remove_provider_key's for an admitted person who is not the key's owner, and `core:member_keys_not_allowed` save_provider_key's;
+ *  a GOD act may set each aside (T-GOD02-04c, DEC-398). `key_unavailable` (no key-encryption key configured) is answered here,
+ *  before the database. A save or a removal refused for an actor not admitted, the organization's key saved by anyone but S, and
+ *  S's member-key permission refused to anyone but S answer `core:not_admitted` and `core:not_owner` (migration 0147, review round
+ *  1, M3), which keyAnswer answers as the raised form is. */
+export const KEY_REFUSALS = ["core:member_keys_not_allowed", "key_unavailable", "key_invalid", "core:not_key_owner"] as const;
 export type KeyRefusal = (typeof KEY_REFUSALS)[number];
 /** The reasons a request on a cloud profile is refused for its key or requester (REQ-KEY-06), among inference_jobs' refusal reasons
  *  (inference.ts REFUSAL_REASONS imports them). */
@@ -136,9 +138,9 @@ export async function decryptForSend(db: SupabaseClient, keyId: string, keks: Pr
 // ---------- the routes' side (T-KEYS01-02, -03) ----------
 
 /** The HTTP status of each refusal code; the body names the code (DEC-248 clause 4). */
-export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { not_owner: 403, member_keys_not_allowed: 403, key_invalid: 409, key_unavailable: 503 };
+export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { "core:not_key_owner": 403, "core:member_keys_not_allowed": 403, key_invalid: 409, key_unavailable: 503 };
 /** A key action's answer: the refusal with its code and status, else the state and time with 200. Never a key. */
-export const keyAnswer = (r: { status: string; reason?: unknown }) => r.status === "refused" && coreReasonCode(r.reason)
+export const keyAnswer = (r: { status: string; reason?: unknown }) => r.status === "refused" && (r.reason === "core:not_admitted" || r.reason === "core:not_owner")
   ? NextResponse.json({ ...r, ...coreRefusalAnswer(coreReasonCode(r.reason)!) }, { status: 403, headers: { "cache-control": "no-store" } })
   : r.status === "refused"
   ? NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason as KeyRefusal] }, { status: KEY_REFUSAL_STATUS[r.reason as KeyRefusal] ?? 403, headers: { "cache-control": "no-store" } })
@@ -176,8 +178,8 @@ export const CAUSE_TEXT: Record<RemovalCause, string> = {
 };
 /** Plain words for each refusal code. */
 export const REFUSAL_TEXT: Record<KeyRefusal, string> = {
-  not_owner: "only the key's owner can do this (the organization owner for the organization's key)",
-  member_keys_not_allowed: "the organization owner does not allow members' own keys for this profile",
+  "core:not_key_owner": "only the key's owner can do this (the organization owner for the organization's key)",
+  "core:member_keys_not_allowed": "the organization owner does not allow members' own keys for this profile",
   key_unavailable: "AI keys are unavailable in this installation (the operator has not configured key encryption)",
   key_invalid: "the provider did not accept this key; replace or remove it",
 };

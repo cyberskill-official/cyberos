@@ -66,7 +66,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!isMaintenance(e)) console.error("auth/shell/finish: issue failed:", (e as Error).message);
     return c.auth.withCookies(refusal(origin, isMaintenance(e) ? "maintenance" : "unavailable"));
   }
-  if (issued.status !== "issued") return c.auth.withCookies(refusal(origin, issued.reason));
+  if (issued.status !== "issued") return c.auth.withCookies(refusal(origin, "no-user-row"));   // core:user_row_missing, its only refusal
   // the sign-in made in this browser for the hand-over ends here (REQ-APP-03); the shell starts its own session at the exchange
   await c.auth.supabase.auth.signOut({ scope: "local" });
   c.auth.clearLastUse();

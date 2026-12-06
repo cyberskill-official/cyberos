@@ -128,7 +128,7 @@ describe("installation settings (ADR-009 Decision 4: readable by no client role)
       }, { sub: U.stephen });
     await asRole(db, "service_role", async () => {
       expect((await db.query<{ r: Json }>(call("first_owner", [randomUUID(), randomUUID()]), [randomUUID(), randomUUID()])).rows[0].r)
-        .toEqual({ status: "refused", reason: "not-configured" });
+        .toEqual({ status: "refused", reason: "core:owner_email_not_configured" });
     });
   });
 
@@ -146,16 +146,16 @@ describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
   it("another email, an unverified email, an AI or service identity, a person without a users row", async () => {
     try {
       const before = await recorded();
-      expect(await firstOwner(await person("someone.else@first-owner.example.test"))).toEqual({ status: "refused", reason: "other-email" });
-      expect(await firstOwner(await person(await ownerEmail("owner@first-owner.example.test"), { verified: false }))).toEqual({ status: "refused", reason: "unverified" });
+      expect(await firstOwner(await person("someone.else@first-owner.example.test"))).toEqual({ status: "refused", reason: "god:not_owner", cause: "other-email" });
+      expect(await firstOwner(await person(await ownerEmail("owner@first-owner.example.test"), { verified: false }))).toEqual({ status: "refused", reason: "god:not_owner", cause: "unverified" });
       // an AI or service identity: a principal with no human sign-in (no auth user), an anonymous auth user, a non-user auth role
-      expect(await firstOwner(await person("owner@first-owner.example.test", { authRow: false, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+      expect(await firstOwner(await person("owner@first-owner.example.test", { authRow: false, usersRow: false }))).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-a-person" });
       const svc = randomUUID(); ids.push(svc);
       await db.query(`insert into users (id, email) values ($1, 'agent@first-owner.example.test')`, [svc]);   // a users row with no auth identity
-      expect(await firstOwner(svc)).toEqual({ status: "refused", reason: "not-a-person" });
-      expect(await firstOwner(await person(await ownerEmail("OWNER@first-owner.example.test"), { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-      expect(await firstOwner(await person(await ownerEmail("Owner@first-owner.Example.test"), { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-      expect(await firstOwner(await person(await ownerEmail("owner@first-owner.EXAMPLE.test"), { usersRow: false }))).toEqual({ status: "refused", reason: "no-user-row" });
+      expect(await firstOwner(svc)).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-a-person" });
+      expect(await firstOwner(await person(await ownerEmail("OWNER@first-owner.example.test"), { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-a-person" });
+      expect(await firstOwner(await person(await ownerEmail("Owner@first-owner.Example.test"), { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-a-person" });
+      expect(await firstOwner(await person(await ownerEmail("owner@first-owner.EXAMPLE.test"), { usersRow: false }))).toEqual({ status: "refused", reason: "core:user_row_missing" });
       expect(await recorded()).toEqual(before);
     } finally { await restoreOwner(); }
   });
@@ -181,7 +181,7 @@ describe("AC-65 an owner recovery is refused where no S has ever existed", () =>
     expect(await count(`org_admins`)).toBe(0);
     const before = { ...(await recorded()), settings: (await db.query(`select * from installation_settings`)).rows };
     expect(await rpc("start_owner_recovery", ["new.owner@first-owner.example.test", "Operator", "The owner left", randomUUID()]))
-      .toEqual({ status: "refused", reason: "never-owned" });
+      .toEqual({ status: "refused", reason: "core:never_owned" });
     expect({ ...(await recorded()), settings: (await db.query(`select * from installation_settings`)).rows }).toEqual(before);
   });
 });
@@ -192,11 +192,11 @@ describe("existing installations (CyberSkill's main and pilot already have an S)
       await seed(db);   // Stephen is S, as on main and pilot since the SQL-editor bootstrap
       const p = await person("first.owner@first-owner.example.test");
       const before = await recorded();
-      expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
+      expect(await firstOwner(p)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       await db.exec("savepoint refused");   // the refusal aborts the transaction up to here
       await expect(setEmail("first.owner@first-owner.example.test")).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act\./);
       await db.exec("rollback to savepoint refused");
-      expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
+      expect(await firstOwner(p)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
     });
   });
@@ -221,7 +221,7 @@ describe("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
       const a = await person("oWner@first-owner.example.test"); const b = await person("owNer@first-owner.example.test");
       const rs = await Promise.all([firstOwner(a), firstOwner(a), firstOwner(b)]);
       expect(rs.filter((r) => r.status === "admitted")).toHaveLength(1);
-      expect(rs.filter((r) => r.status === "refused").map((r) => r.reason)).toEqual(["closed", "closed"]);
+      expect(rs.filter((r) => r.status === "refused").map((r) => [r.reason, r.cause])).toEqual([["god:not_owner", "closed"], ["god:not_owner", "closed"]]);
       expect(await count(`org_admins where effective_to is null`)).toBe(1);
       expect(await count(`installation_decisions`)).toBe(1);
     });
@@ -233,14 +233,14 @@ describe("PR #364 review: the configured email and the provider's verification",
     await withRollback(db, async () => {
       await db.query(`delete from installation_settings`);
       const a = await person("OWNEr@first-owner.example.test");
-      expect(await rpc("first_owner", [a, randomUUID(), null])).toEqual({ status: "refused", reason: "not-configured" });
+      expect(await rpc("first_owner", [a, randomUUID(), null])).toEqual({ status: "refused", reason: "core:owner_email_not_configured" });
       expect(await rpc("first_owner", [a, randomUUID(), " Owner@first-owner.Example.test "])).toMatchObject({ status: "admitted", user_id: a });
     });
     await withRollback(db, async () => {
       await setEmail("owner@first-owner.example.test");
       const before = await recorded();
       const a = await person("OWNeR@first-owner.example.test");
-      expect(await rpc("first_owner", [a, randomUUID(), "someone.else@first-owner.example.test"])).toEqual({ status: "refused", reason: "misconfigured" });
+      expect(await rpc("first_owner", [a, randomUUID(), "someone.else@first-owner.example.test"])).toEqual({ status: "refused", reason: "core:owner_email_misconfigured" });
       expect(await recorded()).toEqual(before);
     });
   });
@@ -252,7 +252,7 @@ describe("PR #364 review: the configured email and the provider's verification",
       const linked = await person("OWNER@first-owner.Example.test");
       await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'email')`,
         [`e-${linked}`, linked, JSON.stringify({ email: "owner@first-owner.example.test", email_verified: true })]);
-      expect(await firstOwner(linked)).toEqual({ status: "refused", reason: "other-identity" });
+      expect(await firstOwner(linked)).toEqual({ status: "refused", reason: "god:not_owner", cause: "other-identity" });
       expect(await recorded()).toEqual(before);
     });
   });
@@ -263,7 +263,7 @@ describe("PR #364 review: the configured email and the provider's verification",
       const before = await recorded();
       const withPassword = await person("pw-owner@first-owner.example.test");
       await db.query(`update auth.users set encrypted_password = $2 where id = $1`, [withPassword, "$2a$10$" + "x".repeat(53)]);
-      expect(await firstOwner(withPassword)).toEqual({ status: "refused", reason: "other-identity" });
+      expect(await firstOwner(withPassword)).toEqual({ status: "refused", reason: "god:not_owner", cause: "other-identity" });
       expect(await recorded()).toEqual(before);
       await db.query(`update auth.users set encrypted_password = '' where id = $1`, [withPassword]);   // a Google-only account keeps it empty
       expect((await firstOwner(withPassword)).status).toBe("admitted");
@@ -277,7 +277,7 @@ describe("PR #364 review: the configured email and the provider's verification",
       expect(await count(`org_admins where effective_to is null`)).toBe(0);
       expect(await count(`installation_decisions`)).toBe(0);
       const before = await recorded();
-      expect(await firstOwner(await person("OWner@first-owner.Example.test"))).toEqual({ status: "refused", reason: "closed" });
+      expect(await firstOwner(await person("OWner@first-owner.Example.test"))).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
     });
   });
@@ -287,9 +287,9 @@ describe("PR #364 review: the configured email and the provider's verification",
       await setEmail("owner@first-owner.example.test");
       const before = await recorded();
       const changed = await person("OWnER@first-owner.example.test", { identityEmail: "someone.else@first-owner.example.test" });   // updateUser({ email })
-      expect(await firstOwner(changed)).toEqual({ status: "refused", reason: "unverified" });
+      expect(await firstOwner(changed)).toEqual({ status: "refused", reason: "god:not_owner", cause: "unverified" });
       const noIdentity = await person(await ownerEmail("OwNER@first-owner.example.test"), { identity: false });
-      expect(await firstOwner(noIdentity)).toEqual({ status: "refused", reason: "unverified" });
+      expect(await firstOwner(noIdentity)).toEqual({ status: "refused", reason: "god:not_owner", cause: "unverified" });
       expect(await recorded()).toEqual({ ...before, logged: before.logged });
     });
   });
@@ -325,9 +325,9 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
 
   it("any later attempt is refused and records nothing: the same person, another verified sign-in of the configured email", async () => {
     const before = await recorded();
-    expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "closed" });
+    expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
     // a second account with the configured email exists only on PGlite: hosted Supabase Auth keeps one account per email
-    if (!REMOTE) expect(await firstOwner(await person("OWNER@first-owner.example.test"))).toEqual({ status: "refused", reason: "closed" });
+    if (!REMOTE) expect(await firstOwner(await person("OWNER@first-owner.example.test"))).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
     expect(await recorded()).toEqual(before);
   });
 
@@ -341,7 +341,7 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
     try {
       expect(await rpc("is_org_admin", [owner])).toBe(false);
       const before = await recorded();
-      expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "closed" });
+      expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
       expect(await recorded()).toEqual(before);
     } finally { await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [owner]); }
   });
@@ -466,7 +466,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       );
       const before = await world();
       expect(await raised(() => handOver(heir, other)), "a non-S").toMatch(HANDOVER_NOT_OWNER);
-      for (const [what, to, reason] of cases) expect(await handOver(to, s), what).toEqual({ status: "refused", reason });
+      for (const [what, to, cause] of cases) expect(await handOver(to, s), what).toEqual({ status: "refused", reason: "god:not_owner", cause });
       expect(await world()).toEqual(before);
     });
   });
@@ -532,7 +532,7 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
     await withRollback(db, async () => {
       const [s] = await currentOwner();
       const before = await world();
-      expect(await rpc("move_org_admin", [s, "handover", s, randomUUID()])).toEqual({ status: "refused", reason: "already-owner" });
+      expect(await rpc("move_org_admin", [s, "handover", s, randomUUID()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "already-owner" });
       expect(await world()).toEqual(before);
     });
   });
@@ -673,10 +673,10 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       const ownerEmail = (await db.query<{ email: string }>(`select email from users where id = $1`, [s])).rows[0].email;
       const before = await world();
       for (const bad of ["", "   ", "no-at-sign", "two@@first-owner.example.test", "a@b", "a b@first-owner.example.test", `${"x".repeat(320)}@first-owner.example.test`])
-        expect(await start(bad), bad).toEqual({ status: "refused", reason: "malformed-email" });
-      for (const op of ["", "   ", "x".repeat(201)]) expect(await start(unique("x"), op)).toEqual({ status: "refused", reason: "malformed-operator" });
-      for (const why of ["", "  ", "x".repeat(1001)]) expect(await start(unique("x"), "Op", why)).toEqual({ status: "refused", reason: "malformed-reason" });
-      expect(await start(` ${ownerEmail.toUpperCase()} `)).toEqual({ status: "refused", reason: "current-owner" });
+        expect(await start(bad), bad).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-email" });
+      for (const op of ["", "   ", "x".repeat(201)]) expect(await start(unique("x"), op)).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-operator" });
+      for (const why of ["", "  ", "x".repeat(1001)]) expect(await start(unique("x"), "Op", why)).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-reason" });
+      expect(await start(` ${ownerEmail.toUpperCase()} `)).toEqual({ status: "refused", reason: "god:not_owner", cause: "current-owner" });
       expect(await world()).toEqual(before);
     });
   });
@@ -688,7 +688,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       expect((await db.query(`update auth.users set email = $2 where id = $1 returning id`, [s, present])).rows).toHaveLength(1);
       expect((await db.query<{ email: string }>(`select email from users where id = $1`, [s])).rows[0].email).not.toBe(present);
       const before = await world();
-      expect(await start(` ${present.toUpperCase()} `)).toEqual({ status: "refused", reason: "current-owner" });
+      expect(await start(` ${present.toUpperCase()} `)).toEqual({ status: "refused", reason: "god:not_owner", cause: "current-owner" });
       expect(await world()).toEqual(before);
     });
   });
@@ -726,7 +726,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
         expect(await recover(heir)).toEqual({ status: "nothing" });
         expect(await recover(s)).toEqual({ status: "nothing" });
         expect(await recover(heir, req)).toEqual(r);
-        expect(await firstOwner(heir)).toEqual({ status: "refused", reason: "closed" });
+        expect(await firstOwner(heir)).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
         expect(await rpc("is_admitted", [s])).toBe(true);
         const { logged: _l, decisions: _d, ...rest } = await world(); const { logged: _l2, decisions: _d2, ...restAfter } = after;
         expect(rest).toEqual(restAfter);
@@ -781,7 +781,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
     await withRollback(db, async () => {
       const [s] = await currentOwner();
       const heir = await signedIn("heir"); const member = await signedIn("member", { admitted: true });
-      expect(await cancel(s)).toEqual({ status: "refused", reason: "none" });
+      expect(await cancel(s)).toEqual({ status: "refused", reason: "core:record_missing" });
       const email = await emailOf(heir);
       const started = await start(email);
       const before = await world();
@@ -797,7 +797,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       expect(await pending()).toMatchObject({ email: null });
       expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: false });
       expect(await recover(heir)).toEqual({ status: "nothing" });
-      expect(await cancel(s)).toEqual({ status: "refused", reason: "none" });
+      expect(await cancel(s)).toEqual({ status: "refused", reason: "core:record_missing" });
       expect(await cancel(s, started.decision_id, req)).toEqual(r);   // a retry of the same request replays the answer
       const { logged: _l, ...a } = after; const { logged: _l2, ...b } = await world(); expect(b).toEqual(a);
     });
@@ -808,8 +808,8 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       const [s] = await currentOwner();
       const shown = await start(unique("shown")); const now = await start(unique("now"));
       const before = await world();
-      expect(await cancel(s, shown.decision_id)).toEqual({ status: "refused", reason: "replaced" });
-      expect(await cancel(s, null)).toEqual({ status: "refused", reason: "replaced" });   // naming none is not naming this one
+      expect(await cancel(s, shown.decision_id)).toEqual({ status: "refused", reason: "core:recovery_replaced" });
+      expect(await cancel(s, null)).toEqual({ status: "refused", reason: "core:recovery_replaced" });   // naming none is not naming this one
       expect(await world()).toEqual(before);
       expect(await pending()).toMatchObject({ decision_id: now.decision_id });
       expect(await cancel(s, now.decision_id)).toMatchObject({ status: "cancelled" });
@@ -845,7 +845,7 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       expect(await rpc("owner_recovery_status", [])).toEqual({ pending: false });
       const before = await world();
       expect(await recover(heir)).toEqual({ status: "nothing" });
-      expect(await cancel(s)).toEqual({ status: "refused", reason: "lapsed" });
+      expect(await cancel(s)).toEqual({ status: "refused", reason: "core:recovery_lapsed" });
       expect(await world()).toEqual(before);
       expect(await currentOwner()).toEqual([s]);
     });
@@ -935,7 +935,7 @@ describe("AC-DIST-08 two concurrent first sign-ins on real Postgres (two connect
         await new Promise((r) => setTimeout(r, 50));
       }
       await sa.query("commit");
-      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "closed" });
+      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
     });
     expect(await count(`org_admins where effective_to is null`)).toBe(1);
     expect(await count(`installation_decisions`)).toBe(1);
@@ -948,7 +948,7 @@ describe("AC-DIST-08 two concurrent first sign-ins on real Postgres (two connect
         const rs = await Promise.all(sessions.map(async (s) =>
           (await s.query<{ r: Json }>(call("first_owner", [a, randomUUID()]), [a, randomUUID()])).rows[0].r));
         expect(rs.filter((r) => r.status === "admitted"), `round ${round}`).toHaveLength(1);
-        expect(rs.filter((r) => r.status === "refused"), `round ${round}`).toEqual([{ status: "refused", reason: "closed" }]);
+        expect(rs.filter((r) => r.status === "refused"), `round ${round}`).toEqual([{ status: "refused", reason: "god:not_owner", cause: "closed" }]);
       });
       expect(await count(`org_admins where effective_to is null`)).toBe(1);
       expect(await count(`installation_decisions`)).toBe(1);

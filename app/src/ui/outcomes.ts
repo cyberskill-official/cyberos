@@ -7,8 +7,10 @@ import { refusal } from "@/ui/refusal";
 // ---------- AI unavailable states (F-055) ----------
 export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
 
-/** The reason sentence for a refused AI request. */
+/** The reason sentence for a refused AI request: a job's stored reason, or the code a new request's answer names (sdd:ai_paused,
+ *  sdd:allowance_cap, sdd:profile_unavailable; T-GOD02-04c). */
 export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
+  reason = reason === "sdd:ai_paused" ? "paused" : reason === "sdd:allowance_cap" ? "cap" : reason === "sdd:profile_unavailable" ? "profile_unavailable" : reason;
   if (reason === "paused") return `AI assistance is paused by the project's approver${pausedReason ? `: ${pausedReason}` : " (no reason given)"}`;
   if (reason === "cap") return "the shared allowance cap would be exceeded";
   if (reason === "profile_unavailable") return "no enabled profile is eligible for this project";

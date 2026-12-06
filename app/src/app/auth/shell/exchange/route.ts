@@ -6,7 +6,7 @@
 // of REQ-SEC-01 and a redirect to /. A post from another site is refused before anything is read.
 import { NextResponse } from "next/server";
 import { authClient, bindingOf, transitionClient } from "@/db/server";
-import { challengeOf, codeHash, crossSite, isMaintenance, takeHandover, wellFormed, type ShellRefusal } from "@/domain/shellHandover";
+import { SHELL_REFUSAL_CODES, challengeOf, codeHash, crossSite, isMaintenance, takeHandover, wellFormed, type ShellRefusal } from "@/domain/shellHandover";
 
 export async function POST(req: Request): Promise<Response> {
   const { supabase, origin, withCookies, markUsed } = authClient(req);
@@ -28,7 +28,7 @@ export async function POST(req: Request): Promise<Response> {
     if (isMaintenance(e)) return refuse("maintenance");
     console.error("auth/shell/exchange: take failed:", (e as Error).message); return refuse("failed");
   }
-  if (taken.status !== "taken") return refuse(taken.reason);
+  if (taken.status !== "taken") return refuse(SHELL_REFUSAL_CODES[taken.reason]);
 
   // the code is used from here on; a failure below needs a new sign-in from the shell (fails closed)
   const { data: found } = await service.auth.admin.getUserById(taken.user_id);

@@ -31,19 +31,24 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 export const IN_FLIGHT_STATUSES = ["queued", "claimed"] as const satisfies readonly JobStatus[];
 export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable", ...REQUEST_KEY_REFUSALS] as const;   // the key reasons: REQ-KEY-06, 0113
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
+/** The code a refusal answers for each stored reason (T-GOD02-04c, DEC-403; the SQL's inference_refusal_code, tested equal). The
+ *  stored refusal_reason keeps its value; a call that refuses answers the code. sdd:requester_not_member is on the never list. */
+export const INFERENCE_REFUSAL_CODES = { cap: "sdd:allowance_cap", paused: "sdd:ai_paused", profile_unavailable: "sdd:profile_unavailable",
+  key_unavailable: "sdd:key_unavailable", key_invalid: "sdd:key_invalid", requester_not_member: "sdd:requester_not_member" } as const satisfies Record<RefusalReason, string>;
+export type InferenceRefusalCode = (typeof INFERENCE_REFUSAL_CODES)[RefusalReason];
 
 export type InferenceRequestResult = {
-  status: "queued" | "refused"; reason: RefusalReason | null; job_id: string;
+  status: "queued" | "refused"; reason: InferenceRefusalCode | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
   allowance: { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string };
-  /** The pause reason in force when a 'paused' refusal was made, else null (0109); absent from a response logged before 0109. */
+  /** The pause reason in force when a sdd:ai_paused refusal was made, else null (0109); absent from a response logged before 0109. */
   paused_reason?: string | null;
 };
 export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: string; profileId: string | null; operation: string; promptVersion: string; actorId: string; requestId: string }) =>
   call<InferenceRequestResult>(db, "create_inference_request", { p_conversation: a.conversationId, p_profile: a.profileId, p_operation: a.operation, p_prompt_version: a.promptVersion, p_actor: a.actorId, p_request_id: a.requestId });
 
 /** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). */
-export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "cap" ? 402 : 423);
+export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "sdd:allowance_cap" ? 402 : 423);
 
 /** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or
  *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. A claim's holder is a

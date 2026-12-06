@@ -136,7 +136,7 @@ describe("cancel and one request in flight (REQ-AI-09, REQ-AI-10)", () => {
     const conv = await newConv();
     await rpc("set_ai_pause", [project, true, "budget review", U.stephen, randomUUID()]);
     try {
-      expect(await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).toMatchObject({ status: "refused", reason: "paused", paused_reason: "budget review" });
+      expect(await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).toMatchObject({ status: "refused", reason: "sdd:ai_paused", paused_reason: "budget review" });
     } finally { await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]); }
     const q = await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()]);
     expect(q).toMatchObject({ status: "queued", paused_reason: null }); expect(q).toHaveProperty("paused_reason");
@@ -179,10 +179,10 @@ describe("a pause reaches requests under way (REQ-AI-13, AC-57)", () => {
     await rpc("set_ai_pause", [project, true, "budget review", U.stephen, randomUUID()]);
     expect(await ended(c)).toMatchObject({ status: "refused", refusal_reason: "paused" });                 // in the same change
     expect(await reservation(c)).toEqual(["released"]);
-    expect(await view(c)).toMatchObject({ status: "refused", state: "refused", reason: "paused" });
+    expect(await view(c)).toMatchObject({ status: "refused", state: "refused", reason: "paused" });   // the view shows the stored reason
     const key = randomUUID();
     const r = await rpc("connector_result", [TOK, a, ca.claim_id, JSON.stringify({ proposal: { intent: "x" }, observed: T1 }), key]);
-    expect(r).toEqual({ status: "refused", job_id: a, reason: "paused", proposed: false });
+    expect(r).toEqual({ status: "refused", job_id: a, reason: "sdd:ai_paused", proposed: false });
     expect(await rpc("connector_result", [TOK, a, ca.claim_id, JSON.stringify({ proposal: { intent: "x" }, observed: T1 }), key])).toEqual(r);   // replayed, not re-run
     expect(await ended(a)).toEqual({ status: "refused", refusal_reason: "paused", result_proposal_id: null, proposals: 0 });
     expect((await db.query(`select completed_at from inference_jobs where id = $1 and completed_at is not null`, [a])).rows).toHaveLength(1);   // ended now, as connector_fail does
@@ -210,7 +210,7 @@ describe("a pause reaches requests under way (REQ-AI-13, AC-57)", () => {
     expect(await ended(c)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable" });
     expect(await reservation(c)).toEqual(["released"]);
     expect((await row(other)).status).toBe("queued");                                                     // another profile's request is untouched
-    expect(await result(a, ca.claim_id)).toEqual({ status: "refused", job_id: a, reason: "profile_unavailable", proposed: false });
+    expect(await result(a, ca.claim_id)).toEqual({ status: "refused", job_id: a, reason: "sdd:profile_unavailable", proposed: false });
     expect(await ended(a)).toEqual({ status: "refused", refusal_reason: "profile_unavailable", result_proposal_id: null, proposals: 0 });
     expect(await reservation(a)).toEqual(["released"]);
     expect(await fail(TOK3, b, cb.claim_id)).toMatchObject({ status: "failed" });

@@ -170,11 +170,11 @@ describe.each([
     const shown = (r: { status: number; body: unknown }) => refusalSentence({ ok: false, status: r.status, data: r.body });
     const kept = "That person is the current approver of a project; appoint a replacement first, so no project is left without one.";
     const on = await end();
-    expect(on).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
+    expect(on).toMatchObject({ status: 409, body: { status: "refused", reason: "core:person_is_approver" } });
     expect(shown(on)).toBe(kept);
     await setState("sdd", "off");
     const off = await end();
-    expect(off).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
+    expect(off).toMatchObject({ status: 409, body: { status: "refused", reason: "core:person_is_approver" } });
     expect(off.body.message).toBe("That person is the current approver of a project; switch SDD on, on the Organization screen's Modules tab, then appoint a replacement");
     expect(shown(off)).toBe(`${off.body.message}.`);
     // SDD's state unread by the route (its module_state read fails): not on (shownState, the declared fallback; T-MOD01-08 audit,
@@ -184,7 +184,7 @@ describe.each([
     db.query = (async (sql: string, p?: unknown[]) => /^select module_state\(p_module => \$1\) as r$/.test(sql) ? Promise.reject(new Error("connection terminated unexpectedly")) : query(sql, p)) as typeof db.query;
     try {
       const unread = await end();
-      expect(unread).toMatchObject({ status: 409, body: { status: "refused", reason: "approver" } });
+      expect(unread).toMatchObject({ status: 409, body: { status: "refused", reason: "core:person_is_approver" } });
       expect(unread.body.message).toBe("That person is the current approver of a project; whether SDD is on could not be read; check the Organization screen's Modules tab, then appoint a replacement");
       expect(shown(unread)).toBe(`${unread.body.message}.`);
     } finally { db.query = query; }

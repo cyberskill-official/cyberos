@@ -361,17 +361,18 @@ describe("once it no longer holds GOD, each call is refused `not_god_holder` (AD
     expect(await call(credential, result, { requestId: rid(), claimId: c.body.claim_id, observed: T1, proposal: { intent: "x" } }, { jobId: held })).toMatchObject(refused);
     expect(await call(credential, fail, { requestId: rid(), claimId: c.body.claim_id, reason: "runtime_error" }, { jobId: held })).toMatchObject(refused);
     expect(await job(held)).toMatchObject({ status: "claimed", result_proposal_id: null });
-    expect(await rpc("cloud_claim", { p_job: sent })).toMatchObject({ status: "refused", job_id: sent, reason: "requester_not_member" });
+    expect(await rpc("cloud_claim", { p_job: sent })).toMatchObject({ status: "refused", job_id: sent, reason: "sdd:requester_not_member" });
     expect((await job(sent)).status).toBe("refused");
     // the identity's own device: its claim and renew no longer pass inference_admitted (review round 1, M1). The refusal is that
     // check's plain ERR_FORBIDDEN, so it alone decides: job_renew's membership check after it would name not_god_holder (round 2, B-L1)
     const boxJob = await identityJob();
-    const plain = { status: 403, body: { error: "FORBIDDEN", message: "FORBIDDEN" } };
+    // since T-GOD02-04c that check answers its code, core:not_admitted
+    const plain = { status: 403, body: { error: "FORBIDDEN", reason: "core:not_admitted", message: "[core:not_admitted] Only an admitted person does this." } };
     const boxClaim = await call(agentDevice, claim);
-    expect(boxClaim).toMatchObject(plain); expect(boxClaim.body.reason).toBeUndefined();
+    expect(boxClaim).toMatchObject(plain);
     const claimId = await heldByAgentDevice(boxJob);
     const boxRenew = await call(agentDevice, renew, { claimId }, { jobId: boxJob });
-    expect(boxRenew).toMatchObject(plain); expect(boxRenew.body.reason).toBeUndefined();
+    expect(boxRenew).toMatchObject(plain);
     expect(await job(boxJob)).toMatchObject({ status: "claimed", device_id: agentDeviceId, claim_id: claimId });
   });
 });

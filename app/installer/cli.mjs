@@ -138,7 +138,8 @@ function namedSecrets(values) {
   return named;
 }
 
-/** The refusals of start_owner_recovery (migration 0111), each a state named by a code, in the operator's words. */
+/** The refusals of start_owner_recovery (migration 0111), each a state in the operator's words. The database answers a code as
+ *  `reason` (T-GOD02-04c, DEC-403): core:input_shape and god:not_owner name the state in `cause`; core:never_owned is its own. */
 export const OWNER_RECOVERY_REFUSALS = {
   "malformed-email": "--email is not one address (name@domain)",
   "malformed-operator": "--operator is empty or longer than 200 characters",
@@ -189,7 +190,8 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
     if (e?.code === "42883") throw new PreflightError("the database has no owner recovery yet; upgrade it to a release that has it, then run this again");
     throw e;
   } finally { await c.end?.().catch(() => {}); }
-  if (r?.status !== "started") throw new PreflightError(`${OWNER_RECOVERY_REFUSALS[r?.reason] ?? `the database refused (${String(r?.reason ?? "no answer").slice(0, 40)})`}; nothing was changed`);
+  const state = r?.cause ?? (r?.reason === "core:never_owned" ? "never-owned" : r?.reason);
+  if (r?.status !== "started") throw new PreflightError(`${OWNER_RECOVERY_REFUSALS[state] ?? `the database refused (${String(r?.reason ?? "no answer").slice(0, 40)})`}; nothing was changed`);
   Object.assign(report, { finished_at: new Date().toISOString(), schema_version: applied.length ? applied[applied.length - 1].version : "none" });
   Object.assign(report.owner_recovery, { method: r.method, decision_id: r.decision_id, started_at: r.started_at, expires_at: r.expires_at, replaced_a_pending_one: r.replaced });
   let digest;

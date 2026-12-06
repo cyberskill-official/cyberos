@@ -152,7 +152,7 @@ export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string;
     <div>
       <button aria-label={`Cancel the owner recovery naming ${email}`} disabled={busy}
         onClick={() => void run({ url: "/api/v1/admin/owner/recovery/cancel", body: { decisionId } }, `The owner recovery naming ${email} is cancelled; nobody takes the role through it.`,
-          { refreshAfter: (r) => r.data?.reason === "replaced" })}>Cancel the owner recovery</button>
+          { refreshAfter: (r) => r.data?.reason === "core:recovery_replaced" })}>Cancel the owner recovery</button>
       {region}
     </div>
   );

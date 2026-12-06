@@ -140,7 +140,7 @@ describe("integrity and completeness refusals (nothing written)", () => {
     }
     for (const at of ["2026-02-30T10:00:00Z", "2026-10-01T25:00:00Z", "2026-10-01T10:00:00+99:00"]) {
       const a = archiveOf(e); a.history[0].at = at;
-      await refuses(a, /ERR_UNPROCESSABLE: a history event's time is not a real time/);
+      await refuses(a, /ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )a history event's time is not a real time/);
     }
   });
   it("a record file that is missing and not declared missing refuses", async () => {
@@ -348,7 +348,7 @@ describe("PR #363 review: no relabelled identities, one spelling per id, archive
     a.manifest.records.push({ ...r0, id: upper, path: `records/${r0.type}s/${upper}.json` });
     a.files[`records/${r0.type}s/${upper}.json`] = a.files[r0.path];
     const before = await footprint();
-    await expect(importArchive(db, { archive: a, origin: "by hand" })).rejects.toThrow(/ERR_UNPROCESSABLE: a manifest record is not/);
+    await expect(importArchive(db, { archive: a, origin: "by hand" })).rejects.toThrow(/ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )a manifest record is not/);
     expect(await footprint()).toEqual(before);
   });
 

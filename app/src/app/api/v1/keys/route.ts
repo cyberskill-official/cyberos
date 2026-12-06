@@ -3,7 +3,7 @@
 // point 3). The owner is always the session's actor: no body field names another person, so nobody saves, replaces or removes
 // another person's key here. The key arrives once, in this body, never in the address; it is encrypted before it reaches the
 // database and never returned: the answer is the slot's state and time. 200 · 401 · 403 `core:not_admitted` (not admitted) ·
-// 403 member_keys_not_allowed · 503 key_unavailable (no key-encryption key configured) · 404 · 422.
+// 403 `core:member_keys_not_allowed` · 503 key_unavailable (no key-encryption key configured) · 404 · 422.
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
 import { keyAnswer, noAddressKey, removeKey, requireKeyShape, saveKey } from "@/domain/keys";

@@ -129,7 +129,7 @@ describe("T-GUI03-03 authorization and progress", () => {
     const before = (await db.query<{ n: number }>(`select count(*)::int as n from progress_reports`)).rows[0].n;
     await expect(rpc("report_progress", [pkg, foreign, "T-GUI01-03", "in progress", "x", U.demo, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(rpc("report_progress", [pkg, randomUUID(), "T-GUI01-03", "in progress", "x", U.demo, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
-    await expect(rpc("report_progress", [pkg, foreign, "T-GUI01-03", "in progress", "x", U.outsider, randomUUID()])).rejects.toThrow(/^ERR_NOT_FOUND$/);
+    await expect(rpc("report_progress", [pkg, foreign, "T-GUI01-03", "in progress", "x", U.outsider, randomUUID()])).rejects.toThrow(/^ERR_NOT_FOUND: \[C-06-membership\] This needs an admitted member of the project\.$/);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from progress_reports`)).rows[0].n).toBe(before);
     expect((await rpc("report_progress", [pkg, null, "T-GUI01-03", "in progress", "no revision named", U.demo, randomUUID()])).status).toBe("reported");
   });

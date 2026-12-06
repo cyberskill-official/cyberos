@@ -80,7 +80,7 @@ describe("AC-65 the cancel route", () => {
     for (const k of ["owners", "users", "memberships", "god"] as const) expect(after[k], k).toEqual(before[k]);
     expect(await view(U.stephen)).toEqual({ pending: false });
     expect(await post({ decisionId, requestId })).toEqual(r);
-    expect(await post({ decisionId, requestId: rid() })).toEqual({ status: 409, body: { error: "CONFLICT", reason: "none", message: OWNER_RECOVERY_CANCEL_REFUSALS.none } });
+    expect(await post({ decisionId, requestId: rid() })).toEqual({ status: 409, body: { error: "CONFLICT", reason: "core:record_missing", message: OWNER_RECOVERY_CANCEL_REFUSALS["core:record_missing"] } });
     expect(await world()).toEqual(after);
   });
 
@@ -90,7 +90,7 @@ describe("AC-65 the cancel route", () => {
     const now = await start(`other.${randomUUID().slice(0, 8)}@first-owner.example.test`);
     const before = await world();
     const r = await post({ decisionId: seen, requestId: rid() });
-    expect(r).toEqual({ status: 409, body: { error: "CONFLICT", reason: "replaced", message: OWNER_RECOVERY_CANCEL_REFUSALS.replaced } });
+    expect(r).toEqual({ status: 409, body: { error: "CONFLICT", reason: "core:recovery_replaced", message: OWNER_RECOVERY_CANCEL_REFUSALS["core:recovery_replaced"] } });
     expect(r.body.message).toMatch(/^The operator replaced that owner recovery with a new one/);
     expect(await world()).toEqual(before);
     expect(await shown()).toBe(now.decision_id);
@@ -102,7 +102,7 @@ describe("AC-65 the cancel route", () => {
     await q(`update installation_settings set owner_recovery_started_at = owner_recovery_started_at - interval '${OWNER_RECOVERY_DAYS} days'`);
     as(U.stephen);
     const before = await world();
-    expect(await post({ decisionId: rid(), requestId: rid() })).toEqual({ status: 409, body: { error: "CONFLICT", reason: "lapsed", message: OWNER_RECOVERY_CANCEL_REFUSALS.lapsed } });
+    expect(await post({ decisionId: rid(), requestId: rid() })).toEqual({ status: 409, body: { error: "CONFLICT", reason: "core:recovery_lapsed", message: OWNER_RECOVERY_CANCEL_REFUSALS["core:recovery_lapsed"] } });
     expect(await world()).toEqual(before);
   });
 });

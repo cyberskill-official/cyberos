@@ -83,10 +83,22 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   return outcome;
 }
 
+/** The former words of a refusal. Since migration 0152 (T-GOD02-04c) the server's message starts with its code and declared
+ *  sentence. A rule's former words follow `Detail: `. A fact's (sdd:input_shape, sdd:record_missing) follow the sentence's `: `.
+ *  A message with no code is returned as it is, so an older server is read as before. */
+export function refusalWords(message: string): string {
+  if (!/^\[[a-zC0-9:_-]+\] /.test(message)) return message;
+  const d = message.indexOf(" Detail: ");
+  if (d >= 0) return message.slice(d + " Detail: ".length);
+  const c = message.indexOf(": ");
+  return c >= 0 ? message.slice(c + 2) : message;
+}
+
 /** The failure reason for a 422 that is connector_result's own refusal of the output (0033 raise messages, without their
  *  ERR_UNPROCESSABLE prefix) or check_result_assurance's refusal of its observed assurance (0031, 0034: no assurance, an unknown
  *  tier, a tier below the job's, T0, a lapsed attestation; REC-AUDIT-005 db-discovery-ai-2#6), or null for any other 422. */
-export function resultRefusal(message: string): "invalid_output" | "tool_call_output" | "assurance_unmet" | null {
+export function resultRefusal(text: string): "invalid_output" | "tool_call_output" | "assurance_unmet" | null {
+  const message = refusalWords(text);
   if (message.startsWith("tool-call outputs are rejected")) return "tool_call_output";
   if (/^(invalid_output: |unknown result field |proposal must be an object$|result must be an object$)/.test(message)) return "invalid_output";
   if (/^(result carries no observed assurance$|unknown or reserved assurance tier$|assurance |attestation lapsed )/.test(message)) return "assurance_unmet";
@@ -137,7 +149,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       // errors.ts maps it to INTERNAL; another 422 is not one of these refusals): the lease lapses and the job is claimed again.
       const reason = e instanceof ServerError && e.status === 422 ? resultRefusal(e.serverMessage) : null;
       if (!reason) throw e;
-      const detail = (e as ServerError).serverMessage;
+      const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0152
       log(`job ${job.job_id} result refused by the server: ${reason} — ${detail}`);
       try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
       catch (f) { if (endsJob(f)) return { kind: "lease_lost", jobId: job.job_id, detail: (f as Error).message }; throw f; }

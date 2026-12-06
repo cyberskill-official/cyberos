@@ -142,7 +142,7 @@ beforeAll(async () => {
   expect(await send("success, organization key", org.body.job_id, "success")).toMatchObject({ status: "stored" });
   const bad = await ask("request before the 401", U.demo);
   expect(await send("401", bad.body.job_id, "unauthorized")).toMatchObject({ status: "failed", reason: "key_invalid", http_status: 401 });
-  expect((await ask("refused key_invalid", U.demo)).body).toMatchObject({ status: "refused", reason: "key_invalid" });
+  expect((await ask("refused key_invalid", U.demo)).body).toMatchObject({ status: "refused", reason: "sdd:key_invalid" });
   const forbidden = await ask("request before the 403", MEMBER2);
   expect(await send("403", forbidden.body.job_id, "forbidden")).toMatchObject({ status: "failed", reason: "provider_forbidden" });
   expect(sentKeys).toEqual([KEY_MEMBER, KEY_ORG, KEY_MEMBER, KEY_ORG]);   // the keys really travelled: the scan below is not empty-handed

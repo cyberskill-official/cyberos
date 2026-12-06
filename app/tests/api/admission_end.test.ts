@@ -84,9 +84,9 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(await footprint(U.stephen)).toEqual(before);
   });
   it.each([
-    ["a current approver", "approver", async () => { const u = await person(); await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
+    ["a current approver", "core:person_is_approver", async () => { const u = await person(); await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
       await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, u, U.stephen]); return u; }],
-    ["a current evidence reviewer", "evidence-reviewer", async () => { const u = await person();
+    ["a current evidence reviewer", "core:person_is_evidence_reviewer", async () => { const u = await person();
       await q(`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($1, $2, $3, $4)`, [state.project, u, U.stephen, randomUUID()]); return u; }],
   ])("refused for %s (%s), changing nothing", async (_, reason, make) => {
     as(U.stephen);
@@ -94,19 +94,19 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(await end(u)).toMatchObject({ status: 409, body: { status: "refused", reason } });
     expect(await footprint(u)).toEqual(before);
     // restore the seed's approver for the next case
-    if (reason === "approver") {
+    if (reason === "core:person_is_approver") {
       await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
       await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, U.stephen, U.stephen]);
     }
-    if (reason === "evidence-reviewer") await q(`update evidence_reviewer_designations set effective_to = now(), ended_by = $1 where user_id = $2 and effective_to is null`, [U.stephen, u]);
+    if (reason === "core:person_is_evidence_reviewer") await q(`update evidence_reviewer_designations set effective_to = now(), ended_by = $1 where user_id = $2 and effective_to is null`, [U.stephen, u]);
   });
-  it("anyone but S is refused (403 core:not_owner) and nothing changes; a missing reason is 422; an unadmitted person is not-admitted", async () => {
+  it("anyone but S is refused (403 core:not_owner) and nothing changes; a missing reason is 422; an unadmitted person is core:admission_not_current", async () => {
     as(U.stephen); const u = await person(); const before = await footprint(u);
     for (const who of [U.demo, u, U.pending]) { as(who); expect(await end(u)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_owner", message: "[core:not_owner] Only the organization owner does this." } }); }
     as(U.stephen);
     for (const bad of ["", "  ", null, "x".repeat(1001)]) expect((await end(u, bad)).status).toBe(422);
     expect(await footprint(u)).toEqual(before);
-    expect(await end(U.pending)).toMatchObject({ status: 409, body: { reason: "not-admitted" } });
+    expect(await end(U.pending)).toMatchObject({ status: 409, body: { reason: "core:admission_not_current" } });
   });
 });
 
@@ -117,7 +117,7 @@ describe("S removes one member's key (REQ-KEY-10, AC-74)", () => {
     await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() });
     const del = () => res(MemberKey.DELETE(req("DELETE", { requestId: randomUUID() }), ctx({ profileId: p, userId: u })));
     // an actor not admitted answers core:not_admitted (0147, review round 1, M3); an admitted person not S keeps not_owner
-    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: who === U.pending ? "core:not_admitted" : "not_owner" } }); }
+    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: who === U.pending ? "core:not_admitted" : "core:not_key_owner" } }); }
     expect(await n(`provider_keys where owner_user = $1`, [u])).toBe(1);
     as(U.stephen);
     expect(await del()).toMatchObject({ status: 200, body: { status: "removed", state: "removed" } });

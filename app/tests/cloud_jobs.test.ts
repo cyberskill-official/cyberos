@@ -72,7 +72,7 @@ describe("a cloud job is the server's, never a connector's (AC-75, REQ-KEY-11)",
     expect(await rpc("cloud_claim", [r.job_id])).toEqual({ status: "none", job_id: r.job_id });
     expect(await rpc("connector_claim", [TOK])).toEqual({ status: "none" });
     expect((await rpc("cloud_renew", [r.job_id, c.claim_id])).lease_seconds).toBe(180);
-    await expect(rpc("cloud_renew", [r.job_id, randomUUID()])).rejects.toThrow(/ERR_STALE: lease not held/);
+    await expect(rpc("cloud_renew", [r.job_id, randomUUID()])).rejects.toThrow(/ERR_STALE: \[[^\]]+\] .*(?:Detail: |: )lease not held/);
     await rpc("cancel_inference_job", [r.job_id, U.demo, randomUUID()]);
   });
 
@@ -82,7 +82,7 @@ describe("a cloud job is the server's, never a connector's (AC-75, REQ-KEY-11)",
     await rpc("cancel_inference_job", [l.job_id, U.demo, randomUUID()]);
     const r = await request(); const c = await rpc("cloud_claim", [r.job_id]);
     await expect(rpc("connector_renew", [TOK, r.job_id, c.claim_id])).rejects.toThrow(/ERR_STALE/);
-    await expect(rpc("connector_result", [TOK, r.job_id, c.claim_id, JSON.stringify({ observed: T1, proposal: { intent: "x" } }), randomUUID()])).rejects.toThrow(/ERR_STALE: job not held by this device/);
+    await expect(rpc("connector_result", [TOK, r.job_id, c.claim_id, JSON.stringify({ observed: T1, proposal: { intent: "x" } }), randomUUID()])).rejects.toThrow(/ERR_STALE: \[[^\]]+\] .*(?:Detail: |: )job not held by this device/);
     await expect(rpc("connector_fail", [TOK, r.job_id, c.claim_id, "runtime_error", null, randomUUID()])).rejects.toThrow(/ERR_STALE/);
     await rpc("cancel_inference_job", [r.job_id, U.demo, randomUUID()]);
   });
@@ -102,7 +102,7 @@ describe("its result is validated and reconciled as a workstation result (DEC-09
   it("a proposal without the draft's shape is refused invalid_output and stores nothing", async () => {
     const r = await request(); const c = await rpc("cloud_claim", [r.job_id]);
     await expect(rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify({ ...good, proposal: { intent: 5 } }), randomUUID()]))
-      .rejects.toThrow(/ERR_UNPROCESSABLE: invalid_output: proposal does not match the draft's fields: intent is a number, expected a string/);
+      .rejects.toThrow(/ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )invalid_output: proposal does not match the draft's fields: intent is a number, expected a string/);
     await expect(rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify({ ...good, extra: 1 }), randomUUID()])).rejects.toThrow(/unknown result field extra/);
     expect((await job(r.job_id)).status).toBe("claimed");
     await rpc("cancel_inference_job", [r.job_id, U.demo, randomUUID()]);
@@ -154,7 +154,7 @@ describe("lease, failure and REQ-AI-13", () => {
     const r = await request(); const c = await rpc("cloud_claim", [r.job_id]);
     await rpc("set_ai_pause", [project, true, "audit", U.stephen, randomUUID()]);
     const a = await rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify(good), randomUUID()]);
-    expect(a).toEqual({ status: "refused", job_id: r.job_id, reason: "paused", proposed: false });
+    expect(a).toEqual({ status: "refused", job_id: r.job_id, reason: "sdd:ai_paused", proposed: false });
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: "paused", result_proposal_id: null });
     expect(await reservation(r.job_id)).toBe("settled");
     await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]);

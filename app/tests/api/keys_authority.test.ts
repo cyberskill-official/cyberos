@@ -58,7 +58,7 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
       // the save answers the core code (0147, review round 1, M3): not admitted first, else not S; the removal keeps not_owner
       expect(await orgKey(p, { key: MKEY, requestId: randomUUID() })).toMatchObject({ status: 403,
         body: { status: "refused", error: "FORBIDDEN", reason: who === U.pending ? "core:not_admitted" : "core:not_owner" } });
-      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { status: "refused", reason: who === U.pending ? "core:not_admitted" : "not_owner" } });
+      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { status: "refused", reason: who === U.pending ? "core:not_admitted" : "core:not_key_owner" } });
       expect(await counts()).toEqual(before);
     });
   it("no session is 401; a key in the address is refused before anything is read; a malformed key is refused without echoing it", async () => {
@@ -125,7 +125,7 @@ describe("member keys: S allows and withdraws them per profile (REQ-KEY-02, AC-K
     expect(await n(`provider_keys where profile_id = $1`, [other])).toBe(2);
     expect(await n(`provider_key_events where profile_id = $1 and event = 'removed' and cause = 'withdrawn' and actor_id = $2 and request_id = $3`, [p, U.stephen, rq])).toBe(2);
     expect(await q(`select method from installation_decisions where profile_id = $1 order by decided_at desc limit 1`, [p])).toEqual([{ method: "member-keys-withdrawn" }]);
-    expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: U.demo, requestId: randomUUID() })).toEqual({ status: "refused", reason: "member_keys_not_allowed" });
+    expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: U.demo, requestId: randomUUID() })).toEqual({ status: "refused", reason: "core:member_keys_not_allowed" });
   });
   it("a local profile takes no member keys (422)", async () => {
     as(U.stephen);

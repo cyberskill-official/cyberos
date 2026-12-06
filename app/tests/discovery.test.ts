@@ -88,7 +88,7 @@ describe("members file discovery records as manual (DEC-094, migration 0035)", (
   ] as const)("%s refuses source ai and stores nothing", async (fn, args, table) => {
     const n = async () => (await db.query<{ n: number }>(`select count(*)::int as n from ${table} where conversation_id = $1`, [conv])).rows[0].n;
     const before = await n();
-    await expect(rpc(fn, args())).rejects.toThrow(/ERR_UNPROCESSABLE: source must be manual/);
+    await expect(rpc(fn, args())).rejects.toThrow(/ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )source must be manual/);
     expect(await n()).toBe(before);
     const ai = await db.query<{ n: number }>(`select count(*)::int as n from ${table} where conversation_id = $1 and source = 'ai'`, [conv]);
     expect(ai.rows[0].n).toBe(0);
@@ -169,10 +169,10 @@ describe("discarding a proposal (AC-58, migration 0106)", () => {
   });
   it("an applied or already discarded proposal is refused with its state named; a non-member gets not-found; nothing changes", async () => {
     const applied = await prop(1); await rpc("apply_proposal", [applied, null, U.stephen, randomUUID()]);
-    await expect(discard(applied)).rejects.toThrow(/ERR_UNPROCESSABLE: proposal already applied/);
+    await expect(discard(applied)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[sdd:proposal_decided\] This is refused because the proposal is already applied or discarded\. Ask for a new proposal\. Detail: proposal already applied$/);
     expect(await row(applied)).toMatchObject({ status: "applied", discarded_by: null, discarded_at: null });
     const twice = await prop(2); await discard(twice, U.stephen);
-    await expect(discard(twice)).rejects.toThrow(/ERR_UNPROCESSABLE: proposal already discarded/);
+    await expect(discard(twice)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[sdd:proposal_decided\] .* Detail: proposal already discarded$/);
     expect((await row(twice)).discarded_by).toBe(U.stephen);
     const open = await prop(2);
     await expect(discard(open, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);

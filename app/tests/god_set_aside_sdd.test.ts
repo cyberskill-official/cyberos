@@ -1,0 +1,399 @@
+// T-GOD02-04c deciding evidence (spec section 26 REQ-GOD-05 and REQ-GOD-11, AC-89; ADR-016 point 4; plan section 24 rows GOD-05
+// and 89; migration god_sdd_guards; DEC-398, DEC-403, DEC-404). SDD's guards ask god_set_aside for each rule code. A fixture act
+// that applies in the transaction and names the code and the subject lets the refusal through. Without the act, with another
+// subject or with another code, the refusal stays as before. Every status-form refusal now answers a declared code. The fixture
+// act is written as tests/god_set_aside_core.test.ts writes one; tests/god_acts.test.ts tests the act functions that make a real one.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { open, seed, withRollback, U, type Db } from "./db";
+import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNER_CAUSES, GOD_OPERATIONS, GOD_SDD_CODES,
+  GOD_STATUS_NEVER_CODES, GOD_CODES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
+import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
+import { DomainError, fromPostgres } from "@/domain/errors";
+import { refusalWords, resultRefusal } from "../connector/worker";
+
+let db: Db;
+let project: string;
+beforeAll(async () => { db = await open(); ({ project } = await seed(db)); });
+afterAll(async () => { await db.close?.(); });
+
+const snapshot = readFileSync(join(__dirname, "..", "supabase/schema.snapshot.sql"), "utf8");
+const migration = readFileSync(join(__dirname, "..", "supabase/migrations/0152_god_sdd_guards.sql"), "utf8");
+const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows;
+const one = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await q<T>(sql, params))[0];
+const rid = () => randomUUID();
+
+/** A fixture act applying in this transaction, naming `codes` and the subject; cyberos.god_act names it, as god_run_operation does. */
+async function applyingAct(codes: string[], kind: string, id: string) {
+  const act = randomUUID();
+  await q(`select set_config('cyberos.core_write', 'restore', true)`);
+  await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+             state, applying_txid, approved_by, request_id)
+           values ($1, $2, 'owner:fixture', 'gate2_accept', $3, $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $7)`,
+    [act, U.stephen, codes, kind, id, "0".repeat(64), rid()]);
+  await q(`select set_config('cyberos.core_write', '', true)`);
+  await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+}
+/** Runs `fn` in a transaction that is rolled back, inside the fixture act when one is given. */
+const run = (fn: () => Promise<void>, act?: [string[], string, string]) =>
+  withRollback(db, async () => { if (act) await applyingAct(...act); await fn(); });
+/** The guard refuses with `answer`: without an act, with an act on another subject, and with an act naming another code. */
+async function refusedAlways(code: string, kind: string, id: string, call: () => Promise<unknown>, answer: RegExp) {
+  await run(async () => { await expect(call()).rejects.toThrow(answer); });
+  await run(async () => { await expect(call()).rejects.toThrow(answer); }, [[code], kind, randomUUID()]);
+  await run(async () => { await expect(call()).rejects.toThrow(answer); }, [["C-26"], kind, id]);
+}
+/** The same for a status-form refusal: the answer is `refused` with `reason` (and `cause`) each time. */
+async function refusedAlwaysStatus(code: string, kind: string, id: string, call: () => Promise<Record<string, unknown>>, refused: Record<string, unknown>) {
+  await run(async () => { expect(await call()).toMatchObject(refused); });
+  await run(async () => { expect(await call()).toMatchObject(refused); }, [[code], kind, randomUUID()]);
+  await run(async () => { expect(await call()).toMatchObject(refused); }, [["C-26"], kind, id]);
+}
+// every rule code a GOD act names and every code never set aside: an act naming them all sets aside every settable rule
+const every = () => [...Object.keys(godRuleCodes()), ...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES)];
+const status = async (sql: string, params: unknown[]) => (await one<{ r: Record<string, unknown> }>(sql, params)).r;
+const device = async (user: string) => (await one<{ id: string }>(
+  `insert into devices (user_id, name, token_hash) values ($1, 'fixture', $2) returning id`, [user, randomUUID().replace(/-/g, "").padEnd(64, "0")])).id;
+const identity = async () => (await one<{ r: { identity_id: string } }>(
+  `select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
+  [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()])).r.identity_id;
+const person = async (admitted: boolean) => (await one<{ id: string }>(
+  `insert into users (id, email, admitted_at) values ($1, $2, $3) returning id`, [randomUUID(), `p-${randomUUID().slice(0, 8)}@example.test`, admitted ? new Date() : null])).id;
+
+describe("the declarations: SDD's codes, the status-form codes and the never list (DEC-385 S3, DEC-403)", () => {
+  it("each SDD code is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
+    const rows = await q<{ code: string; sentence: string; undo: string }>(`select code, sentence, undo from god_rule_texts()`);
+    expect(Object.keys(GOD_SDD_CODES).length).toBeGreaterThan(70);
+    for (const [c, sentence] of Object.entries(GOD_SDD_CODES)) {
+      expect(sentence, c).toMatch(/^This is refused because [^]+\. [A-Z][^.]*\.$/);
+      expect(godRuleCodes()[`sdd:${c}`]?.sentence, c).toBe(sentence);
+      expect(rows.find((r) => r.code === `sdd:${c}`)?.sentence, c).toBe(sentence);
+    }
+    // the database holds exactly god.ts's rule codes, no more
+    expect(rows.map((r) => r.code).sort()).toEqual(Object.keys(godRuleCodes()).sort());
+  });
+  it("the core's status-form codes are rule codes too, each a refusal and a remedy (DEC-398)", () => {
+    for (const c of ["not_key_owner", "admission_not_current", "person_is_approver", "person_is_evidence_reviewer", "member_keys_not_allowed", "recovery_replaced"] as const) {
+      expect(GOD_CORE_CODES[c], c).toMatch(/^This is refused because /);
+      expect(godRuleCodes()[`core:${c}`]?.sentence, c).toBe(GOD_CORE_CODES[c]);
+    }
+  });
+  it("the facts and configurations are declared not a rule, in god_not_a_rule_codes() as god.ts says; god_set_aside answers no for each", async () => {
+    const rows = await q<{ code: string; sentence: string }>(`select code, sentence from god_not_a_rule_codes()`);
+    expect(rows.map((r) => r.code).sort()).toEqual(Object.keys(GOD_NOT_A_RULE_CODES).sort());
+    for (const r of rows) expect(r.sentence, r.code).toBe(GOD_NOT_A_RULE_CODES[r.code as keyof typeof GOD_NOT_A_RULE_CODES]);
+    await run(async () => {
+      for (const c of Object.keys(GOD_NOT_A_RULE_CODES)) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
+    }, [every().concat(Object.keys(GOD_NOT_A_RULE_CODES)), "users", U.demo]);
+  });
+  it("the never list is declared once: god_never_set_aside() holds the god: codes and the status-form codes; god_set_aside answers no for each", async () => {
+    const rows = (await q<{ code: string }>(`select code from god_never_set_aside()`)).map((r) => r.code);
+    expect(rows.sort()).toEqual([...GOD_NEVER_SET_ASIDE, ...Object.keys(GOD_STATUS_NEVER_CODES)].sort());
+    await run(async () => {
+      for (const c of rows) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
+      expect((await one<{ y: boolean }>(`select god_set_aside('sdd:not_approver', 'users', $1::text) as y`, [U.demo])).y).toBe(true);
+    }, [every(), "users", U.demo]);
+  });
+  it("propose_god_act refuses each status-form code on the never list as never set aside, and a not-a-rule code as not declared", async () => {
+    for (const c of Object.keys(GOD_STATUS_NEVER_CODES)) {
+      await run(async () => {
+        await expect(q(`select propose_god_act('gate2_accept', $1::jsonb, 'submissions', $2, $3, '{}'::jsonb, null, null, $4, $5)`,
+          [JSON.stringify([c]), randomUUID(), "0".repeat(64), U.stephen, rid()])).rejects.toThrow(new RegExp(`the rule code ${c} is never set aside by a GOD act`));
+      });
+    }
+    await run(async () => {
+      await expect(q(`select propose_god_act('gate2_accept', $1::jsonb, 'submissions', $2, $3, '{}'::jsonb, null, null, $4, $5)`,
+        [JSON.stringify(["core:never_owned"]), randomUUID(), "0".repeat(64), U.stephen, rid()])).rejects.toThrow(/the rule code core:never_owned is not declared/);
+    });
+  });
+  it("inference_refusal_code maps each stored reason to god.ts's code, and any other value to none", async () => {
+    for (const [stored, code] of Object.entries(INFERENCE_REFUSAL_CODES))
+      expect((await one<{ c: string }>(`select inference_refusal_code($1) as c`, [stored])).c, stored).toBe(code);
+    for (const v of [null, "", "CAP", "sdd:allowance_cap"]) expect((await one<{ c: string | null }>(`select inference_refusal_code($1) as c`, [v])).c, String(v)).toBeNull();
+  });
+  it("the causes of god:not_owner each have a sentence and a remedy, also listed under not_owner (who is or becomes S)", () => {
+    const also = GOD_CODES.not_owner.also.map((a) => a.sentence);
+    for (const [k, c] of Object.entries(GOD_NOT_OWNER_CAUSES)) {
+      expect(c.sentence, k).toMatch(/also not by a GOD act\.$/);
+      expect(also, k).toContain(c.sentence);
+    }
+  });
+  it("the new helpers have no EXECUTE beyond the owner", async () => {
+    for (const fn of ["god_act_subject_kind()", "god_act_subject_id()", "god_never_set_aside()", "inference_refusal_code(text)"])
+      for (const role of ["anon", "authenticated", "service_role"])
+        expect((await one<{ y: boolean }>(`select has_function_privilege($1, $2, 'execute') as y`, [role, `public.${fn}`])).y, `${role} ${fn}`).toBe(false);
+  });
+});
+
+describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-GOD-11; T-GOD02-04c)", () => {
+  // the codes that guards ask; key_unavailable is answered, but with no key there is nothing to send, so no act sets it aside
+  const asked = Object.keys(GOD_SDD_CODES).filter((c) => c !== "key_unavailable");
+  it("each code but key_unavailable is asked in at least one god_set_aside call", () => {
+    const named = new Set([...snapshot.matchAll(/god_set_aside\('sdd:([a-z_]+)'/g)].map((m) => m[1]));
+    expect(asked.filter((c) => !named.has(c))).toEqual([]);
+    expect(named.has("key_unavailable")).toBe(false);
+  });
+  it("a function that is no operation asks with the applying act's subject; a row trigger with its table and row", () => {
+    const opFns = new Set(Object.values(GOD_OPERATIONS as Record<string, { fn: string | null }>).map((o) => o.fn).filter(Boolean));
+    const problems: string[] = [];
+    for (const m of migration.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$;/gm)) {
+      const [body, fn] = [m[0], m[1]];
+      if (opFns.has(fn)) continue;   // the operations' subjects: tests/god_set_aside_core.test.ts
+      const trigger = /RETURNS trigger/.test(body.slice(0, body.indexOf("AS $function$")));
+      for (const c of body.matchAll(/god_set_aside\('[^']+', ((?:[^()]|\([^()]*\))*)\)/g)) {
+        const ok = trigger ? c[1] === "tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')"
+          : c[1] === "god_act_subject_kind(), god_act_subject_id()";
+        if (!ok) problems.push(`${fn}: ${c[1]}`);
+      }
+      // a row trigger runs as the writer, who may not execute god_set_aside: every call is its own statement, run only when an act is set
+      if (trigger) for (const c of body.matchAll(/god_set_aside\(/g))
+        expect(body.slice(Math.max(0, c.index - 160), c.index), fn).toMatch(/<<god_aside>> begin if coalesce\(current_setting\('cyberos\.god_act', true\), ''\) <> '' then if $/);
+    }
+    expect(problems).toEqual([]);
+  });
+  it("god_act_subject_kind and god_act_subject_id answer null without an applying act, and its subject inside one", async () => {
+    await run(async () => { expect(await one(`select god_act_subject_kind() as k, god_act_subject_id() as i`)).toEqual({ k: null, i: null }); });
+    await run(async () => { expect(await one(`select god_act_subject_kind() as k, god_act_subject_id() as i`)).toEqual({ k: "projects", i: project }); },
+      [["C-26"], "projects", project]);
+    // an act named but only proposed, not applying in this transaction, answers nothing
+    await run(async () => {
+      const act = randomUUID();
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, state, request_id)
+               values ($1, $2, 'owner:fixture', 'gate2_accept', '{C-26}', 'projects', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'proposed', $5)`,
+        [act, U.stephen, project, "0".repeat(64), rid()]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+      expect(await one(`select god_act_subject_kind() as k, god_act_subject_id() as i`)).toEqual({ k: null, i: null });
+    });
+  });
+});
+
+describe("each kind of wrap sets aside its rule in a fixture act and refuses without one (REQ-GOD-05)", () => {
+  it("an operation's own subject: add_member's sdd:not_approver and sdd:person_not_admitted (projects, p_project)", async () => {
+    const add = (user: string, actor: string) => status(`select add_member($1, $2, $3, $4) as r`, [project, user, actor, rid()]);
+    await refusedAlways("sdd:not_approver", "projects", project, () => add(U.outsider, U.demo), /^ERR_FORBIDDEN: \[sdd:not_approver\] This is refused because only the project's designated approver does this\./);
+    await run(async () => { expect((await add(U.outsider, U.demo)).status).toBe("added"); }, [["sdd:not_approver"], "projects", project]);
+    const fresh = await person(false);
+    await refusedAlways("sdd:person_not_admitted", "projects", project, () => add(fresh, U.stephen), /\[sdd:person_not_admitted\]/);
+    // each code sets aside its own rule only
+    await run(async () => { await expect(add(fresh, U.demo)).rejects.toThrow(/\[sdd:person_not_admitted\]/); }, [["sdd:not_approver"], "projects", project]);
+  });
+  it("a split check: revoke_device answers a missing device and another person's device both not found; only the rule is set aside", async () => {
+    const theirs = await device(U.stephen);
+    const revoke = (d: string, actor: string) => status(`select revoke_device($1, $2, $3) as r`, [d, actor, rid()]);
+    await refusedAlways("sdd:not_device_owner", "devices", theirs, () => revoke(theirs, U.demo), /^ERR_NOT_FOUND: \[sdd:not_device_owner\]/);
+    await run(async () => { expect((await revoke(theirs, U.demo)).status).toBe("revoked"); }, [["sdd:not_device_owner"], "devices", theirs]);
+    // a missing device answers with the rule's own words, word for word, also inside an act naming every code: the answer does
+    // not tell whether the device exists (DEC-160), and no act lets a missing device through
+    const missing = randomUUID();
+    const raw = async (d: string) => { try { await revoke(d, U.demo); return "revoked"; } catch (e) { return (e as Error).message; } };
+    let [m, t] = ["", ""];   // each refusal aborts its transaction: one run each
+    await run(async () => { m = await raw(missing); });
+    await run(async () => { t = await raw(theirs); });
+    expect(m).toMatch(/^ERR_NOT_FOUND: \[sdd:not_device_owner\]/); expect(m).toBe(t);
+    await run(async () => { await expect(revoke(missing, U.demo)).rejects.toThrow(/^ERR_NOT_FOUND: \[sdd:not_device_owner\]/); }, [every(), "devices", missing]);
+    const asAnswer = async (d: string) => { try { await revoke(d, U.demo); return null; } catch (e) { return (fromPostgres(e as { message: string }) as DomainError); } };
+    for (const d of [missing, theirs]) await run(async () => {
+      const a = await asAnswer(d);
+      expect([a?.code, a?.message, a?.reason]).toEqual(["NOT_FOUND", "NOT_FOUND", undefined]);
+    });
+    // a revoked device stays not found to its owner, as before
+    await run(async () => {
+      const mine = await device(U.demo);
+      expect((await revoke(mine, U.demo)).status).toBe("revoked");
+      await expect(revoke(mine, U.demo)).rejects.toThrow(/^ERR_NOT_FOUND: \[sdd:not_device_owner\]/);
+    });
+  });
+  it("record_attestation: another person's device is sdd:not_device_owner, answered not found, set aside on the device", async () => {
+    const theirs = await device(U.stephen);
+    const attest = () => status(`select record_attestation($1, $2, $3, $4, $5, $6, $7) as r`,
+      [theirs, "runtime", JSON.stringify({}), JSON.stringify({}), new Date(Date.now() + 86400000).toISOString(), U.demo, rid()]).catch((e) => { throw e; });
+    await run(async () => { await expect(attest()).rejects.toThrow(/^ERR_NOT_FOUND: \[sdd:not_device_owner\]/); });
+    // a missing device: the same words, and no act lets it through (DEC-160)
+    const missing = randomUUID();
+    const attestMissing = () => status(`select record_attestation($1, $2, $3, $4, $5, $6, $7) as r`,
+      [missing, "runtime", JSON.stringify({}), JSON.stringify({}), new Date(Date.now() + 86400000).toISOString(), U.demo, rid()]);
+    await run(async () => { await expect(attestMissing()).rejects.toThrow(/^ERR_NOT_FOUND: \[sdd:not_device_owner\]/); }, [every(), "devices", missing]);
+    // set aside, the next check speaks: the inputs (here of the wrong shape) or the actor's own state
+    await run(async () => { await expect(attest()).rejects.not.toThrow(/\[sdd:not_device_owner\]/); }, [["sdd:not_device_owner"], "devices", theirs]);
+  });
+  it("a row trigger: role_holder_person_only's core:not_admitted, set aside only on its table's row (SDD's trigger)", async () => {
+    await withRollback(db, async () => {
+      const i = await identity();
+      const id = randomUUID();
+      const insert = () => q(`insert into memberships (id, project_id, user_id, created_by) values ($1, $2, $3, $4)`, [id, project, i, U.stephen]);
+      await db.exec("savepoint a");
+      await expect(insert()).rejects.toThrow(/\[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no membership or project role\./);
+      await db.exec("rollback to savepoint a");
+      await applyingAct(["core:not_admitted"], "memberships", randomUUID());   // another row
+      await db.exec("savepoint b");
+      await expect(insert()).rejects.toThrow(/\[core:not_admitted\]/);
+      await db.exec("rollback to savepoint b");
+      await applyingAct(["core:not_admitted"], "memberships", id);
+      await insert();
+      expect(await q(`select 1 from memberships where id = $1`, [id])).toHaveLength(1);
+    });
+  });
+});
+
+describe("the status-form refusals answer declared codes (DEC-398, DEC-403)", () => {
+  it("who is S: a cause of god:not_owner, never set aside (first_owner, hand_over_org_admin, start_owner_recovery)", async () => {
+    const closed = { status: "refused", reason: "god:not_owner", cause: "closed" };
+    await run(async () => { expect(await status(`select first_owner($1, $2) as r`, [U.demo, rid()])).toEqual(closed); }, [every(), "users", U.demo]);
+    const self = { status: "refused", reason: "god:not_owner", cause: "self" };
+    await run(async () => { expect(await status(`select hand_over_org_admin($1, $1, $2) as r`, [U.stephen, rid()])).toEqual(self); }, [every(), "users", U.stephen]);
+    const fresh = await person(false);
+    await run(async () => {
+      expect(await status(`select hand_over_org_admin($1, $2, $3) as r`, [fresh, U.stephen, rid()])).toEqual({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });
+    });
+    // start_owner_recovery's current-owner cause reads auth.users: tests/first_owner.test.ts checks it
+  });
+  it("facts and malformed inputs are not a rule (start_owner_recovery, shell_handover_take, shell_handover_issue, cancel_owner_recovery)", async () => {
+    await run(async () => {
+      expect(await status(`select start_owner_recovery('not an address', 'op', 'why', $1) as r`, [rid()])).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-email" });
+      expect(await status(`select start_owner_recovery('a@b.example', '', 'why', $1) as r`, [rid()])).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-operator" });
+      expect(await status(`select start_owner_recovery('a@b.example', 'op', '', $1) as r`, [rid()])).toEqual({ status: "refused", reason: "core:input_shape", cause: "malformed-reason" });
+      expect(await status(`select shell_handover_take($1, 'c') as r`, ["f".repeat(64)])).toEqual({ status: "refused", reason: "core:handover_unknown" });
+      expect(await status(`select shell_handover_issue($1, 'c', $2) as r`, [randomUUID(), "e".repeat(64)])).toEqual({ status: "refused", reason: "core:user_row_missing" });
+      expect(await status(`select cancel_owner_recovery($1, $2, $3) as r`, [U.stephen, randomUUID(), rid()])).toEqual({ status: "refused", reason: "core:record_missing" });
+    }, [every(), "installation", "00000000-0000-0000-0000-000000000000"]);
+    // core:never_owned needs an installation with no S ever: tests/first_owner.test.ts checks it
+  });
+  it("the sign-in handover's used, lapsed and foreign codes are on the never list", async () => {
+    await run(async () => {
+      const h = "a".repeat(64); const ch = "C".repeat(43);
+      await q(`select shell_handover_issue($1, $3, $2)`, [U.demo, h, ch]);
+      expect(await status(`select shell_handover_take($1, 'wrong') as r`, [h])).toEqual({ status: "refused", reason: "core:handover_verifier" });
+      expect((await status(`select shell_handover_take($1, $2) as r`, [h, ch])).status).toBe("taken");
+      expect(await status(`select shell_handover_take($1, $2) as r`, [h, ch])).toEqual({ status: "refused", reason: "core:handover_used" });
+      const g = "b".repeat(64);
+      await q(`select shell_handover_issue($1, $3, $2)`, [U.demo, g, ch]);
+      await q(`update shell_handovers set created_at = created_at - interval '61 seconds', expires_at = expires_at - interval '61 seconds' where code_hash = $1`, [g]);
+      expect(await status(`select shell_handover_take($1, $2) as r`, [g, ch])).toEqual({ status: "refused", reason: "core:handover_expired" });
+    }, [every(), "users", U.demo]);
+  });
+  it("pair_device: a code that is not one, or is unknown, is sdd:pairing_invalid", async () => {
+    await run(async () => {
+      expect(await status(`select pair_device('nope', 'dev', $1) as r`, ["c".repeat(64)])).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
+      expect(await status(`select pair_device($1, 'dev', $2) as r`, ["0".repeat(20), "c".repeat(64)])).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
+    });
+  });
+  it("end_admission: each refusal its own rule on the person, asked in turn, so setting one aside never hides the next", async () => {
+    const fresh = await person(false);
+    const end = (u: string) => status(`select end_admission($1, 'fixture', $2, $3) as r`, [u, U.stephen, rid()]);
+    await refusedAlwaysStatus("core:admission_not_current", "users", fresh, () => end(fresh), { status: "refused", reason: "core:admission_not_current" });
+    await run(async () => { expect((await end(fresh)).status).toBe("ended"); }, [["core:admission_not_current"], "users", fresh]);
+    // the demo user as the project's evidence reviewer: refused; set aside, the admission ends
+    await withRollback(db, async () => {
+      await q(`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($1, $2, $3, $4)`, [project, U.demo, U.stephen, rid()]);
+      await db.exec("savepoint a");
+      expect(await end(U.demo)).toEqual({ status: "refused", reason: "core:person_is_evidence_reviewer" });
+      await db.exec("rollback to savepoint a");
+      await applyingAct(["core:person_is_evidence_reviewer"], "users", U.demo);
+      expect((await end(U.demo)).status).toBe("ended");
+    });
+  });
+  it("authorize_object_access: not a member is C-06-membership, set aside on the project; no live binding is sdd:record_missing", async () => {
+    const sha = "d".repeat(64);
+    const access = () => status(`select authorize_object_access($1, $2, $3) as r`, [sha, project, U.outsider]);
+    await run(async () => { expect(await access()).toEqual({ allowed: false, reason: "C-06-membership" }); });
+    await run(async () => { expect(await access()).toEqual({ allowed: false, reason: "C-06-membership" }); }, [["C-06-membership"], "projects", randomUUID()]);
+    await run(async () => { expect(await access()).toEqual({ allowed: false, reason: "sdd:record_missing" }); }, [["C-06-membership"], "projects", project]);
+  });
+  it("save_provider_key and remove_provider_key: core:member_keys_not_allowed and core:not_key_owner, set aside on the profile", async () => {
+    const p = (await one<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd)
+      values ($1, 'cloud:anthropic', 'cloud', 'm', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`, [`c-${randomUUID()}`])).id;
+    const save = () => status(`select save_provider_key($1, $2, 'member', 'Y2lwaGVy', 'bm9uY2U=', 1, $3, $4) as r`, [randomUUID(), p, U.demo, rid()]);
+    await refusedAlwaysStatus("core:member_keys_not_allowed", "profiles", p, save, { status: "refused", reason: "core:member_keys_not_allowed" });
+    // set aside, the save goes on to store the key: the fixture's ciphertext is not one the table takes, so its own check answers
+    await run(async () => { await expect(save()).rejects.toThrow(/provider_keys_ciphertext_check/); }, [["core:member_keys_not_allowed"], "profiles", p]);
+    const remove = () => status(`select remove_provider_key($1, 'member', $2, 'removed_by_owner', $3, $4) as r`, [p, U.stephen, U.demo, rid()]);
+    await refusedAlwaysStatus("core:not_key_owner", "profiles", p, remove, { status: "refused", reason: "core:not_key_owner" });
+    await run(async () => { expect((await remove()).status).toBe("none"); }, [["core:not_key_owner"], "profiles", p]);
+  });
+});
+
+describe("god_run_operation passes on every declared reason an operation returns, with its code (DEC-403)", () => {
+  /** A proposed act of `operation` on the subject, run as god_run_operation runs it: the operation's refusal is raised. */
+  async function runAct(operation: string, kind: string, id: string, args: Record<string, unknown>, holder = U.stephen) {
+    const act = randomUUID();
+    await q(`select set_config('cyberos.core_write', 'restore', true)`);
+    await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+               state, args, request_id) values ($1, $2, 'owner:fixture', $3, '{C-26}', $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'proposed', $7, $8)`,
+      [act, holder, operation, kind, id, "0".repeat(64), JSON.stringify(args), rid()]);
+    await q(`select set_config('cyberos.core_write', '', true)`);
+    return q(`select god_run_operation(a) as r from god_acts a where a.id = $1`, [act]);
+  }
+  it("a rule code: ERR_FORBIDDEN with its declared sentence (end_admission's core:admission_not_current)", async () => {
+    const fresh = await person(false);
+    await run(async () => {
+      await expect(runAct("end_admission", "users", fresh, { p_reason: "fixture" }))
+        .rejects.toThrow(`ERR_FORBIDDEN: [core:admission_not_current] ${GOD_CORE_CODES.admission_not_current}`);
+    });
+  });
+  it("an answer of allowed false is a refusal too: authorize_object_access's C-06-membership, then its missing record answered not found", async () => {
+    await run(async () => {
+      await expect(runAct("authorize_object_access", "projects", project, { p_sha: "d".repeat(64) }, U.outsider))
+        .rejects.toThrow("ERR_FORBIDDEN: [C-06-membership] This needs an admitted member of the project.");
+    });
+    await run(async () => {
+      await expect(runAct("authorize_object_access", "projects", project, { p_sha: "d".repeat(64) }, U.demo))
+        .rejects.toThrow(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist\.$/);
+    });
+  });
+});
+
+describe("errors.ts reads SDD's codes, the core's facts and the override rules against the declarations (audit C-3)", () => {
+  const as = (m: string) => fromPostgres({ message: m }) as DomainError;
+  it("a declared sdd: rule code, a core not-a-rule code and an override rule set the reason; NOT_FOUND keeps none", () => {
+    expect([as(`ERR_FORBIDDEN: [sdd:not_approver] ${GOD_SDD_CODES.not_approver}`).reason]).toEqual(["sdd:not_approver"]);
+    expect(as("ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: x").reason).toBe("sdd:input_shape");
+    expect(as("ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: x").reason).toBe("core:invariant");
+    expect(as("ERR_FORBIDDEN: [C-06-membership] This needs an admitted member of the project.").reason).toBe("C-06-membership");
+    expect(as("ERR_FORBIDDEN: [C-10] Gate 1 approves a revision only when it is ready.").reason).toBe("C-10");
+    expect(as("ERR_FORBIDDEN: [sdd:pairing_locked] x").reason).toBe("sdd:pairing_locked");
+    const nf = as("ERR_NOT_FOUND: [sdd:not_device_owner] x");
+    expect([nf.code, nf.message, nf.reason]).toEqual(["NOT_FOUND", "NOT_FOUND", undefined]);
+  });
+  it("an undeclared code sets no reason", () => {
+    for (const m of ["ERR_FORBIDDEN: [sdd:no_such_code] x", "ERR_FORBIDDEN: [core:no_such_code] x", "ERR_FORBIDDEN: [C-99] x", "ERR_FORBIDDEN: [C-06-other] x"])
+      expect(as(m).reason, m).toBeUndefined();
+    expect(declaredCodeSentence("sdd:no_such_code")).toBeNull();
+    expect(declaredCodeSentence(42)).toBeNull();
+  });
+});
+
+describe("statusRefusalAnswer answers a status-form refusal as the raised form is answered", () => {
+  it("a rule code is FORBIDDEN with its sentence; a fact is CONFLICT; a malformed input UNPROCESSABLE; a missing record NOT_FOUND with no reason", () => {
+    expect(statusRefusalAnswer("core:not_key_owner")).toEqual({ error: "FORBIDDEN", reason: "core:not_key_owner", message: `[core:not_key_owner] ${GOD_CORE_CODES.not_key_owner}` });
+    expect(statusRefusalAnswer("sdd:allowance_cap")).toEqual({ error: "FORBIDDEN", reason: "sdd:allowance_cap", message: `[sdd:allowance_cap] ${GOD_SDD_CODES.allowance_cap}` });
+    expect(statusRefusalAnswer("core:never_owned")?.error).toBe("CONFLICT");
+    expect(statusRefusalAnswer("core:input_shape")?.error).toBe("UNPROCESSABLE");
+    expect(statusRefusalAnswer("sdd:record_missing")).toEqual({ error: "NOT_FOUND", message: "NOT_FOUND" });
+    expect(statusRefusalAnswer("sdd:pairing_invalid")?.message).toBe(`[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]}`);
+  });
+  it("god:not_owner takes its cause's sentence; an unknown cause the code's own; an undeclared reason none", () => {
+    expect(statusRefusalAnswer("god:not_owner", "self")?.message).toBe(`[god:not_owner] ${GOD_NOT_OWNER_CAUSES.self.sentence}`);
+    expect(statusRefusalAnswer("god:not_owner", "closed")?.message).toMatch(/^\[god:not_owner\] The first-owner step is closed/);
+    expect(statusRefusalAnswer("god:not_owner", "nope")?.message).toBe(`[god:not_owner] ${GOD_CODES.not_owner.sentence}`);
+    expect(statusRefusalAnswer("not_owner")).toBeNull();
+    expect(statusRefusalAnswer(undefined)).toBeNull();
+  });
+});
+
+describe("the workstation and the cloud sender read a coded refusal by its former words (connector/worker.ts refusalWords)", () => {
+  it("a rule's words follow Detail:, a fact's the sentence's colon; a message with no code is read as before", () => {
+    const shape = "[sdd:input_shape] An input is not of the shape the operation takes: unknown result field extra";
+    expect(refusalWords(shape)).toBe("unknown result field extra");
+    expect(refusalWords("[sdd:input_shape] An input is not of the shape the operation takes: invalid_output: proposal does not match the draft's fields: x"))
+      .toBe("invalid_output: proposal does not match the draft's fields: x");
+    const rule = "[sdd:assurance_below_required] This is refused because the result's assurance is below what this job needs. Run the job on a workstation that meets it. Detail: assurance T0 below the required T1";
+    expect(refusalWords(rule)).toBe("assurance T0 below the required T1");
+    for (const old of ["unknown result field extra", "tool-call outputs are rejected (inference only)", ""]) expect(refusalWords(old)).toBe(old);
+    expect([resultRefusal(shape), resultRefusal(rule), resultRefusal("unknown result field extra"), resultRefusal("[sdd:record_missing] The record named does not exist.")])
+      .toEqual(["invalid_output", "assurance_unmet", "invalid_output", null]);
+  });
+});

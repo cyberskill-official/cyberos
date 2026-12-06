@@ -82,7 +82,7 @@ describe("the handover's refusals equal the reasons its functions return (AC-64)
     return text.slice(at, text.indexOf("$function$;", at));
   };
   const reasons = (text = snapshot) => [...new Set([
-    ...[...`${body("hand_over_org_admin", text)}${body("move_org_admin", text)}`.matchAll(/'reason', '([a-z:_-]+)'/g)].map((m) => m[1]),
+    ...[...`${body("hand_over_org_admin", text)}${body("move_org_admin", text)}`.matchAll(/'cause', '([a-z-]+)'/g)].map((m) => m[1]),   // each refusal is a cause of god:not_owner (T-GOD02-04c)
     ...[...body("owner_identity_refusal", text).matchAll(/return '([a-z-]+)'/g)].map((m) => m[1]),
   ])].sort();
   it("HANDOVER_REFUSALS", () => {
@@ -90,7 +90,7 @@ describe("the handover's refusals equal the reasons its functions return (AC-64)
     expect(Object.keys(HANDOVER_REFUSALS).sort()).toEqual(reasons());
   });
   it("a seeded new reason is seen", () => {
-    const seeded = snapshot.replace("'reason', 'self'", "'reason', 'self-again'");
+    const seeded = snapshot.replace("'cause', 'self'", "'cause', 'self-again'");
     expect(reasons(seeded)).toContain("self-again");
     expect(reasons(seeded)).not.toEqual(Object.keys(HANDOVER_REFUSALS).sort());
   });

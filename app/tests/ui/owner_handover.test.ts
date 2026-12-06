@@ -134,7 +134,7 @@ describe("the owner recovery cancel control (AC-65)", () => {
   it("a refusal as replaced is announced by the hook and the page is re-read, so the one pending now is shown", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
     const fn = src.slice(src.indexOf("export function OwnerRecoveryCancel("), src.indexOf("\n}\n", src.indexOf("export function OwnerRecoveryCancel(")));
-    expect(fn).toContain(`{ refreshAfter: (r) => r.data?.reason === "replaced" }`);
+    expect(fn).toContain(`{ refreshAfter: (r) => r.data?.reason === "core:recovery_replaced" }`);
     const hook = readFileSync(join(__dirname, "..", "..", "src", "ui", "announce.tsx"), "utf8");
     expect(hook).toContain(`else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });`);
   });

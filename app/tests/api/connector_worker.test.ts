@@ -401,9 +401,9 @@ describe("a pause while the workstation works (REQ-AI-13, AC-57; T-STATE01-03)",
     const logs: string[] = [];
     try {
       const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: counting, runtime: RT, fetchFn: pausing, sleep: async () => {}, log: (m) => logs.push(m) });
-      expect(o).toEqual({ kind: "refused", jobId: job, reason: "paused" });
+      expect(o).toEqual({ kind: "refused", jobId: job, reason: "sdd:ai_paused" });
       expect(posts.filter((p) => p === "result")).toHaveLength(1); expect(posts).not.toContain("fail");
-      expect(logs.join("\n")).toMatch(/result refused by the server: paused/);
+      expect(logs.join("\n")).toMatch(/result refused by the server: sdd:ai_paused/);
       expect(await jobRow(job)).toMatchObject({ status: "refused", result: null }); expect(await proposalsFor(job)).toBe(0);
     } finally {
       await state.db!.query(`select set_ai_pause($1, false, null, $2, $3)`, [state.project, U.stephen, rid()]);

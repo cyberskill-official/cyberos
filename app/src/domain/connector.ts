@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { CREDENTIAL_PREFIX } from "./identities";
+import { GOD_STATUS_NEVER_CODES } from "./god";
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);
@@ -32,12 +33,15 @@ export async function deviceTokenValid(db: SupabaseClient, tokenHash: string): P
 }
 export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<{ status: "issued"; code: string; expires_in_seconds: number }>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
 /** A refused exchange (wrong, used or expired code; or, past the ceiling of 0065, a wrong code answered as locked) is returned by the database so
- *  the failure is recorded; it is 403 here, as before. */
+ *  the failure is recorded; it is 403 here, as before. Its code is sdd:pairing_invalid or sdd:pairing_locked, on the never list
+ *  (T-GOD02-04c, DEC-403), and leads the message, so the answer carries it as the reason. */
 export async function pairDevice(db: SupabaseClient, code: string, name: string, tokenHash: string) {
   const r = await call<{ status: "paired"; device_id: string; user_id: string } | { status: "refused"; reason: string; retry_after_seconds?: number }>(
     db, "pair_device", { p_code: code, p_device_name: name, p_token_hash: tokenHash });
   if (r.status !== "paired") {
-    throw new DomainError("FORBIDDEN", r.reason === "locked" ? `too many wrong pairing codes recently; retry in ${r.retry_after_seconds ?? 600} s (a valid code is never refused for this)` : "invalid or expired pairing code");
+    throw new DomainError("FORBIDDEN", r.reason === "sdd:pairing_locked"
+      ? `[sdd:pairing_locked] ${GOD_STATUS_NEVER_CODES["sdd:pairing_locked"]} Detail: retry in ${r.retry_after_seconds ?? 600} s (a valid code is never refused for this)`
+      : `[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]}`);
   }
   return r;
 }
