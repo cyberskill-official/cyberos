@@ -15,17 +15,19 @@ export type CurrentAttestation = { id: string; runtime: Runtime; config_sha256: 
 /** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
 const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
-/** When a code issued after `sentAt` stops being shown (REC-AUDIT-006 UI-6). The server counts its validity from the issue, which
- *  is after the click, so this time is never later than the server's: the screen never shows a code the server already refuses. */
+/** The time at which the screen hides a code issued after `sentAt` (REC-AUDIT-006 UI-6). The server counts the validity of the code
+ *  from the issue, which comes after the click. So this time is never later than the server's time, and the screen never shows a
+ *  code that the server already refuses. */
 export const codeDeadline = (sentAt: number, expiresInSeconds: number): number => sentAt + expiresInSeconds * 1000;
 
 /** What the pairing code part shows (UI-6): the code until its deadline; "expired" after it; "used" when a page read after the
- *  issue no longer finds an open code (the connector paired with it). `serverOpen`: the page's open-code fact, null when that read
- *  failed; `confirmed`: a page read after the issue found the code open. */
-export function codeShown(x: { code: string | null; deadline: number; now: number; serverOpen: boolean | null; confirmed: boolean }): "code" | "expired" | "used" | "none" {
+ *  issue no longer finds an open code, or finds more paired devices than at the issue (the connector paired with it; an older open
+ *  code can keep the open-code fact true, review round 1 L-c). `serverOpen`: the page's open-code fact, null when that read failed;
+ *  `confirmed`: a page read after the issue found the code open; `pairedGrew`: the count of paired devices grew after the issue. */
+export function codeShown(x: { code: string | null; deadline: number; now: number; serverOpen: boolean | null; confirmed: boolean; pairedGrew?: boolean }): "code" | "expired" | "used" | "none" {
   if (x.code === null) return "none";
   if (x.now >= x.deadline) return "expired";
-  return x.confirmed && x.serverOpen === false ? "used" : "code";
+  return x.pairedGrew || (x.confirmed && x.serverOpen === false) ? "used" : "code";
 }
 
 /** Reads the page again when the person comes back to it (UI-6): the tab becomes visible, or the window gets focus (back from the
@@ -45,13 +47,17 @@ export function RefreshOnReturn() {
   return null;
 }
 
-export function PairingCode({ primary = false, open = null }: { primary?: boolean; open?: boolean | null }) {
+/** `paired`: the count of the person's paired devices that the page read; null when that read failed. */
+export function PairingCode({ primary = false, open = null, paired = null }: { primary?: boolean; open?: boolean | null; paired?: number | null }) {
   const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
   // the code is shown once and never read again; only the client clock and the page's open-code fact hide it (UI-6)
-  const [code, setCode] = useState<{ code: string; deadline: number } | null>(null);
+  const [code, setCode] = useState<{ code: string; deadline: number; paired: number | null } | null>(null);
   const [confirmed, setConfirmed] = useState(false); const [now, setNow] = useState(0);
   if (code && open === true && !confirmed) setConfirmed(true);
-  const shown = codeShown({ code: code?.code ?? null, deadline: code?.deadline ?? 0, now, serverOpen: open, confirmed });
+  const pairedGrew = code !== null && code.paired !== null && paired !== null && paired > code.paired;
+  const shown = codeShown({ code: code?.code ?? null, deadline: code?.deadline ?? 0, now, serverOpen: open, confirmed, pairedGrew });
+  // back to the page (a timer can run late while the computer sleeps): read the clock again, so an expired code is hidden (L-c)
+  useEffect(() => refreshOnReturn({ doc: document, win: window, refresh: () => setNow(Date.now()), minGapMs: 0 }), []);
   useEffect(() => {
     if (!code) return;
     // at the deadline: hide the code and read the page again, so step 1 goes back to "to do"
@@ -63,7 +69,7 @@ export function PairingCode({ primary = false, open = null }: { primary?: boolea
     const sentAt = Date.now();
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() });
     if (r.ok) {
-      setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600) }); setConfirmed(false); setNow(sentAt);
+      setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600), paired }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
     } else s.fail(refusal(r, "No code: "));
     setBusy(false);

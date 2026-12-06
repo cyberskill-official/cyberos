@@ -58,8 +58,8 @@ export default async function DevicesPage() {
       <Panel title="Connect your workstation">
         <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
           <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>
-          {st.n === 1 && <PairingCode primary={next === 1} open={codeError ? null : openCode} />}
-          {st.n === 1 && codeError && <p>Whether a pairing code is still open could not be read right now. A new code is safe to get.</p>}
+          {st.n === 1 && <PairingCode primary={next === 1} open={codeError ? null : openCode} paired={error ? null : active.length} />}
+          {st.n === 1 && codeError && <p>The page cannot read now whether a pairing code is still open. You can safely get a new code.</p>}
           {st.n === 2 && <p data-shown-value="command">Run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder.</p>}
         </li>)}</ol>
       </Panel>

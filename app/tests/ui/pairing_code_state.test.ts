@@ -32,6 +32,18 @@ describe("what the pairing code part shows (UI-6)", () => {
     // a failed read of the open codes says nothing either
     expect(codeShown({ ...x, serverOpen: null, confirmed: true })).toBe("code");
   });
+  it("used: the count of paired devices grew after the issue, also while an older open code keeps the open-code fact true (L-c)", () => {
+    const x = { code: "ABCD", deadline: at, now: 2_000, serverOpen: true, confirmed: true };
+    expect(codeShown({ ...x, pairedGrew: true })).toBe("used");
+    expect(codeShown({ ...x, pairedGrew: false })).toBe("code");
+    expect(codeShown({ ...x, now: at, pairedGrew: true })).toBe("expired");   // past the deadline, expired wins
+  });
+  it("the part keeps the count at the issue, compares it with the page's count, and reads the clock again on return (L-c)", () => {
+    const s = src("DeviceActions.tsx");
+    expect(s).toMatch(/const pairedGrew = code !== null && code\.paired !== null && paired !== null && paired > code\.paired;/);
+    expect(s).toMatch(/codeDeadline\(sentAt, Number\(r\.data\.expires_in_seconds\) \|\| 600\), paired \}\)/);
+    expect(s).toMatch(/useEffect\(\(\) => refreshOnReturn\(\{ doc: document, win: window, refresh: \(\) => setNow\(Date\.now\(\)\), minGapMs: 0 \}\), \[\]\);/);
+  });
   it("nothing before a code is issued", () => {
     expect(codeShown({ code: null, deadline: 0, now: 0, serverOpen: false, confirmed: false })).toBe("none");
     expect(renderToStaticMarkup(createElement(PairingCode, { open: false }))).toBe('<div><button>Get a pairing code</button><div class="action-status"><div role="status" aria-atomic="true" tabindex="-1"></div><div role="alert" aria-atomic="true" tabindex="-1"></div></div></div>');
@@ -63,7 +75,7 @@ describe("the page is read again when the person comes back (UI-6)", () => {
   it("the workstation page renders it, and gives the pairing code part the open-code fact (null when the read failed: L-10)", () => {
     const s = src("page.tsx");
     expect(s).toMatch(/<RefreshOnReturn \/>/);
-    expect(s).toMatch(/<PairingCode primary=\{next === 1\} open=\{codeError \? null : openCode\} \/>/);
-    expect(s).toMatch(/codeError && <p>Whether a pairing code is still open could not be read right now\./);
+    expect(s).toMatch(/<PairingCode primary=\{next === 1\} open=\{codeError \? null : openCode\} paired=\{error \? null : active\.length\} \/>/);
+    expect(s).toMatch(/codeError && <p>The page cannot read now whether a pairing code is still open\./);
   });
 });

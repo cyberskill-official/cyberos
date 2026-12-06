@@ -1,11 +1,12 @@
 -- CyberOS SDD — schema v0, part 162: two lows of the second state-machine audit (REC-AUDIT-006 DB1-5, DB1-7). Provisional number:
 -- the merge slot gives the final one (docs/guide/agent.md, rule 5).
 --
--- DB1-5. member_keys_allowed reads the latest member-key decision of a profile by decided_at, whose default is now(): the start
--- of the transaction. set_member_keys locks the profile row before it inserts, but a transaction that started first and waited
--- for that lock inserted the older time, so two opposite calls could invert: the later commit lost. A trigger now gives a
--- member-key decision (member-keys-allowed, member-keys-withdrawn) the time of its insert, clock_timestamp(), which comes after
--- the lock. The other methods keep now(): a handover or an owner recovery records its decision and its other rows at one time
+-- DB1-5. member_keys_allowed reads the latest member-key decision of a profile by decided_at. The default of decided_at is now(),
+-- which is the start of the transaction. set_member_keys locks the profile row before it inserts. But a transaction that started
+-- first and waited for that lock inserted the older time. So two opposite calls could invert, and the later commit lost. A trigger
+-- now gives a member-key decision (member-keys-allowed, member-keys-withdrawn) the time of its insert, clock_timestamp(). That time
+-- comes after the lock.
+-- The other methods keep now(): a handover or an owner recovery records its decision and its other rows at one time
 -- (tests/first_owner.test.ts holds them equal). The restore loads with session_replication_role = replica, so the trigger does
 -- not fire there and a restored decision keeps its time. set_member_keys (last defined in 0151) is not changed.
 --
