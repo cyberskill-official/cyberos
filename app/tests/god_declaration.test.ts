@@ -14,7 +14,7 @@ import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
-  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND,
+  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { readdirSync, statSync } from "node:fs";
@@ -31,16 +31,13 @@ const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
 /** The raises allowed a code computed at run time, each keyed on its function and text and found exactly once (review rounds 5, L3,
  *  6, L2, and 7, M1): god_run_operation's status-form refusal, `[%]`, raised only for a reason among god_rule_texts(); and the
  *  raises of functions older than migration 0150 whose message starts with a value (`ERR_UNPROCESSABLE: % ...`), so such a value
- *  can stand where the code would: a trigger's table name (forbid_change, forbid_truncate, range_end_guard); an adapter's name the
- *  caller gives (record_migration_dry_run, set_adapter_config); and in the bootstrap functions the seed bundle's package key
- *  (bootstrap_load's v_where, `<key> rev <n>`, also reaching bootstrap_at and bootstrap_person) or a source reference from the
- *  bundle (bootstrap_provenance.source_ref, as v_src), reached only by the owner's seed script (app/scripts/bootstrap-load.mjs),
- *  never by a route (review round 8, L1). Listed so no new one is written; T-GOD02-04c sorts their raises. */
+ *  can stand where the code would: an adapter's name the caller gives (record_migration_dry_run, set_adapter_config); and in
+ *  bootstrap_load the seed bundle's package key (v_where, `<key> rev <n>`) or a source reference from the bundle
+ *  (bootstrap_provenance.source_ref, as v_src), reached only by the owner's seed script (app/scripts/bootstrap-load.mjs), never by
+ *  a route (review round 8, L1). Listed so no new one is written; T-GOD02-04c sorts their raises. The core's (forbid_change,
+ *  forbid_truncate, range_end_guard, bootstrap_at and bootstrap_person) start with their code since T-GOD02-04b. */
 const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[] = [
   { fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" },
-  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has an unreadable time %" },
-  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated in the future (%)" },
-  { fn: "bootstrap_at", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % needs a time in ISO 8601 with Z or an offset, not %" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % : only Gate 1 approvals are loaded (verdict %)" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % : revisions are numbered 1, 2, … without gaps and each has its content" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is approved over a draft, not over the current approved revision" },
@@ -50,12 +47,6 @@ const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is dated before the revision it follows" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % names an unknown predecessor rev %" },
   { fn: "bootstrap_load", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % was created by a non-member" },
-  { fn: "bootstrap_person", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % names %, who is not an admitted user of this installation" },
-  { fn: "forbid_change", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable" },
-  { fn: "forbid_truncate", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; TRUNCATE is refused" },
-  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable" },
-  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; a range is only ever ended, once" },
-  { fn: "range_end_guard", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % rows are immutable; a range is only ever ended, once (% refused)" },
   { fn: "record_migration_dry_run", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % has never been configured for this project; nothing to migrate" },
   { fn: "set_adapter_config", code: "ERR_UNPROCESSABLE: %", text: "ERR_UNPROCESSABLE: % is pinned to adapter version %; changing it is a migration — dry-run first (REQ-ADP-06)" },
 ];
@@ -140,9 +131,10 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_HOLDER_KINDS]).toEqual(["person", "service"]);
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
-  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_usable", "credential_expired", "direction_missing", "god_record_append_only", "not_god_holder",
-      "not_owner", "standing_statement_missing", "statement_not_approved", "statement_stale"]);
+  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2) and the act path's own (revision v0.26.7), each with its plain sentence and who clears it", () => {
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_missing", "direction_not_admitted",
+      "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "not_act_party", "not_direction_maker", "not_god_holder",
+      "not_owner", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
@@ -177,9 +169,14 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(written.map((w) => w.code)).toEqual(expect.arrayContaining(["not_owner", "not_admitted"]));
     const own: string[] = [];
     for (const w of written) {
-      // a raise declared not a rule (create_project's missing user, T-GOD02-04a review round 1, M2) carries its declared sentence
+      // a raise declared not a rule (create_project's missing user, T-GOD02-04a review round 1, M2) carries its declared sentence,
+      // alone or with a clause after it, the raise's former words (T-GOD02-04b)
       const notARule = GOD_NOT_A_RULE_CODES[`core:${w.code}` as keyof typeof GOD_NOT_A_RULE_CODES];
-      if (notARule !== undefined) { expect(`${w.spaced}${w.text}`, w.code).toBe(` ${notARule}`); continue; }
+      if (notARule !== undefined) {
+        expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
+        expect(w.text === notARule || w.text.startsWith(`${notARule.replace(/\.$/, "")}: `), `${w.code}: ${w.text}`).toBe(true);
+        continue;
+      }
       expect(isGodCoreCode(w.code), w.code).toBe(true);
       expect(w.spaced, `${w.code}: one space after the code`).toBe(" ");
       const sentence = GOD_CORE_CODES[w.code as keyof typeof GOD_CORE_CODES];
@@ -195,9 +192,15 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     for (const r of reasons) expect(isGodCoreCode(r) || Object.hasOwn(GOD_NOT_A_RULE_CODES, `core:${r}`), r).toBe(true);
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
-  it("the codes never set aside are U-60 A's two and the record's own, qualified as god: codes (review round 1, M2)", () => {
-    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:god_record_append_only", "god:not_owner", "god:statement_not_approved"]);
+  it("the codes never set aside are U-60 A's two, the record's own and, with revision v0.26.7, every code the act path raises itself, qualified as god: codes (review round 1, M2; DEC-399)", () => {
+    expect(GOD_NEVER_SET_ASIDE.slice(0, 3)).toEqual(["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"]);
     for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
+    expect(new Set(GOD_NEVER_SET_ASIDE).size).toBe(GOD_NEVER_SET_ASIDE.length);
+    // every GOD code: the act path's own, and credential_expired, which no declared operation answers (AC-89; DEC-403)
+    expect(Object.keys(GOD_CODES).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(`god:${c}`))).toEqual([]);
+    // god_set_aside's list is this one: the codes it names as never set aside, read from its body in the snapshot
+    const body = /^CREATE OR REPLACE FUNCTION public\.god_set_aside\(p_code text, p_kind text, p_id text\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
+    expect([...body.matchAll(/'(god:[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...GOD_NEVER_SET_ASIDE].sort());
   });
   it("no team or module code collides with them: team:not_owner and module:not_owner are rule codes a GOD act may set aside", () => {
     const keys = Object.keys(godRuleCodes());
@@ -349,6 +352,12 @@ describe("every function a route calls is declared, as an operation or outside (
     const users = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?^AS \$function\$([\s\S]*?)\$function\$/gm)].filter((m) => /\buse_god_act\(/.test(m[2])).map((m) => m[1]);
     expect(users.filter((n) => n !== "use_god_act")).toEqual(["pair_device"]);
   });
+  it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
+    const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
+    const use = pair.indexOf("use_god_act("), lock = pair.search(/\bfor update\b/);
+    expect(use).toBeGreaterThan(0); expect(lock).toBeGreaterThan(0);
+    expect(use, "use_god_act before the first `for update`").toBeLessThan(lock);
+  });
   it("the SQL's use window is god.ts's 15 minutes (revision v0.26.2)", async () => {
     expect(GOD_ACT_USE_WINDOW_MINUTES).toBe(15);
     const [{ m }] = (await db.query<{ m: number }>(`select extract(epoch from god_act_use_window()) / 60 as m`)).rows;
@@ -366,7 +375,7 @@ describe("god_set_aside: yes only for the act applying in this transaction (REQ-
     await db.exec("begin");
     try {
       const subject = randomUUID(); const act = randomUUID();
-      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing"];
+      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing", ...GOD_NEVER_SET_ASIDE.filter((c) => c !== "god:not_owner")];
       await db.query(`select set_config('cyberos.core_write', 'restore', true)`);
       await db.query(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
                  state, applying_txid, approved_by, request_id)
@@ -389,6 +398,46 @@ describe("god_set_aside: yes only for the act applying in this transaction (REQ-
       await db.query(`select set_config('cyberos.god_act', '', true)`);
       expect(await ask("C-26")).toBe(false);
     } finally { await db.exec("rollback"); }
+  });
+});
+
+describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-11, AC-89; revision v0.26.7, DEC-399; T-GOD02-04b)", () => {
+  const bodies = (fn: string) => routines(snapshot).filter((r) => r.fn === fn).map((r) => r.text.replace(/--.*$/gm, ""));
+  // god_run_operation passes on a refusal its operation returned: the operation's own, sorted with it (T-GOD02-04c)
+  const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_CONFLICT: the operation % refused: %; nothing changed"];
+  it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
+    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_view", "god_apply_act",
+      "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_god", "use_god_act"]);
+    for (const fn of GOD_ACT_PATH_FUNCTIONS) {
+      expect(bodies(fn).length, fn).toBeGreaterThan(0);
+      for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
+    }
+    expect(bodies("grant_god")).toHaveLength(2);   // both overloads
+  });
+  it("every refusal they raise themselves carries a god: code never set aside, or a code declared not a rule; none a settable rule code", () => {
+    const raised = new Set<string>();
+    const problems: string[] = [];
+    for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
+      if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;
+      const code = /^ERR_[A-Z_]+: \[([a-z]+:[a-z_]+)\] /.exec(r)?.[1];
+      if (code === undefined) { problems.push(`${fn}: no code: ${r.slice(0, 80)}`); continue; }
+      raised.add(code);
+      if (!(GOD_NEVER_SET_ASIDE as readonly string[]).includes(code) && !Object.hasOwn(GOD_NOT_A_RULE_CODES, code)) problems.push(`${fn}: ${code}`);
+    }
+    expect(problems).toEqual([]);
+    // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
+    // godActs.ts raises (approveGodAct), and credential_expired, which only the credential lookup raises (identities.ts)
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired"]);
+    // create_direction_token's two codes before revision v0.26.7 are raised by none of them
+    expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
+  });
+  it("the refusals answered not found name their code in the message only: errors.ts answers them as an unknown record (REQ-GOD-11; DEC-370)", () => {
+    for (const c of ["not_act_party", "not_direction_maker", "identity_retired"] as const) {
+      const e = fromPostgres({ message: `ERR_NOT_FOUND: [god:${c}] ${GOD_CODES[c].sentence}` }) as DomainError;
+      const unknown = fromPostgres({ message: "ERR_NOT_FOUND: [core:record_missing] The record named does not exist." }) as DomainError;
+      expect([e.code, e.reason, e.message], c).toEqual([unknown.code, unknown.reason, unknown.message]);
+      expect(e.reason, c).toBeUndefined();
+    }
   });
 });
 
@@ -434,6 +483,131 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
     // and every entry a raise, so a new raise is added here and its prefix checked against MODULES
     const ABOUT: Record<string, string> = {
       "create_project#1": "users",        // the approver named does not exist: the core's record (one overload)
+      // the core's functions (T-GOD02-04b): each raise's table, the record that does not exist, the input's or the invariant's
+      "acceptance_blockers_unscoped#1": "submissions",
+      "counted_scope_runs#1": "submissions",
+      "scope_blockers#1": "submissions",
+      "submission_blockers#1": "submissions",
+      "project_team_case#1": "projects",
+      "proof_write_rule#1": "run_manifests",
+      "team_case#1": "packages",
+      "team_actor_allowed#1": "submissions",
+      "team_actor_allowed#2": "submissions",
+      "cloud_renew#1": "inference_jobs",
+      "settle_reservation#1": "allowance_reservations",
+      "settle_reservation#2": "allowance_reservations",
+      "settle_reservation#3": "allowance_reservations",
+      "module_status#1": "module_switches",
+      "maintenance_view#1": "users",
+      "add_catalog_profile#1": "profiles",
+      "add_catalog_profile#2": "profiles",
+      "add_catalog_profile#3": "profiles",
+      "add_catalog_profile#4": "profiles",
+      "add_catalog_profile#5": "profiles",
+      "add_catalog_profile#6": "profiles",
+      "add_catalog_profile#7": "profiles",
+      "add_catalog_profile#8": "profiles",
+      "add_catalog_profile#9": "profiles",
+      "set_profile_enabled#1": "profiles",
+      "set_profile_enabled#2": "profiles",
+      "save_provider_key#1": "provider_keys",
+      "save_provider_key#2": "provider_keys",
+      "save_provider_key#3": "provider_keys",
+      "remove_provider_key#1": "provider_keys",
+      "reset_provider_keys#1": "provider_keys",
+      "set_member_keys#1": "profiles",
+      "set_member_keys#2": "profiles",
+      "admit_user#1": "users",
+      "end_admission#1": "users",
+      "end_admission#2": "users",
+      "register_service_identity#1": "service_identities",
+      "register_service_identity#2": "service_identities",
+      "register_service_identity#3": "service_identities",
+      "register_service_identity#4": "service_identities",
+      "retire_service_identity#1": "service_identities",
+      "rotate_service_credential#1": "service_credentials",
+      "rotate_service_credential#2": "service_credentials",
+      "rotate_service_credential#3": "service_credentials",
+      "create_direction_token#1": "service_identities",   // the identity named does not exist (revision v0.26.7, split from its retirement)
+      "create_direction_token#2": "god_direction_tokens",
+      "create_direction_token#3": "god_direction_tokens",
+      "create_direction_token#4": "god_direction_tokens",
+      "set_first_owner_email#1": "installation_settings",
+      "record_mail_verification#1": "installation_settings",
+      "set_maintenance#1": "maintenance_windows",
+      "set_maintenance#2": "maintenance_windows",
+      "set_module_state#1": "module_switches",
+      "read_module_events#1": "module_events",
+      "publish_event#1": "module_events",
+      "replay#1": "request_log",
+      "mirror_objects#1": "objects",
+      "record_object_mirror#1": "objects",
+      "record_object_mirror#2": "objects",
+      "record_object_mirror#3": "objects",
+      "record_export_run#1": "export_runs",
+      "record_mirror_parity#1": "mirror_parity_runs",
+      "god_run_started_by#1": "export_runs",
+      "god_run_started_by#2": "export_runs",
+      "bootstrap_at#1": "bootstrap_loads",
+      "bootstrap_at#2": "bootstrap_loads",
+      "bootstrap_at#3": "bootstrap_loads",
+      "bootstrap_person#1": "users",
+      "god_record_check#1": "god_record",
+      "god_record_check#2": "god_record",
+      "god_record_check#3": "god_record",
+      "god_record_check#4": "god_record",
+      "god_record_check#5": "god_record",
+      "god_record_check#6": "god_record",
+      "god_record_check#7": "god_record",
+      "god_record_check#8": "god_record",
+      "god_record_check#9": "god_record",
+      "god_record_check#10": "god_record",
+      "god_record_check#11": "god_record",
+      "god_record_check#12": "god_record",
+      "god_record_check#13": "god_record",
+      "god_record_check#14": "god_record",
+      "verify_god_chain#1": "god_record",
+      "record_god_restore#1": "god_record",
+      "record_god_restore#2": "god_record",
+      "record_god_restore#3": "god_record",
+      "god_act_subject_sha256#1": "god_acts",
+      "god_subject_sha256#1": "god_acts",
+      "god_statement#1": "god_acts",
+      "god_subject_digest#1": "god_acts",
+      "god_subject_digest#2": "god_acts",
+      "god_subject_digest#3": "god_acts",
+      "god_subject_digest#4": "god_acts",
+      "god_run_operation#1": "god_acts",
+      "god_run_operation#2": "god_acts",
+      "propose_god_act#1": "god_acts",
+      "propose_god_act#2": "god_acts",
+      "propose_god_act#3": "god_acts",
+      "propose_god_act#4": "god_acts",
+      "propose_god_act#5": "god_acts",
+      "propose_god_act#6": "god_acts",
+      "propose_god_act#7": "god_acts",
+      "propose_god_act#8": "god_acts",
+      "propose_god_act#9": "god_acts",
+      "propose_god_act#10": "god_acts",
+      "propose_god_act#11": "god_acts",
+      "propose_god_act#12": "god_acts",
+      "propose_god_act#13": "god_acts",
+      "propose_god_act#14": "god_acts",
+      "propose_god_act#15": "god_acts",
+      "approve_god_act#1": "god_acts",
+      "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
+      "god_act_view#1": "god_acts",                       // and from who may see it
+      "grant_god#1": "users",                             // a person's grant (the first overload): the user does not exist
+      "grant_god#2": "users",                             // a grant with the standing statement: the user does not exist
+      "grant_god#3": "god_holders",
+      "god_acts_guard#1": "god_acts",
+      "god_acts_guard#2": "god_acts",
+      "god_acts_guard#3": "god_acts",
+      "god_acts_guard#4": "god_acts",
+      "god_acts_guard#5": "god_acts",
+      "god_acts_guard#6": "god_acts",
+      "god_acts_no_truncate#1": "god_acts",
+      "profile_enable_guard#1": "profiles",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

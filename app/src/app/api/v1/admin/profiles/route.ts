@@ -4,7 +4,8 @@
 // endpoint (https:// on the adapter's host) in place of runtime, and estCostUsd, its estimated cost per request in USD above zero, which
 // each request on the organization's key reserves against the shared cap (DEC-318, 0121). 201 · 403 unless S · 409 name taken ·
 // 422 bad body, no evaluation record, or a cloud entry's adapter_unknown, endpoint_not_https, endpoint_wrong_host or
-// estimate_required (the code leads the message).
+// estimate_required. The message leads with its GOD code (T-GOD02-04b, migration god_core_guards): a cloud entry's code follows
+// `[core:input_shape]` and its sentence; a refused value the table could store answers its rule code, `core:<code>`, as the reason.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

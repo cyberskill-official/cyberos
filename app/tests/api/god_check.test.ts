@@ -835,23 +835,23 @@ describe("god_record_check refuses an input it cannot read (review round 1, M3)"
   const call = (p: unknown) => q(`select god_record_check($1::jsonb) as r`, [JSON.stringify(p)]);
   const a = { seq: 1, entry_sha256: "a".repeat(64) };
   it("a bad source, an anchor without a source, a malformed restore break, a malformed backup: each refused, naming what is wrong", async () => {
-    await expect(call({ source: "elsewhere", anchor: null })).rejects.toThrow(/ERR_UNPROCESSABLE: the anchor's source is backup, restore or none/);
-    await expect(call({ anchor: a })).rejects.toThrow(/ERR_UNPROCESSABLE: an anchor names its source, and the source none names no anchor/);
-    await expect(call({ source: "backup", anchor: null })).rejects.toThrow(/ERR_UNPROCESSABLE: an anchor names its source/);
+    await expect(call({ source: "elsewhere", anchor: null })).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the anchor's source is backup, restore or none/);
+    await expect(call({ anchor: a })).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: an anchor names its source, and the source none names no anchor/);
+    await expect(call({ source: "backup", anchor: null })).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: an anchor names its source/);
     for (const rb of [{ seq: 0, reason: "restore_unconfirmed" }, { seq: "x", reason: "restore_unconfirmed" }, { seq: 3, reason: "chain" }, { seq: 3 }, "3", 3, [], true])
-      await expect(call({ source: "none", restore_break: rb }), JSON.stringify(rb)).rejects.toThrow(/ERR_UNPROCESSABLE: a restore break names the restore entry's seq and the reason restore_unconfirmed/);
+      await expect(call({ source: "none", restore_break: rb }), JSON.stringify(rb)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a restore break names the restore entry's seq and the reason restore_unconfirmed/);
     for (const backup of ["no-slash", "ABC/20260101T000000000Z", "abc/2026-01-01"])
-      await expect(call({ source: "backup", anchor: a, backup }), backup).rejects.toThrow(/ERR_UNPROCESSABLE: a backup is named <identity>\/<export id>/);
-    await expect(call({ source: "backup", anchor: { seq: -1, entry_sha256: "a".repeat(64) } })).rejects.toThrow(/ERR_UNPROCESSABLE: an anchor is a seq of 0 or more/);
+      await expect(call({ source: "backup", anchor: a, backup }), backup).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a backup is named <identity>\/<export id>/);
+    await expect(call({ source: "backup", anchor: { seq: -1, entry_sha256: "a".repeat(64) } })).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: an anchor is a seq of 0 or more/);
     // the anchor's digest malformed (review round 2, L-b): too short, upper case, not hex, missing, not a string; a seq that is no whole number
     for (const anchor of [{ seq: 1, entry_sha256: "a".repeat(63) }, { seq: 1, entry_sha256: "A".repeat(64) }, { seq: 1, entry_sha256: "g".repeat(64) },
       { seq: 1 }, { seq: 1, entry_sha256: 5 }, { seq: 1.5, entry_sha256: "a".repeat(64) }, { seq: "1", entry_sha256: "a".repeat(64) }])
-      await expect(call({ source: "backup", anchor }), JSON.stringify(anchor)).rejects.toThrow(/ERR_UNPROCESSABLE: an anchor is a seq of 0 or more/);
+      await expect(call({ source: "backup", anchor }), JSON.stringify(anchor)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: an anchor is a seq of 0 or more/);
     for (const bb of [{ seq: 0, backup: `${IDENTITY}/20260101T000000000Z` }, { seq: 3 }, { seq: 3, backup: "bad" }, "x", 3])
-      await expect(call({ source: "none", backup_break: bb }), JSON.stringify(bb)).rejects.toThrow(/ERR_UNPROCESSABLE: a backup break names the first entry that differs/);
+      await expect(call({ source: "none", backup_break: bb }), JSON.stringify(bb)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a backup break names the first entry that differs/);
     for (const warnings of ["x", {}, [1], [{}], [{ reason: "something_else" }], [{ reason: 3 }]])
-      await expect(call({ source: "none", warnings }), JSON.stringify(warnings)).rejects.toThrow(/ERR_UNPROCESSABLE: the warnings are a list of objects, each with a known reason/);
-    await expect(call([])).rejects.toThrow(/ERR_UNPROCESSABLE: the check takes an object/);
+      await expect(call({ source: "none", warnings }), JSON.stringify(warnings)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the warnings are a list of objects, each with a known reason/);
+    await expect(call([])).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the check takes an object/);
     // a well-formed input is read; warnings are echoed, a backup break named
     expect((await call({ source: "none" })).rows[0].r).not.toHaveProperty("warnings");
     expect((await call({ source: "none", warnings: [] })).rows[0].r).not.toHaveProperty("warnings");
@@ -1560,7 +1560,7 @@ describe("backups never go back; a restore explains only a backup whose own copy
       .toMatchObject({ reason: "backup_not_contained", break_backup: later });
     for (const bb of [{ seq: 2, backup: later, reason: "backup_regressed" }, { seq: 2, backup: later, reason: "backup_regressed", earlier_backup: "bad" },
       { seq: 2, backup: later, earlier_backup: earlier }, { seq: 2, backup: later, reason: "chain" }])
-      await expect(call({ source: "none", backup_break: bb }), JSON.stringify(bb)).rejects.toThrow(/ERR_UNPROCESSABLE: a backup break is backup_not_contained, backup_not_held, or backup_regressed naming the earlier backup/);
+      await expect(call({ source: "none", backup_break: bb }), JSON.stringify(bb)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a backup break is backup_not_contained, backup_not_held, or backup_regressed naming the earlier backup/);
   });
 });
 
@@ -1777,12 +1777,12 @@ describe("review round 5: a restore excuses only what it explains; copies verifi
     // each number literal is written as the double it is held as (beyond 2^53, so no lint loss of precision): the same values as
     // before, 1234567890123456800 (19 digits, over 18) and 123456789012345680 (18 digits)
     for (const seq of ["3", 1e19, 1234567890123456800])
-      await expect(call({ source: "none", restore_break: { seq, reason: "restore_unconfirmed" } }), String(seq)).rejects.toThrow(/ERR_UNPROCESSABLE: a restore break names/);
+      await expect(call({ source: "none", restore_break: { seq, reason: "restore_unconfirmed" } }), String(seq)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a restore break names/);
     for (const seq of ["3", 1e19, 1234567890123456800])
-      await expect(call({ source: "none", backup_break: { seq, backup: later } }), String(seq)).rejects.toThrow(/ERR_UNPROCESSABLE: a backup break names the first entry that differs/);
+      await expect(call({ source: "none", backup_break: { seq, backup: later } }), String(seq)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a backup break names the first entry that differs/);
     expect((await call({ source: "none", restore_break: { seq: 123456789012345680, reason: "restore_unconfirmed" } })).rows[0]).toMatchObject({ r: { ok: false } });
     for (const e of [later, `${ID}/20260103T000000000Z`])
-      await expect(call({ source: "none", backup_break: { seq: 2, backup: later, earlier_backup: e, reason: "backup_regressed" } }), e).rejects.toThrow(/ERR_UNPROCESSABLE: a backup break is backup_not_contained, backup_not_held, or backup_regressed/);
+      await expect(call({ source: "none", backup_break: { seq: 2, backup: later, earlier_backup: e, reason: "backup_regressed" } }), e).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: a backup break is backup_not_contained, backup_not_held, or backup_regressed/);
     expect((await call({ source: "none", backup_break: { seq: 2, backup: later, earlier_backup: earlier, reason: "backup_regressed" } })).rows[0]).toMatchObject({ r: { reason: "backup_regressed" } });
     // the new warning is one god_record_check echoes
     const w = [{ source: "backup", reason: "backup_not_chain", backups: [{ name: later, first_bad_seq: 3 }] }];

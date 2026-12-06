@@ -164,6 +164,6 @@ describe("one declaration: the registry and the failure reasons equal the databa
     const list = /p_reason not in \(([^)]+)\)/.exec(await snapshot("cloud_fail"))![1];
     expect(quoted(list).sort()).toEqual([...CLOUD_FAILURE_REASONS].sort());
     const add = await snapshot("add_catalog_profile");
-    for (const code of CLOUD_PROFILE_REFUSALS) expect(add, code).toContain(`ERR_UNPROCESSABLE: ${code}:`);
+    for (const code of CLOUD_PROFILE_REFUSALS) expect(add, code).toContain(`ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: ${code}:`);
   });
 });

@@ -49,7 +49,7 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
   it("an enable without the confirmation, or confirming another text than the current one, is refused and records nothing", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
-      for (const c of [null, "0".repeat(64)]) await refused(() => set(p, true, c), /ERR_UNPROCESSABLE: confirm the D-022 conditions as currently shown/);
+      for (const c of [null, "0".repeat(64)]) await refused(() => set(p, true, c), /ERR_UNPROCESSABLE: \[core:conditions_not_confirmed\] This is refused because .* Detail: confirm the D-022 conditions as currently shown/);
       expect([await count(`profiles where enabled`), await count(`profile_enablements`), await count(`request_log where operation = 'set_profile_enabled'`)]).toEqual([0, 0, 0]);
     });
   });
@@ -86,7 +86,7 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
   it("a plain SQL update cannot turn a profile on (set_profile_enabled can); a SQL disable is allowed (0096)", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
-      await refused(() => db.query(`update profiles set enabled = true where id = $1`, [p]), /ERR_FORBIDDEN: a profile is enabled only through set_profile_enabled/);
+      await refused(() => db.query(`update profiles set enabled = true where id = $1`, [p]), /ERR_FORBIDDEN: \[core:invariant\] This would break an internal invariant of the records, which no act changes: a profile is enabled only through set_profile_enabled/);
       expect(await set(p, true, await shown())).toMatchObject({ status: "enabled" });
       expect(await count(`profile_enablements where profile_id = $1`, [p])).toBe(1);
       await db.query(`update profiles set enabled = false where id = $1`, [p]);

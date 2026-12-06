@@ -2,10 +2,12 @@
 // or the organization owner (S), makes a direction token for one session of that identity, which is not marked unattended (spec
 // SPEC v0.18 REQ-GOD-09; ADR-016 point 3; T-GOD02-03): the agent's acts in that session carry it and wait for this person's
 // approval. 201 {status: created, token_id, identity_id, session_id, expires_at, token}: the token is shown in this answer once and
-// never again (a replayed request answers without it); without expiresAt it lasts an hour. 403 `core:not_admitted` for anyone but
-// an admitted person, a service identity included; 403 `core:not_owner` for an admitted person who neither answers for the identity
-// nor is S (interim, review round 1, M4); 404 for an unknown or retired identity; 422 for an identity marked unattended, a session
-// id that is not 1 to 200 plain characters, or an expiry in the past.
+// never again (a replayed request answers without it); without expiresAt it lasts an hour. 403 `direction_not_admitted` for anyone
+// but an admitted person, a service identity included; 404 with no reason for an unknown or retired identity, and for an admitted
+// person who neither answers for the identity nor is S, the same answer, so it does not disclose that the identity exists (ADR-016
+// point 3; v0.26.3, DEC-370); 422 `identity_unattended` for an identity marked unattended, and 422 for a session id that is not 1
+// to 200 plain characters or an expiry in the past. Its refusals are never set aside by a GOD act (revision v0.26.7, DEC-399): the
+// god: codes are god.ts's, and before v0.26.7 the first answered `core:not_admitted`.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
