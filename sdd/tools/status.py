@@ -357,7 +357,7 @@ for i, c, line in decs:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))
 if not verdicts: print("none recorded")
-# a Gate 1 approval is one of these exact words, never a prefix ("approval-pending" approves nothing; REC-AUDIT-005 class 5)
+# the Gate 1 verdict words that approve, declared in records_grammar.py: an exact word, never a prefix ("approval" approves nothing)
 GATE1_APPROVED = records_grammar.GATE1_APPROVED
 for i, g, v, sha, t, _ in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t})")
 approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_APPROVED and sha != "?"]
@@ -455,7 +455,7 @@ else: warn("sdd/tasks/tasks.md missing — no task board")
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
 h("Open items (pending: not yet resolves:)")
 state, opened, ever_resolved = {}, {}, set()
-TOKEN = records_grammar.OPEN_ITEM_TOKEN   # one grammar with records_archive.py and release_notes.py
+TOKEN = records_grammar.OPEN_ITEM_TOKEN   # the open-item grammar of records_grammar.py, shared with the other records tools
 # REC-AUDIT-005 tools-ci-1#3: both logs replayed in row-time order (an unreadable time last, as NOW; ties keep decisions
 # then progress, file order), the one order the open-items list, the standing-register check and 9e all read
 IN_TIME = [r for *_, r in sorted(((when(c[1]) or NOW), n_, (i, c, line)) for n_, (i, c, line) in enumerate(decs + prg))]
