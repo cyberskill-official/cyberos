@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { GOD_CORE_CODES } from "./god";
 import { shownState } from "./modules";
+import { ADMISSION_ENDED } from "@/ui/steps";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function requireUuid(v: unknown, name: string): string {
@@ -169,11 +170,11 @@ export function admissionEnds(rows: readonly AdmissionEnd[], key: "subject_user"
   }
   return m;
 }
-/** S's admission items of My work, each one of a person whose admission ended marked "admission ended" (its subject is the
+/** S's admission items of My work, each one of a person whose admission ended marked ADMISSION_ENDED (its subject is the
  *  person's email). A failed read (null) marks nothing. */
 export function markEndedAdmissions<T extends { subject?: string | null; detail?: string | null }>(items: readonly T[], ends: readonly AdmissionEnd[] | null): T[] {
   const ended = admissionEnds(ends ?? [], "email");
-  return items.map((i) => (typeof i.subject === "string" && ended.has(i.subject) ? { ...i, detail: "admission ended" } : i));
+  return items.map((i) => (typeof i.subject === "string" && ended.has(i.subject) ? { ...i, detail: ADMISSION_ENDED } : i));
 }
 /** Reads the admission-ended decisions, of one person when `subjectUser` is given. Null when the read failed: then no person is
  *  said to be ended, and the screen shows the waiting state as before. */

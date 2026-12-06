@@ -73,8 +73,9 @@ function fromTable(rls: boolean) {
 
 /** The functions returning a table that the application reads row by row, answered as PostgREST answers them (an array of rows);
  *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts;
- *  resolve_service_credential: migration 0147, read by src/domain/identities.ts. */
-export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential"]);
+ *  resolve_service_credential: migration 0147, read by src/domain/identities.ts; my_projects: read by the home page
+ *  (src/app/page.tsx), so the home page renders over the real resume_view for the organization owner (DB1-9). */
+export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential", "my_projects"]);
 
 function fakeClient(rls = false) {
   /** A function call runs as PostgREST runs it, never as the database's owner (which the module guard accepts as an owner

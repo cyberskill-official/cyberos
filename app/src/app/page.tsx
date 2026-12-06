@@ -7,7 +7,7 @@ import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
-import { markEndedAdmissions } from "@/domain/membership";
+import { admissionEnds, markEndedAdmissions } from "@/domain/membership";
 import { groupQueue, turnCount, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
 import { TeamLabel } from "@/ui/TeamLabel";
@@ -94,7 +94,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
       {projectsOff && <ModuleOffStatement module={projectsOff} unread={projectsUnread} />}
-      <FirstRun projects={projectsOff ? undefined : rvError ? null : resume.projects} setup={setup} god={god === true} offered={ok}>
+      <FirstRun projects={projectsOff ? undefined : rvError ? null : resume.projects} setup={setup} god={god === true} offered={ok} ended={admissionEnds(ends ?? [], "subject_user")}>
         {notices && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
       </FirstRun>
       {rvError ? <p>Your work queue is unavailable right now{error || projectsOff ? "" : "; your projects are listed below"}.</p>

@@ -9,6 +9,7 @@ import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import { admissionEnds, type OwnerRecoveryView } from "@/domain/membership";
+import { admissionCount } from "@/ui/steps";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
@@ -110,7 +111,7 @@ export default async function AdminPage(props?: AdminProps) {
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">
-          {v.pending.length > 0 && <p>{v.pending.length === 1 ? "One person waits" : `${v.pending.length} people wait`} for admission.</p>}
+          {v.pending.length > 0 && <p>{admissionCount(v.pending.filter((u) => !ended.has(u.user_id)).length, v.pending.filter((u) => ended.has(u.user_id)).length)}</p>}
           {v.pending.length === 0 ? <p>Nobody is waiting for admission.</p> : (
             <AdmissionList primary pending={v.pending.map((u) => ({ user_id: u.user_id, email: u.email, signedIn: when(u.created_at), ...(ended.has(u.user_id) ? { ended: when(ended.get(u.user_id)!) } : {}) }))} />)}
         </Panel>
