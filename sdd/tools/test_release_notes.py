@@ -215,9 +215,10 @@ class ReleaseNotes(unittest.TestCase):
         import records_grammar
         tools = Path(__file__).resolve().parent
         self.assertEqual(records_grammar.GATE1_APPROVED, ("approve", "approved"))
-        for name in ("status.py", "sdd_docs.py"):   # status.py runs its check on import, so read the text
+        for name in ("status.py", "sdd_docs.py", "release_notes.py"):   # status.py runs its check on import, so read the text
             text = (tools / name).read_text(encoding="utf-8")
-            self.assertIn("records_grammar.GATE_VERDICT.search(line)", text, name); self.assertNotIn(r'r"gate:([12])', text, name)
+            self.assertIn("records_grammar.GATE_VERDICT.search(", text, name)
+            self.assertNotIn(r"verdict:\w+\s+subject:", text, name)   # no private copy of the whole row grammar
         m = records_grammar.GATE_VERDICT.search("x gate:1 verdict:approve subject:abcdef1 scope:SDD-A,SDD-B y")
         self.assertEqual(m.groups(), ("1", "approve", "abcdef1", "SDD-A,SDD-B"))
         self.assertEqual(records_grammar.GATE_VERDICT.search("gate:2 verdict:reject subject:" + "a" * 40).groups(), ("2", "reject", "a" * 40, None))

@@ -9,9 +9,9 @@ only from ADVISORY in PACKAGE, as the audit's `via` chains show. The exception h
     the registry's latest PACKAGE is inside RANGE;
   - today (UTC) is on or before EXPIRES.
 Every run prints the excepted advisory. From WARN_DAYS days before EXPIRES, every run also prints a warning that the
-exception expires soon (REC-AUDIT-006 TOOL-5). Thus the renewal is decided before the gate fails. The four constants
-below are the one place where the exception lives. When the advisory is fixed, delete them and this script, and the
-gate step goes back to plain npm audit.
+exception expires soon (REC-AUDIT-006 TOOL-5). Thus Stephen decides the renewal before the gate fails. The four
+constants below are the one place where the exception lives. When the advisory is fixed, delete the four constants
+and this script. The gate step then goes back to plain npm audit.
 
   python3 sdd/tools/audit_exception.py          (from the repository root; the gate's audit step)
 """

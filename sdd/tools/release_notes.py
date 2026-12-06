@@ -252,9 +252,9 @@ def sort_key(i):
 def gate_subject(dec_id):
     rows = table_rows(read_at(None, DECISIONS), "DEC")
     if dec_id not in rows: raise SystemExit(f"{dec_id} is not in {DECISIONS}")
-    m = re.search(r"gate:[12]\s+verdict:\w+\s+subject:([0-9a-f]{7,40})", rows[dec_id][1])
+    m = records_grammar.GATE_VERDICT.search(rows[dec_id][1])
     if not m: raise SystemExit(f"{dec_id} carries no `gate:N verdict:… subject:<commit>` tokens")
-    return m.group(1)
+    return m.group(3)
 
 
 def main(argv=None):
