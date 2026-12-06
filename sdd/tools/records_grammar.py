@@ -10,6 +10,11 @@ import re
 # lower case). A word that only starts with them, such as "approval", approves nothing.
 GATE1_APPROVED = ("approve", "approved")
 
+# A gate verdict row of the decisions log: "gate:<1|2> verdict:<word> subject:<commit>", with an optional
+# "scope:<ids>". Group 1 is the gate, group 2 the verdict word, group 3 the subject commit (7 to 40 hex digits) and
+# group 4 the scope (None when the row has none). Rows of the legacy form "GATE 1 - APPROVED" do not match it.
+GATE_VERDICT = re.compile(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})(?:\s+scope:([A-Za-z0-9,_-]+))?")
+
 # An open-item token in a row of either log: group 1 is "pending" or "resolves", group 2 is the item id. A token that
 # follows a letter, a digit, "_" or "-" is not a token. An id is words of letters, digits, "_" and "-" joined by single
 # dots, so a dot at its end ends the id.

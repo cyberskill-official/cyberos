@@ -350,7 +350,7 @@ if MANIFEST.is_file() or carried:
 h("Gate verdicts")
 verdicts = []
 for i, c, line in decs:
-    m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})", line)
+    m = records_grammar.GATE_VERDICT.search(line)   # one pattern with sdd_docs.py
     if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16], line)); continue
     m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)   # em dash or hyphen (CO-01)
     if m:

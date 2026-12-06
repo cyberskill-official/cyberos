@@ -211,6 +211,19 @@ class ReleaseNotes(unittest.TestCase):
         finally:
             self.git("reset", "-q", "--hard", self.end)
 
+    def test_gate_rows_use_one_declared_grammar(self):   # REC-AUDIT-006 review round 2 L2-2
+        import records_grammar
+        tools = Path(__file__).resolve().parent
+        self.assertEqual(records_grammar.GATE1_APPROVED, ("approve", "approved"))
+        for name in ("status.py", "sdd_docs.py"):   # status.py runs its check on import, so read the text
+            text = (tools / name).read_text(encoding="utf-8")
+            self.assertIn("records_grammar.GATE_VERDICT.search(line)", text, name); self.assertNotIn(r'r"gate:([12])', text, name)
+        m = records_grammar.GATE_VERDICT.search("x gate:1 verdict:approve subject:abcdef1 scope:SDD-A,SDD-B y")
+        self.assertEqual(m.groups(), ("1", "approve", "abcdef1", "SDD-A,SDD-B"))
+        self.assertEqual(records_grammar.GATE_VERDICT.search("gate:2 verdict:reject subject:" + "a" * 40).groups(), ("2", "reject", "a" * 40, None))
+        self.assertIsNone(records_grammar.GATE_VERDICT.search("gate:3 verdict:approve subject:abcdef1"))
+        self.assertIsNone(records_grammar.GATE_VERDICT.search("GATE 1 - APPROVED"))
+
     def test_empty_range(self):
         f = self.facts(f"{self.end}..{self.end}")
         self.assertEqual((f["bound"], f["unbound"], f["decisions"], f["migrations"], f["closed"]), ({}, [], [], [], []))
