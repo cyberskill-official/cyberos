@@ -78,11 +78,12 @@ class AuditException(unittest.TestCase):
                 self.assertIn(f"before the gate fails on {DAY + day}", w)
         self.assertIsNone(ae.expiry_warning(DAY + day))   # after expiry judge() fails; no warning on top
 
-    def run_main(self, today, ci):
+    def run_main(self, today, ci, actions=None):
         def npm(app, *args):
             return "4.0.7\n" if args[0] == "view" else json.dumps(full() if "--omit=dev" not in args else CLEAN)
         env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
         if ci: env["GITHUB_ACTIONS"] = "true"
+        if actions is not None: env["GITHUB_ACTIONS"] = actions
         out = io.StringIO()
         with unittest.mock.patch.object(ae, "npm", npm), unittest.mock.patch.object(ae, "utc_today", return_value=today), \
                 unittest.mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(out):
@@ -97,6 +98,9 @@ class AuditException(unittest.TestCase):
         self.assertIn(f"::warning title=Dependency audit exception expires soon::the exception for {ae.ADVISORY} expires on {DAY} (7 days left)", out)
         code, out = self.run_main(DAY, ci=False)
         self.assertEqual(code, 0, out); self.assertIn(f"WARNING the exception for {ae.ADVISORY} expires on {DAY} (0 days left)", out)
+        code, out = self.run_main(DAY, ci=False, actions="false")   # review round 2 L2-7: "false" is a local run
+        self.assertEqual(code, 0, out); self.assertNotIn("::warning", out)
+        self.assertIn(f"WARNING the exception for {ae.ADVISORY} expires on {DAY} (0 days left)", out)
         code, out = self.run_main(DAY + datetime.timedelta(days=1), ci=False)
         self.assertEqual(code, 1, out); self.assertIn("expired", out); self.assertNotIn("WARNING", out)
 

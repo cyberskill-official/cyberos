@@ -8,9 +8,10 @@ only from ADVISORY in PACKAGE, as the audit's `via` chains show. The exception h
   - no patched version exists: the advisory's range is still RANGE, npm offers no non-breaking fix for PACKAGE, and
     the registry's latest PACKAGE is inside RANGE;
   - today (UTC) is on or before EXPIRES.
-Every run prints the excepted advisory, and from WARN_DAYS days before EXPIRES a warning that the exception is about to
-expire (REC-AUDIT-006 TOOL-5), so the renewal is decided before the gate fails. The four constants below are the one place the exception lives; delete them
-and this script (the gate step goes back to plain npm audit) when the advisory is fixed.
+Every run prints the excepted advisory. From WARN_DAYS days before EXPIRES, every run also prints a warning that the
+exception expires soon (REC-AUDIT-006 TOOL-5). Thus the renewal is decided before the gate fails. The four constants
+below are the one place where the exception lives. When the advisory is fixed, delete them and this script, and the
+gate step goes back to plain npm audit.
 
   python3 sdd/tools/audit_exception.py          (from the repository root; the gate's audit step)
 """
@@ -85,7 +86,7 @@ def main():
     today = utc_today()
     fails, excepted = judge(audit(), audit("--omit=dev"), latest, today)
     note = f"EXCEPTED {ADVISORY} ({PACKAGE} {RANGE}, dev tooling only; PRG-2094), expires {EXPIRES}: {len(excepted)} findings ({', '.join(excepted) or 'none now'})"
-    ci = os.environ.get("GITHUB_ACTIONS")
+    ci = os.environ.get("GITHUB_ACTIONS") == "true"   # a CI run only when GitHub sets it so (review round 2 L2-7)
     print(f"::warning title=Dependency audit exception::{note}" if ci else note)
     soon = expiry_warning(today)
     if soon: print(f"::warning title=Dependency audit exception expires soon::{soon}" if ci else f"WARNING {soon}")
