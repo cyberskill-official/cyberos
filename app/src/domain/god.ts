@@ -107,7 +107,12 @@ export const GOD_CODES = {
     { sentence: "Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.",
       clears: "The organization owner, on the People tab." },
     { sentence: "Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act.",
-      clears: "The organization owner, on the People tab." }] },
+      clears: "The organization owner, on the People tab." },
+    // who is S, never set aside (DEC-370 B3, DEC-395; T-GOD02-04b): set_first_owner_email's closed step and users_kind_fixed
+    { sentence: "The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act.",
+      clears: "Nobody: the first owner is set once; the organization owner hands the role over on the Organization screen." },
+    { sentence: "A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act.",
+      clears: "Nobody: register a new agent or service identity, or admit the person." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
@@ -132,6 +137,31 @@ export const GOD_CODES = {
     // the use made while another act function's flag is set: the act itself may be usable (review round 9, A-L4)
     also: [{ sentence: "This GOD act cannot be used here: it is used inside another GOD act's work.",
       clears: "Nobody at the screen: the code that calls the act calls it outside another GOD act's work." }] },
+  // revision v0.26.7 (DEC-399; T-GOD02-04b, migration god_core_guards): the refusals the act functions, grant_god, revoke_god,
+  // god_subject_digest and create_direction_token raise themselves that no existing sentence states, each never set aside
+  // (GOD_NEVER_SET_ASIDE). not_act_party, not_direction_maker and, in create_direction_token, identity_retired are answered not
+  // found, so the caller is told only that; the code is named here and in the raise's message, which errors.ts drops for a
+  // not-found answer (REQ-GOD-11). grant_god answers identity_retired 422 with its code.
+  not_act_party: { sentence: "Only a GOD act's holder, its approver and the organization owner see the act.",
+    clears: "The act's holder or its approver, signed in.",
+    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act.",
+      clears: "The act's holder or the person directing it, signed in." }] },
+  act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
+    clears: "The holder proposes the act again." },
+  subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
+    clears: "The holder reads the record again and proposes the act with its fingerprint as it is now." },
+  holder_not_admitted: { sentence: "Only an admitted person is granted GOD.",
+    clears: "The organization owner admits the person first." },
+  statement_not_for_person: { sentence: "A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity.",
+    clears: "The organization owner grants it to the person without a standing statement." },
+  identity_retired: { sentence: "This agent or service identity is retired: it is not granted GOD, and no direction token is made for it.",
+    clears: "Nobody: a retired identity is never used again; register a new one." },
+  direction_not_admitted: { sentence: "Only an admitted person makes a direction token.",
+    clears: "The organization owner admits the person; an agent or service identity never makes one." },
+  not_direction_maker: { sentence: "Only the organization owner, or the person who answers for the identity, makes its direction tokens.",
+    clears: "The person who answers for the identity, or the organization owner, signed in." },
+  identity_unattended: { sentence: "An agent or service identity that runs unattended takes no direction token: no person directs its sessions.",
+    clears: "Nobody: its acts apply at once under its standing statement." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -141,10 +171,24 @@ export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && 
  *  stay apart; the override rules keep their identifiers as recorded (C-10 and the others), which the carried entries name. */
 export const godCode = (c: GodCode) => `god:${c}` as const;
 
+/** The functions of the act path (REQ-GOD-05, REQ-GOD-11, AC-89; revision v0.26.7, DEC-399): they call god_set_aside not at all,
+ *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
+ *  its own proposal, approval or use. A refusal an operation returns through god_run_operation stays the operation's, and
+ *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
+export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "god_apply_act",
+  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token"] as const;
+
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
- *  skips the statement of the risks, and the GOD record is append-only. Qualified, so team:not_owner and module:not_owner, which a
- *  GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a). */
-export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"] as const satisfies readonly ReturnType<typeof godCode>[];
+ *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
+ *  act path's functions (GOD_ACT_PATH_FUNCTIONS) raise themselves, wherever else it is raised. Qualified, so team:not_owner and
+ *  module:not_owner, which a GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a;
+ *  migration god_core_guards); and credential_expired, which only the credential lookup raises (identities.ts resolveCredential),
+ *  outside the declared operations, so no declared operation answers it (REQ-GOD-05, DEC-403; AC-89). */
+export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only",
+  "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
+  "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
+  "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
+  "god:credential_expired"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The raises declared not a rule (REQ-GOD-05; revision v0.26.5, DEC-385 S1 and S3; T-GOD02-04a), each with its own code: a
  *  record that does not exist, an input of the wrong shape and the internal invariants. One code per kind, qualified by the module
@@ -173,7 +217,7 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
 /** The rule codes a GOD act may set aside and the record keeps (REQ-GOD-05, REQ-GOD-06), each with its plain sentence and its undo
  *  note, which the statement of the risks shows before approval (REQ-GOD-04): the override rules (override_rules(), the closed list,
  *  as the carried entries name them, AC-88), every team-size refusal (team.ts's sentence) and the module core's refusals
- *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04a adds the route codes and core:maintenance; T-GOD02-04b and T-GOD02-04c add a code for every other refusal a guard raises, here. */
+ *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04a adds the route codes and core:maintenance, T-GOD02-04b the core's other refusals (GOD_CORE_CODES); T-GOD02-04c adds a code for every other refusal a guard raises, here. */
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
   "C-10": "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
   "C-11": "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
@@ -185,19 +229,39 @@ type RuleText = { sentence: string; undo: string };
 /** The core's refusals for not being S or not an admitted person, the ones a service identity meets as an actor (REQ-GOD-02;
  *  migration 0147, which gives every such `ERR_FORBIDDEN` refusal the code `[core:<code>]`), and the maintenance window's
  *  (`core:maintenance`, raised by maintenance_guard as `ERR_MAINTENANCE: [core:maintenance] <sentence>`, answered 503; DEC-386,
- *  T-GOD02-04a). A GOD act may set them aside like any other rule (D-065); the membership and role refusals come with T-GOD02-04b
- *  and T-GOD02-04c. Read by errors.ts as `[core:<code>]`. The maintenance sentence is a fixed text, so a window opening or ending
+ *  T-GOD02-04a). A GOD act may set them aside like any other rule (D-065); T-GOD02-04b adds the core's other rule refusals below,
+ *  and T-GOD02-04c the SDD module's. Read by errors.ts as `[core:<code>]`. The maintenance sentence is a fixed text, so a window opening or ending
  *  does not change a statement that names it (DEC-386).
  *  The org_admins trigger (owner_never_service, 0147) raises `[god:not_owner]` for a row naming a service identity (DEC-370 B1;
  *  T-GOD02-04a, migration god_set_aside): an identity is never S, and god:not_owner is never set aside (GOD_NEVER_SET_ASIDE), so no
  *  GOD act makes an identity S; tests/god_grants.test.ts checks owner_never_service calls no god_set_aside. The core:not_admitted
  *  raised for a row of memberships, approver_assignments or evidence_reviewer_designations naming an identity
- *  (role_holder_person_only) is a rule a GOD act may set aside, which T-GOD02-04b wraps: the spec's section 2 matrix says holding
+ *  (role_holder_person_only) is a rule a GOD act may set aside, which T-GOD02-04c wraps (the trigger is on SDD's tables only, so SDD's by ADR-016 point 4): the spec's section 2 matrix says holding
  *  no membership or project role is such a rule (revision v0.26). */
 export const GOD_CORE_CODES = {
   not_owner: "Only the organization owner does this.",
   not_admitted: "Only an admitted person does this.",
   maintenance: "A write is refused while a maintenance window is open: a restore may be in progress, and a write made during the window can be lost or overwritten by it.",
+  // T-GOD02-04b (migration god_core_guards): the core's other rule refusals, each "This is refused because ..." and what the person
+  // can do (DEC-385 S3). The raise writes the sentence, then `Detail:` and its former words.
+  record_immutable: "This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead.",
+  range_ended_once: "This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.",
+  evaluation_missing: "This is refused because a profile is added and enabled only with its evaluation record: the report path, its SHA-256 and the evaluation date. Add the catalog entry with its evaluation; a profile already in the catalog without one is added again under a new name.",
+  conditions_not_confirmed: "This is refused because a profile is enabled only once the provider conditions are confirmed as currently shown. Reload the page and confirm them.",
+  statement_not_confirmed: "This is refused because members' own keys are allowed only once the statement about their provider accounts is confirmed as currently shown. Reload the page and confirm it.",
+  answerable_not_admitted: "This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.",
+  identity_retired: "This is refused because this agent or service identity is retired, and a retired identity is never used again. Register a new identity instead.",
+  not_project_reader: "This is refused because only a current member of the project or a GOD holder reads the project's entries in the GOD record. Ask the organization owner to add you to the project.",
+  // review round 1, M1: add_catalog_profile's checks of values the profiles table could store (REQ-GOD-05)
+  catalog_entry_incomplete: "This is refused because a catalog entry is added only with a name and a model id. Give both.",
+  workstation_runtime: "This is refused because a workstation profile runs on lmstudio or ollama. Choose one of them, or name a cloud adapter and its endpoint.",
+  workstation_route_local: "This is refused because a workstation profile's route class is local. Choose the local route class.",
+  estimate_not_cloud: "This is refused because only a cloud profile takes an estimated cost per request. Leave the estimate empty for a workstation profile.",
+  tier_not_allowed: "This is refused because a profile's tier is T1 or T2: T2 for protected content, T1 for synthetic fixtures. Choose T1 or T2.",
+  // review round 2: set_member_keys and remove_provider_key (M-1), god_run_started_by (L-d), values their tables could store
+  member_keys_cloud_only: "This is refused because members' own keys are allowed only for a cloud profile. Choose a cloud profile.",
+  removal_cause_member_only: "This is refused because the cause removed_by_s is only for a member's key; the organization's key is removed by its owner. Remove it with the cause removed_by_owner.",
+  run_starter_not_identity: "This is refused because a run is recorded as started by the scheduler or by an agent or service identity, never by a person. Leave started_by out, or name the agent or service identity that started the run.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -279,8 +343,9 @@ type GodOperation = {
   fixed?: Readonly<Record<string, string>>;
 };
 /** The operations a GOD act may run (REQ-GOD-05): each a protected operation of the application, run inside the act's transaction.
- *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both
- *  (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
+ *  Every function granted to service_role that a route calls is declared here or outside (GOD_OUTSIDE_OPERATIONS), never both,
+ *  but the key functions that take no actor, which keys.ts declares as KEY_FUNCTIONS_WITHOUT_ACTOR so this file never names the
+ *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
  *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_delete` is declared with its statement (the dependents and what stays) here; its runner, the function god_delete, comes
@@ -671,10 +736,6 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  GOD). Equal to the database's god_owner_record_kinds() (tests/god_acts.test.ts). */
 export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
 export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
-/** Who makes a direction token (review round 1, M4): the person who answers for the identity, or S; anyone else is refused
- *  `[core:not_owner]` with this clause after the core sentence. Interim and fail-closed, pending an analyst decision on who may
- *  direct an identity's session (REQ-GOD-09 says only "a signed-in person"). */
-export const DIRECTION_TOKEN_MAKER_TEXT = "the owner, or the person who answers for the identity, makes its direction tokens.";
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 

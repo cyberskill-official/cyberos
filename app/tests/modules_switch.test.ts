@@ -109,7 +109,7 @@ describe("only S switches (REQ-MOD-03, AC-MOD-02)", () => {
   it("S is refused a module that is not switchable (not found) and a state other than on or off (unprocessable)", async () => {
     await expect(setState("core", "off", U.stephen)).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(setState("rehearsal", "on", U.stephen)).rejects.toThrow(/ERR_NOT_FOUND/);
-    for (const s of ["ON", "", "paused"]) await expect(setState("sdd", s, U.stephen)).rejects.toThrow(/ERR_UNPROCESSABLE: state must be on or off/);
+    for (const s of ["ON", "", "paused"]) await expect(setState("sdd", s, U.stephen)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: state must be on or off/);
     await expect(q(`select set_module_state('sdd', null, $1, $2)`, [U.stephen, randomUUID()])).rejects.toThrow(/ERR_UNPROCESSABLE/);
   });
 });

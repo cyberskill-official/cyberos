@@ -122,7 +122,7 @@ describe("create_project on the installation (DEC-385 S2)", () => {
       const args = JSON.stringify({ p_name: "No digest", p_approver: approverP });
       for (const digest of [null, "0".repeat(64)])
         expect(await refused(() => rpc("propose_god_act", ["create_project", JSON.stringify(["core:not_owner"]), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest,
-          args, null, null, holder, rid()]))).toMatch(/^ERR_STALE: the subject fingerprint does not match/);
+          args, null, null, holder, rid()]))).toMatch(/^ERR_STALE: \[god:subject_stale\] The subject fingerprint does not match/);
       expect((await q(`select 1 from god_acts where operation = 'create_project' and args->>'p_name' = 'No digest'`)).length).toBe(0);
     });
   });
@@ -130,7 +130,7 @@ describe("create_project on the installation (DEC-385 S2)", () => {
     await withRollback(db, async () => {
       for (const [kind, id] of [[GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID], ["job_route", "/api/v1/jobs/notices"]])
         expect(await refused(() => rpc("propose_god_act", ["god_delete", JSON.stringify(["C-26"]), kind, id, "0".repeat(64), JSON.stringify({}), null, null, holder, rid()])))
-          .toMatch(/^ERR_UNPROCESSABLE: the operation god_delete deletes a record; the installation and a scheduled job are no record/);
+          .toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the operation god_delete deletes a record; the installation and a scheduled job are no record/);
     });
   });
 });
@@ -206,8 +206,10 @@ describe("an operation's status-form refusal inside an act (spec section 6 Appli
         values ('H4 profile', 'cloud:anthropic', 'cloud', 'm-1', repeat('a', 64)) returning id`))[0].id;
       const args = JSON.stringify({ p_allowed: true, p_statement_sha256: null });
       const digest = (await q<{ d: string }>(`select god_act_subject_sha256('profiles', $1, god_operation_input('set_member_keys', $2::jsonb)) as d`, [profile, args]))[0].d;
-      // the holder is not S: set_member_keys answers {status: 'refused', reason: 'core:not_owner'}, which the act does not apply
-      const r = await rpc("propose_god_act", ["set_member_keys", JSON.stringify(["core:not_owner"]), "profiles", profile, digest, args, null, null, holder, rid()]);
+      // the holder is not S: set_member_keys answers {status: 'refused', reason: 'core:not_owner'}, which the act does not apply; the
+      // act names another code, since one naming core:not_owner on this profile sets that refusal aside (T-GOD02-04b,
+      // tests/god_set_aside_core.test.ts)
+      const r = await rpc("propose_god_act", ["set_member_keys", JSON.stringify(["C-26"]), "profiles", profile, digest, args, null, null, holder, rid()]);
       const before = await head();
       const [row] = await q(`select * from profiles where id = $1`, [profile]);
       expect(await refused(() => rpc("approve_god_act", [r.act_id, r.statement_sha256, holder, rid()])))
@@ -249,11 +251,11 @@ describe("an override is a GOD act with the statement (REQ-J05-04; T-GOD02-04a r
     await withRollback(db, async () => {
       const c = await overrideCase();
       expect(await refused(() => c.propose(["C-11"], "C-12")))
-        .toBe("ERR_UNPROCESSABLE: the rule an override records is among the act's rule codes");
+        .toBe("ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule an override records is among the act's rule codes");
       const digest = (await q<{ s: string }>(`select god_subject_sha256('projects', $1) as s`, [c.project]))[0].s;
       expect(await refused(() => rpc("propose_god_act", ["record_override", JSON.stringify(["C-11"]), "projects", c.project, digest,
         JSON.stringify({ p_subject_kind: "revision", p_subject_id: c.rev.id, p_subject_sha256: c.rev.sha, p_rationale: "no rule" }), null, null, c.p, rid()])))
-        .toBe("ERR_UNPROCESSABLE: the rule an override records is among the act's rule codes");
+        .toBe("ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule an override records is among the act's rule codes");
       expect(await q(`select 1 from god_acts where holder = $1`, [c.p])).toHaveLength(0);
       // the proposal no longer lets such an act through; record_override's gate is kept: an act applying here for C-11 records no C-12
       const act = randomUUID();

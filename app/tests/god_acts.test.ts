@@ -23,7 +23,7 @@ import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_OWNER_RECORDS_TEXT, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_INSTALLATION_KIND, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
 import { wordingProblems } from "../e2e/support/wording";
@@ -418,8 +418,8 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(row.state).toBe("cancelled"); expect(row.decided_at).not.toBeNull(); expect(row.applying_txid).toBeNull();
     expect(await head()).toBe(before);
     expect(await f.count(`object_bindings where id = $1`, [binding])).toBe(1);
-    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_CONFLICT: this GOD act is cancelled/);
-    await expect(cancel(r.act_id, holder)).rejects.toThrow(/ERR_CONFLICT: this GOD act is cancelled/);
+    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is cancelled/);
+    await expect(cancel(r.act_id, holder)).rejects.toThrow(/ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is cancelled/);
   });
 
   it("stale when the subject changed after the statement: nothing else changes and no entry", async () => {
@@ -469,7 +469,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(await head()).toBe(before);
     // a delete is refused as not available until its runner exists (T-GOD02-05), changing nothing
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "decisions", id: decision, actor: holder });
-    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the operation god_delete is not available on this installation yet/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
     expect(await f.count(`decisions where id = $1`, [decision])).toBe(1);
   });
@@ -497,7 +497,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(run).not.toBe(r.act_id);
     expect((await q<{ actor_id: string; operation: string }>(`select actor_id, operation from request_log where request_id = $1`, [run]))[0])
       .toEqual({ actor_id: U.stephen, operation: "set_notice_setting" });
-    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: this GOD act is applied/);
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is applied/);
     await rpc("set_notice_setting", [true, U.stephen, rid()]);
   });
 
@@ -572,7 +572,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // the id is in the logical exports' request log once used; here it is used by the operation itself, with other inputs
     expect(await rpc("set_notice_setting", [true, U.stephen, run])).toMatchObject({ status: "unchanged" });
     const before = await head();
-    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: the request id of this GOD act's operation was already used; nothing changed/);
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the request id of this GOD act's operation was already used; nothing changed/);
     expect((await actRow(r.act_id)).state).toBe("proposed");
     expect(await head()).toBe(before);
     expect(await q(`select 1 from person_notice_settings where user_id = $1 and not email_on`, [U.stephen])).toHaveLength(0);
@@ -622,7 +622,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     await staleAfter("object_bindings", b9, () => q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [nine, project, member]));
     // and nothing changed: the statement built again is the same, and the approval goes on to the operation (refused until T-GOD02-05)
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
-    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: the operation god_delete is not available on this installation yet/);
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the operation god_delete is not available on this installation yet/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
   });
 
@@ -664,16 +664,16 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     // a value shaped like an error is written after a fixed phrase, never in the error's place (review round 7, L4)
     const hostile = "ERR_FORBIDDEN: [module:not_owner]";
     const e1 = await propose({ op: "set_notice_setting", codes: [hostile], kind: "users", id: holder, actor: holder }).catch((e: Error) => e);
-    expect((e1 as Error).message).toMatch(/^ERR_UNPROCESSABLE: the rule code ERR_FORBIDDEN: \[module:not_owner\] is not declared$/);
+    expect((e1 as Error).message).toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the rule code ERR_FORBIDDEN: \[module:not_owner\] is not declared$/);
     const e2 = await propose({ op: hostile, codes: ["C-26"], kind: "users", id: holder, actor: holder }).catch((e: Error) => e);
-    expect((e2 as Error).message).toMatch(/^ERR_UNPROCESSABLE: the operation ERR_FORBIDDEN: \[module:not_owner\] is not one a GOD act runs$/);
+    expect((e2 as Error).message).toMatch(/^ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: the operation ERR_FORBIDDEN: \[module:not_owner\] is not one a GOD act runs$/);
     await expect(propose({ op: "set_notice_setting", codes: [], kind: "users", id: holder, actor: holder })).rejects.toThrow(/at least one/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26", "C-26"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/named once/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_actor: U.stephen } })).rejects.toThrow(/the argument p_actor is not one of set_notice_setting/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_nothing: 1 } })).rejects.toThrow(/the argument p_nothing is not one of/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "projects", id: project, actor: holder })).rejects.toThrow(/the operation set_notice_setting acts on a record of kind users/);
     await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "god_record", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/god_record is not one/);
-    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject fingerprint does not match/);
+    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: \[god:subject_stale\] The subject fingerprint does not match/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
     expect(await count()).toBe(n);
   });
@@ -707,6 +707,15 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "set_notice_setting", codes: ["C-26", "god:not_owner"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner grants or revokes GOD/);
     await expect(propose({ op: "set_notice_setting", codes: ["god:statement_not_approved"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/\[god:statement_not_approved\]/);
     await expect(propose({ op: "set_notice_setting", codes: ["god:god_record_append_only"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/\[god:god_record_append_only\]/);
+  });
+  it("every other code of the never list is refused as one no act sets aside, not as undeclared (revision v0.26.7; review round 5, L1)", async () => {
+    const n = await count();
+    const named = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"];
+    for (const code of GOD_NEVER_SET_ASIDE.filter((c) => !named.includes(c))) {
+      const e = await propose({ op: "set_notice_setting", codes: [code], kind: "users", id: holder, actor: holder }).catch((x: Error) => x);
+      expect((e as Error).message).toBe(`ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code ${code} is never set aside by a GOD act`);
+    }
+    expect(await count()).toBe(n);
   });
 });
 

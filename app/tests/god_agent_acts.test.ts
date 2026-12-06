@@ -14,7 +14,8 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
-import { DIRECTION_TOKEN_MAKER_TEXT, GOD_CORE_CODES, GOD_STATEMENT_TEXT } from "@/domain/god";
+import { GOD_STATEMENT_TEXT } from "@/domain/god";
+import { DomainError, fromPostgres } from "@/domain/errors";
 
 let db: Db;
 const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => db.query<T>(sql, p).then((r) => r.rows);
@@ -167,21 +168,40 @@ describe("direction tokens (REQ-GOD-09): made by a signed-in person for one sess
     const [log] = await q<{ response: unknown }>(`select response from request_log where request_id = $1`, [request]);
     expect(JSON.stringify(log.response)).not.toContain(sha(t));
   });
-  it("made by the person who answers for the identity or by S; another admitted person is refused core:not_owner (M4, interim)", async () => {
+  it("made by the person who answers for the identity or by S (DEC-370 B5); another admitted person is answered not found, as for an unknown or retired identity (v0.26.3; v0.26.7)", async () => {
     const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
-    await expect(rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-a"), U.demo, rid()]))
-      .rejects.toThrow(`ERR_FORBIDDEN: [core:not_owner] ${GOD_CORE_CODES.not_owner.replace(/\.$/, "")}: ${DIRECTION_TOKEN_MAKER_TEXT}`);
+    const answer = (e: Error) => { const d = fromPostgres(e) as DomainError; return { code: d.code, reason: d.reason, message: d.message, status: d.status }; };
+    const other = await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-a"), U.demo, rid()]).catch((e: Error) => e);
+    const unknown = await rpc("create_direction_token", [randomUUID(), "s-m4", later(60_000), sha("m4-u"), U.demo, rid()]).catch((e: Error) => e);
+    // the code is named in the raise's message only (revision v0.26.7, reading 6): god:not_direction_maker, never core:not_owner
+    expect(other.message).toMatch(/^ERR_NOT_FOUND: \[god:not_direction_maker\] Only the organization owner, or the person who answers for the identity, makes its direction tokens\.$/);
+    expect(unknown.message).toMatch(/^ERR_NOT_FOUND: \[core:record_missing\]/);
+    // the same answer: errors.ts drops a not-found message, so it does not disclose that the identity exists
+    expect(answer(other)).toEqual(answer(unknown));
+    expect(answer(other)).toMatchObject({ code: "NOT_FOUND", reason: undefined, status: 404 });
     expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
     expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-b"), U.stephen, rid()])).toMatchObject({ status: "created" });
     expect(await rpc("create_direction_token", [directed, "s-m4", later(60_000), sha("m4-c"), person, rid()])).toMatchObject({ status: "created" });
   });
+  it("a retired identity is answered not found as an unknown one is, to the person who answers for it too; its code god:identity_retired in the message only (v0.26.7)", async () => {
+    await withRollback(db, async () => {
+      expect(await rpc("retire_service_identity", [other, U.stephen, rid()])).toMatchObject({ status: "retired" });
+      const retired = await refused(() => rpc("create_direction_token", [other, "s-r", later(60_000), sha("r-a"), person, rid()]));
+      const unknown = await refused(() => rpc("create_direction_token", [randomUUID(), "s-r", later(60_000), sha("r-u"), person, rid()]));
+      expect(retired).toMatch(/^ERR_NOT_FOUND: \[god:identity_retired\] This agent or service identity is retired/);
+      const answer = (m: string) => { const d = fromPostgres({ message: m }) as DomainError; return [d.code, d.reason, d.message]; };
+      expect(answer(retired)).toEqual(answer(unknown));
+      expect(answer(retired)[0]).toBe("NOT_FOUND");
+    });
+  });
   it("refused: someone not admitted, an unknown or unattended identity, a bad session name, a past expiry, a malformed digest", async () => {
     const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
     const make = (identity: string, session: string, expires: string, digest: string, by: string) => rpc("create_direction_token", [identity, session, expires, digest, by, rid()]);
-    await expect(make(directed, "s", later(60_000), sha("a"), U.pending)).rejects.toThrow(/ERR_FORBIDDEN: \[core:not_admitted\]/);
-    await expect(make(directed, "s", later(60_000), sha("a"), directed)).rejects.toThrow(/\[core:not_admitted\]/);   // an identity is no person
+    // god: codes never set aside (revision v0.26.7, DEC-399), in place of core:not_admitted
+    await expect(make(directed, "s", later(60_000), sha("a"), U.pending)).rejects.toThrow(/^ERR_FORBIDDEN: \[god:direction_not_admitted\] Only an admitted person makes a direction token\.$/);
+    await expect(make(directed, "s", later(60_000), sha("a"), directed)).rejects.toThrow(/\[god:direction_not_admitted\]/);   // an identity is no person
     await expect(make(randomUUID(), "s", later(60_000), sha("a"), person)).rejects.toThrow(/ERR_NOT_FOUND/);
-    await expect(make(unattended, "s", later(60_000), sha("a"), person)).rejects.toThrow(/runs unattended; no person directs its sessions/);
+    await expect(make(unattended, "s", later(60_000), sha("a"), person)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:identity_unattended\] An agent or service identity that runs unattended takes no direction token: no person directs its sessions\.$/);
     await expect(make(directed, "a session", later(60_000), sha("a"), person)).rejects.toThrow(/name the session/);
     await expect(make(directed, "s", new Date(Date.now() - 1000).toISOString(), sha("a"), person)).rejects.toThrow(/expiry in the future/);
     await expect(make(directed, "s", later(60_000), "ABC", person)).rejects.toThrow(/64 lowercase hexadecimal/);
