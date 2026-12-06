@@ -4,8 +4,8 @@
 // another person's key here. The key arrives once, in this body, never in the address; it is encrypted before it reaches the
 // database and never returned: the answer is the slot's state and time. 200 · 401 · 403 `core:not_admitted` (not admitted) ·
 // 403 member_keys_not_allowed · 503 key_unavailable (no key-encryption key configured; checked after the authority, DEC-416) · 404 · 422.
-// With no key-encryption key a save on a profile that does not allow member keys answers 503, not 403 member_keys_not_allowed:
-// the application reads member_keys_allowed only inside the key functions, which do not run then (review round 3, L-1).
+// With no key-encryption key, a save on a profile that does not allow member keys answers 503, not 403 member_keys_not_allowed.
+// The application reads member_keys_allowed only inside the key functions. Those functions do not run then (review round 3, L-1).
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
 import { keyAnswer, noAddressKey, removeKey, requireKeyShape, saveKey } from "@/domain/keys";

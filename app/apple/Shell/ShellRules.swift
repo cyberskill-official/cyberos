@@ -256,8 +256,8 @@ enum SignOut: Equatable {
         switch (self, event) {
         case (_, .forgetStarted): return (.forgetting, .none)
         case (.forgetting, .pagePosted), (.forgetting, .serverAnswered): return (.forgetting, .none)
-        // the session already ended on the server: a second post does not bring back a live session, so the state stays answered
-        // and a later failed load still removes the data (REC-AUDIT-006 review round 3, M-1)
+        // The session already ended on the server. A second post does not bring back a live session. So the state stays
+        // answered, and a later failed load still removes the data (REC-AUDIT-006 review round 3, M-1).
         case (.answered, .pagePosted): return (.answered, .none)
         case (_, .pagePosted): return (.posted, .none)
         case (.posted, .serverAnswered): return (.answered, .none)
