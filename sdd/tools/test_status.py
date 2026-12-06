@@ -171,13 +171,16 @@ class StatusCheck(unittest.TestCase):
             self.assertIn('git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=\'%H%n%an <%ae>%n%cn <%ce>%n%B\' ${tip:+"${tip}..HEAD"}; }', text)
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
-        # T-1, review 6083604295: both Python jobs run the scan tests with the checksum-verified gitleaks on PATH
-        for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
-            self.assertRegex(jobs[job], r'(?m)^ +(?:SDD_TEST_SHARD=\S+ )?PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
+        # T-1, review 6083604295: both tool-test jobs run the scan tests with the checksum-verified gitleaks on PATH, in
+        # each process of each part (CI speed, 2026-12-06); their parts list test_status.py
+        for job, runner in (("tool-tests", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+            for x in "AB":
+                self.assertRegex(jobs[job], rf'(?m)^ +SDD_TEST_SHARD="\$SHARD_{x}" PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + rf' -m unittest [^\n]*\$TESTS_{x}')
+            self.assertRegex(jobs[job], r"(?m)^ +tests_[ab]: [^\n]*sdd/tools/test_status\.py")
         # one gitleaks pin across the workflow (precheck.sh reads the first)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_VERSION: (\S+)", wf))), 1)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_SHA256: (\S+)", wf))), 1)
-        for job in ("records", "tools-py310"):
+        for job in ("tool-tests", "tools-py310"):
             self.assertIn('echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -', jobs[job])
 
     def test_00_real_ledger_passes(self):   # on the real sdd.toml, DEC-155's keys included
@@ -4198,8 +4201,9 @@ class Precheck(unittest.TestCase):
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         pre = self.PRE.read_text(encoding="utf-8")
-        tests = lambda t: sorted({m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})   # the gate's halves, precheck's groups
-        self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        tests = lambda t, line: sorted({m for l in re.findall(line, t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})
+        # the same tool tests: precheck's groups, and the gate's parts (CI speed, 2026-12-06)
+        self.assertEqual(tests(pre, r"python3 -m unittest[^\n]*"), tests(wf, r"(?m)^ +tests_[ab]: [^\n]*"))
         # its groups run at once, and any group's failure fails the rehearsal (#318 review L4)
         groups = re.findall(r"(?m)^(?:SDD_TEST_SHARD=\S+ )?python3 -m unittest -q [^\n]*", pre)
         self.assertTrue(groups[-1].endswith(" || bad=1"), groups[-1])
@@ -4262,7 +4266,11 @@ class ShardSplit(unittest.TestCase):
                                    if isinstance(c, type) and issubclass(c, unittest.TestCase))
         ids = lambda spec: [t.id() for t in shard(whole, spec)]
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
-        for slices in (["0,3,5/6", "1,2,4/6"], ["0/2", "1/2"]):   # the gate's halves, precheck's halves
+        # the gate's slices, as the tool-tests job's parts give them (CI speed, 2026-12-06)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        gate = [x for x in re.findall(r'(?m)^ +shard_[ab]: "([^"]*)"', job_texts(wf)["tool-tests"]) if x]
+        self.assertGreater(len(gate), 1, gate)
+        for slices in (gate, ["0/2", "1/2"]):   # the gate's slices, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)

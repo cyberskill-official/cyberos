@@ -16,7 +16,7 @@ Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it 
 
 ## 2. `act` — run the workflow file itself in Docker (when the workflow changes)
 
-The workflow has seven jobs: `governed-paths`, then `secret-preflight`, then `app`, `records`, `tools-py310` and `semgrep` in parallel, then `gate`, which needs all six and passes only when each reported success. Use act for what precheck cannot show: the YAML, the job graph, the actions' runtime and the artifact upload. It does not make the Python tests any faster.
+The workflow has eight jobs: `governed-paths`, then `secret-preflight`, then `app`, `records`, `tool-tests`, `tools-py310` and `semgrep` in parallel, then `gate`, which needs all seven and passes only when each reported success. `tool-tests` and `tools-py310` each run on four runners, with two test processes on each runner. Use act for what precheck cannot show: the YAML, the job graph, the actions' runtime and the artifact upload. It does not make the Python tests any faster.
 
 Setup once: a running Docker daemon (Docker Desktop or OrbStack) and `brew install act`. The repository's `.actrc` maps the `ubuntu-24.04` runner to the `catthehacker/ubuntu:act-24.04` image (a large first download, not a full GitHub-hosted VM) and runs amd64 containers on Apple silicon (emulated, so slower). act (0.2.94) does not allow `--artifact-server-path` in a project `.actrc`, so the command below passes it. act does not follow the Docker context: with OrbStack, set `DOCKER_HOST` to its socket (`DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock`).
 

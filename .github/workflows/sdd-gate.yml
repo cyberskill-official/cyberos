@@ -1,6 +1,6 @@
 # SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B; split into parallel jobs
 # 2026-10-19 on Stephen's authorization in session, since the two serial Python passes dominated gate's runtime).
-# Seven jobs (GitHub bills each job rounded up to a whole minute):
+# Eight jobs (GitHub bills each job rounded up to a whole minute; tool-tests and tools-py310 each run on four runners):
 #   governed-paths   — the governed-paths check (DEC-116) alone on its own runner: a checkout, then the check, nothing
 #                      else (review 6138206684 M1).
 #   secret-preflight — needs governed-paths; the complete secret scan, before any code of the pull request runs on any
@@ -9,10 +9,11 @@
 #   app              — dependency audit, ESLint and the schema snapshot always (T-QUAL01-01, T-QUAL01-02); typecheck,
 #                      Vitest (PGlite, the checksum-verified gitleaks on PATH) and the SHA-bound report only when the
 #                      change touches app/ or this workflow.
-#   records          — backup files, ignore rules, records check, generated docs, stored reports, then the eight tool
-#                      test modules on the runner's python3 with the checksum-verified gitleaks on PATH.
-#   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same eight modules there
-#                      unless the change touches nothing but sdd/records/ or app/; gitleaks on PATH too.
+#   records          — backup files, ignore rules, records check, generated docs, stored reports, on every change.
+#   tool-tests       — the ten tool-test modules on the runner's python3 with the checksum-verified gitleaks on PATH:
+#                      four runners, two test processes on each (CI speed, 2026-12-06), on every change.
+#   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same tool tests there on
+#                      four runners, unless the change touches nothing but sdd/records/ or app/; gitleaks on PATH too.
 #   semgrep          — Semgrep (DEC-071; T-QUAL01-01).
 #   gate             — if: always(), needs every job above; its first and only step fails unless each of them reported
 #                      exactly success (a failure, a cancellation, a skip or a missing result all fail it). gate is the
@@ -306,14 +307,13 @@ jobs:
           path: app/tests/reports/vitest.json
           retention-days: 90   # gate evidence outlives a wave (REC-AUDIT-002 F-06); custody copy is RW-SAFE-03
 
+  # The records checks, on every change; the tool tests are in tool-tests (CI speed, 2026-12-06).
   records:
-    name: records and tool tests
+    name: records
     needs: [secret-preflight]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35   # each half of the tool tests takes about 22 to 25 minutes on the runner (T-GOD02-07)
+    timeout-minutes: 10
     env:
-      GITLEAKS_VERSION: 8.30.1
-      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
       GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -343,14 +343,6 @@ jobs:
                   v = k["off"]; shown = json.dumps(v) if isinstance(v, (bool, int, float, str)) else f"a {type(v).__name__}"
                   refuse(f"sdd/sdd.toml: [kit] has an off key (off = {shown}); CyberOS refuses the kit off setting (proposal 33, REQ-KITOFF-06): its SDD checks are the constitution required checks (C-37), and turning them off is a constitution change, not a setting. Remove the key.")
           print("sdd/sdd.toml: [kit] has no off key (proposal 33)")'
-      # the gitleaks-backed scan tests run instead of skipping (T-1, review 6083604295): the checksum-verified release
-      # goes outside the checkout and onto the tests' PATH
-      - name: gitleaks for the scan tests (checksum-verified release binary)
-        run: |
-          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
-          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
-          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
-          tar xzf "${f}" gitleaks && ./gitleaks version
       - name: No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069)
         run: |
           backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
@@ -367,26 +359,106 @@ jobs:
         run: python3 sdd/tools/sdd_docs.py --check
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
-      # two halves on the runner's two cores, test_status.py sliced between them. The slices 0, 3 and 5 of 6 go with the
-      # kit tests, and the slices 1, 2 and 4 go with the other tests. Measured durations (T-GOD02-07): CI run 47600689967
-      # ran the kit half in 1167 s, 0.97 of the same command on a local machine; with every test timed locally, each half
-      # now takes about 1300 s locally, so about 22 to 25 minutes on the runner. The job fails when either half fails.
-      # test_governed_paths.py pins these lines.
-      - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
+
+  # The tool tests on the runner's python3 (CI speed, 2026-12-06, lever 1 that Stephen approved). Four runners
+  # run two test processes each, so the tests are in eight parts. Each runner has its own checkout, since the status
+  # tests share one mutable fixture. test_status.py is sliced (SDD_TEST_SHARD, test_status.shard); each other module
+  # runs whole in one part. The parts are balanced by measured durations, and the job fails when a part fails. They run
+  # on every change. test_governed_paths.py pins this job and tools-py310: the same parts, every module once, every
+  # slice of test_status.py once.
+  tool-tests:
+    name: tool tests ${{ matrix.part }} of 4
+    needs: [secret-preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # every part reports, so one failure hides no other
+      matrix:
+        include:
+          - part: 1
+            shard_a: "6,13,18,19/24"
+            tests_a: sdd/tools/test_kit_release.py sdd/tools/test_status.py
+            shard_b: "9,15/24"
+            tests_b: sdd/tools/test_audit_exception.py sdd/tools/test_status.py
+          - part: 2
+            shard_a: "4,11,17/24"
+            tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
+            shard_b: "1,12,16/24"
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+          - part: 3
+            shard_a: "2,8,10,22,23/24"
+            tests_a: sdd/tools/test_status.py
+            shard_b: "3/24"
+            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_status.py
+          - part: 4
+            shard_a: "0,5/24"
+            tests_a: sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py
+            shard_b: "7,14,20,21/24"
+            tests_b: sdd/tools/test_status.py
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0        # the status tests diff against the approved Gate 1 commit
+          fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
+      # the gitleaks-backed scan tests run instead of skipping (T-1, review 6083604295): the checksum-verified release
+      # goes outside the checkout and onto the tests' PATH
+      - name: gitleaks for the scan tests (checksum-verified release binary)
         run: |
-          SDD_TEST_SHARD=0,3,5/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=1,2,4/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_archive_evidence.py sdd/tools/test_audit_exception.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
-          wait "$kit" || bad=1
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks && ./gitleaks version
+      # the two processes of this runner's part of the plan above; the step fails when either fails
+      - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
+        env:
+          SHARD_A: ${{ matrix.shard_a }}
+          TESTS_A: ${{ matrix.tests_a }}
+          SHARD_B: ${{ matrix.shard_b }}
+          TESTS_B: ${{ matrix.tests_b }}
+        run: |
+          # shellcheck disable=SC2086   # TESTS_A and TESTS_B are lists of paths, split into words on purpose
+          SDD_TEST_SHARD="$SHARD_A" PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 $TESTS_A & a=$!
+          # shellcheck disable=SC2086
+          SDD_TEST_SHARD="$SHARD_B" PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 $TESTS_B || bad=1
+          wait "$a" || bad=1
           exit "${bad:-0}"
 
   # The kit's floor is Python 3.10 (kit.md section 2), where there is no tomllib; the runner's python3 is newer, so the
-  # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen), on a
-  # runner and checkout of their own, since the status tests share one mutable fixture.
+  # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen), in the
+  # same eight parts as tool-tests, each runner with its own checkout, since the status tests share one mutable fixture.
   tools-py310:
-    name: tool tests on Python 3.10
+    name: tool tests on Python 3.10, ${{ matrix.part }} of 4
     needs: [secret-preflight]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # every part reports, so one failure hides no other
+      matrix:
+        include:
+          - part: 1
+            shard_a: "6,13,18,19/24"
+            tests_a: sdd/tools/test_kit_release.py sdd/tools/test_status.py
+            shard_b: "9,15/24"
+            tests_b: sdd/tools/test_audit_exception.py sdd/tools/test_status.py
+          - part: 2
+            shard_a: "4,11,17/24"
+            tests_a: sdd/tools/test_archive_evidence.py sdd/tools/test_status.py
+            shard_b: "1,12,16/24"
+            tests_b: sdd/tools/test_governed_paths.py sdd/tools/test_release_notes.py sdd/tools/test_status.py
+          - part: 3
+            shard_a: "2,8,10,22,23/24"
+            tests_a: sdd/tools/test_status.py
+            shard_b: "3/24"
+            tests_b: sdd/tools/test_kit.py sdd/tools/test_kit_install.py sdd/tools/test_status.py
+          - part: 4
+            shard_a: "0,5/24"
+            tests_a: sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py
+            shard_b: "7,14,20,21/24"
+            tests_b: sdd/tools/test_status.py
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -408,7 +480,7 @@ jobs:
           python-version: "3.10"
           update-environment: false
       # Python 3.10 matters for tool code (LSN-015), so a change to nothing but records or app/ runs only the records check
-      # here; the records job runs every tool test on every change (test_governed_paths.py pins these steps)
+      # here; tool-tests runs every tool test on every change (test_governed_paths.py pins these steps)
       - name: Did the change touch more than sdd/records/ or app/?
         id: scope
         env:
@@ -424,17 +496,24 @@ jobs:
           if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
             echo "tools=true" >> "$GITHUB_OUTPUT"
           else
-            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job runs them all)"
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (tool-tests runs them all)"
           fi
       - name: Records check on Python 3.10
         run: '"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check'
-      # the same two halves as in records
+      # the two processes of this runner's part, as in tool-tests
       - name: The same tests under Python 3.10, the kit's floor (LSN-015)
         if: steps.scope.outputs.tools == 'true'
+        env:
+          SHARD_A: ${{ matrix.shard_a }}
+          TESTS_A: ${{ matrix.tests_a }}
+          SHARD_B: ${{ matrix.shard_b }}
+          TESTS_B: ${{ matrix.tests_b }}
         run: |
-          SDD_TEST_SHARD=0,3,5/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=1,2,4/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_audit_exception.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
-          wait "$kit" || bad=1
+          # shellcheck disable=SC2086   # TESTS_A and TESTS_B are lists of paths, split into words on purpose
+          SDD_TEST_SHARD="$SHARD_A" PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest $TESTS_A & a=$!
+          # shellcheck disable=SC2086
+          SDD_TEST_SHARD="$SHARD_B" PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest $TESTS_B || bad=1
+          wait "$a" || bad=1
           exit "${bad:-0}"
 
   semgrep:
@@ -458,10 +537,11 @@ jobs:
   # first and only step, with no checkout and no code of the pull request on this runner, fails unless each of them
   # reported exactly success: a failed, cancelled or skipped job, or one missing from needs (an empty result), fails it.
   # It reads the governed-paths job's result in that first step, so governed_paths.py compares the whole of it.
+  # A matrix job (tool-tests, tools-py310) reports success only when each of its four runners succeeded.
   gate:
     name: gate
     if: always()
-    needs: [governed-paths, secret-preflight, app, records, tools-py310, semgrep]
+    needs: [governed-paths, secret-preflight, app, records, tool-tests, tools-py310, semgrep]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -471,6 +551,7 @@ jobs:
           PREFLIGHT: ${{ needs.secret-preflight.result }}
           APP: ${{ needs.app.result }}
           RECORDS: ${{ needs.records.result }}
+          TOOLS: ${{ needs.tool-tests.result }}
           PY310: ${{ needs.tools-py310.result }}
           SEMGREP: ${{ needs.semgrep.result }}
         run: |
@@ -480,6 +561,7 @@ jobs:
           check secret-preflight "$PREFLIGHT"
           check app "$APP"
           check records "$RECORDS"
+          check tool-tests "$TOOLS"
           check tools-py310 "$PY310"
           check semgrep "$SEMGREP"
           exit "$bad"
