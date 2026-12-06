@@ -217,7 +217,7 @@ describe("a save serializes with an admission end and a withdrawal (review H1)",
 });
 
 
-// REC-AUDIT-006 DB1-5 (0162): member_keys_allowed reads the latest decision by decided_at. With the default now(), a transaction
+// REC-AUDIT-006 DB1-5 (0154): member_keys_allowed reads the latest decision by decided_at. With the default now(), a transaction
 // that started first and then waited for the profile lock recorded the older time, so the later commit lost. PGlite runs one
 // connection, so the race runs only on a hosted database; here the insert time is pinned against the transaction's start.
 describe("a member-key decision carries the time of its insert (REC-AUDIT-006 DB1-5)", () => {

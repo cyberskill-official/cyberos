@@ -119,7 +119,7 @@ describe("the administration screen lists the attestations (AC-63, REQ-UI-01, RE
   });
 });
 
-// REC-AUDIT-006 DB1-1 (migration 0160): an unpaired device is no longer a paired device. Its last attestation is not its current
+// REC-AUDIT-006 DB1-1 (migration 0152): an unpaired device is no longer a paired device. Its last attestation is not its current
 // attestation, and the listing (REQ-AI-14: "every paired device") and the screen leave it out, so no revoke control is shown for it.
 describe("an attestation of a revoked device (REC-AUDIT-006 DB1-1)", () => {
   it("revoke_device ends the current attestation for every reader: current_attestation, the listing and the screen", async () => {

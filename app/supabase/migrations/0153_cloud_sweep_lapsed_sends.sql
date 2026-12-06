@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 161: the cron sweep also takes a server send whose lease lapsed (REQ-KEY-11, AC-75; ADR-010
+-- CyberOS SDD — schema v0, part 153: the cron sweep also takes a server send whose lease lapsed (REQ-KEY-11, AC-75; ADR-010
 -- point 5; DEC-323; REC-AUDIT-006 DB1-2). Provisional number: the merge slot gives the final one (docs/guide/agent.md, rule 5).
 --
 -- Before: in an installation with no workstation, a server send that stopped after cloud_claim (the function timed out or was

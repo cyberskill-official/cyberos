@@ -166,7 +166,7 @@ describe("lease, failure and REQ-AI-13", () => {
     await q(`update profiles set enabled = false where id = $1`, [cloudProfile]);
     expect(await rpc("cloud_claim", [r.job_id])).toEqual({ status: "none", job_id: r.job_id });
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable" });
-    // REC-AUDIT-006 DB1-7 (0162): expire_jobs ends it with an end time, as every other path that ends a job refused
+    // REC-AUDIT-006 DB1-7 (0154): expire_jobs ends it with an end time, as every other path that ends a job refused
     const ended = await job(r.job_id); expect(ended.completed_at).not.toBeNull();
     expect(Math.abs(Date.parse(ended.completed_at) - Date.now())).toBeLessThan(60_000);
     await q(`update profiles set enabled = true where id = $1`, [cloudProfile]);
@@ -204,7 +204,7 @@ describe("the sending routes", () => {
     expect(await sendCloudJob(db(), b.job_id, { resolveKey: placeholderResolveKey })).toEqual({ status: "none", job_id: b.job_id });
   });
 
-  // REC-AUDIT-006 DB1-2 (0161): a cloud-only installation has no connector_claim, and nobody opens the job, so before 0161 a send
+  // REC-AUDIT-006 DB1-2 (0153): a cloud-only installation has no connector_claim, and nobody opens the job, so before 0153 a send
   // that stopped after its claim stayed 'claimed' and blocked the conversation's next request until it expired
   it("a server send whose lease lapsed is requeued and sent again by the next sweep, with no other reader", async () => {
     const r = await request(); const first = await rpc("cloud_claim", [r.job_id]); expect(first.attempt).toBe(1);

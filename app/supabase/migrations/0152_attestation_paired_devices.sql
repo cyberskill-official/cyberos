@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 160: an attestation counts only for a paired device (REQ-AI-14, AC-63; REC-AUDIT-006 DB1-1).
+-- CyberOS SDD — schema v0, part 152: an attestation counts only for a paired device (REQ-AI-14, AC-63; REC-AUDIT-006 DB1-1).
 -- Provisional number: the merge slot gives the final one (docs/guide/agent.md, rule 5).
 --
 -- Before: when S unpaired a device, or end_admission revoked a person's devices, the last attestation of that device stayed

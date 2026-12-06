@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 162: two lows of the second state-machine audit (REC-AUDIT-006 DB1-5, DB1-7). Provisional number:
+-- CyberOS SDD — schema v0, part 154: two lows of the second state-machine audit (REC-AUDIT-006 DB1-5, DB1-7). Provisional number:
 -- the merge slot gives the final one (docs/guide/agent.md, rule 5).
 --
 -- DB1-5. member_keys_allowed reads the latest member-key decision of a profile by decided_at. The default of decided_at is now(),

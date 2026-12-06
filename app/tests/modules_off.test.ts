@@ -223,7 +223,7 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
     await expect(asRole(state.db!, "service_role", () => state.db!.query(`select expire_jobs()`))).rejects.toThrow(/\[module:sdd:off\]/);
     expect(await stored()).toEqual(asStored);
     await setSdd("on");
-    // the first sweep after the switch: the expired job is never sent; the server's lapsed send is in the sweep's list (0161,
+    // the first sweep after the switch: the expired job is never sent; the server's lapsed send is in the sweep's list (0153,
     // REC-AUDIT-006 DB1-2), so its claim runs expire_jobs, which ends the one and requeues the other by their stored times
     expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body).toMatchObject({ attempted: 1 });
     await q(`select expire_jobs()`);   // as every reader of a job runs it first (inference_job_view, the connector's claim)

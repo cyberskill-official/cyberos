@@ -225,7 +225,7 @@ export type SweepReport = { attempted: number; outcomes: Record<string, number>;
 
 /** The cron sweep (ADR-010 point 5): queued cloud jobs, oldest first, each claimed just before it is sent; no claim once the
  *  deadline has passed (the route's maxDuration less the send timeout less 30 s). The list also holds the server's sends whose
- *  lease lapsed (0161): cloud_claim runs expire_jobs first, which requeues such a job (or ends it), so it is sent again with no
+ *  lease lapsed (0153): cloud_claim runs expire_jobs first, which requeues such a job (or ends it), so it is sent again with no
  *  other reader (REC-AUDIT-006 DB1-2). A job's database error is counted and the sweep goes on; maintenance (503) stops it. */
 export async function sweepCloudJobs(db: SupabaseClient, opts: SendOptions & { deadlineMs?: number; now?: () => number; limit?: number }): Promise<SweepReport> {
   const now = opts.now ?? Date.now; const stopAt = now() + (opts.deadlineMs ?? SWEEP_DEADLINE_MS);
