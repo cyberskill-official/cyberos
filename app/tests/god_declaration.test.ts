@@ -14,7 +14,7 @@ import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_SDD_CODES, GOD_STATUS_NEVER_CODES, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
-  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS,
+  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { readdirSync, statSync } from "node:fs";
@@ -127,10 +127,11 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_HOLDER_KINDS]).toEqual(["person", "service"]);
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
-  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7) and queue_holder_not_identity (DEC-422), each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_missing", "direction_not_admitted",
-      "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "not_act_party", "not_direction_maker", "not_god_holder",
-      "not_owner", "queue_holder_not_identity", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
+  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7), queue_holder_not_identity (DEC-422) and the five of revision v0.26.8 (T-GOD02-09), each with its plain sentence and who clears it", () => {
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
+      "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "new_answerable_not_admitted",
+      "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
+      "queue_holder_not_identity", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
@@ -217,6 +218,16 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(GOD_ACT_TRANSITIONS).sort()).toEqual([...GOD_ACT_STATES].sort());
     expect(Object.entries(GOD_ACT_TRANSITIONS).flatMap(([from, to]) => to.map((t) => `${from}>${t}`)).sort())
       .toEqual(["applying>applied", "proposed>applying", "proposed>cancelled", "proposed>stale"]);
+  });
+  it("a direction token's states, its longest life and the fields a correction carries are god.ts's (revision v0.26.8, T-GOD02-09)", () => {
+    const fnBody = (name: string) => new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`, "m").exec(snapshot)?.[0] ?? "";
+    // direction_token_state decides the states in god.ts's order, the last one the else branch
+    const state = fnBody("direction_token_state");
+    expect([...state.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual(Object.keys(DIRECTION_TOKEN_STATES));
+    expect([...fnBody("direction_token_expiry").matchAll(/interval '(\d+) days'/g)].map((m) => Number(m[1]))).toEqual([DIRECTION_TOKEN_MAX_DAYS]);
+    expect([...fnBody("create_direction_token").matchAll(/direction_token_expiry\(now\(\), 'infinity'/g)]).toHaveLength(1);
+    const list = /k not in \(([^)]*)\)/.exec(fnBody("correct_god_entry"))?.[1] ?? "";
+    expect([...list.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1])).toEqual([...GOD_CORRECTION_FIELDS]);
   });
   it("the holding's states are granted and revoked", () => {
     expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
@@ -415,8 +426,9 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_NOT_FOUND: [%] %", "ERR_UNPROCESSABLE: [%] %", "ERR_CONFLICT: [%] %",
     "ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside."];
   it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
-    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_view", "god_apply_act",
-      "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_god", "use_god_act", "use_god_read_act"]);
+    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_view",
+      "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
+      "set_answerable_person", "use_god_act", "use_god_read_act"]);
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);
       for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
@@ -441,7 +453,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });
   it("the refusals answered not found name their code in the message only: errors.ts answers them as an unknown record (REQ-GOD-11; DEC-370)", () => {
-    for (const c of ["not_act_party", "not_direction_maker", "identity_retired"] as const) {
+    for (const c of ["not_act_party", "not_direction_maker", "identity_retired", "not_token_revoker"] as const) {
       const e = fromPostgres({ message: `ERR_NOT_FOUND: [god:${c}] ${GOD_CODES[c].sentence}` }) as DomainError;
       const unknown = fromPostgres({ message: "ERR_NOT_FOUND: [core:record_missing] The record named does not exist." }) as DomainError;
       expect([e.code, e.reason, e.message], c).toEqual([unknown.code, unknown.reason, unknown.message]);
@@ -546,6 +558,20 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "create_direction_token#2": "god_direction_tokens",
       "create_direction_token#3": "god_direction_tokens",
       "create_direction_token#4": "god_direction_tokens",
+      "correct_god_entry#1": "god_record",   // the shape of the reason and of each corrected field (T-GOD02-09)
+      "correct_god_entry#2": "god_record",
+      "correct_god_entry#3": "god_record",
+      "correct_god_entry#4": "god_record",
+      "correct_god_entry#5": "god_record",
+      "correct_god_entry#6": "god_record",
+      "correct_god_entry#7": "god_record",
+      "correct_god_entry#8": "god_record",
+      "correct_god_entry#9": "god_record",
+      "correct_god_entry#10": "god_record",
+      "correct_god_entry#11": "god_record",
+      "correct_god_entry#12": "god_record",   // the entry named does not exist
+      "revoke_direction_token#1": "god_direction_tokens",
+      "set_answerable_person#1": "service_identities",
       "set_first_owner_email#1": "installation_settings",
       "record_mail_verification#1": "installation_settings",
       "set_maintenance#1": "maintenance_windows",

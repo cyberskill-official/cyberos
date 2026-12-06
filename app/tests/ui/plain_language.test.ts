@@ -252,6 +252,12 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       not_direction_maker: [GOD_CODES.not_direction_maker.sentence, GOD_CODES.not_direction_maker.clears],
       identity_unattended: [GOD_CODES.identity_unattended.sentence, GOD_CODES.identity_unattended.clears],
       queue_holder_not_identity: ["Only an agent or service identity queues an AI job by an override act.", GOD_CODES.queue_holder_not_identity.clears],
+      // revision v0.26.8 (T-GOD02-09): the correction, the answerable person and the direction token's life, never set aside
+      not_corrector: ["Only the organization owner records a correction of an override record entry.", GOD_CODES.not_corrector.clears],
+      not_answerable_changer: [GOD_CODES.not_answerable_changer.sentence, GOD_CODES.not_answerable_changer.clears],
+      new_answerable_not_admitted: [GOD_CODES.new_answerable_not_admitted.sentence, GOD_CODES.new_answerable_not_admitted.clears],
+      not_token_revoker: [GOD_CODES.not_token_revoker.sentence, GOD_CODES.not_token_revoker.clears],
+      direction_expiry_too_far: [GOD_CODES.direction_expiry_too_far.sentence, GOD_CODES.direction_expiry_too_far.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

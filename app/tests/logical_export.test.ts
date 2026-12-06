@@ -79,7 +79,8 @@ async function populate(db: Db): Promise<{ project: string; liveCode: string; us
   const again = (await call(db, "god_subject_digest", ["users", U.stephen, U.stephen])).subject_sha256;
   await call(db, "propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", U.stephen, again, JSON.stringify({ p_on: false }), null, null, U.stephen, randomUUID()]);
   const agent = (await call(db, "register_service_identity", ["Export agent", U.stephen, false, "2099-01-01T00:00:00Z", "a".repeat(64), U.stephen, randomUUID()])).identity_id;
-  await call(db, "create_direction_token", [agent, "session-1", "2099-01-01T00:00:00Z", "b".repeat(64), U.stephen, randomUUID()]);
+  await call(db, "create_direction_token", [agent, "session-1", new Date(Date.now() + 30 * 86_400_000).toISOString(),   // at most 90 days ahead (T-GOD02-09)
+    "b".repeat(64), U.stephen, randomUUID()]);
   await db.query(`select record_mirror_parity($1)`, [JSON.stringify({ schema: "mirror-parity/1", parity: true, unresolved: 0, hash_cursor: null, started_at: "2026-10-22T00:00:00Z", finished_at: "2026-10-22T00:01:00Z" })]);
   return { project, liveCode, usedCode };
 }

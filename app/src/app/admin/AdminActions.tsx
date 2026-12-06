@@ -9,6 +9,7 @@ import { selectedDraft } from "@/ui/outcomes";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
+import type { DirectionTokenView } from "@/domain/godActs";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -46,7 +47,12 @@ export function AttestationList({ rows }: { rows: Array<{ id: string; device: st
 
 /** A service identity as org_admin_view lists it (migration 0147; REQ-GOD-01, REQ-GOD-02): always an agent. */
 export type AdminIdentity = { user_id: string; name: string; kind: "agent"; answerable_email: string; unattended: boolean; created_at: string;
-  retired_at: string | null; credential_expires_at: string | null; is_god: boolean; standing_statement_sha256: string | null };
+  retired_at: string | null; credential_expires_at: string | null; is_god: boolean; standing_statement_sha256: string | null;
+  /** revision v0.26.8 (REQ-GOD-02, REQ-GOD-09): the answerable person's id, each change of that person, newest first, and the
+   *  identity's direction tokens with their states (org_admin_view). */
+  answerable_user_id?: string;
+  answerable_changes?: Array<{ change_id: string; from_email: string | null; to_email: string | null; changed_by_email: string | null; changed_at: string }>;
+  tokens?: DirectionTokenView[] };
 
 /** A credential shown once (REQ-GOD-02): the answer of the request that made it is the only place it appears; the page never reads it
  *  again, so it is kept in this component's state until the person leaves the page. */
@@ -77,6 +83,23 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
       <ShownOnce credential={shown} />
       {region}
     </div>
+  );
+}
+
+/** S gives an identity another answerable person (REQ-GOD-02; revision v0.26.8): an admitted person other than the one who answers
+ *  for it now. The change and its record are one step; the refreshed page lists the change. */
+export function AnswerableControl({ identity, people }: { identity: AdminIdentity; people: AdminUser[] }) {
+  const { run, region, busy } = useAdminAction();
+  const others = people.filter((p) => p.user_id !== identity.answerable_user_id);
+  const [chosen, setChosen] = useState(others[0]?.user_id ?? "");
+  const toId = selectedDraft(chosen, others.map((p) => ({ id: p.user_id }))); const to = others.find((p) => p.user_id === toId);
+  if (others.length === 0) return <p>No other admitted person can answer for {identity.name}; admit them first.</p>;
+  return (
+    <div><p><label>Another answerable person for {identity.name} <select value={toId} onChange={(e) => setChosen(e.target.value)}>
+      {others.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
+      <button disabled={busy || !to} onClick={() => to ? void run({ url: `/api/v1/admin/identities/${identity.user_id}/answerable`, body: { personId: to.user_id } },
+        `${to.email} now answers for ${identity.name}; the change is recorded.`) : undefined}>Give {identity.name} this answerable person</button></p>
+      {region}</div>
   );
 }
 

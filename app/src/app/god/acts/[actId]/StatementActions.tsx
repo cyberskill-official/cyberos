@@ -16,14 +16,17 @@ export function cancelledText(r: Pick<ApiResult, "data">): string {
   const d = (r.data ?? {}) as { state?: string };
   return d.state === "cancelled" ? "Cancelled: nothing changed and no entry was added." : "The server did not say the act's state; the page shows it as stored.";
 }
-/** A refusal naming a newer state of the act (stale, or no longer proposed) changes what the screen shows: refresh it. */
-export const actStateMoved = (r: Pick<ApiResult, "status">) => r.status === 412 || r.status === 409;
+/** A refusal naming a newer state of the act (stale, or no longer proposed), or of its direction token (no longer valid; revision
+ *  v0.26.8), changes what the screen shows: refresh it. */
+export const actStateMoved = (r: Pick<ApiResult, "status"> & { data?: unknown }) =>
+  r.status === 412 || r.status === 409 || (r.data as { reason?: unknown } | null)?.reason === "god:direction_missing";
 
 export function StatementActions({ actId, digest, canApprove, canCancel }: { actId: string; digest: string; canApprove: boolean; canCancel: boolean }) {
   const { run, busy, region } = useAction({ lead: "Not done: " });
   return (
     <div data-statement-actions>
-      {canApprove && <button disabled={busy} onClick={() => void run({ url: `/api/v1/god/acts/${actId}/approval`, body: { statementSha256: digest } },
+      {/* the screen's one primary action when the act waits for this person's approval (PRIMARY_ACTIONS "statement") */}
+      {canApprove && <button className="cs-button" data-variant="primary" data-primary-action disabled={busy} onClick={() => void run({ url: `/api/v1/god/acts/${actId}/approval`, body: { statementSha256: digest } },
         approvedText, { refreshAfter: actStateMoved })}>Approve this statement and run the act</button>}{" "}
       {canCancel && <button disabled={busy} onClick={() => void run({ url: `/api/v1/god/acts/${actId}/cancellation`, body: {} },
         cancelledText, { refreshAfter: actStateMoved })}>Cancel the act</button>}

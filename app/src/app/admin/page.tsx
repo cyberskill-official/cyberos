@@ -11,7 +11,8 @@ import type { RecoveryImport as Imported } from "@/domain/recovery";
 import { admissionEnds, type OwnerRecoveryView } from "@/domain/membership";
 import { admissionCount } from "@/ui/steps";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { DirectionTokenList } from "@/ui/DirectionTokens";
+import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
@@ -131,13 +132,19 @@ export default async function AdminPage(props?: AdminProps) {
             <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email};
               {i.unattended ? " runs unattended" : " directed by a person"};{" "}
               {i.retired_at ? `retired ${when(i.retired_at)}` : `credential expires ${i.credential_expires_at ? when(i.credential_expires_at) : "(none)"}`}
-              {i.is_god ? "; may record overrides" : ""}<IdentityControls identity={i} /></li>)}</ul>)}
+              {i.is_god ? "; may record overrides" : ""}<IdentityControls identity={i} />
+              {!i.retired_at && <AnswerableControl identity={i} people={v.users} />}
+              {/* revision v0.26.8 (REQ-GOD-02): each change of the answerable person, kept as written */}
+              {(i.answerable_changes ?? []).length > 0 && <details><summary>Changes of who answers for {i.name}</summary>
+                <ul>{(i.answerable_changes ?? []).map((c) => <li key={c.change_id}>{when(c.changed_at)}: from {c.from_email ?? "a person"} to {c.to_email ?? "a person"}, by {c.changed_by_email ?? "the organization owner"}</li>)}</ul></details>}
+              {/* revision v0.26.8 (REQ-GOD-09): its direction tokens with their states, and the acts that wait on a token that is not valid */}
+              {!i.unattended && <DirectionTokenList tokens={i.tokens ?? []} who="person" cancel />}</li>)}</ul>)}
           <IdentityRegister people={v.users} />
         </Panel>
       </section>
       <section id="admission-end">
         <Panel title="End an admission">
-          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner or a current approver or evidence reviewer.</p>
+          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the person who answers for an agent that is not retired.</p>
           <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
         </Panel>
       </section>

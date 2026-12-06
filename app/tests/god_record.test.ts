@@ -160,8 +160,9 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // 0149: the readers (the whole record, a project's entries, an entry's project), the export and the archive's manifest; the backups'
     // heads, their copies and the restore entries are held against the record in application code, from a plain read (v0.26.4)
     // 0157: god_delete_files names it only to leave it out of the dependents a delete removes; god_dependents calls god_delete_files
-    expect(naming).toEqual(["append_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_delete_files", "god_entries_for_project", "god_entry_project",
-      "god_kind_named", "god_record_head", "god_record_view", "propose_god_act", "verify_god_chain"]);
+    // god_state_gaps (T-GOD02-09): correct_god_entry reads the entry it corrects; god_entry_groups reads the corrections that cite an entry
+    expect(naming).toEqual(["append_god_entry", "correct_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_delete_files", "god_entries_for_project",
+      "god_entry_groups", "god_entry_project", "god_kind_named", "god_record_head", "god_record_view", "propose_god_act", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
     const body = functionBodies.get("append_god_entry")!.replace(/--.*$/gm, "");
@@ -172,7 +173,7 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // besides it, the holding's writers of 0147 and the GOD act functions of 0148 (propose_god_act for an unattended act, approve_god_act) take the GOD record's lock before their first write (tests/god_grants.test.ts),
     // and use_god_act takes it in its shared form before its update (review round 8, A-L6; tests/god_acts.test.ts); 0149's record_god_restore takes it
     // before it compares the head the restore entry cites (tests/god_check.test.ts)
-    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential", "use_god_act"]);   // 0150: not pair_device, which takes it only through use_god_act (review5 low 5)
+    expect([...functionBodies].filter(([, b]) => b.includes("'god:record'")).map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "correct_god_entry", "end_admission", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_direction_token", "revoke_god", "rotate_service_credential", "set_answerable_person", "use_god_act"]);   // 0150: not pair_device, which takes it only through use_god_act (review5 low 5); god_state_gaps adds the correction, the revocation of a token and the change of an answerable person (T-GOD02-09)
   });
   it("both locks are held until the transaction ends, the GOD record's and then the stream's", async () => {
     const held = (key: string) => `select count(*)::int as n from pg_locks where locktype = 'advisory' and coalesce(pid, pg_backend_pid()) = pg_backend_pid()

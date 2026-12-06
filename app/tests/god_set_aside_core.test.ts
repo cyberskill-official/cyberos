@@ -63,7 +63,8 @@ const identity = async (actor = U.stephen) => (await one<{ r: { identity_id: str
 
 describe("the core's new rule codes are declared and asked of god_set_aside (DEC-385 S3; T-GOD02-04b)", () => {
   // the status-form codes of T-GOD02-04c (DEC-398): tests/god_set_aside_sdd.test.ts
-  const statusForm = ["admission_not_current", "member_keys_not_allowed", "not_key_owner", "person_is_approver", "person_is_evidence_reviewer", "recovery_replaced"];
+  // person_is_answerable joins them with revision v0.26.8 (T-GOD02-09)
+  const statusForm = ["admission_not_current", "member_keys_not_allowed", "not_key_owner", "person_is_answerable", "person_is_approver", "person_is_evidence_reviewer", "recovery_replaced"];
   const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance", ...statusForm].includes(c));
   it("each is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
     expect(added.sort()).toEqual(["answerable_not_admitted", "catalog_entry_incomplete", "conditions_not_confirmed", "estimate_not_cloud",

@@ -10,6 +10,7 @@ import type { GodEntry } from "@/ops/godRecord";
 import { when } from "@/ui/ItemList";
 import { Panel, sha } from "@/ui/Shell";
 import { isNameLine, nameSegments, statementSections } from "./statement";
+import { CorrectionForm } from "./CorrectionForm";
 
 /** What each entry kind is, in plain words. */
 export const ENTRY_KIND_TEXT: Record<GodEntryKind, string> = {
@@ -50,8 +51,47 @@ function KeptStatement({ text }: { text: string }) {
   </div>;
 }
 
-/** One entry: what it is, who, when, the rules, the subject, and in detail the statement and the chain. */
-export function GodEntryItem({ e }: { e: GodEntry }) {
+/** One correction beside the entry it corrects (REQ-GOD-06; revision v0.26.8): who recorded it and when, the reason, and only the
+ *  fields it corrects; identifiers and fingerprints in expandable detail. */
+function CorrectionItem({ c }: { c: GodEntry }) {
+  const changed = [
+    c.holder_id !== null && `the holder is ${who(c.holder, c.holder_kind)}`,
+    c.holder_id === null && c.holder_kind !== null && `the holder is ${c.holder_kind === "service" ? "an agent" : "a person"}`,
+    c.granter_id !== null && `the right was granted by ${c.granter ?? "nobody named"}`,
+    c.rule_codes.length > 0 && `the rules set aside are: ${c.rule_codes.map(ruleText).join("; ")}`,
+    c.subject_kind !== null && `the subject is ${recordKind(c.subject_kind)}`,
+    c.operation !== null && "the operation is another one",
+    c.subject_id !== null && c.subject_kind === null && "the subject is another record of the same kind",
+    c.subject_sha256 !== null && "the subject's fingerprint is another one",
+    c.before_sha256 !== null && "the fingerprint of what was there before is another one",
+  ].filter((x): x is string => typeof x === "string");
+  return (
+    <li data-god-entry={c.seq} data-entry-kind="correction" data-cites={c.cites_seq ?? undefined}>
+      <strong>Correction</strong> — entry {c.seq}, {when(c.occurred_at)}, by {who(c.approver)}
+      <div>Reason: {c.statement}</div>
+      <div>{changed.length === 0 ? "It corrects no field; the reason says what it corrects." : `It says that ${changed.join("; ")}.`}</div>
+      <details>
+        <summary>Corrected fields, codes and fingerprints</summary>
+        <ul>
+          {c.operation && <li>Operation: <code>{c.operation}</code></li>}
+          {c.holder_id && <li>Holder: <code>{c.holder_id}</code></li>}
+          {c.granter_id && <li>Granter: <code>{c.granter_id}</code></li>}
+          {c.rule_codes.length > 0 && <li>Rule codes: {c.rule_codes.map((x) => <code key={x}>{x} </code>)}</li>}
+          {(c.subject_kind !== null || c.subject_id !== null) && <li>Subject: {c.subject_kind ? <code>{c.subject_kind}</code> : null} {c.subject_id ? <code>{c.subject_id}</code> : null}</li>}
+          {c.subject_sha256 && <li>Subject: {sha(c.subject_sha256, "subject fingerprint")}</li>}
+          {c.before_sha256 && <li>Before the act: {sha(c.before_sha256, "fingerprint of what was there")}</li>}
+          {c.statement_sha256 && <li>Reason: {sha(c.statement_sha256, "reason fingerprint")}</li>}
+          <li>Cites entry {c.cites_seq}</li>
+          <li>Chain: {sha(c.prev_sha256, "previous entry")} {sha(c.entry_sha256, "this entry")}</li>
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+/** One entry: what it is, who, when, the rules, the subject, and in detail the statement and the chain. Beside it, each correction
+ *  that cites it, and for the organization owner the control that records one (revision v0.26.8). */
+export function GodEntryItem({ e, corrections = [], canCorrect = false }: { e: GodEntry; corrections?: GodEntry[]; canCorrect?: boolean }) {
   return (
     <li data-god-entry={e.seq} data-entry-kind={e.entry_kind}>
       <strong>{kindText(e.entry_kind)}</strong> — entry {e.seq}, {when(e.occurred_at)}
@@ -71,16 +111,37 @@ export function GodEntryItem({ e }: { e: GodEntry }) {
           <li>Chain: {sha(e.prev_sha256, "previous entry")} {sha(e.entry_sha256, "this entry")}</li>
         </ul>
       </details>
+      {corrections.length > 0 && <div data-corrections={e.seq}>Corrections of this entry:<ul>{corrections.map((c) => <CorrectionItem key={c.seq} c={c} />)}</ul></div>}
+      {canCorrect && <CorrectionForm seq={e.seq} />}
     </li>
   );
 }
 
-/** A list of entries, newest first, in a panel. */
-export function GodEntryList({ entries, title, empty }: { entries: GodEntry[]; title: string; empty: string }) {
+/** The root an entry's corrections cite, through earlier corrections, among the entries listed; the entry itself when it is no
+ *  correction or cites none listed. */
+function rootOf(e: GodEntry, bySeq: Map<number, GodEntry>): number {
+  let x = e;
+  for (let n = 0; x.entry_kind === "correction" && x.cites_seq !== null && bySeq.has(x.cites_seq) && n < 1000; n++) x = bySeq.get(x.cites_seq)!;
+  return x.seq;
+}
+/** The entries with each correction beside the entry it corrects (REQ-GOD-06: whoever reads an entry reads each correction that
+ *  cites it; god_entries_for_project gives a project's members both). A correction whose entry is not listed stays in the list. */
+export function groupCorrections(entries: GodEntry[]): Array<{ entry: GodEntry; corrections: GodEntry[] }> {
+  const bySeq = new Map(entries.map((e) => [e.seq, e]));
+  const out = new Map<number, { entry: GodEntry; corrections: GodEntry[] }>();
+  for (const e of entries) { const r = rootOf(e, bySeq); if (r === e.seq) out.set(e.seq, { entry: e, corrections: [] }); }
+  for (const e of entries) { const r = rootOf(e, bySeq); if (r !== e.seq) out.get(r)?.corrections.push(e); }
+  return [...out.values()];
+}
+
+/** A list of entries, newest first, in a panel; each correction beside the entry it corrects. */
+export function GodEntryList({ entries, title, empty, canCorrect = false }: { entries: GodEntry[]; title: string; empty: string; canCorrect?: boolean }) {
+  const groups = groupCorrections(entries);
   return (
     <Panel title={title}>
-      <p>{entries.length} entries; never changed or deleted.</p>
-      {entries.length === 0 ? <p>{empty}</p> : <ul data-god-entries>{[...entries].reverse().map((e) => <GodEntryItem key={e.seq} e={e} />)}</ul>}
+      <p>{entries.length} entries; never changed or deleted. A correction is a new entry, shown beside the entry it corrects.</p>
+      {entries.length === 0 ? <p>{empty}</p> : <ul data-god-entries>{[...groups].reverse().map((g) =>
+        <GodEntryItem key={g.entry.seq} e={g.entry} corrections={g.corrections} canCorrect={canCorrect} />)}</ul>}
     </Panel>
   );
 }
@@ -88,12 +149,14 @@ export function GodEntryList({ entries, title, empty }: { entries: GodEntry[]; t
 /** The badge where the set-aside rule's evidence appears (AC-GOD-02; D-026, AC-34: never silent): each override act whose subject
  *  is this record, with the rules it set aside, its holder, its approver and its time; the entry one click away. */
 export function GodBadges({ entries, subjectId, decision }: { entries: GodEntry[]; subjectId: string; decision: string }) {
-  const acts = entries.filter((e) => e.entry_kind === "act" && e.subject_id === subjectId);
-  if (acts.length === 0) return null;
-  return <>{acts.map((e) => (
+  // an act whose subject a correction changed to this record shows here too, with its corrections (revision v0.26.8, REQ-GOD-06)
+  const groups = groupCorrections(entries).filter((g) => g.entry.entry_kind === "act"
+    && (g.entry.subject_id === subjectId || g.corrections.some((c) => c.subject_id === subjectId)));
+  if (groups.length === 0) return null;
+  return <>{groups.map(({ entry: e, corrections }) => (
     <details key={e.seq} className="app-inline-block" data-god-badge={e.seq}>
       <summary className="app-tag app-tag-summary">
         {decision} — {e.rule_codes.map(ruleText).join("; ")} set aside by an override act of {who(e.holder, e.holder_kind)}, approved by {who(e.approver)} ({when(e.occurred_at)})</summary>
-      <ul><GodEntryItem e={e} /></ul>
+      <ul><GodEntryItem e={e} corrections={corrections} /></ul>
     </details>))}</>;
 }

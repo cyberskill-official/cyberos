@@ -140,6 +140,8 @@ export const ADMISSION_END_REFUSALS = {
   // the organization owner's own admission is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3): no reason here
   "core:person_is_approver": "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
   "core:person_is_evidence_reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
+  // revision v0.26.8 (REQ-GOD-02): a core act clears it, so SDD's state does not change the remedy
+  "core:person_is_answerable": "That person answers for an agent or service identity that is not retired; give the identity another answerable person, or retire it, first",
 } as const;
 export type AdmissionEndRefusal = keyof typeof ADMISSION_END_REFUSALS;
 /** The refusals cleared by an act of SDD's (appointing an approver, designating an evidence reviewer), refused while SDD is off

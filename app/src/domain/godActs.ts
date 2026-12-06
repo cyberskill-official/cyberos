@@ -7,7 +7,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
-import { DIRECTION_TOKEN_PREFIX, GOD_CODES, type GodActState, type OverrideRule } from "./god";
+import { DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_PREFIX, GOD_CODES, GOD_CORRECTION_FIELDS, type DirectionTokenState, type GodActState,
+  type GodCorrectionField, type OverrideRule } from "./god";
 
 /** A new direction token: the prefix and 32 random bytes, base64url. */
 export const newDirectionToken = (): string => `${DIRECTION_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -33,6 +34,16 @@ export type GodActView = {
   statement: string; statement_sha256: string; holder_id: string; holder: string; holder_kind: "person" | "service";
   approver_id: string | null; approver: string | null; directed: boolean; session_id: string | null; unattended: boolean; approved_by: string | null;
   created_at: string; decided_at: string | null; entry_seq: number | null; can_approve: boolean; can_cancel: boolean;
+  /** The direction token's state from direction_token_state(), null for an act that carries none (revision v0.26.8). */
+  direction_token_state: DirectionTokenState | null;
+};
+/** One direction token as the screens show it (direction_token_json; revision v0.26.8): never its digest. expires_at is the expiry
+ *  that counts, at most DIRECTION_TOKEN_MAX_DAYS after the token was made. waiting_acts: beside a token that is not valid, the
+ *  proposed acts that carry it (the Organization screen; My account omits them). */
+export type DirectionTokenView = {
+  token_id: string; identity_id: string; identity_name: string | null; person_id: string; person: string | null; session_id: string;
+  created_at: string; expires_at: string; revoked_at: string | null; state: DirectionTokenState;
+  waiting_acts?: Array<{ act_id: string; operation: string; subject_kind: string; created_at: string }>;
 };
 
 export function proposeGodAct(db: SupabaseClient, a: { operation: string; ruleCodes: string[]; subjectKind: string; subjectId: string; subjectSha256: string;
@@ -87,13 +98,45 @@ export async function createDirectionToken(db: SupabaseClient, a: { identityId: 
   return { ...rest, token: token_sha256 === digest ? token : null };
 }
 
-/** The expiry a person names, or the default; a time in the past is refused by the database. */
+/** The expiry a person names, or the default; a time in the past, or more than DIRECTION_TOKEN_MAX_DAYS ahead, is refused by the
+ *  database (`direction_expiry_too_far`; revision v0.26.8). */
 export function directionExpiry(v: unknown, now = Date.now()): string {
   if (v === undefined || v === null) return new Date(now + DIRECTION_TOKEN_DEFAULT_MS).toISOString();
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   if (!Number.isFinite(t)) throw new DomainError("UNPROCESSABLE", "expiresAt must be a date and time (ISO 8601)");
   return new Date(t).toISOString();
 }
+/** The longest a direction token lasts, in milliseconds, for a control that offers an expiry. */
+export const DIRECTION_TOKEN_MAX_MS = DIRECTION_TOKEN_MAX_DAYS * 24 * 60 * 60 * 1000;
+
+/** The token's person or the organization owner revokes a direction token (REQ-GOD-09; revision v0.26.8). Anyone else is answered
+ *  not found. A token already revoked answers `unchanged`. */
+export const revokeDirectionToken = (db: SupabaseClient, a: { tokenId: string; actorId: string; requestId: string }) =>
+  call<{ status: "revoked" | "unchanged"; token_id: string; state: "revoked"; revoked_at: string }>(db, "revoke_direction_token",
+    { p_token: a.tokenId, p_actor: a.actorId, p_request_id: a.requestId });
+
+/** A person's own direction tokens, for My account (revision v0.26.8). */
+export const myDirectionTokens = (db: SupabaseClient, a: { actorId: string }) =>
+  call<{ tokens: DirectionTokenView[] }>(db, "my_direction_tokens", { p_actor: a.actorId });
+
+/** The organization owner's correction of a GOD record entry (REQ-GOD-06; revision v0.26.8): one new entry that cites the corrected
+ *  entry and carries only the corrected fields and the reason. A field this file does not declare is refused here; the database
+ *  checks each field's shape and refuses a value that would clear a column. */
+export type GodCorrectionFields = Partial<Record<GodCorrectionField, string | string[]>>;
+export function correctionFields(v: unknown): GodCorrectionFields {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "fields must be an object of the corrected columns");
+  const out: GodCorrectionFields = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (!(GOD_CORRECTION_FIELDS as readonly string[]).includes(k)) throw new DomainError("UNPROCESSABLE", `fields may name only ${GOD_CORRECTION_FIELDS.join(", ")}`);
+    if (typeof x === "string" || (Array.isArray(x) && x.every((c) => typeof c === "string"))) out[k as GodCorrectionField] = x as string | string[];
+    else throw new DomainError("UNPROCESSABLE", "each corrected field is text, or the rule codes a list of text; a correction cannot clear a column");
+  }
+  return out;
+}
+export const correctGodEntry = (db: SupabaseClient, a: { seq: number; reason: string; fields: GodCorrectionFields; actorId: string; requestId: string }) =>
+  call<{ status: "recorded"; entry_seq: number; cites_seq: number; fields: GodCorrectionField[] }>(db, "correct_god_entry",
+    { p_seq: a.seq, p_reason: a.reason, p_fields: a.fields, p_actor: a.actorId, p_request_id: a.requestId });
 
 /** An override of a process rule on one exact revision or delivered version, proposed as a GOD act (REQ-J05-04; revision v0.26.5;
  *  T-GOD02-04a review round 1, H1): the operation record_override on the project, the rule overridden as the act's rule code, the

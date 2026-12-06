@@ -146,7 +146,10 @@ export const GOD_CODES = {
     { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
       clears: "The person signs in first; then propose the admission with their sign-in address." },
     { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
-      clears: "Delete the other dependent records first, or leave the record as it is." }] },
+      clears: "Delete the other dependent records first, or leave the record as it is." },
+    // revision v0.26.8 (T-GOD02-09): the changes of an identity's answerable person are kept as written
+    { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
+      clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
@@ -178,8 +181,9 @@ export const GOD_CODES = {
   // not-found answer (REQ-GOD-11). grant_god answers identity_retired 422 with its code.
   not_act_party: { sentence: "Only a GOD act's holder, its approver and the organization owner see the act.",
     clears: "The act's holder or its approver, signed in.",
-    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act.",
-      clears: "The act's holder or the person directing it, signed in." }] },
+    // revision v0.26.8: the organization owner also cancels a directed act whose direction token is no longer valid
+    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act, and the organization owner a directed act whose direction token is no longer valid.",
+      clears: "The act's holder or the person directing it, signed in; the organization owner once the act's direction token is no longer valid." }] },
   act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
     clears: "The holder proposes the act again." },
   subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
@@ -189,7 +193,10 @@ export const GOD_CODES = {
   statement_not_for_person: { sentence: "A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity.",
     clears: "The organization owner grants it to the person without a standing statement." },
   identity_retired: { sentence: "This agent or service identity is retired: it is not granted GOD, and no direction token is made for it.",
-    clears: "Nobody: a retired identity is never used again; register a new one." },
+    clears: "Nobody: a retired identity is never used again; register a new one.",
+    // revision v0.26.8: set_answerable_person refuses a retired identity
+    also: [{ sentence: "This agent or service identity is retired: no other answerable person is given to it.",
+      clears: "Nobody: a retired identity is never used again; register a new one." }] },
   direction_not_admitted: { sentence: "Only an admitted person makes a direction token.",
     clears: "The organization owner admits the person; an agent or service identity never makes one." },
   not_direction_maker: { sentence: "Only the organization owner, or the person who answers for the identity, makes its direction tokens.",
@@ -200,6 +207,19 @@ export const GOD_CODES = {
   // A person makes the AI request in the project as a member, with no act.
   queue_holder_not_identity: { sentence: "Only an agent or service identity queues an AI job by a GOD act.",
     clears: "A member of the project makes the AI request in the project, with no act." },
+  // revision v0.26.8 (DEC-414; T-GOD02-09, migration god_state_gaps): the refusals that correct_god_entry, set_answerable_person,
+  // revoke_direction_token and create_direction_token raise themselves, each never set aside (GOD_NEVER_SET_ASIDE). not_token_revoker
+  // is answered not found, so the answer does not disclose the token; the code is in the raise's message only.
+  not_corrector: { sentence: "Only the organization owner records a correction of a GOD record entry.",
+    clears: "The organization owner, signed in, on the override record screen." },
+  not_answerable_changer: { sentence: "Only the organization owner gives an agent or service identity another answerable person.",
+    clears: "The organization owner, signed in, on the Organization screen." },
+  new_answerable_not_admitted: { sentence: "The new answerable person of an agent or service identity must be an admitted person.",
+    clears: "The organization owner names an admitted person, or admits the person first." },
+  not_token_revoker: { sentence: "Only the direction token's person and the organization owner revoke the token.",
+    clears: "The token's person or the organization owner, signed in." },
+  direction_expiry_too_far: { sentence: "A direction token lasts at most 90 days from when it is made.",
+    clears: "The person making the token names an expiry at most 90 days ahead." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -214,7 +234,9 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  its own proposal, approval or use. A refusal an operation returns through god_run_operation stays the operation's, and
  *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
 export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
-  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token"] as const;
+  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
+  // revision v0.26.8 (T-GOD02-09)
+  "revoke_direction_token", "correct_god_entry", "set_answerable_person"] as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
  *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
@@ -227,7 +249,11 @@ export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved
   "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
   "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
-  "god:credential_expired", "god:queue_holder_not_identity"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:credential_expired", "god:queue_holder_not_identity",
+  // revision v0.26.8 (T-GOD02-09): the refusals of correct_god_entry, set_answerable_person, revoke_direction_token and
+  // create_direction_token. god:session_only is T-CH01-01's to declare (task row part 8)
+  "god:not_corrector", "god:not_answerable_changer", "god:new_answerable_not_admitted", "god:not_token_revoker",
+  "god:direction_expiry_too_far"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
@@ -279,6 +305,9 @@ export const GOD_NOT_OWNER_CAUSES = {
     clears: "The person signs in first; then propose the admission with their sign-in address." },
   "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
+  // revision v0.26.8 (T-GOD02-09)
+  "answerable-change": { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
+    clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type GodNotOwnerCause = keyof typeof GOD_NOT_OWNER_CAUSES;
 
@@ -455,6 +484,8 @@ export const GOD_CORE_CODES = {
   person_is_evidence_reviewer: "This is refused because the person is a project's evidence reviewer. Designate another evidence reviewer first.",
   member_keys_not_allowed: "This is refused because members' own keys are not allowed for this profile. Ask the organization owner to allow them.",
   recovery_replaced: "This is refused because the pending owner recovery is not the one shown. Reload the page.",
+  // revision v0.26.8 (T-GOD02-09): end_admission's status-form refusal of an answerable person (REQ-GOD-02)
+  person_is_answerable: "This is refused because the person answers for an agent or service identity that is not retired. Give the identity another answerable person, or retire it, first.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -865,7 +896,7 @@ export const GOD_STATEMENT_TEXT = {
   queueUnattested: "The job needs an attested workstation, and no attestation covers an agent: no connector claims it, so it waits unclaimed and expires.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
-  approverUnattended: "No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.",
+  approverUnattended: "No person directs this session: the person who granted this agent the override right approves it through the standing statement approved at the grant, and it applies at once.",
 } as const;
 /** Each record kind the statement may name (its fourth part's "Records:" line), in plain words (REQ-GOD-04; review round 6, L4):
  *  every kind a GOD act may name as its subject (a table of schema public with a uuid id) and every kind god_dependents may list
@@ -951,6 +982,7 @@ export const GOD_RECORD_KIND_NAMES = {
   separation_settings: "separation settings",
   service_credentials: "agent credentials",
   service_identities: "agent identities",
+  service_identity_answerable_changes: "changes of an agent's answerable person",
   shell_handovers: "sign-in handovers",
   submission_declarations: "delivered version declarations",
   submission_reviews: "delivered version reviews",
@@ -976,9 +1008,29 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
 export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_credentials"] as const;
 /** The record kinds `god_change` and `god_delete` also never touch (revision v0.26.3, DEC-370): the agents, the installation
  *  settings and the sign-in handovers. Equal to the database's god_change_refused_kinds(). */
-export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers"] as const;
+export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers",
+  "service_identity_answerable_changes"] as const;   // revision v0.26.8: cause answerable-change
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
+/** A direction token's states (REQ-GOD-09; revision v0.26.8, DEC-414), in the order the database's direction_token_state() decides
+ *  them: revoked; expired (its expiry counted as at most DIRECTION_TOKEN_MAX_DAYS after it was made); not_directable (its person is
+ *  no longer admitted, or is neither the identity's answerable person nor the organization owner); else valid. Each with its plain
+ *  words for the screens. Only a valid token lets an act be proposed or approved. */
+export const DIRECTION_TOKEN_STATES = {
+  revoked: "revoked",
+  expired: "expired",
+  not_directable: "no longer valid: its person may no longer direct the agent",
+  valid: "valid",
+} as const;
+export type DirectionTokenState = keyof typeof DIRECTION_TOKEN_STATES;
+export const isDirectionTokenState = (s: unknown): s is DirectionTokenState => typeof s === "string" && Object.hasOwn(DIRECTION_TOKEN_STATES, s);
+/** The longest a direction token lasts, from when it is made (revision v0.26.8): the database's direction_token_expiry(). */
+export const DIRECTION_TOKEN_MAX_DAYS = 90;
+/** The columns a correction of a GOD record entry may carry (REQ-GOD-06; revision v0.26.8): the database's correct_god_entry takes
+ *  only these. A correction cannot clear a column. */
+export const GOD_CORRECTION_FIELDS = ["holder_id", "holder_kind", "granter_id", "operation", "rule_codes", "subject_kind", "subject_id",
+  "subject_sha256", "before_sha256"] as const;
+export type GodCorrectionField = (typeof GOD_CORRECTION_FIELDS)[number];
 
 /** The subject of an operation that creates a record in no other record (create_project, the installation's settings): the kind
  *  `installation`, the one kind in GOD_RECORD_KIND_NAMES that names no table, with this fixed id (revision v0.26.5, DEC-385 S2).
@@ -1033,15 +1085,15 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
-  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
+  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token", "revoke_direction_token"],
   grant: ["grant_god", "revoke_god"],
-  owner: ["hand_over_org_admin"],
+  owner: ["hand_over_org_admin", "correct_god_entry", "set_answerable_person"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
-    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_projects", "my_provider_keys_view",
+    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",

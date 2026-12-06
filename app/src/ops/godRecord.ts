@@ -40,7 +40,8 @@ export type GodEntry = {
   subject_sha256: string | null; statement: string | null; statement_sha256: string | null; before_sha256: string | null; content_gone: boolean;
   cites_seq: number | null; carried: unknown; project_id: string | null; prev_sha256: string; entry_sha256: string;
 };
-export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[] };
+/** `can_correct`: the reader is the organization owner, who alone records a correction (revision v0.26.8, T-GOD02-09). */
+export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[]; can_correct?: boolean };
 export type GodProjectEntries = { project_id: string; entries: GodEntry[] };
 
 /** The whole record, for the owner and the holders; anyone else 403 `[god:not_god_holder]`. */

@@ -12,6 +12,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import * as Admission from "@/app/api/v1/admin/users/[userId]/admission/route";
 import * as MemberKey from "@/app/api/v1/admin/profiles/[profileId]/member-keys/[userId]/route";
+import * as Answerable from "@/app/api/v1/admin/identities/[identityId]/answerable/route";
 import { saveKey } from "@/domain/keys";
 import { transitionClient } from "@/db/server";
 
@@ -123,5 +124,67 @@ describe("S removes one member's key (REQ-KEY-10, AC-74)", () => {
     expect(await del()).toMatchObject({ status: 200, body: { status: "removed", state: "removed" } });
     expect(await n(`provider_key_events where owner_user = $1 and cause = 'removed_by_s' and actor_id = $2`, [u, U.stephen])).toBe(1);
     expect(await del()).toMatchObject({ status: 200, body: { status: "none" } });
+  });
+});
+
+// T-GOD02-09 (revision v0.26.8, DEC-414; AC-97; REQ-GOD-02): the end of an admission refuses the person who answers for an agent or
+// service identity that is not retired, core:person_is_answerable, until S gives the identity another admitted answerable person or
+// retires it. The change of the answerable person keeps one record, which nothing changes or deletes, also not a GOD act.
+describe("AC-97: the person who answers for an identity, and another answerable person", () => {
+  const identity = async (answerable: string) => (await rpc("register_service_identity", [`agent ${randomUUID().slice(0, 8)}`, answerable, false,
+    new Date(Date.now() + 30 * 864e5).toISOString(), randomUUID().replace(/-/g, "").repeat(2), U.stephen, randomUUID()])).identity_id as string;
+  const give = (id: string, personId: unknown) => res(Answerable.POST(req("POST", { personId, requestId: randomUUID() }), ctx({ identityId: id })));
+  const changes = (id: string) => q<Record<string, unknown>>(`select from_user, to_user, changed_by from service_identity_answerable_changes where identity = $1 order by changed_at`, [id]);
+
+  it("the end is refused while the person answers for an identity; after S gives it another person, the end goes through", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    const before = await footprint(u);
+    expect(await end(u)).toMatchObject({ status: 409, body: { status: "refused", reason: "core:person_is_answerable" } });
+    expect(await footprint(u)).toEqual(before);
+    const changed = await give(id, heir);
+    expect(changed).toMatchObject({ status: 200, body: { status: "changed", identity_id: id, from_user_id: u, to_user_id: heir } });
+    expect(await changes(id)).toEqual([{ from_user: u, to_user: heir, changed_by: U.stephen }]);
+    expect(await one(`select answerable_user_id from service_identities where user_id = $1`, [id])).toEqual({ answerable_user_id: heir });
+    expect(await give(id, heir)).toMatchObject({ status: 200, body: { status: "unchanged" } });   // the same person: no second record
+    expect(await changes(id)).toHaveLength(1);
+    expect(await end(u)).toMatchObject({ status: 200, body: { status: "ended" } });
+    // the organization screen shows the identity's answerable person and its changes
+    const view = (await rpc("org_admin_view", [U.stephen])) as { identities: Array<{ user_id: string; answerable_user_id: string; answerable_changes: unknown[] }> };
+    expect(view.identities.find((x) => x.user_id === id)).toMatchObject({ answerable_user_id: heir, answerable_changes: [expect.objectContaining({ change_id: changed.body.change_id, changed_by_email: expect.any(String) })] });
+  });
+  it("a retired identity does not hold its person: the end goes through; it takes no other answerable person (422 god:identity_retired)", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    await rpc("retire_service_identity", [id, U.stephen, randomUUID()]);
+    expect(await give(id, heir)).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "identity_retired" } });
+    expect(await changes(id)).toEqual([]);
+    expect(await end(u)).toMatchObject({ status: 200, body: { status: "ended" } });
+  });
+  it("refused, nothing changed: anyone but S (403), a person not admitted or an identity as the new person (422), an unknown identity (404)", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    for (const who of [U.demo, u, heir]) { as(who); expect(await give(id, heir)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_answerable_changer" } }); }
+    as(U.stephen);
+    expect(await give(id, U.pending)).toMatchObject({ status: 422, body: { reason: "new_answerable_not_admitted" } });
+    expect(await give(id, await identity(U.stephen))).toMatchObject({ status: 422, body: { reason: "new_answerable_not_admitted" } });
+    expect(await give(id, randomUUID())).toMatchObject({ status: 422, body: { reason: "new_answerable_not_admitted" } });
+    expect(await give(randomUUID(), heir)).toMatchObject({ status: 404 });
+    expect((await give(id, "not-a-uuid")).status).toBe(422);
+    expect(await changes(id)).toEqual([]);
+    expect(await one(`select answerable_user_id from service_identities where user_id = $1`, [id])).toEqual({ answerable_user_id: u });
+  });
+  it("the record of a change is kept as written: no update, delete or truncate, and a GOD act that changes or deletes it is refused god:not_owner", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    const change = (await give(id, heir)).body.change_id as string;
+    await expect(q(`update service_identity_answerable_changes set to_user = $1 where id = $2`, [u, change])).rejects.toThrow();
+    await expect(q(`delete from service_identity_answerable_changes where id = $1`, [change])).rejects.toThrow();
+    await expect(q(`truncate service_identity_answerable_changes`)).rejects.toThrow();
+    const sha = (await one<{ s: string }>(`select god_subject_sha256('service_identity_answerable_changes', $1) as s`, [change])).s;
+    for (const op of ["god_change", "god_delete"])
+      await expect(rpc("propose_god_act", [op, JSON.stringify(["C-26"]), "service_identity_answerable_changes", change, sha, JSON.stringify({}), null, null, U.stephen, randomUUID()]))
+        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:not_owner\] A change of the person who answers for an agent or service identity is kept as written/);
+    expect(await changes(id)).toEqual([{ from_user: u, to_user: heir, changed_by: U.stephen }]);
   });
 });
