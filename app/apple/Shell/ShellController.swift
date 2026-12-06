@@ -205,17 +205,17 @@ extension ShellController: WKNavigationDelegate {
     /// A load failed. Internal so that a test can give it an error.
     func failed(_ error: Error) async {
         let e = error as NSError
-        // a load replaced by another (the sign-out post replacing a page in flight) is not a failure: forgetting here would stop the
-        // sign-out post before the installation ends the session
+        // A cancelled load is not a failure. Another load replaced it, for example the sign-out post. If the shell forgets here, it
+        // stops the sign-out post before the installation ends the session.
         if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }
         switch signOutEvent(.loadFailed) {
-        case .forget: await forget(); return   // the address is forgotten even when the installation cannot be reached
+        case .forget: await forget(); return   // The shell forgets the address also when it cannot reach the installation.
         case .clearAndShowUnreachable:
-            // The installation answered the sign-out post, so the session ended there, but the load after it failed. Every website
-            // data type goes now; the person does not need a second sign-out (REC-AUDIT-006 R2-H1).
+            // The installation answered the sign-out post, so the session ended there. The next load failed. The shell removes every
+            // website data type now, so the person does not need to sign out again (REC-AUDIT-006 R2-H1).
             await clear(.signOut); screen = .unreachable; return
-        // No answer to the sign-out post: the session did not end, so nothing is removed. The state is idle again, so the next load
-        // that finishes (the "Try again" load, maybe much later) does not remove every website data type (REC-AUDIT-006 L-7).
+        // The sign-out post got no answer, so the session did not end. The shell removes nothing. The state is idle again. Thus the
+        // next load that finishes does not remove every website data type (REC-AUDIT-006 L-7).
         case .none, .clearAndReload: break
         }
         if e.domain == NSURLErrorDomain, Self.unreachableCodes.contains(e.code) { screen = .unreachable }   // REQ-APP-06

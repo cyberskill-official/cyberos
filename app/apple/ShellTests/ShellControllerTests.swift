@@ -109,4 +109,35 @@ final class ShellControllerTests: XCTestCase {
         }
         XCTAssertEqual(c.screen, .unreachable)
     }
+
+    // Review round 3, M-1: a second post after the answer keeps the answered state, so a failed load after it still leaves no data.
+    func testASecondPostAfterTheAnswerStillLeavesNoWebsiteDataWhenTheLoadFails() async throws {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let c = ShellController(defaults: suite, dataStore: store)
+        try await loaded(c)
+        c.signOutEvent(.pagePosted)
+        c.signOutEvent(.serverAnswered)
+        c.signOutEvent(.pagePosted)
+        XCTAssertEqual(c.signOut, .answered)
+        await c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost))
+        let left = await records(store, WKWebsiteDataStore.allWebsiteDataTypes())
+        XCTAssertEqual(left.map(\.displayName), [])
+        XCTAssertEqual(c.screen, .unreachable)
+    }
+
+    // Review round 3, L-3: "Sign out and forget" when the installation cannot be reached. The address, the preferences and every
+    // website data type go, and the address screen shows.
+    func testAFailedSignOutAndForgetForgetsEverything() async throws {
+        let store = WKWebsiteDataStore.nonPersistent()
+        let c = ShellController(defaults: suite, dataStore: store)
+        try await loaded(c)
+        c.signOutEvent(.forgetStarted)
+        await c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost))
+        XCTAssertNil(c.origin)
+        XCTAssertEqual(c.screen, .address)
+        XCTAssertEqual(c.signOut, .idle)
+        XCTAssertEqual(suite.persistentDomain(forName: suiteName)?.keys.count ?? 0, 0)
+        let left = await records(store, WKWebsiteDataStore.allWebsiteDataTypes())
+        XCTAssertEqual(left.map(\.displayName), [])
+    }
 }

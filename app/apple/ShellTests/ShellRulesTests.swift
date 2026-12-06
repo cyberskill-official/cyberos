@@ -175,7 +175,7 @@ final class SignOutTests: XCTestCase {
             (.idle, .loadFinished, .idle, .none), (.idle, .loadFailed, .idle, .none),
             (.posted, .pagePosted, .posted, .none), (.posted, .forgetStarted, .forgetting, .none), (.posted, .serverAnswered, .answered, .none),
             (.posted, .loadFinished, .idle, .clearAndReload), (.posted, .loadFailed, .idle, .none),
-            (.answered, .pagePosted, .posted, .none), (.answered, .forgetStarted, .forgetting, .none),
+            (.answered, .pagePosted, .answered, .none), (.answered, .forgetStarted, .forgetting, .none),
             (.answered, .serverAnswered, .answered, .none), (.answered, .loadFinished, .idle, .clearAndReload),
             (.answered, .loadFailed, .idle, .clearAndShowUnreachable),
             (.forgetting, .pagePosted, .forgetting, .none), (.forgetting, .forgetStarted, .forgetting, .none),
