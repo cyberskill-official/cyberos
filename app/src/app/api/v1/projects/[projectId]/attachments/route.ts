@@ -1,6 +1,6 @@
 // POST /api/v1/projects/:id/attachments  {sha256, size, mime, requestId} — stage an evidence attachment (spec section 7 step 1;
 // architecture section 4 step 1; REC-AUDIT-004 F-052, DEC-120). 201 staged with a signed upload URL to the private bucket
-// (the browser PUTs the bytes there directly) · 200 already bound to this project · 401 signed out ·
+// (the browser PUTs the bytes there directly) · 200 already bound to this project, with the upload that bound it (upload_id, null if none; L-9) · 401 signed out ·
 // 404 unknown project or not a current member · 422 bad digest, size over 100 MB or a type outside the allow-list. Nothing is evidence until bound.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

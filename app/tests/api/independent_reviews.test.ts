@@ -7,6 +7,8 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactElement } from "react";
 import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
@@ -165,5 +167,41 @@ describe("the screens list each record (AC-81)", () => {
     expect(rv).toContain("Annabel Leeds"); expect(rv).not.toContain("Record the independent review");
     const dv = await deliveryPage();
     expect(dv).toContain("Outside Reviewer"); expect(dv).not.toContain("Record the independent review");
+  });
+});
+
+// REC-AUDIT-006 L-9 (Stephen chose option A): the report was bound, then the page reloaded and the form lost its upload id. Staging
+// the same file again answers already_bound with the upload that bound it, read back from the server; the form names that upload,
+// and the record uses it. With no bound upload the form still asks for one.
+describe("a bound report survives a reload (L-9)", () => {
+  const stageBytes = async (project: string, bytes: Uint8Array) => res(stagePost(req("POST",
+    { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.byteLength, mime: "text/plain", requestId: rid() }), ctx({ projectId: project })));
+  it("the same file staged again answers already_bound with the bound upload; the record uses it", async () => {
+    as(A.id); const f = await fixture(A.id);
+    const bytes = new TextEncoder().encode("synthetic review report before a reload\n");
+    const first = await stageBytes(f.project, bytes);
+    state.blobs.set(`evidence/${first.body.storage_path}`, bytes); state.blobTypes.set(`evidence/${first.body.storage_path}`, "text/plain");
+    expect((await res(bindPost(req("POST", { requestId: rid() }), ctx({ uploadId: first.body.upload_id })))).status).toBe(200);
+    // the reload: a new form stages the same file
+    const again = await stageBytes(f.project, bytes);
+    expect([again.status, again.body.status, again.body.upload_id]).toEqual([200, "already_bound", first.body.upload_id]);
+    expect(again.body.upload_url).toBeUndefined();   // nothing to upload again
+    const r = await postRevision(f, body(f.rev.sha, again.body.upload_id as string, { identity: "Reload Reviewer" }));
+    expect([r.status, r.body.status, r.body.report_sha256]).toEqual([201, "recorded", createHash("sha256").update(bytes).digest("hex")]);
+  });
+  it("with no bound upload the form still asks for one: a staged but unbound file is staged again with a new upload", async () => {
+    as(A.id); const f = await fixture(A.id);
+    const bytes = new TextEncoder().encode("synthetic review report never bound\n");
+    const first = await stageBytes(f.project, bytes);
+    const again = await stageBytes(f.project, bytes);
+    expect([again.status, again.body.status]).toEqual([201, "staged"]);
+    expect(again.body.upload_id).not.toBe(first.body.upload_id);
+    expect(typeof again.body.upload_url).toBe("string");
+    refusedWith(await postRevision(f, body(f.rev.sha, first.body.upload_id as string)), "independent_review_incomplete");
+  });
+  it("the form takes the upload id from that answer, and keeps Record off until a report is bound", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "IndependentReviewForm.tsx"), "utf8");
+    expect(src).toMatch(/if \(typeof s\.data\.upload_id === "string"\) \{\s*setReport\(\{ state: "bound", uploadId: s\.data\.upload_id, sha256, size: file\.size \}\);/);
+    expect(src).toMatch(/disabled=\{busy \|\| report\.state !== "bound" \|\| !identity\.trim\(\) \|\| !examined\.trim\(\)\}/);
   });
 });
