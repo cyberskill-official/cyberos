@@ -556,7 +556,7 @@ STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up n
 for i, c, line in prg:
     if carry(c): continue   # records_archive.py's carry row: its notes list open ids, not prose (DEC-155 (a))
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
-    opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
+    opens = any(m.group(1) == "pending" for m in TOKEN.finditer(line))   # section 8's grammar: "no-pending:x" opens nothing
     strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
     if strong or (caveat and not opens and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
@@ -1024,7 +1024,7 @@ for i, c, line in prg:
         (fail if over == "fail" else warn)(f"{i} is {len(line)} characters, over enforcement.row_chars_{over} {ROW_FAIL if over == 'fail' else ROW_WARN}"
                                            " — keep the row to what the next session needs; detail goes in the delivery or annex it cites (DEC-155)")
     if num(i) < ENFORCE_PRG: continue
-    opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
+    opens = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "pending"]   # the grammar of section 8
     if opens and mark(c) != "start" and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
         warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
     if len(line) > LONG_ROW and not rule_c and not is_carry: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")

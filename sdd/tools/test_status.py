@@ -414,9 +414,14 @@ class StatusCheck(unittest.TestCase):
         self.prg("Fixture spec debt", "in progress", "Claude (analyst)", "opens pending:spec-debt-DEC-902. owner tester due now", t="2099-01-01 10:01 +07")
         self.prg("Fixture revision", "reported complete", "Claude (analyst)", "the revision states it, resolves:spec-debt-DEC-902", t="2099-01-01 10:02 +07")
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
+        # review round 2 L2-1: a hyphen before the token opens nothing, in section 8 and in the caveat check alike
+        quoted = self.prg("Fixture quoted token row", "in progress", "Claude (analyst)", "TODO, the text quotes no-pending:fx-q", t="2099-01-01 10:06 +07")
         code, out = run(self.root)
         self.assertNotIn("records a gate verdict while spec debt is open", out)
         self.assertNotRegex(self.section(out, "Open items"), r"\n  spec-debt-DEC-902\.? +open")
+        self.assertNotRegex(self.section(out, "Open items"), r"\n  fx-q +open")
+        self.assertIn(f"  {quoted} [", self.section(out, "Untracked caveats"))   # the strong caveat is not tracked by a token
+        self.assertNotRegex(out, rf"{quoted} opens fx-q")
 
     def test_open_items_replay_both_logs_in_time_order(self):   # REC-AUDIT-005 tools-ci-1#3: the order 9e reads
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
