@@ -13,7 +13,7 @@ import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNE
 import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { refusalWords, resultRefusal } from "../connector/worker";
-import { stripSqlComments } from "./support/sql_text";
+import { lexSql } from "./support/sql_text";
 
 let db: Db;
 let project: string;
@@ -172,10 +172,12 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
   it("from each operation, every god_set_aside_record call it reaches checks the subject's own kind or a pair of the allow list (review of 0056662e4, L-2)", () => {
     // The functions of the snapshot, without comments, and the calls between them (a name followed by an opening parenthesis).
     // A pass that reads each literal as one piece removes the comments, so a "--" in a literal does not hide the rest of its line
-    // (review of c1ce512b9, L-3).
+    // (review of c1ce512b9, L-3). The pass (lexSql) also decodes a Unicode name. Thus U&"god\005fset_aside_record"(...) counts
+    // below as god_set_aside_record (review of 14f4e19d2, L-3).
     const bodies = new Map<string, string>();
     for (const m of snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$;/gm))
-      bodies.set(m[1], (bodies.get(m[1]) ?? "") + stripSqlComments(m[2]).toLowerCase());
+      bodies.set(m[1], (bodies.get(m[1]) ?? "") + lexSql(m[2]));
+    expect(lexSql(`perform U&"god\\005fset_aside_record"('c', 't', x);`)).toContain(`"god_set_aside_record"(`);
     const calls = new Map([...bodies].map(([fn, body]) =>
       [fn, new Set([...body.matchAll(/\b([a-z_][a-z0-9_]*)\s*\(/g)].map((c) => c[1]).filter((c) => c !== fn && bodies.has(c)))]));
     const reach = (root: string) => {

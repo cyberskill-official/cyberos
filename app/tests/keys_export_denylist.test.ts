@@ -20,7 +20,7 @@ import { createHandoff, handoffFiles } from "@/domain/handoffs";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
 import { runExport, SCHEMA_MIGRATION } from "@/domain/export";
 import { takeBackup } from "../installer/backup.mjs";
-import { lexSql } from "./support/sql_text";
+import { backslashEscapes, lexSql } from "./support/sql_text";
 
 const BUILDERS = ["task bundle", "project archive", "handoff", "projection", "recovery export", "installer backup"] as const;
 type Builder = (typeof BUILDERS)[number];
@@ -133,11 +133,35 @@ describe("no builder reads provider_keys (source check)", () => {
   const WRITES = new RegExp(String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?(${qualified})`, "gu");
   const truncated = String.raw`(?:only\s+)?${qualified}(?:\s*\*)?`;
   const TRUNCATES = new RegExp(String.raw`\btruncate(?:\s+table)?\s+(${truncated}(?:\s*,\s*${truncated})*)`, "gu");
-  /** The names in a lexed body. A double-quoted name counts without its quotes. An unquoted word counts too, also a word in a
-   *  double-quoted name. The two passes are separate, so an unpaired double quote in a literal cannot hide a word. */
+  /** A lexed body in two parts. `code` is the body with each literal as ''. It keeps each double-quoted name. `literals` holds
+   *  the text of each literal. In a lexed body, a literal holds no single quote, and a name holds only doubled double quotes.
+   *  Thus one pass from left to right splits the two. */
+  function splitLexed(text: string): { code: string; literals: string[] } {
+    let code = ""; const literals: string[] = []; let i = 0;
+    while (i < text.length) {
+      if (text[i] === "'") {
+        const e = text.indexOf("'", i + 1); const end = e < 0 ? text.length : e;
+        literals.push(text.slice(i + 1, end)); code += "''"; i = end + 1; continue;
+      }
+      if (text[i] === '"') {
+        let j = i + 1;
+        while (j < text.length && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
+        code += text.slice(i, j + 1); i = j + 1; continue;
+      }
+      code += text[i++];
+    }
+    return { code, literals };
+  }
+  /** The names in a lexed body. The walk reads the code part and the text of each literal one by one. In each part, a
+   *  double-quoted name counts without its quotes. An unquoted word counts too, also a word in a double-quoted name. A double
+   *  quote in one literal cannot pair with a double quote outside that literal (review of 14f4e19d2, M-2). */
   const UNQUOTED = new RegExp(String.raw`(?<![a-z0-9_$\u{80}-\u{10ffff}])${WORD}`, "gu");
-  const names = (text: string): Set<string> =>
-    new Set([...[...text.matchAll(/"((?:[^"]|"")+)"/g)].map((m) => m[1].replace(/""/g, '"')), ...(text.match(UNQUOTED) ?? [])]);
+  const namesIn = (part: string): string[] =>
+    [...[...part.matchAll(/"((?:[^"]|"")+)"/g)].map((m) => m[1].replace(/""/g, '"')), ...(part.match(UNQUOTED) ?? [])];
+  const names = (text: string): Set<string> => {
+    const { code, literals } = splitLexed(text);
+    return new Set([code, ...literals].flatMap(namesIn));
+  };
   /** The tables that a lexed body writes to, by name without the schema. A truncate can name a list of tables, each with an
    *  optional only, an optional schema and an optional *; each table of the list counts (review of 78cc0e6bd, M-1). */
   const writtenTables = (text: string): string[] =>
@@ -169,20 +193,23 @@ describe("no builder reads provider_keys (source check)", () => {
    *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
    *    3c4fc55f8, M-1).
    *  - The walk follows a trigger on a view as a trigger of the table name.
-   *  - It skips literals in two functions, by name. These are the same kind of named exception as export_excluded_tables in
-   *    the check below.
-   *    - In god_set_aside, it skips the text = 'god_delete'. There god_set_aside compares an act's operation with that value.
-   *      The comparison calls nothing.
-   *    - In god_acts_guard, it skips each literal. The literals hold the names of act functions. Some literals are compared
-   *      with the session's act function, and some are error messages. Neither calls a function. The walk asserts that
-   *      god_acts_guard holds no sink that runs a text (execute, *_to_xml, ts_stat, ts_rewrite). Thus an edit that adds
-   *      dynamic SQL to god_acts_guard makes the test fail.
+   *  - It skips literals in two functions. These are the same kind of named exception as export_excluded_tables in the check
+   *    below.
+   *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
+   *      that value. The comparison calls nothing.
+   *    - In public.god_acts_guard() (by oid, not by name), it skips each literal. The literals hold the names of act
+   *      functions. Some literals are compared with the session's act function, and some are error messages. The walk
+   *      asserts two things about the body without its literals. It holds no word execute, no *_to_xml, no ts_stat and no
+   *      ts_rewrite. It names no function or view that the walk reads, other than god_acts_guard. Thus no literal of
+   *      god_acts_guard can go to a function that runs it. An edit that adds such a route makes the walk fail. An overload
+   *      of god_acts_guard in another schema or with other arguments gets no exception (review of 14f4e19d2, H-1).
    *  What the walk does not do:
    *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
    *    No static walk can follow such a name.
-   *  - It does not decode an escape in an escape string: \xHH, an octal escape such as \160, \uXXXX or \UXXXXXXXX. It decodes a
-   *    Unicode string (U&'...') and a Unicode name (U&"...") only with the default escape character. It does not decode them
-   *    after a UESCAPE clause. Such a literal or name can spell a name with escapes, and the walk does not see that name.
+   *  - It does not decode a backslash escape in an escape string (E'...'). It decodes a Unicode string (U&'...') and a Unicode
+   *    name (U&"...") only with the default escape character, not after a UESCAPE clause. It can miss a non-ASCII name,
+   *    because PostgreSQL does not fold the case of a non-ASCII letter as toLowerCase does. The check unreadable() below
+   *    refuses each of these in every user function and catalog text (review of 14f4e19d2).
    *  - It does not read pg_catalog or information_schema.
    *  - It follows a name by its text only. It does not resolve overloads, schemas or search_path. Thus it can follow more
    *    functions than a call reaches. It finds the triggers, the column defaults and the base tables of a table by the table
@@ -190,16 +217,29 @@ describe("no builder reads provider_keys (source check)", () => {
    *  - It does not read the code that PostgreSQL runs without a call by name in a body that the walk reads. blindRoutes() below
    *    walks each such text from the catalog (implicitTexts()). It also lists the routes that have no text. */
   async function walker(db: Db): Promise<Walk> {
-    const defs = new Map<string, string>();
+    // defs: each name with the bodies of all functions and views of that name. follows: the same without the body of
+    // public.god_acts_guard(), which the walk follows only without its literals (guard).
+    const defs = new Map<string, string>(); const follows = new Map<string, string>(); let guard = "";
+    const add = (m: Map<string, string>, name: string, body: string) => { const old = m.get(name); m.set(name, old === undefined ? body : `${old}\n${body}`); };
     // Each name is in lower case by toLowerCase, as the lexed bodies are. SQL lower() can leave a non-ASCII letter as it is.
-    for (const r of (await db.query<{ name: string; body: string }>(`select p.proname as name,
-          string_agg(case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end, E'\\n') as body
+    for (const r of (await db.query<{ name: string; body: string; guard: boolean }>(`select p.proname as name,
+          case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end as body,
+          coalesce(p.oid = to_regprocedure('public.god_acts_guard()'), false) as guard
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname not in ('pg_catalog', 'information_schema') or p.oid in (select tgfoid from pg_trigger) group by 1
-      union all select viewname, definition from pg_views where schemaname not in ('pg_catalog', 'information_schema')`)).rows) {
-      const name = r.name.toLowerCase(); const old = defs.get(name);
-      defs.set(name, old === undefined ? r.body : `${old}\n${r.body}`);
+        where n.nspname not in ('pg_catalog', 'information_schema') or p.oid in (select tgfoid from pg_trigger)
+      union all select viewname, definition, false from pg_views where schemaname not in ('pg_catalog', 'information_schema')`)).rows) {
+      const name = r.name.toLowerCase(); add(defs, name, r.body);
+      if (r.guard) guard = r.body; else add(follows, name, r.body);
     }
+    /** The lexed body of public.god_acts_guard() without its literals. It must hold no sink that runs a text and name no
+     *  function or view of defs other than god_acts_guard. Then no literal of it can reach a function that runs it. */
+    const guardCode = (lexed: string): string => {
+      const { code } = splitLexed(lexed);
+      expect(code.match(/\bexecute\b|\w*_to_xml\w*|\bts_stat\b|\bts_rewrite\b/g), "god_acts_guard holds a sink that runs a text").toBeNull();
+      expect([...names(code)].filter((w) => w.toLowerCase() !== "god_acts_guard" && defs.has(w.toLowerCase())),
+        "god_acts_guard names a function or view").toEqual([]);
+      return code;
+    };
     const byTable = async (sql: string, lower: boolean) => {
       const m = new Map<string, string[]>();
       for (const r of (await db.query<{ tbl: string; v: string }>(sql)).rows) {
@@ -239,17 +279,12 @@ describe("no builder reads provider_keys (source check)", () => {
         const body = lex(defs.get(name)!);
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
-        follow(name === "god_set_aside" ? body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''") : name === "god_acts_guard" ? withoutLiterals(body) : body);
+        if (name === "god_set_aside") follow(body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''"));
+        else if (name === "god_acts_guard" && guard) { follow(guardCode(lex(guard))); if (follows.has(name)) follow(lex(follows.get(name)!)); }
+        else follow(body);
       }
       return seen;
     };
-  }
-  /** god_acts_guard's lexed body without its literals. The literals hold act function names; the walk does not follow them.
-   *  The body must hold no sink that runs a text: execute (other than execute function), a function that runs a query text
-   *  (query_to_xml and each other *_to_xml), ts_stat or ts_rewrite. */
-  function withoutLiterals(body: string): string {
-    expect(body.match(/\bexecute\b(?!\s+function\b)|\w*_to_xml\w*|\bts_stat\b|\bts_rewrite\b/g), "god_acts_guard holds a sink that runs a text").toBeNull();
-    return body.replace(/'[^']*'/g, "''");
   }
   /** SQL: the text of trigger `oid` from FOR EACH on. It holds the WHEN clause, the trigger function and its arguments. It
    *  leaves out the table name: the trigger belongs to the table, and the table name there is not a read. */
@@ -281,8 +316,9 @@ describe("no builder reads provider_keys (source check)", () => {
     // probe_leak, which reads the table. A seed without `leak` names the table in its own body. For each seed, the walk must
     // reach a function that the check reports. Reviews of 2d9270e22 (M-A), bf7a7daff (M-1, M-2, M-3, L-4) and 78cc0e6bd (M-1,
     // L-2) found these routes. Seed z1 shows that the walk reads a view. Review of 3c4fc55f8 found seeds v1 to v4 (M-1, M-2).
-    // Review of 2c0c029b9 found seeds m1a to m1c (M-1), m2a and m2b (M-2) and l1a and l1b (L-1). A seed with `reader` must reach
-    // that function.
+    // Review of 2c0c029b9 found seeds m1a and m1b (M-1), m2a and m2b (M-2) and l1a and l1b (L-1). Its non-ASCII seed m1c is now
+    // a seed of the refusal (unreadable() below). Review of 14f4e19d2 found seed p5 (M-2). A seed with `reader` must reach that
+    // function.
     const pl = (body: string) => `language plpgsql as $f$ declare n bigint; begin ${body} end $f$`;
     const seeds: Array<{ id: string; leak: boolean; reader?: string; sql: string }> = [
       { id: "a: a table name in a literal that query_to_xml runs", leak: false,
@@ -324,13 +360,13 @@ describe("no builder reads provider_keys (source check)", () => {
       { id: "v4: a trigger argument that the trigger function executes", leak: true, sql: `returns void ${pl(`insert into probe_ta values (1);`)}` },
       { id: "m1a: a $ in the name of the reader", leak: true, reader: "probe$leak", sql: `returns bigint language sql as $f$ select probe$leak() $f$` },
       { id: "m1b: a double-quoted name with a hyphen", leak: true, reader: "probe-leak", sql: `returns bigint language sql as $f$ select "probe-leak"() $f$` },
-      { id: "m1c: a non-ASCII letter in the name of the reader", leak: true, reader: "probe_l\u00ebak",
-        sql: `returns bigint language sql as $f$ select probe_l\u00ebak() $f$` },
       { id: "m2a: schema_to_xml copies each table of the schema", leak: false,
         sql: `returns xml language sql as $f$ select schema_to_xml('public', true, false, '') $f$` },
       { id: "m2b: database_to_xml copies each table", leak: false, sql: `returns xml language sql as $f$ select database_to_xml(true, false, '') $f$` },
       { id: "l1a: a Unicode name for the table", leak: false, sql: `returns bigint language sql as $f$ select count(*) from U&"provider\\005fkeys" $f$` },
       { id: "l1b: a Unicode string that execute runs", leak: true, sql: `returns void ${pl(`execute U&'select probe\\005fleak()';`)}` },
+      { id: "p5: a double quote in a literal, then a double-quoted name", leak: true, reader: "probe-leak",
+        sql: `returns bigint language sql as $f$ select length('"') + "probe-leak"() $f$` },
     ];
     await clean.db.exec("begin");
     try {
@@ -359,8 +395,7 @@ describe("no builder reads provider_keys (source check)", () => {
         create table probe_ta (n int);
         create trigger probe_ta_before before insert on probe_ta for each row execute function probe_targ('select probe_leak()');
         create function probe$leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
-        create function "probe-leak"() returns bigint language sql as $$ select count(*) from provider_keys $$;
-        create function probe_l\u00ebak() returns bigint language sql as $$ select count(*) from provider_keys $$;`);
+        create function "probe-leak"() returns bigint language sql as $$ select count(*) from provider_keys $$;`);
       for (const [i, s] of seeds.entries()) await clean.db.exec(`create function probe_builder_${i}() ${s.sql}`);
       const misses: string[] = [];
       for (const [i, s] of seeds.entries()) {
@@ -398,9 +433,10 @@ describe("no builder reads provider_keys (source check)", () => {
    *      predicate. A write runs them. An exclusion constraint keeps its expressions here too.
    *  T7. Partition key: pg_get_partkeydef. A write to the partitioned table runs its expressions (review of 3c4fc55f8, M-3).
    *  T8. View and materialized view: pg_get_viewdef. A policy, a rule or a refresh runs it.
-   *  T9. Rewrite rule other than the _RETURN rule of a view: pg_get_ruledef after "TO <table> ", that is the condition (if
-   *      any) and the commands. A write runs it. In PostgreSQL's regular expressions, the first quantifier sets the greed of
-   *      the whole expression. Thus ".*?" makes each quantifier lazy, and the literal space after the table name ends it. */
+   *  T9. Rewrite rule other than the _RETURN rule of a view. A write runs it. The text is pg_get_ruledef after the first
+   *      " TO <table> ". The table name is c.oid::regclass::text, the form that pg_get_ruledef writes. Thus a quoted name with
+   *      a space is cut whole (review of 14f4e19d2, L-2). The text is the condition, if any, and the commands. If the name
+   *      is not found, the text is the full rule. */
   async function implicitTexts(db: Db): Promise<Array<[string, string]>> {
     return (await db.query<{ label: string; text: string }>(`
         select 'policy ' || o.policyname || ' on ' || o.tablename as label, concat_ws(E'\\n', o.qual, o.with_check) as text
@@ -421,8 +457,11 @@ describe("no builder reads provider_keys (source check)", () => {
       union all select 'partition key of ' || c.relname, pg_get_partkeydef(c.oid) from pg_class c where c.relkind = 'p' and ${userNs("c.relnamespace")}
       union all select case c.relkind when 'm' then 'materialized view ' else 'view ' end || c.relname, pg_get_viewdef(c.oid)
           from pg_class c where c.relkind in ('v', 'm') and ${userNs("c.relnamespace")}
-      union all select 'rule ' || r.rulename || ' on ' || c.relname, regexp_replace(pg_get_ruledef(r.oid), '^CREATE RULE .*? TO [^ ]+ ', '')
-          from pg_rewrite r join pg_class c on c.oid = r.ev_class where r.rulename <> '_RETURN' and ${userNs("c.relnamespace")}`))
+      union all select 'rule ' || r.rulename || ' on ' || c.relname,
+            case when strpos(x.d, x.h) > 0 then substr(x.d, strpos(x.d, x.h) + length(x.h)) else x.d end
+          from pg_rewrite r join pg_class c on c.oid = r.ev_class
+          cross join lateral (select pg_get_ruledef(r.oid) as d, ' TO ' || c.oid::regclass::text || ' ' as h) x
+          where r.rulename <> '_RETURN' and ${userNs("c.relnamespace")}`))
       .rows.map((r) => [r.label, r.text]);
   }
 
@@ -455,9 +494,15 @@ describe("no builder reads provider_keys (source check)", () => {
    *      calls their functions.
    *  16. Encoding conversion (pg_conversion.conproc). A conversion between encodings calls it.
    *  17. Extended statistics (pg_statistic_ext, through pg_depend). ANALYZE computes their expressions.
-   *  18. A parent or a child of provider_keys (pg_inherits, also a partition). A read of a parent reads the rows of
-   *      provider_keys without its name. Each read of provider_keys also returns the rows of a child, so a child can hold
-   *      key rows under another name. The real schema has neither (review of 2c0c029b9, M-3).
+   *  18. A parent or a child of provider_keys (pg_inherits, also a partition). A read of a parent also returns the rows of
+   *      provider_keys. That read does not name provider_keys. A child has each column of provider_keys. A read of
+   *      provider_keys also returns the rows of a child. Thus a child can hold key rows under another name. The real schema
+   *      has neither (review of 2c0c029b9, M-3).
+   *  19. Code on provider_keys, its parents and its children (pg_trigger, pg_rewrite, pg_depend). A trigger and a rule run
+   *      at each write and get the full row, also the ciphertext and the nonce. The guard reports each trigger that is not
+   *      internal and each rule. A policy, a check, a default or an index expression can also give the row's values to a
+   *      function. The guard reports each of these that calls a user function (pg_depend). A built-in function, such as
+   *      coalesce, is not a report. The real schema has none (review of 14f4e19d2, M-3).
    *  The guard has no entry for these. The reason follows each item.
    *  - A foreign key action, a TRUNCATE ... CASCADE, an inheritance child and a partition. Each runs triggers, defaults,
    *    generated columns, checks and indexes of a table that no body names. The guard walks the checks, the defaults, the
@@ -467,6 +512,11 @@ describe("no builder reads provider_keys (source check)", () => {
    *  - A subscription (pg_subscription). Its apply worker runs outside each builder call. The application makes no
    *    subscription.
    *  PGlite has each of these catalogs. */
+  /** SQL: provider_keys, each of its parents and each of its children, step by step (pg_inherits). */
+  const KEY_FAMILY = `(with recursive up(r) as (select 'public.provider_keys'::regclass::oid
+        union select h.inhparent from pg_inherits h join up on h.inhrelid = up.r),
+      down(r) as (select 'public.provider_keys'::regclass::oid union select h.inhrelid from pg_inherits h join down on h.inhparent = down.r)
+      select r from up union select r from down)`;
   async function blindRoutes(db: Db): Promise<string[]> {
     const walk = await walker(db); const done = new Map<string, string[]>();
     const routes: string[] = [];
@@ -504,7 +554,17 @@ describe("no builder reads provider_keys (source check)", () => {
           join pg_depend d on d.classid = 'pg_statistic_ext'::regclass and d.objid = s.oid and d.refclassid = 'pg_proc'::regclass
           join pg_proc p on p.oid = d.refobjid and ${userNs("p.pronamespace")}
       union all select 'parent of provider_keys ' || h.inhparent::regclass::text from pg_inherits h where h.inhrelid = 'public.provider_keys'::regclass
-      union all select 'child of provider_keys ' || h.inhrelid::regclass::text from pg_inherits h where h.inhparent = 'public.provider_keys'::regclass`))
+      union all select 'child of provider_keys ' || h.inhrelid::regclass::text from pg_inherits h where h.inhparent = 'public.provider_keys'::regclass
+      union all select 'key table trigger ' || t.tgname || ' on ' || t.tgrelid::regclass::text from pg_trigger t
+          where not t.tgisinternal and t.tgrelid in ${KEY_FAMILY}
+      union all select 'key table rule ' || r.rulename || ' on ' || r.ev_class::regclass::text from pg_rewrite r where r.ev_class in ${KEY_FAMILY}
+      union all select distinct 'key table ' || pg_describe_object(d.classid, d.objid, d.objsubid) || ' calls ' || p.proname
+          from pg_depend d join pg_proc p on p.oid = d.refobjid and ${userNs("p.pronamespace")}
+          where d.refclassid = 'pg_proc'::regclass and (
+            (d.classid = 'pg_policy'::regclass and d.objid in (select oid from pg_policy where polrelid in ${KEY_FAMILY}))
+            or (d.classid = 'pg_constraint'::regclass and d.objid in (select oid from pg_constraint where conrelid in ${KEY_FAMILY}))
+            or (d.classid = 'pg_attrdef'::regclass and d.objid in (select oid from pg_attrdef where adrelid in ${KEY_FAMILY}))
+            or (d.classid = 'pg_class'::regclass and d.objid in (select indexrelid from pg_index where indrelid in ${KEY_FAMILY})))`))
       .rows.map((r) => r.route));
     return routes.sort();
   }
@@ -634,7 +694,20 @@ describe("no builder reads provider_keys (source check)", () => {
         create trigger probe_gdw_before before insert on probe_gdw for each row execute function probe_gtr();
         create table probe_kpar (like provider_keys);
         alter table provider_keys inherit probe_kpar;
-        create table probe_kchi () inherits (provider_keys);`);
+        create table probe_kchi () inherits (provider_keys);
+        -- Review of 14f4e19d2: a rule on a quoted table name with a space, after a double quote in a literal (L-2, M-2), and code
+        -- on provider_keys that gets the ciphertext or the nonce (M-3, entry 19).
+        create function "probe-gleak"() returns bigint language sql as $$ select count(*) from public.provider_keys $$;
+        create table "probe r" (n int);
+        create rule probe_r11 as on insert to "probe r" do also select length('"') + "probe-gleak"();
+        create table probe_kcopy (v text);
+        create function probe_kcp() returns trigger language plpgsql as $$ begin insert into probe_kcopy values (new.ciphertext::text); return null; end $$;
+        create trigger probe_kc_after after update on provider_keys for each row execute function probe_kcp();
+        create rule probe_kr as on update to provider_keys do also insert into probe_kcopy values (new.nonce::text);
+        create function probe_kfn(x uuid) returns boolean language sql immutable as $$ select x is not null $$;
+        alter table provider_keys add constraint probe_kck check (probe_kfn(id));
+        create policy probe_kpol on provider_keys using (probe_kfn(id));
+        create index probe_kix on provider_keys ((probe_kfn(id)));`);
       const found = await blindRoutes(clean.db);
       const routes = [
         // the texts (implicitTexts(), T1 to T9)
@@ -664,6 +737,11 @@ describe("no builder reads provider_keys (source check)", () => {
         // review of 2c0c029b9
         "trigger probe_gdw_before on probe_gdw reaches probe_gr",             // H-1: no foreign key, no parent
         "parent of provider_keys probe_kpar", "child of provider_keys probe_kchi",   // M-3 (18)
+        // review of 14f4e19d2
+        "rule probe_r11 on probe r reaches probe-gleak",                      // L-2, M-2: a quoted table name with a space
+        "key table trigger probe_kc_after on provider_keys", "key table rule probe_kr on provider_keys",   // M-3 (19)
+        "key table constraint probe_kck on table provider_keys calls probe_kfn",
+        "key table policy probe_kpol on table provider_keys calls probe_kfn", "key table index probe_kix calls probe_kfn",
         // the routes without text (the closed list of blindRoutes())
         "aggregate probe_gagg",                                               // 1
         "window function probe_gwin",                                         // 2
@@ -693,15 +771,118 @@ describe("no builder reads provider_keys (source check)", () => {
       await clean.db.exec("rollback");
     }
   });
-  it("the walk fails when god_acts_guard holds a sink that runs a text (its literals are skipped only while it has none)", async () => {
-    for (const sink of ["execute 'select 1';", "perform query_to_xml('select 1', true, false, '');", "perform ts_stat('select 1');"]) {
+  /** The check of unreadable SQL (review of 14f4e19d2). The walk reads plain SQL. It does not decode each trick that can hide a
+   *  name, and it does not have to: its threat is a route that a future change adds by accident. So the check refuses SQL that
+   *  the walk does not read. The real schema must use none of it. The check reads the body of each user function (every schema
+   *  except pg_catalog and information_schema) and each text of implicitTexts(). It reports:
+   *  - a UESCAPE clause, also in a literal. The walk decodes a Unicode name or string only with the default escape character.
+   *  - the text standard_conforming_strings, also in a literal, and a function that sets it (proconfig). With the setting
+   *    off, a plain literal reads backslash escapes. The check also reports the setting when it is not on, for the session
+   *    and for a database or role setting (pg_db_role_setting).
+   *  - a non-ASCII character outside a literal and a comment, also in a double-quoted name. PostgreSQL does not fold the case of
+   *    a non-ASCII letter as toLowerCase does. A non-ASCII dollar tag is refused too: the scanner reads only an ASCII tag.
+   *  - an escape string (E'...') with a backslash escape, also in a literal in a literal (backslashEscapes()). The walk does
+   *    not decode such an escape.
+   *  - a non-ASCII character in the name of a user function or relation (a table, a view, an index or a sequence). */
+  async function unreadable(db: Db): Promise<string[]> {
+    const out: string[] = [];
+    const fns = (await db.query<{ label: string; body: string; config: string | null }>(`select p.oid::regprocedure::text as label,
+          case when length(btrim(p.prosrc, E' \\t\\n\\r')) > 0 then p.prosrc else pg_get_functiondef(p.oid) end as body, p.proconfig::text as config
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ${SYSTEM}`)).rows;
+    const tables = (await db.query<{ name: string }>(`select c.relname as name from pg_class c where ${userNs("c.relnamespace")}`)).rows;
+    const NON_ASCII = /[\u{80}-\u{10ffff}]/u;
+    for (const f of fns) {
+      if (/standard_conforming_strings/i.test(f.config ?? "")) out.push(`function ${f.label}: it sets standard_conforming_strings`);
+      if (NON_ASCII.test(f.label)) out.push(`function ${f.label}: a non-ASCII name`);
+    }
+    for (const t of tables) if (NON_ASCII.test(t.name)) out.push(`relation ${t.name}: a non-ASCII name`);
+    for (const [label, src] of [...fns.map((f) => [`function ${f.label}`, f.body] as [string, string]), ...(await implicitTexts(db))]) {
+      const lexed = lex(src);
+      if (/\buescape\b/.test(lexed)) out.push(`${label}: UESCAPE`);
+      if (/standard_conforming_strings/.test(lexed)) out.push(`${label}: standard_conforming_strings`);
+      if (NON_ASCII.test(splitLexed(lexed).code)) out.push(`${label}: a non-ASCII character outside a literal`);
+      if (backslashEscapes(src).length) out.push(`${label}: an escape string with a backslash escape`);
+    }
+    const setting = (await db.query<{ on: boolean; saved: number }>(`select current_setting('standard_conforming_strings') = 'on' as on,
+        (select count(*)::int from pg_db_role_setting s, unnest(s.setconfig) c where c ilike 'standard_conforming_strings=%') as saved`)).rows[0];
+    if (!setting.on) out.push("the session: standard_conforming_strings is not on");
+    if (setting.saved > 0) out.push("a database or role setting sets standard_conforming_strings");
+    return out.sort();
+  }
+  it("no user function and no catalog text holds SQL that the walk does not read (unreadable SQL fails closed)", async () => {
+    expect(await unreadable(clean.db)).toEqual([]);
+  });
+  it("the check of unreadable SQL reports each seed (the check is not blind)", async () => {
+    await clean.db.exec("begin");
+    try {
+      // m1c and the probes P3, P4, P6, P7, P8, P10 and P12 of the review of 14f4e19d2. probe_l\u00ebak has an ASCII body. Its name is a
+      // report, and each use of its name is a report.
+      await clean.db.exec(`
+        create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
+        create function probe_l\u00ebak() returns bigint language sql as $$ select count(*) from provider_keys $$;
+        create function probe_u_m1c() returns bigint language sql as $f$ select probe_l\u00ebak() $f$;
+        create function probe_u_p8() returns void language plpgsql as $f$ begin perform probe_L\u00cbak(); end $f$;
+        create function probe_u_p3() returns void language plpgsql as $f$ begin perform length($\u00e9$--$\u00e9$); perform probe_leak(); end $f$;
+        create function probe_u_p4() returns void language plpgsql as $f$ declare \u00e9$q$ int; begin perform length('$q$--'); perform probe_leak(); end $f$;
+        create function probe_u_p6() returns bigint language sql as $f$ select count(*) from U&"provider!005fkeys" UESCAPE '!' $f$;
+        create function probe_u_p7() returns void language plpgsql as $f$ begin execute E'select probe\\x5fleak()'; end $f$;
+        create function probe_u_p7b() returns void language plpgsql as $f$ begin execute 'select E''probe\\x5fleak'''; end $f$;
+        create or replace function god_acts_guard() returns trigger language plpgsql as $f$
+          begin perform U&"query!005fto!005fxml" UESCAPE '!' ('select probe_leak()', true, false, ''); return new; end $f$;
+        create function probe_u_p12() returns bigint language sql set standard_conforming_strings = off as $f$ select 1::bigint $f$;
+        create function probe_u_scs() returns void language plpgsql as $f$ begin perform set_config('standard_conforming_strings', 'off', true); end $f$;
+        create table probe_ut ("\u00eb" int constraint probe_ut_check check ("\u00eb" > 0));`);
+      const found = await unreadable(clean.db);
+      const want = [
+        "function probe_u_m1c(): a non-ASCII character outside a literal",
+        "function probe_u_p8(): a non-ASCII character outside a literal",
+        "function probe_u_p3(): a non-ASCII character outside a literal",
+        "function probe_u_p4(): a non-ASCII character outside a literal",
+        "function \"probe_l\u00ebak\"(): a non-ASCII name",
+        "function probe_u_p6(): UESCAPE",
+        "function god_acts_guard(): UESCAPE",
+        "function probe_u_p7(): an escape string with a backslash escape",
+        "function probe_u_p7b(): an escape string with a backslash escape",
+        "function probe_u_p12(): it sets standard_conforming_strings",
+        "function probe_u_scs(): standard_conforming_strings",
+        "constraint probe_ut_check on probe_ut: a non-ASCII character outside a literal",
+      ];
+      expect(want.filter((w) => !found.includes(w))).toEqual([]);
+      await clean.db.exec("set local standard_conforming_strings = off");
+      expect(await unreadable(clean.db)).toContain("the session: standard_conforming_strings is not on");
+    } finally {
+      await clean.db.exec("rollback");
+    }
+  });
+  it("the walk fails when god_acts_guard holds a sink or names a function (its literals are skipped only while it has neither)", async () => {
+    const helpers = `create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
+      create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;`;
+    const cases: Array<[string, string, RegExp]> = [
+      ["execute of a literal", "begin execute 'select 1';", /holds a sink/],
+      ["query_to_xml", "begin perform query_to_xml('select 1', true, false, '');", /holds a sink/],
+      ["ts_stat", "begin perform ts_stat('select 1');", /holds a sink/],
+      // review of 14f4e19d2, H-1: P1 gives a literal to a helper that runs it; P2 runs a variable with the name function
+      ["P1: a helper that runs the literal", "begin perform probe_run('select probe_leak()');", /names a function or view/],
+      ["P2: execute of a variable named function", "declare function text := 'select probe_leak()'; begin execute function;", /holds a sink/],
+    ];
+    for (const [label, body, why] of cases) {
       await clean.db.exec("begin");
       try {
-        await clean.db.exec(`create or replace function god_acts_guard() returns trigger language plpgsql as $f$ begin ${sink} return new; end $f$`);
-        await expect(reachable(clean.db, ["god_acts_guard"]), sink).rejects.toThrow(/god_acts_guard holds a sink that runs a text/);
+        await clean.db.exec(`${helpers} create or replace function god_acts_guard() returns trigger language plpgsql as $f$ ${body} return new; end $f$`);
+        await expect(reachable(clean.db, ["god_acts_guard"]), label).rejects.toThrow(why);
       } finally {
         await clean.db.exec("rollback");
       }
+    }
+    // P9: an overload of god_acts_guard in another schema gets no exception. The walk reads its literal and reaches probe_leak.
+    await clean.db.exec("begin");
+    try {
+      await clean.db.exec(`${helpers} create schema probe_s9;
+        create function probe_s9.god_acts_guard(x int) returns void language plpgsql as $f$ begin perform probe_run('select probe_leak()'); end $f$;
+        create function probe_b9() returns void language plpgsql as $f$ begin perform probe_s9.god_acts_guard(1); end $f$;`);
+      expect(readers(await reachable(clean.db, ["probe_b9"]))).toContain("probe_leak");
+    } finally {
+      await clean.db.exec("rollback");
     }
     expect(readers(await reachable(clean.db, ["god_acts_guard"]))).toEqual([]);
   });

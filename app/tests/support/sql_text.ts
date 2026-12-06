@@ -3,10 +3,11 @@
 // each such literal as one piece. Thus a "--" in a literal does not start a comment, and a quote in a comment does not start a
 // literal.
 
-/** A literal as the scanner found it. `raw` is its source text with the quotes. `text` is its content: each quote and each
- *  backslash escape in it becomes a space, so the content cannot look like a second literal. In a Unicode string (U&'...'),
- *  `text` has each escape decoded first. */
-type Literal = { raw: string; text: string };
+/** A literal as the scanner found it. `raw` is its source text with the quotes. `body` is its content, with each doubled quote
+ *  as one quote. `text` is `body` with each quote as a space, so the content cannot look like a second literal. In an escape
+ *  string (E'...'), each backslash escape becomes a space in `body` and `text`. In a Unicode string (U&'...'), `body` and `text`
+ *  have each escape decoded. `escape` is true for an escape string. */
+type Literal = { raw: string; body: string; text: string; escape: boolean };
 /** A double-quoted name as the scanner found it. `raw` is its source text. `name` is the name without the quotes, with each
  *  doubled quote as one quote. In a Unicode name (U&"..."), `name` has each escape decoded. */
 type Name = { raw: string; name: string };
@@ -42,12 +43,14 @@ function scan(src: string, literal: (l: Literal) => string, name: (q: Name) => s
         if (src[i] === "'") { if (src[i + 1] === "'") { s += "'"; i += 2; continue; } i++; break; }
         s += src[i++];
       }
-      out += literal({ raw: src.slice(start, i), text: (unicode ? decodeUnicode(s) : s).replace(/'/g, " ") }); continue;
+      const body = unicode ? decodeUnicode(s) : s;
+      out += literal({ raw: src.slice(start, i), body, text: body.replace(/'/g, " "), escape }); continue;
     }
     const tag = c === "$" && !word(src[i - 1]) ? /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(src.slice(i, i + 65))?.[0] : undefined;
     if (tag) {
       const e = src.indexOf(tag, i + tag.length); const end = e < 0 ? n : e; const stop = e < 0 ? n : end + tag.length;
-      out += literal({ raw: src.slice(i, stop), text: src.slice(i + tag.length, end).replace(/'/g, " ") }); i = stop; continue;
+      const body = src.slice(i + tag.length, end);
+      out += literal({ raw: src.slice(i, stop), body, text: body.replace(/'/g, " "), escape: false }); i = stop; continue;
     }
     if (c === '"' || unicode) {
       const open = unicode ? i + 2 : i; let j = open + 1;
@@ -60,10 +63,19 @@ function scan(src: string, literal: (l: Literal) => string, name: (q: Name) => s
   return out;
 }
 
-/** The body without its comments. Each literal and each name stays as it is in the source. */
-export const stripSqlComments = (src: string): string => scan(src, (l) => l.raw, (q) => q.raw);
-
 /** The body without its comments, in lower case. Each literal becomes '<text>', also a dollar-quoted string, an escape string
  *  and a Unicode string. Each double-quoted name becomes "<name>", with a Unicode name decoded. */
 export const lexSql = (src: string): string =>
   scan(src, (l) => `'${l.text}'`, (q) => `"${q.name.replace(/"/g, '""')}"`).toLowerCase();
+
+/** The escape strings (E'...') in `src` that hold a backslash escape, each as its source text. The scanner also reads the body of
+ *  each other literal as SQL, to a depth of three literals, because a literal can hold SQL that execute runs. The walk of
+ *  tests/keys_export_denylist.test.ts does not decode a backslash escape, so its check refuses each such string. */
+export function backslashEscapes(src: string, depth = 0): string[] {
+  const out: string[] = [];
+  scan(src, (l) => {
+    if (l.escape && l.raw.includes("\\")) out.push(l.raw); else if (depth < 3) out.push(...backslashEscapes(l.body, depth + 1));
+    return "";
+  }, () => "");
+  return out;
+}
