@@ -932,22 +932,26 @@ class KitOff(unittest.TestCase):
             return subprocess.run([sys.executable, "-B", str(status), "--check"], env={**env, **(extra or {})},
                                   capture_output=True, text=True, timeout=300)
         on_main = self.git("rev-parse", "main")   # the base before the kit is turned off
-        merge = self.turn_off()   # main now has the off line; a branch with it, not yet merged, is what HEAD holds
+        merge = self.turn_off()   # main holds the merge that turned the kit off
         self.git("checkout", "-q", "main")
-        # no remote working branch: HEAD is read (off here), and a note says why
+        # no remote working branch: HEAD is read (off here), and the line says why
         r = check()
         self.assertEqual(r.returncode, 0, r.stdout[-2000:])
-        self.assertIn(f"note: kit state read at HEAD: {remote} does not resolve here", r.stdout)
+        self.assertIn(f"kit state read at HEAD: {remote} does not resolve here", r.stdout)
         # the remote working branch is still on: the local check reads it and checks everything (the fixture fails)
         self.git("update-ref", remote, on_main)
         r = check()
         self.assertEqual(r.returncode, 1, r.stdout[-2000:])
-        self.assertNotIn("kit off since", r.stdout); self.assertNotIn("note: kit state read at HEAD", r.stdout)
-        # in CI a push run reads what it pushed (HEAD), and an explicit SDD_KIT_REF wins over everything
+        self.assertNotIn("kit off since", r.stdout)
+        self.assertEqual(r.stdout.count("kit state read at"), 1); self.assertIn(f"kit state read at {remote}\n", r.stdout)
+        r = check({"GITHUB_ACTIONS": "false"})   # only "true" is CI (review round 1 L-3): this is still a local run
+        self.assertEqual(r.returncode, 1, r.stdout[-2000:]); self.assertIn(f"kit state read at {remote}\n", r.stdout)
+        # in CI a push run reads what it pushed (HEAD), and an explicit SDD_KIT_REF wins over everything; neither prints the line
         for extra in ({"GITHUB_ACTIONS": "true"}, {"SDD_KIT_REF": "main"}):
             with self.subTest(extra):
                 r = check(extra)
                 self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn(f"kit off since {merge}", r.stdout)
+                self.assertNotIn("kit state read at", r.stdout)
         # once the off line is on the remote working branch, the local check reads off too
         self.git("update-ref", remote, merge)
         r = check()

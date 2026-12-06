@@ -196,8 +196,9 @@ NOW = datetime.datetime.now(datetime.timezone.utc)
 
 # The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
 # gate sets it), else the remote base branch of a pull-request run, else HEAD in CI (a push run checks what it pushed).
-# A local run (no GITHUB_ACTIONS) reads origin/<implementation.branch> when that ref resolves, as the gate would, so an
-# off line committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2); else HEAD, with a note.
+# A local run (GITHUB_ACTIONS is not "true") reads origin/<implementation.branch> when that ref resolves, as the gate
+# would, so an off line committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2); else HEAD.
+# A local run prints the ref it read on one line.
 # review_evidence.kit_state decides it for every check; any doubt is on. While off, --check says "kit off since
 # <commit>" and passes without checking; a run without --check, which a person starts, still reports everything.
 import review_evidence
@@ -205,10 +206,11 @@ def kit_ref():
     if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
     if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
     branch = CFG["implementation"]["branch"]
-    if os.environ.get("GITHUB_ACTIONS") or not branch: return "HEAD", None
+    if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None   # a push run checks what it pushed
+    if not branch: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
     remote = f"refs/remotes/origin/{branch}"
-    if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, None
-    return "HEAD", f"note: kit state read at HEAD: {remote} does not resolve here (run git fetch origin {branch} to read the base branch as the gate does)"
+    if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
+    return "HEAD", f"kit state read at HEAD: {remote} does not resolve here (run git fetch origin {branch} to read the base branch as the gate does)"
 KIT_REF, kit_ref_note = kit_ref()
 if kit_ref_note: print(kit_ref_note)
 KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
