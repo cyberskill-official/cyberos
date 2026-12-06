@@ -1,10 +1,11 @@
 -- CyberOS SDD - schema v0, part 156: setting rules aside, SDD's guards (T-GOD02-04c; revision v0.26.5, DEC-385, and v0.26.7,
 -- DEC-398, DEC-403, DEC-404; spec section 26 REQ-GOD-05 and REQ-GOD-11, AC-89; ADR-016 point 4; plan section 24 rows GOD-05 and
--- 89). The number is provisional. It is taken as the next free one at merge (tasks section 34). This migration depends on 0151.
--- It redefines the functions below as the snapshot holds them after 0151. Signatures, attributes and grants do not change.
--- The base merge renumbered it from 0152; it runs after 0152 to 0155 of the app batch and keeps their changes: from 0155
--- (REC-AUDIT-006 round 4 L-a), record_independent_review takes only the actor's own upload, and the sentence of
--- team:independent_review_incomplete names that cause in the raise text and in god_rule_texts.
+-- 89). This migration depends on 0151 and 0155. It redefines the functions below as the snapshot holds them after 0151, with the change of 0155.
+-- Signatures, attributes and grants do not change. The base merge renumbered it from 0152. It runs after 0152 to 0155 of the app
+-- batch and keeps their changes. From 0155 (REC-AUDIT-006 round 4 L-a): the sentence of team:independent_review_incomplete names
+-- the cause "a report you uploaded" in the raise text and in god_rule_texts. record_independent_review reads the upload whoever
+-- made it. An upload by another person is part of the refused condition, so a GOD act that sets the code aside covers it
+-- (base-merge review M-1).
 -- One function is new: save_draft_write, the inner form of save_draft. It has no EXECUTE beyond the owner.
 --
 -- The functions are SDD's: the functions and tables on SDD's list of the module declaration (ADR-016 point 4). connector_replay
@@ -4073,9 +4074,11 @@ begin
   if p_subject_sha256 is distinct from v_sha then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_subject', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_subject', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_subject] The independent review does not name this subject''s current fingerprint.' using errcode = 'P0001'; end if;
   end if;
-  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound' and created_by = p_actor;
+  -- the upload is read whoever made it: another person's upload is part of the refused condition below, so a GOD act that sets
+  -- team:independent_review_incomplete aside covers it (REQ-GOD-05; base-merge review M-1)
+  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound';
   if coalesce(p_reviewer_kind, '') not in ('agent', 'person') or coalesce(p_identity, '') !~ '[^[:space:]]' or coalesce(p_examined, '') !~ '[^[:space:]]'
-     or u.id is null or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
+     or u.id is null or u.created_by is distinct from p_actor or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
                                      where o.sha256 = u.sha256 and b.project_id = v_project and b.tombstoned_at is null) then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001'; end if;
   end if;

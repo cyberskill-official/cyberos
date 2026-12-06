@@ -267,9 +267,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       god_subject_sha256: "the subject row's digest",
       god_statement: "the subject row for the act's statement",
       god_run_operation: "the operation's function, by name",
-      // god_delete_files (0157; god_dependents calls it): walks every foreign key to the subject from the catalog and lists each row's
-      // kind, key and digest, and the files a delete removes
-      god_delete_files: "the subject's dependents, kind, key and digest",
+      // god_delete_files (0157). god_dependents calls it. It follows each foreign key to the subject in the catalog. For each dependent
+      // row it gives the kind, the key and the digest. It also gives the files that a delete removes. It decides no permission.
+      god_delete_files: "the subject's dependents (kind, key and digest) and the files a delete removes",
       // the project an act's subject is in (0149): reads only the subject row's project_id, to show the entry to that project's
       // members; it never reads a claim's content nor decides a permission
       god_subject_project: "the subject row's project_id",

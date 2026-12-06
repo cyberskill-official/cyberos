@@ -26,14 +26,14 @@ export const KEY_EVENTS = ["saved", "replaced", "removed", "marked_invalid"] as 
  *  operator's reset when the key-encryption key is lost. */
 export const REMOVAL_CAUSES = ["removed_by_owner", "withdrawn", "admission_ended", "removed_by_s", "restored", "kek_unavailable"] as const;
 export type RemovalCause = (typeof REMOVAL_CAUSES)[number];
-/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `core:not_key_owner` is
- *  remove_provider_key's for an admitted person who is not the key's owner, and `core:member_keys_not_allowed` save_provider_key's;
- *  a GOD act may set each aside (T-GOD02-04c, DEC-398). `core:key_unavailable` (no key-encryption key configured; a
- *  configuration, not a rule: review of 29e77c747, L3. REQ-KEY-07 names the code key_unavailable; DEC-403 qualifies it by its owner,
- *  so it is not the job's sdd:key_unavailable) is answered here,
- *  before the database. A save or a removal refused for an actor not admitted, the organization's key saved by anyone but S, and
- *  S's member-key permission refused to anyone but S answer `core:not_admitted` and `core:not_owner` (migration 0147, review round
- *  1, M3), which keyAnswer answers as the raised form is. */
+/** The refusal codes of a key action (REQ-KEY-07). Each code names the state that refused the action. `core:not_key_owner` is
+ *  remove_provider_key's refusal for an admitted person who is not the key's owner. `core:member_keys_not_allowed` is
+ *  save_provider_key's refusal. A GOD act may set each of the two aside (T-GOD02-04c, DEC-398). `core:key_unavailable` means that
+ *  no key-encryption key is configured. It is a configuration, not a rule (review of 29e77c747, L3). REQ-KEY-07 names the code
+ *  key_unavailable, and DEC-403 qualifies it by its owner, so it is not the job's sdd:key_unavailable. This module answers it after
+ *  the authority check (DEC-416), and the key functions do not run. Some refusals answer `core:not_admitted` or `core:not_owner`
+ *  (migration 0147, review round 1, M3): a save or a removal by an actor who is not admitted, a save of the organization's key by
+ *  anyone but S, and S's member-key permission for anyone but S. keyAnswer answers them in the raised form. */
 export const KEY_REFUSALS = ["core:member_keys_not_allowed", "core:key_unavailable", "key_invalid", "core:not_key_owner"] as const;
 export type KeyRefusal = (typeof KEY_REFUSALS)[number];
 /** The reasons a request on a cloud profile is refused for its key or requester (REQ-KEY-06), among inference_jobs' refusal reasons

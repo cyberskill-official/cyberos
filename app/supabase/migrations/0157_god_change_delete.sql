@@ -1,9 +1,9 @@
 -- CyberOS SDD - schema v0, part 157: GOD read, change and delete (T-GOD02-05; revision v0.26.5 and v0.26.3, DEC-370; DEC-402;
--- spec section 26 REQ-GOD-05, AC-GOD-02; ADR-016 point 4; plan section 24 rows GOD-02 and 89). The number is provisional: it is
--- taken as the next free one at merge (tasks section 34). It depends on 0148 (the act functions, god_dependents, god_kind_named),
--- 0150, 0151 and 0156 (god_set_aside and the guards). Functions it redefines keep their signatures, attributes and grants.
--- The base merge renumbered it from 0153; it runs after 0152 to 0155 of the app batch. expire_jobs keeps the change of 0154
--- (REC-AUDIT-006 DB1-7): a queued job it ends refused gets completed_at = now().
+-- spec section 26 REQ-GOD-05, AC-GOD-02; ADR-016 point 4; plan section 24 rows GOD-02 and 89). It depends on 0148 (the act
+-- functions, god_dependents, god_kind_named), 0150, 0151, 0154 and 0156 (god_set_aside and the guards). The functions that it
+-- redefines keep their signatures, attributes and grants. The base merge renumbered it from 0153. It runs after 0152 to 0155 of
+-- the app batch. expire_jobs keeps the change of 0154 (REC-AUDIT-006 DB1-7): when it refuses a queued job, it sets completed_at
+-- to now().
 --
 -- god_change          changes the named fields of the subject record. It runs only inside the applying act that names that
 --                     subject, and calls maintenance_guard() first (DEC-386). The record's own triggers still ask god_set_aside.

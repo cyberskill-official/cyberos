@@ -11340,9 +11340,11 @@ begin
   if p_subject_sha256 is distinct from v_sha then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_subject', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_subject', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_subject] The independent review does not name this subject''s current fingerprint.' using errcode = 'P0001'; end if;
   end if;
-  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound' and created_by = p_actor;
+  -- the upload is read whoever made it: another person's upload is part of the refused condition below, so a GOD act that sets
+  -- team:independent_review_incomplete aside covers it (REQ-GOD-05; base-merge review M-1)
+  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound';
   if coalesce(p_reviewer_kind, '') not in ('agent', 'person') or coalesce(p_identity, '') !~ '[^[:space:]]' or coalesce(p_examined, '') !~ '[^[:space:]]'
-     or u.id is null or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
+     or u.id is null or u.created_by is distinct from p_actor or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
                                      where o.sha256 = u.sha256 and b.project_id = v_project and b.tombstoned_at is null) then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001'; end if;
   end if;
