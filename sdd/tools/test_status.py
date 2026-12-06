@@ -1557,9 +1557,20 @@ class Precheck(unittest.TestCase):
         self.assertIn("partial: semgrep,app typecheck and tests (--skip-app) not run here", out)
         out = verdict("no")   # the app step stubbed out: nothing skipped is the full pass
         self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed — the sdd gate should pass on GitHub too.", out)
-        # governed paths: an empty base is a notice, never a silent narrowing, and the run still goes on
-        self.assertIn('if [ -z "$base" ]; then echo "notice: no merge base with origin/$working: checking every file of HEAD', pre)
-        self.assertLess(pre.index('if [ -z "$base" ]'), pre.index('python3 sdd/tools/governed_paths.py --base "$base"'))
+        # governed paths (review round 1 L-11): run precheck.sh's own lines with no merge base. git finds none, and an
+        # echo stub stands in for python3. The notice comes first, then governed_paths runs with the empty base.
+        lines = pre[pre.index('working="$('):pre.index('python3 sdd/tools/governed_paths.py --base "$base"')]
+        lines += 'python3 sdd/tools/governed_paths.py --base "$base"\n'
+        stubs = ('python3() { if [ "$2" = get ]; then echo work-branch; else echo "RAN python3 $*"; fi; }\n'
+                 'git() { return 1; }\n')
+        out = subprocess.run(["bash", "-c", stubs + lines], capture_output=True, text=True, timeout=60).stdout
+        notice = ("notice: no merge base with origin/work-branch: checking every file of HEAD "
+                  "(run git fetch origin work-branch to compare as the gate does)")
+        self.assertIn(notice, out); self.assertIn("RAN python3 sdd/tools/governed_paths.py --base \n", out)
+        self.assertLess(out.index(notice), out.index("RAN python3 sdd/tools/governed_paths.py"))
+        stubs = stubs.replace("git() { return 1; }", "git() { echo abc123; }")   # the control: a merge base, no notice
+        out = subprocess.run(["bash", "-c", stubs + lines], capture_output=True, text=True, timeout=60).stdout
+        self.assertNotIn("notice:", out); self.assertIn("RAN python3 sdd/tools/governed_paths.py --base abc123", out)
 
     def pins(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
