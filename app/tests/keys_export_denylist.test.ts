@@ -178,8 +178,8 @@ describe("no builder reads provider_keys (source check)", () => {
    *  last is the review of 14b9b85ec. Its literals are the setting names cyberos.god_act_fn, cyberos.core_write and role, the
    *  names of the columns that an act can change, the trigger operations DELETE and INSERT, the core writer name restore, the
    *  values none and member of its role check, act states, act function names, operation names, the error code P0001 and
-   *  raise messages. The hash keeps this text. On the code of this text, guardCode() asserts the things that its comment
-   *  gives.
+   *  raise messages. The hash pins this text, and the hash is the control. guardCode() is a partial second check on the code
+   *  of this text.
    *  A change to its prosrc, also of one character, changes the hash, and the walk fails. Then a reviewer reads the new guard
    *  against REQ-KEY-08 and, if it is safe, writes its hash here (review of 14b9b85ec). proconfig is not in the hash. A
    *  search_path that shadows a name in the code fails GUARD_CALLS. blindRoutes() reports operators, casts and types.
@@ -207,16 +207,18 @@ describe("no builder reads provider_keys (source check)", () => {
     return last.startsWith('"') ? last.slice(1, -1).replace(/""/g, '"') : last;
   }
   /** The checks on the code of god_acts_guard (its lexed body without its literals). `known` tells if a name is the name of a
-   *  user function or view. guardCode() asserts these things, and nothing more:
-   *  - The code writes to no table (writtenTables()).
+   *  user function or view. guardCode() catches common forms only. It is not complete. The hash pin GUARD_SHA256 is the
+   *  control: a reviewer must read each changed guard against REQ-KEY-08 before the reviewer writes its hash. The checks:
+   *  - writtenTables() of the code is empty.
    *  - The code has no word execute and no word set_config.
-   *  - The body (the code from the first begin) assigns only v_ok. Each := in the body has the target v_ok. No statement in
-   *    the body starts with an assignment to new by =. The code has no word into and no word diagnostics.
+   *  - In the body (the code from the first begin), the target of each := is v_ok.
+   *  - In the body, no statement starts with new or "new" (also in parentheses, also with fields or subscripts) and then =.
+   *  - The code has no word into, no word diagnostics, no word for and no word foreach.
    *  - The user functions and views that the code names are exactly GUARD_CALLS. This check is the last, so that a probe
    *    that does not name is_service_user fails at the check for its route.
    *  The declarations before the first begin can assign other variables. */
   const ASSIGNS = /([a-z_][\w$]*(?:\s*\.\s*(?:[a-z_][\w$]*|"(?:[^"]|"")+"))*|\(\s*[a-z_][\w$]*\s*\)(?:\s*\.\s*[a-z_][\w$]*)*)?\s*:=/g;
-  const NEW_ASSIGN = /(?:;|\b(?:begin|then|else|loop))\s*\(?\s*new\s*\)?(?:\s*\.\s*(?:[a-z_][\w$]*|"(?:[^"]|"")+")|\s*\[[^\]]*\])*\s*=/;
+  const NEW_ASSIGN = /(?:;|\b(?:begin|then|else|loop))\s*\(?\s*(?:new|"new")\s*\)?(?:\s*\.\s*(?:[a-z_][\w$]*|"(?:[^"]|"")+")|\s*\[[^\]]*\])*\s*=/;
   function guardCode(code: string, known: (name: string) => boolean): void {
     expect(writtenTables(code), "the pinned god_acts_guard writes to a table").toEqual([]);
     expect(code, "god_acts_guard has execute or set_config").not.toMatch(/\bexecute\b|\bset_config\b/);
@@ -226,6 +228,7 @@ describe("no builder reads provider_keys (source check)", () => {
       "god_acts_guard assigns a target other than v_ok by :=").toEqual([]);
     expect(body, "god_acts_guard assigns to new by =").not.toMatch(NEW_ASSIGN);
     expect(code, "god_acts_guard has into or diagnostics").not.toMatch(/\binto\b|\bdiagnostics\b/);
+    expect(code, "god_acts_guard has for or foreach").not.toMatch(/\bfor(?:each)?\b/);
     const calls = [...new Set([...names(code)].map((w) => w.toLowerCase()).filter(known))].sort();
     expect(calls, "god_acts_guard names a user function or view other than GUARD_CALLS").toEqual(GUARD_CALLS);
   }
@@ -1028,7 +1031,7 @@ describe("no builder reads provider_keys (source check)", () => {
     } finally {
       await clean.db.exec("rollback");
     }
-    // The probes of the reviews of 70037061f (M-1, L-2), of 14b9b85ec and of da1897ed5. Each body copies a literal or v_fn
+    // The probes of the reviews of 70037061f (M-1, L-2), of 14b9b85ec and of da1897ed5. Most bodies copy a literal or v_fn
     // of the guard to a place where a trigger runs it, or gives it to a helper that runs it. RUNS makes these places. Each
     // probe found a hole in a rule, or tested a rule. The walk has no rules about positions now. For each probe, the test
     // checks two things. First, the walk fails at the pin, because the text does not have the hash GUARD_SHA256. Second,
@@ -1051,6 +1054,7 @@ describe("no builder reads provider_keys (source check)", () => {
     const TABLE = "the pinned god_acts_guard writes to a table"; const CALLS = "god_acts_guard names a user function or view other than GUARD_CALLS";
     const RUN = "god_acts_guard has execute or set_config"; const SET = "god_acts_guard assigns a target other than v_ok by :=";
     const SET_NEW = "god_acts_guard assigns to new by ="; const INTO = "god_acts_guard has into or diagnostics";
+    const FOR = "god_acts_guard has for or foreach";
     const real = (line: string) => def.replace(/\nbegin\n/, `\nbegin\n  ${line}\n`);
     // Each probe: a label, the SQL, and the start of the message of guardCode() on its code.
     const probes: Array<[string, string, string]> = [
@@ -1071,6 +1075,10 @@ describe("no builder reads provider_keys (source check)", () => {
       ["the real guard and new.holder_ref := v_fn", real("new.holder_ref := v_fn;"), SET],
       ["the real guard and new.holder_ref = v_fn", real("new.holder_ref = v_fn;"), SET_NEW],
       ["the real guard and select v_fn into new.holder_ref", real("select v_fn into new.holder_ref;"), INTO],
+      ["the real guard and \"new\".holder_ref = v_fn", real('"new".holder_ref = v_fn;'), SET_NEW],
+      ["the real guard and for new in a select loop", real("for new in select (old).* loop end loop;"), FOR],
+      ["the real guard and an update of probe_q", real("update probe_q set q = v_fn;"), TABLE],
+      ["the real guard and get diagnostics into v_ok", real("get diagnostics v_ok = row_count;"), INTO],
     ];
     const wrong: string[] = [];
     for (const [label, sql, want] of probes) {
