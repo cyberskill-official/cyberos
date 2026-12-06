@@ -42,8 +42,8 @@ const TAG = /\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/y;
  *  reads the next string as more of the same string, in the same mode (scan.l, quotecontinue). Before the first line break,
  *  the white space can hold one "--" comment, which goes to the end of the line. After it, each line can be white space or a
  *  "--" comment that ends with a line break. Each part of the pattern starts with a character that no other part at that
- *  point can start with, and each comment ends only at a line break. Thus each character and each comment matches in one way
- *  only, and a failed match takes linear time (review of 5ca8554b1, M-1). */
+ *  point can start with. Each comment ends only at a line break. Thus each character and each comment matches in one way
+ *  only, and a failed match takes linear time (review of 60139bd82, M-1). */
 const CONTINUE = /[ \t\f\v]*(?:--[^\n\r]*)?[\n\r](?:[ \t\n\r\f\v]|--[^\n\r]*[\n\r])*'/y;
 
 /** The scanner. It drops a "--" comment and a block comment that are outside a literal; each comment becomes one space. A "--"
