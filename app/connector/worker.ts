@@ -3,7 +3,7 @@
 // it anyway). The runtime call is bounded by the request timeout and the job expiry. The result is posted with one idempotency
 // key per job, so a retry after a dropped connection can never create a second proposal. A refused job (tool output, invalid
 // request or output, refused endpoint, runtime error) is reported with its reason and nothing is proposed.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { runtimeUrl } from "./endpoint.ts";
 import { adapterFor } from "./adapters.ts";
 import { assess, probeExposure, tierRank, type Attestation, type ExposureProbe } from "./assurance.ts";
@@ -41,6 +41,22 @@ function materialOf(raw: unknown): { material: Material; warnings: string[] } {
   const ctx = Array.isArray(m.selected_context) ? m.selected_context : [];
   const warnings = ctx.filter((c) => c.content == null).map((c) => `selected ${c.ref_type} ${c.ref_id} was not available to the connector and was not sent`);
   return { material: { source_draft: m.source_draft ?? null, selected_context: ctx.filter((c) => c.content != null) }, warnings };
+}
+
+/** The material of a claimed job. A device's claim carries the material as JSON. An agent identity's claim carries the exact JSON
+ *  text of the material and the SHA-256 of the UTF-8 bytes of that text. The worker reads the text only when its digest is the
+ *  digest that the claim names. Else the worker refuses the job invalid_request, and nothing is proposed. A digest with no text
+ *  gets the same refusal (T-GOD02-05; ADR-016 point 1a). */
+export function claimMaterial(job: Pick<Claimed, "material" | "material_text" | "material_sha256">): unknown {
+  if (job.material_text === undefined) {
+    if (typeof job.material_sha256 === "string") throw new JobRefused("invalid_request", "the claim names a material digest and carries no material text");
+    return job.material;
+  }
+  if (typeof job.material_text !== "string" || typeof job.material_sha256 !== "string"
+      || createHash("sha256").update(job.material_text, "utf8").digest("hex") !== job.material_sha256) {
+    throw new JobRefused("invalid_request", "the material text does not match its digest");
+  }
+  try { return JSON.parse(job.material_text); } catch { throw new JobRefused("invalid_request", "the material text is not JSON"); }
 }
 
 export type ExecuteInput = { request: unknown; material: unknown; assurance?: unknown };
@@ -118,11 +134,14 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const renewer = setInterval(() => {
     withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
+  // the job's material, held in memory for this job only: never written to disk, dropped at its result, failure or lost lease
+  const held: { material: unknown } = { material: null };
   try {
     let outcome;
     try {
       const budgetMs = Math.max(1, Math.min(Number((job.request as { timeout_seconds?: number })?.timeout_seconds) || 600, job.expires_in_seconds)) * 1000;
-      outcome = await execute({ request: job.request, material: job.material, assurance: job.assurance },
+      held.material = claimMaterial(job);
+      outcome = await execute({ request: job.request, material: held.material, assurance: job.assurance },
         { fetchFn: d.fetchFn, runtime: d.runtime, runtimeToken: d.runtimeToken, probe: d.probe, signal: AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]) });
     } catch (e) {
       if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
@@ -157,6 +176,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     }
   } finally {
     clearInterval(renewer);
+    held.material = null; delete job.material; delete job.material_text;
   }
 }
 

@@ -251,6 +251,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       direction_not_admitted: [GOD_CODES.direction_not_admitted.sentence, GOD_CODES.direction_not_admitted.clears],
       not_direction_maker: [GOD_CODES.not_direction_maker.sentence, GOD_CODES.not_direction_maker.clears],
       identity_unattended: [GOD_CODES.identity_unattended.sentence, GOD_CODES.identity_unattended.clears],
+      queue_holder_not_identity: ["Only an agent or service identity queues an AI job by an override act.", GOD_CODES.queue_holder_not_identity.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

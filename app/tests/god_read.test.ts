@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { AUTH_STAND_IN, open, seed, U, withRollback, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
-import { GOD_NOT_OWNER_CAUSES } from "@/domain/god";
+import { GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_TEXT } from "@/domain/god";
 
 let db: Db;
 let f: ReturnType<typeof teamFixtures>;
@@ -145,6 +145,35 @@ describe("god_delete: the subject, its dependents of declared kinds and the file
       expect(await q(`select 1 from objects where storage_path = 'attachments/two'`)).toHaveLength(1);
     });
   });
+  it("the statement names a kept file and the row that keeps it; with no such row the file is listed as deleted and nothing as kept (control)", async () => {
+    await withRollback(db, async () => {
+      const b = await file("3".repeat(64), "attachments/three");
+      const other = (await f.project(holder, [member])).project;
+      const [{ id: keeper }] = await q<{ id: string }>(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3) returning id`, ["3".repeat(64), other, member]);
+      const plan = (await q<{ p: { removed: Array<{ kind: string; key: string }>; kept: unknown[] } }>(`select god_delete_files('object_bindings', $1) as p`, [b]))[0].p;
+      expect(plan.kept).toEqual([{ kind: "objects", key: "attachments/three", sha256: "3".repeat(64), kept_by: [{ kind: "object_bindings", key: keeper }] }]);
+      expect(plan.removed.filter((x) => x.kind === "objects")).toEqual([]);
+      const a = await propose("god_delete", ["C-26", "core:record_immutable"], "object_bindings", b);
+      const lines = (a.statement as string).split("\n");
+      const at = lines.indexOf(GOD_STATEMENT_TEXT.keptFiles);
+      expect(at).toBeGreaterThan(lines.indexOf("2. What will change"));
+      expect(lines[at + 1]).toBe(`- objects attachments/three: ${"3".repeat(64)}, kept by object_bindings ${keeper}`);
+      // god_dependents is the plan's removed list: one definition for the statement and god_delete
+      expect((await q<{ d: unknown }>(`select god_dependents('object_bindings', $1) as d`, [b]))[0].d).toEqual(plan.removed);
+      // a second keeper before the approval: the statement built again names it too, so the act is stale and the file stays
+      const third = (await f.project(holder, [member])).project;
+      await q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, ["3".repeat(64), third, member]);
+      expect(await approve(a)).toMatchObject({ status: "stale" });
+      expect(await q(`select 1 from objects where storage_path = 'attachments/three'`)).toHaveLength(1);
+    });
+    await withRollback(db, async () => {
+      const b = await file("4".repeat(64), "attachments/four");
+      const a = await propose("god_delete", ["C-26", "core:record_immutable"], "object_bindings", b);
+      expect(a.statement).not.toContain(GOD_STATEMENT_TEXT.keptFiles);
+      expect(a.statement).toContain(`- objects attachments/four: ${"4".repeat(64)}`);
+      expect((await q<{ p: { kept: unknown[] } }>(`select god_delete_files('object_bindings', $1) as p`, [b]))[0].p.kept).toEqual([]);
+    });
+  });
   it("god_set_aside counts a listed row as the subject only for an applying delete, and only the rows the delete lists", async () => {
     const act = async (operation: string, kind: string, id: string) => {
       const a = randomUUID();
@@ -175,6 +204,16 @@ describe("god_delete: the subject, its dependents of declared kinds and the file
     await withRollback(db, async () => {
       await expect(rpc("god_delete", ["projects", project, U.stephen, rid()])).rejects.toThrow(invariant);
     });
+  });
+  it("no act names the decision journal today, so the statement keeps its chained copy (ADR-016 point 4)", async () => {
+    // the journal has no uuid id column, so it is no kind an act names as its subject
+    expect((await q<{ n: boolean }>(`select god_kind_named('journal') as n`))[0].n).toBe(false);
+    await withRollback(db, async () => {
+      await refused(() => rpc("god_subject_digest", ["journal", randomUUID(), holder]), /a GOD act does not name a record of kind journal/);
+    });
+    // no foreign key leads from the journal to a decision, so no delete lists it among the dependents; and it has no plain name
+    expect(await q(`select conname from pg_constraint where conrelid = 'public.journal'::regclass and contype = 'f'`)).toEqual([]);
+    expect((await q<{ k: boolean }>(`select god_kind_names() ? 'journal' as k`))[0].k).toBe(false);
   });
 });
 

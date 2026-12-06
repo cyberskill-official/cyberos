@@ -54,14 +54,25 @@ export async function approveGodAct(db: SupabaseClient, a: { actId: string; stat
 export const cancelGodAct = (db: SupabaseClient, a: { actId: string; actorId: string; requestId: string }) =>
   call<GodActAnswer>(db, "cancel_god_act", { p_act: a.actId, p_actor: a.actorId, p_request_id: a.requestId });
 
+/** A directed agent act's GOD read, delivered at the identity's next request on that act (revision v0.26.3, DEC-370): the database
+ *  uses the act once and reads the subject again inside that use. The record comes back only when its digest is the act's subject
+ *  digest; a digest that differs is answered `act_not_usable` with nothing returned, and the act stays used. */
+export type GodReadAnswer = { status: "read"; act_id: string; kind: string; id: string; record: Record<string, unknown>; sha256: string };
+export async function readGodAct(db: SupabaseClient, a: { actId: string; actorId: string }): Promise<GodReadAnswer> {
+  const r = await call<GodReadAnswer | { status: "refused"; reason: string }>(db, "use_god_read_act", { p_act: a.actId, p_actor: a.actorId });
+  if (r.status !== "read") throw new DomainError("FORBIDDEN", `[god:act_not_usable] ${GOD_CODES.act_not_usable.sentence}`);
+  return r;
+}
+
 export const godActView = (db: SupabaseClient, a: { actId: string; actorId: string }) =>
   call<GodActView>(db, "god_act_view", { p_act: a.actId, p_actor: a.actorId });
 
 /** The digest a holder names when proposing (spec section 6, REQ-GOD-04): a record's by its id; the installation's for the operation
  *  and its arguments, as the act would name them; a job route's for its path (T-GOD02-04d, revision v0.26.6). Without an operation
- *  the call names three arguments, as before. */
+ *  the call names three arguments, as before. For queue_inference the answer also has `needs_attestation`: true when the job needs
+ *  an attested workstation, so the act names inference:identity_unattested too (T-GOD02-05; ADR-016 point 1a). */
 export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string; operation?: string; args?: Record<string, unknown> }) =>
-  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", {
+  call<{ subject_kind: string; subject_id: string; subject_sha256: string; needs_attestation?: boolean }>(db, "god_subject_digest", {
     p_kind: a.kind, p_id: a.id, p_actor: a.actorId,
     ...(a.operation !== undefined ? { p_operation: a.operation } : {}), ...(a.args !== undefined ? { p_args: a.args } : {}) });
 

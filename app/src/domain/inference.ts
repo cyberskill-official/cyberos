@@ -58,11 +58,16 @@ export const inferenceHttpStatus = (r: InferenceRequestResult) =>
  *  claimed, `waiting_for` names who will take a queued job, and `identity` names the identity a job belongs to or is held by (an
  *  identity's queued local job waits for that identity, never for a workstation). */
 export const JOB_CLAIMANTS = ["workstation", "identity", "server"] as const;
+/** The events of a job's availability log, each written by expire_jobs only: a lapsed lease requeued (`lease_lapsed`), a job that
+ *  expired waiting or running, and a lapsed claim of an identity's job whose queuing act was used at the claim, which ends the job
+ *  expired in place of a requeue (`lease_lapsed_used_act`; ADR-016 point 1a, DEC-368; T-GOD02-05). */
+export const AVAILABILITY_EVENTS = ["lease_lapsed", "lease_lapsed_used_act", "expired_waiting", "expired_running"] as const;
+export type AvailabilityEvent = (typeof AVAILABILITY_EVENTS)[number];
 export type JobClaimant = (typeof JOB_CLAIMANTS)[number];
 export type JobView = {   // reason: the refusal reason for refused, the failure reason for failed, plain text otherwise
   job_id: string; status: JobStatus; state: "waiting" | "unavailable" | "running" | "completed" | "failed" | "expired" | "cancelled" | "refused";
   reason: string | null; failure: { reason: string; detail: string } | null; attempts: number;
-  availability: Array<{ at: string; event: "lease_lapsed" | "expired_waiting" | "expired_running"; device_id?: string | null; identity_id?: string; detail: string }>;
+  availability: Array<{ at: string; event: AvailabilityEvent; device_id?: string | null; identity_id?: string; detail: string }>;
   expires_at: string | null; proposal_id: string | null; stale_draft: boolean | null; assurance_tier: string | null;
   workstation: { paired_devices: number; last_seen_at: string | null; connected: boolean }; manual_work_available: true;
   held_by?: JobClaimant | null; waiting_for?: JobClaimant | null; identity?: { identity_id: string; name: string } | null;

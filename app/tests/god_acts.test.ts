@@ -222,7 +222,10 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
       const s: string = r.statement;
       expect(part(s, 1)).toContain(`- objects attachments/ten: ${ten}`);
-      expect(s).not.toContain(`attachments/seven`);
+      // the file seven is kept: the statement names it under its own heading, with the row that keeps it (revision v0.26.3, DEC-370)
+      const kept = part(s, 1).slice(part(s, 1).indexOf(GOD_STATEMENT_TEXT.keptFiles) + 1);
+      expect(kept).toEqual([`- objects attachments/seven: ${objectSha}, kept by object_bindings ${binding}`]);
+      expect(part(s, 1).slice(0, part(s, 1).indexOf(GOD_STATEMENT_TEXT.keptFiles)).join("\n")).not.toContain("attachments/seven");
       expect(part(s, 3)[0]).toBe("Records: attachments, projects, stored files.");
     });
   });
@@ -230,7 +233,7 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
   // every foreign key to the stored files counts, read from the catalog (review round 5, M1): a kind whose row is about the file
   // alone (object_mirror_log) goes with it, listed with its digests; any other (an evidence item) keeps the file while a row of it
   // outside the delete names it
-  it("deleting an attachment whose file an evidence item outside the delete also names: the file stays, and the statement does not say it goes", async () => {
+  it("deleting an attachment whose file an evidence item outside the delete also names: the file stays, and the statement names it kept by that item", async () => {
     await withRollback(db, async () => {
       const t = await f.project(approver, [member]);
       const rev = await f.revision(t.pkg, member);
@@ -252,9 +255,10 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       expect(d.filter((x) => x.kind === "objects")).toEqual([]);
       const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: b, actor: holder });
       const s: string = r.statement;
-      expect(s).not.toContain("attachments/twelve");
-      expect(s).not.toContain(twelve);
       expect(part(s, 1)).toContain(GOD_STATEMENT_TEXT.noDependents);
+      const [{ id: item }] = await q<{ id: string }>(`select id from evidence_items where object_sha256 = $1`, [twelve]);
+      expect(part(s, 1).slice(part(s, 1).indexOf(GOD_STATEMENT_TEXT.keptFiles))).toEqual([GOD_STATEMENT_TEXT.keptFiles,
+        `- objects attachments/twelve: ${twelve}, kept by evidence_items ${item}`]);
       expect(part(s, 3)[0]).toBe("Records: attachments.");
     });
   });
@@ -513,7 +517,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
     const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
-    const read = def.indexOf("god_act_subject_sha256(a.subject_kind, a.subject_id, v_input)");
+    const read = def.indexOf("god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input)");
     // FOR NO KEY UPDATE on the subject for any operation but a delete: FOR UPDATE would conflict with the FOR KEY SHARE an ordinary
     // gate2_accept on the same submission takes by inserting its decision after locking the package, against the act's order
     // (the submission, then the package): a deadlock between two transactions. A transaction never conflicts with its own locks

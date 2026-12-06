@@ -1,12 +1,13 @@
 // T-GOD02-02 deciding evidence, the identity as its own connector on the device routes (plan §6 row GOD-01; spec SPEC v0.20
 // REQ-GOD-02, REQ-AI-08, REQ-KEY-06 as restated; ADR-016 point 1a; revision v0.26.2, DEC-366, DEC-367, DEC-368): a bearer starting
-// `cyos_svc_` on a device route is a service credential and nothing else, never hashed as a device token; with a job inserted by
-// fixture as queued by the identity (the queuing act is T-GOD02-05's, which changes these fixtures as it says), the identity
-// claims, renews, completes and fails it, every device check applying (lease, claim id, envelope, result assurance, the proposal
-// checked against the draft, replay, failure reasons); its jobs and a device's or the server's never match each other; a lapsed
-// claim is requeued with `identity_id` cleared and the job view names it; its result is an editable proposal naming it; its claim
-// of a fixture job (no `queue_act_id`) carries `material_sha256` and no material; a job needing an attestation is not handed to
-// it; a cloud job of the identity's is sent by the server while it holds GOD and refused `requester_not_member` after; once it no
+// `cyos_svc_` on a device route is a service credential and nothing else, never hashed as a device token; with a local job made the
+// identity's by fixture with an applied queue_inference act of the identity, inserted by direct SQL with the material's digest (as
+// T-GOD02-05 changes these fixtures; the act's own path is tests/god_identity_inference.test.ts), the identity claims, renews,
+// completes and fails it, every device check applying (lease, claim id, envelope, result assurance, the proposal checked against
+// the draft, replay, failure reasons); its jobs and a device's or the server's never match each other; a lapsed claim of a job
+// whose act was used ends expired (`lease_lapsed_used_act`), and only a claimed job with no act is requeued with `identity_id`
+// cleared, the job view naming it; its result is an editable proposal naming it; its claim carries the material as
+// `material_text` with `material_sha256`; a job needing an attestation is not handed to it; a cloud job of the identity's is sent by the server while it holds GOD and refused `requester_not_member` after; once it no
 // longer holds GOD each call is refused `not_god_holder`; pairing is a person's (`[connector:pair_person_only]`) and `pair` takes
 // no bearer. Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
@@ -53,7 +54,6 @@ async function call(token: string, handler: Handler, body?: unknown, params: Rec
 }
 const T1 = { assurance: { tier: "T1" } };
 const STATEMENT = "Acting where no person directs the session, this identity may set aside any rule; hostile text in its input may lead it (R-54).";
-const MATERIAL = sha("the material's exact JSON text, by fixture");
 
 let identity: string; let credential: string; let device: string; let draft: string;
 let local: string; let attested: string; let cloud: string; let disabled: string;
@@ -64,11 +64,33 @@ const lines: string[] = [];
 const consoleOriginals = new Map<string, (...a: unknown[]) => void>();
 afterAll(() => { for (const [m, f] of consoleOriginals) (console as unknown as Record<string, unknown>)[m] = f; });
 
-/** A job queued by demo, then made the identity's by fixture (until T-GOD02-05 queues it by an act). */
+/** An applied queue_inference act of the identity on the conversation, inserted by direct SQL as a restore loads it (the act's own
+ *  proposal and approval are tests/god_identity_inference.test.ts's). Once the identity holds no GOD, the act names no holding. */
+async function queuingAct(conversation: string): Promise<string> {
+  const act = rid();
+  await state.db!.exec("begin");
+  try {
+    await q(`select set_config('cyberos.core_write', 'restore', true)`);
+    await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+               unattended, state, applying_txid, approved_by, decided_at, request_id)
+             values ($1, $2, coalesce(god_holding_ref($2), 'fixture:no-holding'), 'queue_inference', '{C-06-membership}', 'conversations', $3, $4, 's', encode(sha256('s'::bytea), 'hex'),
+               true, 'applied', txid_current(), $2, now(), $5)`, [act, identity, conversation, "0".repeat(64), rid()]);
+    await state.db!.exec("commit");
+  } catch (e) { await state.db!.exec("rollback"); throw e; }
+  return act;
+}
+/** A job queued by demo, then made the identity's by fixture: a local job carries an applied queue_inference act of the identity and
+ *  the SHA-256 of its material's exact JSON text, as queue_inference stores them (T-GOD02-05); a cloud job carries neither. */
 async function identityJob(profile = local): Promise<string> {
   const conv = (await rpc("start_conversation", { p_project: state.project, p_draft: draft, p_intent: "c", p_actor: U.demo, p_request_id: rid() })).conversation_id;
   const r = await rpc("create_inference_request", { p_conversation: conv, p_profile: profile, p_operation: "discovery.propose", p_prompt_version: "gen-draft-v1", p_actor: U.demo, p_request_id: rid() });
-  await q(`update inference_jobs set created_by = $2, material_sha256 = $3 where id = $1`, [r.job_id, identity, profile === cloud ? null : MATERIAL]);
+  if (profile === cloud) {
+    await q(`update inference_jobs set created_by = $2 where id = $1`, [r.job_id, identity]);
+  } else {
+    await q(`update inference_jobs set created_by = $2, queue_act_id = $3,
+               material_sha256 = encode(sha256(convert_to(god_canonical_json(connector_material($1)), 'UTF8')), 'hex') where id = $1`,
+      [r.job_id, identity, await queuingAct(conv)]);
+  }
   return r.job_id as string;
 }
 /** A job queued by demo and left demo's: a workstation's. */
@@ -139,13 +161,17 @@ describe("the credential on a device route is a service credential and nothing e
 });
 
 describe("the identity claims, renews, completes and fails its own job, every device check applying (DEC-367)", () => {
-  it("its claim of a fixture job carries material_sha256 and no material, and holds the job as the identity's", async () => {
+  it("its claim carries the material as material_text with its digest, uses the act once, and holds the job as the identity's", async () => {
     const id = await identityJob();
     expect(await call(device, claim)).toMatchObject({ body: { status: "none" } });   // a device's claim never takes an identity's job
     const c = await call(credential, claim);
-    expect(c.body).toMatchObject({ status: "claimed", job_id: id, attempt: 1, lease_seconds: 60, material_sha256: MATERIAL,
+    const digest = (await job(id)).material_sha256 as string;
+    expect(c.body).toMatchObject({ status: "claimed", job_id: id, attempt: 1, lease_seconds: 60, material_sha256: digest,
       assurance: { required_tier: "T1", attestation: null } });
+    expect(sha(c.body.material_text)).toBe(digest);
+    expect(JSON.parse(c.body.material_text)).toMatchObject({ source_draft: { intent: "v1" }, selected_context: [] });
     expect(Object.hasOwn(c.body, "material")).toBe(false);
+    expect((await q(`select used_at is not null as used from god_acts where id = $1`, [(await job(id)).queue_act_id])).rows).toEqual([{ used: true }]);
     expect(await job(id)).toMatchObject({ status: "claimed", identity_id: identity, device_id: null, claim_id: c.body.claim_id });
     expect(await call(credential, claim)).toMatchObject({ body: { status: "busy" } });   // one active job per claimant
     // renew: its claim only
@@ -283,28 +309,48 @@ describe("the identity's overloads make a device's other checks too (review roun
   });
 });
 
-describe("a lapsed claim is requeued with identity_id cleared; the job view names it (until T-GOD02-05)", () => {
-  it("held, the view names the identity; lapsed, the job waits for the identity again, the event naming it", async () => {
+describe("a lapsed claim of a job whose act was used ends expired; only a claimed job with no act is requeued (T-GOD02-05; DEC-368)", () => {
+  it("held, the view names the identity; lapsed, the job ends expired, the event lease_lapsed_used_act naming the identity", async () => {
     const id = await identityJob();
     as(U.demo);
     const queued = (await res(jobView(req("GET"), ctx({ jobId: id })))).body;
     expect(queued).toMatchObject({ status: "queued", state: "waiting", held_by: null, waiting_for: "identity", identity: { identity_id: identity, name: "connector agent" } });
     const c = await call(credential, claim);
+    expect(c.body).toMatchObject({ status: "claimed", job_id: id });
     as(U.demo);
     expect((await res(jobView(req("GET"), ctx({ jobId: id })))).body).toMatchObject({ state: "running", held_by: "identity", identity: { identity_id: identity } });
+    as(U.stephen);
     await q(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [id]);
+    await rpc("expire_jobs", {});
+    const j = await job(id);
+    expect(j).toMatchObject({ status: "expired", identity_id: identity, device_id: null, claim_id: null, lease_until: null });
+    expect(j.availability.at(-1)).toMatchObject({ event: "lease_lapsed_used_act", identity_id: identity,
+      detail: "the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again" });
+    expect((await call(credential, renew, { claimId: c.body.claim_id }, { jobId: id })).status).toBe(412);
+    as(U.demo);
+    expect((await res(jobView(req("GET"), ctx({ jobId: id })))).body).toMatchObject({ state: "expired" });
+    as(U.stephen);
+    expect(await call(credential, claim)).toMatchObject({ body: { status: "none" } });   // never handed out twice
+  });
+  it("control: a claimed job with no act, set by direct SQL, is requeued with identity_id cleared; the identity's next claim ends it invalid_request", async () => {
+    const conv = (await rpc("start_conversation", { p_project: state.project, p_draft: draft, p_intent: "c", p_actor: U.demo, p_request_id: rid() })).conversation_id;
+    const id = (await rpc("create_inference_request", { p_conversation: conv, p_profile: local, p_operation: "discovery.propose", p_prompt_version: "gen-draft-v1", p_actor: U.demo, p_request_id: rid() })).job_id;
+    const claimId = rid();
+    await q(`update inference_jobs set created_by = $2, status = 'claimed', identity_id = $2, claim_id = $3, lease_until = now() - interval '1 second', attempts = 1
+             where id = $1`, [id, identity, claimId]);
+    expect((await job(id)).queue_act_id).toBeNull();
     await rpc("expire_jobs", {});
     const j = await job(id);
     expect(j).toMatchObject({ status: "queued", identity_id: null, device_id: null, claim_id: null });
     expect(j.availability.at(-1)).toMatchObject({ event: "lease_lapsed", device_id: null, identity_id: identity,
       detail: "the agent identity stopped renewing its lease; the job waits for its next claim" });
-    expect((await call(credential, renew, { claimId: c.body.claim_id }, { jobId: id })).status).toBe(412);
+    expect((await call(credential, renew, { claimId }, { jobId: id })).status).toBe(412);
     as(U.demo);
     expect((await res(jobView(req("GET"), ctx({ jobId: id })))).body).toMatchObject({ state: "waiting", waiting_for: "identity" });
     as(U.stephen);
-    const again = await call(credential, claim);
-    expect(again.body).toMatchObject({ status: "claimed", job_id: id, attempt: 2 });
-    await end(id);
+    // no act covers its material: the claim ends it invalid_request, nothing proposed, and answers that no job is waiting
+    expect(await call(credential, claim)).toMatchObject({ status: 200, body: { status: "none" } });
+    expect(await job(id)).toMatchObject({ status: "failed", result_proposal_id: null, failure: { reason: "invalid_request" } });
   });
 });
 
