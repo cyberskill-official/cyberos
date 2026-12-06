@@ -2,7 +2,7 @@
 id: REV-SDD-026-8
 title: Revision v0.26.8 - change manifest (the fifteen silent points of REC-AUDIT-006, questions batch 11 R1 to R15)
 date: 2026-12-06
-status: candidate 12, review rounds 1 to 11 answered; for review rounds and Gate 1; not approved
+status: candidate 12 (853b27701), review rounds 1 to 11 answered, round 12 zero findings; for review rounds and Gate 1; not approved
 derives_from: DEC-414 (Stephen: E2 and R1 to R15 as recommended); questions batch 11 (sdd/plan/ops/questions-batch-11-2026-12-06.md); REC-AUDIT-006 (sdd/records/audit-2026-12-06-state-machines.md); DEC-248; DEC-408; DEC-409; DEC-410
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0.26.8-2026-12-06 (on top of the records branch analyst/record-four-standards-2026-12-06 at 04a0f5ce9)
@@ -93,3 +93,4 @@ Independent agent review rounds run until no finding of any severity is open (DE
 - Round 9 (independent agent review, candidate 9 at 353f59a13): 1 high, 0 medium, 3 low, answered in candidate 10. H1 the approval of a GOD act and a direction token stay settable by a used GOD act (baseline v0.8 proposal 12): `approve_god_act`, `create_direction_token` and `revoke_direction_token` keep `approval_needs_session`, the one stated settable code of the act path (reading 14); L1 the three new acts in ADR-017 point 4's lists; L2 ADR-016 point 4 names the same set; L3 REQ-CH-06 fragment.
 - Round 10 (independent agent review, candidate 10 at b9948f89e): 0 high, 2 medium, 1 low, answered in candidate 11. M1 AC-89, REQ-GOD-11 and the §16 v0.27 line state the exception; M2 the mechanism that sets the exception aside predates this package and is recorded as open for SDD-CH-01 (reading 15); L1 "the `god:session_only` refusal".
 - Round 11 (independent agent review, candidate 11 at 2bb8d67e1): 0 high, 1 medium, 2 low, answered in candidate 12. M1 plan row 89 asks no test of the open mechanism; L1 reading 15 names `revoke_direction_token` as added by the package; L2 the pending item is written in the package row.
+- Round 12 (independent agent review, candidate 12 at 853b27701): zero findings at every severity. Candidate 12 is the Gate 1 candidate.
