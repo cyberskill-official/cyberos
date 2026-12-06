@@ -68,7 +68,8 @@ export function unseal(sealed: Sealed, s: SlotIdentity, kek: Buffer): string | n
 }
 
 /** The configured key-encryption keys, or null: none configured, or a malformed value (reported by its name only, never its value).
- *  Null makes every key action answer key_unavailable while the application serves (REQ-KEY-07). */
+ *  Null makes a save and a send answer key_unavailable while the application serves (REQ-KEY-07); a save checks the authority
+ *  first, and a removal needs no key-encryption key (sm2 C-8). */
 export function configuredKeks(env: Record<string, string | undefined> = process.env): ProviderKeks | null {
   try { return providerKeyEncryptionKeys(env); }
   catch (e) {
@@ -97,18 +98,28 @@ export type SaveKeyResult = { status: "saved" | "replaced"; state: "saved"; save
  *  encrypting, bound into the ciphertext. Answers the slot's state and time only. */
 export async function saveKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; key: string; actorId: string; requestId: string },
                               keks: ProviderKeks | null = configuredKeks()): Promise<SaveKeyResult> {
-  if (!keks) return { status: "refused", reason: "key_unavailable" };
+  if (!keks) return (await saveAuthority(db, a)) ?? { status: "refused", reason: "key_unavailable" };
   const keyId = randomUUID();
   const sealed = seal(a.key, { keyId, profileId: a.profileId, ownerKind: a.ownerKind, ownerUser: a.ownerKind === "member" ? a.actorId : null, kekVersion: keks.current }, keks.keys.get(keks.current)!);
   return call<SaveKeyResult>(db, "save_provider_key", { p_key_id: keyId, p_profile: a.profileId, p_owner_kind: a.ownerKind, p_ciphertext: sealed.ciphertext,
     p_nonce: sealed.nonce, p_kek_version: keks.current, p_actor: a.actorId, p_request_id: a.requestId });
 }
+/** Authority comes before key availability (sm2 C-8, option B): with no key-encryption key, a person who is not admitted gets
+ *  core:not_admitted and anyone but S saving the organization's key gets core:not_owner, in the order save_provider_key checks
+ *  them; only a person with the authority learns that keys are unavailable. Nothing is stored either way. */
+async function saveAuthority(db: SupabaseClient, a: { ownerKind: OwnerKind; actorId: string }): Promise<KeyRefused | null> {
+  const { data: u, error } = await db.from("users").select("admitted_at").eq("id", a.actorId).maybeSingle();
+  if (error) throw fromPostgres(error);
+  if (!u?.admitted_at) return { status: "refused", reason: "core:not_admitted" };
+  if (a.ownerKind === "organization" && !(await call<boolean>(db, "is_org_admin", { p_user: a.actorId }))) return { status: "refused", reason: "core:not_owner" };
+  return null;
+}
 export type RemoveKeyResult = { status: "removed"; state: "removed"; removed_at: string } | { status: "none"; state: "none" } | KeyRefused;
-/** Removes a slot's key: by its owner (removed_by_owner) or, for one member's key, by S (removed_by_s). */
-export const removeKey = (db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; ownerUser: string | null; cause: "removed_by_owner" | "removed_by_s"; actorId: string; requestId: string },
-                          keks: ProviderKeks | null = configuredKeks()): Promise<RemoveKeyResult> =>
-  keks ? call<RemoveKeyResult>(db, "remove_provider_key", { p_profile: a.profileId, p_owner_kind: a.ownerKind, p_owner_user: a.ownerUser, p_cause: a.cause,
-    p_actor: a.actorId, p_request_id: a.requestId }) : Promise.resolve({ status: "refused", reason: "key_unavailable" });
+/** Removes a slot's key: by its owner (removed_by_owner) or, for one member's key, by S (removed_by_s). A removal decrypts
+ *  nothing, so it needs no key-encryption key (sm2 C-8): the database checks the authority and answers. */
+export const removeKey = (db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; ownerUser: string | null; cause: "removed_by_owner" | "removed_by_s"; actorId: string; requestId: string }): Promise<RemoveKeyResult> =>
+  call<RemoveKeyResult>(db, "remove_provider_key", { p_profile: a.profileId, p_owner_kind: a.ownerKind, p_owner_user: a.ownerUser, p_cause: a.cause,
+    p_actor: a.actorId, p_request_id: a.requestId });
 /** The sender's mark after a provider's authentication failure, on the row it chose. */
 export const markKeyInvalid = (db: SupabaseClient, keyId: string, requestId: string) =>
   call<{ status: "marked" | "unchanged" | "gone" }>(db, "mark_provider_key_invalid", { p_key_id: keyId, p_request_id: requestId });
