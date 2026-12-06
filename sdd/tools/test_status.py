@@ -15,12 +15,13 @@ COPY = ["sdd", "docs", "README.md", "AGENTS.md", "CLAUDE.md", "app/README.md", "
 
 def run(root, env=None):
     """status.py --check on the fixture as a local run: the gate's GITHUB_* variables are dropped, so a test run under CI
-    judges the fixture as it does on a person's machine; `env` adds variables (a simulated gate run, review round 4)."""
+    judges the fixture as it does on a person's machine; `env` adds variables (a simulated gate run, review round 4), and
+    a variable it gives as None is dropped."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
     # the fixtures' rows are dated 2099: the run's time for the GOD rows' upper date bound is injected (review round 16,
     # L2); a test passes SDD_CHECK_NOW "" for the clock
-    r = subprocess.run([sys.executable, str(TOOL), "--check"], env={**base, "SDD_ROOT": str(root), "SDD_CHECK_NOW": CLOCK, **(env or {})},
-                       capture_output=True, text=True, timeout=300)
+    env_ = {k: v for k, v in {**base, "SDD_ROOT": str(root), "SDD_CHECK_NOW": CLOCK, **(env or {})}.items() if v is not None}
+    r = subprocess.run([sys.executable, str(TOOL), "--check"], env=env_, capture_output=True, text=True, timeout=300)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -1903,7 +1904,10 @@ class StatusCheck(unittest.TestCase):
                 g("checkout", "-q", "-b", "side-fixture")
                 g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "side")
                 g("checkout", "-q", "feat/god-row-fixture")
-                g("merge", "-q", "--no-ff", "--no-commit", "side-fixture")
+                try:   # with an identity, as every other merge here: the gate's runner has none (PR #650); git's own error if it fails
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-commit", "side-fixture")
+                except subprocess.CalledProcessError as e:
+                    self.fail(f"git merge --no-commit side-fixture exited {e.returncode}: {e.stderr.strip()}")
                 (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
                 self.set_god(num(row))
                 g("add", *self.RECORDS)
@@ -3213,9 +3217,10 @@ class StatusCheck(unittest.TestCase):
                         g("checkout", "-q", "-f", "feat/god-row-fixture")
                 none = r"FAIL — the kit is off \(\[kit\] off = true in sdd/sdd\.toml\) at the base [0-9a-f]{12} .*no commit of its first-parent line has it on \("
                 with self.subTest("no commit with the kit on: the line begins at B1"):
-                    g("replace", "--graft", b1)
-                    try:
-                        self.assertFailsIn(none + rf"the kit is off at {b1[:12]}, where its first-parent line begins", self.gate("push", before=b2))
+                    g("replace", "--graft", b1)   # stands in for a root commit, so the run reads replace refs: the gate's job sets
+                    try:                          # GIT_NO_REPLACE_OBJECTS, which hid the graft when these tests ran there (PR #650)
+                        self.assertFailsIn(none + rf"the kit is off at {b1[:12]}, where its first-parent line begins",
+                                           {**self.gate("push", before=b2), "GIT_NO_REPLACE_OBJECTS": None})
                     finally:
                         g("replace", "-d", b1)
                 with self.subTest("no commit with the kit on: a shallow boundary at B1"):
