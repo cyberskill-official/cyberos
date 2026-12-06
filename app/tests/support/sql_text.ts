@@ -38,17 +38,21 @@ function decodeBackslash(src: string, i: number): [string, number] {
 
 /** A dollar tag at lastIndex: $$ or $tag$, with a tag of any length. */
 const TAG = /\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/y;
-/** At lastIndex, after the closing quote of a string: white space with a line break, then an opening quote. The white space can
- *  hold "--" comments. PostgreSQL then reads the next string as more of the same string, in the same mode (scan.l,
- *  quotecontinue). Each repeat reads one character or one comment, so a failed match takes linear time. */
-const CONTINUE = /(?:[ \t\f\v]|--[^\n\r]*)*[\n\r](?:[ \t\n\r\f\v]|--[^\n\r]*[\n\r])*'/y;
+/** At lastIndex, after the closing quote of a string: white space with a line break, then an opening quote. PostgreSQL then
+ *  reads the next string as more of the same string, in the same mode (scan.l, quotecontinue). Before the first line break,
+ *  the white space can hold one "--" comment, which goes to the end of the line. After it, each line can be white space or a
+ *  "--" comment that ends with a line break. Each part of the pattern starts with a character that no other part at that
+ *  point can start with, and each comment ends only at a line break. Thus each character and each comment matches in one way
+ *  only, and a failed match takes linear time (review of 5ca8554b1, M-1). */
+const CONTINUE = /[ \t\f\v]*(?:--[^\n\r]*)?[\n\r](?:[ \t\n\r\f\v]|--[^\n\r]*[\n\r])*'/y;
 
 /** The scanner. It drops a "--" comment and a block comment that are outside a literal; each comment becomes one space. A "--"
- *  comment ends at a line feed or a carriage return. Block comments can nest. It finds a single-quoted string, an escape string (E'...', with backslash escapes that it decodes), a
- *  Unicode string (U&'...') and a dollar-quoted string ($$...$$ or $tag$...$tag$, with a tag of any length), and writes what
- *  `literal` returns for each. In an escape string, \' and '' are each one quote, so the string does not end there. When white
- *  space with a line break and then a quote follow the closing quote, the string goes on in the same mode (CONTINUE). It finds a double-quoted name, also a
- *  Unicode name (U&"..."), and writes what `name` returns for each. */
+ *  comment ends at a line feed or a carriage return. Block comments can nest. It finds a single-quoted string, an escape
+ *  string (E'...', with backslash escapes that it decodes), a Unicode string (U&'...') and a dollar-quoted string ($$...$$ or
+ *  $tag$...$tag$, with a tag of any length), and writes what `literal` returns for each. In an escape string, \' and '' are
+ *  each one quote, so the string does not end there. When white space with a line break and then a quote follow the closing
+ *  quote, the string goes on in the same mode (CONTINUE). It finds a double-quoted name, also a Unicode name (U&"..."), and
+ *  writes what `name` returns for each. */
 function scan(src: string, literal: (l: Literal) => string, name: (q: Name) => string): string {
   const word = (ch: string | undefined) => ch !== undefined && /[A-Za-z0-9_$]/.test(ch);
   let out = ""; let i = 0; const n = src.length;
