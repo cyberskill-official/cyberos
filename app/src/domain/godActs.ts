@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_PREFIX, GOD_CODES, GOD_CORRECTION_FIELDS, type DirectionTokenState, type GodActState,
-  type GodCorrectionField, type OverrideRule } from "./god";
+  type GodActUseState, type GodCorrectionField, type OverrideRule } from "./god";
 
 /** A new direction token: the prefix and 32 random bytes, base64url. */
 export const newDirectionToken = (): string => `${DIRECTION_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -36,6 +36,8 @@ export type GodActView = {
   created_at: string; decided_at: string | null; entry_seq: number | null; can_approve: boolean; can_cancel: boolean;
   /** The direction token's state from direction_token_state(), null for an act that carries none (revision v0.26.8). */
   direction_token_state: DirectionTokenState | null;
+  /** When a later request used the act, and its use state from god_act_use_state() (state audit of T-GOD02-08, M-1). */
+  used_at: string | null; use_state: GodActUseState;
 };
 /** One direction token as the screens show it (direction_token_json; revision v0.26.8): never its digest. expires_at is the expiry
  *  that counts, at most DIRECTION_TOKEN_MAX_DAYS after the token was made. waiting_acts: beside a token that is not valid, the

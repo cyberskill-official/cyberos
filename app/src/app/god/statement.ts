@@ -1,7 +1,7 @@
 // The statement of the risks as the screen shows it (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, §13 "Statement of the risks"): the
 // text the database built and keeps, with its digest, read back from the server and split at the five declared headings
 // (god.ts GOD_STATEMENT_PARTS), never rebuilt or reworded here, so what the approver reads is what the digest names.
-import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActState } from "@/domain/god";
+import { GOD_ACT_STATES, GOD_STATEMENT_LINE_PREFIXES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, type GodActState, type GodActUseState } from "@/domain/god";
 
 export type StatementSection = { title: (typeof GOD_STATEMENT_PARTS)[number]; lines: string[] };
 /** The lines before the first part (who proposes, who approves) and each of the five parts in order; a part the text lacks is
@@ -105,5 +105,13 @@ export const ACT_STATE_TEXT: Record<GodActState, string> = {
   applied: "Applied: the act ran and its entry is in the override record.",
   cancelled: "Cancelled: nothing changed and no entry was added.",
   stale: "Stale: the holding, the subject or what the statement lists changed after the statement was made, so nothing changed and no entry was added. Propose the act again to approve a new statement.",
+};
+/** What the screen says of an applied act's use state, from the server (state audit of T-GOD02-08, M-1); none says nothing. */
+export const ACT_USE_STATE_TEXT: Record<GodActUseState, string | null> = {
+  none: null,
+  unused: "Not used yet: the request that the act lets through has not come.",
+  used: "Used: the request that the act lets through came, and the act cannot be used again.",
+  lapsed: "Not used, and its time to be used ended: propose the act again.",
+  holding_changed: "Not used, and it cannot be used: its holder's override right changed after the approval. Propose the act again.",
 };
 export const isActState = (s: unknown): s is GodActState => typeof s === "string" && (GOD_ACT_STATES as readonly string[]).includes(s);

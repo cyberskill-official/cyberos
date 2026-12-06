@@ -61,6 +61,11 @@ export type GodHoldingState = (typeof GOD_HOLDING_STATES)[number];
 /** A GOD act's states (REQ-GOD-11; ADR-016 point 3): `applying` only inside the transaction that runs the act. */
 export const GOD_ACT_STATES = ["proposed", "applying", "applied", "cancelled", "stale"] as const;
 export type GodActState = (typeof GOD_ACT_STATES)[number];
+/** An applied act's use state (DEC-248 clause 4; state audit of T-GOD02-08, M-1), in the order the database's god_act_use_state()
+ *  decides them: none (the act is not applied, or no later request uses its operation); used; lapsed (its use window ended);
+ *  holding_changed (its holder's holding is not the one it was approved under); else unused. use_god_act uses only an unused act. */
+export const GOD_ACT_USE_STATES = ["none", "used", "lapsed", "holding_changed", "unused"] as const;
+export type GodActUseState = (typeof GOD_ACT_USE_STATES)[number];
 /** The only changes of an act's state, each made by an act function (ADR-016 point 3; review round 2, N6). */
 export const GOD_ACT_TRANSITIONS = {
   proposed: ["applying", "stale", "cancelled"],

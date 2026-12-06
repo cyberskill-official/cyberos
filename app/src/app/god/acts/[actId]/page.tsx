@@ -1,8 +1,9 @@
 import { frameData, loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
+import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
-import { ACT_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
+import { ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
 import { tokenStateText } from "@/ui/DirectionTokens";
 export const dynamic = "force-dynamic";
@@ -29,6 +30,8 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       <h1>Statement of the risks</h1>
       <p data-purpose>An override act sets aside the rules named below. Read what it changes, whether it can be undone, who it affects and what the override record keeps; nothing changes until its approver approves this statement.</p>
       <p data-act-state={a.state}><strong>{isActState(a.state) ? ACT_STATE_TEXT[a.state] : `State: ${a.state}`}</strong></p>
+      {/* an applied act that a later request uses: its use state from the server (state audit of T-GOD02-08, M-1) */}
+      {ACT_USE_STATE_TEXT[a.use_state] && <p data-act-use-state={a.use_state}>{ACT_USE_STATE_TEXT[a.use_state]}{a.used_at ? ` (${when(a.used_at)})` : ""}</p>}
       <Panel title="Who acts">
         <ul>
           {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}

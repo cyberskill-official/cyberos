@@ -77,8 +77,8 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
           {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
         <label><input type="checkbox" checked={unattended} onChange={(e) => setUnattended(e.target.checked)} /> Runs unattended, as a scheduled job</label>{" "}
         <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
-      <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run(api("/api/v1/admin/identities",
-        { name, answerableUserId: toId, unattended, expiresAt: expiryOf(expires), requestId: rid() }), `${name} registered.`,
+      <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities",
+        body: { name, answerableUserId: toId, unattended, expiresAt: expiryOf(expires) } }, `${name} registered.`,
         { onOk: (r) => { setShown(r.data?.credential ?? null); setName(""); } })}>Register the identity</button>
       <ShownOnce credential={shown} />
       {region}
@@ -113,16 +113,16 @@ export function IdentityControls({ identity }: { identity: AdminIdentity }) {
   return (
     <div>
       <p><label>New credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label>{" "}
-        <button disabled={busy || !expires} onClick={() => void run(api(`/api/v1/admin/identities/${identity.user_id}/credentials`, { expiresAt: expiryOf(expires), requestId: rid() }),
+        <button disabled={busy || !expires} onClick={() => void run({ url: `/api/v1/admin/identities/${identity.user_id}/credentials`, body: { expiresAt: expiryOf(expires) } },
           `The credential of ${n} rotated; the old one has ended.`, { onOk: (r) => setShown(r.data?.credential ?? null) })}>Rotate the credential of {n}</button>{" "}
-        <button disabled={busy} onClick={() => void run(api(`/api/v1/admin/identities/${identity.user_id}/retirement`, { requestId: rid() }),
+        <button disabled={busy} onClick={() => void run({ url: `/api/v1/admin/identities/${identity.user_id}/retirement`, body: {} },
           `${n} retired; its credential has ended${identity.is_god ? " and its override right is revoked" : ""}.`)}>Retire {n}</button></p>
       <ShownOnce credential={shown} />
       {identity.is_god
-        ? <button disabled={busy} onClick={() => void run(api("/api/v1/admin/god/revocations", { userId: identity.user_id, requestId: rid() }), `Override right of ${n} revoked.`)}>Revoke the override right of {n}</button>
+        ? <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/god/revocations", body: { userId: identity.user_id } }, `Override right of ${n} revoked.`)}>Revoke the override right of {n}</button>
         : <p><label>Standing statement of the risks of {n} acting where no person directs the session
             <textarea value={statement} maxLength={20000} onChange={(e) => setStatement(e.target.value)} /></label>{" "}
-            <button disabled={busy || !statement.trim()} onClick={() => void run(api("/api/v1/admin/god/grants", { userId: identity.user_id, standingStatement: statement, requestId: rid() }),
+            <button disabled={busy || !statement.trim()} onClick={() => void run({ url: "/api/v1/admin/god/grants", body: { userId: identity.user_id, standingStatement: statement } },
               `Override right granted to ${n} with the standing statement.`)}>Approve the statement and grant the override right to {n}</button></p>}
       {region}
     </div>
@@ -131,7 +131,7 @@ export function IdentityControls({ identity }: { identity: AdminIdentity }) {
 
 export function GodToggle({ userId, email, isGod }: { userId: string; email: string; isGod: boolean }) {
   const { run, region, busy } = useAdminAction();
-  return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
+  return <><button disabled={busy} onClick={() => void run({ url: `/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, body: { userId } }, isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
 }
 
 /** S hands the organization owner role to an admitted person (REQ-DIST-14, AC-64; migration 0110): choose the person, then type

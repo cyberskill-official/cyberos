@@ -23,7 +23,7 @@ import { AUTH_STAND_IN, asRole, open, seed, U, withRollback, withSessions, type 
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
 import { wordingProblems } from "../e2e/support/wording";
@@ -79,6 +79,10 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
   it("the act's states are god.ts's five, checked by the table", async () => {
     const def = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'god_acts_state_check'`))[0].d;
     expect([...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort()).toEqual([...GOD_ACT_STATES].sort());
+  });
+  it("an applied act's use states are god.ts's GOD_ACT_USE_STATES, in the order god_act_use_state() decides them (state audit of T-GOD02-08, M-1)", async () => {
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('god_act_use_state(god_acts)'::regprocedure) as d`))[0].d;
+    expect([...def.matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual([...GOD_ACT_USE_STATES]);
   });
   it("the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes()", async () => {
     const rows = await q<{ code: string; sentence: string; undo: string }>(`select code, sentence, undo from god_rule_texts() order by code`);
@@ -455,6 +459,21 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(await actRow(r.act_id)).toMatchObject({ state: "stale", applying_txid: null, approved_by: null });
     expect(await head()).toBe(h);
     expect(await f.count(`object_bindings where id = $1`, [binding])).toBe(1);
+  });
+
+  it("an act whose holding changed waits for nobody: the screen offers no approval and My work lists it no more, as the approval makes it stale (state audit of T-GOD02-08, M-2)", async () => {
+    await withRollback(db, async () => {
+      const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "object_bindings", id: binding, actor: holder });
+      const waits = async () => ({ view: (await rpc("god_act_view", [r.act_id, holder])).can_approve as boolean,
+        myWork: ((await rpc("resume_view", [holder])).god_acts as { href: string }[]).some((i) => i.href === `/god/acts/${r.act_id}`) });
+      expect(await waits()).toEqual({ view: true, myWork: true });
+      await rpc("revoke_god", [holder, U.stephen, rid()]);
+      expect(await waits()).toEqual({ view: false, myWork: false });
+      await rpc("grant_god", [holder, U.stephen, rid()]);                 // a new holding: still not the one the act was proposed under
+      expect(await waits()).toEqual({ view: false, myWork: false });
+      expect((await rpc("god_act_view", [r.act_id, holder])).can_cancel).toBe(true);   // the holder can still cancel it
+      expect(await approve(r.act_id, r.statement_sha256, holder)).toMatchObject({ status: "stale", state: "stale" });
+    });
   });
 
   it("an approval naming another digest, or by anyone but its approver, runs nothing; a stranger is told nothing", async () => {
@@ -955,6 +974,25 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       await rpc("revoke_god", [holder, U.stephen, rid()]); await rpc("grant_god", [holder, U.stephen, rid()]);
       expect((await q<{ g: boolean }>(`select is_current_god($1) as g`, [holder]))[0].g).toBe(true);
       await refusedUse(after, "run_job", "job_route", route, holder);
+    });
+  });
+  it("god_act_view gives each applied act's use state and used_at from god_act_use_state(), the one function use_god_act uses (state audit of T-GOD02-08, M-1)", async () => {
+    await withRollback(db, async () => {
+      const view = async (act: string) => { const v = await rpc("god_act_view", [act, U.stephen]); return { use_state: v.use_state, used: v.used_at !== null }; };
+      const job = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route });
+      expect(await view(job)).toEqual({ use_state: "unused", used: false });
+      await use(job, "run_job", "job_route", route);
+      expect(await view(job)).toEqual({ use_state: "used", used: true });
+      const old = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route, decidedAgo: "16 minutes" });
+      expect(await view(old)).toEqual({ use_state: "lapsed", used: false });
+      const notGod = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route, holderId: member });
+      expect(await view(notGod)).toEqual({ use_state: "holding_changed", used: false });
+      const uncoded = await applied({ operation: "run_job", codes: ["C-26"], kind: "job_route", subject: route });
+      const proposed = await applied({ operation: "run_job", codes: ["job:scheduler_only"], kind: "job_route", subject: route, state: "proposed" });
+      const del = await applied({ operation: "god_delete", codes: ["C-26"], kind: "object_bindings", subject: randomUUID() });
+      for (const a of [uncoded, proposed, del]) expect(await view(a)).toEqual({ use_state: "none", used: false });
+      // use_god_act uses an act only in the state unused, and refuses the others with act_not_usable
+      for (const a of [old, notGod, uncoded, proposed]) await refusedUse(a, "run_job", "job_route", route, a === notGod ? member : U.stephen);
     });
   });
   it("a direct update of used_at, used_txid or operation_input is refused by the trigger, also under use_god_act's flag for any other change", async () => {
