@@ -65,4 +65,21 @@ final class ShellControllerTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: ShellController.downloads.path))
         }
     }
+
+    // REC-AUDIT-006 L-7: the page posts /auth/signout and the load fails. The shell shows the unreachable screen and clears the
+    // sign-out flag, so the next load that finishes does not remove every website data type. A cancelled load (the sign-out post
+    // replaces the page in flight) keeps the flag.
+    func testAFailedSignOutLoadClearsTheSignOutFlag() async throws {
+        let c = ShellController(defaults: suite, dataStore: .nonPersistent())
+        c.pageSignOutStarted()
+        c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        XCTAssertTrue(c.signingOut, "a replaced load is not a failure")
+        c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost))
+        XCTAssertFalse(c.signingOut, "the next finished load would clear every website data type")
+        XCTAssertEqual(c.screen, .unreachable)
+        XCTAssertEqual(c.origin?.absoluteString, origin, "a page sign-out keeps the address")
+        c.pageSignOutStarted()
+        c.failed(NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse))
+        XCTAssertFalse(c.signingOut, "any failure that is not a cancel ends the sign-out")
+    }
 }

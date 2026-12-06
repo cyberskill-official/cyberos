@@ -23,8 +23,9 @@ final class ShellController: NSObject, ObservableObject {
     private var authSession: ASWebAuthenticationSession?
     /// The https origins the installation's last page answer declared (connect-src), for attachments (DEC-300).
     private var declared: Set<String> = []
-    /// Set when the page posts /auth/signout; the next finished load clears every website data type (REQ-APP-05).
-    private var signingOut = false
+    /// Set when the page posts /auth/signout; the next finished load clears every website data type (REQ-APP-05). A failed sign-out
+    /// load clears it again (see failed). Tests read it.
+    private(set) var signingOut = false
     private var forgetAfterSignOut = false
     private let defaults: UserDefaults
     let webView: WKWebView
@@ -154,7 +155,7 @@ extension ShellController: WKNavigationDelegate {
                                          origin: origin, declared: declared)
         switch decision {
         case .allow, .allowIfDownload:
-            if url.path == "/auth/signout", action.request.httpMethod == "POST", Address.originString(url) == Address.originString(origin) { signingOut = true }
+            if url.path == "/auth/signout", action.request.httpMethod == "POST", Address.originString(url) == Address.originString(origin) { pageSignOutStarted() }
             return action.shouldPerformDownload ? .download : .allow
         case .startSignIn: startSignIn(); return .cancel
         case .systemBrowser: openInSystemBrowser(url); return .cancel
@@ -189,12 +190,19 @@ extension ShellController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
 
-    private func failed(_ error: Error) {
+    /// The page posted /auth/signout to its own origin. Tests call this to start the same state.
+    func pageSignOutStarted() { signingOut = true }
+
+    /// A load failed. Internal so that a test can give it an error.
+    func failed(_ error: Error) {
         let e = error as NSError
         // a load replaced by another (the sign-out post replacing a page in flight) is not a failure: forgetting here would stop the
         // sign-out post before the installation ends the session
         if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }
         if forgetAfterSignOut { Task { await forget() }; return }   // the address is forgotten even when the installation cannot be reached
+        // The sign-out load failed, so the session did not end. Clear the flag. If it stays set, the next load that finishes (the
+        // "Try again" load, possibly much later) clears every website data type without a sign-out (REC-AUDIT-006 L-7).
+        signingOut = false
         if e.domain == NSURLErrorDomain, Self.unreachableCodes.contains(e.code) { screen = .unreachable }   // REQ-APP-06
     }
 }
