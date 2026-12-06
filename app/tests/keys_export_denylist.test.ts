@@ -175,13 +175,16 @@ describe("no builder reads provider_keys (source check)", () => {
     }
     return out;
   }
-  /** True when the code `before` a literal of god_acts_guard makes the literal a comparison with the act function name v_fn or
-   *  the message of a raise. A comparison: v_fn = '...', v_fn <> '...', v_fn != '...', an item of v_fn in (...), or a when arm
-   *  of case v_fn (one level deep: a when of a case in that case does not count). */
+  /** In god_acts_guard, the two values that a skipped literal can be compared with: the act function name v_fn, and the act's
+   *  operation (old.operation or new.operation). */
+  const SUBJECT = String.raw`(?:\bv_fn\b|\b(?:old|new)\s*\.\s*(?:operation\b|"operation"))`;
+  /** True when the code `before` a literal of god_acts_guard makes the literal a comparison with a SUBJECT or the message of a
+   *  raise. A comparison: s = '...', s <> '...', s != '...', an item of s in (...), or a when arm of case s (one level deep: a
+   *  when of a case in that case does not count). */
   function skippedInGuard(before: string): boolean {
-    if (/\bv_fn\s*(?:=|<>|!=)\s*$/.test(before) || /\bv_fn\s+in\s*\(\s*(?:''\s*,\s*)*$/.test(before)) return true;
+    if (new RegExp(String.raw`${SUBJECT}\s*(?:=|<>|!=)\s*$`).test(before) || new RegExp(String.raw`${SUBJECT}\s+in\s*\(\s*(?:''\s*,\s*)*$`).test(before)) return true;
     if (/\braise\s+(?:(?:exception|warning|notice|info|log|debug)\s+)?$/.test(before)) return true;
-    const open = [...before.matchAll(/\bcase\s+v_fn\b/g)].pop();
+    const open = [...before.matchAll(new RegExp(String.raw`\bcase\s+${SUBJECT}`, "g"))].pop();
     if (open === undefined || !/\bwhen\s+$/.test(before)) return false;
     let depth = 1;
     for (const m of before.slice(open.index + open[0].length).matchAll(/\b(case|end)\b/g)) if ((depth += m[1] === "case" ? 1 : -1) === 0) return false;
@@ -233,14 +236,16 @@ describe("no builder reads provider_keys (source check)", () => {
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
    *    - In public.god_acts_guard() (by oid, not by name), it skips two kinds of literal (guardText()). The first kind is a
-   *      literal that is compared with the act function name v_fn: the right side of v_fn = or v_fn <>, an item of
-   *      v_fn in (...), or a when arm of case v_fn. The second kind is the message of a raise. These literals hold the names of
-   *      act functions. A comparison and a message call nothing. The walk reads each other literal of god_acts_guard. The walk
-   *      also asserts two things about the body without its literals. It holds no word execute, no DO block, no *_to_xml, no
-   *      ts_stat and no ts_rewrite. It names no function or view that the walk reads, other than god_acts_guard. Thus no
-   *      skipped literal can go to a function or a DO block that runs it. An edit that adds such a route makes the walk fail.
-   *      An overload of god_acts_guard in another schema or with other arguments gets no exception (reviews of 14f4e19d2, H-1,
-   *      and of d0c3d8b77, H-1).
+   *      literal that is compared with the act function name v_fn or with the act's operation (old.operation, new.operation):
+   *      the right side of s = or s <>, an item of s in (...), or a when arm of case s. The second kind is the message of a
+   *      raise. These literals hold the names of act functions and operations. A comparison and a message call nothing. The walk reads each other literal and the code of
+   *      god_acts_guard as in each other body, so it follows each function that the guard calls (such as is_service_user).
+   *      The walk also asserts two things about the body without its literals. It holds no word execute, no DO block, no
+   *      *_to_xml, no ts_stat and no ts_rewrite. It uses v_fn only in its declaration from current_setting and in a
+   *      comparison, and the operation only in a comparison. Thus no skipped literal can go to a DO block, or through v_fn or
+   *      the operation to a function, that runs it. An edit that
+   *      adds such a route makes the walk fail. An overload of god_acts_guard in another schema or with other arguments gets
+   *      no exception (reviews of 14f4e19d2, H-1, and of d0c3d8b77, H-1).
    *  What the walk does not do:
    *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
    *    No static walk can follow such a name.
@@ -257,7 +262,7 @@ describe("no builder reads provider_keys (source check)", () => {
    *    walks each such text from the catalog (implicitTexts()). It also lists the routes that have no text. */
   async function walker(db: Db): Promise<Walk> {
     // defs: each name with the bodies of all functions and views of that name. follows: the same without the body of
-    // public.god_acts_guard(), which the walk follows only without its literals (guard).
+    // public.god_acts_guard(), which the walk follows without its skipped literals (guard, guardText()).
     const defs = new Map<string, string>(); const follows = new Map<string, string>(); let guard = "";
     const add = (m: Map<string, string>, name: string, body: string) => { const old = m.get(name); m.set(name, old === undefined ? body : `${old}\n${body}`); };
     // Each name is in lower case by toLowerCase, as the lexed bodies are. SQL lower() can leave a non-ASCII letter as it is.
@@ -271,13 +276,17 @@ describe("no builder reads provider_keys (source check)", () => {
       if (r.guard) guard = r.body; else add(follows, name, r.body);
     }
     /** The lexed body of public.god_acts_guard() as the walk follows it. Its code (the body without its literals) must hold no
-     *  sink that runs a text and name no function or view of defs other than god_acts_guard. Then the walk skips only a
-     *  literal that is compared with v_fn or that is the message of a raise (skippedInGuard()). It keeps each other literal. */
+     *  sink that runs a text. Each SUBJECT must be used only in a comparison (s =, s <>, s !=, s in (...), case s). v_fn can
+     *  also have its declaration from current_setting. Thus a skipped literal cannot go through v_fn or the operation to a
+     *  function that runs it. Then the walk skips only a literal that is compared with a SUBJECT or that is the message of a
+     *  raise (skippedInGuard()). It keeps each other literal and the code, and follows each name in them as in each other body. */
     const guardText = (lexed: string): string => {
       const { code } = splitLexed(lexed);
       expect(code.match(/\bexecute\b|\bdo\b|\w*_to_xml\w*|\bts_stat\b|\bts_rewrite\b/g), "god_acts_guard holds a sink that runs a text").toBeNull();
-      expect([...names(code)].filter((w) => w.toLowerCase() !== "god_acts_guard" && defs.has(w.toLowerCase())),
-        "god_acts_guard names a function or view").toEqual([]);
+      const uses = code.replace(/\bv_fn\s+text\s*:=\s*coalesce\(\s*current_setting\(\s*''\s*,\s*true\s*\)\s*,\s*''\s*\)\s*;/g, " ");
+      const other = [...uses.matchAll(new RegExp(SUBJECT, "g"))].filter((m) =>
+        !/\bcase\s+$/.test(uses.slice(0, m.index)) && !/^\s*(?:=|<>|!=|in\s*\()/.test(uses.slice(m.index + m[0].length)));
+      expect(other.map((m) => m[0]), "god_acts_guard uses v_fn or the operation other than in its declaration or a comparison").toEqual([]);
       return mapLiterals(lexed, (literal, before) => (skippedInGuard(before) ? "''" : literal));
     };
     const byTable = async (sql: string, lower: boolean) => {
@@ -939,16 +948,22 @@ describe("no builder reads provider_keys (source check)", () => {
       await clean.db.exec("rollback");
     }
   });
-  it("the walk fails when god_acts_guard holds a sink or names a function; it skips only a compared literal or a raise message, and only while the guard has neither", async () => {
+  it("the walk fails when god_acts_guard holds a sink or uses v_fn or the operation other than in a comparison; it skips only a literal compared with them or a raise message and follows each name in the guard", async () => {
     const helpers = `create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
-      create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;`;
+      create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;
+      create function probe_helper() returns boolean language sql as $$ select probe_leak() > 0 $$;`;
+    const FN = "declare v_fn text := coalesce(current_setting('cyberos.god_act_fn', true), '');";
     const cases: Array<[string, string, RegExp]> = [
       ["execute of a literal", "begin execute 'select 1';", /holds a sink/],
       ["query_to_xml", "begin perform query_to_xml('select 1', true, false, '');", /holds a sink/],
       ["ts_stat", "begin perform ts_stat('select 1');", /holds a sink/],
-      // review of 14f4e19d2, H-1: P1 gives a literal to a helper that runs it; P2 runs a variable with the name function
-      ["P1: a helper that runs the literal", "begin perform probe_run('select probe_leak()');", /names a function or view/],
+      // review of 14f4e19d2, H-1: P2 runs a variable with the name function
       ["P2: execute of a variable named function", "declare function text := 'select probe_leak()'; begin execute function;", /holds a sink/],
+      // a compared literal that goes through v_fn or the operation to a helper that runs it, and a v_fn that gets a literal
+      ["v_fn given to a helper", `${FN} begin if v_fn = 'select probe_leak()' then perform probe_run(v_fn); end if;`, /uses v_fn or the operation other than/],
+      ["v_fn assigned", "declare v_fn text; begin v_fn := 'select probe_leak()'; if v_fn = 'x' then null; end if;", /uses v_fn or the operation other than/],
+      ["the operation given to a helper", "begin if old.operation = 'select probe_leak()' then perform probe_run(old.operation); end if;",
+        /uses v_fn or the operation other than/],
       // review of d0c3d8b77, H-1: a DO block runs its dollar string
       ["DO block", "begin do $x$ begin perform probe_leak(); end $x$;", /holds a sink/],
     ];
@@ -962,14 +977,18 @@ describe("no builder reads provider_keys (source check)", () => {
       }
     }
     // Review of d0c3d8b77, H-1: the walk skips only a literal that is compared with v_fn or that is the message of a raise. It
-    // reads each other literal of god_acts_guard. Each body here has no sink and names no function, and its literal reaches
-    // probe_leak. The comparison with old.operation and the argument of a call are not skipped. A when arm of a case that is in a
-    // case v_fn is not skipped.
+    // reads each other literal of god_acts_guard and follows each name in its code. Each body here has no sink and reaches
+    // probe_leak. A comparison with another column (old.state) and the argument of a call are not skipped. A when arm of a case
+    // that is in a case v_fn is not skipped. P1 (review of 14f4e19d2, H-1) gives a literal to a helper that runs it. The last two call a
+    // reader, directly and through a helper (merge of T-GOD02-05: the guard calls is_service_user).
     const walked = [
       "begin perform length('select probe_leak()');",
-      "begin if old.operation = 'select probe_leak()' then null; end if;",
-      "declare v_fn text; begin if v_fn = 'x' and length('select probe_leak()') > 0 then null; end if;",
-      "declare v_fn text; v_ok boolean; begin v_ok := case v_fn when 'a' then case old.operation when 'select probe_leak()' then true end end;",
+      "begin if old.state = 'select probe_leak()' then null; end if;",
+      `${FN} begin if v_fn = 'x' and length('select probe_leak()') > 0 then null; end if;`,
+      `${FN} v_ok boolean; begin v_ok := case v_fn when 'a' then case old.state when 'select probe_leak()' then true end end;`,
+      "begin perform probe_run('select probe_leak()');",
+      "begin perform probe_leak();",
+      "begin if probe_helper() then null; end if;",
     ];
     for (const body of walked) {
       await clean.db.exec("begin");
@@ -979,6 +998,16 @@ describe("no builder reads provider_keys (source check)", () => {
       } finally {
         await clean.db.exec("rollback");
       }
+    }
+    // The real guard with one more line that calls a helper that reads provider_keys: the walk reaches the reader.
+    await clean.db.exec("begin");
+    try {
+      const def = (await clean.db.query<{ d: string }>(`select pg_get_functiondef('public.god_acts_guard()'::regprocedure) as d`)).rows[0].d;
+      expect(def).toMatch(/\nbegin\n/);
+      await clean.db.exec(`${helpers} ${def.replace(/\nbegin\n/, "\nbegin\n  if probe_helper() then null; end if;\n")}`);
+      expect(readers(await reachable(clean.db, ["god_acts_guard"]))).toContain("probe_leak");
+    } finally {
+      await clean.db.exec("rollback");
     }
     // P9: an overload of god_acts_guard in another schema gets no exception. The walk reads its literal and reaches probe_leak.
     await clean.db.exec("begin");
