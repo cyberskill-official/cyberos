@@ -146,9 +146,11 @@ describe("lists stated in a function's body equal the app's lists (sm2 C-6)", ()
   const KEY_ACTION_FUNCTIONS = ["save_provider_key", "remove_provider_key", "set_member_keys"];
   const keyReasons = (text = snapshot) => sorted(KEY_ACTION_FUNCTIONS.flatMap((f) => [...fnBody(f, text).matchAll(/'reason', '([a-z_:]+)'/g)].map((m) => m[1]))
     .filter((r) => !r.startsWith("core:")));
-  /** The codes keys.ts answers by itself, with no database function: key_unavailable when no key-encryption key is configured
-   *  (REQ-KEY-07, ADR-010 point 2), and key_invalid, the stored state a request meets (inference_jobs_refusal_reason_check). */
-  const APP_SIDE_KEY_REFUSALS = ["key_invalid", "key_unavailable"];
+  /** The KEY_REFUSALS codes that no key action function answers (review round 1, L-e). keys.ts answers key_unavailable by itself
+   *  when no key-encryption key is configured (REQ-KEY-07, ADR-010 point 2). key_invalid is not a key action's answer: the send's
+   *  key read (decryptForSend) answers it for a slot in the stored state invalid, and a request ends refused with it
+   *  (inference_jobs_refusal_reason_check). */
+  const APP_SIDE_KEY_REFUSALS = ["key_unavailable"]; const SEND_SIDE_KEY_REFUSALS = ["key_invalid"];
 
   it("IN_FLIGHT_STATUSES equals each status list of inference_jobs_one_in_flight", () => {
     const lists = inFlight();
@@ -161,10 +163,12 @@ describe("lists stated in a function's body equal the app's lists (sm2 C-6)", ()
   it("SLOT_STATES equals the states provider_key_slot answers", () => {
     expect(slotStates()).toEqual(sorted(SLOT_STATES));
   });
-  it("KEY_REFUSALS equals the key actions' own reasons plus the codes keys.ts answers by itself", () => {
+  it("KEY_REFUSALS equals the key actions' own reasons, plus the code keys.ts answers by itself and the code of the send's key read", () => {
     expect(keyReasons().length).toBeGreaterThan(0);
-    expect(keyReasons().every((r) => !APP_SIDE_KEY_REFUSALS.includes(r))).toBe(true);
-    expect(sorted([...keyReasons(), ...APP_SIDE_KEY_REFUSALS])).toEqual(sorted(KEY_REFUSALS));
+    expect(keyReasons().every((r) => !APP_SIDE_KEY_REFUSALS.includes(r) && !SEND_SIDE_KEY_REFUSALS.includes(r))).toBe(true);
+    expect(sorted([...keyReasons(), ...APP_SIDE_KEY_REFUSALS, ...SEND_SIDE_KEY_REFUSALS])).toEqual(sorted(KEY_REFUSALS));
+    // key_invalid is a reason a refused request ends with, and the code the send's key read answers (KeyForSend)
+    expect(snapshot).toMatch(/inference_jobs_refusal_reason_check CHECK \(\(refusal_reason = ANY \(ARRAY\[[^\]]*'key_invalid'::text/);
   });
   it("a seeded drift is seen by each reader, and a missing form is an error, not a pass", () => {
     expect(inFlight(snapshot.replace("status in ('queued', 'claimed') and exists", "status in ('queued', 'claimed', 'leased') and exists")).flat()).toContain("leased");
