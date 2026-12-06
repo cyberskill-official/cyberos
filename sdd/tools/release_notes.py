@@ -33,7 +33,7 @@ Read-only; standard library only (Python 3.10+). Paths come from sdd/sdd.toml th
 import argparse, hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sdd_config
+import sdd_config, records_grammar
 import release_names
 
 ROOT = sdd_config.ROOT
@@ -172,9 +172,9 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
 
     closed = []
     for rid in added_dec:
-        closed += [(k, rid) for k in re.findall(r"resolves:([A-Za-z0-9_.-]+[A-Za-z0-9])", dec_b[rid][1])]
+        closed += [(m.group(2), rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(dec_b[rid][1]) if m.group(1) == "resolves"]
     for rid in added_prg:
-        closed += [(k, rid) for k in re.findall(r"resolves:([A-Za-z0-9_.-]+[A-Za-z0-9])", prg_b[rid][1])]
+        closed += [(m.group(2), rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(prg_b[rid][1]) if m.group(1) == "resolves"]
 
     migs = []
     if MIGRATIONS:
@@ -252,9 +252,9 @@ def sort_key(i):
 def gate_subject(dec_id):
     rows = table_rows(read_at(None, DECISIONS), "DEC")
     if dec_id not in rows: raise SystemExit(f"{dec_id} is not in {DECISIONS}")
-    m = re.search(r"gate:[12]\s+verdict:\w+\s+subject:([0-9a-f]{7,40})", rows[dec_id][1])
+    m = records_grammar.GATE_VERDICT.search(rows[dec_id][1])
     if not m: raise SystemExit(f"{dec_id} carries no `gate:N verdict:… subject:<commit>` tokens")
-    return m.group(1)
+    return m.group(3)
 
 
 def main(argv=None):

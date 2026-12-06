@@ -37,7 +37,9 @@ T0 = "2099-01-01 10:0{} +0700"   # fixture rows sit after the scaffold's own row
 
 
 def tool(name, root, *args, tools_dir=HERE):
-    env = {k: v for k, v in os.environ.items() if k != "SDD_ROOT"}
+    # a scaffold is a local run, also when these tests run in the gate: GitHub's variables would make status.py judge it as
+    # a run outside the gate's checkout and read the kit at the gate's base branch (T-GOD02-07, CI of PR #650)
+    env = {k: v for k, v in os.environ.items() if k != "SDD_ROOT" and not k.startswith("GITHUB_")}
     if root is not None: env["SDD_ROOT"] = str(root)
     r = subprocess.run([sys.executable, "-B", str(tools_dir / name), *args], env=env, capture_output=True, text=True, timeout=120)
     return r.returncode, r.stdout + r.stderr
@@ -51,7 +53,7 @@ class Kit(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sdd-kit-"))
         self.root, _ = sdd_init.init(self.tmp / "pilot", VALUES, out=QUIET)
-        git(self.root, "init", "-q")
+        git(self.root, "init", "-q", "-b", VALUES["branch"])   # the working branch it names, whatever git's default (a runner's is master)
         self.commit("sdd: scaffold")
 
     def tearDown(self):

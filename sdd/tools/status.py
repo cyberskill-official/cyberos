@@ -65,11 +65,12 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
         enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
-import datetime, hashlib, itertools, json, os, re, subprocess, sys, unicodedata
+import bisect, collections, datetime, difflib, hashlib, itertools, json, os, posixpath, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
 import sdd_config  # sdd/sdd.toml (KIT-01): project values required, kit layout defaults only
+import records_grammar  # the row tokens every records tool reads (REC-AUDIT-005 class 5)
 import archive_evidence  # stored test reports and their manifest (T-EVID01-02)
 
 ROOT = sdd_config.ROOT
@@ -110,7 +111,7 @@ def git(*args, raw=False, stdin=None):
 # Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
 # objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
 # Never persisted; a ref (HEAD) is resolved once per run, like the rest of the run's view of the repository.
-_objects, _oids = {}, {}
+_objects, _oids, _fallback = {}, {}, set()   # _fallback: specs exists() answered one by one, where False may be a git error
 FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
 def prefetch(specs):
     new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
@@ -127,7 +128,8 @@ def prefetch(specs):
             if m: _oids[s] = m[1]
 def exists(spec):
     prefetch([spec])
-    if spec not in _objects: _objects[spec] = git("cat-file", "-e", spec) is not None   # batch failed: ask one by one
+    if spec not in _objects:   # batch failed: ask one by one
+        _objects[spec] = git("cat-file", "-e", spec) is not None; _fallback.add(spec)
     return _objects[spec]
 
 def sha256(b): return hashlib.sha256(b).hexdigest()
@@ -164,14 +166,20 @@ def carry(c):
 def work_row(i, c): return after_cut(i) and not mark(c) and not carry(c)   # DEC-155 (b): a row the next session row closes
 def when(cell):
     """Row time from the leading 'YYYY-MM-DD HH:MM [+07]' of a time cell; None if unparsable."""
-    m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-]\d\d)(?::?(\d\d))?)?", cell)
+    m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-])(\d\d)(?::?(\d\d))?)?", cell)
     if not m: return None
     try:
         t = datetime.datetime.strptime(m.group(1) + " " + m.group(2), "%Y-%m-%d %H:%M")
-        off = int(m.group(3)) if m.group(3) else 7
-        return t.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=off, minutes=int(m.group(4) or 0) * (1 if off >= 0 else -1))))
+        # the sign is the zone's own, so "-00:30" and "-0030" are west of UTC (review round 17, M-1)
+        off = (datetime.timedelta(hours=int(m.group(4)), minutes=int(m.group(5) or 0)) * (-1 if m.group(3) == "-" else 1)
+               if m.group(3) else datetime.timedelta(hours=7))
+        return t.replace(tzinfo=datetime.timezone(off))
     except ValueError:
         return None
+# the fixed form of a GOD row's time cell (review round 16, L1): "YYYY-MM-DD HH:MM" and a zone directly after it, "+HH",
+# "+HHMM" or "+HH:MM" ("-" too), the hours 00 to 14 and the minutes 00 to 59, no digit or ":" directly after it; the form
+# AGENTS.md and the templates tell writers to use, date '+%Y-%m-%d %H:%M %z', prints "+0700" (review round 17, M-1)
+TIME_CELL = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} [+-](?:0[0-9]|1[0-4])(?::?[0-5][0-9])?(?![0-9:])")
 
 def rows(path, prefix, cells_expected):
     """(id, cells, rawline) for table rows beginning '| <prefix>-'. Cells split on unescaped pipes ('\\|' is a literal
@@ -191,19 +199,64 @@ def rows(path, prefix, cells_expected):
     return out
 
 if "--fetch" in ARGS: git("fetch", "-q", "origin")
+# A replayed push (review rounds 27 and 28): the run the replay of 8c starts for one push merged while the kit was off, on
+# a detached worktree of the push's last commit. It reads the kit as on (the push is judged as the gate would have judged
+# it with the kit on), replays nothing itself, so it cannot recurse, takes its time from SDD_CHECK_NOW for every clock
+# reading, and writes its failures as JSON to SDD_REPLAY_FAILS. It is one only when SDD_REPLAY_UNIT equals the nonce the
+# replaying run wrote into the event file at GITHUB_EVENT_PATH; any other value fails the run (L5). Named whenever set.
+REPLAY_UNIT, REPLAY_SET = False, os.environ.get("SDD_REPLAY_UNIT", "")
+if REPLAY_SET:
+    try: nonce_ = json.loads(Path(os.environ.get("GITHUB_EVENT_PATH", "")).read_text(encoding="utf-8")).get("sdd_replay_nonce")
+    except Exception: nonce_ = None
+    if len(REPLAY_SET) >= 32 and nonce_ == REPLAY_SET:
+        REPLAY_UNIT = True
+        warn("SDD_REPLAY_UNIT is set: this run is one replayed push of a span the kit was off, judged with the kit on, and it"
+             " replays nothing itself (REQ-KITOFF-04)")
+    else:
+        fail("SDD_REPLAY_UNIT is set, but not to the nonce of the event file at GITHUB_EVENT_PATH: only the replay of a span the"
+             " kit was off starts a replayed push; unset it (REQ-KITOFF-04)")
 NOW = datetime.datetime.now(datetime.timezone.utc)
+# the run's time for the GOD rows' upper date bound (review round 16, L2): the clock, or SDD_CHECK_NOW for the tests,
+# read only when it is a whole time cell in the fixed form, and named in the output whenever it is set to a non-empty
+# value (review rounds 17 and 18, L-1, L5)
+CHECK_NOW = NOW
+if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
+    warn(f"SDD_CHECK_NOW is set ({CHECK_NOW_SET[:30]!r}): the run's time for the GOD rows' upper date bound is not the clock")
+    if TIME_CELL.fullmatch(CHECK_NOW_SET) and (t_ := when(CHECK_NOW_SET)):
+        CHECK_NOW = t_
+    else:
+        fail(f"SDD_CHECK_NOW ({CHECK_NOW_SET[:30]!r}) is no time \"YYYY-MM-DD HH:MM +HH\" (\"+HHMM\" or \"+HH:MM\" too) and"
+             " nothing else: unset it to use the clock")
+if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads no wall clock
 
-# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
-# gate sets it), else the remote base branch of a pull-request run, else HEAD. review_evidence.kit_state decides it for
-# every check; any doubt is on. While off, --check says "kit off since <commit>" and passes without checking; a run
-# without --check, which a person starts, still reports everything.
+# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. kit_ref()
+# picks the ref. A replayed push comes first: it reads HEAD, the commit that it replays. SDD_KIT_REF comes next, and the
+# gate sets it. Next comes the remote base branch of a pull-request run.
+# Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
+# not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
+# is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). When the ref does not resolve,
+# a local run reads HEAD. A local run prints the ref that it read on one line.
+# review_evidence.kit_state makes the decision for every check. When there is any doubt, the kit is on. While the kit
+# is off, --check says "kit off since <commit>" and passes without checking. A run without --check still reports
+# everything, because a person starts it.
 import review_evidence
-KIT_REF = os.environ.get("SDD_KIT_REF") or (f"origin/{os.environ['GITHUB_BASE_REF']}" if os.environ.get("GITHUB_BASE_REF") else "HEAD")
+def kit_ref():
+    if REPLAY_UNIT: return "HEAD", None   # a replayed push reads the kit state of the commit it replays, as a push run does
+    if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
+    if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
+    branch = CFG["implementation"]["branch"]
+    if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None   # a push run checks what it pushed
+    if not branch: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
+    remote = f"refs/remotes/origin/{branch}"
+    if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
+    return "HEAD", f"kit state read at HEAD: {remote} does not resolve here (run git fetch origin {branch} to read the base branch as the gate does)"
+KIT_REF, kit_ref_note = kit_ref()
+if kit_ref_note: print(kit_ref_note)
 KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
 for n_ in kit_notes: print(n_)
 if KIT_OFF_SINCE:
     print(f"kit off since {KIT_OFF_SINCE} ([kit] off = true in sdd/sdd.toml on {KIT_REF})" + (": the check passes without checking" if CHECK else ""))
-    if CHECK: sys.exit(0)
+    if CHECK and not REPLAY_UNIT: sys.exit(0)
 
 # 1. Repository
 h("Repository")
@@ -234,9 +287,11 @@ if KIT_PIN["package"] and not sdd_config.kit_problems(KIT_PIN):
     for drift in sdd_config.scaffold_drift(CFG, ROOT): warn(drift)   # audit4-F132; sdd_init.py verify fails the same
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
-up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")   # shown; git is given UP_REF, fully qualified
+UP_REF = git("rev-parse", "--symbolic-full-name", "@{u}") if up else None   # a tag of the same short name never stands in (review round 4, H-2)
+if up and not UP_REF: up = None
 if up:
-    ab = (git("rev-list", "--left-right", "--count", f"HEAD...{up}") or "").split()
+    ab = (git("rev-list", "--left-right", "--count", f"HEAD...{UP_REF}") or "").split()
     if len(ab) == 2: print(f"upstream {up}: {ab[0]} unpushed, {ab[1]} behind ({'fetched now' if '--fetch' in ARGS else 'as of last fetch; use --fetch'})")
 else: print("upstream: none")
 dirty = git("status", "--porcelain")
@@ -286,7 +341,7 @@ for bl in CFG["custody"]["baselines"]:
         for k, pinned, recorded in pins:   # the record's own frontmatter could be edited together with the subject
             if pinned != recorded: fail(f"baseline {ver}: record says {k} {recorded[:16]}, sdd/sdd.toml pins {pinned[:16]} — STOP AND REPORT")
     else: fail(f"baseline {ver}: markers or frontmatter fields missing; STOP AND REPORT")
-    if tag: print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or "missing locally")[:8])
+    if tag: print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag if tag.startswith('refs/') else 'refs/tags/' + tag}^{{commit}}") or "missing locally")[:8])
 # DEC-155 (a), (d): records moved verbatim by records_archive.py, each file's SHA-256 in MANIFEST.md (custody like the
 # baselines). The PRG rows of the progress archives precede progress.md's, in manifest order, for every check and view
 # below; the dates of an archived standing change log count as the register's change log
@@ -336,19 +391,21 @@ if MANIFEST.is_file() or carried:
 h("Gate verdicts")
 verdicts = []
 for i, c, line in decs:
-    m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})", line)
+    m = records_grammar.GATE_VERDICT.search(line)   # one pattern with sdd_docs.py
     if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16], line)); continue
     m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)   # em dash or hyphen (CO-01)
     if m:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))
 if not verdicts: print("none recorded")
+# the Gate 1 verdict words that approve, declared in records_grammar.py: an exact word, never a prefix ("approval" approves nothing)
+GATE1_APPROVED = records_grammar.GATE1_APPROVED
 for i, g, v, sha, t, _ in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t})")
-approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v.startswith("appr") and sha != "?"]
+approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_APPROVED and sha != "?"]
 authorized = {}  # package id -> source
 for i, g, v, sha, t, line in verdicts:
     m = re.search(r"scope:([A-Za-z0-9,_-]+)", line)
-    if m and g == "1" and v.startswith("appr"):
+    if m and g == "1" and v in GATE1_APPROVED:
         for p in m.group(1).split(","): authorized.setdefault(p.strip(), i)
 
 # 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
@@ -439,7 +496,7 @@ else: warn("sdd/tasks/tasks.md missing — no task board")
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
 h("Open items (pending: not yet resolves:)")
 state, opened, ever_resolved = {}, {}, set()
-TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+TOKEN = records_grammar.OPEN_ITEM_TOKEN   # the open-item grammar of records_grammar.py, shared with the other records tools
 # REC-AUDIT-005 tools-ci-1#3: both logs replayed in row-time order (an unreadable time last, as NOW; ties keep decisions
 # then progress, file order), the one order the open-items list, the standing-register check and 9e all read
 IN_TIME = [r for *_, r in sorted(((when(c[1]) or NOW), n_, (i, c, line)) for n_, (i, c, line) in enumerate(decs + prg))]
@@ -540,7 +597,7 @@ STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up n
 for i, c, line in prg:
     if carry(c): continue   # records_archive.py's carry row: its notes list open ids, not prose (DEC-155 (a))
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
-    opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
+    opens = any(m.group(1) == "pending" for m in TOKEN.finditer(line))   # section 8's grammar: "no-pending:x" opens nothing
     strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
     if strong or (caveat and not opens and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
@@ -558,6 +615,7 @@ print(f"  designated approver: {ROLES['approver'] or '(not set)'}; evidence revi
 print(f"  GOD role holders: {', '.join(ROLES['god']) or 'none'}")
 print(f"  approvers (GitHub): {', '.join(REVIEW['approvers']) or 'any account other than the author'}; "
       f"exempt from approval: {', '.join(REVIEW['approval_optional_authors']) or 'nobody'}")
+print(f"  agent sessions' GitHub account: {ROLES['agent_account'] or '(not set)'}")   # C-37 v0.11; checked by check_values
 for n_ in CFG_NOTES: print("  note:", n_)
 for f_ in ROLES["former"]: print(f"  former {f_['role']}: {f_['name']} (until {f_['until']})")
 def held_by(role, cell, t):
@@ -578,16 +636,1189 @@ if ROLES["approver"].strip():
 # 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34) — and must be
 # recorded by a holder named in roles.god.
 h("GOD overrides recorded (override:<rule>)")
+# What counts as an override (T-GOD02-07 review round 3, L-3): on a decision row every `override:`, in any case and
+# whatever precedes it (`Override:C-12` and `re-override:C-12` are overrides too); on a progress row `override:` in any
+# case directly followed by a rule id, or followed by spaces or quotes and a constitution rule (`override: C-12`,
+# "override: `C-12`", review round 4), since archived progress rows mention the token in prose (PRG-086, PRG-089,
+# PRG-134, PRG-561: "`override:` token", "record_override: a"). The rule id: after override: and any spaces or quotes,
+# a trailing full stop not part of it.
+OVERRIDE = re.compile(r"override:", re.I)
+OVERRIDE_RULE = re.compile(r"[\s`'\"]*([A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9]))*)")
+OVERRIDE_PRG = re.compile(r"override:(?=[A-Za-z0-9]|[\s`'\"]*C-\d)", re.I)
+def overrides(i, line):
+    """The rule ids (or "?" when none follows) of the overrides row `i` records."""
+    return [(r.group(1) if (r := OVERRIDE_RULE.match(line, m.end())) else "?")
+            for m in (OVERRIDE if i.startswith("DEC") else OVERRIDE_PRG).finditer(line)]
 ovs = []
 for i, c, line in decs + prg:
-    for m in re.finditer(r"override:(C-\d+[A-Za-z0-9-]*)", line):
+    for rule in overrides(i, line):
         sub = re.search(r"subject:([0-9a-f]{7,64})", line)
-        ovs.append((i, m.group(1), sub.group(1)[:12] if sub else "?", c[1][:16]))
-        by = c[3] if i.startswith("DEC") else c[4]
+        ovs.append((i, rule, sub.group(1)[:12] if sub else "?", c[1][:16]))
+        k_ = 3 if i.startswith("DEC") else 4
+        by = c[k_] if len(c) > k_ else ""   # a malformed row (failed above) names nobody
         if not held_by("god", by, when(c[1])):
-            fail(f"{i} records override:{m.group(1)} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
+            fail(f"{i} records override:{rule} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
+
+# 8c. GOD rows of this repository (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off. From the decision row
+# enforcement.god_risks_from_dec names on, a decision row carrying override: (as 8b reads it), a one-person-mode gate
+# verdict row included, states the risks: `risks:` and the statement, or the path and SHA-256 of the file holding it.
+#
+# The diff bound (review rounds 12 and 13, R1, M-1). The line rules below judge only the lines a change adds relative to
+# its base (see god_base() below): the merge ref's first parent in the gate's pull-request run, github.event.before in its
+# push run (HEAD for a tag's push, which adds no line), otherwise the merge-base with the working branch. When no ref of
+# the working branch shares a commit with HEAD there is no base: the whole decision log from the cut-over line counts as
+# added, and the progress rows dated at or after the cut-over row's time, or whose time cell does not parse, are judged
+# (the rows before it are history). The cut-over line is the first decision row numbered the cut-over or later, past the
+# last row when none is (the cut-over row not written yet).
+# - Once the base holds the key, every line of the decision log the base holds stays byte for byte, and every added line
+#   is blank or a row starting exactly "| DEC-<ASCII digits> |", numbered the cut-over or later, above every row before
+#   it in the file and every row after it that the change does not add, its number in the form DEC-{n:03d}. The log is
+#   append-only (the append-only rule, review rounds 14 and 15, AO, L-a): every added line, a blank one too, comes after
+#   the last line (not blank) the base holds; a blank line is empty or holds only spaces and tabs. From the cut-over
+#   line on an added row's time cell begins exactly "YYYY-MM-DD HH:MM" and a zone directly after it, "+HH", "+HHMM" or
+#   "+HH:MM" ("-" too; the hours 00 to 14, the minutes 00 to 59, no digit or ":" directly after it), the form date
+#   '+%Y-%m-%d %H:%M %z' prints (review rounds 14, 16 and 17, L-2, L1, M-1), and the row is dated no earlier than the
+#   latest time of any row before it in the file (review round 15, M-D) and no later than the run's time plus 24 hours
+#   (review round 16, L2; SDD_CHECK_NOW, a whole time cell in the same form, sets the run's time for the tests: any
+#   other value fails the run, and the run warns, naming it, whenever it is set to a non-empty value, review rounds 17
+#   and 18, L-1, L5). The pull-request run catches an out-of-order time only when it runs against the advanced base: a
+#   green check run before a later-dated row merged can still merge, and only the push run then fails; the ruleset
+#   setting "require branches to be up to date before merging" (or a merge queue) closes it (review round 17, L-4).
+#   While the base does not hold the key (the adopting change) the same holds for the added lines from the cut-over line
+#   on, every added line passes the line rules below (review round 13, L-4, L-6), and an added line before the cut-over
+#   line carrying override: fails (review round 15, L-c).
+# - Every judged line (an added decision line, a judged progress line) holds no whitespace but the space U+0020: a tab
+#   or any other character of Unicode category Zs, Zl or Zp fails (review round 16, M1; a blank line is not judged). It
+#   holds no character of Unicode category Cc (the ASCII controls and the C1 controls U+0080 to U+009F) and none of
+#   category Cf (U+200B, U+200F, a bidi override or isolate such as U+202E or U+2067; review rounds 14 and 15, M-1, M-B,
+#   L-b), no HTML ("<" followed by a letter, "/", "!" or "?"; "&" followed by "#" or a letter and ending with ";"), no
+#   Markdown link or image ("](", "!["), no backslash other than the "\|" cell escape. Every subject: on it directly
+#   followed by a word is followed by 7 to 64 lower-case hex digits and nothing else up to the next space, one trailing
+#   ".", ",", ";" or ")" aside (review rounds 13 and 14, L-1, M-2). A GOD line is a judged line on which OVERRIDE_SEEN
+#   (below) finds override:, in the line or its token view; it is written in printable ASCII only, U+0020 to U+007E
+#   (review round 16, M2 a). A run of 8 or more non-ASCII characters, in any judged line or its token view, fails with
+#   its own message (review rounds 16 and 17, L4, L-2). A GOD line holds at most one subject: token (subject: in any
+#   case directly followed by a word, L-4). In the line and in its token view a subject word is a word holding "subj" or
+#   "subject" in any case (review round 18, L4), 5 for s and 3 for e counting as the letter (review round 17, M-2, M-4);
+#   one directly followed by ":" and a character other than a space is the lower-case "subject", the written
+#   subject:<hex> token. A clause ends at ";", at a "|" other than the "\|" cell escape, or at a risks: token, whose
+#   text has its own rules: a subject word in a risks: text, up to the end of its cell, opens no judged span (review
+#   rounds 17 and 18, M-3, M-4, M2; ". " ends none, so "i.e.", "e.g.", "cf." or "no." does not). Every run of
+#   7 or more ASCII hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its
+#   clause: once another subject word stands in the clause every such run after it in the clause is judged, the written
+#   token's words too ("subject foo subject:<hex> bar <hex>" fails); with no other subject word before it in the clause,
+#   a run after the written token is judged only in the words directly after the token, up to the first word that does
+#   not begin with a hex run ("0x<hex>", "<hex>..<hex>", "<hex>/<hex>", "<hex>'s" and "<hex>-rebased" do; review round
+#   18, L3), since prose after the token states other digests (review round 17, M-5: "subject:<hex> abcdef0..." fails,
+#   while "subject:<hex> delivery-sha256:<hex>", as DEC-338, DEC-339, DEC-344 and DEC-356 write it, passes). A judged
+#   run is the written subject, a prefix of it or a string the written subject is a prefix of, case folded (review
+#   rounds 15 and 16, M-A, M2 b, L5): "the subject: package commit" passes, "subject: (<hex>)", "Subject: <HEX>",
+#   "subject, commit <hex>", "the subject, i.e. <hex>" or "subj. <hex>" naming another commit fails. Every override: on
+#   it is followed by a rule id of printable ASCII up to the next space, which is the rule 8b lists once one trailing
+#   ".", ",", ";" or ")" is taken off, so a list ("C-11,C-12", "C-11/C-12", "C-11(C-12)") fails (M-2). It shows no
+#   override: token a reader sees that is not written as one (R2): its token view (the line without "*", "_", "`", "~",
+#   "[" and "]", so no form of Markdown link joins a token, a shortcut reference "over[ride]:" included, M-3) is
+#   searched with OVERRIDE_SEEN, a pattern in which each letter of "override" is that ASCII letter in any case, an ASCII
+#   look-alike of it (0 for o; 1, l, "|", the "\|" cell escape or "!" for i; 3 for e; review rounds 17 and 18, M-2, H1)
+#   or any non-ASCII character, any run of non-ASCII characters may stand between them, then an optional run of non-word
+#   ASCII characters, then ":" or a non-ASCII character. Every match is ASCII "override:" followed by a rule id; the
+#   rule ids (printable ASCII up to the next space) and the subject: tokens of the matches equal those of the line as
+#   written. Non-ASCII text is allowed on a judged line that is no GOD line (a quoted answer in Vietnamese, a section
+#   sign, an em dash), short of a run of 8 or more non-ASCII characters (review round 18, L2).
+# - The progress log and every progress archive are read as bytes: a line break other than \n fails, as in the decision
+#   log, and their rows are judged as git splits them, on "\n" only (review round 13, H-1). A progress row the base does
+#   not hold carrying override: fails, whatever its time cell says (R3): the decision log is the GOD record; a progress
+#   row the base holds fails from the cut-over row's time on when it carries override: as 8b reads a progress row (L-3).
+#   An added line of the progress log is blank or a row starting exactly "| PRG-<ASCII digits> |" (M-3); a line of a
+#   progress archive the base does not hold is one the base's progress log holds (moved verbatim) or a line of the
+#   archive's fixed header (M-4).
+# - A row the base holds that ever carried override: or risks-of: is never edited or removed: its text is compared with
+#   its first appearance on the base's first-parent line (each commit, merges as their first-parent diff). A row the base
+#   does not hold yet is corrected freely before it is merged (AC-87, DEC-178); after the merge only a new row corrects it.
+#
+# The risks text (R4, rounds 9 to 13) is printable ASCII only, without a backslash or "%2F", and its first word is not
+# "tbd", "todo", "tba", "tbc" or "pending" in any case (review rounds 13 and 14, L-7, L-3). Every maximal run of exactly
+# 64 hex digits in it is a citation, bound to the nearest word before it with only non-word characters on the same line
+# and an optional SHA-256 label (sha[- ]?256, any case, "digest", "hash" or "checksum" directly after it part of it)
+# between them; the bound word must name a regular file (mode 100644 or 100755, never a symlink) committed there whose
+# SHA-256 is that run, else the row fails, naming the word, or the run when no word precedes it. A hex run shorter than
+# 64 is no citation, one of 128 (a SHA-512) is part of the statement, and any other run longer than 64 fails. A file
+# committed there that the text names, at the root or without an extension too, fails without its SHA-256. "](", "href="
+# or "src=" is a citation and fails. A word holding a "/" is a statement word only when it has at most three segments,
+# each made only of ASCII letters or digits ("and/or", "24/7", "2026/12/04"); any other is a citation bound to its file's
+# SHA-256. After a SHA-256 label, the first later word holding a decimal digit is the 64-hex run. A placeholder ("none",
+# "(n/a)", "TBD yet") is no statement, and a statement that cites no file holds at least five words of three or more
+# letters that are not placeholder or filler words (R5, L-3). Every risks: of a row is judged. A cited path is
+# normalised as git names it (./, repeated slashes and an inner .. resolved; one leading out of the repository names no
+# file). A cited file of a row the base holds is read as committed where the row first appeared on the base's
+# first-parent line (for a merged row, its merge commit, with merge or squash merging; with rebase merging, commit the
+# risks file with or before the row), so a later edit of the file does not break it; a cited file of any other row is
+# read at HEAD, which in the gate's pull-request run is the merge commit the row will first appear in. A row that lacks
+# the risks is corrected by a later decision row carrying `risks-of:DEC-<n>` and the risks (AC-87: a correction is a new
+# row).
+#
+# The base and the key's floor, every ref fully qualified (refs/remotes/origin/<b>, refs/heads/<b>), so a tag of the same
+# short name never stands in:
+# - in the gate's pull-request run (GITHUB_ACTIONS on its own checkout, at GITHUB_WORKSPACE or inside it, GITHUB_EVENT_NAME
+#   pull_request) the first parent of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its
+#   first-parent line, and GITHUB_BASE_REF must be the working branch the base's sdd.toml names, an unknown working
+#   branch failing too;
+# - in the gate's push run, github.event.before from the JSON at GITHUB_EVENT_PATH, which must be HEAD or on HEAD's
+#   first-parent line: a missing value, one that is not a full lower-case object id, or one off that line (a force
+#   push), fails (review round 13, M-1). An all-zero value is the branch's creation (review round 14): when the key is 0
+#   in HEAD's sdd.toml and no commit of HEAD's first-parent line, nor one reachable from refs/tags/* or refs/remotes/*
+#   (review round 15, M-C), set it above 0 the run warns and judges nothing, otherwise it fails; it never falls back to
+#   the merge-base. A tag's push (GITHUB_REF under refs/tags/) adds no line, and its base is HEAD;
+# - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
+#   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
+#   change whose sdd.toml names another branch fails (it is merged by an owner bypass and recorded by a decision row in an
+#   analyst session), and the base is found again from the base's value;
+# - when the base holds no readable sdd.toml, the working branch and the key are the change's own; a gate run fails when
+#   any commit base..HEAD sets god_risks_from_dec above 0 (adopt with 0 and set the key in a later pull request);
+#   otherwise it warns, so the adopting pull request (key 0 by default) passes; a local run warns;
+# - in every case the base lies on the first-parent line of refs/remotes/origin/<working> when that ref exists (the gate
+#   fails when it does not). When no ref of the working branch shares a commit with HEAD there is no base (above); a
+#   local run warns and the gate fails, and the key's floor is read from HEAD's own first-parent history.
+# The key's floor is read from the base's first-parent history: the earliest of its commits that sets god_risks_from_dec
+# above 0 fixes it, and a later 0, a higher value or another paths.decisions fails, so one edit of sdd.toml cannot switch
+# the check off; a branch sets the key only while its base has none (the adoption itself), and then its own value counts.
+# Known limits:
+# (1) the adopting change (the base does not hold the key yet) may still edit lines before the cut-over line: it is the
+#     change a code owner reviews (pending:sdd-gate-base-check); an added line there carrying override: fails (review
+#     round 15, L-c).
+# (2) the gate trusts the base branch's own history: a base branch made by a plain push outside the working branch is not
+#     checked, so a pull request into it is judged against whatever working branch and key floor its tip's sdd.toml and
+#     first-parent line give; when that tip holds no sdd.toml the change names the working branch, and a commit setting
+#     the key reachable only through the base's non-first parents is not read. The kit's own gate template (sdd/tools/
+#     templates/sdd-gate.yml) closes this with a base-branch check and pull_request types including edited, so a
+#     retarget re-runs it; this repository's .github/workflows/sdd-gate.yml lacks both today, an open item that needs a
+#     code owner's review.
+# (3) a cited path holding a character other than word characters, dots, hyphens and slashes (a ":" or a "+") together
+#     with a "/" fails as a citation, since the whole word is the citation and only its part after that character is
+#     bound to the digest; a digest written directly after a word ending in a hex digit (`x.md<hex>`) makes a longer hex
+#     run, which fails.
+# (4) a push carrying [skip ci] (or another of GitHub's skip markers) runs no gate, so the lines it adds become lines the
+#     base holds without being judged (review round 14, L-1).
+# (5) a push creating the branch fails when a commit of HEAD's first-parent line, or one reachable from refs/tags/* or
+#     refs/remotes/* in the gate's checkout, sets the key above 0 (review round 15, M-C); a working branch deleted and
+#     recreated at a commit before the adoption, with no such ref left holding the adoption, is judged as never adopted.
+#     Deleting the working branch is a ruleset matter: restrict deletions of it in the repository's rulesets.
+# (6) a hex run judged after a subject word holds a letter a to f (review round 16, L5), so an all-decimal commit
+#     prefix in prose ("the subject is 3141592") passes (review round 17, L-3, an open item).
+DEC_START = re.compile(r"\| DEC-([0-9]+) \|")   # a decision row's start, exactly, ASCII digits only (review rounds 10 and 11, H-1)
+PRG_START = re.compile(r"\| PRG-[0-9]+ \|")
+SEPARATORS = re.compile(r"(?:\r(?!\n)|[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")   # str.splitlines() breaks there, git does not; a CRLF is one LF (review rounds 11 and 15, L-4, L-e)
+# R2 (review round 12): the alphabet is free; the token detection is bounded, every non-ASCII character a wildcard, and
+# a letter's ASCII look-alikes count as the letter: o 0, i 1 l | !, e 3, s 5 (review round 17, M-2); "\|", the cell
+# escape GitHub shows as "|", counts as "|" (review round 18, H1)
+NON_ASCII_ = r"[^\x00-\x7f]"
+LOOK_ALIKE = {"o": "[o0]", "i": r"(?:[i1l!|]|\\\|)", "e": "[e3]", "s": "[s5]"}
+OVERRIDE_SEEN = re.compile("".join(f"(?:{LOOK_ALIKE.get(c, c)}|{NON_ASCII_}){NON_ASCII_}*" for c in "overrid")
+                           + f"(?:{LOOK_ALIKE['e']}|{NON_ASCII_})"
+                           + r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]*?" + f"(?::|{NON_ASCII_})", re.I)
+HTML_MARK = re.compile(r"<[A-Za-z/!?]|&[#A-Za-z][^\s&;]*;")
+SUBJECT_TOKEN = re.compile(r"subject:(\S*)")
+SUBJECT_HEX = re.compile(r"[0-9a-f]{7,64}")   # what 8b reads as a subject (review round 13, L-1)
+SUBJECT_WRITTEN = re.compile(r"subject:(\S+)")   # a subject written as one: the hex form is judged (review round 14, M-2)
+# M-A, M2 b (review rounds 15 and 16): a GOD line is printable ASCII, so "subject" is searched in any case; the hex runs
+# after it up to the end of its clause are judged. Round 17 (M-2, M-3, M-4): "subj" or "subject", the look-alikes
+# counting; a clause ends only at ";", at a "|" that is not the "\|" cell escape, or at a risks: token (the risks text
+# has its own rules)
+SUBJECT_SEEN = re.compile("".join(LOOK_ALIKE.get(c, c) for c in "subj") + "(?:" + "".join(LOOK_ALIKE.get(c, c) for c in "ect")
+                          + ")?", re.I)   # [s5]ubj(?:[e3]ct)?
+SUBJECT_CLAUSE_END = re.compile(r";|(?<!\\)\||(?<![\w-])risks:", re.I)   # not the quoted times' CLAUSE_END
+HEX_RUN = re.compile(r"[0-9A-Fa-f]{7,}")
+# a word that begins with a hex run, marks and "0x" before it aside (M-5; review round 18, L3: "0x<hex>", "<hex>..<hex>",
+# "<hex>/<hex>", "<hex>'s" and "<hex>-rebased" are hex words too)
+HEX_WORD = re.compile(r"[^0-9A-Za-z]*(?:0[xX])?[0-9A-Fa-f]{7,}.*")
+# a risks: text, to the end of its cell, as RISKS below reads it: a subject word in it opens no judged span (round 18, M2)
+RISKS_SPAN = re.compile(r"(?<![\w-])risks:[ \t]*(?:\\\||[^|])*", re.I)
+NON_ASCII_RUN = re.compile(r"[^\x00-\x7f]{8,}")   # review rounds 16 and 17, L4, L-2
+HEX_LETTER = re.compile(r"[A-Fa-f]")   # a hex run judged holds a letter a to f (review round 16, L5)
+ASCII_PRINTABLE = re.compile(r"[\x20-\x7e]*")   # what a GOD line is written in (review round 16, M2 a)
+SUBJECT_ANY = re.compile(r"subject:\S", re.I)   # a subject: token, in any case: directly followed by a word (review round 14, L-4)
+def hidden_char(text):
+    """The first character of `text` a reader may not see, or that may change what a terminal shows: Unicode category Cc
+    other than tab (the ASCII controls and the C1 controls U+0080 to U+009F, such as the CSI U+009B) or Cf (a format
+    character: U+200B, U+200F, a bidi override or isolate such as U+202E or U+2067); None when there is none (review
+    rounds 10, 14 and 15, M-1 c, M-1, M-B, L-b). The line rules and the risks text share it."""
+    return next((ch for ch in text if (k := unicodedata.category(ch)) == "Cf" or (k == "Cc" and ch != "\t")), None)
+def odd_space(text):
+    """The first whitespace character of `text` other than the space U+0020: a tab or any character of Unicode category
+    Zs (a no-break, thin, hair or ideographic space), Zl or Zp; None when there is none (review round 16, M1). A judged
+    line holds no whitespace but U+0020, so "up to the next space" is one character; a blank line is not judged."""
+    return next((ch for ch in text if ch != " " and (ch.isspace() or unicodedata.category(ch) in ("Zs", "Zl", "Zp"))), None)
+def hidden_name(ch):
+    return f"{'format' if unicodedata.category(ch) == 'Cf' else 'control'} character U+{ord(ch):04X}"
+NEXT_WORD = re.compile(r"\S*")
+WORD = re.compile(r"\S+")
+PRINTABLE = re.compile(r"[\x21-\x7e]*")
+def token_view(line):
+    """The line as a reader takes its tokens (R2 c): "*", "_", "`", "~", "[" and "]" removed, so neither emphasis nor any
+    form of Markdown link (inline, reference or shortcut reference, review round 13, M-3) joins or splits a token."""
+    return re.sub(r"[*_`~\[\]]", "", line)
+def subject_seen_problem(text, written):
+    """None when every subject word on a GOD line, printable ASCII (review rounds 15 to 17, M-A, M2 b, M-2 to M-5), shows
+    no subject but the written one `written` (None when the line writes none), else the reason. A subject word is a word
+    holding "subj" or "subject" in any case, an ASCII look-alike (5 for s, 3 for e) counting as its letter (round 18,
+    L4); one in a risks: text, up to the end of its cell, opens no judged span (M2). One directly followed by ":" and a
+    character other than a space is the lower-case "subject", the written subject:<hex> token. Every run of 7 or more
+    hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its clause (up to
+    the next ";", "|" other than the "\\|" cell escape, or risks: token), and must then be the written subject, a prefix
+    of it or a string the written subject is a prefix of, case folded (L5). Once another subject word stands in the
+    clause, every such run after it in the clause is judged, the written token's words too ("subject foo subject:<hex>
+    bar <hex>" fails); a run after the written token with no other subject word before it in the clause is judged only
+    in the words directly after the token, up to the first word that does not begin with a hex run (M-5, L3:
+    "subject:<hex> abcdef0..." fails, "subject:<hex> delivery-sha256:<hex>" passes). Linear in the line (L-5): the
+    clause ends are found once, the hex runs walked once, and a token's end and reach found once per word (H2)."""
+    ends = [c.start() for c in SUBJECT_CLAUSE_END.finditer(text)]
+    risks = [r.span() for r in RISKS_SPAN.finditer(text)]   # disjoint, in line order
+    marks = []   # (start, word, where its judged span begins, where it ends, the written token?), in line order
+    r, token_end, reach = 0, -1, -1
+    for m in SUBJECT_SEEN.finditer(text):
+        token = text[m.end():m.end() + 1] == ":" and text[m.end() + 1:m.end() + 2] not in ("", " ")
+        if token and m.group(0) != "subject":
+            return (f"holds {m.group(0) + ':'!r}, which a reader takes for subject: written in another form (another"
+                    " case or a look-alike letter): write subject:<hex>, in lower case")
+        while r < len(risks) and risks[r][1] <= m.start():
+            r += 1
+        if r < len(risks) and risks[r][0] <= m.start():   # in a risks: text, which its own rules judge (round 18, M2)
+            continue
+        k = bisect.bisect_left(ends, m.end())
+        clause = ends[k] if k < len(ends) else len(text)
+        if token:
+            # computed once per word (review round 18, H2): tokens sharing one word share its end and reach, and a token
+            # in a hex word before the last reach shares that reach, so no word is scanned twice
+            if m.end() >= token_end:
+                token_end = NEXT_WORD.match(text, m.end()).end()
+                if token_end > reach:
+                    reach = next((w.start() for w in WORD.finditer(text, token_end) if not HEX_WORD.fullmatch(w.group(0))),
+                                 len(text))
+            marks.append((m.start(), m.group(0), token_end, min(reach, clause), True))
+        else:
+            marks.append((m.start(), m.group(0), m.end(), clause, False))
+    # walked once: `plain` is the last other subject word passed, judging to its clause's end; `token` the last written
+    # token passed, judging only the hex words directly after it, when no other subject word precedes in the clause
+    i, plain, token = 0, None, None
+    for run in HEX_RUN.finditer(text):
+        while i < len(marks) and marks[i][0] < run.start():
+            if marks[i][4]: token = marks[i]
+            else: plain = marks[i]
+            i += 1
+        if plain and plain[2] <= run.start() < plain[3]: mark = plain
+        elif token and token[2] <= run.start() < token[3]: mark = token
+        else: continue
+        h = run.group(0).casefold()
+        if HEX_LETTER.search(h) and not (written and (written.startswith(h) or h.startswith(written))):
+            return (f"holds {mark[1]!r} followed in its clause by {run.group(0)[:16]!r}, which a reader takes for a"
+                    f" subject 8b does not list (the subject written is {written[:12] if written else 'none'}): a line"
+                    " carrying override: names one subject, as subject:<hex>")
+    return None
+def line_problem(line):
+    """None when a judged line of the GOD record shows every override: token as it is written, else the reason (R2)."""
+    if c := odd_space(line):   # review round 16, M1: the only whitespace is U+0020
+        return (f"holds {'a tab' if c == chr(9) else f'the whitespace character U+{ord(c):04X}'}: a judged line holds no"
+                " whitespace but the space U+0020 (a tab, a no-break space or any other Unicode space fails)")
+    if c := hidden_char(line):   # a terminal or viewer may not show it, or may let it reorder or rewrite what is shown (M-B)
+        return (f"holds the {hidden_name(c)}, which a reader may not see: a judged line holds no character of Unicode"
+                " category Cc (a tab fails as whitespace), and none of category Cf")
+    view = token_view(line)
+    # review rounds 16 and 17, L4, L-2: a run of 8 or more non-ASCII characters, in the line or its token view, fails on
+    # any judged line
+    if run := next((m.group(0) for t in (line, view) if (m := NON_ASCII_RUN.search(t))), None):
+        return (f"holds {short(run, 20)!r}, a run of non-ASCII characters a reader may take for override: (a judged line"
+                " holds no run of 8 or more non-ASCII characters)")
+    god = [m for t in (line, view) for m in OVERRIDE_SEEN.finditer(t)]
+    if god and not ASCII_PRINTABLE.fullmatch(line):   # review round 16, M2 a: a GOD line is printable ASCII
+        c = next(ch for ch in line if not " " <= ch <= "~")
+        m = next((m for m in god if not ASCII_PRINTABLE.fullmatch(m.group(0))), god[0])
+        return (f"holds {m.group(0)!r} and the non-ASCII character U+{ord(c):04X} ({c!r}): a line on which a reader sees"
+                " override: (a GOD line) is written in printable ASCII only, U+0020 to U+007E")
+    if m := HTML_MARK.search(line):
+        return f"holds HTML ({m.group(0)!r}...): a tag, comment or entity can hide an override: token"
+    if "](" in line or "![" in line:
+        return "holds a Markdown link or image (\"](\" or \"![\"), which can hide an override: token"
+    if "\\" in line.replace("\\|", ""):
+        return "holds a backslash other than the \\| cell escape"
+    subjects = SUBJECT_TOKEN.findall(line)
+    # review rounds 13 and 14, L-1, M-2: a subject: directly followed by a word is 7 to 64 lower-case hex digits, one
+    # trailing ".", ",", ";" or ")" aside
+    written_subjects = []
+    for w in SUBJECT_WRITTEN.findall(line):
+        w = w[:-1] if w[-1] in ".,;)" else w
+        if not SUBJECT_HEX.fullmatch(w):
+            return (f"holds subject:{w[:24]!r}, which is not 7 to 64 lower-case hex digits directly after the colon"
+                    " (the subject 8b lists)")
+        written_subjects.append(w)
+    if OVERRIDE.search(line) and len(SUBJECT_ANY.findall(line)) > 1:   # review round 14, L-4
+        return ("carries override: and holds more than one subject: token (subject: in any case directly followed by a word):"
+                " 8b lists one subject per row, so a GOD row names one")
+    if god:   # review rounds 15 and 16, M-A, M2 b: a GOD line shows one subject
+        for text in (line, view):
+            if why := subject_seen_problem(text, written_subjects[0] if written_subjects else None):
+                return why
+    written = []
+    for m in OVERRIDE.finditer(line):
+        rule = NEXT_WORD.match(line, m.end()).group(0)
+        if not rule or not PRINTABLE.fullmatch(rule):
+            return f"holds override: without a rule id of printable ASCII directly after it ({short(rule, 20)!r})"
+        # the written rule id is the one 8b lists, one trailing ".", ",", ";" or ")" aside (review round 13, M-2): a
+        # list ("C-11,C-12", "C-11/C-12", "C-11+C-12", "C-11(C-12)") would show the reader an override 8b does not list
+        cap = OVERRIDE_RULE.match(line, m.end())
+        if not cap or cap.group(1) != (rule[:-1] if rule[-1] in ".,;)" else rule):
+            return (f"holds override:{short(rule, 30)} but 8b lists the rule {cap.group(1) if cap else '?'!r}: write one"
+                    " override: token per rule, the rule id alone after the colon")
+        written.append(rule)
+    seen = []
+    for m in OVERRIDE_SEEN.finditer(view):
+        if m.group(0).casefold() != "override:":
+            return f"holds {m.group(0)!r}, which a reader takes for override: (other characters, a space or emphasis inside it)"
+        seen.append(NEXT_WORD.match(view, m.end()).group(0))
+    sv = tuple(sorted(SUBJECT_TOKEN.findall(view))); sw = tuple(sorted(subjects))
+    if collections.Counter((r, sw) for r in written) != collections.Counter((r, sv) for r in seen):
+        what = (f"subjects written {list(sw) or 'none'}, seen {list(sv) or 'none'}"   # review round 13, L-2
+                if sorted(written) == sorted(seen) else f"written {written or 'none'}, seen {seen or 'none'}")
+        return ("shows a reader other override: tokens than it holds as written (Markdown emphasis or code in a token, its"
+                f" rule id or its subject): {what}")
+    return None
+def text_log(path, *revs):
+    """Every listed commit's added and removed lines of `path`, oldest first (parents before children), merges as their
+    first-parent diff; binary attributes and textconv ignored (--text). `revs` lists the commits: ("--first-parent",
+    base) for the base's own line, a range otherwise. None when git cannot read it."""
+    return git("log", "--reverse", "--topo-order", "--diff-merges=first-parent", "--text", "--no-ext-diff", "--no-color",
+               "--no-textconv", "--unified=0", "--format=commit %H", "-p", *revs, "--", path)
+_tracked = {}
+def norm_path(rel_):
+    """A cited path as git names it: repeated slashes collapsed, ./ and inner .. resolved (review round 4, L-1)."""
+    p = posixpath.normpath(re.sub(r"/{2,}", "/", rel_)) if rel_ else rel_
+    return "" if p == "." else p
+def tracked(rel_, at="HEAD"):
+    """True when `rel_` (normalised) is a path repo_path accepts and a regular file of the tree of commit `at` (read once
+    per commit and run)."""
+    if at not in _tracked:   # regular files only (mode 100644 or 100755): a symlink or a submodule names no file (review round 10, L-6)
+        out = git("ls-tree", "-r", "-z", "--full-tree", at, raw=True)
+        entries = out.decode("utf-8", "surrogateescape").split("\0") if out is not None else []
+        _tracked[at] = {e.split("\t", 1)[1] for e in entries if "\t" in e and e.split(" ", 1)[0] in ("100644", "100755")}
+    rel_ = norm_path(rel_)
+    return bool(rel_) and bool(sdd_config.repo_path(rel_)) and rel_ in _tracked[at]
+def risk_bytes(rel_, at="HEAD"):
+    """The bytes of the risks file as committed at commit `at`, or None when it holds no such file: only committed blobs
+    are read, never the checkout, so no path through .. or a symlink reaches outside the repository (review round 3, L-2)."""
+    return git("cat-file", "blob", f"{at}:{norm_path(rel_)}", raw=True) if tracked(rel_, at) else None
+GOD_RISKS = CFG["enforcement"]["god_risks_from_dec"]
+RISKS = re.compile(r"(?<![\w-])risks:[ \t]*((?:\\\||[^|])*)", re.I)   # to the end of its cell; \| is a literal pipe
+RISKS_OF = re.compile(r"(?<![\w-])risks-of:(DEC-\d+)(?!\d)")   # a correction stating the risks of that GOD row
+WORD_ = r"`?((?:[\w.-]+/+)*[\w.-]*\w)`?"   # any word: a path when the commit holds that file, at the root or without an extension too (L-1)
+RISK_WORD = re.compile(r"(?<![\w./-])" + WORD_)
+# Every maximal run of exactly 64 hex digits is a citation (review round 9, M-1): it binds to the nearest word before it,
+# with only non-word characters on the same line and an optional SHA-256 label between them
+RISK_RUN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])")   # 64: a citation; 128: a SHA-512; else fails
+# a SHA-256 label: sha256, SHA-256 or SHA 256, any case, "digest", "hash" or "checksum" directly after it part of it
+# (review round 11, L-5 c)
+LABEL_ = r"sha[- ]?256(?:[^\w\n]*(?:digest|hash|checksum)(?!\w))?"
+RISK_BIND = re.compile(r"(?<![\w./-])" + WORD_ + r"[^\w\n]*(?:" + LABEL_ + r"[^\w\n]*)?$", re.I)
+RISK_LABEL_TAIL = re.compile(LABEL_ + r"[^\w\n]*$", re.I)   # a label bound alone names no file: the run is named instead
+# after a SHA-256 label the first later word holding a decimal digit is the run of exactly 64 hex digits (review round 12,
+# R4): a short, long, grouped or prefixed digest after a label fails, "SHA-256 hashes" or "sha256sum" is a statement
+RISK_LABEL = re.compile(LABEL_, re.I)
+RISK_DIGIT_WORD = re.compile(r"[0-9A-Za-z_]*[0-9][0-9A-Za-z_]*")
+RISK_LINK = re.compile(r"\]\(|href=|src=", re.I)   # a link is a citation (review round 12, R4)
+RISK_SLASH = re.compile(r"\S*/\S*")   # a word holding a "/": a citation or a statement word (review rounds 10 and 11, M-1 a, L-5 a)
+RISK_PLACEHOLDER = {"none", "n/a", "na", "n.a", "nil", "null", "tbd", "todo", "tba", "-", "x", "...", "\u2026", "no",
+                    "nothing", "not", "zero", "0", "see", "as"}   # review round 11, L-3 ("0", "see above", "as above" too)
+# words that may follow a placeholder and leave it one ("none yet", "TBD for now", "no known risks"; review rounds 10
+# and 11, L-1, L-3)
+RISK_FILLER = RISK_PLACEHOLDER | {"yet", "so", "far", "for", "now", "known", "identified", "found", "noted", "stated",
+                                  "given", "here", "at", "this", "time", "applicable", "risk", "risks", "to", "report",
+                                  "any", "whatsoever", "later", "above", "below"}
+def slash_citation(word):
+    """True when a word holding a "/" is a citation (review round 12, R4): it is a statement word ("and/or", "24/7",
+    "2026/12/04") only when it has at most three segments, each made only of ASCII letters or digits."""
+    segs = word.split("/")
+    return not (len(segs) <= 3 and all(re.fullmatch(r"[A-Za-z0-9]+", x) for x in segs))
+def statement_words(text):
+    """The words of a statement that count for its length (R5, L-3): three or more ASCII letters, no filler word."""
+    return [w for w in re.findall(r"[A-Za-z]{3,}", text) if w.casefold() not in RISK_FILLER]
+def risk_placeholder(text):
+    """True when `text`, its quotes and brackets taken off, is a placeholder word followed only by more of them (L-1)."""
+    words = [w.strip(".;,:!?*_") or w for w in re.sub(r"[\"'`()\[\]{}<>\u2018\u2019\u201c\u201d\u00ab\u00bb]", " ", text).casefold().split()]
+    return bool(words) and words[0] in RISK_PLACEHOLDER and all(w in RISK_FILLER for w in words[1:])
+def at_name(at): return "HEAD" if at == "HEAD" else f"commit {at[:12]}"
+def risk_file_problem(rel_, digest, at="HEAD"):
+    """None when `rel_` is a file committed at `at` whose SHA-256 is `digest`, else what is wrong."""
+    data = risk_bytes(rel_, at)
+    if data is None: return f"names {rel_} under risks:, which is not a file committed at {at_name(at)}"
+    if sha256(data) != digest.lower(): return f"names {rel_} under risks: with SHA-256 {digest[:16].lower()}…, but the file's is {sha256(data)[:16]}… at {at_name(at)}"
+    return None
+def risks_problem(line, at="HEAD"):
+    """None when the row states the risks as C-32 v0.11 asks, else what is wrong. A cited file is read as committed at
+    `at`, the commit where the row first appeared (review round 4, M-2). Every risks: of the row is judged by the same
+    rule (review round 10, L-2)."""
+    ms = list(RISKS.finditer(line))
+    if not ms: return "states no risks (risks: followed by the statement, or by the path and SHA-256 of the file holding it)"
+    for m in ms:
+        why = risks_text_problem(m.group(1).strip(), at)
+        if why: return why
+    return None
+def risks_text_problem(text, at="HEAD"):
+    """None when one risks text is a statement, or cites each file with its SHA-256, else what is wrong."""
+    if not re.search(r"\w", text) or text.strip(" .;,`*_").casefold() in RISK_PLACEHOLDER or risk_placeholder(text):
+        return f"has risks: with no statement after it ({short(text, 40)!r})"
+    if (fw := re.search(r"[A-Za-z0-9]+", text)) and fw.group(0).casefold() in ("tbd", "todo", "tba", "tbc", "pending"):   # review rounds 13 and 14, L-7, L-3
+        return f"has risks: whose first word is {fw.group(0)!r}, a placeholder: the risks are stated, not promised"
+    if cf := hidden_char(text):   # an invisible character inside a path or a digest hides what it cites (review rounds 10 and 15, M-1 c, M-B)
+        return f"holds the {hidden_name(cf)} (Unicode {unicodedata.category(cf)}) under risks:; remove it"
+    na = next((ch for ch in text if not " " <= ch <= "~"), None)
+    if na:   # a look-alike slash, digit or letter hides what it cites (review round 11, M-3)
+        return (f"holds U+{ord(na):04X} under risks:, which is not printable ASCII: a risks text is printable ASCII only,"
+                " so no look-alike character hides a path or a digest")
+    if "\\" in text or "%2f" in text.casefold():   # a path separator in disguise (M-3)
+        return "holds a backslash or \"%2F\" under risks:: a path is written with \"/\", and a risks text holds neither"
+    if lk := RISK_LINK.search(text):   # a link is a citation (review round 12, R4); the line rules refuse it as well
+        return (f"holds a link ({lk.group(0)!r}) under risks:, which is a citation: name the file and its SHA-256, without"
+                " link syntax")
+    # One rule for the file form and a statement alike (review round 9, M-1): every maximal run of exactly 64 hex digits
+    # is a citation, bound to the nearest word before it with only non-word characters on the same line and an optional
+    # SHA-256 label between them; the bound word must name a file committed at `at` whose SHA-256 is that run, so a
+    # missing, deleted or uncommitted file fails wherever it stands. A hex run shorter than 64 is no citation, one of 128
+    # (a SHA-512) is part of the statement, and any other run longer than 64 fails. A word naming a file committed there, not bound to a run, fails for want of its digest.
+    bound = set()
+    for r in RISK_RUN.finditer(text):
+        n = len(r.group(0))
+        if n == 128: continue   # a SHA-512: part of the statement
+        if n != 64:   # a digest glued to a word ending in a hex digit, or a longer key: fail closed (review round 9, M-1)
+            return (f"has a run of {n} hex digits under risks:, which is neither a SHA-256 nor a SHA-512; put a space or a"
+                    " label between a file and its SHA-256")
+        w = RISK_BIND.search(text, 0, r.start())
+        lab = RISK_LABEL_TAIL.search(text, 0, r.start())
+        if not w or (lab and w.start(1) >= lab.start()):
+            return f"gives the SHA-256 {r.group(0)[:16].lower()}… under risks: with no file named before it"
+        why = risk_file_problem(w.group(1), r.group(0), at)
+        if why: return why
+        bound.add((w.start(1), w.group(1)))
+    for lb in RISK_LABEL.finditer(text):   # review round 12, R4: the first later word holding a digit is the digest
+        nw = RISK_DIGIT_WORD.search(text, lb.end())
+        if nw and not re.fullmatch(r"[0-9a-fA-F]{64}", nw.group(0)):
+            return (f"has the label {lb.group(0)!r} under risks: and the first later word holding a digit ({short(nw.group(0), 20)!r})"
+                    " is not a run of exactly 64 hex digits")
+    for t in RISK_SLASH.finditer(text):   # a citing word names a file, with its SHA-256 (review rounds 10 to 12)
+        lead = re.match(r"[^\w./-]*", t.group(0)).end()
+        word = re.sub(r"[^\w/]+$", "", t.group(0)[lead:])   # a trailing "/" stays: a directory names no file
+        if (t.start() + lead, word) not in bound and slash_citation(word):
+            if word and not word.endswith("/") and tracked(word, at): return f"cites {word} under risks: without the file's SHA-256 directly after it"
+            return (f"cites {word or t.group(0)} under risks: (a word holding a \"/\" is a citation unless it has at most three"
+                    " segments of ASCII letters and digits) without binding it to the SHA-256 of a file committed there; name a"
+                    " file without its directory in a statement")
+    for p in RISK_WORD.finditer(text):
+        if p.start(1) not in {b for b, _ in bound} and tracked(p.group(1), at):
+            return f"cites {p.group(1)} under risks: without the file's SHA-256 directly after it"
+    if not bound and len(statement_words(text)) < 5:   # review round 12, R5 (L-3)
+        return (f"has risks: with no statement after it ({short(text, 40)!r}): a statement that cites no file holds at least"
+                " five words of three or more letters other than placeholder and filler words")
+    return None
+CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
+def working_name(v): return v or (default.split("/", 1)[1] if default and "/" in default else "")   # implementation.branch, else origin's default
+WK = working_name(CFG["implementation"]["branch"])
+# The gate's own run (review round 4, H-1): GitHub Actions on the checkout the workflow made, at GITHUB_WORKSPACE or in a
+# directory inside it (actions/checkout with path:, review round 6, L-3), so a fixture repository a test builds under CI
+# (another directory) is judged as a local run, and says so
+_ws = os.environ.get("GITHUB_WORKSPACE", "")
+_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+IN_CI = _actions and bool(_ws) and ROOT.resolve().is_relative_to(Path(_ws).resolve())
+CI_EVENT = os.environ.get("GITHUB_EVENT_NAME", "") if IN_CI else ""
+if _actions and not IN_CI:
+    warn(f"GITHUB_ACTIONS is true, but this repository ({ROOT}) is not at or inside GITHUB_WORKSPACE ({_ws or 'unset'}): it is"
+         " judged as a local run, not as the gate's, so GOD rows and enforcement.god_risks_from_dec are judged against the"
+         " merge-base with the working branch, not against the event's base (C-32 v0.11)")
+_first_parent = {}
+def on_first_parent(commit, ref):
+    """True when `commit` is the fully qualified `ref` or on its first-parent line, None when `ref` names no commit."""
+    if ref not in _first_parent:
+        tip = git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}")
+        line = git("rev-list", "--first-parent", tip) if tip else None
+        _first_parent[ref] = set(line.split()) if line is not None else None
+    return None if _first_parent[ref] is None else commit in _first_parent[ref]
+def branch_at(commit):
+    """implementation.branch as committed at `commit` ("" when unset), None when that commit holds no readable sdd.toml."""
+    blob = git("cat-file", "blob", f"{commit}:{CONFIG_REL}", raw=True) if CONFIG_REL and commit else None
+    if blob is None: return None
+    try: data = sdd_config._toml_reader()[0](blob.decode("utf-8"))
+    except Exception: return None
+    impl = data.get("implementation") if isinstance(data.get("implementation"), dict) else {}
+    v = impl.get("branch", "")
+    return v if isinstance(v, str) else ""
+def first_key_set(*revs):
+    """(value, commit, paths.decisions) of the earliest commit git log lists for `revs` whose sdd.toml sets
+    enforcement.god_risks_from_dec above 0, or None. Every version of the file is parsed, so no spelling of the key
+    escapes; a history git cannot read fails (it would hide the key)."""
+    if not CONFIG_REL: return None
+    listed = git("log", "--reverse", "--full-history", "--format=%H", *revs, "--", CONFIG_REL)
+    if listed is None:
+        fail(f"the history of {CONFIG_REL} could not be read: whether enforcement.god_risks_from_dec was ever set is unknown (C-32 v0.11)")
+        return None
+    commits = listed.split()
+    if not commits: return None
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, capture_output=True, timeout=60, env=ENV,
+                           input="".join(f"{c}:{CONFIG_REL}\n" for c in commits).encode())
+        out = r.stdout if r.returncode == 0 else None
+    except Exception:
+        out = None
+    blobs, at = [], 0
+    while out is not None and len(blobs) < len(commits):
+        nl = out.find(b"\n", at)
+        if nl < 0: break
+        head = out[at:nl].split()
+        if len(head) == 2 and head[1] == b"missing": blobs.append(None); at = nl + 1; continue   # deleted in that commit
+        if len(head) != 3 or head[1] != b"blob" or not head[2].isdigit(): break
+        size = int(head[2]); blobs.append(out[nl + 1:nl + 1 + size]); at = nl + 1 + size + 1
+    if len(blobs) != len(commits):
+        fail(f"the versions of {CONFIG_REL} could not be read ({len(blobs)} of {len(commits)}): whether enforcement.god_risks_from_dec"
+             " was ever set is unknown (C-32 v0.11)")
+    loads = sdd_config._toml_reader()[0]
+    for c, blob in zip(commits, blobs):
+        if blob is None: continue
+        try: data = loads(blob.decode("utf-8"))
+        except Exception:
+            # a version that does not parse sets the key when any line of it gives the key a value other than 0, in any
+            # table, the key bare or quoted, dotted or in an inline table; a value that does not read as an integer counts
+            # as 1 (fail closed, review rounds 8 and 9, L-4, L-2)
+            t = blob.decode("utf-8", "replace")
+            k = re.search(r"(?m)^[^#\n]*[\"']?god_risks_from_dec[\"']?\s*=\s*(?!0*\s*(?:[#,}]|$))(\S+)", t)
+            if k:
+                try: v = int(k[1].strip("'\"").rstrip(",}").strip("'\"").replace("_", ""), 0)
+                except ValueError: v = 1
+                d = re.search(r"(?m)^\s*decisions\s*=\s*[\"']([^\"'\n]*)[\"']", t)
+                return max(v, 1), c, d[1] if d else sdd_config.KIT_DEFAULTS["paths"]["decisions"]
+            continue
+        v = (data.get("enforcement") or {}).get("god_risks_from_dec") if isinstance(data.get("enforcement"), dict) else None
+        if type(v) is int and v > 0:
+            p = data.get("paths") if isinstance(data.get("paths"), dict) else {}
+            return v, c, p.get("decisions", sdd_config.KIT_DEFAULTS["paths"]["decisions"])
+    return None
+def wk_source(v, where):
+    """Where the working branch came from, for a message (review round 6, L-1)."""
+    return f"implementation.branch {where}" if v else f"origin's default, as implementation.branch {where} is unset"
+def merge_base_of(wk):
+    """The merge-base of HEAD with refs/remotes/origin/<wk>, else refs/heads/<wk> (fully qualified, so a tag or another
+    ref of that short name never stands in, review round 4, H-2); None when neither resolves."""
+    for ref in ((f"refs/remotes/origin/{wk}", f"refs/heads/{wk}") if wk else ()):
+        b = git("merge-base", ref, "HEAD")
+        if b: return b
+    return None
+def push_before():
+    """(github.event.before of the gate's push run, read from the JSON at GITHUB_EVENT_PATH, what is wrong with it): the
+    value None when it is absent (the file or the key, review round 13, M-1) or not a full lower-case object id (review
+    round 14, L-5)."""
+    try:
+        with open(os.environ.get("GITHUB_EVENT_PATH", ""), encoding="utf-8") as f: ev = json.load(f)
+    except Exception:
+        return None, "missing"
+    if not isinstance(ev, dict) or "before" not in ev: return None, "missing"
+    v = ev["before"]
+    if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", v): return v, None
+    return None, f"{short(repr(v), 50)}, not a full lower-case object id"
+def key_at(commit):
+    """enforcement.god_risks_from_dec as committed at `commit`: 0 when its sdd.toml or the key is absent (the kit's
+    default), None when the file does not parse or the value is not an integer (fail closed)."""
+    blob = git("cat-file", "blob", f"{commit}:{CONFIG_REL}", raw=True) if CONFIG_REL else None
+    if blob is None: return 0
+    try: data = sdd_config._toml_reader()[0](blob.decode("utf-8"))
+    except Exception: return None
+    enf = data.get("enforcement", {})
+    v = enf.get("god_risks_from_dec", 0) if isinstance(enf, dict) else None
+    return v if type(v) is int else None
+_kit_off_blob = {}
+KIT_TABLE_LINE = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?")
+def kit_off_text(text):
+    """True when a file that does not parse sets off = true in its [kit] table, as far as its lines show: a [kit] header,
+    then an off = true line before the next header; or kit.off = true, or kit = { ... off = true ... }, before any header."""
+    table = ""
+    for ln in text.split("\n"):
+        if ln.lstrip().startswith("#"): continue
+        if m := KIT_TABLE_LINE.fullmatch(ln):
+            table = m[1].strip("\"' "); continue
+        if table == "kit" and re.match(r"\s*[\"']?off[\"']?\s*=\s*true\b", ln): return True
+        if table == "" and (re.match(r"\s*[\"']?kit[\"']?\s*\.\s*[\"']?off[\"']?\s*=\s*true\b", ln)
+                            or re.match(r"\s*[\"']?kit[\"']?\s*=\s*\{[^}]*\boff\s*=\s*true\b", ln)): return True
+    return False
+KIT_UNKNOWN = "unknown"   # the kit's state at a commit whose sdd.toml git cannot read (review round 26, L-2)
+def kit_off_blob(oid):
+    """True when the sdd.toml blob `oid` sets the kit off, for the walk of kit_on_base: a file that parses is read by
+    sdd_config.kit_off ([kit] off = true), whatever other problem sdd_config finds in it (a problem never ends the span the
+    kit was off); a file that does not parse (not UTF-8, not TOML, outside the kit's TOML subset) counts as off when
+    kit_off_text finds off = true in its [kit] table (fail closed). Only KIT_REF is read as review_evidence.kit_state reads
+    it, where any doubt is on (review rounds 21 and 22, M-1, L-1). KIT_UNKNOWN when git cannot read the blob."""
+    if oid not in _kit_off_blob:
+        off, raw = False, git("cat-file", "blob", oid, raw=True)
+        if raw is None: return KIT_UNKNOWN   # a git error: never "on", never memoized (review round 26, L-2)
+        try:
+            text = raw.decode("utf-8")
+            sdd_config._toml_reader()[0](text)
+            parsed = True
+        except Exception:
+            parsed = False
+        if parsed:
+            import tempfile
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    p = Path(d) / "sdd.toml"; p.write_bytes(raw)
+                    off = sdd_config.kit_off(sdd_config.load(p)[0])
+            except Exception:
+                off = kit_off_text(text)
+        else:
+            off = kit_off_text(raw.decode("utf-8", "replace"))
+        _kit_off_blob[oid] = off
+    return _kit_off_blob[oid]
+def kit_off_at(c):
+    """The kit's state as committed at `c` for the walk: True off, False on, None when `c` holds no sdd.toml, KIT_UNKNOWN
+    when git cannot read its id or its blob (review round 26, L-2)."""
+    s = f"{c}:{CONFIG_REL}"
+    if not exists(s):
+        if s in _fallback:   # review round 27, L1: "missing" from the one-by-one fallback may be a git error: confirm it
+            ls = git("ls-tree", c, "--", CONFIG_REL)
+            if ls is None or ls: return KIT_UNKNOWN
+        return None   # no file: decided by the line (kit_line)
+    oid = _oids.get(s) or git("rev-parse", "--verify", "-q", s)
+    return kit_off_blob(oid) if oid else KIT_UNKNOWN
+_kit_line = {}
+def kit_line(base):
+    """(commits newest first, off states, the shallow boundary commits) of `base`'s first-parent line, None when git cannot
+    list it. A commit without the file takes the state of the nearest older commit holding it: it continues an off span,
+    never starts one; with none it is on (the kit not yet adopted) only when the line's real root is reached, never at a
+    shallow boundary, where what lies beyond is unknown (review rounds 22 and 24, L-2, M-1)."""
+    if base not in _kit_line:
+        line = git("rev-list", "--first-parent", base)
+        if line is None: return None
+        commits = line.split()
+        prefetch(f"{c}:{CONFIG_REL}" for c in commits)
+        state = [kit_off_at(c) for c in commits]
+        for c, v in zip(commits, state):   # review round 26, L-2: an unreadable state fails the check and counts as off
+            if v == KIT_UNKNOWN:
+                fail(f"the kit's state at commit {c[:12]} cannot be read (git cannot read its {CONFIG_REL}): the commits merged"
+                     " while the kit was off cannot be found, so they cannot be judged (REQ-KITOFF-04, C-32 v0.11)")
+        state = [True if v == KIT_UNKNOWN else v for v in state]
+        sf = git("rev-parse", "--git-path", "shallow")
+        try: shallow = set((ROOT / sf).read_text(encoding="utf-8").split()) if sf else set()
+        except OSError: shallow = set()
+        older = True if commits and commits[-1] in shallow else None
+        for k in range(len(state) - 1, -1, -1):
+            if state[k] is None: state[k] = bool(older)
+            else: older = state[k]
+        _kit_line[base] = (commits, state, shallow)
+    return _kit_line[base]
+def kit_on_base(base):
+    """(commit, None): `base` when the kit is on there, else the nearest commit of `base`'s first-parent line where it is
+    on; (None, why) when that line has none (review round 20, M-1: rows merged while the kit was off are judged when it is
+    turned on, REQ-KITOFF-04). A commit without sdd.toml takes the state of the nearest older commit of the line holding
+    one, on when there is none and the line's real root is reached (the kit not yet adopted), never at a shallow boundary,
+    where what lies beyond is unknown; so one that deletes it inside the span the kit was off does not end that span
+    (review rounds 21, 22 and 23, M-1, L-2)."""
+    if not CONFIG_REL: return base, None
+    if kit_off_at(base) is False: return base, None
+    line = kit_line(base)
+    if line is None: return None, "its first-parent line cannot be read"
+    commits, state, shallow = line
+    last = commits[-1] if commits else base
+    for c, v in zip(commits, state):
+        if not v: return c, None
+    if last in shallow:
+        if not any(exists(f"{c}:{CONFIG_REL}") for c in commits):   # review round 23, L-2
+            return None, (f"no fetched commit of its first-parent line holds {CONFIG_REL}, and the line ends at the shallow"
+                          f" boundary {last[:12]} (fetch the full history)")
+        return None, (f"its first-parent line ends at the shallow boundary {last[:12]} with the kit still off (fetch the full"
+                      " history)")
+    return None, f"the kit is off at {last[:12]}, where its first-parent line begins: it was off since the line began"
+GOD_CREATION = False   # a push run creating the working branch with the key off: nothing to judge (review round 14)
+def god_base():
+    """(commit, found, working branch, off_from) of the base GOD rows and the key are judged against (see 8c); commit None
+    when HEAD names no commit. Never a silent fallback (review round 4, M-1). off_from is None, or, when the kit is off at
+    the base, the nearest commit of the base's first-parent line with the kit on (kit_back): the commits merged while the
+    kit was off are then replayed as pushes (review rounds 23 and 24)."""
+    global GOD_CREATION
+    head = git("rev-parse", "--verify", "-q", "HEAD^{commit}")
+    if not head: return None, False, WK, None
+    shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
+    def kit_back(b):
+        # review rounds 20 and 24, M-1: whatever run kind computed the base, a base with the kit off already holds lines
+        # merged while it was off, which no run judged (--check passes without checking while off, REQ-KITOFF-02); the
+        # commits of its first-parent line since the key was set are replayed (REQ-KITOFF-04, review round 25): each with
+        # the kit off as its own push, each maximal run of consecutive commits with the kit on as one push, so a turn-on
+        # that no run saw at a tip (pushed or rebase-merged with the next turn-off) does not end the span
+        if not b: return b
+        on, why = kit_on_base(b)
+        if on is None:
+            state = (f"the kit is off ([kit] off = true in {CONFIG_REL})" if exists(f"{b}:{CONFIG_REL}") else
+                     f"the kit is not on (there is no {CONFIG_REL})")   # review round 23, L-2
+            fail(f"{state} at the base {b[:12]} that GOD rows and"
+                 f" enforcement.god_risks_from_dec are judged against, and no commit of its first-parent line has it on ({why}):"
+                 " the lines merged while it was off cannot be judged (REQ-KITOFF-04, C-32 v0.11)")
+            return b
+        if on != b:
+            print(f"the kit is off at the base {b[:12]} (judged against {on[:12]} and earlier): the commits of its first-parent"
+                  " line since enforcement.god_risks_from_dec was set are replayed, each with the kit off as its own push and"
+                  " each run of consecutive commits with the kit on as one push, as judged with the kit on (REQ-KITOFF-04)")
+        return on
+    base, found, reported = None, False, None
+    if CI_EVENT == "pull_request":   # the gate's merge ref: the base branch's tip is its first parent
+        parents = (git("rev-list", "--parents", "-n", "1", head) or "").split()[1:]
+        to = os.environ.get("GITHUB_BASE_REF", "")
+        if len(parents) != 2:
+            fail(f"a pull-request run (GITHUB_EVENT_NAME={CI_EVENT}) whose HEAD is not the gate's merge ref (a merge commit of"
+                 " the base branch's tip and the pull request): the base GOD rows and enforcement.god_risks_from_dec are judged"
+                 " against cannot be read (C-32 v0.11)")
+        else:
+            ok = on_first_parent(parents[0], f"refs/remotes/origin/{to}") if to else None
+            if ok is None:
+                reported = f"refs/remotes/origin/{to}"
+                fail(f"a pull-request run: refs/remotes/origin/{to or '<GITHUB_BASE_REF unset>'} names no commit, so the merge"
+                     " ref's first parent cannot be checked as the base branch's tip (fetch the full history; C-32 v0.11)")
+            elif not ok:
+                fail(f"a pull-request run: the merge ref's first parent {parents[0][:12]} is not refs/remotes/origin/{to} nor on its"
+                     " first-parent line, so it is not the base branch's tip (C-32 v0.11)")
+            base, found = parents[0], True
+    elif CI_EVENT == "push" and os.environ.get("GITHUB_REF", "").startswith("refs/tags/"):
+        base, found = head, True   # a release tag adds no line: its commit must lie on the working branch's line (below)
+    elif CI_EVENT == "push":   # a push to the working branch: the tip before it (review round 13, M-1)
+        before, bad = push_before()
+        line_ = git("rev-list", "--first-parent", head)
+        if before and re.fullmatch(r"0+", before):
+            # review round 14 (departure 2): an all-zero before is the branch's creation. With the key 0 at HEAD and no
+            # commit of HEAD's first-parent line setting it above 0 there is nothing to judge, so the run warns; otherwise
+            # it fails. Never the merge-base below: a creation push has no base to judge against. Review round 15 (M-C):
+            # a commit reachable from a tag or a remote-tracking ref that sets the key above 0 fails it too, so a working
+            # branch deleted and recreated at a commit before the adoption is seen while a ref still holds the adoption
+            set_ = first_key_set("--first-parent", head)
+            kept = None if set_ else first_key_set("--tags", "--remotes")
+            if key_at(head) == 0 and not set_ and not kept:
+                GOD_CREATION = True
+                warn("a push run creating the branch (github.event.before is all zero), with enforcement.god_risks_from_dec 0"
+                     " at HEAD and never set above 0 on its first-parent line: no GOD row is judged (C-32 v0.11)")
+            else:
+                fail("a push run creating the branch (github.event.before is all zero), but enforcement.god_risks_from_dec is"
+                     + (f" set to {set_[0]} by commit {set_[1][:12]} on HEAD's first-parent line" if set_ else
+                        f" set to {kept[0]} by commit {kept[1][:12]}, reachable from a tag or a remote-tracking ref (a working"
+                        " branch deleted and recreated)" if kept else " not 0 at HEAD")
+                     + ": a push that creates the branch has no previous tip, so the lines it adds cannot be judged (C-32 v0.11)")
+            return head, False, WK, None
+        if not before:
+            fail(f"a push run whose event names no previous tip (github.event.before is {bad} in GITHUB_EVENT_PATH"
+                 f" {os.environ.get('GITHUB_EVENT_PATH') or '(unset)'}): the lines the push adds cannot be judged (C-32 v0.11)")
+        elif line_ is None or before not in line_.split():
+            fail(f"a push run whose previous tip {before[:12]} (github.event.before) is not on HEAD's first-parent line (a"
+                 " force push, or a tip not fetched): the lines the push adds cannot be judged (C-32 v0.11)")
+        else:
+            base, found = before, True
+    if base is None:   # a local run (and any other CI event): the merge-base with the working branch
+        base = merge_base_of(WK)
+        found = bool(base)
+    # no base: HEAD's committed sdd.toml, never the working tree's alone; the base is never moved, so a project that adopted
+    # the kit while it was off reads its working branch there (review round 22, L-3)
+    wk, probe = WK, base or head
+    where = f"{'the base ' if base else 'HEAD '}{probe[:12]}"
+    raw = branch_at(probe)
+    at_base = working_name(raw) if raw is not None else None
+    source = (wk_source(raw, f"as committed at {where}") if raw is not None else
+              wk_source(CFG["implementation"]["branch"], "in this change's own sdd/sdd.toml"))
+    if raw is None and CONFIG_REL:
+        # the working branch and the key are the change's own; a gate run fails when a commit since the base sets the key
+        # above 0 (a change from a line that set it, or an adoption that sets it: adopt with 0 and set the key in a later
+        # pull request); otherwise it warns, so the adopting pull request (key 0 by default) passes; a local run warns
+        # (review rounds 6, 7 and 8, H-1, M-1)
+        set_in = first_key_set(f"{base}..{head}" if base else head)
+        if set_in:
+            (fail if CI_EVENT in ("pull_request", "push") else warn)(
+                f"{where} holds no readable {CONFIG_REL}, but commit {set_in[1][:12]} since it sets"
+                f" enforcement.god_risks_from_dec = {set_in[0]}: the working branch {WK or '(none)'} and the key, which GOD rows"
+                f" are judged by, are this change's own here ({source}), so a gate run cannot judge them; adopt with 0 and set"
+                " the key in a later pull request (review rounds 6, 7 and 8, H-1, M-1)")
+        else:
+            warn(f"{where} holds no readable {CONFIG_REL}: the working branch {WK or '(none)'} is taken from this change's own"
+                 f" configuration ({source}), and no commit since the base sets enforcement.god_risks_from_dec above 0 (the"
+                 " kit's adoption: the key is off by default, C-32 v0.11)")
+    if at_base is not None and at_base != WK:   # the working branch is read from the base, never from the change itself
+        fail(f"configuration: implementation.branch names {WK or '(none)'} here but {at_base or '(none)'} as committed at"
+             f" {where}: the working branch, whose history GOD rows and"
+             " enforcement.god_risks_from_dec are judged against, is read from that commit's sdd/sdd.toml, never from the"
+             " change's own (review round 4, H-1). A change of implementation.branch cannot pass its own check: it is"
+             " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
+        wk = at_base
+        if CI_EVENT not in ("pull_request", "push"):
+            base = merge_base_of(wk); found = bool(base)
+    if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
+        # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
+        # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does
+        # not re-run on a retarget in a workflow without the edited trigger, as this repository's today, so a new push
+        # re-runs it (review round 9, M-2)
+        fail(f"a pull-request run into {os.environ.get('GITHUB_BASE_REF', '') or '(GITHUB_BASE_REF unset)'}, but the working"
+             f" branch is {wk or '(none)'} ({source}): GOD rows and enforcement.god_risks_from_dec are judged only on a pull"
+             " request into the working branch (C-32 v0.11)")
+    if not base:
+        if wk:
+            (fail if IN_CI else warn)(f"neither refs/remotes/origin/{wk} nor refs/heads/{wk} shares a commit with HEAD: there is"
+                                      " no base, so the whole decision log from the cut-over line and the progress rows dated"
+                                      " at or after the cut-over row's time are judged as added, and the floor of"
+                                      " enforcement.god_risks_from_dec is read from HEAD's history (fetch the working branch;"
+                                      " C-32 v0.11)")
+        return head, False, wk, None
+    if wk:
+        ok = on_first_parent(base, f"refs/remotes/origin/{wk}")
+        if ok is None and IN_CI and reported != f"refs/remotes/origin/{wk}":
+            fail(f"refs/remotes/origin/{wk} names no commit in the gate's checkout: the base {base[:12]} cannot be checked against"
+                 " the working branch (fetch the full history; C-32 v0.11)")
+        elif ok is False:
+            (warn if shallow_ else fail)(
+                f"the base {base[:12]} that GOD rows and enforcement.god_risks_from_dec are judged against is not on the"
+                f" first-parent line of refs/remotes/origin/{wk}" + (" (shallow clone: not decided)" if shallow_ else
+                f": merge refs/remotes/origin/{wk} into this branch, or fetch it (C-32 v0.11)"))
+    off_from = kit_back(base) if not REPLAY_UNIT else None   # review round 23: the commits merged while the kit was off are replayed from here
+    return base, found, wk, (off_from if off_from and off_from != base else None)
+GOD_BASE, GOD_BASE_FOUND, GOD_WK, GOD_OFF_FROM = god_base()
+def god_key_history(base):
+    """first_key_set over `base`'s first-parent history. A side line's commits never count, so one that set a value and
+    took it back cannot move the floor (review round 3, H-2)."""
+    if not CONFIG_REL or not base: return None   # no commit yet: no history
+    return first_key_set("--first-parent", base)
+# the floor reads the history up to the unmoved base, so a key set while the kit was off stays set (review round 21, H-1)
+was_set = god_key_history(GOD_BASE)   # none: the branch adopts the key, its own value counts
+if was_set:
+    v0, c0, dec0 = was_set
+    if GOD_RISKS == 0 or GOD_RISKS > v0:
+        fail(f"configuration: enforcement.god_risks_from_dec = {GOD_RISKS}, but commit {c0[:12]} set it to {v0}: once set it is never"
+             f" switched off or moved later (C-32 v0.11, AC-87); DEC-{v0:03d} on stays checked")
+        GOD_RISKS = v0
+    if CFG["paths"]["decisions"] != dec0:
+        fail(f"configuration: paths.decisions is {CFG['paths']['decisions']}, but it was {dec0} when commit {c0[:12]} set"
+             " enforcement.god_risks_from_dec: the GOD record is not moved by a configuration edit (C-32 v0.11)")
+def special(line): return bool(OVERRIDE.search(line) or RISKS_OF.search(line))   # a GOD row, or the correction of one
+def row_id(line): return sdd_config.raw_cells(line)[0]
+def body(line): return line.split("|", 2)[2] if line.count("|") >= 2 else line   # the row without its id cell
+def replay(changes, seen):
+    """Fold the base's own first-parent changes [(commit, removed lines, added lines)] into seen {id: [(line, commit)]},
+    the texts each row from the cut-over on had there, first appearance first."""
+    for commit_, _, add in changes:
+        for ln in add:
+            id_ = row_id(ln)
+            if num(id_) >= GOD_RISKS and all(e[0] != ln for e in seen.get(id_, [])): seen.setdefault(id_, []).append((ln, commit_))
+def blank(ln): return not ln.strip(" \t")   # a blank line: empty, or spaces and tabs only (review round 15, L-a)
+def lf(t): return t.replace("\r\n", "\n")   # a CRLF is one LF, as git stores it with core.autocrlf (review round 11, L-4)
+def changes_of(hist):
+    """[(commit, removed decision lines, added decision lines)] of a text_log output, split on "\n" only."""
+    out, cur = [], None
+    for ln in lf(hist).split("\n"):
+        if ln.startswith("commit "): cur = (ln[7:], [], []); out.append(cur)
+        elif cur and ln.startswith("-| DEC-"): cur[1].append(ln[1:])
+        elif cur and ln.startswith("+| DEC-"): cur[2].append(ln[1:])
+    return out
+def added_lines(base_lines, lines):
+    """(the indices of `lines` a change adds to `base_lines`, [(base index, base line)] it changes or removes); every
+    index when there is no base (None)."""
+    if base_lines is None: return list(range(len(lines))), []
+    add, gone = [], []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base_lines, lines, autojunk=False).get_opcodes():
+        if op in ("replace", "insert"): add += range(j1, j2)
+        if op in ("replace", "delete"): gone += [(k, base_lines[k]) for k in range(i1, i2)]
+    return add, gone
+if GOD_RISKS and not GOD_CREATION:
+    h(f"GOD rows (from DEC-{GOD_RISKS:03d}: risks stated, added lines plain, never edited once on the base)")
+    rel_dec = DECISIONS.relative_to(ROOT).as_posix()
+    if git("rev-parse", "--is-shallow-repository") == "true":
+        warn(f"shallow clone: the first appearance of a GOD row is read only from the commits fetched (fetch the full history)")
+    # read as bytes, so a lone CR reaches the separator check (universal newlines would hide it; review round 10, L-5); a
+    # CRLF, as a checkout with core.autocrlf writes it, is one LF, as git stores it (review round 11, L-4)
+    raw = DECISIONS.read_bytes().decode("utf-8") if DECISIONS.is_file() else ""
+    if SEPARATORS.search(raw):
+        fail(f"{rel_dec} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
+             " rows are compared as git splits them, so remove it")
+    all_lines = lf(raw).split("\n")
+    rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
+    # the cut-over line: the first row numbered the cut-over or later; past the last row when none is (review round 12, R3)
+    cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
+    base_c = GOD_BASE if GOD_BASE_FOUND else None   # no base: nothing is held (review round 12, R1)
+    key_on_base = bool(base_c and was_set)
+    def blob_at(c, rel_):
+        """The text of `rel_` as commit `c` holds it ("" when it holds none), None when there is no commit."""
+        return lf(git("cat-file", "blob", f"{c}:{rel_}") or "") if c else None
+    def base_blob(rel_): return blob_at(base_c, rel_)
+    def dec_rules(base_lines, all_lines, GOD_RISKS, key_on_base, base_c):
+        """The line rules of the decision log for one change from `base_lines` (as commit `base_c` holds it; None: no base)
+        to `all_lines`, with the key GOD_RISKS and key_on_base saying whether the base held it: R1, the append-only rule,
+        the row form, numbering and time from the cut-over line, and the rules every added line meets. Run for this change
+        and, in a replayed push, for that push (review round 27)."""
+        rows_at = [(n, int(m[1]), m[1]) for n, ln in enumerate(all_lines) if (m := DEC_START.match(ln))]
+        cut_line = next((n for n, v, _ in rows_at if v >= GOD_RISKS), rows_at[-1][0] + 1 if rows_at else len(all_lines))
+        add, gone = added_lines(base_lines, all_lines)
+        if key_on_base:   # R1: once the base holds the key, every line it holds stays byte for byte
+            for k, ln in gone:
+                fail(f"{rel_dec}: line {k + 1} of the base {base_c[:12]} ({short(ln, 30)!r}) is changed or removed: once the base"
+                     " holds enforcement.god_risks_from_dec every line it holds stays as written; a row is corrected by a new row"
+                     " (C-32 v0.11, AC-87)")
+        before, later = [], [None] * len(all_lines)   # the highest row number before each line; of a held row after it
+        top = None
+        for ln in all_lines:
+            before.append(top)
+            if m := DEC_START.match(ln): top = int(m[1]) if top is None else max(top, int(m[1]))
+        top, add_set = None, set(add)
+        # the append-only rule (review rounds 14 and 15, AO, L-a): once the base holds the key every added line, a blank one
+        # too, comes after the last line (not blank) the base holds
+        last_held = max((n for n in range(len(all_lines)) if n not in add_set and not blank(all_lines[n])), default=-1)
+        # review round 15 (M-D): the latest time of any row before each line, so an added row is never dated before it
+        latest, latest_at = [], None
+        for ln in all_lines:
+            latest.append(latest_at)
+            if DEC_START.match(ln) and ln.count("|") > 2 and (t_ := when(ln.split("|")[2].strip())):
+                latest_at = t_ if latest_at is None else max(latest_at, t_)
+        for n in range(len(all_lines) - 1, -1, -1):
+            later[n] = top
+            if n not in add_set and (m := DEC_START.match(all_lines[n])): top = int(m[1]) if top is None else max(top, int(m[1]))
+        for n in add:   # R1, R2: the added lines from the cut-over on (every added line once the base holds the key)
+            ln = all_lines[n]
+            m = DEC_START.match(ln)
+            if key_on_base and n < last_held:   # the append-only rule (review rounds 14 and 15, AO, L-a)
+                what = f"DEC-{m[1]}" if m else "a blank line" if blank(ln) else f"the line {short(ln, 30)!r}"
+                fail(f"{rel_dec}:{n + 1}: {what} is added before line {last_held + 1}, which the base holds: once the base holds"
+                     " enforcement.god_risks_from_dec the log is append-only, every added line, a blank one too, after the last"
+                     " line the base holds (C-32 v0.11)")
+            if blank(ln): continue
+            if key_on_base or n >= cut_line:   # the row form and the numbering start at the cut-over line
+                if not m:
+                    fail(f"{rel_dec}:{n + 1} is not a decision row ({short(ln, 30)!r}): an added line of the log is blank or begins"
+                         " exactly \"| DEC-<digits> |\", ASCII digits, so no row escapes the GOD checks (C-32 v0.11)")
+                    continue
+                v, d = int(m[1]), m[1]
+                if v < GOD_RISKS:
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is added below the cut-over DEC-{GOD_RISKS:03d}: a row added from the cut-over on"
+                         " is numbered the cut-over or later (C-32 v0.11)")
+                if d != f"{v:03d}":
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is not written DEC-{v:03d}: an added row's number has three digits at least and"
+                         " no other leading zero (C-32 v0.11)")
+                if before[n] is not None and v <= before[n]:
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} does not follow DEC-{before[n]:03d}: an added row is numbered above every row before"
+                         " it, so no row is slipped in among earlier ones (C-32 v0.11)")
+                if later[n] is not None and v <= later[n]:   # review round 13, L-6: above every row of the file
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is not above DEC-{later[n]:03d} after it: an added row is numbered above every"
+                         " row in the file (C-32 v0.11)")
+                cell = ln.split("|")[2].strip() if ln.count("|") > 2 else ""
+                t_n = when(cell) if TIME_CELL.match(cell) else None
+                if not t_n:   # review rounds 14, 16 and 17, L-2, L1, M-1
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d}'s time cell ({short(cell, 30)!r}) does not parse as \"YYYY-MM-DD HH:MM +HH\""
+                         " (or -HH, the hours 00 to 14, an optional MM or :MM after it, the zone directly after the time): an added"
+                         " row from the cut-over"
+                         " line on is dated, since the cut-over time and the progress rows judged from it are read from it"
+                         " (C-32 v0.11)")
+                elif t_n > CHECK_NOW + datetime.timedelta(hours=24):   # review round 16, L2: no row is dated ahead
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, later than {CHECK_NOW:%Y-%m-%d %H:%M %z}, the time of this run,"
+                         " plus 24 hours: an added row is dated no later than that, so no row is dated ahead to"
+                         " stay the latest (C-32 v0.11)")
+                elif latest[n] is not None and t_n < latest[n]:   # review round 15, M-D
+                    fail(f"{rel_dec}:{n + 1}: DEC-{d} is dated {t_n:%Y-%m-%d %H:%M %z}, earlier than {latest[n]:%Y-%m-%d %H:%M %z}, the"
+                         " latest time of a row before it: an added row from the cut-over line on is dated no earlier than any row"
+                         " before it in the file, so no row is backdated (C-32 v0.11)")
+            elif not base_c:
+                continue   # no base: the lines before the cut-over line are history
+            elif OVERRIDE.search(ln):   # review round 15, L-c: the adopting change adds no override: before the cut-over line
+                fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} carries override: and is added before the cut-over line"
+                     f" {cut_line + 1}: a change, the one adopting enforcement.god_risks_from_dec included, adds or edits no line"
+                     " carrying override: before it, since such a row is never judged for its risks (C-32 v0.11)")
+            # every added line, in the adopting change too, passes the line rules (review round 13, L-4)
+            if why := line_problem(ln):
+                fail(f"{rel_dec}:{n + 1}{f' DEC-{m[1]}' if m else ''} {why} (C-32 v0.11)")
+    base_dec = base_blob(rel_dec)
+    base_dec_lines = base_dec.split("\n") if base_dec is not None else None
+    dec_rules(base_dec_lines, all_lines, GOD_RISKS, key_on_base, base_c)
+    lines_now = [ln for ln in all_lines if DEC_START.match(ln)]
+    current = {}   # id -> its line, split on "\n" only, as git splits the history
+    for ln in lines_now: current.setdefault(row_id(ln), ln)
+    base_rows = {}
+    for ln in base_dec_lines or []:
+        if ln.startswith("| DEC-"): base_rows.setdefault(row_id(ln), ln)
+    seen_base = {}
+    h_base = text_log(rel_dec, "--first-parent", base_c) if base_c else ""   # the base's own line (review round 3, H-1)
+    if GOD_BASE is None or h_base is None: fail(f"the history of {rel_dec} could not be read: GOD rows cannot be checked for edits (C-32 v0.11)")
+    replay(changes_of(h_base or ""), seen_base)
+    held = set(seen_base) | set(base_rows)   # the ids the base holds; any other row is corrected freely before its merge
+    def first_at(i):
+        """The commit a row's cited files are read at: for an id the base holds, where it first appeared on the base's
+        first-parent line (review round 4, M-2); for any other, HEAD, which in the gate's pull-request run is the merge
+        commit the row will first appear in on the working branch (review round 5, H-2)."""
+        if i not in held: return "HEAD"
+        es = seen_base.get(i)
+        return es[0][1] if es else base_c
+    protected = {i for i, es in seen_base.items() if any(special(e[0]) for e in es)}
+    protected |= {i for i, line in current.items() if num(i) >= GOD_RISKS and special(line)}
+    for i in sorted(protected, key=num):
+        if i not in current:   # only a row the base holds is in seen_base
+            src = next((f"commit {e[1][:12]}" for e in seen_base.get(i, []) if special(e[0])), "the base")
+            fail(f"{i} is a GOD row (or the correction of one) first recorded in {src} on the base and is no longer in {rel_dec}:"
+                 " such a row is never removed (C-32 v0.11)")
+            continue
+        line = current[i]
+        if i in held:   # R1: a row the base holds never changes
+            es = seen_base.get(i)
+            first, at_ = (es[0][0], f"in commit {es[0][1][:12]}") if es else (base_rows.get(i), f"in the base {base_c[:12]}")
+            if first is not None and first != line:
+                fail(f"{i} is a GOD row (or the correction of one) and its text differs from its first appearance {at_} on the"
+                     f" base: a row the base holds is never edited (C-32 v0.11; DEC-178 does not apply); restore it and correct it"
+                     f" by a new row citing {i}")
+        why = risks_problem(line, first_at(i)) if OVERRIDE.search(line) else None
+        if why:
+            fix = next((j for j, l2 in current.items() if num(j) > num(i) and i in RISKS_OF.findall(l2) and not risks_problem(l2, first_at(j))), None)
+            if not fix:
+                fail(f"{i} carries override: tokens but {why}, and no later decision row carrying risks-of:{i} states them (constitution v0.11 C-32, AC-87)")
+    # R3 (review round 12): the GOD record is the decision log. The cut-over time is the time of the first row numbered
+    # the cut-over or later, as cut_line reads it; a progress row the base does not hold is judged whatever its time cell
+    # says; without a base, the rows dated at or after the cut-over time and those whose time does not parse are judged
+    cut = next((when(all_lines[n].split("|")[2].strip()) for n, v, _ in rows_at if v >= GOD_RISKS and all_lines[n].count("|") > 2), None)
+    rel_prg = PROGRESS.relative_to(ROOT).as_posix()
+    # the progress log and every progress archive, read as bytes and split as git splits them, on "\n" only (review round
+    # 13, H-1): a lone CR, a form feed or U+2028 inside a row would hide the rest of it from rows() and so from 8b and 8c
+    p_files = sorted(f_ for f_ in ARCHIVE.glob("progress-*.md") if re.fullmatch(r"progress-\d{4}-\d\d\.md", f_.name)) + [PROGRESS]
+    p_text = {}
+    for f_ in p_files:
+        if not f_.is_file(): continue
+        raw_p = f_.read_bytes().decode("utf-8")
+        rel_f = f_.relative_to(ROOT).as_posix()
+        if SEPARATORS.search(raw_p):
+            fail(f"{rel_f} holds a line break other than \\n (a CR not followed by LF, form feed, U+0085, U+2028 or the like):"
+                 " rows are judged as git splits them, so remove it")
+        p_text[rel_f] = lf(raw_p).split("\n")
+    def prg_rules(p_text, base_c, GOD_RISKS, cut):
+        """The rules of the progress log and its archive {path: lines} for one change from commit `base_c` (None: no
+        base), with the key GOD_RISKS and the cut-over time `cut`, the rows the base holds judged too."""
+        held_prg = None   # the progress lines the base holds, its archive included
+        if base_c:
+            base_prg = (blob_at(base_c, rel_prg) or "").split("\n")
+            base_held = set(base_prg); held_prg = set(base_held)
+            rel_arch = ARCHIVE.relative_to(ROOT).as_posix()
+            base_arch = {}
+            for f_ in (git("ls-tree", "-r", "--name-only", base_c, "--", rel_arch + "/") or "").split("\n"):
+                if f_.endswith(".md"): base_arch[f_] = lf(git("cat-file", "blob", f"{base_c}:{f_}") or "").split("\n"); held_prg |= set(base_arch[f_])
+        for rel_f, p_lines in p_text.items():
+            for line in p_lines:
+                if not line.startswith("| PRG-"): continue
+                c = sdd_config.cells(line, 6); i = c[0]; t = when(c[1]) if len(c) > 1 else None
+                if held_prg is not None and line in held_prg:   # a row the base holds: from the cut-over row's time on
+                    if cut and t and t >= cut and OVERRIDE_PRG.search(line):   # 8b's reading of a progress row (review round 13, L-3)
+                        fail(f"{i} is a progress row carrying override: tokens at or after DEC-{GOD_RISKS:03d}'s time: a GOD act is a decision row (C-32 v0.11)")
+                    continue
+                if held_prg is None and t is not None and not (cut and t >= cut): continue   # no base: history before the cut-over
+                if OVERRIDE.search(line):
+                    fail(f"{i} is a progress row carrying override: tokens that the base does not hold: a GOD act is a decision row (C-32 v0.11)")
+                elif why := line_problem(line):
+                    fail(f"{i} is a progress row that {why} (C-32 v0.11)")
+        if held_prg is not None:   # R3: the added lines that are no row (review round 13, M-3, M-4)
+            for rel_f, p_lines in p_text.items():
+                if rel_f == rel_prg:   # an added line of the progress log is blank or a row, as in the decision log
+                    p_add, _ = added_lines(base_prg, p_lines)
+                    for n in p_add:
+                        ln = p_lines[n]
+                        if PRG_START.match(ln) or blank(ln): continue
+                        fail(f"{rel_prg}:{n + 1} is not a progress row ({short(ln, 30)!r}): an added line of the progress log is blank or"
+                             " begins exactly \"| PRG-<digits> |\", so no GOD act is recorded outside a row (C-32 v0.11)")
+                    continue
+                # an archive holds only lines moved verbatim from the base's progress log and its fixed header
+                month = re.fullmatch(r".*/progress-(\d{4}-\d\d)\.md", rel_f)[1]
+                head = {f"# Progress archive {month}", "", f"These rows were moved verbatim from {rel_prg} under DEC-155; the SHA-256 of"
+                        " this file is recorded in MANIFEST.md beside it."}
+                a_add, _ = added_lines(base_arch.get(rel_f, []), p_lines)
+                for n in a_add:
+                    ln = p_lines[n]
+                    if ln in head or ln in base_held: continue
+                    fail(f"{rel_f}:{n + 1} ({short(ln, 30)!r}) is a line the base does not hold and not one moved verbatim from"
+                         f" {rel_prg}: an archive holds only the rows moved from the progress log and its fixed header (C-32 v0.11)")
+    prg_rules(p_text, base_c, GOD_RISKS, cut)
+    if GOD_OFF_FROM and base_c and was_set:
+        # review rounds 23 to 28: the kit was off at the base, so pushes merged while it was off were never judged. The
+        # first-parent commits of the base's line from the one that set the key on are replayed as the pushes the gate
+        # would have judged with the kit on: each commit with the kit off is its own push; each maximal run of consecutive
+        # commits with the kit on, the one holding the commit that set the key included, is one push. Every such push gets
+        # the gate's own check, so its verdict is the gate's by construction, nothing stricter and nothing more lenient
+        # (REQ-KITOFF-07: the gates and the records' rules do not change): this tool runs as a push run (--check,
+        # github.event.before the first parent of the push's first commit) on a detached worktree of its last commit, with
+        # the kit read as on, no replay of its own and the run's time, for every clock reading, min(this run's time, the
+        # last commit's time) rounded up to the minute (SDD_REPLAY_UNIT, a nonce also written into the event file); its
+        # failures, read whole from the JSON it writes, are this run's, named by the push, and a run of it that does not
+        # write them fails too. No push is skipped (review round 28, M1). The worktree shares this repository's objects and
+        # refs, so the history the check reads (the key's floor, the base's first-parent changes, first appearances) is
+        # what a push run then would have read. The limits: the push time is not recorded, so the last commit's time stands
+        # in for it; a commit with the kit off is one push even when it was pushed with others; refs (tags, remote-tracking
+        # branches) are read as they are now; and the check is this run's tools, not those vendored at the push, so a rule
+        # added since applies. A git error fails the replay, never skips it (review round 25, L-b) (REQ-KITOFF-04, C-32)
+        v0, c0 = was_set[0], was_set[1]
+        line_ = kit_line(base_c)
+        if line_ is None or c0 not in line_[0]:
+            fail(f"the first-parent line of {base_c[:12]} from commit {c0[:12]}, which set enforcement.god_risks_from_dec, cannot be"
+                 " read: the commits merged while the kit was off cannot be judged (C-32 v0.11)")
+        else:
+            commits_, states_, _ = line_
+            i0 = commits_.index(c0)
+            def parent_of(i): return commits_[i + 1] if i + 1 < len(commits_) else None
+            units, i = [], i0   # (first, last) indices, oldest first: an off commit alone, a run of on commits together
+            while i >= 0:
+                j = i
+                if not states_[i]:
+                    while j - 1 >= 0 and not states_[j - 1]: j -= 1
+                units.append((i, j)); i = j - 1
+            print(f"  {len(units)} push(es) since the key was set replayed, the kit off at the base")
+            ct = {}
+            tips = [commits_[b] for _, b in units]
+            for k_ in range(0, len(tips), 500):
+                for ln in (git("show", "-s", "--format=%H %ct", *tips[k_:k_ + 500]) or "").split("\n"):
+                    if len(ln.split()) == 2 and ln.split()[1].isdigit():
+                        ct[ln.split()[0]] = datetime.datetime.fromtimestamp(int(ln.split()[1]), datetime.timezone.utc)
+            if units:
+                import secrets, shutil, tempfile
+                tmp = Path(tempfile.mkdtemp(prefix="sdd-replay-")).resolve(); wt = tmp / "tree"; ev = tmp / "event.json"
+                fails_at = tmp / "fails.json"; nonce = secrets.token_hex(16)
+                def git_(*a, cwd, timeout):   # no hook of the replayed history runs (review round 28, L4)
+                    try:
+                        return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *a], cwd=cwd, capture_output=True,
+                                              timeout=timeout, env=ENV).returncode
+                    except Exception:
+                        return -1
+                try:
+                    if git_("worktree", "add", "-q", "--detach", str(wt), commits_[units[0][1]], cwd=ROOT, timeout=600) != 0:
+                        fail("the commits merged while the kit was off cannot be checked out (git worktree add): they cannot be"
+                             " judged (C-32 v0.11)")
+                        units = []
+                    for a, b in units:
+                        first, x, parent = commits_[a], commits_[b], parent_of(a)
+                        who = (f"commit {x[:12]}, replayed (the kit {'off' if states_[b] else 'on'} there)" if a == b else
+                               f"commits {first[:12]}..{x[:12]}, replayed as one push (the kit on there)")
+                        if x not in ct:
+                            fail(f"{who}: its commit time cannot be read (git show): the push cannot be judged (C-32 v0.11)"); continue
+                        if git_("checkout", "-q", "--detach", x, cwd=wt, timeout=600) != 0:
+                            fail(f"{who}: it cannot be checked out (git checkout): the push cannot be judged (C-32 v0.11)"); continue
+                        now_x = min(CHECK_NOW, ct[x]); by_commit = ct[x] < CHECK_NOW
+                        if now_x.second or now_x.microsecond:   # a time cell holds minutes: round up, never earlier than the run
+                            now_x = now_x.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
+                        ev.write_text(json.dumps({"before": parent or "0" * 40, "sdd_replay_nonce": nonce}), encoding="utf-8")
+                        fails_at.unlink(missing_ok=True)
+                        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k not in ("SDD_KIT_REF", "SDD_CHECK_NOW", "SDD_ROOT", "SDD_REPLAY_FAILS")}
+                        env.update(SDD_ROOT=str(wt), SDD_REPLAY_UNIT=nonce, SDD_REPLAY_FAILS=str(fails_at), SDD_CHECK_NOW=now_x.strftime("%Y-%m-%d %H:%M +0000"),
+                                   GITHUB_ACTIONS="true", GITHUB_WORKSPACE=str(wt), GITHUB_EVENT_NAME="push",
+                                   GITHUB_EVENT_PATH=str(ev), GITHUB_REF=f"refs/heads/{GOD_WK or ''}")
+                        try:
+                            r = subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), "--check"], cwd=wt, env=env,
+                                               capture_output=True, timeout=900)
+                            code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+                        except Exception as e:
+                            code, out, err = -1, "", str(e)
+                        try: found_ = json.loads(fails_at.read_text(encoding="utf-8"))
+                        except Exception: found_ = None
+                        if not isinstance(found_, list) or not all(isinstance(f_, str) for f_ in found_): found_ = None
+                        for f_ in found_ or []:   # review round 28, L2: the run's time there is the push's last commit's
+                            fail(f"{who}: {f_.replace('the time of this run', 'its last commit time') if by_commit else f_}")
+                        if found_ is None or (code != 0 and not found_):
+                            last = next((ln for ln in reversed(err.strip().split("\n")) if ln.strip()), "no output")
+                            fail(f"{who}: the push check did not complete (exit {code}: {short(last, 120)}): the push cannot be judged (C-32 v0.11)")
+                finally:   # never `worktree prune`: it touches other worktrees of this repository (review round 28, L4)
+                    git_("worktree", "remove", "--force", str(wt), cwd=ROOT, timeout=600)
+                    shutil.rmtree(tmp, ignore_errors=True)
+    god = sorted(i for i in protected if i in current and OVERRIDE.search(current[i]))
+    print(f"  {len(god)} GOD row(s) from DEC-{GOD_RISKS:03d} on" if god else f"  none from DEC-{GOD_RISKS:03d} on")
 
 h("Sessions and direction")
 # DEC-155 (b): from session_row_from_prg on a session is one row written at its end, so a session:start there opens
@@ -606,7 +1837,7 @@ if LOCK.is_file():
             # REC-AUDIT-005 tools-ci-1#8: say whether the session's commits are in, or which row likely closed it; not for
             # the current branch, always an ancestor of HEAD while its uncommitted work may be anywhere (review round 1 #4)
             b = m.group(3); closer = next((i for i, c in ends if when(c[1]) and when(c[1]) >= locked[1]), None)
-            hint = (f"; branch {b} is merged into HEAD: its commits are in HEAD" if b != branch and not b.startswith("-") and git("merge-base", "--is-ancestor", b, "HEAD") is not None
+            hint = (f"; branch {b} is merged into HEAD: its commits are in HEAD" if b != branch and not b.startswith("-") and git("merge-base", "--is-ancestor", f"refs/heads/{b}", "HEAD") is not None
                     else f"; possibly closed by {closer}, the first session:end row after its start" if closer else "; no session:end row is dated after its start")
             warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {b}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}{hint}")
 if starts:
@@ -649,7 +1880,7 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
 if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote"):
     end_id, _, end_line = prg[last_end]
-    base = git("merge-base", f"origin/{working}", "HEAD") or git("merge-base", working, "HEAD")
+    base = git("merge-base", f"refs/remotes/origin/{working}", "HEAD") or git("merge-base", f"refs/heads/{working}", "HEAD")
     added = git("diff", "--no-ext-diff", "--no-color", "--no-textconv", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
     mine = added is None or re.search(rf"(?m)^\+\|\s*{re.escape(end_id)}\s*\|", added) is not None   # base unknown: checked
     nxt = re.search(r"next:(.*)$", end_line)
@@ -668,9 +1899,9 @@ here = {line for _, _, line in prg}
 rel = PROGRESS.relative_to(ROOT).as_posix()
 cutoff = NOW.timestamp() - LIVE_SESSION_HOURS * 3600
 recent = []
-for ref_line in (git("for-each-ref", "--format=%(refname:short) %(committerdate:unix)", "refs/remotes/origin") or "").splitlines():
-    ref, _, ts = ref_line.rpartition(" ")
-    if ts.isdigit() and int(ts) >= cutoff and not ref.endswith("/HEAD") and ref != up: recent.append(ref)
+for ref_line in (git("for-each-ref", "--format=%(refname) %(committerdate:unix)", "refs/remotes/origin") or "").splitlines():
+    ref, _, ts = ref_line.rpartition(" ")   # fully qualified for git, shown without refs/remotes/ (review round 4, H-2)
+    if ts.isdigit() and int(ts) >= cutoff and not ref.endswith("/HEAD") and ref != UP_REF: recent.append(ref)
 blobs = {}   # one blob per distinct progress file, read once however many branches carry it (nit 3, review 6051592185)
 if recent:
     try:
@@ -694,7 +1925,7 @@ for oid, refs in blobs.items():
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
     elif rest: live.setdefault(rest, []).extend(refs)
 for open_s, refs in live.items():
-    where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
+    where = f"branch {refs[0].removeprefix('refs/remotes/')}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
     if isinstance(open_s, tuple):
         txt, hours = tail_text(open_s)
         if hours is not None and hours < LIVE_SESSION_HOURS:
@@ -951,7 +2182,7 @@ for i, c, line in prg:
     if not m: continue
     tid = m.group(1)
     if num(i) >= ENFORCE_PRG and not TASK_STATUS.match(c[3]):
-        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (AGENTS.md)")
+        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (the status values of {CFG['paths']['tasks']})")
     if c[3].startswith("reported complete"): complete_tasks[tid] = i
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):
@@ -1008,7 +2239,7 @@ for i, c, line in prg:
         (fail if over == "fail" else warn)(f"{i} is {len(line)} characters, over enforcement.row_chars_{over} {ROW_FAIL if over == 'fail' else ROW_WARN}"
                                            " — keep the row to what the next session needs; detail goes in the delivery or annex it cites (DEC-155)")
     if num(i) < ENFORCE_PRG: continue
-    opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
+    opens = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "pending"]   # the grammar of section 8
     if opens and mark(c) != "start" and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
         warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
     if len(line) > LONG_ROW and not rule_c and not is_carry: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
@@ -1019,7 +2250,8 @@ for i, _, line in IN_TIME:
     if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
         open_debt = sorted(k for k, v in debt.items() if v)
         if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first")   # REC-AUDIT-002 F-07
-    for m in re.finditer(r"(pending|resolves):(spec-debt-[A-Za-z0-9_.-]+)", line): debt[m.group(2)] = m.group(1) == "pending"
+    for m in TOKEN.finditer(line):   # the open-item grammar of section 8, so "pending:spec-debt-X." opens spec-debt-X
+        if m.group(2).startswith("spec-debt-"): debt[m.group(2)] = m.group(1) == "pending"
 
 # 9f. generated status blocks in the entry documents
 for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
@@ -1063,7 +2295,7 @@ for k, v in starts_cfg:
 # the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
 last_dec = max((num(i) for i, _, _ in decs), default=0)
 for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec",
-          "session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):   # DEC-155's two and DEC-191's: 0 (off) passes
+          "session_row_from_prg", "row_chars_from_prg", "readback_from_prg", "god_risks_from_dec"):   # DEC-155's two, DEC-191's and T-GOD02-07's: 0 (off) passes
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
 # standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)
@@ -1083,7 +2315,7 @@ for pk, _, tasks in packages:
     for tid, _, _ in tasks if starts else []: ev_from[tid] = min(starts)
 for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_prg"]), EVID["tasks_from_prg"])
 # a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: head = name
-# "yes", 0 failed, success True; staging: 0 failed), if that commit is in the history of the checked commit (HEAD; a
+# "yes", 0 failed, success True; staging: 0 failed and more than 0 tests), if that commit is in the history of the checked commit (HEAD; a
 # pull-request run is named after GitHub's test-merge commit, which is never in a later HEAD's history, so a row citing
 # it would pass once at most and then fail for good; the rule reads history, not refs, so it gives the same answer in
 # any full-history clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
@@ -1094,7 +2326,7 @@ if ev_manifest is not None and ev_manifest.is_file():
         for _, c_ in rows_:
             u = [archive_evidence.unquote(x) for x in c_]
             if kind == "ci" and len(u) >= 10 and u[1] == "yes" and u[8] == "0" and u[9] == "True": usable.add(u[5])
-            if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
+            if kind == "staging" and len(u) >= 7 and u[6] == "0" and u[4].isdigit() and int(u[4]) > 0: usable.add(u[3])   # a run of no test passes nothing (REC-AUDIT-005 class 5)
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
 # `merge-base --is-ancestor` answered from one `rev-list --parents --all HEAD`: a report commit in that graph has every
@@ -1284,4 +2516,6 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
 h("Check summary")
 print(f"  {len(FAILS)} failure(s), {len(WARNS)} warning(s)")
 for f in FAILS: print("  FAIL:", f.splitlines()[0])
+if REPLAY_UNIT and os.environ.get("SDD_REPLAY_FAILS"):   # review round 28, L3: every failure whole, for the replaying run
+    Path(os.environ["SDD_REPLAY_FAILS"]).write_text(json.dumps(FAILS), encoding="utf-8")
 if CHECK: sys.exit(1 if FAILS else 0)

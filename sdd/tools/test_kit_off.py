@@ -338,11 +338,12 @@ class Host:
         ctx["sha"] = git(co, "rev-parse", "HEAD")
         return self.run("sdd-gate.yml", "gate", ctx, co, extra={"GITHUB_BASE_REF": "main"})
 
-    def gate_push(self):
+    def gate_push(self, before=None):
+        """`before`: github.event.before, the branch's tip before the push (all zeros for a push that creates it)."""
         sha = self.main_sha()
         co = self.checkout(sha)
         return self.run("sdd-gate.yml", "gate", {"event_name": "push", "sha": sha, "repository": PROJECT["repository"],
-                                                 "token": "fake-token", "event": {}}, co)
+                                                 "token": "fake-token", "event": {"before": before} if before else {}}, co)
 
     def review_evidence(self, n):
         ctx = self.pr_context(n)
@@ -512,7 +513,7 @@ class KitOffSequence(unittest.TestCase):
         owner = h.open_pr(EXEMPT, "turn-off")
         r["off exempt, no approval"] = h.review_evidence(owner)
         cls.off_merge = h.merge(owner)                 # the owner turns the kit off alone
-        r["after off push"] = h.gate_push()
+        r["after off push"] = h.gate_push(before=cls.start)
         r["update job"] = h.update_job()
 
         # 2. a pull request that breaks a records rule, with no approval
@@ -597,8 +598,10 @@ class KitOffSequence(unittest.TestCase):
         r["pending gate, re-run"] = h.gate_pr(pending, base=cls.pending_base)
         r["pending review, re-run"] = h.review_evidence(pending)
 
-        # 5. the first push after it runs every check in full
-        r["first push"] = h.gate_push()
+        # 5. the first push after it runs every check in full, and warns that runs judged while off stay green
+        r["first push"] = h.gate_push(before=cls.before_on)
+        r["push on after on"] = h.gate_push(before=cls.on_merge)   # REC-AUDIT-006 TOOL-3: no warning on on -> on
+        r["branch creation push"] = h.gate_push(before="0" * 40)   # no commit before: nothing to compare
         r["update job on"] = h.update_job()
 
     def since(self):
@@ -763,6 +766,17 @@ class KitOffSequence(unittest.TestCase):
         self.assertEqual(upd.outcomes["Newer release, verified with the pinned signer"], "failure", repr(upd))
         self.assertIn("cannot reach", upd.text)
 
+    def test_the_push_that_turns_it_on_warns_to_re_run_open_pull_requests(self):   # REC-AUDIT-006 TOOL-3
+        warning = "::warning title=Kit turned on again::the kit was "
+        run = self.r["first push"]
+        self.assertIn(f"{warning}off since {self.off_merge} before this push and is on now: re-run review-evidence "
+                      "and gate on every open pull request into main", run.text)
+        # a warning only: the verdict is the records check's, as before
+        self.assertEqual(run.outcomes["Kit state ([kit] off in sdd/sdd.toml as on the base branch's tip now; on a push, as pushed)"], "success")
+        for key in ("start push", "after off push", "after broken push", "push on after on", "branch creation push",
+                    "on gate", "pending gate, re-run"):
+            with self.subTest(key): self.assertNotIn(warning, self.r[key].text)
+
     # --- what stays (REQ-KITOFF-07)
     def test_every_record_the_pin_and_the_installer_are_byte_identical(self):
         before, after = self.kept_before, self.kept_after
@@ -809,7 +823,8 @@ class WorkflowReader(unittest.TestCase):
         self.assertEqual(jobs["check"]["steps"][2]["if"], "steps.kit.outputs.off != 'true'")
         gate = parse_workflow((HERE / "templates/sdd-gate.yml").read_text(encoding="utf-8"))["gate"]["steps"]
         kit = [s for s in gate if s["id"] == "kit"][0]
-        self.assertEqual(kit["env"], {"BASE_REF": "${{ github.base_ref }}", "PUSHED": "${{ github.sha }}"})
+        self.assertEqual(kit["env"], {"BASE_REF": "${{ github.base_ref }}", "PUSHED": "${{ github.sha }}",
+                                      "BEFORE": "${{ github.event.before }}"})
         self.assertIn('git fetch --no-tags -q origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"', kit["run"])
         self.assertIn('echo "SDD_KIT_REF=$ref" >> "$GITHUB_ENV"', kit["run"])
         rec = [s for s in gate if s["name"] == "Records check"][0]
