@@ -1,10 +1,10 @@
 // T-KEYS01-07 deciding evidence, builder part (spec REQ-KEY-08; AC-KEY-03 scan part; plan §6 row KEY-03; ADR-010 point 6; migration
-// 0118): project archives, task bundles, handoffs and projections never read provider_keys, and the recovery export and the
-// installer's backup leave the table out through export_excluded_tables(). With an organization key and a member key saved, each
-// builder's output holds no key (plain, base64, hex, URL-encoded or a part of it), no ciphertext or nonce of a provider_keys row and
-// no provider_keys table; none of the builder modules, nor any database function or view they reach, names provider_keys. The
-// proof that the check catches a leak: on a database where the approved revision carries the key and export_excluded_tables()
-// lists nothing, the same scan reports every builder.
+// 0118): project archives, task bundles, review bundles, handoffs, projections and the GOD record export never read provider_keys,
+// and the recovery export and the installer's backup leave the table out through export_excluded_tables(). With an organization
+// key and a member key saved, each builder's output holds no key (plain, base64, hex, URL-encoded or a part of it), no ciphertext
+// or nonce of a provider_keys row and no provider_keys table; none of the builder modules, nor any database function or view they
+// reach, names provider_keys. The proof that the check catches a leak: on a database where the approved revision and a GOD record
+// entry carry the key and export_excluded_tables() lists nothing, the same scan reports every builder.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -15,14 +15,15 @@ import { openLocal, seed, U, type Db } from "./db";
 import { MemoryExportStore, rpcClient } from "./mirror-fakes";
 import { KEK_ENV, KEY_MEMBER, KEY_ORG, scan, type Output } from "./keys_seed";
 import { saveKey } from "@/domain/keys";
-import { exportProjectArchive, exportTaskBundle } from "@/domain/exports";
+import { exportProjectArchive, exportReviewBundle, exportTaskBundle } from "@/domain/exports";
+import { exportGodRecord, godAnchor } from "@/ops/godRecord";
 import { createHandoff, handoffFiles } from "@/domain/handoffs";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
 import { runExport, SCHEMA_MIGRATION } from "@/domain/export";
 import { takeBackup } from "../installer/backup.mjs";
 import { lexSql } from "./support/sql_text";
 
-const BUILDERS = ["task bundle", "project archive", "handoff", "projection", "recovery export", "installer backup"] as const;
+const BUILDERS = ["task bundle", "project archive", "review bundle", "handoff", "projection", "GOD record export", "recovery export", "installer backup"] as const;
 type Builder = (typeof BUILDERS)[number];
 type World = { db: Db; outputs: Record<Builder, Output[]>; secrets: Record<string, string> };
 
@@ -30,8 +31,9 @@ const call = async (db: Db, fn: string, args: unknown[]) =>   // eslint-disable-
   (await db.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
 const json = (v: unknown) => JSON.stringify(v);
 
-/** A database with both keys saved and an approved revision, and every builder's output from it. `leak`: the revision carries
- *  the organization's key and export_excluded_tables() lists nothing, the two leaks the scan must catch. */
+/** A database with both keys saved, an approved revision and a GOD record entry, and every builder's output from it. `leak`: the
+ *  revision and the GOD record entry carry the organization's key and export_excluded_tables() lists nothing, the leaks the scan
+ *  must catch. */
 async function world(leak: boolean): Promise<World> {
   const db = await openLocal(); const { project } = await seed(db); const c: SupabaseClient = rpcClient(db);
   const profile = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd)
@@ -53,6 +55,16 @@ async function world(leak: boolean): Promise<World> {
   await call(db, "declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
   await call(db, "mark_ready", [rev.revision_id, rev.content_sha256, U.demo, randomUUID()]);
   await call(db, "gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, randomUUID(), null]);
+  // A review bundle is only for a package whose case is one person. So a second project has one member, its approver, who also
+  // writes the same content as a ready revision.
+  const solo = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Solo', $1) returning id`, [U.stephen])).rows[0].id;
+  await call(db, "appoint_approver", [solo, U.stephen, U.stephen, randomUUID()]);
+  const soloRev = await call(db, "create_revision", [(await call(db, "create_package", [solo, "S", U.stephen, randomUUID()])).package_id, null, content, U.stephen, randomUUID()]);
+  await call(db, "declare_contribution", [soloRev.revision_id, U.stephen, "authored", null, U.stephen, randomUUID()]);
+  await call(db, "mark_ready", [soloRev.revision_id, soloRev.content_sha256, U.stephen, randomUUID()]);
+  // A grant entry of the GOD record, through its one writer. With `leak`, its statement holds the key.
+  await db.query(`select append_god_entry('grant', jsonb_build_object('operation', 'grant', 'holder_id', $1::text, 'holder_kind', 'person',
+    'approver_id', $2::text, 'statement', $3::text))`, [randomUUID(), U.stephen, leak ? `pasted by mistake: ${KEY_ORG}` : "s"]);
 
   const handoff = await createHandoff(c, rev.revision_id, { taskIds: ["T-1"], baseRef: "main@abc", requestId: randomUUID() }, U.demo, "https://sdd.example.org");
   await setAdapterConfig(c, project, { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" }, requestId: randomUUID() }, U.stephen);
@@ -65,6 +77,8 @@ async function world(leak: boolean): Promise<World> {
   const outputs: Record<Builder, Output[]> = {
     "task bundle": [["task bundle", json(await exportTaskBundle(c, { revisionId: rev.revision_id, taskIds: null, actorId: U.demo, requestId: randomUUID() }))]],
     "project archive": [["project archive", json(await exportProjectArchive(c, { projectId: project, actorId: U.stephen, requestId: randomUUID() }))]],
+    "review bundle": [["review bundle", json(await exportReviewBundle(c, { subjectKind: "revision", subjectId: soloRev.revision_id, actorId: U.stephen, requestId: randomUUID() }))]],
+    "GOD record export": [["GOD record export", json(await exportGodRecord(c, { actorId: U.stephen, anchor: await godAnchor(c, null, null) }))]],
     handoff: [["handoff", json(handoff)], ["handoff files", json(await handoffFiles(c, handoff.handoff_id, U.demo))]],
     projection: [["projection", json(projection)], ["projection files", json(await call(db, "projection_files", [projection.projection_id, U.demo]))]],
     "recovery export": [...store.files].map(([p, f]) => [`recovery export ${p}`, f.bytes] as const),
@@ -99,7 +113,8 @@ describe("a seeded leak makes the check fail (the proof it would catch one)", ()
   it.each(BUILDERS)("%s: the scan reports the leak", (b) => {
     const hits = scan(leaky.outputs[b], leaky.secrets);
     expect(hits.length, b).toBeGreaterThan(0);
-    // the revision's pasted key reaches the four project builders; the emptied exclusion list brings provider_keys' rows into the copies
+    // the pasted key reaches the project builders and the GOD record export; the emptied exclusion list brings provider_keys' rows
+    // into the copies
     if (b === "recovery export" || b === "installer backup") expect(hits.some((h) => /ciphertext \d as plain/.test(h)), b).toBe(true);
     else expect(hits.some((h) => h.endsWith("organization key as plain")), b).toBe(true);
   });
@@ -112,7 +127,8 @@ describe("no builder reads provider_keys (source check)", () => {
   it("the builder modules and their routes name neither the table, the secret function, the decryption nor the ciphertext", () => {
     const tree = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? tree(join(d, f)) : /\.(ts|tsx|mjs)$/.test(f) ? [join(d, f)] : []));
     const modules = [
-      ...["exports.ts", "handoffs.ts", "projections.ts", "export.ts"].map((f) => join(APP, "src", "domain", f)),
+      ...["exports.ts", "handoffs.ts", "projections.ts", "export.ts"].map((f) => join(APP, "src", "domain", f)), join(APP, "src", "ops", "godRecord.ts"),
+      join(APP, "src", "app", "api", "v1", "god", "record", "export", "route.ts"),
       ...tree(join(APP, "src", "handoff")), ...tree(join(APP, "src", "adapters")),
       ...["exports", "handoffs", "projections", "revisions", "cron/export"].flatMap((d) => tree(join(APP, "src", "app", "api", "v1", d))),
       ...["backup.mjs", "restore-export.mjs"].map((f) => join(APP, "installer", f)), join(APP, "scripts", "restore-export.mjs"),
@@ -137,20 +153,39 @@ describe("no builder reads provider_keys (source check)", () => {
    *  the text of each literal. In a lexed body, a literal holds no single quote, and a name holds only doubled double quotes.
    *  Thus one pass from left to right splits the two. */
   function splitLexed(text: string): { code: string; literals: string[] } {
-    let code = ""; const literals: string[] = []; let i = 0;
+    const literals: string[] = [];
+    const code = mapLiterals(text, (literal) => { literals.push(literal.slice(1, -1)); return "''"; });
+    return { code, literals };
+  }
+  /** A lexed body with each literal as `f` returns it. `f` gets the literal with its quotes, and the code before it, with each
+   *  earlier literal as ''. */
+  function mapLiterals(text: string, f: (literal: string, before: string) => string): string {
+    let out = ""; let code = ""; let i = 0;
     while (i < text.length) {
       if (text[i] === "'") {
         const e = text.indexOf("'", i + 1); const end = e < 0 ? text.length : e;
-        literals.push(text.slice(i + 1, end)); code += "''"; i = end + 1; continue;
+        out += f(`'${text.slice(i + 1, end)}'`, code); code += "''"; i = end + 1; continue;
       }
       if (text[i] === '"') {
         let j = i + 1;
         while (j < text.length && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
-        code += text.slice(i, j + 1); i = j + 1; continue;
+        out += text.slice(i, j + 1); code += text.slice(i, j + 1); i = j + 1; continue;
       }
-      code += text[i++];
+      out += text[i]; code += text[i++];
     }
-    return { code, literals };
+    return out;
+  }
+  /** True when the code `before` a literal of god_acts_guard makes the literal a comparison with the act function name v_fn or
+   *  the message of a raise. A comparison: v_fn = '...', v_fn <> '...', v_fn != '...', an item of v_fn in (...), or a when arm
+   *  of case v_fn (one level deep: a when of a case in that case does not count). */
+  function skippedInGuard(before: string): boolean {
+    if (/\bv_fn\s*(?:=|<>|!=)\s*$/.test(before) || /\bv_fn\s+in\s*\(\s*(?:''\s*,\s*)*$/.test(before)) return true;
+    if (/\braise\s+(?:(?:exception|warning|notice|info|log|debug)\s+)?$/.test(before)) return true;
+    const open = [...before.matchAll(/\bcase\s+v_fn\b/g)].pop();
+    if (open === undefined || !/\bwhen\s+$/.test(before)) return false;
+    let depth = 1;
+    for (const m of before.slice(open.index + open[0].length).matchAll(/\b(case|end)\b/g)) if ((depth += m[1] === "case" ? 1 : -1) === 0) return false;
+    return depth === 1;
   }
   /** The names in a lexed body. The walk reads the code part and the text of each literal one by one. In each part, a
    *  double-quoted name counts without its quotes. An unquoted word counts too, also a word in a double-quoted name. A double
@@ -193,23 +228,27 @@ describe("no builder reads provider_keys (source check)", () => {
    *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
    *    3c4fc55f8, M-1).
    *  - The walk follows a trigger on a view as a trigger of the table name.
-   *  - It skips literals in two functions. These are the same kind of named exception as export_excluded_tables in the check
-   *    below.
+   *  - It skips some literals in two functions. These are the same kind of named exception as export_excluded_tables in the
+   *    check below.
    *    - In god_set_aside (by name), it skips the text = 'god_delete'. There god_set_aside compares an act's operation with
    *      that value. The comparison calls nothing.
-   *    - In public.god_acts_guard() (by oid, not by name), it skips each literal. The literals hold the names of act
-   *      functions. Some literals are compared with the session's act function, and some are error messages. The walk
-   *      asserts two things about the body without its literals. It holds no word execute, no *_to_xml, no ts_stat and no
-   *      ts_rewrite. It names no function or view that the walk reads, other than god_acts_guard. Thus no literal of
-   *      god_acts_guard can go to a function that runs it. An edit that adds such a route makes the walk fail. An overload
-   *      of god_acts_guard in another schema or with other arguments gets no exception (review of 14f4e19d2, H-1).
+   *    - In public.god_acts_guard() (by oid, not by name), it skips two kinds of literal (guardText()). The first kind is a
+   *      literal that is compared with the act function name v_fn: the right side of v_fn = or v_fn <>, an item of
+   *      v_fn in (...), or a when arm of case v_fn. The second kind is the message of a raise. These literals hold the names of
+   *      act functions. A comparison and a message call nothing. The walk reads each other literal of god_acts_guard. The walk
+   *      also asserts two things about the body without its literals. It holds no word execute, no DO block, no *_to_xml, no
+   *      ts_stat and no ts_rewrite. It names no function or view that the walk reads, other than god_acts_guard. Thus no
+   *      skipped literal can go to a function or a DO block that runs it. An edit that adds such a route makes the walk fail.
+   *      An overload of god_acts_guard in another schema or with other arguments gets no exception (reviews of 14f4e19d2, H-1,
+   *      and of d0c3d8b77, H-1).
    *  What the walk does not do:
    *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
    *    No static walk can follow such a name.
    *  - It decodes a Unicode string (U&'...') and a Unicode name (U&"...") only with the default escape character, not after
    *    a UESCAPE clause. It can miss a non-ASCII name, because PostgreSQL does not fold the case of a non-ASCII letter as
    *    toLowerCase does. The check unreadable() below refuses each of these in every user function and catalog text
-   *    (review of 14f4e19d2). The walk does decode each backslash escape of an escape string (E'...'), as PostgreSQL does.
+   *    (review of 14f4e19d2). The walk does decode each backslash escape of an escape string (E'...'). The result is the same
+   *    as in PostgreSQL when it is ASCII (decodeBackslash() in tests/support/sql_text.ts).
    *  - It does not read pg_catalog or information_schema.
    *  - It follows a name by its text only. It does not resolve overloads, schemas or search_path. Thus it can follow more
    *    functions than a call reaches. It finds the triggers, the column defaults and the base tables of a table by the table
@@ -231,14 +270,15 @@ describe("no builder reads provider_keys (source check)", () => {
       const name = r.name.toLowerCase(); add(defs, name, r.body);
       if (r.guard) guard = r.body; else add(follows, name, r.body);
     }
-    /** The lexed body of public.god_acts_guard() without its literals. It must hold no sink that runs a text and name no
-     *  function or view of defs other than god_acts_guard. Then no literal of it can reach a function that runs it. */
-    const guardCode = (lexed: string): string => {
+    /** The lexed body of public.god_acts_guard() as the walk follows it. Its code (the body without its literals) must hold no
+     *  sink that runs a text and name no function or view of defs other than god_acts_guard. Then the walk skips only a
+     *  literal that is compared with v_fn or that is the message of a raise (skippedInGuard()). It keeps each other literal. */
+    const guardText = (lexed: string): string => {
       const { code } = splitLexed(lexed);
-      expect(code.match(/\bexecute\b|\w*_to_xml\w*|\bts_stat\b|\bts_rewrite\b/g), "god_acts_guard holds a sink that runs a text").toBeNull();
+      expect(code.match(/\bexecute\b|\bdo\b|\w*_to_xml\w*|\bts_stat\b|\bts_rewrite\b/g), "god_acts_guard holds a sink that runs a text").toBeNull();
       expect([...names(code)].filter((w) => w.toLowerCase() !== "god_acts_guard" && defs.has(w.toLowerCase())),
         "god_acts_guard names a function or view").toEqual([]);
-      return code;
+      return mapLiterals(lexed, (literal, before) => (skippedInGuard(before) ? "''" : literal));
     };
     const byTable = async (sql: string, lower: boolean) => {
       const m = new Map<string, string[]>();
@@ -280,7 +320,7 @@ describe("no builder reads provider_keys (source check)", () => {
         expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
         seen.set(name, body);
         if (name === "god_set_aside") follow(body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''"));
-        else if (name === "god_acts_guard" && guard) { follow(guardCode(lex(guard))); if (follows.has(name)) follow(lex(follows.get(name)!)); }
+        else if (name === "god_acts_guard" && guard) { follow(guardText(lex(guard))); if (follows.has(name)) follow(lex(follows.get(name)!)); }
         else follow(body);
       }
       return seen;
@@ -299,8 +339,13 @@ describe("no builder reads provider_keys (source check)", () => {
   /** A body that names provider_keys or the secret function, or that calls a function that copies a whole schema or database
    *  (schema_to_xml, database_to_xml and their _and_xmlschema forms). Those copy provider_keys without its name. */
   const READS_KEYS = /\bprovider_keys\b|provider_key_secret|\b(?:schema|database)_to_xml(?:_and_xmlschema)?\b/;
-  const BUILDER_FUNCTIONS = ["export_task_bundle", "export_project_archive", "trace_revision", "handoff_source", "record_handoff", "handoff_files",
-    "projection_source", "record_projection", "projection_files", "export_snapshot", "record_export_run"];
+  const BUILDER_FUNCTIONS = ["export_task_bundle", "export_bundle_response", "export_project_archive", "export_archive_response", "trace_revision",
+    "export_review_bundle", "review_bundle_file", "export_review_bundle_response", "export_god_record", "handoff_source", "record_handoff",
+    "handoff_files", "projection_source", "record_projection", "projection_files", "export_snapshot", "record_export_run"];
+  /** The functions that write to exports or whose name starts with export_, but that are no builder. Each with the reason. */
+  const NOT_BUILDERS: Record<string, string> = {
+    export_excluded_tables: "it names provider_keys only to leave the table out; the check below asserts its exact body",
+  };
   it("no database function or view a builder reaches names provider_keys or the secret function; the declared list is the one exception", async () => {
     const seen = await reachable(clean.db, BUILDER_FUNCTIONS);
     for (const f of BUILDER_FUNCTIONS) expect(seen.has(f), f).toBe(true);
@@ -308,6 +353,16 @@ describe("no builder reads provider_keys (source check)", () => {
     expect(readers(seen)).toEqual([]);
     expect(seen.get("export_excluded_tables")).toMatch(/^\s*select array\['provider_keys'\]\s*$/);   // names the table only to leave it out
     expect((await clean.db.query(`select export_excluded_tables() as t`)).rows).toEqual([{ t: ["provider_keys"] }]);
+  });
+  it("each user function that writes to exports or whose name starts with export_ is a root of the walk or a declared exception (review of d0c3d8b77, M-2)", async () => {
+    // A future builder writes its export row or has the export_ name. Then this test fails until the builder is in BUILDER_FUNCTIONS.
+    const fns = (await clean.db.query<{ name: string; body: string }>(`select p.proname as name,
+        case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end as body
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ${SYSTEM}`)).rows;
+    const builders = [...new Set(fns.filter((f) => /^export_/i.test(f.name) || writtenTables(lex(f.body)).includes("exports")).map((f) => f.name.toLowerCase()))];
+    expect(builders).toEqual(expect.arrayContaining(["export_review_bundle", "export_god_record", "export_snapshot"]));
+    expect(builders.filter((f) => !BUILDER_FUNCTIONS.includes(f) && !(f in NOT_BUILDERS)).sort()).toEqual([]);
+    for (const f of Object.keys(NOT_BUILDERS)) expect(builders, f).toContain(f);   // each exception is still a function of the list
   });
   it("lex() decodes each escape of an escape string (E'...') as PostgreSQL does, and stays in step after \\' and ''", () => {
     // \b \f \n \r \t, \\ and \', octal \101 \60 \7, hex \x41 \x4, \x with no hex digit (gives x), A, \U00000041, an
@@ -383,6 +438,14 @@ describe("no builder reads provider_keys (source check)", () => {
       { id: "p7: an escape string with a hex escape that execute runs", leak: true, sql: `returns void ${pl(`execute E'select probe\\x5fleak()';`)}` },
       { id: "p7b: an escape string with a hex escape in a literal that execute runs", leak: true,
         sql: `returns void ${pl(`execute 'select probe_run(E''select probe\\x5fleak()'')';`)}` },
+      // Review of d0c3d8b77, M-1. q1: a carriage return alone ends a -- comment. q2: a dollar tag of 70 characters. q3 and q4: a
+      // string goes on after white space with a line break. q3 goes on in escape mode, so its \' does not end it.
+      { id: "q1: a carriage return ends a -- comment, then a call", leak: true, sql: `returns void ${pl(`-- note\r perform probe_leak();`)}` },
+      { id: "q2: -- in a dollar string with a tag of 70 characters, then a call", leak: true,
+        sql: `returns void ${pl(`perform length($${"t".repeat(70)}$--$${"t".repeat(70)}$); perform probe_leak();`)}` },
+      { id: "q3: an escape string that goes on after a line break, with \\' and -- in its second part", leak: true,
+        sql: `returns void ${pl(`perform length(E'x'\n'\\' -- ');  perform probe_leak();\n`)}` },
+      { id: "q4: a literal that goes on after a line break, which execute runs", leak: true, sql: `returns void ${pl(`execute 'select probe'\n'_leak()';`)}` },
     ];
     await clean.db.exec("begin");
     try {
@@ -441,8 +504,9 @@ describe("no builder reads provider_keys (source check)", () => {
    *      prosrc, not proargdefaults.
    *  T4. Trigger: pg_get_triggerdef from FOR EACH on (the WHEN clause, the function and its arguments). A write to the table
    *      runs it. T4 holds each trigger. A write can come without the table name in a body: from a foreign key action, a
-   *      TRUNCATE ... CASCADE, an inheritance parent, a partitioned table, dynamic SQL or the application code. The walk skips
-   *      the literals of god_acts_guard. Those literals hold act function names, in comparisons and in error messages.
+   *      TRUNCATE ... CASCADE, an inheritance parent, a partitioned table, dynamic SQL or the application code. In
+   *      god_acts_guard, the walk skips only a literal that is compared with the act function name and the message of a raise
+   *      (walker()).
    *  T5. Column default and generated column: pg_get_expr of pg_attrdef. A SET DEFAULT foreign key action runs a default without
    *      the table name in a body.
    *  T6. Index expression and partial index predicate: pg_get_indexdef from USING on, for an index with an expression or a
@@ -787,27 +851,32 @@ describe("no builder reads provider_keys (source check)", () => {
       await clean.db.exec("rollback");
     }
   });
-  /** The check of unreadable SQL (review of 14f4e19d2). The walk reads plain SQL. It does not decode each trick that can hide a
-   *  name, and it does not have to: its threat is a route that a future change adds by accident. So the check refuses SQL that
-   *  the walk does not read. The real schema must use none of it. The check reads the body of each user function (every schema
-   *  except pg_catalog and information_schema) and each text of implicitTexts(). It reports:
+  /** The check of unreadable SQL (review of 14f4e19d2). The walk reads plain SQL. It does not decode each form that can hide a
+   *  name. It does not have to, because its threat is a route that a future change adds by accident. So the check refuses SQL
+   *  that the walk does not read. The real schema must use none of it. The check reads the body of each user function (every
+   *  schema except pg_catalog and information_schema) and each text of implicitTexts(). It reports:
+   *  - a user function in a language other than sql, plpgsql, internal and c. The scanner reads SQL only, and the walk reads no
+   *    C code (review of d0c3d8b77, L-2).
    *  - a UESCAPE clause, also in a literal. The walk decodes a Unicode name or string only with the default escape character.
    *  - the text standard_conforming_strings, also in a literal, and a function that sets it (proconfig). With the setting
    *    off, a plain literal reads backslash escapes. The check also reports the setting when it is not on, for the session
    *    and for a database or role setting (pg_db_role_setting).
    *  - a non-ASCII character outside a literal and a comment, also in a double-quoted name. PostgreSQL does not fold the case of
-   *    a non-ASCII letter as toLowerCase does. A non-ASCII dollar tag is refused too: the scanner reads only an ASCII tag.
+   *    a non-ASCII letter as toLowerCase does. A non-ASCII dollar tag is refused too: the scanner reads only an ASCII tag. An
+   *    ASCII tag can have any length.
    *  - a non-ASCII character in the name of a user function or relation (a table, a view, an index or a sequence). */
   async function unreadable(db: Db): Promise<string[]> {
     const out: string[] = [];
-    const fns = (await db.query<{ label: string; body: string; config: string | null }>(`select p.oid::regprocedure::text as label,
-          case when length(btrim(p.prosrc, E' \\t\\n\\r')) > 0 then p.prosrc else pg_get_functiondef(p.oid) end as body, p.proconfig::text as config
-        from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ${SYSTEM}`)).rows;
+    const fns = (await db.query<{ label: string; body: string; config: string | null; lang: string }>(`select p.oid::regprocedure::text as label,
+          case when length(btrim(p.prosrc, E' \\t\\n\\r')) > 0 then p.prosrc else pg_get_functiondef(p.oid) end as body, p.proconfig::text as config,
+          l.lanname as lang
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang where n.nspname not in ${SYSTEM}`)).rows;
     const tables = (await db.query<{ name: string }>(`select c.relname as name from pg_class c where ${userNs("c.relnamespace")}`)).rows;
     const NON_ASCII = /[\u{80}-\u{10ffff}]/u;
     for (const f of fns) {
       if (/standard_conforming_strings/i.test(f.config ?? "")) out.push(`function ${f.label}: it sets standard_conforming_strings`);
       if (NON_ASCII.test(f.label)) out.push(`function ${f.label}: a non-ASCII name`);
+      if (!["sql", "plpgsql", "internal", "c"].includes(f.lang)) out.push(`function ${f.label}: language ${f.lang}`);
     }
     for (const t of tables) if (NON_ASCII.test(t.name)) out.push(`relation ${t.name}: a non-ASCII name`);
     for (const [label, src] of [...fns.map((f) => [`function ${f.label}`, f.body] as [string, string]), ...(await implicitTexts(db))]) {
@@ -842,7 +911,12 @@ describe("no builder reads provider_keys (source check)", () => {
           begin perform U&"query!005fto!005fxml" UESCAPE '!' ('select probe_leak()', true, false, ''); return new; end $f$;
         create function probe_u_p12() returns bigint language sql set standard_conforming_strings = off as $f$ select 1::bigint $f$;
         create function probe_u_scs() returns void language plpgsql as $f$ begin perform set_config('standard_conforming_strings', 'off', true); end $f$;
-        create table probe_ut ("\u00eb" int constraint probe_ut_check check ("\u00eb" > 0));`);
+        create table probe_ut ("\u00eb" int constraint probe_ut_check check ("\u00eb" > 0));
+        -- review of d0c3d8b77: a function in a language that is not SQL (L-2), and a role setting (L-3)
+        create function probe_ulv(oid) returns void language plpgsql as $f$ begin end $f$;
+        create language probe_ul handler plpgsql_call_handler validator probe_ulv;
+        create function probe_u_lang() returns void language probe_ul as $f$ plv8.execute('select probe_leak()') $f$;
+        alter role current_user set standard_conforming_strings = off;`);
       const found = await unreadable(clean.db);
       const want = [
         "function probe_u_m1c(): a non-ASCII character outside a literal",
@@ -855,6 +929,8 @@ describe("no builder reads provider_keys (source check)", () => {
         "function probe_u_p12(): it sets standard_conforming_strings",
         "function probe_u_scs(): standard_conforming_strings",
         "constraint probe_ut_check on probe_ut: a non-ASCII character outside a literal",
+        "function probe_u_lang(): language probe_ul",
+        "a database or role setting sets standard_conforming_strings",
       ];
       expect(want.filter((w) => !found.includes(w))).toEqual([]);
       await clean.db.exec("set local standard_conforming_strings = off");
@@ -863,7 +939,7 @@ describe("no builder reads provider_keys (source check)", () => {
       await clean.db.exec("rollback");
     }
   });
-  it("the walk fails when god_acts_guard holds a sink or names a function (its literals are skipped only while it has neither)", async () => {
+  it("the walk fails when god_acts_guard holds a sink or names a function; it skips only a compared literal or a raise message, and only while the guard has neither", async () => {
     const helpers = `create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
       create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;`;
     const cases: Array<[string, string, RegExp]> = [
@@ -873,12 +949,33 @@ describe("no builder reads provider_keys (source check)", () => {
       // review of 14f4e19d2, H-1: P1 gives a literal to a helper that runs it; P2 runs a variable with the name function
       ["P1: a helper that runs the literal", "begin perform probe_run('select probe_leak()');", /names a function or view/],
       ["P2: execute of a variable named function", "declare function text := 'select probe_leak()'; begin execute function;", /holds a sink/],
+      // review of d0c3d8b77, H-1: a DO block runs its dollar string
+      ["DO block", "begin do $x$ begin perform probe_leak(); end $x$;", /holds a sink/],
     ];
     for (const [label, body, why] of cases) {
       await clean.db.exec("begin");
       try {
         await clean.db.exec(`${helpers} create or replace function god_acts_guard() returns trigger language plpgsql as $f$ ${body} return new; end $f$`);
         await expect(reachable(clean.db, ["god_acts_guard"]), label).rejects.toThrow(why);
+      } finally {
+        await clean.db.exec("rollback");
+      }
+    }
+    // Review of d0c3d8b77, H-1: the walk skips only a literal that is compared with v_fn or that is the message of a raise. It
+    // reads each other literal of god_acts_guard. Each body here has no sink and names no function, and its literal reaches
+    // probe_leak. The comparison with old.operation and the argument of a call are not skipped. A when arm of a case that is in a
+    // case v_fn is not skipped.
+    const walked = [
+      "begin perform length('select probe_leak()');",
+      "begin if old.operation = 'select probe_leak()' then null; end if;",
+      "declare v_fn text; begin if v_fn = 'x' and length('select probe_leak()') > 0 then null; end if;",
+      "declare v_fn text; v_ok boolean; begin v_ok := case v_fn when 'a' then case old.operation when 'select probe_leak()' then true end end;",
+    ];
+    for (const body of walked) {
+      await clean.db.exec("begin");
+      try {
+        await clean.db.exec(`${helpers} create or replace function god_acts_guard() returns trigger language plpgsql as $f$ ${body} return new; end $f$`);
+        expect(readers(await reachable(clean.db, ["god_acts_guard"])), body).toContain("probe_leak");
       } finally {
         await clean.db.exec("rollback");
       }
