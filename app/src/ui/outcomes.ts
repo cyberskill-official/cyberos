@@ -108,6 +108,25 @@ export function intentIds(fresh: () => string) {
   };
 }
 
+/** A request that an action sends: the route, its JSON body without the request id, and the method (POST when not given).
+ *  `idIn: "query"` sends the request id in the query string, for a route that reads it there (a DELETE has no body). */
+export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query" };
+
+/** Sends each request with the request id of its intent (DEC-248 clause 5; REC-AUDIT-006 UI-1). The intent is the method, the
+ *  route and the body. Two sends of one intent before an answer, or a retry after no answer or a refusal, use the same id, so the
+ *  server records the intent once and replays its answer. A success ends the intent: the next send of the same body is new. */
+export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string) => Promise<R>) {
+  return async (c: IntentCall): Promise<R> => {
+    const key = JSON.stringify([c.method ?? "POST", c.url, c.body]);
+    const id = intents.id(key);
+    const r = c.idIn === "query"
+      ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
+      : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
+    intents.answered(key, r.ok);
+    return r;
+  };
+}
+
 /** A version's acceptance blockers split into the out-of-scope ones (AC-29), which no GOD override stands in for (C-32;
  *  gate2_accept refuses them before any cited override, 0076), and the rest, which a C-12 override may. delivery_view gives the
  *  scope blockers as their own field (0079), so nothing is recognized by the wording of a message (release-readiness-lows). */

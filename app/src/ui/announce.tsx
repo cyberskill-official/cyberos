@@ -12,7 +12,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, rid, type ApiResult } from "@/ui/api";
-import { intentIds } from "@/ui/outcomes";
+import { intentIds, intentSender, type IntentCall } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 
 /** What focusTarget reads of an element: an HTMLElement in the browser, a plain object in the unit tests. */
@@ -126,8 +126,8 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
   return { begin, say, fail, note, adopt, clear, region, message: shown.message, refreshing };
 }
 
-/** A request an action sends: the route, its JSON body without the request id, and the method (POST when a body is given). */
-export type ActionCall = { url: string; body: Record<string, unknown>; method?: string };
+/** A request an action sends: the route, its JSON body without the request id, and the method (POST when not given). */
+export type ActionCall = IntentCall;
 
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
@@ -137,25 +137,24 @@ export type ActionCall = { url: string; body: Record<string, unknown>; method?: 
  *  it is. Success announces `ok` (a sentence, or one made from the result) and refreshes the page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
  *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
- *  decision, an export, a download, a navigation). Render `region` where the messages belong. */
+ *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
+ *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
-  const [pending, setPending] = useState(false); const [intents] = useState(() => intentIds(rid));
+  const [pending, setPending] = useState(false); const [intents] = useState(() => intentIds(rid)); const [send] = useState(() => intentSender(intents, api));
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
     opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
     s.begin();
     const lead = opt.lead ?? o.lead ?? "";
-    const key = c instanceof Promise ? null : JSON.stringify([c.method ?? "POST", c.url, c.body]);
     try {
-      const r = c instanceof Promise ? await c : await api(c.url, { ...c.body, requestId: intents.id(key!) }, c.method);
-      if (key !== null) intents.answered(key, r.ok);
+      const r = c instanceof Promise ? await c : await send(c);
       if (r.ok) { opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
       else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }
   });
-  return { run, guard, busy: pending || s.refreshing, region: s.region, s };
+  return { run, guard, send, busy: pending || s.refreshing, region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */

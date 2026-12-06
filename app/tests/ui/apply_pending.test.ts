@@ -15,6 +15,6 @@ describe("Apply to draft is off while an apply is pending (audit4-F090 residual)
   it("the discovery screen sets the pending state around the apply and uses the rule for the button", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "Discovery.tsx"), "utf8");
     expect(src).toMatch(/setApplying\(true\);\s*try \{ await proposeAndApply\(content\); \} finally \{ setApplying\(false\); \}/);
-    expect(src).toMatch(/disabled=\{applyDisabled\(applying, proposal\)\}>Apply to draft</);
+    expect(src).toMatch(/<button disabled=\{busy \|\| applyDisabled\(applying, proposal\)\} onClick=\{\(\) => void applyProposal\(\)\}[^>]*>Apply to draft</);   // also off while the area is busy (REC-AUDIT-006 UI-1)
   });
 });
