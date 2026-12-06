@@ -1038,6 +1038,7 @@ CREATE TABLE public.inference_jobs (
   reported_usage jsonb,
   identity_id uuid,
   material_sha256 text,
+  queue_act_id uuid,
   CONSTRAINT inference_jobs_key_check CHECK ((((key_source = 'member'::text) = (key_owner IS NOT NULL)) AND ((key_source IS NULL) = (key_id IS NULL)))),
   CONSTRAINT inference_jobs_key_source_check CHECK ((key_source = ANY (ARRAY['organization'::text, 'member'::text]))),
   CONSTRAINT inference_jobs_material_sha256_check CHECK ((material_sha256 ~ '^[0-9a-f]{64}$'::text)),
@@ -2369,7 +2370,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (393 names, 403 signatures): final definitions after all migrations
+-- Functions (402 names, 414 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2801,8 +2802,8 @@ begin
                    a.subject_kind) using a.subject_id::uuid;
   end if;
   -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
-  v_input := god_operation_input(a.operation, a.args);
-  v_sha := god_act_subject_sha256(a.subject_kind, a.subject_id, v_input);
+  v_input := god_operation_input(a.operation, a.args, a.subject_id);
+  v_sha := god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input);
   -- the holding, the subject, the operation's input and the statement as they are now (spec section 6, REQ-GOD-05): changed since
   -- the statement, the act is stale and nothing else changes (review rounds 3, M1 and M3, and 4, M-1)
   if god_holding_ref(a.holder) is distinct from a.holder_ref or v_sha is null or v_sha is distinct from a.subject_sha256
@@ -3888,12 +3889,12 @@ CREATE OR REPLACE FUNCTION public.connector_claim(p_actor uuid)
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_job record; v_claim uuid := gen_random_uuid();
+declare v_job record; v_claim uuid := gen_random_uuid(); v_unusable boolean := false; v_text text;
 begin
   perform maintenance_guard();
-  -- T-GOD02-05: this claim takes pg_advisory_xact_lock_shared on god:record here, right after maintenance_guard and before
-  -- connector_identity and expire_jobs (ADR-015 point 2); its later use_god_act takes the same shared lock again, re-entrant
-  -- (review rounds 9 and 10 of T-GOD02-03, A-M1)
+  -- the GOD record's lock in its shared form, right after maintenance_guard and before connector_identity and expire_jobs
+  -- (ADR-015 point 2); its later use_god_act takes the same shared lock again, re-entrant (review rounds 9 and 10 of T-GOD02-03, A-M1)
+  perform pg_advisory_xact_lock_shared(hashtextextended('god:record', 0));
   perform connector_identity(p_actor);
   perform expire_jobs();
   if exists (select 1 from inference_jobs where identity_id = p_actor and status = 'claimed' and lease_until > now()) then
@@ -3908,10 +3909,34 @@ begin
   if not found then return jsonb_build_object('status', 'none'); end if;
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
          claim_id = v_claim, attempts = attempts + 1 where id = v_job.id;
-  -- the material is read by using the queuing act once (T-GOD02-05); until then the claim carries its digest and no material
+  -- a local job with no queuing act: no act covers the material, so the job ends invalid_request, nothing proposed
+  if v_job.queue_act_id is null or v_job.material_sha256 is null then
+    perform fail_held_job(v_job.id, jsonb_build_object('reason', 'invalid_request',
+      'detail', 'no GOD act of this agent queued the job, so no material is handed out'), p_actor, 'connector_claim', gen_random_uuid());
+    return jsonb_build_object('status', 'none');
+  end if;
+  -- the queuing act used once; an act that cannot be used ends the job as above. Any other refusal stops the claim whole
+  begin
+    perform use_god_act(v_job.queue_act_id, 'queue_inference', 'conversations', v_job.conversation_id::text, p_actor);
+  exception when raise_exception then
+    if position('[god:act_not_usable]' in sqlerrm) = 0 then raise; end if;
+    v_unusable := true;
+  end;
+  if not v_unusable then
+    -- each draft_versions row connector_material names, read by god_read inside that use, in the material's exact JSON text
+    v_text := god_canonical_json(connector_material_from(v_job.id, true, p_actor));
+    perform set_config('cyberos.god_act', '', true);
+  end if;
+  if v_unusable or v_text is null or material_text_sha256(v_text) is distinct from v_job.material_sha256 then
+    perform fail_held_job(v_job.id, jsonb_build_object('reason', 'invalid_request',
+      'detail', case when v_unusable then 'the GOD act that queued the job cannot be used'
+                     else 'the material is not the material the GOD act queued' end), p_actor, 'connector_claim', gen_random_uuid());
+    return jsonb_build_object('status', 'none');
+  end if;
+  -- the material only in this claim's answer, as its exact JSON text; nothing of it is kept
   return jsonb_build_object('status', 'claimed', 'job_id', v_job.id, 'claim_id', v_claim, 'attempt', v_job.attempts + 1, 'lease_seconds', 60,
     'expires_in_seconds', greatest(0, floor(extract(epoch from (v_job.expires_at - now()))))::integer,
-    'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256,
+    'request', v_job.request, 'request_sha256', v_job.request_sha256, 'material_sha256', v_job.material_sha256, 'material_text', v_text,
     'assurance', jsonb_build_object('required_tier', job_required_tier(v_job.id), 'attestation', null));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.connector_claim(p_actor uuid) TO service_role;
@@ -4021,23 +4046,30 @@ CREATE OR REPLACE FUNCTION public.connector_material(p_job uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_job record; v_source jsonb; v_ctx jsonb;
 begin
-  select * into v_job from inference_jobs where id = p_job;
-  select v.content into v_source from draft_versions v
-    where v.draft_id = (v_job.request->'source_draft'->>'draft_id')::uuid and v.project_id = v_job.project_id
-      and v.kind = 'accepted' and v.version = (v_job.request->'source_draft'->>'version')::integer;
-  select coalesce(jsonb_agg(
-           case when c->>'ref_type' = 'draft' then
-             jsonb_build_object('ref_type', 'draft', 'ref_id', c->>'ref_id', 'content_sha256', c->>'content_sha256',
-               'content', (select v.content from draft_versions v where v.draft_id = (c->>'ref_id')::uuid and v.project_id = v_job.project_id
-                             and v.kind = 'accepted' and v.content_sha256 = c->>'content_sha256' order by v.version desc limit 1))
-           else jsonb_build_object('ref_type', c->>'ref_type', 'ref_id', c->>'ref_id', 'content_sha256', c->>'content_sha256', 'content', null) end
-         ), '[]'::jsonb)
-    into v_ctx from jsonb_array_elements(coalesce(v_job.request->'selected_context', '[]'::jsonb)) c;
-  return jsonb_build_object('source_draft', v_source, 'selected_context', v_ctx);
+  return connector_material_from(p_job, false, null);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.connector_material(p_job uuid) TO service_role;
+
+-- connector_material_from
+CREATE OR REPLACE FUNCTION public.connector_material_from(p_job uuid, p_read boolean, p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare j inference_jobs; v_rows jsonb; v_ctx jsonb;
+begin
+  select * into j from inference_jobs where id = p_job;
+  if not found then return null; end if;
+  v_rows := material_rows(j.project_id, j.request);
+  select coalesce(jsonb_agg(jsonb_build_object('ref_type', c->>'ref_type', 'ref_id', c->>'ref_id', 'content_sha256', c->>'content_sha256',
+           'content', case when c->>'ref_type' = 'draft' then material_content(try_uuid((v_rows->'context')->>((e.n - 1)::integer)), p_read, p_actor) end)
+           order by e.n), '[]'::jsonb)
+    into v_ctx from jsonb_array_elements(coalesce(j.request->'selected_context', '[]'::jsonb)) with ordinality e(c, n);
+  return jsonb_build_object('source_draft', material_content(try_uuid(v_rows->>'source'), p_read, p_actor), 'selected_context', v_ctx);
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.connector_material_from(p_job uuid, p_read boolean, p_actor uuid)
 
 -- connector_renew — 2 overloads
 CREATE OR REPLACE FUNCTION public.connector_renew(p_actor uuid, p_job uuid, p_claim uuid)
@@ -4123,6 +4155,22 @@ begin
   return store_job_result(v_job, p_result, v_dev.user_id, 'connector_result', p_request_id, v_dev.id);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.connector_result(p_token_hash text, p_job uuid, p_claim uuid, p_result jsonb, p_request_id uuid) TO service_role;
+
+-- conversation_material_request
+CREATE OR REPLACE FUNCTION public.conversation_material_request(p_conversation uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object('project_id', c.project_id,
+    'source_draft', jsonb_build_object('draft_id', c.draft_id, 'version', d.current_version),
+    'selected_context', coalesce((select jsonb_agg(jsonb_build_object('ref_type', s.ref_type, 'ref_id', s.ref_id, 'content_sha256', s.content_sha256)
+                                                   order by s.created_at)
+                                    from context_selections s where s.conversation_id = c.id and s.removed_at is null), '[]'::jsonb))
+    from conversations c left join drafts d on d.id = c.draft_id where c.id = p_conversation
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.conversation_material_request(p_conversation uuid)
 
 -- counted_proof
 CREATE OR REPLACE FUNCTION public.counted_proof(p_run uuid, p_submission uuid)
@@ -4338,6 +4386,13 @@ begin
     select p.id, p.name, p.runtime, p.route_class, p.model_id, p.paid, p.est_cost_usd, p.enabled, (pp.project_id is not null)
       into v_pid, v_pname, v_pruntime, v_proute, v_pmodel, v_ppaid, v_pcost, v_penabled, v_peligible
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
+  end if;
+  -- no attestation covers an agent or service identity, so its local job that needs one would never run (T-GOD02-05)
+  if v_pid is not null and is_service_user(p_actor) and v_proute is distinct from 'cloud'
+     and tier_rank(coalesce((select p.tier from profiles p where p.id = v_pid), 'T2')) >= tier_rank('T2') then
+    if not god_set_aside('inference:identity_unattested', 'conversations', p_conversation) then
+      raise exception 'ERR_FORBIDDEN: [inference:identity_unattested] A job that needs an attested workstation never runs on an agent or service identity.' using errcode = 'P0001';
+    end if;
   end if;
   select inference_request_refusal(v_project, v_pid), (select paused_reason from project_settings where project_id = v_project)
     into v_reason, v_paused_reason;   -- the creation conditions, read again at hand-out and result (0105)
@@ -5050,13 +5105,19 @@ begin
                           else 'the job expired while the server held it' end)
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
    where status = 'claimed' and expires_at < now();
+  -- the queuing act was used at the claim, so the job is not queued again: its lapsed claim ends it (ADR-016 point 1a; DEC-368)
+  update inference_jobs set status = 'expired', lease_until = null, claim_id = null,
+         availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed_used_act',
+           'detail', 'the agent identity stopped renewing its lease; its GOD act was used at the claim, so the job is not queued again')
+           || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is not null;
   update inference_jobs set status = 'queued', device_id = null, identity_id = null, lease_until = null, claim_id = null,
          availability = availability || jsonb_build_array(jsonb_build_object('at', now(), 'event', 'lease_lapsed', 'device_id', device_id,
            'detail', case when device_id is not null then 'the workstation stopped renewing its lease (asleep, disconnected, runtime unloaded or stopped)'
                           when identity_id is not null then 'the agent identity stopped renewing its lease; the job waits for its next claim'
                           else 'the server''s send ended without a result (stopped or timed out); the job waits for the next send' end)
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
-   where status = 'claimed' and lease_until < now() and expires_at >= now();
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is null;
   update inference_jobs set status = 'refused', refusal_reason = inference_request_refusal(project_id, profile_id), expires_at = null
    where status = 'queued' and inference_request_refusal(project_id, profile_id) is not null;   -- REQ-AI-13: ended, never handed out (0105)
   perform settle_job_reservation(x, null) from unnest(v_sent) x;   -- DEC-323: settled at the estimate, before the releases below
@@ -6011,7 +6072,7 @@ AS $function$
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_act_subject_kind()
 
--- god_act_subject_sha256
+-- god_act_subject_sha256 — 2 overloads
 CREATE OR REPLACE FUNCTION public.god_act_subject_sha256(p_kind text, p_id text, p_input jsonb)
  RETURNS text
  LANGUAGE plpgsql
@@ -6030,6 +6091,21 @@ begin
   return god_subject_sha256(p_kind, try_uuid(p_id));
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_act_subject_sha256(p_kind text, p_id text, p_input jsonb)
+CREATE OR REPLACE FUNCTION public.god_act_subject_sha256(p_operation text, p_kind text, p_id text, p_input jsonb)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if p_operation = 'queue_inference' and p_kind = 'conversations' and try_uuid(p_id) is not null then
+    if not exists (select 1 from conversations c where c.id = try_uuid(p_id)) then return null; end if;
+    return encode(sha256(convert_to(god_canonical_json(coalesce(p_input->'inputs', '{}'::jsonb)
+                                                       || jsonb_build_object('p_conversation', try_uuid(p_id))), 'UTF8')), 'hex');
+  end if;
+  return god_act_subject_sha256(p_kind, p_id, p_input);
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_act_subject_sha256(p_operation text, p_kind text, p_id text, p_input jsonb)
 
 -- god_act_use_window
 CREATE OR REPLACE FUNCTION public.god_act_use_window()
@@ -6121,9 +6197,12 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: only a GOD act''s state changes, by the act functions' using errcode = 'P0001';
   end if;
   -- the one change to an applied act: use_god_act sets used_at, from null to now, with used_txid, on an applied run_job,
-  -- queue_inference or create_pairing_code act, once, and nothing else (revision v0.26.2; ADR-016 points 1a and 3; DEC-368)
+  -- queue_inference or create_pairing_code act, or a god_read act carrying a direction token of a holder of kind service, once,
+  -- and nothing else (revision v0.26.2; ADR-016 points 1a and 3; DEC-368; revision v0.26.3, DEC-370)
   if v_fn = 'use_god_act' then
-    if not (old.state = 'applied' and new.state = 'applied' and old.operation in ('run_job', 'queue_inference', 'create_pairing_code')
+    if not (old.state = 'applied' and new.state = 'applied'
+            and (old.operation in ('run_job', 'queue_inference', 'create_pairing_code')
+                 or (old.operation = 'god_read' and old.direction_token is not null and is_service_user(old.holder)))
             and old.used_at is null and new.used_at = now() and new.used_txid = txid_current()
             and new.applying_txid is not distinct from old.applying_txid and new.approved_by is not distinct from old.approved_by
             and new.decided_at is not distinct from old.decided_at) then
@@ -6352,32 +6431,8 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_delete(p_kind text, p_id uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
--- god_delete_row
-CREATE OR REPLACE FUNCTION public.god_delete_row(p_kind text, p_key text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare v_has_id boolean; v_has_seq boolean;
-begin
-  select exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
-                  where n.nspname = 'public' and c.relname = p_kind and a.attname = 'id' and a.attnum > 0 and not a.attisdropped),
-         exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
-                  where n.nspname = 'public' and c.relname = p_kind and a.attname = 'seq' and a.attnum > 0 and not a.attisdropped)
-    into v_has_id, v_has_seq;
-  if v_has_id then
-    execute format('delete from public.%I t where t.id::text = $1', p_kind) using p_key;
-  elsif v_has_seq then
-    execute format('delete from public.%I t where t.seq::text = $1', p_kind) using p_key;
-  else
-    execute format('delete from public.%I t where module_record_sha256(t) = $1', p_kind) using p_key;
-  end if;
-end $function$;
--- no EXECUTE beyond the owner: FUNCTION public.god_delete_row(p_kind text, p_key text)
-
--- god_dependents
-CREATE OR REPLACE FUNCTION public.god_dependents(p_kind text, p_id uuid)
+-- god_delete_files
+CREATE OR REPLACE FUNCTION public.god_delete_files(p_kind text, p_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -6386,6 +6441,7 @@ AS $function$
 declare v_out jsonb := '[]'::jsonb; v_queue jsonb := jsonb_build_array(jsonb_build_object('kind', p_kind, 'id', p_id));
         v_seen text[] := array[p_kind || ':' || p_id]; cur jsonb; fk record; r record; v_key text; v_obj record; v_gone uuid[];
         v_with jsonb; v_fks jsonb; v_files jsonb; v_kept text[] := '{}'; v_vals text[];
+        v_keepers jsonb := '[]'::jsonb; v_rows jsonb; v_kept_files jsonb := '[]'::jsonb; v_by jsonb;
 begin
   while jsonb_array_length(v_queue) > 0 loop
     cur := v_queue->0; v_queue := v_queue - 0;
@@ -6443,17 +6499,28 @@ begin
   -- `<referenced column>=<value>`; a multi-column key is matched on its first column only, which errs towards keeping the file
   if jsonb_array_length(v_files) > 0 then
     for fk in select * from jsonb_to_recordset(v_fks) as k(nsp text, kind text, col text, refcol text, goes boolean) where not k.goes loop
-      execute format('select coalesce(array_agg(distinct %L || ''='' || t.%I::text), ''{}'') from %I.%I t where t.%I::text = any($1)'
-                     || ' and (%L || '':'' || coalesce(to_jsonb(t)->>''id'', to_jsonb(t)->>''seq'', module_record_sha256(t))) <> all($2)',
-                     fk.refcol, fk.col, fk.nsp, fk.kind, fk.col, fk.kind)
-        into v_vals using array(select f->>fk.refcol from jsonb_array_elements(v_files) f), v_seen;
-      v_kept := v_kept || v_vals;
+      -- each keeping row with its kind and key, so the statement names the row that keeps a file
+      execute format('select coalesce(jsonb_agg(x order by x->>''ref'', x->>''key''), ''[]'') from (select jsonb_build_object(''ref'', %L || ''='' || t.%I::text,'
+                     || ' ''kind'', %L, ''key'', coalesce(to_jsonb(t)->>''id'', to_jsonb(t)->>''seq'', module_record_sha256(t))) as x from %I.%I t where t.%I::text = any($1)'
+                     || ' and (%L || '':'' || coalesce(to_jsonb(t)->>''id'', to_jsonb(t)->>''seq'', module_record_sha256(t))) <> all($2)) s',
+                     fk.refcol, fk.col, fk.kind, fk.nsp, fk.kind, fk.col, fk.kind)
+        into v_rows using array(select f->>fk.refcol from jsonb_array_elements(v_files) f), v_seen;
+      v_keepers := v_keepers || v_rows;
+      v_kept := v_kept || array(select distinct x->>'ref' from jsonb_array_elements(v_rows) x);
     end loop;
   end if;
   for v_obj in select f as j, f->>'sha256' as sha256, f->>'storage_path' as storage_path
                  from jsonb_array_elements(v_files) with ordinality as e(f, n) order by e.n loop
     if exists (select 1 from jsonb_to_recordset(v_fks) as k(refcol text, goes boolean)
-                where not k.goes and (k.refcol || '=' || (v_obj.j->>k.refcol)) = any(v_kept)) then continue; end if;
+                where not k.goes and (k.refcol || '=' || (v_obj.j->>k.refcol)) = any(v_kept)) then
+      select coalesce(jsonb_agg(distinct jsonb_build_object('kind', x->>'kind', 'key', x->>'key')), '[]'::jsonb) into v_by
+        from jsonb_array_elements(v_keepers) x
+       where exists (select 1 from jsonb_to_recordset(v_fks) as k(refcol text, goes boolean)
+                      where not k.goes and x->>'ref' = k.refcol || '=' || (v_obj.j->>k.refcol));
+      select coalesce(jsonb_agg(b order by b->>'kind', b->>'key'), '[]'::jsonb) into v_by from jsonb_array_elements(v_by) b;
+      v_kept_files := v_kept_files || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256, 'kept_by', v_by));
+      continue;
+    end if;
     v_with := '[]'::jsonb;
     for fk in select * from jsonb_to_recordset(v_fks) as k(nsp text, kind text, col text, refcol text, goes boolean) where k.goes loop
       for r in execute format('select j, sha from (select to_jsonb(t) as j, module_record_sha256(t) as sha from %I.%I t where t.%I::text = $1) x'
@@ -6467,7 +6534,44 @@ begin
     v_out := v_out || jsonb_build_array(jsonb_build_object('kind', 'objects', 'key', v_obj.storage_path, 'sha256', v_obj.sha256)) || v_with;
     v_seen := v_seen || array(select (x->>'kind') || ':' || (x->>'key') from jsonb_array_elements(v_with) x);
   end loop;
-  return v_out;
+  return jsonb_build_object('removed', v_out, 'kept', v_kept_files);
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_delete_files(p_kind text, p_id uuid)
+
+-- god_delete_row
+CREATE OR REPLACE FUNCTION public.god_delete_row(p_kind text, p_key text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_has_id boolean; v_has_seq boolean;
+begin
+  select exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname = 'public' and c.relname = p_kind and a.attname = 'id' and a.attnum > 0 and not a.attisdropped),
+         exists (select 1 from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname = 'public' and c.relname = p_kind and a.attname = 'seq' and a.attnum > 0 and not a.attisdropped)
+    into v_has_id, v_has_seq;
+  if v_has_id then
+    execute format('delete from public.%I t where t.id::text = $1', p_kind) using p_key;
+  elsif v_has_seq then
+    execute format('delete from public.%I t where t.seq::text = $1', p_kind) using p_key;
+  else
+    execute format('delete from public.%I t where module_record_sha256(t) = $1', p_kind) using p_key;
+  end if;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_delete_row(p_kind text, p_key text)
+
+-- god_dependents
+CREATE OR REPLACE FUNCTION public.god_dependents(p_kind text, p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  -- the rows and files a delete removes, as god_delete_files lists them (one definition for the statement and god_delete)
+  return god_delete_files(p_kind, p_id)->'removed';
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_dependents(p_kind text, p_id uuid)
 
@@ -6947,13 +7051,14 @@ AS $function$
     ('create_inference_request', '{"p_profile":"profiles"}'::jsonb, '{}'::jsonb),
     ('export_review_bundle_delivery', '{}'::jsonb, '{"p_kind":"delivery"}'::jsonb),
     ('export_review_bundle_revision', '{}'::jsonb, '{"p_kind":"revision"}'::jsonb),
+    ('queue_inference', '{"p_profile":"profiles"}'::jsonb, '{}'::jsonb),
     ('reconcile_capability', '{"p_accepted_submission":"submissions"}'::jsonb, '{}'::jsonb),
     ('record_independent_review_delivery', '{}'::jsonb, '{"p_kind":"delivery"}'::jsonb),
     ('record_independent_review_revision', '{}'::jsonb, '{"p_kind":"revision"}'::jsonb)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_operation_extras()
 
--- god_operation_input
+-- god_operation_input — 2 overloads
 CREATE OR REPLACE FUNCTION public.god_operation_input(p_operation text, p_args jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6970,6 +7075,26 @@ begin
   return jsonb_build_object('inputs', coalesce(p_args, '{}'::jsonb), 'reads', v_reads);
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_operation_input(p_operation text, p_args jsonb)
+CREATE OR REPLACE FUNCTION public.god_operation_input(p_operation text, p_args jsonb, p_subject_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v jsonb := god_operation_input(p_operation, p_args); v_req jsonb; i uuid;
+begin
+  if p_operation = 'queue_inference' and try_uuid(p_subject_id) is not null then
+    v_req := conversation_material_request(try_uuid(p_subject_id));
+    if v_req is not null then
+      foreach i in array material_row_ids(try_uuid(v_req->>'project_id'), v_req) loop
+        v := jsonb_set(v, '{reads}', (v->'reads') || jsonb_build_array(jsonb_build_object('arg', 'material', 'kind', 'draft_versions', 'id', i,
+                                                                                         'sha256', god_subject_sha256('draft_versions', i))));
+      end loop;
+    end if;
+  end if;
+  return v;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_operation_input(p_operation text, p_args jsonb, p_subject_id text)
 
 -- god_operations
 CREATE OR REPLACE FUNCTION public.god_operations()
@@ -7087,6 +7212,9 @@ AS $function$
     ('propose', 'propose', 'conversations', 'p_conversation', null, 'none',
      'Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.',
      'It is not undone by this act: the proposal is discarded, as a new record; this one stays.'),
+    ('queue_inference', 'queue_inference', 'conversations', 'p_conversation', null, 'none',
+     'Queues an AI job for the clarification conversation named as the subject, on the AI profile named in the inputs, for this agent. When the agent''s own workstation connector claims the job, it receives the content of the draft versions listed below; for a job on a cloud profile, the server sends that content to the profile''s provider instead. The job''s result is stored as a proposal in the project, naming this agent, never applied. The job lives its usual ten minutes from the act''s application.',
+     'It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.'),
     ('raise_finding', 'raise_finding', 'submissions', 'p_submission', null, 'none',
      'Raises the finding below against the delivered version named as the subject.',
      'It is not undone by this act: the finding is resolved, as a new record; this one stays.'),
@@ -7283,13 +7411,16 @@ CREATE OR REPLACE FUNCTION public.god_read(p_kind text, p_id uuid, p_actor uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_row jsonb; v_act uuid := try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
+declare v_row jsonb; v_act uuid := try_uuid(nullif(current_setting('cyberos.god_act', true), '')); a god_acts;
 begin
-  if v_act is null or not god_kind_named(p_kind) then return null; end if;
-  if not exists (select 1 from god_acts a
-                  where a.id = v_act and a.operation = 'god_read' and a.subject_kind = p_kind and a.subject_id = p_id::text
-                    and ((a.state = 'applying' and a.applying_txid = txid_current())
-                         or (a.state = 'applied' and a.used_txid = txid_current()))) then
+  if v_act is null or p_id is null or not god_kind_named(p_kind) then return null; end if;
+  select * into a from god_acts where id = v_act;
+  if not found then return null; end if;
+  -- coalesce: an unused act's used_txid is null, and a null condition must answer nothing, never fall through
+  if not coalesce((a.operation = 'god_read' and a.subject_kind = p_kind and a.subject_id = p_id::text
+           and ((a.state = 'applying' and a.applying_txid = txid_current()) or (a.state = 'applied' and a.used_txid = txid_current())))
+          or (a.operation = 'queue_inference' and a.state = 'applied' and a.used_txid = txid_current() and p_kind = 'draft_versions'
+              and exists (select 1 from inference_jobs j where j.queue_act_id = a.id and p_id = any(material_row_ids(j.project_id, j.request)))), false) then
     return null;
   end if;
   v_row := god_subject_row(p_kind, p_id);
@@ -7739,7 +7870,7 @@ CREATE OR REPLACE FUNCTION public.god_statement(p_holder uuid, p_operation text,
  SET search_path TO 'public'
 AS $function$
 declare op record; v text; c text; d jsonb; v_deps jsonb; v_row jsonb; v_project uuid; v_people text; v_kinds text[]; v_standing text;
-        v_route text; v_sid uuid := try_uuid(p_id);
+        v_route text; v_sid uuid := try_uuid(p_id); v_plan jsonb;
 begin
   select * into op from god_operations() o where o.name = p_operation;
   v := 'GOD act: ' || p_operation || ' on '
@@ -7777,14 +7908,26 @@ begin
       v := v || '- ' || (d->>'kind') || ' ' || god_one_line(coalesce(d->>'id', 'none')) || ': ' || coalesce(d->>'sha256', 'none') || E'\n';
     end loop;
   end if;
+  -- an identity's local job that needs an attestation: the act sets the refusal aside, and no connector claims the job
+  if p_operation = 'queue_inference' and 'inference:identity_unattested' = any(p_rule_codes) then
+    v := v || 'The job needs an attested workstation, and no attestation covers an agent: no connector claims it, so it waits unclaimed and expires.' || E'\n';
+  end if;
   if op.change = 'delete' then
-    v_deps := god_dependents(p_kind, v_sid);
+    v_plan := god_delete_files(p_kind, v_sid); v_deps := v_plan->'removed';
     if jsonb_array_length(v_deps) = 0 then
       v := v || 'No other record depends on it.' || E'\n';
     else
       v := v || 'Also deleted, each named with its fingerprint:' || E'\n';
       for d in select x from jsonb_array_elements(v_deps) x loop
         v := v || '- ' || (d->>'kind') || ' ' || god_one_line(d->>'key') || ': ' || (d->>'sha256') || E'\n';
+      end loop;
+    end if;
+    if jsonb_array_length(v_plan->'kept') > 0 then
+      v := v || 'Kept, because another record still names it, each file with the records that keep it:' || E'\n';
+      for d in select x from jsonb_array_elements(v_plan->'kept') x loop
+        v := v || '- ' || (d->>'kind') || ' ' || god_one_line(d->>'key') || ': ' || (d->>'sha256') || ', kept by '
+               || (select string_agg((k->>'kind') || ' ' || god_one_line(k->>'key'), ', ' order by e.n) from jsonb_array_elements(d->'kept_by') with ordinality e(k, n))
+               || E'\n';
       end loop;
     end if;
   end if;
@@ -7864,6 +8007,12 @@ begin
     v := god_act_subject_sha256(p_kind, p_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb)));
   elsif p_kind = 'job_route' then
     v := god_act_subject_sha256(p_kind, p_id, null);
+  elsif p_operation = 'queue_inference' and p_kind = 'conversations' then
+    -- the queuing act's digest is that of its inputs with the conversation (ADR-016 point 1a)
+    if p_args is not null and jsonb_typeof(p_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the arguments are an object' using errcode = 'P0001'; end if;
+    v_id := try_uuid(p_id)::text;
+    v := case when v_id is null then null
+              else god_act_subject_sha256(p_operation, p_kind, v_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb), v_id)) end;
   elsif not god_kind_named(p_kind) then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a GOD act does not name a record of kind %', p_kind using errcode = 'P0001';
   else
@@ -8841,6 +8990,69 @@ begin
   return log_and_return(p_request_id, 'mark_ready', p_actor, jsonb_build_object('status', 'ready', 'revision_id', p_revision, 'content_sha256', v_sha));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.mark_ready(p_revision uuid, p_subject_sha256 text, p_actor uuid, p_request_id uuid) TO service_role;
+
+-- material_content
+CREATE OR REPLACE FUNCTION public.material_content(p_id uuid, p_read boolean, p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if p_id is null then return null; end if;
+  if p_read then return god_read('draft_versions', p_id, p_actor)->'record'->'content'; end if;
+  return (select v.content from draft_versions v where v.id = p_id);
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.material_content(p_id uuid, p_read boolean, p_actor uuid)
+
+-- material_row_ids
+CREATE OR REPLACE FUNCTION public.material_row_ids(p_project uuid, p_request jsonb)
+ RETURNS uuid[]
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(array_agg(x.id order by x.n), '{}'::uuid[]) from (
+    select distinct on (r.id) r.id, r.n from (
+      select try_uuid(m->>'source') as id, 0::bigint as n from (select material_rows(p_project, p_request) as m) s
+      union all
+      select try_uuid(e.v #>> '{}'), e.n from (select material_rows(p_project, p_request) as m) s,
+             jsonb_array_elements(s.m->'context') with ordinality e(v, n)) r
+    where r.id is not null order by r.id, r.n) x
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.material_row_ids(p_project uuid, p_request jsonb)
+
+-- material_rows
+CREATE OR REPLACE FUNCTION public.material_rows(p_project uuid, p_request jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'source', (select v.id from draft_versions v
+                where v.draft_id = try_uuid(p_request->'source_draft'->>'draft_id') and v.project_id = p_project
+                  and v.kind = 'accepted' and v.version = (p_request->'source_draft'->>'version')::integer
+                order by v.id limit 1),
+    'context', coalesce((select jsonb_agg(case when c->>'ref_type' = 'draft' then
+                   to_jsonb((select v.id from draft_versions v
+                              where v.draft_id = try_uuid(c->>'ref_id') and v.project_id = p_project
+                                and v.kind = 'accepted' and v.content_sha256 = c->>'content_sha256' order by v.version desc limit 1))
+                 end order by e.n)
+                 from jsonb_array_elements(coalesce(p_request->'selected_context', '[]'::jsonb)) with ordinality e(c, n)), '[]'::jsonb))
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.material_rows(p_project uuid, p_request jsonb)
+
+-- material_text_sha256
+CREATE OR REPLACE FUNCTION public.material_text_sha256(p_text text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select encode(sha256(convert_to(p_text, 'UTF8')), 'hex')
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.material_text_sha256(p_text text)
 
 -- member_keys_allowed
 CREATE OR REPLACE FUNCTION public.member_keys_allowed(p_profile uuid)
@@ -10124,9 +10336,9 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule an override records is among the act''s rule codes' using errcode = 'P0001';
   end if;
   -- the operation's input: its arguments, and each record its effect depends on with its content digest (DEC-385 S2)
-  v_input := god_operation_input(p_operation, v_args);
+  v_input := god_operation_input(p_operation, v_args, p_subject_id);
   -- a record of a declared kind is named by its id; the installation by its fixed id; a job route by its path
-  v_sha := god_act_subject_sha256(p_subject_kind, p_subject_id, v_input);
+  v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
   if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- the digest as the holder saw it, for every kind: the installation's that of the act's inputs, a job route's its path's (M1)
   if p_subject_sha256 is distinct from v_sha then
@@ -10168,8 +10380,8 @@ begin
       execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
                      p_subject_kind) using try_uuid(p_subject_id);
     end if;
-    v_input := god_operation_input(p_operation, v_args);
-    v_sha := god_act_subject_sha256(p_subject_kind, p_subject_id, v_input);
+    v_input := god_operation_input(p_operation, v_args, p_subject_id);
+    v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
     if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
     if v_sha is distinct from p_subject_sha256 then
       raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
@@ -10300,6 +10512,34 @@ begin
   return v_seq;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.publish_event(p_module text, p_kind text, p_actor uuid, p_subject uuid, p_sha text)
+
+-- queue_inference
+CREATE OR REPLACE FUNCTION public.queue_inference(p_conversation uuid, p_profile uuid, p_operation text, p_prompt_version text, p_queue_request_id uuid, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_job uuid; v_act uuid := try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
+begin
+  perform maintenance_guard();
+  if not god_applying_act_on('queue_inference', 'conversations', p_conversation) then
+    raise exception 'ERR_FORBIDDEN: [core:invariant] This would break an internal invariant of the records, which no act changes: queue_inference runs only inside the GOD act that names its conversation' using errcode = 'P0001';
+  end if;
+  if p_queue_request_id is null then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: name the request id the queue command gives' using errcode = 'P0001';
+  end if;
+  v_resp := create_inference_request(p_conversation, p_profile, p_operation, p_prompt_version, p_actor, p_request_id);
+  v_job := try_uuid(v_resp->>'job_id');
+  if v_resp->>'status' = 'queued'
+     and not exists (select 1 from inference_jobs j join profiles p on p.id = j.profile_id where j.id = v_job and p.route_class = 'cloud') then
+    update inference_jobs set material_sha256 = material_text_sha256(god_canonical_json(connector_material_from(v_job, false, null))),
+                              queue_act_id = v_act
+     where id = v_job;
+  end if;
+  return jsonb_build_object('status', v_resp->>'status', 'reason', v_resp->'reason', 'job_id', v_job, 'queue_request_id', p_queue_request_id);
+end $function$;
+GRANT EXECUTE ON FUNCTION public.queue_inference(p_conversation uuid, p_profile uuid, p_operation text, p_prompt_version text, p_queue_request_id uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- raise_finding
 CREATE OR REPLACE FUNCTION public.raise_finding(p_submission uuid, p_submission_sha256 text, p_severity text, p_criterion text, p_text text, p_actor uuid, p_request_id uuid)
@@ -13617,7 +13857,9 @@ begin
   select a.rule_codes into v_codes from god_acts a
    where a.id = p_act and a.state = 'applied' and a.used_at is null
      -- each operation with its own subject kind (ADR-016 point 1a; review round 8, A-L5)
-     and (p_operation, p_subject_kind) in (('run_job', 'job_route'), ('queue_inference', 'conversations'), ('create_pairing_code', 'users'))
+     and ((p_operation, p_subject_kind) in (('run_job', 'job_route'), ('queue_inference', 'conversations'), ('create_pairing_code', 'users'))
+          -- a directed agent act's read, delivered at the identity's next request on it (revision v0.26.3, DEC-370)
+          or (p_operation = 'god_read' and god_kind_named(p_subject_kind) and a.direction_token is not null and is_service_user(a.holder)))
      and a.operation = p_operation
      and a.holder = p_actor and a.subject_kind = p_subject_kind and a.subject_id = p_subject_id
      -- the rule-code condition: job:scheduler_only for run_job; none for the other two, whose codes are what the use sets aside
@@ -13637,6 +13879,7 @@ begin
    where a.id = p_act and a.state = 'applied' and a.used_at is null and a.operation = p_operation
      and a.holder = p_actor and a.subject_kind = p_subject_kind and a.subject_id = p_subject_id
      and (p_operation <> 'run_job' or 'job:scheduler_only' = any(a.rule_codes))
+     and (p_operation <> 'god_read' or (a.direction_token is not null and is_service_user(a.holder)))
      and a.decided_at > now() - god_act_use_window() and is_current_god(a.holder)
      and god_holding_ref(a.holder) is not distinct from a.holder_ref
   returning a.rule_codes into v_codes;
@@ -13645,11 +13888,37 @@ begin
     raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
       using errcode = 'P0001';
   end if;
-  -- a queuing act's use names the act for the transaction, so god_read finds it (ADR-016 points 1a and 4; review round 8, A-L1)
-  if p_operation = 'queue_inference' then perform set_config('cyberos.god_act', p_act::text, true); end if;
+  -- a queuing act's or a directed read act's use names the act for the transaction, so god_read finds it (ADR-016 points 1a and 4;
+  -- review round 8, A-L1; DEC-370)
+  if p_operation in ('queue_inference', 'god_read') then perform set_config('cyberos.god_act', p_act::text, true); end if;
   return v_codes;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.use_god_act(p_act uuid, p_operation text, p_subject_kind text, p_subject_id text, p_actor uuid) TO service_role;
+
+-- use_god_read_act
+CREATE OR REPLACE FUNCTION public.use_god_read_act(p_act uuid, p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare a god_acts; v jsonb;
+begin
+  select * into a from god_acts where id = p_act;
+  -- an unknown act, or an act of another operation, answers as an act that cannot be used, so nothing tells them apart
+  if not found or a.operation <> 'god_read' then
+    raise exception 'ERR_FORBIDDEN: [god:act_not_usable] This GOD act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current GOD holder.'
+      using errcode = 'P0001';
+  end if;
+  perform use_god_act(p_act, 'god_read', a.subject_kind, a.subject_id, p_actor);
+  v := god_read(a.subject_kind, try_uuid(a.subject_id), p_actor);
+  perform set_config('cyberos.god_act', '', true);
+  if v is null or v->>'sha256' is distinct from a.subject_sha256 then
+    return jsonb_build_object('status', 'refused', 'reason', 'god:act_not_usable', 'act_id', p_act);
+  end if;
+  return jsonb_build_object('status', 'read', 'act_id', p_act, 'kind', a.subject_kind, 'id', a.subject_id, 'record', v->'record', 'sha256', v->>'sha256');
+end $function$;
+GRANT EXECUTE ON FUNCTION public.use_god_read_act(p_act uuid, p_actor uuid) TO service_role;
 
 -- users_kind_fixed
 CREATE OR REPLACE FUNCTION public.users_kind_fixed()
