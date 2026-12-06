@@ -698,8 +698,8 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
 export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
 export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
 /** Who makes a direction token (review round 1, M4): the person who answers for the identity, or S; anyone else is refused
- *  `[core:not_owner]` with this clause after the core sentence. Interim and fail-closed, pending an analyst decision on who may
- *  direct an identity's session (REQ-GOD-09 says only "a signed-in person"). */
+ *  `[core:not_owner]` with this clause after the core sentence. Settled by DEC-370 B5: only the answerable person or S makes a
+ *  token. */
 export const DIRECTION_TOKEN_MAKER_TEXT = "the owner, or the person who answers for the identity, makes its direction tokens.";
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";

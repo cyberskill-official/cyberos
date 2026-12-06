@@ -8447,6 +8447,8 @@ begin
   -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
   -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
   perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
+  -- the statement's kind, for module_write_allowed: a TRUNCATE is never let through by a GOD act (T-GOD02-04b)
+  perform set_config('cyberos.module_guard_op', tg_op, true);
   if not module_write_allowed(v_module, tg_relid) then
     raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
       using errcode = 'P0001';
@@ -8522,6 +8524,8 @@ declare
   -- the session's role: the `role` setting SET ROLE sets ('none' when none is), else the login role; a security-definer function
   -- changes neither (revision v0.26.1)
   v_role name := coalesce(nullif(current_setting('role'), 'none'), session_user)::name;
+  v_act uuid := try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
+  v_kind text; v_id text;
 begin
   if module_state(p_module) = 'on' then return true; end if;
   -- a transaction a declared function writer marked (ADR-014 point 4); any other name, an owner session's included, is refused
@@ -8530,7 +8534,18 @@ begin
   -- the branch applies only while the declaration lists such a writer (DEC-248 clause 1)
   if exists (select 1 from module_core_writers where kind = 'owner session')
      and pg_has_role(v_role, (select relowner from pg_class where oid = p_table), 'MEMBER') then return true; end if;
-  -- SDD-GOD-02 (migration 0149) adds here: a GOD act that sets the switch aside is applying in this transaction (ADR-016)
+  -- a GOD act that sets the switch aside is applying in this transaction (ADR-014 point 4, ADR-016; T-GOD02-04b, migration
+  -- god_core_guards): it names module:module_off and its subject is a record of this very table, and god_set_aside answers for
+  -- that code and subject. The trigger is per statement and sees no row, so the subject is the act's own, accepted only when its
+  -- kind is the table written: an act on one table's record opens no write on another table, and the act's transaction runs only
+  -- its operation's function (god_run_operation). A TRUNCATE names no record and is never let through this way
+  -- (module_record_guard marks it in cyberos.module_guard_op).
+  if v_act is not null and coalesce(current_setting('cyberos.module_guard_op', true), '') <> 'TRUNCATE' then
+    select a.subject_kind, a.subject_id into v_kind, v_id from god_acts a
+      where a.id = v_act and a.state = 'applying' and a.applying_txid = txid_current();
+    if v_kind is not null and v_kind = (select c.relname::text from pg_class c where c.oid = p_table)
+       and god_set_aside('module:module_off', v_kind, v_id) then return true; end if;
+  end if;
   return false;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.module_write_allowed(p_module text, p_table regclass) TO service_role;

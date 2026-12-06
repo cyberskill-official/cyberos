@@ -5,7 +5,7 @@
 // act functions that make a real one are tested in tests/god_acts.test.ts.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, withRollback, U, type Db } from "./db";
+import { open, seed, withRollback, asRole, U, type Db } from "./db";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GOD_CORE_CODES, GOD_OPERATIONS, godRuleCodes } from "@/domain/god";
@@ -313,5 +313,33 @@ describe("review round 2: the rule codes of set_member_keys, remove_provider_key
     }
     expect(seen).toBeGreaterThan(20);
     expect(problems).toEqual([]);
+  });
+});
+
+describe("the module switch is set aside only by an act on a record of the table written (ADR-014 point 4; module_write_allowed)", () => {
+  // the trigger is per statement and sees no row: a zero-row statement meets it, as a route's write does, under service_role
+  const pkg = async () => (await one<{ id: string }>(`select id from packages limit 1`))?.id ?? randomUUID();
+  const sddOff = () => q(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, randomUUID()]);
+  const write = (t: string) => asRole(db, "service_role", () => q(`update public.${t} set id = id where false`));
+  const OFF = /\[module:sdd:off\]/;
+  it("refused without an act, with an act on another subject, and with an act naming another code; let through by the matching act", async () => {
+    const id = await pkg();
+    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); });
+    // another subject: a record of another table opens no write on this one, nor does the installation
+    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); }, [["module:module_off"], "projects", project]);
+    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); }, [["module:module_off"], "installation", INSTALLATION]);
+    await run(async () => { await sddOff(); await expect(write("packages")).rejects.toThrow(OFF); }, [["C-26"], "packages", id]);
+    await run(async () => { await sddOff(); await write("packages"); }, [["module:module_off"], "packages", id]);
+    // the act on a package opens no write on another table of the module
+    await run(async () => { await sddOff(); await expect(write("package_revisions")).rejects.toThrow(OFF); }, [["module:module_off"], "packages", id]);
+  });
+  it("a TRUNCATE names no record: no act lets it through (module_record_guard marks the statement's kind)", async () => {
+    const id = await pkg();
+    const allowed = (op: string) => asRole(db, "service_role", async () => {
+      await q(`select set_config('cyberos.module_guard_op', $1, true)`, [op]);
+      return (await one<{ ok: boolean }>(`select module_write_allowed('sdd', 'public.packages'::regclass) as ok`)).ok;
+    });
+    await run(async () => { await sddOff(); expect(await allowed("UPDATE")).toBe(true); expect(await allowed("TRUNCATE")).toBe(false); },
+      [["module:module_off"], "packages", id]);
   });
 });

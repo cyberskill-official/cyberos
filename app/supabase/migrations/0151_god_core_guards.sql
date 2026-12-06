@@ -50,6 +50,10 @@
 --                     set aside is for a revision; create_direction_token's two wraps stay as they are until it lands.
 -- unreachable wraps   god_run_started_by (called by record_export_run and record_mirror_parity, no GOD operation) and
 --                     read_module_events are no operation's, so no act reaches their wraps; they are tested with a fixture act.
+-- the module switch  module_write_allowed gains the set-aside branch ADR-014 point 4 asks for: a write module_record_guard
+--                     refuses [module:<id>:off] goes through while a GOD act naming module:module_off applies whose subject is a
+--                     record of the table written (the trigger is per statement and sees no row, so the act's own subject, its
+--                     kind the table's); never a TRUNCATE. Its stale comment naming migration 0149 is corrected (PRG-2805).
 -- god_rule_texts      every rule code a GOD act names, now with the new core codes (god.ts godRuleCodes, tested equal).
 -- Without an applying act every refusal stays as it is (REQ-GOD-11): god_set_aside answers no outside an act applying in this
 -- transaction.
@@ -2175,4 +2179,71 @@ begin
     if not v_aside then raise exception 'ERR_UNPROCESSABLE: [core:record_immutable] This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead. Detail: objects rows are immutable; only its mirror status changes' using errcode = 'P0001'; end if;
   end if;
   return new;
+end $function$;
+
+-- module_record_guard
+CREATE OR REPLACE FUNCTION public.module_record_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_module text;
+begin
+  select module into v_module from module_record_kinds where record_kind = tg_table_name;
+  if v_module is null then
+    raise exception 'module_record_guard: % is not a declared record kind of a switchable module', tg_table_name;
+  end if;
+  -- TRUNCATE (review round 1, L2) is decided as any write: the owner's role passes by the owner-session way, the staging reset
+  -- included, which runs as that role; no setting lets another role past (revision v0.26.1)
+  -- the switch's lock, shared, before the state is read and held to commit (review round 2, H1): set_module_state takes it
+  -- exclusively, so a switch waits for every transaction that wrote a record kind of a switchable module, and a writer that comes
+  -- after it waits for the switch's commit and reads its result. Lock order (review round 3, M-A): the GOD record's lock first
+  -- (ADR-016, when SDD-GOD-02 lands; a function that takes it does so before its first write of a switchable module's record
+  -- kind, so before this), then this one, then the stream's `module:events` (publish_event, 0145) last
+  perform pg_advisory_xact_lock_shared(hashtextextended('module:switch', 0));
+  -- the statement's kind, for module_write_allowed: a TRUNCATE is never let through by a GOD act (T-GOD02-04b)
+  perform set_config('cyberos.module_guard_op', tg_op, true);
+  if not module_write_allowed(v_module, tg_relid) then
+    raise exception 'ERR_UNPROCESSABLE: [module:%:off] this module is off on this installation; the organization owner switches it on, on the Organization screen''s Modules tab', v_module
+      using errcode = 'P0001';
+  end if;
+  return null;
+end $function$;
+
+-- module_write_allowed
+CREATE OR REPLACE FUNCTION public.module_write_allowed(p_module text, p_table regclass)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_writer text := nullif(current_setting('cyberos.core_write', true), '');
+  -- the session's role: the `role` setting SET ROLE sets ('none' when none is), else the login role; a security-definer function
+  -- changes neither (revision v0.26.1)
+  v_role name := coalesce(nullif(current_setting('role'), 'none'), session_user)::name;
+  v_act uuid := try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
+  v_kind text; v_id text;
+begin
+  if module_state(p_module) = 'on' then return true; end if;
+  -- a transaction a declared function writer marked (ADR-014 point 4); any other name, an owner session's included, is refused
+  if v_writer is not null and exists (select 1 from module_core_writers where name = v_writer and kind = 'function') then return true; end if;
+  -- an owner-session writer (the restore, the upgrade): the session's role is a member of the role that owns the guarded table;
+  -- the branch applies only while the declaration lists such a writer (DEC-248 clause 1)
+  if exists (select 1 from module_core_writers where kind = 'owner session')
+     and pg_has_role(v_role, (select relowner from pg_class where oid = p_table), 'MEMBER') then return true; end if;
+  -- a GOD act that sets the switch aside is applying in this transaction (ADR-014 point 4, ADR-016; T-GOD02-04b, migration
+  -- god_core_guards): it names module:module_off and its subject is a record of this very table, and god_set_aside answers for
+  -- that code and subject. The trigger is per statement and sees no row, so the subject is the act's own, accepted only when its
+  -- kind is the table written: an act on one table's record opens no write on another table, and the act's transaction runs only
+  -- its operation's function (god_run_operation). A TRUNCATE names no record and is never let through this way
+  -- (module_record_guard marks it in cyberos.module_guard_op).
+  if v_act is not null and coalesce(current_setting('cyberos.module_guard_op', true), '') <> 'TRUNCATE' then
+    select a.subject_kind, a.subject_id into v_kind, v_id from god_acts a
+      where a.id = v_act and a.state = 'applying' and a.applying_txid = txid_current();
+    if v_kind is not null and v_kind = (select c.relname::text from pg_class c where c.oid = p_table)
+       and god_set_aside('module:module_off', v_kind, v_id) then return true; end if;
+  end if;
+  return false;
 end $function$;
