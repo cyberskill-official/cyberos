@@ -417,7 +417,8 @@ class StatusCheck(unittest.TestCase):
         # review round 2 L2-1: a hyphen before the token opens nothing, in section 8 and in the caveat check alike
         quoted = self.prg("Fixture quoted token row", "in progress", "Claude (analyst)", "TODO, the text quotes no-pending:fx-q", t="2099-01-01 10:06 +07")
         code, out = run(self.root)
-        self.assertNotIn("records a gate verdict while spec debt is open", out)
+        # the clone carries the repository's own open spec debt (for example spec-debt-DEC-416), so check only the fixture's id
+        self.assertNotRegex(out, r"records a gate verdict while spec debt is open: [^\n]*spec-debt-DEC-902")
         self.assertNotRegex(self.section(out, "Open items"), r"\n  spec-debt-DEC-902\.? +open")
         self.assertNotRegex(self.section(out, "Open items"), r"\n  fx-q +open")
         self.assertIn(f"  {quoted} [", self.section(out, "Untracked caveats"))   # the strong caveat is not tracked by a token
