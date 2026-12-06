@@ -42,7 +42,8 @@
 --                     core:record_missing, keeping the answer. Their input shapes stay core:input_shape; a refusal an operation
 --                     returns through god_run_operation stays the operation's, and maintenance_guard's stays its own.
 -- the never list      god_set_aside answers no for every code of god.ts GOD_NEVER_SET_ASIDE, as listed in it below, even when an
---                     applying act names one (none can: propose_god_act refuses a god: code no act sets aside).
+--                     applying act names one (none can: propose_god_act refuses each by name), credential_expired included: only
+--                     the credential lookup raises it, outside the operations, so no declared operation answers it (DEC-403).
 -- the owner's records  god_owner_record_kinds (0150) lists users, service_identities, service_credentials, org_admins and
 --                     god_holders: while that interim block stands, god_run_operation refuses an act whose operation changes or
 --                     deletes one of them, so the wraps of admit_user, end_admission, retire_service_identity and
@@ -132,7 +133,7 @@ begin
                    'god:standing_statement_missing', 'god:statement_stale', 'god:not_god_holder', 'god:direction_missing',
                    'god:act_not_usable', 'god:not_act_party', 'god:act_not_proposed', 'god:subject_stale', 'god:holder_not_admitted',
                    'god:statement_not_for_person', 'god:identity_retired', 'god:direction_not_admitted', 'god:not_direction_maker',
-                   'god:identity_unattended')
+                   'god:identity_unattended', 'god:credential_expired')
      or exists (select 1 from god_not_a_rule_codes() n where n.code = p_code) then
     return false;
   end if;
@@ -1837,13 +1838,20 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a rule code is named once' using errcode = 'P0001';
   end if;
   foreach c in array v_codes loop
-    -- each never-set-aside code raised as a literal, so the schema scan reads its code (review round 7, M1)
+    -- the three never-set-aside codes of U-60 A and the record raised as literals with their own code, so the schema scan reads
+    -- them (review round 7, M1); every other code of the never list (god.ts GOD_NEVER_SET_ASIDE, revision v0.26.7) refused below as
+    -- one no act sets aside
     if c = 'god:not_owner' then
       raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';
     elsif c = 'god:statement_not_approved' then
       raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint.' using errcode = 'P0001';
     elsif c = 'god:god_record_append_only' then
       raise exception 'ERR_FORBIDDEN: [god:god_record_append_only] A GOD record entry is never changed or deleted, also not by a GOD act.' using errcode = 'P0001';
+    elsif c in ('god:standing_statement_missing', 'god:statement_stale', 'god:not_god_holder', 'god:direction_missing', 'god:act_not_usable',
+                'god:not_act_party', 'god:act_not_proposed', 'god:subject_stale', 'god:holder_not_admitted', 'god:statement_not_for_person',
+                'god:identity_retired', 'god:direction_not_admitted', 'god:not_direction_maker', 'god:identity_unattended',
+                'god:credential_expired') then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code % is never set aside by a GOD act', c using errcode = 'P0001';
     end if;
     -- the caller's value after a fixed phrase, so it never takes the error's place (review round 7, L4)
     if not exists (select 1 from god_rule_texts() rt where rt.code = c) then
@@ -1888,7 +1896,7 @@ begin
   if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- the digest as the holder saw it, for every kind: the installation's that of the act's inputs, a job route's its path's (M1)
   if p_subject_sha256 is distinct from v_sha then
-    raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Read it again.' using errcode = 'P0001';
+    raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
   end if;
   -- directed or unattended (REQ-GOD-09): decided by facts the agent cannot set
   select kind into v_kind from users where id = p_actor;
@@ -1930,7 +1938,7 @@ begin
     v_sha := god_act_subject_sha256(p_subject_kind, p_subject_id, v_input);
     if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
     if v_sha is distinct from p_subject_sha256 then
-      raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Read it again.' using errcode = 'P0001';
+      raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
     end if;
   end if;
   v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, p_subject_id, v_sha, v_args, t.person, v_unattended, v_input);

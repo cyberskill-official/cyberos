@@ -23,7 +23,7 @@ import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_OWNER_RECORDS_TEXT, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_INSTALLATION_KIND, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
 import { wordingProblems } from "../e2e/support/wording";
@@ -707,6 +707,15 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "set_notice_setting", codes: ["C-26", "god:not_owner"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/ERR_FORBIDDEN: \[god:not_owner\] Only the organization owner grants or revokes GOD/);
     await expect(propose({ op: "set_notice_setting", codes: ["god:statement_not_approved"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/\[god:statement_not_approved\]/);
     await expect(propose({ op: "set_notice_setting", codes: ["god:god_record_append_only"], kind: "users", id: holder, actor: holder })).rejects.toThrow(/\[god:god_record_append_only\]/);
+  });
+  it("every other code of the never list is refused as one no act sets aside, not as undeclared (revision v0.26.7; review round 5, L1)", async () => {
+    const n = await count();
+    const named = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"];
+    for (const code of GOD_NEVER_SET_ASIDE.filter((c) => !named.includes(c))) {
+      const e = await propose({ op: "set_notice_setting", codes: [code], kind: "users", id: holder, actor: holder }).catch((x: Error) => x);
+      expect((e as Error).message).toBe(`ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code ${code} is never set aside by a GOD act`);
+    }
+    expect(await count()).toBe(n);
   });
 });
 

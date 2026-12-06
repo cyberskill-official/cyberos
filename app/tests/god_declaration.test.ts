@@ -196,8 +196,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(GOD_NEVER_SET_ASIDE.slice(0, 3)).toEqual(["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"]);
     for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
     expect(new Set(GOD_NEVER_SET_ASIDE).size).toBe(GOD_NEVER_SET_ASIDE.length);
-    // every GOD code but the credential lookup's, which no act path function raises (resolve_service_credential, identities.ts)
-    expect(Object.keys(GOD_CODES).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(`god:${c}`))).toEqual(["credential_expired"]);
+    // every GOD code: the act path's own, and credential_expired, which no declared operation answers (AC-89; DEC-403)
+    expect(Object.keys(GOD_CODES).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(`god:${c}`))).toEqual([]);
     // god_set_aside's list is this one: the codes it names as never set aside, read from its body in the snapshot
     const body = /^CREATE OR REPLACE FUNCTION public\.god_set_aside\(p_code text, p_kind text, p_id text\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
     expect([...body.matchAll(/'(god:[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...GOD_NEVER_SET_ASIDE].sort());
@@ -426,8 +426,8 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     }
     expect(problems).toEqual([]);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
-    // godActs.ts raises (approveGodAct)
-    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale"]);
+    // godActs.ts raises (approveGodAct), and credential_expired, which only the credential lookup raises (identities.ts)
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });
@@ -593,6 +593,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#12": "god_acts",
       "propose_god_act#13": "god_acts",
       "propose_god_act#14": "god_acts",
+      "propose_god_act#15": "god_acts",
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
       "god_act_view#1": "god_acts",                       // and from who may see it

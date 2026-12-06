@@ -139,8 +139,9 @@ export const GOD_CODES = {
       clears: "Nobody at the screen: the code that calls the act calls it outside another GOD act's work." }] },
   // revision v0.26.7 (DEC-399; T-GOD02-04b, migration god_core_guards): the refusals the act functions, grant_god, revoke_god,
   // god_subject_digest and create_direction_token raise themselves that no existing sentence states, each never set aside
-  // (GOD_NEVER_SET_ASIDE). not_act_party and not_direction_maker are answered not found, so the caller is told only that; the code
-  // is named here and in the raise's message, which errors.ts drops for a not-found answer (REQ-GOD-11).
+  // (GOD_NEVER_SET_ASIDE). not_act_party, not_direction_maker and, in create_direction_token, identity_retired are answered not
+  // found, so the caller is told only that; the code is named here and in the raise's message, which errors.ts drops for a
+  // not-found answer (REQ-GOD-11). grant_god answers identity_retired 422 with its code.
   not_act_party: { sentence: "Only a GOD act's holder, its approver and the organization owner see the act.",
     clears: "The act's holder or its approver, signed in.",
     also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act.",
@@ -181,11 +182,13 @@ export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "ca
  *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
  *  act path's functions (GOD_ACT_PATH_FUNCTIONS) raise themselves, wherever else it is raised. Qualified, so team:not_owner and
  *  module:not_owner, which a GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a;
- *  migration god_core_guards). credential_expired, the credential lookup's, is raised by none of those functions. */
+ *  migration god_core_guards); and credential_expired, which only the credential lookup raises (identities.ts resolveCredential),
+ *  outside the declared operations, so no declared operation answers it (REQ-GOD-05, DEC-403; AC-89). */
 export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only",
   "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
   "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
-  "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
+  "god:credential_expired"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The raises declared not a rule (REQ-GOD-05; revision v0.26.5, DEC-385 S1 and S3; T-GOD02-04a), each with its own code: a
  *  record that does not exist, an input of the wrong shape and the internal invariants. One code per kind, qualified by the module
