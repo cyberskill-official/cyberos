@@ -4245,7 +4245,7 @@ class ShardSplit(unittest.TestCase):
                                    if isinstance(c, type) and issubclass(c, unittest.TestCase))
         ids = lambda spec: [t.id() for t in shard(whole, spec)]
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
-        for slices in (["0/3", "1,2/3"], ["0/2", "1/2"]):
+        for slices in (["0,1,5/6", "2,3,4/6"], ["0/2", "1/2"]):   # the gate's halves, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)

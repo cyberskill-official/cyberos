@@ -50,7 +50,7 @@ KIT_HALF = ["sdd/tools/test_governed_paths.py", "sdd/tools/test_kit.py", "sdd/to
 def unittest_run(runner):
     p = f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ' + ("--durations 10 " if runner == "python3" else "")
     rest = [m for m in MODULES if m not in KIT_HALF] + ["sdd/tools/test_status.py"]
-    return ["run: |", f"SDD_TEST_SHARD=0/3 {p}{' '.join(KIT_HALF)} & kit=$!", f"SDD_TEST_SHARD=1,2/3 {p}{' '.join(rest)} || bad=1",
+    return ["run: |", f"SDD_TEST_SHARD=0,1,5/6 {p}{' '.join(KIT_HALF)} & kit=$!", f"SDD_TEST_SHARD=2,3,4/6 {p}{' '.join(rest)} || bad=1",
             'wait "$kit" || bad=1', 'exit "${bad:-0}"']
 
 # Python 3.10 runs the tool tests unless the change touches nothing but sdd/records/ or app/, and always the records
@@ -698,8 +698,8 @@ class GovernedPaths(unittest.TestCase):
                 ("a module dropped on 3.10", wf[:py] + wf[py:].replace(" sdd/tools/test_kit.py", "", 1), "tools-py310"),
                 ("a module dropped on the runner's python3", wf[:rec] + wf[rec:].replace(" sdd/tools/test_governed_paths.py", "", 1), "records"),
                 ("gitleaks off the tests' PATH", wf[:py] + wf[py:].replace('PATH="$RUNNER_TEMP/gitleaks:$PATH" ', "", 1), "gitleaks"),
-                ("test_status sliced so a third is lost", wf[:rec] + wf[rec:].replace("SDD_TEST_SHARD=1,2/3 ", "SDD_TEST_SHARD=1/3 ", 1), "two halves"),
-                ("test_status unsliced in one half only", wf[:py] + wf[py:].replace("SDD_TEST_SHARD=0/3 ", "", 1), "two halves"),
+                ("test_status sliced so a slice is lost", wf[:rec] + wf[rec:].replace("SDD_TEST_SHARD=2,3,4/6 ", "SDD_TEST_SHARD=2,3/6 ", 1), "two halves"),
+                ("test_status unsliced in one half only", wf[:py] + wf[py:].replace("SDD_TEST_SHARD=0,1,5/6 ", "", 1), "two halves"),
                 ("the tests' step may fail", wf[:rec] + wf[rec:].replace("tests (seeded faults must fail)\n        run: |", "tests (seeded faults must fail)\n        continue-on-error: true\n        run: |", 1), "two halves"),
                 ("the 3.10 tests' step may fail", wf[:py] + wf[py:].replace("if: steps.scope.outputs.tools == 'true'\n        run: |", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        run: |", 1), "two halves"),
                 ("3.10 scope always skips", wf[:py] + wf[py:].replace('echo "tools=true" >> "$GITHUB_OUTPUT"\n          else', 'echo "tools=false" >> "$GITHUB_OUTPUT"\n          else', 1), "scope"),
