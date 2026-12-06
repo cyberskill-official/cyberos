@@ -120,7 +120,10 @@ describe("no builder reads provider_keys (source check)", () => {
     expect(modules.filter((p) => READS.test(code(readFileSync(p, "utf8")))).map((p) => relative(APP, p))).toEqual([]);
   });
 
-  /** Every function and view of public reachable from `roots` by name, with its body (comments removed). */
+  /** Every function and view of public reachable from `roots` by name, with its body (comments removed). The walk follows a name
+   *  in the code of a body. It does not follow a name in a string literal (god_set_aside compares an act's operation with the
+   *  literal 'god_delete' and calls nothing by it), except in a body that runs dynamic SQL (execute), which can call by a literal.
+   *  The check of what a reached body names reads the whole body, its literals included. */
   async function reachable(db: Db, roots: string[]): Promise<Map<string, string>> {
     const defs = new Map<string, string>();
     for (const r of (await db.query<{ name: string; body: string }>(`select p.proname as name, string_agg(p.prosrc, E'\\n') as body from pg_proc p
@@ -132,7 +135,8 @@ describe("no builder reads provider_keys (source check)", () => {
       const name = todo.pop()!;
       if (seen.has(name) || !defs.has(name)) continue;
       const body = defs.get(name)!; seen.set(name, body);
-      for (const w of new Set(body.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
+      const code = /\bexecute\b/i.test(body) ? body : body.replace(/'(?:[^']|'')*'/g, "''");
+      for (const w of new Set(code.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
     }
     return seen;
   }
