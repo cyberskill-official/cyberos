@@ -1,5 +1,5 @@
 import { arrange } from "@/ui/roles";
-import { loadView, frameData, hiddenWhy, moduleStatesNow, offered } from "@/ui/load";
+import { admissionEndsNow, loadView, frameData, hiddenWhy, moduleStatesNow, offered } from "@/ui/load";
 import { Term } from "@/ui/Term";
 import type { ReactElement, ReactNode } from "react";
 import { Tabs } from "@/ui/Tabs";
@@ -8,8 +8,7 @@ import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
-import { admissionEnds, readAdmissionEnds, type OwnerRecoveryView } from "@/domain/membership";
-import { transitionClient } from "@/db/server";
+import { admissionEnds, type OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
@@ -63,7 +62,7 @@ export default async function AdminPage(props?: AdminProps) {
   const frame = await frameData(states);   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
   // an ended admission is shown as ended, not as waiting (DB1-9): admitted_at is null in both states
-  const ended = admissionEnds((await readAdmissionEnds(transitionClient())) ?? [], "subject_user");
+  const ended = admissionEnds((await admissionEndsNow()) ?? [], "subject_user");
   // the tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance; Modules, after
   // Maintenance (REQ-MOD-03). All are rendered on the server and the others hidden, so what the screen offered before stays in its markup
   const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" || t === "modules" ? t : "people";

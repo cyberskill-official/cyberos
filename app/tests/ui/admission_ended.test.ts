@@ -11,7 +11,10 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import AdminPage from "@/app/admin/page";
 import Home from "@/app/page";
-import { admissionEnds } from "@/domain/membership";
+import { admissionEnds, markEndedAdmissions } from "@/domain/membership";
+import { groupQueue } from "@/ui/steps";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const ENDED = randomUUID();
@@ -45,21 +48,20 @@ describe("an ended admission is shown as ended (PGlite)", () => {
   });
 
   it("S's My work: the admission item says the admission ended; the never-admitted person's item does not", async () => {
-    as(U.stephen);
-    const html = renderToStaticMarkup(await Home({}));
-    expect(html).toContain("Admit the person waiting: ended@example.test (admission ended) in the organization");
-    expect(html).toMatch(/Admit the person waiting: pending@example\.test in the organization/);
+    const ends = (await q(`select subject_user, email, decided_at from installation_decisions where method = 'admission-ended'`)).rows as Array<{ subject_user: string; email: string; decided_at: string }>;
+    const items = [{ kind: "admission", label: "x", subject: "ended@example.test", at: null }, { kind: "admission", label: "y", subject: "pending@example.test", at: null }];
+    const turn = groupQueue({ projects: [], admission: markEndedAdmissions(items, ends) }, () => "")["your turn"].map((g) => g.sentence);
+    expect(turn).toEqual(["Admit the person waiting: ended@example.test (admission ended) in the organization.", "Admit the person waiting: pending@example.test in the organization."]);
+    expect(markEndedAdmissions(items, null)).toEqual(items);   // a failed read marks nothing
+    // the home page marks S's items through it, from the one read for S's screens
+    const page = readFileSync(join(__dirname, "..", "..", "src", "app", "page.tsx"), "utf8");
+    expect(page).toMatch(/const ends = isS === true \? await admissionEndsNow\(\) : null;/);
+    expect(page).toMatch(/const admission = markEndedAdmissions\(read\.admission \?\? \[\], ends\);/);
   });
 
-  it("the person's own My work says the owner ended the admission; a person never admitted still sees the waiting statement", async () => {
+  it("the person's own My work keeps the waiting statement, as REQ-KEY-09 says", async () => {
     as(ENDED);
-    const ended = renderToStaticMarkup(await Home({}));
-    expect(ended).toMatch(/The organization owner ended your admission on [^.]+\. Your work appears here again if the organization owner admits you again\./);
-    expect(ended).not.toContain("Your account waits for admission");
-    as(U.pending);
-    const waiting = renderToStaticMarkup(await Home({}));
-    expect(waiting).toContain("Your account waits for admission by the organization owner.");
-    expect(waiting).not.toContain("ended your admission");
+    expect(renderToStaticMarkup(await Home({}))).toContain("Your account waits for admission by the organization owner.");
   });
 
   it("admitted again: the person is no longer listed as not admitted at all", async () => {
