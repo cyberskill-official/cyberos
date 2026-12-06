@@ -2,7 +2,7 @@
 id: REV-SDD-028
 title: Revision v0.28 - change manifest (the agent merge path, SDD-MERGE-01; constitution v0.12 text)
 date: 2026-12-07
-status: package candidate 4 (review rounds 1 and 2 fixed, round 3 zero findings on candidate 3; candidate 4 adds the spec debts of DEC-416, DEC-418, DEC-422 and DEC-426), for review and Gate 1; not approved
+status: package candidate 5 (round 4 fixed in the manifest and the GOD draft only; review rounds 1 and 2 fixed, round 3 zero findings on candidate 3; candidate 4 adds the spec debts of DEC-416, DEC-418, DEC-422 and DEC-426), for review and Gate 1; not approved
 derives_from: DEC-416 (DB1-10 A), DEC-418 (with PRG-2860), DEC-422, DEC-426 (the spec debts), DEC-424, DEC-425, DEC-428, DEC-429, DEC-430 (the agent merge path), DEC-431 (baseline v0.10 accepted, D-078, D-079, proposals 1 to 11), DEC-362 (Demo leaves), DEC-359 (ordered lists, no dates), sdd/plan/ops/revision-agent-merge-path-draft.md revision 8
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/dec-391-hold-2026-12-06
@@ -35,7 +35,7 @@ Not changed: `sdd/plan/architecture.md`, every ADR other than ADR-007, ADR-010, 
 
 ## 1a. The spec debts this package states
 
-1. spec-debt-DEC-416 (DB1-10 A): whether an independent review counts is one derived flag, `independent_review_ok`, that the gate, the label, `revision_view` and `delivery_view` read (REQ-TEAM-05, AC-81, ADR-013 point 5, plan row 81, T-TEAM01-02). DB1-9 A and C-8 B are app fixes; DEC-416 does not ask a revision to state them (open items db1-9-admission-ended and c8-authority-first).
+1. spec-debt-DEC-416 (DB1-10 A): whether an independent review counts is one derived flag, `independent_review_ok`, that the gate, the label, `revision_view` and `delivery_view` read (REQ-TEAM-05, AC-81, ADR-013 point 5, plan row 81, T-TEAM01-02). The views do not carry the flag yet; an app fix builds it (open item db1-10-views-flag, step 2 below). DB1-9 A and C-8 B are app fixes; DEC-416 does not ask a revision to state them (open items db1-9-admission-ended and c8-authority-first).
 2. spec-debt-DEC-418: the report is an upload by the recording approver (REQ-TEAM-05 checks, AC-81, ADR-013 point 5 `team:independent_review_incomplete`). The "exact bytes ... no new upload" clause is replaced by the text of PRG-2860: the approver's own bound upload is used again; a file bound by someone else, or bound by no upload, is refused and asked for as a new file (REQ-TEAM-05, ADR-013 point 5, plan row 81, T-TEAM01-02).
 3. spec-debt-DEC-422: `queue_inference` refuses a GOD act holder that is not a service identity with `god:queue_holder_not_identity`, at proposal and at application (ADR-016 point 1a, the T-GOD02-05 row). ADR-016 point 4 admits that operation code to the never list. The second gap of DEC-422 (how an act names the journal kind) is the open item revision-god-journal-kind, not this spec debt; the GOD revision carries it.
 4. spec-debt-DEC-426: a GOD read of a key row returns the stored form (ciphertext, nonce, key-encryption-key version), never the plain key (REQ-KEY-08, AC-KEY-03, ADR-010 points 3 and 6, plan row KEY-03).
@@ -46,7 +46,7 @@ The GOD developer mode draft (revision 6) planned to carry DEC-422 and DEC-426. 
 
 How the debts close in the records (for the verdict session; this package writes no row). Precedent: `spec-debt-DEC-414` was closed by `resolves:spec-debt-DEC-414` in the analyst's progress row PRG-2838, the row of the drafted package, written before the verdict row DEC-415. Section 9e of `status.py` reads the rows in time order. At a gate verdict row it fails on each spec debt still open, before it reads that row's own tokens, so a `resolves:` in the verdict row itself comes too late. The verdict session therefore writes, in this order:
 1. The session start (`.sdd/session.lock`) at a time T0.
-2. The progress row for candidates 2 to 4 at T0, with `resolves:spec-debt-DEC-416 resolves:spec-debt-DEC-418 resolves:spec-debt-DEC-422 resolves:spec-debt-DEC-426`.
+2. The progress row for candidates 2 to 4 at T0, with `resolves:spec-debt-DEC-416 resolves:spec-debt-DEC-418 resolves:spec-debt-DEC-422 resolves:spec-debt-DEC-426`, and with `pending:db1-10-views-flag owner implementer due before the next Gate 2 candidate` (the views carry the flag; DEC-416) and `pending:keys-test-header-dec426 owner implementer due with the GOD batch PR` (the test headers of DEC-426).
 3. The Gate 1 verdict row at a later minute than T0 (the record time, as DEC-415 has; the answer time goes in its source cell), with `resolves:revision-agent-merge-path`.
 4. The standing lines of the four debts and of revision-agent-merge-path written as done, and the generated status blocks written again (`sdd_docs.py --write`).
 5. The one session:end row.
