@@ -1,7 +1,8 @@
 // T-KEYS01-03 deciding evidence, route part (spec REQ-KEY-03, REQ-KEY-07, REQ-KEY-08, REQ-KEY-10; AC-KEY-01 member part, AC-73;
 // plan §6 rows KEY-01 and 73): an admitted person saves, replaces and removes their own key for a cloud profile that allows member
 // keys; where member keys are not allowed the save is refused member_keys_not_allowed and nothing is stored; another person's key
-// is never touched, whatever the body names; without a key-encryption key every key action answers key_unavailable; a key in the
+// is never touched, whatever the body names; without a key-encryption key a save and a removal answer key_unavailable after the
+// authority checks (sm2 C-8, DEC-416); a key in the
 // address is refused; an unadmitted person is refused not_owner; each refusal returns its code; each event writes one entry with
 // actor, profile, time and source and no key material; no answer carries a key. The real route handler runs on PGlite.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
@@ -94,7 +95,7 @@ describe("a person's own key (REQ-KEY-03)", () => {
     expect(await counts()).toEqual(before);
   });
 
-  it("without a key-encryption key every key action answers key_unavailable (503) and nothing is stored", async () => {
+  it("without a key-encryption key a save and a removal answer key_unavailable (503) and nothing changes (REQ-KEY-07, DEC-416)", async () => {
     const p = await cloud(); await allow(p); as(U.demo);
     await save({ profileId: p, key: KEY, requestId: randomUUID() });
     for (const k of Object.keys(KEK)) delete process.env[k];
@@ -102,6 +103,16 @@ describe("a person's own key (REQ-KEY-03)", () => {
       const before = await counts();
       for (const r of [await save({ profileId: p, key: KEY2, requestId: randomUUID() }), await remove({ profileId: p, requestId: randomUUID() })])
         expect(r).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });
+      expect(await counts()).toEqual(before);
+    } finally { Object.assign(process.env, KEK); }
+  });
+  it("without a key-encryption key a person not admitted gets 403 core:not_admitted, never 503 key_unavailable (sm2 C-8)", async () => {
+    const p = await cloud(); await allow(p); as(U.pending);
+    for (const k of Object.keys(KEK)) delete process.env[k];
+    try {
+      const before = await counts();
+      for (const r of [await save({ profileId: p, key: KEY, requestId: randomUUID() }), await remove({ profileId: p, requestId: randomUUID() })])
+        expect(r).toMatchObject({ status: 403, body: { status: "refused", reason: "core:not_admitted" } });
       expect(await counts()).toEqual(before);
     } finally { Object.assign(process.env, KEK); }
   });

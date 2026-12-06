@@ -1,11 +1,12 @@
 // REC-AUDIT-004 F-056: composing an AI request on a 401/403/422/500 response dereferenced result.allowance on the error body
 // and crashed the discovery screen, losing unsaved text (REQ-J02-04, spec section 13 row 1). The response is now classified
 // first; only a captured-request body is rendered as a result, every other response is a message and the screen stays.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));   // the section uses the shared action hook (REC-AUDIT-006 UI-1)
 import { composeOutcome } from "@/ui/outcomes";
 import { ContextAndRequest } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { refusal } from "@/ui/refusal";

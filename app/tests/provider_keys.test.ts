@@ -23,6 +23,9 @@ const client = () => ({
       return { data: r.rows[0].r, error: null };
     } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   },
+  // supabase-js's from(table).select(columns).eq(column, value).maybeSingle(), for saveKey's authority read (sm2 C-8)
+  from: (table: string) => ({ select: (cols: string) => ({ eq: (col: string, v: unknown) => ({ maybeSingle: async () =>
+    ({ data: (await db.query(`select ${cols} from ${table} where ${col} = $1`, [v])).rows[0] ?? null, error: null }) }) }) }),
 }) as unknown as SupabaseClient;
 const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
 const cloud = async () => (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ($1, 'cloud:anthropic', 'cloud', 'm-1', repeat('a', 64)) returning id`, [`c-${randomUUID()}`])).rows[0].id;
@@ -38,6 +41,61 @@ async function refused(fn: () => Promise<unknown>, re: RegExp) {
 }
 
 beforeAll(async () => { db = await open(); });
+
+// sm2 C-8, option B (DEC-416): authority comes before key availability. With no key-encryption key a save or a removal still
+// answers the authority refusal first; only a person with the authority learns that keys are unavailable (REQ-KEY-07: every key
+// action is unavailable then, the removal included; review round 3, M-3).
+describe("authority before key availability (sm2 C-8)", () => {
+  const saveNoKek = (p: string, actorId: string, ownerKind: "organization" | "member") =>
+    saveKey(client(), { profileId: p, ownerKind, key: KEY, actorId, requestId: randomUUID() }, null);
+  it("no key-encryption key: not admitted is core:not_admitted, not S on the organization's key is core:not_owner, else key_unavailable", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      expect(await saveNoKek(p, U.pending, "organization")).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await saveNoKek(p, U.pending, "member")).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await saveNoKek(p, randomUUID(), "member")).toEqual({ status: "refused", reason: "core:not_admitted" });   // no such person
+      expect(await saveNoKek(p, U.demo, "organization")).toEqual({ status: "refused", reason: "core:not_owner" });
+      expect(await saveNoKek(p, U.stephen, "organization")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await saveNoKek(p, U.demo, "member")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await count("provider_keys")).toBe(0);
+      expect(await count("provider_key_events")).toBe(0);
+    });
+  });
+  it("with a key-encryption key the same people get the same authority refusals (the other order of the two failures)", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      expect(await save(p, KEY, U.pending)).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await save(p, KEY, U.demo)).toEqual({ status: "refused", reason: "core:not_owner" });
+      expect(await count("provider_keys")).toBe(0);
+    });
+  });
+  it("no key-encryption key, a removal: not admitted core:not_admitted, no authority not_owner, else key_unavailable; nothing removed", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      await save(p);
+      const rm = (actorId: string, ownerKind: "organization" | "member", ownerUser: string | null, cause: "removed_by_owner" | "removed_by_s") =>
+        removeKey(client(), { profileId: p, ownerKind, ownerUser, cause, actorId, requestId: randomUUID() }, null);
+      expect(await rm(U.pending, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await rm(U.demo, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });
+      expect(await rm(U.demo, "member", U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });   // another person's key
+      expect(await rm(U.demo, "member", U.stephen, "removed_by_s")).toEqual({ status: "refused", reason: "not_owner" });       // not S
+      expect(await rm(U.stephen, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await rm(U.demo, "member", U.demo, "removed_by_owner")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await rm(U.stephen, "member", U.demo, "removed_by_s")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await count("provider_keys")).toBe(1);   // nothing removed
+    });
+  });
+  it("with a key-encryption key the key function answers the same authority refusals for a removal (the other order)", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      await save(p);
+      const rm = (actorId: string) => removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId, requestId: randomUUID() }, KEKS);
+      expect(await rm(U.pending)).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await rm(U.demo)).toEqual({ status: "refused", reason: "not_owner" });
+      expect(await rm(U.stephen)).toMatchObject({ status: "removed", state: "removed" });
+    });
+  });
+});
 
 describe("the organization's key: save, replace, remove (REQ-KEY-04, REQ-KEY-07)", () => {
   it("S saves: one row holding only ciphertext, an entry with actor, profile, time and source; the answer is state and time", async () => {
@@ -216,3 +274,34 @@ describe("a save serializes with an admission end and a withdrawal (review H1)",
   });
 });
 
+
+// REC-AUDIT-006 DB1-5 (0154): member_keys_allowed reads the latest decision by decided_at. With the default now(), a transaction
+// that started first and then waited for the profile lock recorded the older time, so the later commit lost. PGlite runs one
+// connection, so the race runs only on a hosted database; here the insert time is pinned against the transaction's start.
+describe("a member-key decision carries the time of its insert (REC-AUDIT-006 DB1-5)", () => {
+  it("a trigger sets decided_at for the two member-key methods only; the other methods keep the default now()", async () => {
+    const t = (await db.query<{ d: string }>(`select pg_get_triggerdef(oid) d from pg_trigger where tgname = 'installation_decisions_member_keys_time'`)).rows[0].d;
+    expect(t).toMatch(/BEFORE INSERT ON public\.installation_decisions FOR EACH ROW WHEN \(\(new\.method = ANY \(ARRAY\['member-keys-allowed'::text, 'member-keys-withdrawn'::text\]\)\)\)/);
+    const d = (await db.query<{ d: string }>(`select pg_get_expr(adbin, adrelid) d from pg_attrdef a join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum
+      where a.adrelid = 'installation_decisions'::regclass and t.attname = 'decided_at'`)).rows[0].d;
+    expect(d).toBe("now()");
+  });
+  it("a transaction that waited records a time after its wait, and the latest decision is the one member_keys_allowed reads", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      const sha = (await db.query<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`)).rows[0].s;
+      const start = (await db.query<{ t: string }>(`select now() as t`)).rows[0].t;
+      await db.query(`select pg_sleep(0.2)`);   // stands for the wait on the profile lock
+      const allow = await db.query<{ r: { status: string; decision_id: string } }>(`select set_member_keys($1, true, $2, $3, $4) as r`, [p, sha, U.stephen, randomUUID()]);
+      expect(allow.rows[0].r.status).toBe("allowed");
+      const withdraw = await db.query<{ r: { status: string; decision_id: string } }>(`select set_member_keys($1, false, null, $2, $3) as r`, [p, U.stephen, randomUUID()]);
+      expect(withdraw.rows[0].r.status).toBe("withdrawn");
+      const at = (await db.query<{ id: string; ms: number }>(`select id, extract(epoch from (decided_at - $2::timestamptz)) * 1000 as ms from installation_decisions
+        where profile_id = $1 order by decided_at, id`, [p, start])).rows;
+      expect(at.map((x) => x.id)).toEqual([allow.rows[0].r.decision_id, withdraw.rows[0].r.decision_id]);
+      expect(Number(at[0].ms)).toBeGreaterThanOrEqual(200);   // with now() it was 0: the transaction's start
+      expect(Number(at[1].ms)).toBeGreaterThan(Number(at[0].ms));
+      expect((await db.query<{ a: boolean }>(`select member_keys_allowed($1) as a`, [p])).rows[0].a).toBe(false);
+    });
+  });
+});

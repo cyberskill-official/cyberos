@@ -13,7 +13,7 @@ export function StartDraft({ projectId }: { projectId: string }) {
     <div>
       <p><label>Title of the new draft <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New draft title" /></label>{" "}
         <button className="cs-button" data-variant="primary" data-primary-action onClick={() => void run({ url: `/api/v1/projects/${projectId}/drafts`, body: { title } }, `Draft "${title}" created.`,
-          { refresh: false, onOk: (r) => router.push(`/projects/${projectId}/drafts/${r.data.draft_id as string}`) })} disabled={busy || !title.trim()}>Start a draft</button></p>
+          { refresh: false, leaves: true, onOk: (r) => router.push(`/projects/${projectId}/drafts/${r.data.draft_id as string}`) })} disabled={busy || !title.trim()}>Start a draft</button></p>
       {region}
     </div>
   );
@@ -26,7 +26,7 @@ export function StartPackage({ projectId }: { projectId: string }) {
     <div>
       <p><label>Title of the new package <input value={pkg} onChange={(e) => setPkg(e.target.value)} placeholder="New package title" /></label>{" "}
         <button onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, body: { title: pkg } }, `Package "${pkg}" created.`,
-          { refresh: false, onOk: (r) => router.push(`/projects/${projectId}/packages/${r.data.package_id as string}`) })} disabled={busy || !pkg.trim()}>Start a package without a draft</button></p>
+          { refresh: false, leaves: true, onOk: (r) => router.push(`/projects/${projectId}/packages/${r.data.package_id as string}`) })} disabled={busy || !pkg.trim()}>Start a package without a draft</button></p>
       {region}
     </div>
   );

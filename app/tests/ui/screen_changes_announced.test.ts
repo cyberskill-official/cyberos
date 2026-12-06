@@ -27,12 +27,12 @@ describe("every screen change is announced and places focus (ui-client-1 #1; REQ
     expect(discovery).toMatch(/onRetryOnCurrent=\{\(cur\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\("Continuing from the current version\."\); \}\}/);
     // re-apply applies (db-discovery-ai-1#4): it begins in the hook, and the apply's result is said or failed, the panel leaving on success
     expect(discovery).toMatch(/onKeepMine=\{\(\) => void keepMine\(conflict\.current\.version\)\}/);
-    expect(discovery).toMatch(/async function keepMine\(base: number\) \{\s*if \(applying\) return;\s*s\.begin\(\);/);
+    expect(discovery).toMatch(/const keepMine = \(base: number\) => guard\(async \(\) => \{\s*if \(applying\) return;\s*s\.begin\(\);/);
     expect(discovery).toMatch(/setVersion\(v\); setConflict\(null\); s\.say\(`Applied to the draft/);
   });
   it("a poll that removes a focused Cancel button moves focus to the job's state, without the action hook", () => {
     expect(context).toMatch(/<div tabIndex=\{-1\} ref=\{jobState\}><FollowedJob /);
-    expect(context).toMatch(/<button ref=\{cancelButton\} onClick=\{\(\) => void cancel\(\)\}>Cancel request</);
+    expect(context).toMatch(/<button ref=\{cancelButton\} disabled=\{busy\} onClick=\{\(\) => void cancel\(\)\}>Cancel request</);
     expect(context).toMatch(/cancelFocused\.current = !!cancelButton\.current && document\.activeElement === cancelButton\.current; setJob\(u\);/);
     expect(context).toMatch(/if \(focusLost\(document\.activeElement as HTMLElement \| null, null, document\.body\)\) jobState\.current\?\.focus\(\);/);
     // the poll neither says nor notes: an action's focus return and the settled count stay the action's own

@@ -15,6 +15,8 @@ const FILES: string[][] = [
   [...K, "RevisionForm.tsx"], [...K, "HandoffPanel.tsx"], [...K, "PackageActions.tsx"],
   [...P, "AdapterSettings.tsx"], [...P, "ProfileSettings.tsx"], [...P, "ProjectActions.tsx"], [...P, "coverage", "CoverageActions.tsx"],
   ["admin", "AdminActions.tsx"],
+  // REC-AUDIT-006 UI-1: the discovery screen and its context and AI request section
+  [...P, "discovery", "[conversationId]", "Discovery.tsx"], [...P, "discovery", "[conversationId]", "ContextAndRequest.tsx"],
 ];
 const read = (p: string[]) => readFileSync(join(__dirname, "..", "..", "src", "app", ...p), "utf8");
 /** The opening tag of each <button> whose click starts an action (an async handler). */

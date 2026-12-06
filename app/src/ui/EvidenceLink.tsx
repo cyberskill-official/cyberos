@@ -10,7 +10,7 @@ export function EvidenceLink({ projectId, sha, criterion }: { projectId: string;
   const s = useActionStatus();
   const open = async () => {
     s.begin();
-    const r = await api(`/api/v1/objects/${sha}/access`, { projectId }).catch(() => null);
+    const r = await api(`/api/v1/objects/${sha}/access`, { projectId });
     if (r?.ok) { s.say(<>Downloading the attachment {fingerprint(sha)}.</>); window.location.assign(r.data.url); }
     else s.fail(refusal(r, "Not opened: "));
   };

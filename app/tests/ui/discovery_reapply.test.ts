@@ -28,7 +28,7 @@ beforeAll(async () => {
 describe("Re-apply mine applies on the current version (#4)", () => {
   it("the conflict panel's re-apply runs the apply with the box's text on the conflict's current version, busy and guarded", () => {
     expect(src).toMatch(/onKeepMine=\{\(\) => void keepMine\(conflict\.current\.version\)\}/);
-    expect(src).toMatch(/async function keepMine\(base: number\) \{\s*if \(applying\) return;\s*s\.begin\(\);/);
+    expect(src).toMatch(/const keepMine = \(base: number\) => guard\(async \(\) => \{\s*if \(applying\) return;\s*s\.begin\(\);/);
     expect(src).toMatch(/try \{ content = JSON\.parse\(proposal\); \} catch \{ s\.fail\("Proposal must be valid JSON"\); return; \}\s*setVersion\(base\); setApplying\(true\);\s*try \{ await proposeAndApply\(content, base\); \} finally \{ setApplying\(false\); \}/);
     expect(src).toMatch(/async function proposeAndApply\(content: Record<string, unknown>, base = version\)/);
     expect(src).toMatch(/\{ baseVersion: base, content, source: "manual"/);

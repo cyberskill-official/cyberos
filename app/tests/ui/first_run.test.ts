@@ -76,7 +76,7 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
   it("the organization owner in no project sees the setup steps; the rule-override holder is told the right", async () => {
     const html = await render([], { owner: true, god: true, admin: { pending: [{}], projects: [] } });
     expect(html).toContain("You are in no project yet.");
-    expect(part(html, "organization")).toContain("1 person waits for admission.");
+    expect(part(html, "organization")).toContain("One person waits for admission.");
     expect(part(html, "organization")).toContain("There is no project yet: create the first one.");
     expect(html).toContain('data-first-run="rule-override"');
     expect(html).toContain(roleDoes(ALL_ROLES.find((r) => r.id === "rule-override")!, () => true));
@@ -109,7 +109,7 @@ describe("roles in words, the other roles' holders and the next step (AC-DAY-01)
     expect(html).not.toContain("where a gate is blocked");
     expect(part(html, "organization")).toContain(roleSentence("organization-owner", (h) => offeredIn({}, h)));
     expect(part(html, "organization")).toContain('href="/admin#admission"');
-    expect(part(html, "organization")).toContain("1 person waits for admission.");
+    expect(part(html, "organization")).toContain("One person waits for admission.");
     expect(part(html, "organization")).not.toContain("Every setup step is done.");
     expect(part(html, "organization")).not.toMatch(/project/i);
   });

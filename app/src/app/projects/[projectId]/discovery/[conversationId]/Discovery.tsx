@@ -10,15 +10,15 @@ import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { useAction } from "@/ui/announce";
 import { applyDisabled, intentRequest, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
 const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
 const rid = () => crypto.randomUUID();
-// Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
-const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
+// Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
+const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method);
 const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 
 /** A stored proposal of this conversation still to act on, read by the page (REC-AUDIT-005 H3; REQ-J02-07): a proposed AI one can
@@ -44,11 +44,12 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
   const [proposal, setProposal] = useState(""); const [version, setVersion] = useState(draftVersion);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
   const router = useRouter();
-  const s = useActionStatus(router); const [applying, setApplying] = useState(false); const { note } = s;
+  // the shared action hook (DEC-248 clause 5; REC-AUDIT-006 UI-1): every action of this area runs inside guard, so busy is true
+  // until its result and the re-read are on the screen, and each request goes through send, with one request id per intent
+  const { guard, send, busy, s } = useAction(); const [applying, setApplying] = useState(false); const { note } = s;
   const box = useRef<HTMLTextAreaElement>(null);
   // the AI proposal whose text is in the box; cleared by any apply outcome, so a retry never re-applies a proposal that ended
   const [aiLoaded, setAiLoaded] = useState<string | null>(null);
-  const [discarding, setDiscarding] = useState<string | null>(null);   // the proposal being discarded: every Discard is busy until settled
   const aiProposals = (proposals ?? []).filter((x) => x.source === "ai" && x.status === "proposed");
   // one request id per call of an apply intent (this text on this base version; the proposal applied), reused when the same intent
   // is sent again after a call got no answer, so propose and apply replay what happened instead of filing a second proposal that
@@ -75,49 +76,49 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     const l = await refresh();
     if (l?.ok) s.say(ok); else s.fail(<>{ok} {refused("The conversation could not be reloaded", l)}</>);
   }
-  async function submitAnswer() {
+  const submitAnswer = () => guard(async () => {
     if (!loaded?.question) return;
     s.begin();
-    const r = await call(`/api/v1/questions/${loaded.question.question_id}/answer`, { text: answer, requestId: rid() });
-    if (r?.ok) { setAnswer(""); await done("Answer recorded."); } else s.fail(refused("Not recorded", r));
-  }
-  async function queueQuestion() {
+    const r = await send({ url: `/api/v1/questions/${loaded.question.question_id}/answer`, body: { text: answer } });
+    if (r.ok) { setAnswer(""); await done("Answer recorded."); } else s.fail(refused("Not recorded", r));
+  });
+  const queueQuestion = () => guard(async () => {
     s.begin();
-    const r = await call(`/api/v1/conversations/${conversationId}/questions`, { text: newQ, source: "manual", requestId: rid() });
-    if (r?.ok) { setNewQ(""); await done("Question queued."); } else s.fail(refused("Question not queued", r));
-  }
-  async function addAssumption() {
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/questions`, body: { text: newQ, source: "manual" } });
+    if (r.ok) { setNewQ(""); await done("Question queued."); } else s.fail(refused("Question not queued", r));
+  });
+  const addAssumption = () => guard(async () => {
     s.begin();
-    const r = await call(`/api/v1/conversations/${conversationId}/assumptions`, { text: newA, source: "manual", requestId: rid() });
-    if (r?.ok) { setNewA(""); await done("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
-  }
-  async function setAssumption(id: string, status: "confirmed" | "retracted") {
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/assumptions`, body: { text: newA, source: "manual" } });
+    if (r.ok) { setNewA(""); await done("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
+  });
+  const setAssumption = (id: string, status: "confirmed" | "retracted") => guard(async () => {
     s.begin();
-    const r = await call(`/api/v1/assumptions/${id}`, { status, requestId: rid() }, "PATCH");
-    if (r?.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
-  }
+    const r = await send({ url: `/api/v1/assumptions/${id}`, body: { status }, method: "PATCH" });
+    if (r.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
+  });
   // the button that loads disables itself (the box now holds text), so focus goes to the box and the result is announced (REQ-UI-01)
   function loadAi(x: ListedProposal) {
     s.begin(); setProposal(JSON.stringify(x.content, null, 2)); setAiLoaded(x.id); box.current?.focus();
     s.say("The AI proposal is in the box; edit it, then apply.");
   }
-  async function applyProposal() {
+  const applyProposal = () => guard(async () => {
     s.begin();
     let content: Record<string, unknown>;
     try { content = JSON.parse(proposal); } catch { s.fail("Proposal must be valid JSON"); return; }
     setApplying(true);
     try { await proposeAndApply(content); } finally { setApplying(false); }
-  }
+  });
   // "Re-apply mine on top of current" applies the box's text on the current version here, as it saves in the draft editor
   // (REC-AUDIT-005 db-discovery-ai-1#4): before, it only put the text back in the box and nothing was applied
-  async function keepMine(base: number) {
+  const keepMine = (base: number) => guard(async () => {
     if (applying) return;
     s.begin();
     let content: Record<string, unknown>;
     try { content = JSON.parse(proposal); } catch { s.fail("Proposal must be valid JSON"); return; }
     setVersion(base); setApplying(true);
     try { await proposeAndApply(content, base); } finally { setApplying(false); }
-  }
+  });
   async function proposeAndApply(content: Record<string, unknown>, base = version) {
     const c = applyCall(aiLoaded && aiProposals.some((x) => x.id === aiLoaded) ? aiLoaded : null, content);
     let id = c.proposalId;
@@ -139,14 +140,12 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     setVersion(v); setConflict(null); s.say(`Applied to the draft as version ${v}. Approval is unaffected.`, { refresh: !c.propose });
   }
   // REQ-J02-07: the refreshed page no longer lists it, so focus goes to the message announcing the result (REQ-UI-01)
-  async function discard(x: ListedProposal) {
-    s.begin(); setDiscarding(x.id);
-    try {
-      const r = await call(`/api/v1/proposals/${x.id}/discard`, { requestId: rid() });
-      if (r?.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
-      else { s.fail(refused("Not discarded", r)); router.refresh(); }
-    } finally { setDiscarding(null); }
-  }
+  const discard = (x: ListedProposal) => guard(async () => {
+    s.begin();
+    const r = await send({ url: `/api/v1/proposals/${x.id}/discard`, body: {} });
+    if (r.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
+    else { s.fail(refused("Not discarded", r)); router.refresh(); }
+  });
 
   // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:
   // the conflict's way on, apply what the box holds, load the newest AI proposal, or discard the first that can no longer apply.
@@ -168,16 +167,16 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         <h2 id="q-title">Current question</h2>
         {loaded && <p>{loaded.remaining_open} open.</p>}
         {state === "loading" ? <p>Loading the conversation…</p>
-          : state === "failed" ? <p>The conversation is not loaded. <button onClick={() => void loadAgain()}>Load again</button></p>
+          : state === "failed" ? <p>The conversation is not loaded. <button disabled={busy} onClick={() => void loadAgain()}>Load again</button></p>
           : state.question ? (
           <>
             <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
-            <div><button {...PRIMARY} onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
+            <div><button {...PRIMARY} onClick={() => void submitAnswer()} disabled={busy || !answer.trim()}>Record answer</button></div>
           </>
         ) : <p>No open question. Queue one below.</p>}
         <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" className="app-w-md" />{" "}
-          <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue the question</button></p>
+          <button disabled={busy || !newQ.trim()} onClick={() => void queueQuestion()}>Queue the question</button></p>
         {s.region}
       </section>
 
@@ -188,10 +187,10 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         <p>Every member sees them.</p>
         <ul>{loaded?.assumptions.map((a) => (
           <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
-            {a.status === "visible" && <button aria-label={`Confirm the assumption: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm the assumption</button>}{" "}
-            <button aria-label={`Retract the assumption: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract the assumption</button></li>))}</ul>
+            {a.status === "visible" && <button aria-label={`Confirm the assumption: ${a.text}`} disabled={busy} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm the assumption</button>}{" "}
+            <button aria-label={`Retract the assumption: ${a.text}`} disabled={busy} onClick={() => void setAssumption(a.id, "retracted")}>Retract the assumption</button></li>))}</ul>
         <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" className="app-w-md" />{" "}
-          <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add the assumption</button></p>
+          <button disabled={busy || !newA.trim()} onClick={() => void addAssumption()}>Add the assumption</button></p>
       </section>
 
       <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} initialSelections={selections} openJob={openJob} onProposalReady={() => router.refresh()} />
@@ -209,14 +208,14 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
               <li key={x.id}>{x.source === "ai" ? "AI" : "Manual"} proposal of <time dateTime={x.created_at}>{at}</time>
                 {x.status === "conflicted" && <small> (conflicted: a newer draft version was saved first, so it cannot be applied; type it again on the current version, or discard it)</small>}{" "}
                 {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} {...(proposalPrimary === `load:${x.id}` ? PRIMARY : {})} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
-                <button aria-label={`Discard this proposal: the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} {...(proposalPrimary === `discard:${x.id}` ? PRIMARY : {})} onClick={() => void discard(x)}>Discard this proposal</button>
+                <button aria-label={`Discard this proposal: the ${kind} proposal of ${at}`} disabled={busy} {...(proposalPrimary === `discard:${x.id}` ? PRIMARY : {})} onClick={() => void discard(x)}>Discard this proposal</button>
                 {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>); })}</ul>
           </>
         )}
         <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full app-mono" placeholder='{"intent": "..."}' />
-        <p><button onClick={() => void applyProposal()} {...(proposalPrimary === "apply" ? PRIMARY : {})} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
+        <p><button disabled={busy || applyDisabled(applying, proposal)} onClick={() => void applyProposal()} {...(proposalPrimary === "apply" ? PRIMARY : {})}>Apply to draft</button></p>
         {/* the conflict panel leaves with Continue, or with a re-apply the server accepted: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
-        {conflict && <ConflictState conflict={conflict} busy={applying} primary={!openQuestion}
+        {conflict && <ConflictState conflict={conflict} busy={busy || applying} primary={!openQuestion}
           onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version."); }}
           onKeepMine={() => void keepMine(conflict.current.version)} />}
       </section>

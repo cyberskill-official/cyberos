@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ROLES, projectRoles, roleDoes, roleSentence, type RoleId } from "@/ui/roles";
 import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { offeredIn } from "@/domain/modules";
-import { groupQueue, type QueueItem } from "@/ui/steps";
+import { admissionCount, groupQueue, type QueueItem } from "@/ui/steps";
 import { ADMIN_HREF, when } from "@/ui/ItemList";
 import { Term } from "@/ui/Term";
 import { reviewerNeed } from "@/domain/team";
@@ -18,14 +18,17 @@ import { reviewerNeed } from "@/domain/team";
 export type FirstRunProject = { project_id: string; name: string; is_approver?: boolean; is_evidence_reviewer?: boolean; approver?: string | null;
   evidence_reviewer?: string | null; project_team_case?: string | null; waiting: QueueItem[]; in_progress?: QueueItem[]; recent?: unknown[] };
 /** org_admin_view's parts the setup steps read. */
-export type SetupView = { pending: unknown[]; projects: Array<{ project_id: string; name: string; approver: unknown | null; evidence_reviewer: unknown | null;
+export type SetupView = { pending: Array<{ user_id?: string }>; projects: Array<{ project_id: string; name: string; approver: unknown | null; evidence_reviewer: unknown | null;
   members?: unknown[]; team?: { counted: number; case: string; full_separation_required: boolean; packages: unknown[] } | null }> };
 
 /** The open setup steps of the organization, each from records (REQ-DAY-01): people waiting, no project, a project without an
  *  approver, a project of two or more current members without an evidence reviewer. */
-export function setupSteps(v: SetupView): Array<{ text: string; href: string }> {
+export function setupSteps(v: SetupView, ended: ReadonlyMap<string, string> = new Map()): Array<{ text: string; href: string }> {
   const out: Array<{ text: string; href: string }> = [];
-  if (v.pending.length > 0) out.push({ text: `${v.pending.length} ${v.pending.length === 1 ? "person waits" : "people wait"} for admission.`, href: "/admin#admission" });
+  // a person whose admission ended is not counted as waiting (DB1-9): `ended` holds the admission-ended decisions by user id
+  const isEnded = (u: { user_id?: string }) => typeof u.user_id === "string" && ended.has(u.user_id);
+  const count = admissionCount(v.pending.filter((u) => !isEnded(u)).length, v.pending.filter(isEnded).length);
+  if (count) out.push({ text: count, href: "/admin#admission" });
   if (v.projects.length === 0) out.push({ text: "There is no project yet: create the first one.", href: "/admin?tab=projects" });
   for (const p of v.projects) {
     if (!p.approver) out.push({ text: `${p.name} has no project approver.`, href: "/admin?tab=projects" });
@@ -64,10 +67,11 @@ function ProjectPart({ p }: { p: FirstRunProject }) {
  *  failed. `offered` (the page loader's, REQ-MOD-09): a setup step whose address a module that is off owns is left out, and the
  *  rule-override right's paragraph takes its core-only form while no gate's screen is offered (roleDoes). Left out, the core is
  *  offered and no module's part is, as with no state read (offeredIn; fail closed as FRAME_HIDDEN_UNREAD; review round 10, L1;
- *  round 11, L-a). */
-export function FirstRun({ projects, setup, god, children, offered = (h: string) => offeredIn({}, h) }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
-  offered?: (href: string) => boolean }) {
-  const steps = setup && setup !== "failed" ? setupSteps(setup).filter((s) => offered(s.href)) : [];
+ *  round 11, L-a). `ended`: the admission-ended decisions by user id, so the setup step does not count those people as waiting
+ *  (DB1-9). */
+export function FirstRun({ projects, setup, god, children, offered = (h: string) => offeredIn({}, h), ended }: { projects: FirstRunProject[] | null | undefined; setup: SetupView | "failed" | null; god: boolean; children?: ReactNode;
+  offered?: (href: string) => boolean; ended?: ReadonlyMap<string, string> }) {
+  const steps = setup && setup !== "failed" ? setupSteps(setup, ended).filter((s) => offered(s.href)) : [];
   return (
     <section className="cs-card app-flat app-panel" aria-labelledby="first-run"><h2 id="first-run">Your roles</h2>
       {projects === undefined ? null : projects === null ? <p>Your roles could not be read just now; try again shortly. This does not mean you hold no role.</p>

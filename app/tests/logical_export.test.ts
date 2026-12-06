@@ -306,6 +306,26 @@ describe("the export job (in-memory Blob store)", () => {
     expect(exportReportAlert(r)).toMatchObject({ source: "logical-export", severity: "critical", summary: expect.stringMatching(/retention failed/) });
     expect(exportReportAlert({ ...r, retention: { ...r.retention, error: undefined } })).toBeNull();
   });
+
+  // sm2 C-11: a run below the previous backup through a confirmed restore keeps the restore's warning when a record or retention
+  // failure makes the alert critical: the details carry god_record_regressed and the summary asks for the operator check
+  it("a record or retention failure keeps a restore-explained GOD record regression in the critical alert", async () => {
+    const store = new MemoryExportStore();
+    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new TextEncoder().encode("{}"), contentType: "application/json" });
+    store.failDeletes = true;
+    const r = await runExport(client, store, { identity: IDENTITY, now: clock, retain: { halfHourly: 1, daily: 0 } });
+    const regressed = { backup: `${IDENTITY}/20200101T000000000Z`, head: { seq: 4, entry_sha256: "a".repeat(64) }, restore: { restore_seq: 5, backup: `${IDENTITY}/20190101T000000000Z` } };
+    const retention = exportReportAlert({ ...r, god_record_regressed: regressed })!;
+    expect(retention).toMatchObject({ severity: "critical", summary: expect.stringMatching(/retention failed.*restore entry 5 explains: check that the restore was made by an operator$/),
+      details: { god_record_regressed: regressed, error: r.retention.error } });
+    const unrecorded = exportReportAlert({ ...r, retention: { ...r.retention, error: undefined }, recorded: false, record_error: "insert refused", god_record_regressed: regressed })!;
+    expect(unrecorded).toMatchObject({ severity: "critical", summary: expect.stringMatching(/not recorded in export_runs.*check that the restore was made by an operator$/),
+      details: { god_record_regressed: regressed, error: "insert refused" } });
+    // with no regression, the two critical alerts are as before: no restore sentence and no god_record_regressed
+    const plain = exportReportAlert(r)!;
+    expect(plain.summary).not.toMatch(/restore/);
+    expect(plain.details).not.toHaveProperty("god_record_regressed");
+  });
 });
 
 describe("restore proof: export, restore into an empty database, compare every table", () => {
