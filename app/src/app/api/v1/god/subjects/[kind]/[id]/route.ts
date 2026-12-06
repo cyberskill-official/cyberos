@@ -1,7 +1,8 @@
 // GET /api/v1/god/subjects/:kind/:id — the exact subject's digest, which a GOD act names when it is proposed (spec SPEC v0.18
 // REQ-GOD-04, REQ-GOD-05; T-GOD02-03): for a current GOD holder only, the digest and nothing of the record. A record is named by its
 // id; the installation (its fixed id) by the operation and its arguments as the act names them, `?operation=` and `?args=` (JSON),
-// its digest that of the operation's input; a job route by its path, URL-encoded as the id (T-GOD02-04d, revision v0.26.6). 403
+// its digest that of the operation's input; a job route by its path, URL-encoded as the id (T-GOD02-04d, revision v0.26.6). For
+// queue_inference the answer also has needs_attestation, true when the job needs an attested workstation (T-GOD02-05). 403
 // `not_god_holder` for anyone else; 404 for no such record or job route; 422 for a kind a GOD act does not name, or the
 // installation without an operation on it.
 import { NextResponse } from "next/server";

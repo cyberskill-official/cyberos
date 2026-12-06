@@ -684,7 +684,7 @@ export const GOD_OPERATIONS = {
     effect: "Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.",
     undo: "It is not undone by this act: the proposal is discarded, as a new record; this one stays." },
   queue_inference: { fn: "queue_inference", subjectKind: "conversations", idArg: "p_conversation", change: "none",
-    effect: "Queues an AI job for the clarification conversation named as the subject, on the AI profile named in the inputs, for this agent. When the agent's own workstation connector claims the job, it receives the content of the draft versions listed below; for a job on a cloud profile, the server sends that content to the profile's provider instead. The job's result is stored as a proposal in the project, naming this agent, never applied. The job lives its usual ten minutes from the act's application.",
+    effect: "Queues an AI job for this agent. The job is for the clarification conversation named as the subject. It runs on the AI profile named in the inputs. For a local job, the agent's own workstation connector receives the content of the draft versions listed below when it claims the job. For a job on a cloud profile, the server sends that content to the profile's provider. The project stores the result of the job as a proposal that names this agent. This act does not apply the proposal. The job lives ten minutes from the application of the act, as each job does.",
     undo: "It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.",
     reads: {p_profile: "profiles"} },
   raise_finding: { fn: "raise_finding", subjectKind: "submissions", idArg: "p_submission", change: "none",

@@ -28,27 +28,35 @@ export type ServerClient = {
    *  server ended it and stored nothing. Final, never retried. */
   result(jobId: string, claimId: string, body: Record<string, unknown>, requestId: string): Promise<{ status: "stored"; proposal_id: string; stale_draft: boolean } | { status: "refused"; reason: string }>;
   fail(jobId: string, claimId: string, reason: string, detail: string, requestId: string): Promise<{ status: "failed" }>;
-  /** The subject digest a GOD act names: for queue_inference, that of its inputs with the conversation. */
-  subjectDigest(kind: string, id: string, operation: string, args: Record<string, unknown>): Promise<{ subject_sha256: string }>;
+  /** The subject digest a GOD act names: for queue_inference, that of its inputs with the conversation. For queue_inference the
+   *  server also says if the job needs an attested workstation (`needs_attestation`). */
+  subjectDigest(kind: string, id: string, operation: string, args: Record<string, unknown>): Promise<{ subject_sha256: string; needs_attestation?: boolean }>;
   proposeAct(p: ActProposal): Promise<ActAnswer>;
 };
 
-/** The rule codes the queuing act names: the identity is no member of the project, so the act sets the membership rule aside for
- *  this one request (ADR-016 point 1a). A job that needs an attested workstation is not queued: no connector claims it. */
+/** The rule code each queuing act names. The identity is no member of the project. The act sets the membership rule aside for this
+ *  one request (ADR-016 point 1a). */
 export const QUEUE_RULE_CODES = ["C-06-membership"] as const;
+/** The rule code a queuing act also names when the server says that the job needs an attested workstation. No attestation covers
+ *  an identity. The act sets the refusal aside, and its statement says that the job waits unclaimed and expires (ADR-016 point 1a).
+ *  The server decides the need with the same rule as the refusal (profile_needs_attestation). */
+export const QUEUE_UNATTESTED_CODE = "inference:identity_unattested";
 /** The server refused the GOD act itself (its proposal or its digest), with the server's own message. */
 export class ActRefused extends Error {}
 
 /** `queue`: one queue_inference act for the one request the configuration names, one act per call. Its inputs carry the request
  *  id of this call as p_queue_request_id, and the same id is the proposal's own request id. A directed identity passes the
- *  direction token and session id its person gave it; an unattended identity passes neither, and its act applies at once. */
+ *  direction token and session id its person gave it; an unattended identity passes neither, and its act applies at once. The
+ *  answer gives the rule codes the act names. */
 export async function queueAct(server: ServerClient, request: { conversation: string; profile: string; operation: string; promptVersion: string },
-  requestId: string, direction?: { token: string; sessionId: string }): Promise<ActAnswer> {
+  requestId: string, direction?: { token: string; sessionId: string }): Promise<ActAnswer & { ruleCodes: string[] }> {
   const args = { p_profile: request.profile, p_operation: request.operation, p_prompt_version: request.promptVersion, p_queue_request_id: requestId };
   try {
-    const { subject_sha256 } = await server.subjectDigest("conversations", request.conversation, "queue_inference", args);
-    return await server.proposeAct({ operation: "queue_inference", ruleCodes: [...QUEUE_RULE_CODES], subjectKind: "conversations", subjectId: request.conversation,
+    const { subject_sha256, needs_attestation } = await server.subjectDigest("conversations", request.conversation, "queue_inference", args);
+    const ruleCodes: string[] = needs_attestation === true ? [...QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE] : [...QUEUE_RULE_CODES];
+    const answer = await server.proposeAct({ operation: "queue_inference", ruleCodes, subjectKind: "conversations", subjectId: request.conversation,
       subjectSha256: subject_sha256, args, ...(direction ? { directionToken: direction.token, sessionId: direction.sessionId } : {}), requestId });
+    return { ...answer, ruleCodes };
   } catch (e) {
     if (e instanceof DeviceRefused || e instanceof ServerError) throw new ActRefused(`the server refused the GOD act: ${e instanceof ServerError ? e.serverMessage || e.message : e.message}`);
     throw e;

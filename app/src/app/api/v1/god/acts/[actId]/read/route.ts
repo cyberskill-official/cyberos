@@ -1,6 +1,6 @@
-// POST /api/v1/god/acts/:actId/read — an agent identity, with its own credential, takes the record its directed GOD read act names
+// POST /api/v1/god/acts/:actId/read - an agent identity, with its own credential, takes the record its directed GOD read act names
 // (revision v0.26.3, DEC-370; T-GOD02-05). The database uses the act once and reads the subject again inside that use. 200
-// {status: read, record, sha256} only when the record's digest is the act's subject digest · 403 `act_not_usable` for an act that is
+// {status: read, record, sha256} only when the record's digest is the act's subject digest; 403 `act_not_usable` for an act that is
 // unknown, of another holder, not applied, already used, too old, or whose subject changed (nothing is returned, and a used act stays
 // used). Nothing of the record is kept.
 import { NextResponse } from "next/server";

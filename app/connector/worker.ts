@@ -43,9 +43,10 @@ function materialOf(raw: unknown): { material: Material; warnings: string[] } {
   return { material: { source_draft: m.source_draft ?? null, selected_context: ctx.filter((c) => c.content != null) }, warnings };
 }
 
-/** The material of a claimed job. A device's claim carries it as JSON. An agent identity's claim carries its exact JSON text with the
- *  SHA-256 of that text's UTF-8 bytes: the text is read only when its digest is the one the claim names, else the job is refused
- *  invalid_request and nothing is proposed (T-GOD02-05; ADR-016 point 1a). A digest with no text is refused the same way. */
+/** The material of a claimed job. A device's claim carries the material as JSON. An agent identity's claim carries the exact JSON
+ *  text of the material and the SHA-256 of the UTF-8 bytes of that text. The worker reads the text only when its digest is the
+ *  digest that the claim names. Else the worker refuses the job invalid_request, and nothing is proposed. A digest with no text
+ *  gets the same refusal (T-GOD02-05; ADR-016 point 1a). */
 export function claimMaterial(job: Pick<Claimed, "material" | "material_text" | "material_sha256">): unknown {
   if (job.material_text === undefined) {
     if (typeof job.material_sha256 === "string") throw new JobRefused("invalid_request", "the claim names a material digest and carries no material text");
@@ -134,13 +135,13 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
   // the job's material, held in memory for this job only: never written to disk, dropped at its result, failure or lost lease
-  let material: unknown = null;
+  const held: { material: unknown } = { material: null };
   try {
     let outcome;
     try {
       const budgetMs = Math.max(1, Math.min(Number((job.request as { timeout_seconds?: number })?.timeout_seconds) || 600, job.expires_in_seconds)) * 1000;
-      material = claimMaterial(job);
-      outcome = await execute({ request: job.request, material, assurance: job.assurance },
+      held.material = claimMaterial(job);
+      outcome = await execute({ request: job.request, material: held.material, assurance: job.assurance },
         { fetchFn: d.fetchFn, runtime: d.runtime, runtimeToken: d.runtimeToken, probe: d.probe, signal: AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]) });
     } catch (e) {
       if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
@@ -175,7 +176,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     }
   } finally {
     clearInterval(renewer);
-    material = null; delete job.material; delete job.material_text;
+    held.material = null; delete job.material; delete job.material_text;
   }
 }
 

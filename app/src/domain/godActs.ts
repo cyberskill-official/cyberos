@@ -69,9 +69,10 @@ export const godActView = (db: SupabaseClient, a: { actId: string; actorId: stri
 
 /** The digest a holder names when proposing (spec section 6, REQ-GOD-04): a record's by its id; the installation's for the operation
  *  and its arguments, as the act would name them; a job route's for its path (T-GOD02-04d, revision v0.26.6). Without an operation
- *  the call names three arguments, as before. */
+ *  the call names three arguments, as before. For queue_inference the answer also has `needs_attestation`: true when the job needs
+ *  an attested workstation, so the act names inference:identity_unattested too (T-GOD02-05; ADR-016 point 1a). */
 export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string; operation?: string; args?: Record<string, unknown> }) =>
-  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", {
+  call<{ subject_kind: string; subject_id: string; subject_sha256: string; needs_attestation?: boolean }>(db, "god_subject_digest", {
     p_kind: a.kind, p_id: a.id, p_actor: a.actorId,
     ...(a.operation !== undefined ? { p_operation: a.operation } : {}), ...(a.args !== undefined ? { p_args: a.args } : {}) });
 

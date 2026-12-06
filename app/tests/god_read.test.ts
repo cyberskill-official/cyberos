@@ -205,6 +205,16 @@ describe("god_delete: the subject, its dependents of declared kinds and the file
       await expect(rpc("god_delete", ["projects", project, U.stephen, rid()])).rejects.toThrow(invariant);
     });
   });
+  it("no act names the decision journal today, so the statement keeps its chained copy (ADR-016 point 4)", async () => {
+    // the journal has no uuid id column, so it is no kind an act names as its subject
+    expect((await q<{ n: boolean }>(`select god_kind_named('journal') as n`))[0].n).toBe(false);
+    await withRollback(db, async () => {
+      await refused(() => rpc("god_subject_digest", ["journal", randomUUID(), holder]), /a GOD act does not name a record of kind journal/);
+    });
+    // no foreign key leads from the journal to a decision, so no delete lists it among the dependents; and it has no plain name
+    expect(await q(`select conname from pg_constraint where conrelid = 'public.journal'::regclass and contype = 'f'`)).toEqual([]);
+    expect((await q<{ k: boolean }>(`select god_kind_names() ? 'journal' as k`))[0].k).toBe(false);
+  });
 });
 
 describe("god_read: the subject, only in the answer of the call that applies or uses the act; nothing kept (review round 2, N3)", () => {

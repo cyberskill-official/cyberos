@@ -1,7 +1,9 @@
-// Protected credential store for the device token, or a service identity's credential in its place (T-AIPORT01-02; T-GOD02-05,
-// ADR-016 point 1a; architecture section 7 "stored in the OS keychain"; spec REQ-AI-04, ADR-003). macOS: the login keychain through `security`; Linux: the Secret Service through `secret-tool`. The token is written
-// over standard input, never on a command line (other processes can read argv) and never to a file. Any other platform, or a
-// missing tool, is refused: there is no plaintext fallback.
+// Protected credential store for the device token (T-AIPORT01-02; architecture section 7 "stored in the OS keychain"; spec
+// REQ-AI-04, ADR-003). An agent identity's connector keeps its service credential here in place of a device token (T-GOD02-05,
+// ADR-016 point 1a). On macOS the store is the login keychain, through `security`. On Linux it is the Secret Service, through
+// `secret-tool`. The store gets the token over standard input. The token is never on a command line, because other processes can
+// read argv. The token is never written to a file. The store refuses any other platform, and a missing tool. There is no
+// plaintext fallback.
 import { spawn } from "node:child_process";
 
 export interface CredentialStore {

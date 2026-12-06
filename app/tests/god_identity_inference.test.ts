@@ -8,7 +8,7 @@
 // invalid_request and the claim answers none. create_inference_request refuses an identity a local job that needs an attestation.
 // A directed agent act's GOD read is delivered at the identity's next request on it, only while the subject's digest is the act's.
 // Each case has a control that differs in the one fact the case is about. Security-sensitive (access rules): reviewed at high effort.
-import { describe, it, expect, beforeAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, ctx, res, state, serverMock } from "./api/_harness";
 import { U } from "./db";
@@ -20,8 +20,9 @@ import { POST as proposeRoute } from "@/app/api/v1/god/acts/route";
 import { GET as digestRoute } from "@/app/api/v1/god/subjects/[kind]/[id]/route";
 import { POST as readRoute } from "@/app/api/v1/god/acts/[actId]/read/route";
 import { POST as claimRoute } from "@/app/api/v1/connector/claim/route";
-import { GOD_OPERATIONS, GOD_STATEMENT_TEXT, QUEUE_INFERENCE_MATERIAL_READ } from "@/domain/god";
+import { GOD_OPERATIONS, GOD_ROUTE_CODES, GOD_STATEMENT_TEXT, QUEUE_INFERENCE_MATERIAL_READ } from "@/domain/god";
 import { AVAILABILITY_EVENTS } from "@/domain/inference";
+import { QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE, queueAct, type ActProposal, type ServerClient } from "../connector/server.ts";
 
 const rid = () => randomUUID();
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -86,6 +87,27 @@ const directionToken = async (session: string) => {
   return t;
 };
 const claimAs = (who: { credential: string }) => bearerCall(who.credential, claimRoute as never, "/api/v1/connector/claim");
+/** The connector's outbound client, answered by the server's own routes with the identity's credential. */
+const routeServer = (who: { credential: string }) => ({
+  subjectDigest: async (kind: string, id: string, operation: string, args: Record<string, unknown>) => {
+    const r = await bearerCall(who.credential, digestRoute as never,
+      `/api/v1/god/subjects/${kind}/${id}?operation=${operation}&args=${encodeURIComponent(JSON.stringify(args))}`, { method: "GET", params: { kind, id } });
+    expect(r.status).toBe(200);
+    return r.body;
+  },
+  proposeAct: async (p: ActProposal) => {
+    const r = await bearerCall(who.credential, proposeRoute as never, "/api/v1/god/acts", { body: p });
+    expect([200, 201]).toContain(r.status);
+    return r.body;
+  },
+}) as unknown as ServerClient;
+/** The text of a database function as the database keeps it. */
+const functionText = async (name: string) => {
+  const rows = await q<{ d: string }>(`select pg_get_functiondef(p.oid) as d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                                        where n.nspname = 'public' and p.proname = $1`, [name]);
+  expect(rows).toHaveLength(1);
+  return rows[0].d;
+};
 
 beforeAll(async () => {
   await boot();
@@ -103,6 +125,10 @@ beforeAll(async () => {
   await q(`update org_policy set cap_usd = 1000 where id = 1`);
   await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [cloud, U.stephen]);
   for (const p of [local, attested, cloud]) await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, p, U.stephen]);
+});
+// each case ends with no job waiting or claimed, also when it fails, so a failed case cannot change the claims of the next one
+afterEach(async () => {
+  await q(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null, expires_at = null where status in ('queued', 'claimed')`);
 });
 
 describe("queue_inference: declared once, its digest that of its inputs (ADR-016 point 1a)", () => {
@@ -257,8 +283,68 @@ describe("create_inference_request refuses an identity a local job that needs an
     expect((await job(r.body.result.job_id)).status).toBe("queued");
     await q(`update inference_jobs set status = 'cancelled', expires_at = null where id = $1`, [r.body.result.job_id]);
   });
-  it("the availability events are declared once, lease_lapsed_used_act among them", () => {
+  it("the availability events are declared once: the events expire_jobs writes are AVAILABILITY_EVENTS", async () => {
     expect(AVAILABILITY_EVENTS).toContain("lease_lapsed_used_act");
+    const written = [...(await functionText("expire_jobs")).matchAll(/'event',\s*'([a-z_]+)'/g)].map((m) => m[1]);
+    expect([...new Set(written)].sort()).toEqual([...AVAILABILITY_EVENTS].sort());
+  });
+  it("the effect text's job life is the life create_inference_request gives a job", async () => {
+    const words: Record<string, number> = { five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30, sixty: 60 };
+    const said = /The job lives (\w+) minutes/.exec(GOD_OPERATIONS.queue_inference.effect);
+    expect(said).not.toBeNull();
+    const given = [...(await functionText("create_inference_request")).matchAll(/interval '(\d+) minutes'/g)].map((m) => Number(m[1]));
+    expect(given).toEqual([words[said![1]]]);
+  });
+});
+
+describe("queue names inference:identity_unattested when the server says the job needs an attested workstation (ADR-016 point 1a)", () => {
+  const request = (conversation: string, profile: string) => ({ conversation, profile, operation: "discovery.propose", promptVersion: "gen-draft-v1" });
+  it("a T2 profile: both codes, the act applies, the job waits unclaimed and its statement says so", async () => {
+    expect(Object.keys(GOD_ROUTE_CODES)).toContain(QUEUE_UNATTESTED_CODE);   // the connector's code is a declared one
+    const conv = await conversation();
+    const r = await queueAct(routeServer(unattended), request(conv, attested), rid());
+    expect(r.ruleCodes).toEqual([...QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE]);
+    expect(r).toMatchObject({ status: "applied", result: { status: "queued" } });
+    const [act] = await q<{ rule_codes: string[]; statement: string }>(`select rule_codes, statement from god_acts where id = $1`, [r.act_id]);
+    expect(act.rule_codes).toEqual(["C-06-membership", "inference:identity_unattested"]);
+    expect(act.statement).toContain(GOD_STATEMENT_TEXT.queueUnattested);
+    expect(await claimAs(unattended)).toMatchObject({ status: 200, body: { status: "none" } });
+    expect((await job(r.result!.job_id!)).status).toBe("queued");
+  });
+  it("control: a T1 profile names the membership code only, and its statement does not say the job waits", async () => {
+    const conv = await conversation();
+    const r = await queueAct(routeServer(unattended), request(conv, local), rid());
+    expect(r.ruleCodes).toEqual([...QUEUE_RULE_CODES]);
+    expect(r).toMatchObject({ status: "applied", result: { status: "queued" } });
+    expect((await q<{ statement: string }>(`select statement from god_acts where id = $1`, [r.act_id]))[0].statement).not.toContain(GOD_STATEMENT_TEXT.queueUnattested);
+  });
+});
+
+describe("one rule decides that a job needs an attested workstation (REQ-AI-14; ADR-016 point 1a)", () => {
+  it("job_required_tier is profile_required_tier; the digest's needs_attestation and create_inference_request's refusal agree", async () => {
+    const untiered = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('local-no-tier', 'ollama', 'local', 'm', true) returning id`))[0].id;
+    await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, untiered, U.stephen]);
+    const cases: Array<[string, string, boolean]> = [[local, "T1", false], [attested, "T2", true], [untiered, "T2", true], [cloud, "T2", false]];
+    for (const [profile, tier, needs] of cases) {
+      const [{ t, n }] = await q<{ t: string; n: boolean }>(`select profile_required_tier($1) as t, profile_needs_attestation($1) as n`, [profile]);
+      expect(t).toBe(tier);
+      // a person's job on the profile: job_required_tier reads the same tier
+      const person = await rpc("create_inference_request", { p_conversation: await conversation(), p_profile: profile, p_operation: "discovery.propose",
+        p_prompt_version: "gen-draft-v1", p_actor: U.demo, p_request_id: rid() });
+      expect((await q<{ t: string }>(`select job_required_tier($1) as t`, [person.job_id]))[0].t).toBe(tier);
+      // the digest tells the connector what the refusal decides
+      const conv = await conversation();
+      const d = await bearerCall(unattended.credential, digestRoute as never,
+        `/api/v1/god/subjects/conversations/${conv}?operation=queue_inference&args=${encodeURIComponent(JSON.stringify(queueArgs(profile)))}`,
+        { method: "GET", params: { kind: "conversations", id: conv } });
+      expect(d.body.needs_attestation).toBe(needs);
+      expect(needs).toBe(n && profile !== cloud);                              // a cloud job is the server's: no claim needs it
+      const r = await queue(unattended, conv, profile);
+      if (needs) expect(r).toMatchObject({ status: 403, body: { reason: "inference:identity_unattested" } });
+      else expect(r.body).toMatchObject({ status: "applied", result: { status: "queued" } });
+    }
+    // an unknown profile fails closed: it needs T2
+    expect((await q<{ t: string; n: boolean }>(`select profile_required_tier($1) as t, profile_needs_attestation($1) as n`, [randomUUID()]))[0]).toEqual({ t: "T2", n: true });
   });
 });
 

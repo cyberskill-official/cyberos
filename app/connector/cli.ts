@@ -29,7 +29,7 @@ import { SERVICE_CREDENTIAL_RE, deviceAccount, platformStore, runtimeAccount } f
 import { adapterFor } from "./adapters.ts";
 import { runtimeFetch } from "./runtime.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
-import { DeviceRefused, queueAct, serverClient } from "./server.ts";
+import { DeviceRefused, QUEUE_UNATTESTED_CODE, queueAct, serverClient } from "./server.ts";
 import { pollLoop, runJob, stopOnSignals } from "./worker.ts";
 import { blindRuns, runEvaluation } from "./eval.ts";
 import { scoreEvaluation } from "./eval-score.ts";
@@ -96,6 +96,7 @@ async function main(argv: string[]): Promise<number> {
     const r = await queueAct(server, cfg.request, randomUUID(), sessionId && token ? { token, sessionId } : undefined);
     log(r.status === "applied" ? `GOD act ${r.act_id} applied: job ${r.result?.job_id ?? "none"} ${r.result?.status ?? ""}`.trim()
       : `GOD act ${r.act_id} proposed; it waits for the approval of the person directing this session (statement ${r.statement_sha256})`);
+    if (r.ruleCodes.includes(QUEUE_UNATTESTED_CODE)) log("the job needs an attested workstation, and no attestation covers this identity: no connector claims it, so it waits unclaimed and expires");
     return 0;
   }
   const runtimeToken = () => (cfg.runtime.kind === "lmstudio" ? store.get(runtimeAccount(cfg.runtime.origin)) : Promise.resolve(null));

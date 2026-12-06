@@ -24,7 +24,9 @@
 --                     used, or when the job has no queuing act, the job ends invalid_request and the claim answers none.
 --                     expire_jobs ends a lapsed claim of such a job (lease_lapsed_used_act) in place of a requeue.
 --                     create_inference_request refuses an identity a local job that needs an attestation
---                     [inference:identity_unattested].
+--                     [inference:identity_unattested]. profile_needs_attestation is the one rule for that need. The claim,
+--                     create_inference_request and the queuing act's digest (needs_attestation) ask it. job_required_tier
+--                     reads the tier from profile_required_tier.
 -- the read act        use_god_act and the god_acts trigger accept an applied god_read act that carries a direction token of a
 --                     holder of kind service. use_god_read_act uses it, reads the subject again and answers it only when its
 --                     digest is the act's subject digest (revision v0.26.3, DEC-370).
@@ -429,7 +431,7 @@ AS $function$
      'Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.',
      'It is not undone by this act: the proposal is discarded, as a new record; this one stays.'),
     ('queue_inference', 'queue_inference', 'conversations', 'p_conversation', null, 'none',
-     'Queues an AI job for the clarification conversation named as the subject, on the AI profile named in the inputs, for this agent. When the agent''s own workstation connector claims the job, it receives the content of the draft versions listed below; for a job on a cloud profile, the server sends that content to the profile''s provider instead. The job''s result is stored as a proposal in the project, naming this agent, never applied. The job lives its usual ten minutes from the act''s application.',
+     'Queues an AI job for this agent. The job is for the clarification conversation named as the subject. It runs on the AI profile named in the inputs. For a local job, the agent''s own workstation connector receives the content of the draft versions listed below when it claims the job. For a job on a cloud profile, the server sends that content to the profile''s provider. The project stores the result of the job as a proposal that names this agent. This act does not apply the proposal. The job lives ten minutes from the application of the act, as each job does.',
      'It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.'),
     ('raise_finding', 'raise_finding', 'submissions', 'p_submission', null, 'none',
      'Raises the finding below against the delivered version named as the subject.',
@@ -798,9 +800,38 @@ end $function$;
 -- the identity's queued inference (ADR-016 point 1a; revision v0.26.2, DEC-367, DEC-368): the act's id on the job, the material's
 -- rows named once, the material read by god_read inside the use of the queuing act, and the operation queue_inference
 
--- the act's id with no foreign key: a foreign key to god_acts would stop the act table's own truncate refusal from answering first
--- (god_acts_guard); only queue_inference writes it, with the id of the act applying in its transaction
+-- queue_act_id names the GOD act that queued the job. It has no foreign key, and needs none: god_acts_guard refuses each delete
+-- and each truncate of god_acts, so the act stays. An id that names no act fails closed: use_god_act finds no act to use, and the
+-- claim ends the job invalid_request. Only queue_inference writes the column, with the id of the act that applies in its transaction.
 alter table inference_jobs add column queue_act_id uuid;
+-- god_read finds the job of a queuing act by this column
+create index inference_jobs_queue_act_id_idx on inference_jobs (queue_act_id) where queue_act_id is not null;
+
+-- the tier a job on a profile needs: the profile's own tier, else T2, the default for protected content (REQ-AI-14). An unknown
+-- profile also gives T2, so the answer fails closed. job_required_tier reads this function
+create or replace function profile_required_tier(p_profile uuid) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select p.tier from profiles p where p.id = p_profile), 'T2')
+$$;
+revoke execute on function profile_required_tier(uuid) from public, anon, authenticated, service_role;
+
+-- the one decision that a job on a profile needs an attested workstation (REQ-AI-14). No attestation covers an agent or service
+-- identity. The identity's claim, create_inference_request and the queuing act's digest ask this function (T-GOD02-05)
+create or replace function profile_needs_attestation(p_profile uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select tier_rank(profile_required_tier(p_profile)) >= tier_rank('T2')
+$$;
+revoke execute on function profile_needs_attestation(uuid) from public, anon, authenticated, service_role;
+
+-- job_required_tier (0029) reads the tier from profile_required_tier: one definition for a job and for its profile
+CREATE OR REPLACE FUNCTION public.job_required_tier(p_job uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select profile_required_tier(j.profile_id) from inference_jobs j where j.id = p_job
+$function$;
 
 -- the draft_versions rows connector_material names for a request of a project: the source draft's accepted version, then for each
 -- selected context its accepted version (null for a context that is no draft, or a version that is not there). One definition for
@@ -1013,7 +1044,7 @@ CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id text, p_a
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v text; v_id text := p_id; op record;
+declare v text; v_id text := p_id; op record; v_prof uuid; v_needs boolean;
 begin
   if p_actor is null or not is_current_god(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
@@ -1033,6 +1064,11 @@ begin
     v_id := try_uuid(p_id)::text;
     v := case when v_id is null then null
               else god_act_subject_sha256(p_operation, p_kind, v_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb), v_id)) end;
+    -- a job that needs an attested workstation: the act names inference:identity_unattested too (ADR-016 point 1a). The profile is
+    -- the one named, else the project's default, as create_inference_request takes it. The same rule decides it there
+    v_prof := coalesce(try_uuid(p_args->>'p_profile'), (select pp.profile_id from conversations c
+                         join project_profiles pp on pp.project_id = c.project_id and pp.is_default where c.id = try_uuid(v_id)));
+    v_needs := coalesce((select p.route_class <> 'cloud' from profiles p where p.id = v_prof), false) and profile_needs_attestation(v_prof);
   elsif not god_kind_named(p_kind) then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a GOD act does not name a record of kind %', p_kind using errcode = 'P0001';
   else
@@ -1040,7 +1076,8 @@ begin
     v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;
   end if;
   if v is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v);
+  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v)
+         || case when v_needs is null then '{}'::jsonb else jsonb_build_object('needs_attestation', v_needs) end;
 end $function$;
 CREATE OR REPLACE FUNCTION public.god_delete_files(p_kind text, p_id uuid)
  RETURNS jsonb
@@ -1412,7 +1449,7 @@ begin
     where j.status = 'queued' and j.expires_at > now() and j.created_by = p_actor           -- only the jobs it queued itself
       and inference_request_refusal(j.project_id, j.profile_id) is null                     -- REQ-AI-13
       and not exists (select 1 from profiles p where p.id = j.profile_id and p.route_class = 'cloud')   -- REQ-KEY-11: the server's
-      and tier_rank(job_required_tier(j.id)) < tier_rank('T2')                              -- no attestation covers an identity (REQ-AI-14)
+      and not profile_needs_attestation(j.profile_id)                                       -- no attestation covers an identity (REQ-AI-14)
     order by j.created_at limit 1 for update skip locked;
   if not found then return jsonb_build_object('status', 'none'); end if;
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
@@ -1529,8 +1566,7 @@ begin
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
   -- no attestation covers an agent or service identity, so its local job that needs one would never run (T-GOD02-05)
-  if v_pid is not null and is_service_user(p_actor) and v_proute is distinct from 'cloud'
-     and tier_rank(coalesce((select p.tier from profiles p where p.id = v_pid), 'T2')) >= tier_rank('T2') then
+  if v_pid is not null and is_service_user(p_actor) and v_proute is distinct from 'cloud' and profile_needs_attestation(v_pid) then
     if not god_set_aside('inference:identity_unattested', 'conversations', p_conversation) then
       raise exception 'ERR_FORBIDDEN: [inference:identity_unattested] A job that needs an attested workstation never runs on an agent or service identity.' using errcode = 'P0001';
     end if;

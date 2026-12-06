@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SERVICE_CREDENTIAL_RE, deviceAccount, memoryStore } from "../connector/credentials.ts";
 import { parseConfig } from "../connector/config.ts";
-import { ActRefused, DeviceRefused, QUEUE_RULE_CODES, queueAct, serverClient, type ActProposal, type Claimed, type ServerClient } from "../connector/server.ts";
+import { ActRefused, DeviceRefused, QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE, queueAct, serverClient, type ActProposal, type Claimed, type ServerClient } from "../connector/server.ts";
 import { claimMaterial, runJob } from "../connector/worker.ts";
 import { JobRefused } from "../connector/runtime.ts";
 
@@ -42,9 +42,9 @@ describe("the configuration names one request, checked; none is named unless giv
 });
 
 describe("queue: one queue_inference act for the configured request, through the outbound client", () => {
-  const fake = (o: { refuse?: boolean } = {}) => {
+  const fake = (o: { refuse?: boolean; needsAttestation?: boolean } = {}) => {
     const seen: { digest?: unknown[]; proposal?: ActProposal } = {};
-    const server = { subjectDigest: async (...a: unknown[]) => { seen.digest = a; return { subject_sha256: "d".repeat(64) }; },
+    const server = { subjectDigest: async (...a: unknown[]) => { seen.digest = a; return { subject_sha256: "d".repeat(64), ...(o.needsAttestation !== undefined ? { needs_attestation: o.needsAttestation } : {}) }; },
       proposeAct: async (p: ActProposal) => { seen.proposal = p; if (o.refuse) throw new DeviceRefused("server refused the device (403 [god:direction_missing] needs a token)"); return { status: "proposed" as const, act_id: "a1", statement_sha256: "s" }; } } as unknown as ServerClient;
     return { server, seen };
   };
@@ -56,6 +56,14 @@ describe("queue: one queue_inference act for the configured request, through the
     expect(seen.proposal).toEqual({ operation: "queue_inference", ruleCodes: [...QUEUE_RULE_CODES], subjectKind: "conversations", subjectId: REQUEST.conversation,
       subjectSha256: "d".repeat(64), args, directionToken: "cyos_dir_secret", sessionId: "session-1", requestId: id });
     expect(QUEUE_RULE_CODES).toEqual(["C-06-membership"]);
+  });
+  it("the server says the job needs an attested workstation: the act also names inference:identity_unattested; false names it not (control)", async () => {
+    const yes = fake({ needsAttestation: true });
+    expect((await queueAct(yes.server, REQUEST, randomUUID())).ruleCodes).toEqual([...QUEUE_RULE_CODES, QUEUE_UNATTESTED_CODE]);
+    expect(yes.seen.proposal?.ruleCodes).toEqual(["C-06-membership", "inference:identity_unattested"]);
+    const no = fake({ needsAttestation: false });
+    await queueAct(no.server, REQUEST, randomUUID());
+    expect(no.seen.proposal?.ruleCodes).toEqual([...QUEUE_RULE_CODES]);
   });
   it("unattended: no token and no session are sent (control); a refusal is the act's, with the server's words", async () => {
     const { server, seen } = fake();

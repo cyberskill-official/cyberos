@@ -1058,6 +1058,7 @@ CREATE TABLE public.inference_jobs (
 ALTER TABLE public.inference_jobs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY inference_jobs_module_readable ON public.inference_jobs AS RESTRICTIVE FOR SELECT TO authenticated USING (( SELECT module_readable('sdd'::text) AS module_readable));
 CREATE POLICY jobs_member_read ON public.inference_jobs AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
+CREATE INDEX inference_jobs_queue_act_id_idx ON public.inference_jobs USING btree (queue_act_id) WHERE (queue_act_id IS NOT NULL);
 CREATE TRIGGER inference_jobs_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.inference_jobs FOR EACH STATEMENT EXECUTE FUNCTION module_record_guard();
 CREATE TRIGGER inference_jobs_one_in_flight BEFORE INSERT ON public.inference_jobs FOR EACH ROW EXECUTE FUNCTION inference_jobs_one_in_flight();
 GRANT SELECT ON TABLE public.inference_jobs TO authenticated;
@@ -2370,7 +2371,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (402 names, 414 signatures): final definitions after all migrations
+-- Functions (404 names, 416 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3904,7 +3905,7 @@ begin
     where j.status = 'queued' and j.expires_at > now() and j.created_by = p_actor           -- only the jobs it queued itself
       and inference_request_refusal(j.project_id, j.profile_id) is null                     -- REQ-AI-13
       and not exists (select 1 from profiles p where p.id = j.profile_id and p.route_class = 'cloud')   -- REQ-KEY-11: the server's
-      and tier_rank(job_required_tier(j.id)) < tier_rank('T2')                              -- no attestation covers an identity (REQ-AI-14)
+      and not profile_needs_attestation(j.profile_id)                                       -- no attestation covers an identity (REQ-AI-14)
     order by j.created_at limit 1 for update skip locked;
   if not found then return jsonb_build_object('status', 'none'); end if;
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
@@ -4388,8 +4389,7 @@ begin
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
   -- no attestation covers an agent or service identity, so its local job that needs one would never run (T-GOD02-05)
-  if v_pid is not null and is_service_user(p_actor) and v_proute is distinct from 'cloud'
-     and tier_rank(coalesce((select p.tier from profiles p where p.id = v_pid), 'T2')) >= tier_rank('T2') then
+  if v_pid is not null and is_service_user(p_actor) and v_proute is distinct from 'cloud' and profile_needs_attestation(v_pid) then
     if not god_set_aside('inference:identity_unattested', 'conversations', p_conversation) then
       raise exception 'ERR_FORBIDDEN: [inference:identity_unattested] A job that needs an attested workstation never runs on an agent or service identity.' using errcode = 'P0001';
     end if;
@@ -7213,7 +7213,7 @@ AS $function$
      'Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.',
      'It is not undone by this act: the proposal is discarded, as a new record; this one stays.'),
     ('queue_inference', 'queue_inference', 'conversations', 'p_conversation', null, 'none',
-     'Queues an AI job for the clarification conversation named as the subject, on the AI profile named in the inputs, for this agent. When the agent''s own workstation connector claims the job, it receives the content of the draft versions listed below; for a job on a cloud profile, the server sends that content to the profile''s provider instead. The job''s result is stored as a proposal in the project, naming this agent, never applied. The job lives its usual ten minutes from the act''s application.',
+     'Queues an AI job for this agent. The job is for the clarification conversation named as the subject. It runs on the AI profile named in the inputs. For a local job, the agent''s own workstation connector receives the content of the draft versions listed below when it claims the job. For a job on a cloud profile, the server sends that content to the profile''s provider. The project stores the result of the job as a proposal that names this agent. This act does not apply the proposal. The job lives ten minutes from the application of the act, as each job does.',
      'It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.'),
     ('raise_finding', 'raise_finding', 'submissions', 'p_submission', null, 'none',
      'Raises the finding below against the delivered version named as the subject.',
@@ -7993,7 +7993,7 @@ CREATE OR REPLACE FUNCTION public.god_subject_digest(p_kind text, p_id text, p_a
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v text; v_id text := p_id; op record;
+declare v text; v_id text := p_id; op record; v_prof uuid; v_needs boolean;
 begin
   if p_actor is null or not is_current_god(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act.' using errcode = 'P0001';
@@ -8013,6 +8013,11 @@ begin
     v_id := try_uuid(p_id)::text;
     v := case when v_id is null then null
               else god_act_subject_sha256(p_operation, p_kind, v_id, god_operation_input(p_operation, coalesce(p_args, '{}'::jsonb), v_id)) end;
+    -- a job that needs an attested workstation: the act names inference:identity_unattested too (ADR-016 point 1a). The profile is
+    -- the one named, else the project's default, as create_inference_request takes it. The same rule decides it there
+    v_prof := coalesce(try_uuid(p_args->>'p_profile'), (select pp.profile_id from conversations c
+                         join project_profiles pp on pp.project_id = c.project_id and pp.is_default where c.id = try_uuid(v_id)));
+    v_needs := coalesce((select p.route_class <> 'cloud' from profiles p where p.id = v_prof), false) and profile_needs_attestation(v_prof);
   elsif not god_kind_named(p_kind) then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a GOD act does not name a record of kind %', p_kind using errcode = 'P0001';
   else
@@ -8020,7 +8025,8 @@ begin
     v := case when v_id is null then null else god_subject_sha256(p_kind, v_id::uuid) end;
   end if;
   if v is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v);
+  return jsonb_build_object('subject_kind', p_kind, 'subject_id', v_id, 'subject_sha256', v)
+         || case when v_needs is null then '{}'::jsonb else jsonb_build_object('needs_attestation', v_needs) end;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.god_subject_digest(p_kind text, p_id text, p_actor uuid, p_operation text, p_args jsonb) TO service_role;
 
@@ -8844,7 +8850,7 @@ CREATE OR REPLACE FUNCTION public.job_required_tier(p_job uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce(p.tier, 'T2') from inference_jobs j left join profiles p on p.id = j.profile_id where j.id = p_job
+  select profile_required_tier(j.profile_id) from inference_jobs j where j.id = p_job
 $function$;
 GRANT EXECUTE ON FUNCTION public.job_required_tier(p_job uuid) TO service_role;
 
@@ -9926,6 +9932,28 @@ AS $function$
   from profiles p where p.id = p_profile;
 $function$;
 GRANT EXECUTE ON FUNCTION public.profile_key_provider(p_profile uuid) TO service_role;
+
+-- profile_needs_attestation
+CREATE OR REPLACE FUNCTION public.profile_needs_attestation(p_profile uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select tier_rank(profile_required_tier(p_profile)) >= tier_rank('T2')
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.profile_needs_attestation(p_profile uuid)
+
+-- profile_required_tier
+CREATE OR REPLACE FUNCTION public.profile_required_tier(p_profile uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce((select p.tier from profiles p where p.id = p_profile), 'T2')
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.profile_required_tier(p_profile uuid)
 
 -- project_adapters
 CREATE OR REPLACE FUNCTION public.project_adapters(p_project uuid, p_actor uuid)
