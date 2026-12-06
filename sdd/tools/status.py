@@ -230,7 +230,8 @@ if CHECK_NOW_SET := os.environ.get("SDD_CHECK_NOW", ""):
 if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads no wall clock
 
 # The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. kit_ref()
-# picks the ref. SDD_KIT_REF comes first, and the gate sets it. Next comes the remote base branch of a pull-request run.
+# picks the ref. A replayed push comes first: it reads HEAD, the commit that it replays. SDD_KIT_REF comes next, and the
+# gate sets it. Next comes the remote base branch of a pull-request run.
 # Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
 # not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
 # is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). When the ref does not resolve,
@@ -240,6 +241,7 @@ if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads n
 # everything, because a person starts it.
 import review_evidence
 def kit_ref():
+    if REPLAY_UNIT: return "HEAD", None   # a replayed push reads the kit state of the commit it replays, as a push run does
     if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
     if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
     branch = CFG["implementation"]["branch"]

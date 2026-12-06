@@ -3772,6 +3772,13 @@ class StatusCheck(unittest.TestCase):
                     code, out = run(self.root, env)
                     self.assertEqual(code, 1, out[-3000:])
                     self.assertIn("FAIL — SDD_REPLAY_UNIT is set, but not to the nonce of the event file at GITHUB_EVENT_PATH", out)
+            with self.subTest("a replayed push reads the kit state at HEAD and prints no 'kit state read at' note (god07-kitref-replay)"):
+                ev = self.tmp / "replay-event.json"; ev.write_text(json.dumps({"before": b1, "sdd_replay_nonce": "d" * 32}), encoding="utf-8")
+                for env in ({"SDD_REPLAY_UNIT": "d" * 32, "GITHUB_EVENT_PATH": str(ev)},   # a local run reads origin/<branch> otherwise
+                            {"SDD_REPLAY_UNIT": "d" * 32, "GITHUB_EVENT_PATH": str(ev), "SDD_KIT_REF": b1}):   # b1 has the kit off
+                    code, out = run(self.root, env)
+                    self.assertIn("SDD_REPLAY_UNIT is set: this run is one replayed push", out)
+                    self.assertNotIn("kit state read at", out); self.assertNotIn("kit off since", out)
 
     def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
         """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
