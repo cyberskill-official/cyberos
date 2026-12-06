@@ -170,18 +170,20 @@ describe("no builder reads provider_keys (source check)", () => {
   }
   /** The user functions and views that the code of god_acts_guard names, exactly. The walk follows each of them. Reason for
    *  is_service_user: use_god_act can mark a god_read act as used only when the act's holder is a service identity (migration
-   *  0153). A new name makes the walk fail until a reviewer adds it here (review of 60139bd82, M-2). */
+   *  0153). A new name makes the walk fail until a reviewer adds it here (review of 60139bd82, M-2). A new user function or
+   *  view with the name of a word in the code of the guard also fails this check, and the message names the guard. */
   const GUARD_CALLS = ["is_service_user"];
   /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migration 0153). The walk skips the
-   *  literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to 14 read this text; the
+   *  literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to 14 read this text. The
    *  last is the review of 14b9b85ec. Its literals are the setting names cyberos.god_act_fn, cyberos.core_write and role, the
    *  names of the columns that an act can change, the trigger operations DELETE and INSERT, the core writer name restore, the
    *  values none and member of its role check, act states, act function names, operation names, the error code P0001 and
-   *  raise messages. It writes to no table. It reads module_core_writers and pg_class. In its body it sets only v_ok; its
-   *  declarations set v_fn from current_setting and v_fixed to a list of column names. It calls no function that runs a
-   *  text, and it calls set_config nowhere. The one user function that it calls is is_service_user (GUARD_CALLS).
-   *  A change to the guard, also of one character, changes the hash, and the walk fails. Then a reviewer reads the new guard
-   *  against REQ-KEY-08 and, if it is safe, writes its hash here (review of 14b9b85ec). */
+   *  raise messages. The hash keeps this text. On the code of this text, guardCode() asserts the things that its comment
+   *  gives.
+   *  A change to its prosrc, also of one character, changes the hash, and the walk fails. Then a reviewer reads the new guard
+   *  against REQ-KEY-08 and, if it is safe, writes its hash here (review of 14b9b85ec). proconfig is not in the hash. A
+   *  search_path that shadows a name in the code fails GUARD_CALLS. blindRoutes() reports operators, casts and types.
+   *  unreadable() reports languages and standard_conforming_strings. */
   const GUARD_SHA256 = "87d737b9e7200bc8b70eeb46372aeea57c92a9400d70bf0811922910294af3a2";
   /** The start of the message of the walk when the prosrc of god_acts_guard does not have the hash GUARD_SHA256. */
   const GUARD_CHANGED = "public.god_acts_guard() is not the reviewed text (GUARD_SHA256)";
@@ -204,7 +206,37 @@ describe("no builder reads provider_keys (source check)", () => {
     const last = t.trim().replace(/^only\s+/, "").replace(/\s*\*$/, "").split(".").pop()!.trim();
     return last.startsWith('"') ? last.slice(1, -1).replace(/""/g, '"') : last;
   }
+  /** The checks on the code of god_acts_guard (its lexed body without its literals). `known` tells if a name is the name of a
+   *  user function or view. guardCode() asserts these things, and nothing more:
+   *  - The code writes to no table (writtenTables()).
+   *  - The code has no word execute and no word set_config.
+   *  - The body (the code from the first begin) assigns only v_ok. Each := in the body has the target v_ok. No statement in
+   *    the body starts with an assignment to new by =. The code has no word into and no word diagnostics.
+   *  - The user functions and views that the code names are exactly GUARD_CALLS. This check is the last, so that a probe
+   *    that does not name is_service_user fails at the check for its route.
+   *  The declarations before the first begin can assign other variables. */
+  const ASSIGNS = /([a-z_][\w$]*(?:\s*\.\s*(?:[a-z_][\w$]*|"(?:[^"]|"")+"))*|\(\s*[a-z_][\w$]*\s*\)(?:\s*\.\s*[a-z_][\w$]*)*)?\s*:=/g;
+  const NEW_ASSIGN = /(?:;|\b(?:begin|then|else|loop))\s*\(?\s*new\s*\)?(?:\s*\.\s*(?:[a-z_][\w$]*|"(?:[^"]|"")+")|\s*\[[^\]]*\])*\s*=/;
+  function guardCode(code: string, known: (name: string) => boolean): void {
+    expect(writtenTables(code), "the pinned god_acts_guard writes to a table").toEqual([]);
+    expect(code, "god_acts_guard has execute or set_config").not.toMatch(/\bexecute\b|\bset_config\b/);
+    const start = code.search(/\bbegin\b/);
+    const body = start < 0 ? "" : code.slice(start);
+    expect([...body.matchAll(ASSIGNS)].map((m) => (m[1] ?? "").replace(/\s+/g, "")).filter((t) => t !== "v_ok"),
+      "god_acts_guard assigns a target other than v_ok by :=").toEqual([]);
+    expect(body, "god_acts_guard assigns to new by =").not.toMatch(NEW_ASSIGN);
+    expect(code, "god_acts_guard has into or diagnostics").not.toMatch(/\binto\b|\bdiagnostics\b/);
+    const calls = [...new Set([...names(code)].map((w) => w.toLowerCase()).filter(known))].sort();
+    expect(calls, "god_acts_guard names a user function or view other than GUARD_CALLS").toEqual(GUARD_CALLS);
+  }
 
+  /** The functions and views that the walk reads: each name, its body and whether it is public.god_acts_guard(). */
+  const DEFS = `select p.proname as name,
+          case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end as body,
+          coalesce(p.oid = to_regprocedure('public.god_acts_guard()'), false) as guard
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname not in ('pg_catalog', 'information_schema') or p.oid in (select tgfoid from pg_trigger)
+      union all select viewname, definition, false from pg_views where schemaname not in ('pg_catalog', 'information_schema')`;
   type Walk = (roots: string[], texts?: Array<[string, string]>) => Map<string, string>;
   /** walker() reads the catalog once and returns the walk. The walk gives the functions and views that `roots` reach, each with
    *  its body as lex() gives it. `texts` are more start points. Each is a label and a text. The walk lexes the text, keeps it
@@ -233,9 +265,8 @@ describe("no builder reads provider_keys (source check)", () => {
    *    - In public.god_acts_guard() (by oid, not by name), it skips all literals, but only when the prosrc of the guard has
    *      the hash GUARD_SHA256, the text that the reviews read (guardText()). When the hash is not the same, the walk fails,
    *      also for a change of one character. Thus a change to the guard cannot open a route until a reviewer reads it. On the
-   *      pinned text, the walk also asserts two things about its code (the body without its literals): it writes to no table,
-   *      and the user functions and views that it names are exactly GUARD_CALLS. The walk follows each of them, so a change to
-   *      is_service_user is in the walk. An overload of god_acts_guard in another schema or with other arguments gets no
+   *      pinned text, the walk also runs guardCode() on its code (the body without its literals). The walk follows each name
+   *      of GUARD_CALLS, so a change to is_service_user is in the walk. An overload of god_acts_guard in another schema or with other arguments gets no
    *      exception (reviews of 14f4e19d2, H-1, of d0c3d8b77, H-1, of 60139bd82, M-2, and of 14b9b85ec).
    *  What the walk does not do:
    *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
@@ -257,26 +288,18 @@ describe("no builder reads provider_keys (source check)", () => {
     const defs = new Map<string, string>(); const follows = new Map<string, string>(); let guard = "";
     const add = (m: Map<string, string>, name: string, body: string) => { const old = m.get(name); m.set(name, old === undefined ? body : `${old}\n${body}`); };
     // Each name is in lower case by toLowerCase, as the lexed bodies are. SQL lower() can leave a non-ASCII letter as it is.
-    for (const r of (await db.query<{ name: string; body: string; guard: boolean }>(`select p.proname as name,
-          case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end as body,
-          coalesce(p.oid = to_regprocedure('public.god_acts_guard()'), false) as guard
-        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname not in ('pg_catalog', 'information_schema') or p.oid in (select tgfoid from pg_trigger)
-      union all select viewname, definition, false from pg_views where schemaname not in ('pg_catalog', 'information_schema')`)).rows) {
+    for (const r of (await db.query<{ name: string; body: string; guard: boolean }>(DEFS)).rows) {
       const name = r.name.toLowerCase(); add(defs, name, r.body);
       if (r.guard) guard = r.body; else add(follows, name, r.body);
     }
     /** The code of public.god_acts_guard() (its lexed body without its literals) as the walk follows it. First it asserts that
-     *  the source `src` has the hash GUARD_SHA256. A guard with any other text fails here. Then, as a second line, it asserts
-     *  two things about the code of the pinned text: it writes to no table (writtenTables()), and it names exactly GUARD_CALLS
-     *  as user functions and views. */
+     *  the source `src` has the hash GUARD_SHA256. A guard with any other text fails here. Then, as a second check, it runs
+     *  guardCode() on the code of the pinned text. */
     const guardText = (src: string): string => {
       expect(createHash("sha256").update(src).digest("hex"),
         `${GUARD_CHANGED}. Read the new guard against REQ-KEY-08: it must not copy a text to a place where it runs, and it must not reach provider_keys. Then write its hash in GUARD_SHA256.`).toBe(GUARD_SHA256);
       const { code } = splitLexed(lex(src));
-      expect(writtenTables(code), "the pinned god_acts_guard writes to a table").toEqual([]);
-      const calls = [...new Set([...names(code)].map((w) => w.toLowerCase()).filter((w) => defs.has(w)))].sort();
-      expect(calls, "god_acts_guard names a user function or view other than GUARD_CALLS").toEqual(GUARD_CALLS);
+      guardCode(code, (w) => defs.has(w));
       return code;
     };
     const byTable = async (sql: string, lower: boolean) => {
@@ -990,7 +1013,7 @@ describe("no builder reads provider_keys (source check)", () => {
       create function probe_helper() returns boolean language sql as $$ select probe_leak() > 0 $$;`;
     const prosrc = async () => (await clean.db.query<{ s: string }>(`select prosrc as s from pg_proc where oid = 'public.god_acts_guard()'::regprocedure`)).rows[0].s;
     const realSrc = await prosrc();
-    // The real guard has the pinned text. Its code writes to no table and names only GUARD_CALLS (guardText()).
+    // The real guard has the pinned text.
     expect(createHash("sha256").update(realSrc).digest("hex")).toBe(GUARD_SHA256);
     // A change of one character: one letter of a raise message of the real guard. The walk fails at the pin.
     await clean.db.exec("begin");
@@ -1005,11 +1028,14 @@ describe("no builder reads provider_keys (source check)", () => {
     } finally {
       await clean.db.exec("rollback");
     }
-    // The probes of the reviews of 70037061f (M-1, L-2) and of 14b9b85ec. Each body copies a literal of the guard to a place
-    // where a trigger runs it, or gives it to a helper that runs it. Before this round, the walk read the guard with rules
-    // about the position of each literal, and each probe here found a hole in those rules or tested one. Now each probe fails
-    // because its text does not have the hash GUARD_SHA256. That is the intended reason: no rule about positions is left to
-    // get wrong. The last probe is the real guard with one more line that calls a helper.
+    // The probes of the reviews of 70037061f (M-1, L-2), of 14b9b85ec and of da1897ed5. Each body copies a literal or v_fn
+    // of the guard to a place where a trigger runs it, or gives it to a helper that runs it. RUNS makes these places. Each
+    // probe found a hole in a rule, or tested a rule. The walk has no rules about positions now. For each probe, the test
+    // checks two things. First, the walk fails at the pin, because the text does not have the hash GUARD_SHA256. Second,
+    // guardCode() on the code of the probe fails with the message in the list. Thus guardCode() also stops the probe when a
+    // reviewer writes its hash by mistake (review of da1897ed5, L-1). D and D2 give their literal to no place. guardCode()
+    // stops them only because their code does not name is_service_user. The probes that start with "the real guard" are
+    // the real guard with one more line.
     const FN = "declare v_fn text := coalesce(current_setting('cyberos.god_act_fn', true), '');";
     const RUNS = `create table probe_q (q text);
       create function probe_qt() returns trigger language plpgsql as $$ begin execute new.q; return new; end $$;
@@ -1022,31 +1048,45 @@ describe("no builder reads provider_keys (source check)", () => {
     const guardDef = (body: string) => `create or replace function god_acts_guard() returns trigger language plpgsql as $f$ ${body} return new; end $f$;`;
     const def = (await clean.db.query<{ d: string }>(`select pg_get_functiondef('public.god_acts_guard()'::regprocedure) as d`)).rows[0].d;
     expect(def).toMatch(/\nbegin\n/);
-    const probes: Array<[string, string]> = [
-      ["R1: a raise message, sqlerrm into a table with a trigger", guardDef("begin begin raise exception 'use_god_act'; exception when others then insert into probe_q values ('select ' || sqlerrm || '()'); end;")],
-      ["R2: get stacked diagnostics into a table with a trigger", guardDef("declare m text; begin begin raise exception 'use_god_act'; exception when others then get stacked diagnostics m = message_text; insert into probe_q values ('select ' || m || '()'); end;")],
-      ["A: a raise message, sqlerrm to set_config", guardDef("begin begin raise exception 'select probe_leak()'; exception when others then perform set_config('probe.q', sqlerrm, true); end;")],
-      ["B: (old).operation to another column", guardDef("begin if old.operation = 'select probe_leak()' then new.holder_ref := (old).operation; end if;")],
-      ["C: current_setting into a table with a trigger", guardDef(`${FN} begin if v_fn = 'select probe_leak()' then insert into probe_q values (current_setting('cyberos.god_act_fn', true)); end if;`)],
-      ["D: exit when in a when arm of case v_fn", guardDef(`${FN} begin case v_fn when 'a' then loop exit when 'select probe_leak()' is not null; end loop; else null; end case;`)],
-      ["D2: a labelled exit when in a when arm of case v_fn", guardDef(`${FN} begin case v_fn when 'a' then <<l>> loop exit l when 'select probe_leak()' is not null; end loop; else null; end case;`)],
-      ["E: update ... set new.operation =", guardDef("begin update probe_q2 set new.operation = 'select probe_leak()';")],
-      ["F: set_config of the act function name", guardDef(`${FN} begin case v_fn when 'select probe_leak()' then perform set_config('probe.q', current_setting('cyberos.god_act_fn', true), true); else null; end case;`)],
-      ["G: new.<column> := the act function name", guardDef(`${FN} begin if v_fn = 'select probe_leak()' then new.holder_ref := current_setting('cyberos.god_act_fn', true); end if;`)],
-      ["P1: a literal given to a helper", guardDef("begin perform probe_run('select probe_leak()');")],
-      ["the real guard and a call of a helper", def.replace(/\nbegin\n/, "\nbegin\n  if probe_helper() then null; end if;\n")],
+    const TABLE = "the pinned god_acts_guard writes to a table"; const CALLS = "god_acts_guard names a user function or view other than GUARD_CALLS";
+    const RUN = "god_acts_guard has execute or set_config"; const SET = "god_acts_guard assigns a target other than v_ok by :=";
+    const SET_NEW = "god_acts_guard assigns to new by ="; const INTO = "god_acts_guard has into or diagnostics";
+    const real = (line: string) => def.replace(/\nbegin\n/, `\nbegin\n  ${line}\n`);
+    // Each probe: a label, the SQL, and the start of the message of guardCode() on its code.
+    const probes: Array<[string, string, string]> = [
+      ["R1: a raise message, sqlerrm into a table with a trigger", guardDef("begin begin raise exception 'use_god_act'; exception when others then insert into probe_q values ('select ' || sqlerrm || '()'); end;"), TABLE],
+      ["R2: get stacked diagnostics into a table with a trigger", guardDef("declare m text; begin begin raise exception 'use_god_act'; exception when others then get stacked diagnostics m = message_text; insert into probe_q values ('select ' || m || '()'); end;"), TABLE],
+      ["A: a raise message, sqlerrm to set_config", guardDef("begin begin raise exception 'select probe_leak()'; exception when others then perform set_config('probe.q', sqlerrm, true); end;"), RUN],
+      ["B: (old).operation to another column", guardDef("begin if old.operation = 'select probe_leak()' then new.holder_ref := (old).operation; end if;"), SET],
+      ["C: current_setting into a table with a trigger", guardDef(`${FN} begin if v_fn = 'select probe_leak()' then insert into probe_q values (current_setting('cyberos.god_act_fn', true)); end if;`), TABLE],
+      ["D: exit when in a when arm of case v_fn", guardDef(`${FN} begin case v_fn when 'a' then loop exit when 'select probe_leak()' is not null; end loop; else null; end case;`), CALLS],
+      ["D2: a labelled exit when in a when arm of case v_fn", guardDef(`${FN} begin case v_fn when 'a' then <<l>> loop exit l when 'select probe_leak()' is not null; end loop; else null; end case;`), CALLS],
+      ["E: update ... set new.operation =", guardDef("begin update probe_q2 set new.operation = 'select probe_leak()';"), TABLE],
+      ["F: set_config of the act function name", guardDef(`${FN} begin case v_fn when 'select probe_leak()' then perform set_config('probe.q', current_setting('cyberos.god_act_fn', true), true); else null; end case;`), RUN],
+      ["G: new.<column> := the act function name", guardDef(`${FN} begin if v_fn = 'select probe_leak()' then new.holder_ref := current_setting('cyberos.god_act_fn', true); end if;`), SET],
+      ["P1: a literal given to a helper", guardDef("begin perform probe_run('select probe_leak()');"), CALLS],
+      ["the real guard and a call of a helper", real("if probe_helper() then null; end if;"), CALLS],
+      ["the real guard and execute v_fn", real("execute v_fn;"), RUN],
+      ["the real guard and set_config of v_fn", real("perform set_config('probe.q', v_fn, true);"), RUN],
+      ["the real guard and new.holder_ref := v_fn", real("new.holder_ref := v_fn;"), SET],
+      ["the real guard and new.holder_ref = v_fn", real("new.holder_ref = v_fn;"), SET_NEW],
+      ["the real guard and select v_fn into new.holder_ref", real("select v_fn into new.holder_ref;"), INTO],
     ];
-    const passed: string[] = [];
-    for (const [label, sql] of probes) {
+    const wrong: string[] = [];
+    for (const [label, sql, want] of probes) {
       await clean.db.exec("begin");
       try {
         await clean.db.exec(`${helpers} ${RUNS} ${sql}`);
-        await reachable(clean.db, ["god_acts_guard"]).then(() => passed.push(label), (e: Error) => { if (!e.message.includes(GUARD_CHANGED)) passed.push(`${label}: ${e.message}`); });
+        await reachable(clean.db, ["god_acts_guard"]).then(() => wrong.push(`${label}: the walk passes`), (e: Error) => { if (!e.message.includes(GUARD_CHANGED)) wrong.push(`${label}: ${e.message}`); });
+        const known = new Set((await clean.db.query<{ name: string }>(DEFS)).rows.map((r) => r.name.toLowerCase()));
+        let got = "no message";
+        try { guardCode(splitLexed(lex(await prosrc())).code, (w) => known.has(w)); } catch (e) { got = (e as Error).message; }
+        if (!got.startsWith(want)) wrong.push(`${label}: guardCode() gives ${got}, not ${want}`);
       } finally {
         await clean.db.exec("rollback");
       }
     }
-    expect(passed, "each probe fails at the pin").toEqual([]);
+    expect(wrong, "each probe fails at the pin, and guardCode() gives the message in the list").toEqual([]);
     // The walk follows is_service_user, the name of GUARD_CALLS. With is_service_user changed to call a reader, the walk reaches
     // the reader, and the guard keeps its pinned text.
     await clean.db.exec("begin");
@@ -1066,6 +1106,7 @@ describe("no builder reads provider_keys (source check)", () => {
     } finally {
       await clean.db.exec("rollback");
     }
+    // The real guard: the walk passes the pin, and guardText() runs guardCode() on its code.
     expect(readers(await reachable(clean.db, ["god_acts_guard"]))).toEqual([]);
   });
 });
