@@ -30,7 +30,7 @@ Read `AGENTS.md` first and follow its arrival protocol. You are an implementer (
    - One heavy run at a time on a machine: a precheck, a full suite, the end-to-end set or a remote suite. Never stop a run you did not start.
    - A record that never changes once written (a delivery manifest, a gate package) merges before anything that would renumber what it cites.
    - A session never does what another session was refused.
-6. **Write in ASD-STE100.** New and changed text uses ASD-STE100 (DEC-410): records rows, pull request titles and bodies, documents, annexes and the agent's messages to people. Use short sentences, one idea in each sentence, the active voice, and one word for one meaning. Do not change identifiers, codes, quoted literals, commands or text that a tool reads. A message in Vietnamese follows the same principles. The four standards that every code pull request meets, and that its review checks, are in AGENTS.md (DEC-409).
+6. **Write in ASD-STE100.** New and changed text uses ASD-STE100 (DEC-410, DEC-412): records rows, code comments, pull request titles and bodies, documents, annexes and the agent's messages to people. Use short sentences, one idea in each sentence, the active voice, and one word for one meaning. Do not change identifiers, codes, quoted literals, commands or text that a tool reads. A message in Vietnamese follows the same principles. The four standards that every code pull request meets, and that its review checks, are in AGENTS.md (DEC-409).
 
 **Model and effort** (DEC-303; a working rule, change it by a decision row)
 
