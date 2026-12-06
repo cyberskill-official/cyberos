@@ -2,8 +2,8 @@
 id: REV-SDD-AGENT-MERGE-DRAFT
 title: Plan for the agent merge path revision - automated merge after Gate 1 (draft manifest)
 date: 2026-12-07
-status: DRAFT, revision 4. Not a package. Revision 1 had an independent agent review (draft-review-r1, 5 high, 12 medium, 9 low). Revision 2 fixed all findings and applied Stephen's answers (DEC-425). Revision 3 applied DEC-428. Revision 3 had a second independent agent review (merge-draft-review-r2, 4 high, 7 medium, 6 low). Revision 4 fixes all of these findings and applies Stephen's answers of DEC-429: in the withdrawal path Stephen commits the work again under his own name, and the agent discipline files are dangerous. It waits for an independent agent review and then for Gate 1. No approved file is changed by this plan. The revision gets its number when it goes to Gate 1.
-derives_from: DEC-429 (Stephen's answers: the withdrawal path, the agent discipline files), DEC-428 (the runner, Workflows write, commits by another account), DEC-425 (dangerous pull requests only, review as discipline, the agent merges after approval, every installed project), DEC-424 (after Gate 1 the agent implements, reviews to zero and merges its own pull requests), DEC-423 (DEC-391 held), DEC-391, DEC-389 (the agent account), DEC-373 (version names), DEC-362 (Demo left), DEC-360 (v0.11 adoption condition), DEC-340 (U-57 B), DEC-248 (one place decides), DEC-182 (one gate run per task), DEC-150 (code-owner review), DEC-151 (stale approvals dismissed), DEC-122 (settings changes), DEC-099 (approvers), DEC-097 (access control), DEC-086, DEC-066 (database pushes), DEC-408, DEC-409, DEC-410
+status: DRAFT, revision 5. Not a package. Revision 1 had an independent agent review (draft-review-r1, 5 high, 12 medium, 9 low). Revision 2 fixed all findings and applied Stephen's answers (DEC-425). Revision 3 applied DEC-428. Revision 3 had a second independent agent review (merge-draft-review-r2, 4 high, 7 medium, 6 low). Revision 4 fixed all of these findings and applied Stephen's answers of DEC-429: in the withdrawal path Stephen commits the work again under his own name, and the agent discipline files are dangerous. Revision 5 applies his answers of DEC-430: every exempt author signs, and a dangerous pull request of the runner needs S's grant in the inbox and his approval on GitHub. Section 8 now holds only confirmations for Gate 1. It waits for an independent agent review and then for Gate 1. No approved file is changed by this plan. The revision gets its number when it goes to Gate 1.
+derives_from: DEC-430 (Stephen's answers: every exempt author signs; the runner's dangerous merge needs the inbox grant and the GitHub approval), DEC-429 (Stephen's answers: the withdrawal path, the agent discipline files), DEC-428 (the runner, Workflows write, commits by another account), DEC-425 (dangerous pull requests only, review as discipline, the agent merges after approval, every installed project), DEC-424 (after Gate 1 the agent implements, reviews to zero and merges its own pull requests), DEC-423 (DEC-391 held), DEC-391, DEC-389 (the agent account), DEC-373 (version names), DEC-362 (Demo left), DEC-360 (v0.11 adoption condition), DEC-340 (U-57 B), DEC-248 (one place decides), DEC-182 (one gate run per task), DEC-150 (code-owner review), DEC-151 (stale approvals dismissed), DEC-122 (settings changes), DEC-099 (approvers), DEC-097 (access control), DEC-086, DEC-066 (database pushes), DEC-408, DEC-409, DEC-410
 owner: Stephen Cheng (Gate 1; adoption under C-31 for the constitution; acceptance of the baseline delta); Claude (analyst, draft)
 branch: analyst/dec-391-hold-2026-12-06
 ---
@@ -87,7 +87,7 @@ Not changed: the baselines up to v0.9 (frozen), every ADR other than ADR-007 and
     - the list has 250 entries or more (the API lists 250 commits at most);
     - the number of listed commits is not `pull_request.commits` of the event;
     - the last listed commit is not the head commit of the run.
-    The rule holds for every exempt author, the agent account included, and also while the kit is off. The log names each commit that is not the author's commit, by its short id, the login and the reason (no signature, another committer). The agent account signs its commits (DEC-389). Whether `zintaen`'s commits show as verified is not read back; section 8 question 6 asks what follows for his pull requests.
+    The rule holds for every exempt author, the agent account included, and also while the kit is off. The log names each commit that is not the author's commit, by its short id, the login and the reason (no signature, another committer). Every exempt author signs his commits (DEC-430). The agent account signs its commits (DEC-389). Whether `zintaen`'s commits show as verified is not read back yet. Task 10 part 1 (c) reads it, and when they are not verified, Stephen sets up a signing key for `zintaen` before task 11 merges.
 
 The real control for `/.github/` is the ruleset code-owner rule. A pull request event runs `review-evidence.yml` from the merge commit of the pull request (`review-evidence.yml` line 5), so a pull request that changes `review-evidence.yml` runs its own copy. Only `require_code_owner_review` then stops the merge (PRG-965 probe, 2026-10-16). The check of this section is the first control for every other dangerous change, and the code-owner rule is the backstop for `/.github/`.
 
@@ -134,7 +134,7 @@ The coordinator's draft patches (dec391-narrowing-draft.patch and dec391-sddtoml
 10. Probes and read-backs, each recorded from the API. Part 1, before task 7:
     - (a) An agent pull request that changes `review-evidence.yml` to `exit 0` stays BLOCKED without a code owner's approval. It is then closed without merge.
     - (b) A workflow on an unmerged branch tries to create a check run named `review-evidence` on another pull request. The record says whether the ruleset accepts it.
-    - (c) The `verification` object of recent commits by `cyberskill-agent` and by `zintaen`, so that the result of section 8 question 6 is known before task 11 applies.
+    - (c) The `verification` object of recent commits by `cyberskill-agent` and by `zintaen`, so that Stephen sets up a signing key for `zintaen` before task 11 merges when his commits are not verified (DEC-430).
     Part 2, after task 9:
     - (d) An agent pull request with a dangerous change fails `review-evidence` with no approval.
     - (e) An ordinary agent pull request merges by auto-merge after its checks pass.
@@ -160,7 +160,7 @@ Batching (DEC-409 standard 3, C-37): SDD-MERGE-01 goes out in two pull requests,
 | 3. A pull request changes `review-evidence.yml`, which then runs its own copy. | The ruleset code-owner rule (`require_code_owner_review`) blocks the merge without a code owner's approval (PRG-965). The analyst reads the ruleset back before task 7, and task 10 part 1 (a) probes it. |
 | 4. A new commit lands after the review and merges by auto-merge. | Residual risk, accepted by Stephen (DEC-425 answer 2), named in the new baseline R-row. GitHub does not turn auto-merge off on a push by an account with write access, and `cyberskill-agent` has Contents write (DEC-389). The control is agent discipline with a read-back: before each push the agent reads the auto-merge state through the API and pushes only when it is off (section 4.3). `review-evidence` and `gate` run on each new head. |
 | 5. A workflow on an unmerged branch creates a check run named `review-evidence`. | Not yet known (`review-evidence.yml` residual (3)). The agent token keeps Workflows write (DEC-389; DEC-428 answer 2). Residual risk, accepted by Stephen, named in the new baseline R-row. Task 10 part 1 (b) probes it before the exemption, and the analyst records the result. When the probe shows that such a check run satisfies the ruleset, that is a new fact. The analyst records it and asks Stephen again. The answer of DEC-428 does not change by itself. |
-| 6. The agent pushes commits to an open pull request of `zintaen`, which is exempt, and the pull request merges with no approval. | Closed by task 11 when every exempt author's commits must be signed (section 8 question 6, answer A). The check accepts a commit only when it is verified and its committer is the author (section 3.12), so an email that the agent sets cannot pass as Stephen's. With answer B the risk stays residual for `zintaen`'s pull requests. The agent also never turns on auto-merge for, and never merges, a pull request of another author (section 4.5). |
+| 6. The agent pushes commits to an open pull request of `zintaen`, which is exempt, and the pull request merges with no approval. | Closed by task 11: every exempt author's commits must be signed (DEC-430). The check accepts a commit only when it is verified and its committer is the author (section 3.12), so an email that the agent sets cannot pass as Stephen's. The agent also never turns on auto-merge for, and never merges, a pull request of another author (section 4.5). |
 | 7. The check cannot tell whether a pull request is dangerous (no history, no head commit, an installed project without `governed_paths.py`). | Fail closed: the pull request by the agent account needs Stephen's approval. |
 | 8. `zintaen`, an exempt owner, still turns the kit off alone (U-57 B). | Kept on purpose: the direction is about the agent account. CyberOS does not use the kit's off setting (C-37). |
 | 9. A missed error reaches the build. | Gate 2 acceptance by Stephen; DEC-408 (no Gate 2 candidate while a low is open); the staging run after a batch with migrations. |
@@ -170,7 +170,7 @@ Batching (DEC-409 standard 3, C-37): SDD-MERGE-01 goes out in two pull requests,
 
 ## 8. Questions before Gate 1
 
-Answered by DEC-425, DEC-428 and DEC-429, and removed from this list:
+Answered by DEC-425, DEC-428, DEC-429 and DEC-430, and removed from this list:
 
 - Which agent pull requests need Stephen's approval: only dangerous ones (section 1.2).
 - A mechanical control for the independent review: none; Stephen accepts the risk (section 7 rows 1 and 4).
@@ -181,29 +181,24 @@ Answered by DEC-425, DEC-428 and DEC-429, and removed from this list:
 - Commits by another account on a pull request of an exempt author: the pull request needs Stephen's approval (sections 1.11 and 3.12, task 11).
 - The withdrawal path: Stephen commits the work again under his own name (DEC-429; section 7 row 10).
 - The agent discipline files: dangerous (DEC-429; section 1.2 (g)).
+- Commits that are not signed: every exempt author's commits must be signed and verified; Stephen sets up a signing key for `zintaen` when the read-back of task 10 part 1 (c) shows his commits unverified (DEC-430; section 3.12, section 7 row 6).
+- Approval of the runner's dangerous merge: S grants the `dangerous_merge` request in the inbox, and the runner merges only when that grant and Stephen's approval on GitHub both cover the head commit (DEC-430; section 4.7).
 
 The analyst chose that the exceptions of the agent account also hold while the kit is off (section 1.9).
 
-Stephen confirms these at Gate 1. Each one goes with its recommendation (DEC-428):
+Stephen confirms these at Gate 1. Each one goes with its recommendation (DEC-428, DEC-430). No question stays open:
 
 1. Where the departure from U-57 B lands: (A) a baseline v0.10 delta, accepted before this Gate 1. The baseline governs, so the spec cannot differ from it. The delta also carries the D-077 change and the commit rule (section 2).
 2. The package key and its scope: (A) SDD-MERGE-01 with tasks 1 to 11, the kit-off guard (task 3) included, for one rule in one package.
 3. Coordinator's choice (merge-draft-review-r2 M2): Workflows write stays only on the token of CyberSkill's own runner under `cyberskill-agent` (DEC-428 answer 2 is about that token). A runner in another installation gets Contents write and Pull requests write, with no Workflows write (REQ-RUN-02, ADR-019 point 5).
-4. Analyst's choice (merge-draft-review-r2 H4): (A) S grants the `dangerous_merge` request in the inbox, and the runner merges only when that grant and Stephen's approval on GitHub both cover the head commit (section 4.7). This keeps ADR-019 point 3: no agent grants a request. Trade-off: Stephen acts twice for one dangerous pull request of the runner. (B) The request only tells Stephen. The runner merges on Stephen's approval on GitHub and then withdraws the request; it never grants. Trade-off: one act, but the inbox records no grant for the merge.
-5. The version numbers (section 2): constitution v0.12 and baseline v0.10 for this revision, named `yyyy.m.12` and `yyyy.m.10` when the calver revision passes Gate 1 first. The GOD revision takes v0.13 and v0.11 and adopts its constitution only after v0.12.
-
-One question that the texts do not settle:
-
-6. A commit that is not signed, by an exempt person (section 3.12). The check accepts a commit only when GitHub shows it as verified. The agent account signs its commits (DEC-389). Whether `zintaen`'s commits are signed is not read back (task 10 part 1 (c) reads it). Only `zintaen` can give Stephen's approval, and he cannot approve his own pull request. So an unsigned commit of his would block his own pull request.
-   - (A) Every exempt author's commits must be signed and verified (recommended). Before task 11 merges, Stephen sets up a signing key for `zintaen` when the read-back shows his commits unverified. Trade-off: one setup step for Stephen; section 7 row 6 is closed for every exempt author, and the withdrawal path of row 10 works only with signed commits.
-   - (B) Only the agent account's commits must be signed. For `zintaen` the check compares the logins only. Trade-off: no setup step, but an agent commit with Stephen's email can still pass on his pull request, so section 7 row 6 stays a residual risk for his pull requests.
+4. The version numbers (section 2): constitution v0.12 and baseline v0.10 for this revision, named `yyyy.m.12` and `yyyy.m.10` when the calver revision passes Gate 1 first. The GOD revision takes v0.13 and v0.11 and adopts its constitution only after v0.12.
 
 ## 9. Order of steps (an ordered list, no dates)
 
 1. An independent agent review of this revision, then fixes until zero findings.
 2. The baseline v0.10 delta (section 8 confirmation 1), reviewed and accepted.
 3. The analyst writes the package: the approved texts of section 2, constitution v0.12 included, reviewed to zero findings.
-4. Gate 1 (one-person mode), where Stephen confirms the items of section 8 and answers question 6. Gate 1 approves the v0.12 text. v0.10 governs until the adoption in step 8.
+4. Gate 1 (one-person mode), where Stephen confirms the items of section 8. Gate 1 approves the v0.12 text. v0.10 governs until the adoption in step 8.
 5. Pull request 1 (tasks 1 to 6 and 11). Task 10 part 1 runs before task 11 applies to `zintaen` (part 1 (c)), and the rest of part 1 after the merge. Then the ruleset read-back.
 6. Pull request 2 (tasks 7 and 8) merges with Stephen's approval.
 7. From that merge to step 8 and task 9, the agent and the runner merge nothing without Stephen's approval (section 1.12).
