@@ -129,6 +129,10 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
 /** A request an action sends: the route, its JSON body without the request id, and the method (POST when not given). */
 export type ActionCall = IntentCall;
 
+/** How long an action that navigates on success stays busy when the new page does not open (REC-AUDIT-006 UI-4). Normally the
+ *  component leaves the screen first; after this time its triggers are enabled again, so a failed navigation does not lock them. */
+export const LEAVE_MS = 15_000;
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
@@ -138,23 +142,29 @@ export type ActionCall = IntentCall;
  *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
  *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. `send(call)` sends one request with
- *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). */
+ *  its intent's id and announces nothing, for an area with its own handling inside `guard` (REC-AUDIT-006 UI-1). With
+ *  `opt.leaves`, a success that navigates keeps the area busy until it leaves the screen, or LEAVE_MS at most (UI-4). */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const [intents] = useState(() => intentIds(rid)); const [send] = useState(() => intentSender(intents, api));
+  // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => { if (!leaving) return; const t = setTimeout(() => setLeaving(false), LEAVE_MS); return () => clearTimeout(t); }, [leaving]);
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
-    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
+    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; leaves?: boolean; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
     s.begin();
     const lead = opt.lead ?? o.lead ?? "";
     try {
       const r = c instanceof Promise ? await c : await send(c);
-      if (r.ok) { opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
+      if (r.ok) { if (opt.leaves) setLeaving(true); opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
       else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }
   });
-  return { run, guard, send, busy: pending || s.refreshing, region: s.region, s };
+  // leave(): an action with its own handling inside guard calls it when it navigates after a success (UI-4)
+  const leave = () => setLeaving(true);
+  return { run, guard, send, leave, busy: pending || s.refreshing || leaving, region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */
