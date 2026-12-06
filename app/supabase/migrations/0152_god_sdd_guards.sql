@@ -2769,7 +2769,7 @@ AS $function$
 -- the gate's own subject decides (review of 71a615c0f, H1): p_kind 'revision' is gate1_approve's package_revisions, 'delivery' is
 -- gate2_accept's submissions. An act on the override row is no act on the gate's subject, so it sets nothing aside here. An override
 -- of another project is never set aside (review of 0056662e4, M-1): the gate would then show that project's rationale and actor.
--- v_aside is the one place that maps p_kind to the subject's table. Each code has its own literal call, so the static scans read it.
+-- The CASE on p_kind below is the one place that maps p_kind to the subject's table. Each code has its own literal call, so the static scans read it.
 declare o record; v_code text;
 begin
   select * into o from overrides where id = p_override;

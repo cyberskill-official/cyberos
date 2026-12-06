@@ -185,17 +185,21 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
     const list = helper.match(/from \(values ([\s\S]*?)\) l\(kind, subject\)/)?.[1] ?? "";
     const allow = new Set([...list.matchAll(/\('([a-z_]+)', '([a-z_]+)'\)/g)].map((e) => `${e[1]}>${e[2]}`));
     expect([...allow].sort()).toEqual(["exports>package_revisions", "exports>projects", "exports>submissions", "inference_jobs>conversations"]);
-    // each call of the helper names its code and its checked table as literals
+    // each call of the helper names its code and its checked table as literals: every call is counted, and a call that does not
+    // match the literal form is a problem, so no spelling of a call is left out of the check (review of 2d9270e22, L-A)
     const recordCalls = new Map<string, Array<[string, string]>>();
+    const badCalls: string[] = [];
     let all = 0;
     for (const [fn, body] of bodies) {
       if (fn === "god_set_aside_record") continue;
-      for (const c of body.matchAll(/\bgod_set_aside_record\(([^,]*), ([^,]*),/g)) {
+      for (const start of body.matchAll(/\bgod_set_aside_record\s*\(/g)) {
         all++;
-        expect(`${c[1]}, ${c[2]}`, fn).toMatch(/^'[A-Za-z0-9_:-]+', '[a-z_]+'$/);
+        const c = body.slice(start.index).match(/^god_set_aside_record\s*\(\s*('[^']*')\s*,\s*('[^']*')\s*,/);
+        if (!c) { badCalls.push(`${fn}: ${body.slice(start.index, start.index + 60)}`); continue; }
         recordCalls.set(fn, [...(recordCalls.get(fn) ?? []), [c[1].slice(1, -1), c[2].slice(1, -1)]]);
       }
     }
+    expect(badCalls).toEqual([]);
     expect(all).toBeGreaterThan(5);
     // the operations: god_operations() in the snapshot, each (name, fn, subject kind)
     const opsBody = bodies.get("god_operations") ?? "";
@@ -497,9 +501,17 @@ describe("an operation that reaches a check of another record: the act's own sub
     // gate1_approve: the same for a revision
     const pkgOf = async (t: string) => (await status(`select create_package($1, $2, $3, $4) as r`, [project, t, U.stephen, rid()])).package_id as string;
     const [a, b] = [await revision(await pkgOf("A"), null, "a"), await revision(await pkgOf("B"), null, "b")];
+    const approve = (o: string) => outcome(() => runApplying("gate1_approve", all, "package_revisions", a.revision_id,
+      { p_subject_sha256: a.content_sha256, p_override: o }));
     const revOther = await override("C-10", "revision", b.revision_id, a.content_sha256, other);
-    expect(await outcome(() => runApplying("gate1_approve", all, "package_revisions", a.revision_id,
-      { p_subject_sha256: a.content_sha256, p_override: revOther }))).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/);
+    expect(await approve(revOther)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/);
+    const revStaleOther = await override("C-10", "revision", a.revision_id, "f".repeat(64), other);
+    expect(await approve(revStaleOther)).toMatch(/^ERR_STALE: \[sdd:subject_changed\]/);
+    const revRuleOther = await override("C-12", "revision", a.revision_id, a.content_sha256, other);
+    expect(await approve(revRuleOther)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_not_for_gate\]/);
+    // the control: the same override in the gate's project is set aside, and the gate's next check speaks (no contribution)
+    const revThis = await override("C-10", "revision", b.revision_id, a.content_sha256);
+    expect(await approve(revThis)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:attribution_missing\]/);
   });
   it("an act on the override row itself sets nothing aside at either gate (review of 0056662e4, L-3)", async () => {
     const o2 = await override("C-12", "delivery", s2.submission_id, s1.content_sha256);
