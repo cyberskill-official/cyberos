@@ -20,7 +20,7 @@ import { createHandoff, handoffFiles } from "@/domain/handoffs";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
 import { runExport, SCHEMA_MIGRATION } from "@/domain/export";
 import { takeBackup } from "../installer/backup.mjs";
-import { backslashEscapes, lexSql } from "./support/sql_text";
+import { lexSql } from "./support/sql_text";
 
 const BUILDERS = ["task bundle", "project archive", "handoff", "projection", "recovery export", "installer backup"] as const;
 type Builder = (typeof BUILDERS)[number];
@@ -206,10 +206,10 @@ describe("no builder reads provider_keys (source check)", () => {
    *  What the walk does not do:
    *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
    *    No static walk can follow such a name.
-   *  - It does not decode a backslash escape in an escape string (E'...'). It decodes a Unicode string (U&'...') and a Unicode
-   *    name (U&"...") only with the default escape character, not after a UESCAPE clause. It can miss a non-ASCII name,
-   *    because PostgreSQL does not fold the case of a non-ASCII letter as toLowerCase does. The check unreadable() below
-   *    refuses each of these in every user function and catalog text (review of 14f4e19d2).
+   *  - It decodes a Unicode string (U&'...') and a Unicode name (U&"...") only with the default escape character, not after
+   *    a UESCAPE clause. It can miss a non-ASCII name, because PostgreSQL does not fold the case of a non-ASCII letter as
+   *    toLowerCase does. The check unreadable() below refuses each of these in every user function and catalog text
+   *    (review of 14f4e19d2). The walk does decode each backslash escape of an escape string (E'...'), as PostgreSQL does.
    *  - It does not read pg_catalog or information_schema.
    *  - It follows a name by its text only. It does not resolve overloads, schemas or search_path. Thus it can follow more
    *    functions than a call reaches. It finds the triggers, the column defaults and the base tables of a table by the table
@@ -309,6 +309,18 @@ describe("no builder reads provider_keys (source check)", () => {
     expect(seen.get("export_excluded_tables")).toMatch(/^\s*select array\['provider_keys'\]\s*$/);   // names the table only to leave it out
     expect((await clean.db.query(`select export_excluded_tables() as t`)).rows).toEqual([{ t: ["provider_keys"] }]);
   });
+  it("lex() decodes each escape of an escape string (E'...') as PostgreSQL does, and stays in step after \\' and ''", () => {
+    // \b \f \n \r \t, \\ and \', octal \101 \60 \7, hex \x41 \x4, \x with no hex digit (gives x), A, \U00000041, an
+    // other \q (gives q), '' (one quote). The comment after the string holds an escape string that is not a literal.
+    expect(lex(String.raw`select E'\b\f\n\r\t\\\'\101\60\7\x41\x4\xgA\U00000041\q''z', probe_leak() -- E'\x41`))
+      .toBe("select '\b\f\n\r\t\\ a0\x07a\x04xgaaq z', probe_leak()  ");
+    // A \' does not end the string: the call after it is code, and the -- in the string is not a comment.
+    // The literal text also holds its content read again as SQL (literalText() in tests/support/sql_text.ts).
+    const steps = lex(String.raw`select E'it\'s--', probe_leak()`);
+    expect(steps).toMatch(/^select 'it s--[^']*', probe_leak\(\)$/);
+    // An escape string in a literal that execute runs: the walk reads the decoded name too.
+    expect(lex(String.raw`execute 'select E''probe\x5fleak()'''`)).toContain("probe_leak()");
+  });
   it("the same walk finds the key functions that do read the table (the check is not blind)", async () => {
     const seen = await reachable(clean.db, ["save_provider_key", "provider_key_secret"]);
     expect(readers(seen)).toEqual(expect.arrayContaining(["save_provider_key", "provider_key_secret"]));
@@ -317,8 +329,9 @@ describe("no builder reads provider_keys (source check)", () => {
     // reach a function that the check reports. Reviews of 2d9270e22 (M-A), bf7a7daff (M-1, M-2, M-3, L-4) and 78cc0e6bd (M-1,
     // L-2) found these routes. Seed z1 shows that the walk reads a view. Review of 3c4fc55f8 found seeds v1 to v4 (M-1, M-2).
     // Review of 2c0c029b9 found seeds m1a and m1b (M-1), m2a and m2b (M-2) and l1a and l1b (L-1). Its non-ASCII seed m1c is now
-    // a seed of the refusal (unreadable() below). Review of 14f4e19d2 found seed p5 (M-2). A seed with `reader` must reach that
-    // function.
+    // a seed of the refusal (unreadable() below). Review of 14f4e19d2 found seed p5 (M-2) and
+    // seeds p7 and p7b. The scanner decodes the escapes of an escape string, so the walk reads the name. A seed with `reader`
+    // must reach that function.
     const pl = (body: string) => `language plpgsql as $f$ declare n bigint; begin ${body} end $f$`;
     const seeds: Array<{ id: string; leak: boolean; reader?: string; sql: string }> = [
       { id: "a: a table name in a literal that query_to_xml runs", leak: false,
@@ -367,6 +380,9 @@ describe("no builder reads provider_keys (source check)", () => {
       { id: "l1b: a Unicode string that execute runs", leak: true, sql: `returns void ${pl(`execute U&'select probe\\005fleak()';`)}` },
       { id: "p5: a double quote in a literal, then a double-quoted name", leak: true, reader: "probe-leak",
         sql: `returns bigint language sql as $f$ select length('"') + "probe-leak"() $f$` },
+      { id: "p7: an escape string with a hex escape that execute runs", leak: true, sql: `returns void ${pl(`execute E'select probe\\x5fleak()';`)}` },
+      { id: "p7b: an escape string with a hex escape in a literal that execute runs", leak: true,
+        sql: `returns void ${pl(`execute 'select probe_run(E''select probe\\x5fleak()'')';`)}` },
     ];
     await clean.db.exec("begin");
     try {
@@ -781,8 +797,6 @@ describe("no builder reads provider_keys (source check)", () => {
    *    and for a database or role setting (pg_db_role_setting).
    *  - a non-ASCII character outside a literal and a comment, also in a double-quoted name. PostgreSQL does not fold the case of
    *    a non-ASCII letter as toLowerCase does. A non-ASCII dollar tag is refused too: the scanner reads only an ASCII tag.
-   *  - an escape string (E'...') with a backslash escape, also in a literal in a literal (backslashEscapes()). The walk does
-   *    not decode such an escape.
    *  - a non-ASCII character in the name of a user function or relation (a table, a view, an index or a sequence). */
   async function unreadable(db: Db): Promise<string[]> {
     const out: string[] = [];
@@ -801,7 +815,6 @@ describe("no builder reads provider_keys (source check)", () => {
       if (/\buescape\b/.test(lexed)) out.push(`${label}: UESCAPE`);
       if (/standard_conforming_strings/.test(lexed)) out.push(`${label}: standard_conforming_strings`);
       if (NON_ASCII.test(splitLexed(lexed).code)) out.push(`${label}: a non-ASCII character outside a literal`);
-      if (backslashEscapes(src).length) out.push(`${label}: an escape string with a backslash escape`);
     }
     const setting = (await db.query<{ on: boolean; saved: number }>(`select current_setting('standard_conforming_strings') = 'on' as on,
         (select count(*)::int from pg_db_role_setting s, unnest(s.setconfig) c where c ilike 'standard_conforming_strings=%') as saved`)).rows[0];
@@ -815,8 +828,8 @@ describe("no builder reads provider_keys (source check)", () => {
   it("the check of unreadable SQL reports each seed (the check is not blind)", async () => {
     await clean.db.exec("begin");
     try {
-      // m1c and the probes P3, P4, P6, P7, P8, P10 and P12 of the review of 14f4e19d2. probe_l\u00ebak has an ASCII body. Its name is a
-      // report, and each use of its name is a report.
+      // m1c and the probes P3, P4, P6, P8, P10 and P12 of the review of 14f4e19d2. probe_l\u00ebak has an ASCII body. Its name is
+      // a report, and each use of its name is a report.
       await clean.db.exec(`
         create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
         create function probe_l\u00ebak() returns bigint language sql as $$ select count(*) from provider_keys $$;
@@ -825,8 +838,6 @@ describe("no builder reads provider_keys (source check)", () => {
         create function probe_u_p3() returns void language plpgsql as $f$ begin perform length($\u00e9$--$\u00e9$); perform probe_leak(); end $f$;
         create function probe_u_p4() returns void language plpgsql as $f$ declare \u00e9$q$ int; begin perform length('$q$--'); perform probe_leak(); end $f$;
         create function probe_u_p6() returns bigint language sql as $f$ select count(*) from U&"provider!005fkeys" UESCAPE '!' $f$;
-        create function probe_u_p7() returns void language plpgsql as $f$ begin execute E'select probe\\x5fleak()'; end $f$;
-        create function probe_u_p7b() returns void language plpgsql as $f$ begin execute 'select E''probe\\x5fleak'''; end $f$;
         create or replace function god_acts_guard() returns trigger language plpgsql as $f$
           begin perform U&"query!005fto!005fxml" UESCAPE '!' ('select probe_leak()', true, false, ''); return new; end $f$;
         create function probe_u_p12() returns bigint language sql set standard_conforming_strings = off as $f$ select 1::bigint $f$;
@@ -841,8 +852,6 @@ describe("no builder reads provider_keys (source check)", () => {
         "function \"probe_l\u00ebak\"(): a non-ASCII name",
         "function probe_u_p6(): UESCAPE",
         "function god_acts_guard(): UESCAPE",
-        "function probe_u_p7(): an escape string with a backslash escape",
-        "function probe_u_p7b(): an escape string with a backslash escape",
         "function probe_u_p12(): it sets standard_conforming_strings",
         "function probe_u_scs(): standard_conforming_strings",
         "constraint probe_ut_check on probe_ut: a non-ASCII character outside a literal",
