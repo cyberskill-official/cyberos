@@ -964,7 +964,7 @@ for i, c, line in prg:
     if not m: continue
     tid = m.group(1)
     if num(i) >= ENFORCE_PRG and not TASK_STATUS.match(c[3]):
-        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (AGENTS.md)")
+        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (the status values of {CFG['paths']['tasks']})")
     if c[3].startswith("reported complete"): complete_tasks[tid] = i
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):
