@@ -223,12 +223,17 @@ describe("switching SDD on replays nothing (REQ-MOD-06, AC-MOD-03; ADR-014 point
     await expect(asRole(state.db!, "service_role", () => state.db!.query(`select expire_jobs()`))).rejects.toThrow(/\[module:sdd:off\]/);
     expect(await stored()).toEqual(asStored);
     await setSdd("on");
-    expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body).toMatchObject({ attempted: 0 });   // the expired job is never sent
+    // the first sweep after the switch: the expired job is never sent; the server's lapsed send is in the sweep's list (0161,
+    // REC-AUDIT-006 DB1-2), so its claim runs expire_jobs, which ends the one and requeues the other by their stored times
+    expect((await res(inferenceJob(cron("/api/v1/cron/inference")))).body).toMatchObject({ attempted: 1 });
     await q(`select expire_jobs()`);   // as every reader of a job runs it first (inference_job_view, the connector's claim)
     const after = await stored();
     const by = (id: string) => after.find((x) => x.id === id)!, was = (id: string) => asStored.find((x) => x.id === id)!;
     expect(by(expired)).toEqual({ ...was(expired), status: "expired" });
-    expect(by(lapsed)).toEqual({ ...was(lapsed), status: "queued" });   // the lease lapsed; its expiry stays the stored one
+    // the lease lapsed: requeued with its stored expiry, then claimed as the next send; this profile has no key, so the send ends refused
+    const lapsedRow = (await q<{ status: string; refusal_reason: string; availability: { event: string }[] }>(`select status, refusal_reason, availability from inference_jobs where id = $1`, [lapsed]))[0];
+    expect(lapsedRow.availability.map((x) => x.event)).toContain("lease_lapsed");
+    expect(lapsedRow).toMatchObject({ status: "refused", refusal_reason: "key_unavailable" });
   });
 
   describe("the notice job", () => {

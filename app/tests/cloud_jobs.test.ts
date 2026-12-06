@@ -200,4 +200,57 @@ describe("the sending routes", () => {
     expect((await job(b.job_id)).status).toBe("refused");
     expect(await sendCloudJob(db(), b.job_id, { resolveKey: placeholderResolveKey })).toEqual({ status: "none", job_id: b.job_id });
   });
+
+  // REC-AUDIT-006 DB1-2 (0161): a cloud-only installation has no connector_claim, and nobody opens the job, so before 0161 a send
+  // that stopped after its claim stayed 'claimed' and blocked the conversation's next request until it expired
+  it("a server send whose lease lapsed is requeued and sent again by the next sweep, with no other reader", async () => {
+    const r = await request(); const first = await rpc("cloud_claim", [r.job_id]); expect(first.attempt).toBe(1);
+    await q(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [r.job_id]);   // the send stopped
+    const conv = (await job(r.job_id)).conversation_id;
+    await expect(rpc("create_inference_request", [conv, cloudProfile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).rejects.toThrow(/ERR_CONFLICT/);
+    expect(await rpc("cloud_queued_jobs", [50])).toEqual([r.job_id]);   // the only job the sweep has work for
+    const resolveKey = vi.fn(async () => ({ ok: false as const, code: "key_unavailable" }));
+    const report = await sweepCloudJobs(db(), { resolveKey });
+    expect(report).toEqual({ attempted: 1, outcomes: { refused: 1 }, stopped_at_deadline: false, errors: 0 });
+    expect(resolveKey).toHaveBeenCalledTimes(1);   // claimed again, as attempt 2, and sent
+    const j = await job(r.job_id);
+    expect(j).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", attempts: 2, device_id: null });
+    expect(j.availability.map((x: { event: string }) => x.event)).toContain("lease_lapsed");
+    // the conversation is free again: the next request queues
+    expect((await rpc("create_inference_request", [conv, cloudProfile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).status).toBe("queued");
+    await rpc("cancel_inference_job", [(await q<{ id: string }>(`select id from inference_jobs where conversation_id = $1 and status = 'queued'`, [conv])).rows[0].id, U.demo, randomUUID()]);
+  });
+
+  it("a lapsed server send past its expiry is ended by the sweep's claim, and its reservation settled (DEC-323)", async () => {
+    const r = await request(); await rpc("cloud_claim", [r.job_id]);
+    await q(`update inference_jobs set lease_until = now() - interval '2 seconds', expires_at = now() - interval '1 second' where id = $1`, [r.job_id]);
+    const report = await sweepCloudJobs(db(), { resolveKey: placeholderResolveKey });
+    expect(report).toEqual({ attempted: 1, outcomes: { none: 1 }, stopped_at_deadline: false, errors: 0 });
+    expect(await job(r.job_id)).toMatchObject({ status: "expired", lease_until: null, claim_id: null });
+    expect((await job(r.job_id)).availability.at(-1)).toMatchObject({ event: "expired_running", detail: "the job expired while the server held it" });
+    expect(await reservation(r.job_id)).toBe("settled");
+    expect(await rpc("cloud_queued_jobs", [50])).toEqual([]);
+  });
+
+  it("the list never names a send whose lease is alive, a workstation's or an identity's job, or a local job", async () => {
+    const r = await request(); await rpc("cloud_claim", [r.job_id]);
+    expect(await rpc("cloud_queued_jobs", [50])).toEqual([]);   // held, lease alive
+    const l = await request(localProfile); expect((await rpc("connector_claim", [TOK])).job_id).toBe(l.job_id);
+    await q(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [l.job_id]);
+    expect(await rpc("cloud_queued_jobs", [50])).toEqual([]);   // a workstation's lapsed lease is the connector's to requeue
+    await rpc("cancel_inference_job", [r.job_id, U.demo, randomUUID()]); await rpc("cancel_inference_job", [l.job_id, U.demo, randomUUID()]);
+  });
+
+  it("cloud_queued_jobs stays a read (STABLE), and in maintenance the sweep stops before any job is requeued", async () => {
+    expect((await q<{ v: string }>(`select provolatile v from pg_proc where proname = 'cloud_queued_jobs'`)).rows[0].v).toBe("s");
+    const r = await request(); await rpc("cloud_claim", [r.job_id]);
+    await q(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [r.job_id]);
+    await rpc("set_maintenance", [true, "restore rehearsal", U.stephen, randomUUID()]);
+    try {
+      await expect(sweepCloudJobs(db(), { resolveKey: placeholderResolveKey })).rejects.toMatchObject({ code: "UNAVAILABLE" });
+      expect((await job(r.job_id)).status).toBe("claimed");   // expire_jobs stays skipped in maintenance
+    } finally { await rpc("set_maintenance", [false, "rehearsal done", U.stephen, randomUUID()]); }
+    expect((await sweepCloudJobs(db(), { resolveKey: placeholderResolveKey })).outcomes).toEqual({ refused: 1 });
+    expect((await job(r.job_id))).toMatchObject({ status: "refused", attempts: 2 });
+  });
 });
