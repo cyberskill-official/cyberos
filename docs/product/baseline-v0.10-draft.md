@@ -1,18 +1,18 @@
 ---
 id: BASELINE-SDD-001
 version: 0.10
-status: draft for Stephen's acceptance (proposal, not accepted), with the merged text (subject sha256 f7b08004d89437a10bf0ecd677b3c240ccf0881257b44deef22256a7ebd90880, 437479 bytes); the readable list of the v0.10 deltas. Named `yyyy.m.10` (for example `2026.12.10`) when the calver revision passes Gate 1 first (DEC-373)
+status: draft for Stephen's acceptance (proposal, not accepted), with the merged text (subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, 437610 bytes); the readable list of the v0.10 deltas. Named `yyyy.m.10` (for example `2026.12.10`) when the calver revision passes Gate 1 first (DEC-373)
 derives_from: v0.9 accepted subject sha256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef (docs/product/baseline-v0.9.md, DEC-383)
 revision_scope: DEC-424, DEC-425, DEC-428, DEC-429 and DEC-430 - the agent merge path: after Gate 1 the agent merges its own pull requests, and only a dangerous pull request needs Stephen's approval
-open_item: revision-agent-merge-path (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-agent-merge-path-draft.md revision 7
+open_item: revision-agent-merge-path (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-agent-merge-path-draft.md revision 8
 owner: Stephen Cheng
 prepared: 2026-12-07 (Claude, analyst)
-merged_text: docs/product/baseline-v0.10.md (not accepted; subject_sha256 f7b08004d89437a10bf0ecd677b3c240ccf0881257b44deef22256a7ebd90880, subject_bytes 437479; built by sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py)
+merged_text: docs/product/baseline-v0.10.md (not accepted; subject_sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, subject_bytes 437610; built by sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py)
 ---
 
 # CyberOS Product Baseline v0.10 - the agent merge path (draft)
 
-**What this is.** v0.10 = accepted v0.9 plus the additive deltas below, the same pattern as v0.3 to v0.9. No sentence of v0.9 is removed. Where v0.10 departs from one, a qualifying clause appended to it says so (section 3). The merged full text is `docs/product/baseline-v0.10.md`, with the byte count and SHA-256 of its subject in its header. Stephen accepts it by a statement that names that SHA-256 and confirms the items marked P. Accepting v0.10 is not Gate 1. It authorizes no implementation, setting change, push, merge or release. The GOD developer mode revision changes the baseline later, as v0.11, on top of v0.10.
+**What this is.** v0.10 = accepted v0.9 plus the additive deltas below, the same pattern as v0.3 to v0.9. No sentence of v0.9 is removed. Where v0.10 departs from one, a qualifying clause appended to it says so (section 3). The merged full text is `docs/product/baseline-v0.10.md`, with the byte count and SHA-256 of its subject in its header. Stephen accepts it by a statement that names that SHA-256 and confirms the items marked P. Accepting v0.10 is not Gate 1. It authorizes no implementation, setting change, push, merge or release. If Stephen accepts the GOD developer mode revision, it changes the baseline later, as v0.11, on top of v0.10.
 
 **Source labels.** **H** recorded decision (a DEC row). **P** proposal or reading of this draft, which Stephen confirms or changes at acceptance. "v0.10 proposal N" means proposal N of the new §6 subsection (section 4).
 
@@ -46,7 +46,7 @@ Each clause is appended in the merged text to the end of the sentence that holds
 | D-077, "never a right to change rulesets" | Under v0.10 its code-host token has Contents write and Pull requests write, with no administration right, and Workflows write only on CyberSkill's own runner (v0.10 proposal 7). |
 | R-62, the mitigation cell | Under v0.10 a runner also merges its own pull requests that are not dangerous; a dangerous one waits for S's grant and Stephen's approval (D-078). |
 | AC-MOD-07, "by an author in `review.approval_optional_authors` it passes with none (U-57 B)" | Under v0.10, by the agent account it fails without Stephen's approval, also while the kit is off (D-078); by another exempt author it passes with none only when each commit is that author's (D-079). |
-| §6 non-goals of 1.0, the gates item, "except the review rule for `sdd/sdd.toml`, `sdd/kit.py` and its workflows" (docs/product/baseline-v0.9.md line 698) | Under v0.10 the review rule while off covers every workflow file, and the exceptions of the agent account hold while off (D-078); the GOD part of this item ("Under v0.7 the GOD integrity limits are lifted ...") is changed later by baseline v0.11 (the GOD developer mode revision). |
+| §6 non-goals of 1.0, the gates item, "except the review rule for `sdd/sdd.toml`, `sdd/kit.py` and its workflows" (docs/product/baseline-v0.9.md line 698) | Under v0.10 the review rule while off covers every workflow file, and the exceptions of the agent account hold while off (D-078); the GOD part of this item ("Under v0.7 the GOD integrity limits are lifted ...") is not changed by v0.10. |
 | §6, "What stays checked while off (proposal 35)", "and any change of `sdd/kit.py` or the kit's workflow files" (docs/product/baseline-v0.9.md line 844) | Under v0.10 the rule also covers any change of a workflow file under `.github/workflows/` (v0.10 proposal 3), and every dangerous pull request of the agent account needs Stephen's approval (D-078). |
 
 ## 4. New subsection at the end of §6: The agent merge path - v0.10 (D-078, D-079)
@@ -63,9 +63,9 @@ Each clause is appended in the merged text to the end of the sentence that holds
    - an approved text, by the approved paths of the base branch;
    - a records line of Stephen's act: a decision row; a progress row whose actor cell names Stephen or that has a gate verdict, an adoption, an `override:` token or a `main-schema:` token; a register line with an `authorized-packages:` token;
    - the agent discipline files (`AGENTS.md` and `CLAUDE.md` at any depth, every path under `.claude/` and the script of its SessionStart hook, `.mcp.json`, `docs/guide/agent.md`);
-   - the files that decide what the gate job runs (`app/package.json`, `app/package-lock.json`, the test, lint and type configuration, the schema snapshot script, an `.npmrc` file at any path, a `.semgrepignore` file at any path, and an added line that contains `nosem`, which covers `nosemgrep`). The gate's Semgrep command also gets `--disable-nosem`, so the gate ignores such a comment;
+   - the files that decide what the gate job runs (`app/package.json`, `app/package-lock.json`, the test, lint and type configuration, the schema snapshot script, an `.npmrc` file at any path, a `.semgrepignore` file at any path, and an added line that contains `nosem` in any letter case, which covers `nosemgrep`). The gate's Semgrep command also gets `--disable-nosem`, so the gate ignores such a comment;
    - the files of the runner's grant check and of the inbox's `who_grants` and `grant_request`, which the tasks that write them add to the set;
-   - an added line in a database migration that names `who_grants`, `grant_request`, `decline_request`, `request_grants` or `approval_requests`, because a new migration can replace these functions or change their table.
+   - an added line in a database migration that names `who_grants`, `grant_request`, `decline_request`, `request_grants`, `approval_requests`, `is_org_admin` or `org_admins`, because a new migration can replace these functions or change their tables.
 2. **Tests and source stay ordinary.** A reading of DEC-429: "what the gate job runs from a pull request" means the files that decide what the gate runs, not every test and source file. A test or source change is an ordinary change; the independent review is its control (R-65).
 3. **The kit-off guard.** While the kit is off, the review rule covers a change of any workflow file, for every author.
 4. **Fail closed.** When the check cannot tell whether a pull request is dangerous, or whether each commit is the author's, the pull request needs Stephen's approval.
@@ -83,7 +83,7 @@ Each clause is appended in the merged text to the end of the sentence that holds
 
 | ID | Criterion |
 |---|---|
-| AC-MERGE-01 | In a fixture project with an agent account, a pull request by that account with each kind of dangerous change of v0.10 proposal 1 fails `review-evidence` without Stephen's approval on its head commit and passes with it; an ordinary pull request by that account passes with none; a pull request by another exempt author passes with none; the same results hold while the kit is off; when the check cannot tell, the pull request fails without an approval. |
+| AC-MERGE-01 | In a fixture project with an agent account, a pull request by that account with each kind of dangerous change of v0.10 proposal 1 fails `review-evidence` without Stephen's approval on its head commit and passes with it; an ordinary pull request by that account passes with none; a pull request by another exempt author whose commits are all that author's and signed, and that changes no workflow file while the kit is off, passes with none; the results for the agent account hold also while the kit is off; when the check cannot tell, the pull request fails without an approval. |
 | AC-MERGE-02 | A pull request of an exempt author whose commits are all signed by that author passes with no approval; with one commit by another login, or one commit that is not signed, it fails without an approval and passes with one; a commit with no login, a failed commit listing and a listing that is incomplete each fail without an approval. |
 | AC-MERGE-03 | A runner under the agent account, with a test double for the code host, turns on auto-merge only at zero review findings, reads the auto-merge state back before each push, raises a dangerous-merge request for a dangerous pull request and merges it only when S's grant and the approval both cover the head commit, raises a new request after a push, stops at its stop switch before a merge, and only pushes where v0.10 proposal 6 does not hold. |
 
