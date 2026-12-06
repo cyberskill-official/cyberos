@@ -10,7 +10,8 @@ describe("an action that navigates stays busy until the new page opens (UI-4)", 
   it("the hook: busy includes the leaving state, set on a success with leaves or by leave(), released after LEAVE_MS", () => {
     const s = src("ui", "announce.tsx");
     expect(s).toMatch(/busy: pending \|\| s\.refreshing \|\| leaving/);
-    expect(s).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) setLeaving\(true\); opt\.onOk\?\.\(r\);/);
+    expect(s).toMatch(/if \(r\.ok\) \{ if \(opt\.leaves\) leave\(\); opt\.onOk\?\.\(r\);/);
+    expect(s).toMatch(/const \{ leaving, leave \} = useLeaving\(\);/);
     expect(s).toMatch(/useEffect\(\(\) => \{ if \(!leaving\) return; const t = setTimeout\(\(\) => setLeaving\(false\), LEAVE_MS\); return \(\) => clearTimeout\(t\); \}, \[leaving\]\);/);
     expect(s).toMatch(/export const LEAVE_MS = 15_000;/);
   });
@@ -25,5 +26,10 @@ describe("an action that navigates stays busy until the new page opens (UI-4)", 
   it("create a revision calls leave() before it navigates", () => {
     const s = src("app", "projects", "[projectId]", "packages", "[packageId]", "RevisionForm.tsx");
     expect(s).toMatch(/s\.say\("Revision created \(unapproved\)\."\); leave\(\); router\.refresh\(\); router\.push\(/);
+  });
+  it("the delivery submission holds busy through the navigation to the new delivery (review round 1, Q8)", () => {
+    const s = src("app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "new", "SubmitForm.tsx");
+    expect(s).toMatch(/const \{ leaving, leave \} = useLeaving\(\); const busy = sending \|\| leaving;/);
+    expect(s).toMatch(/leave\(\); s\.say\("Submitted; opening the delivery\."\); router\.push\(/);
   });
 });

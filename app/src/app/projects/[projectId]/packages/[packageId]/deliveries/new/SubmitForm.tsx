@@ -4,7 +4,7 @@ import { OWN_MODULE_SCREEN } from "@/ui/terms";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { useActionStatus, useLeaving } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 import { normCommit, sameCommit } from "@/ui/outcomes";
@@ -22,7 +22,9 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const [title, setTitle] = useState(""); const [outputRef, setOutputRef] = useState(""); const [outputSha, setOutputSha] = useState(""); const [tool, setTool] = useState(""); const [note, setNote] = useState("");
   const [decls, setDecls] = useState<Decl[]>([{ human_id: actorId, role: "contributor", agent_label: "" }]);
   const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "pass", summary: "", check_ref: c.check ?? "", object_sha256: "", performer: "", observed_at: "" })));
-  const s = useActionStatus(router); const [busy, setBusy] = useState(false); const [requestId] = useState(rid());
+  const s = useActionStatus(router); const [sending, setBusy] = useState(false); const [requestId] = useState(rid());
+  // busy also while the delivery page opens after a success, or LEAVE_MS at most (REC-AUDIT-006 review round 1, Q8)
+  const { leaving, leave } = useLeaving(); const busy = sending || leaving;
   const setD = (i: number, p: Partial<Decl>) => setDecls(decls.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const setE = (i: number, p: Partial<Ev>) => setEv((cur) => cur.map((e, j) => (j === i ? { ...e, ...p } : e)));
   const [att, setAtt] = useState<Record<number, ReactNode>>({});
@@ -93,7 +95,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     setBusy(false);
     if (!r.ok) { s.fail(refusal(r, "Not submitted: ")); return; }
     // a navigation to the delivery, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
-    s.say("Submitted; opening the delivery."); router.push(`/projects/${projectId}/packages/${packageId}/deliveries/${r.data.delivery_id}`);
+    leave(); s.say("Submitted; opening the delivery."); router.push(`/projects/${projectId}/packages/${packageId}/deliveries/${r.data.delivery_id}`);
   }
   return (
     <>

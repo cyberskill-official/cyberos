@@ -133,6 +133,14 @@ export type ActionCall = IntentCall;
  *  component leaves the screen first; after this time its triggers are enabled again, so a failed navigation does not lock them. */
 export const LEAVE_MS = 15_000;
 
+/** The hold of an action that navigates on success (UI-4): `leave()` sets `leaving`, and it stays set until the component leaves
+ *  the screen, or for LEAVE_MS at most. useAction uses it; a form with its own busy flag uses it too (SubmitForm, review round 1). */
+export function useLeaving() {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => { if (!leaving) return; const t = setTimeout(() => setLeaving(false), LEAVE_MS); return () => clearTimeout(t); }, [leaving]);
+  return { leaving, leave: useCallback(() => setLeaving(true), []) };
+}
+
 /** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
  *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
  *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
@@ -148,8 +156,7 @@ export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const [intents] = useState(() => intentIds(rid)); const [send] = useState(() => intentSender(intents, api));
   // an action that navigates on success stays busy until its component leaves the screen, or LEAVE_MS at most (UI-4)
-  const [leaving, setLeaving] = useState(false);
-  useEffect(() => { if (!leaving) return; const t = setTimeout(() => setLeaving(false), LEAVE_MS); return () => clearTimeout(t); }, [leaving]);
+  const { leaving, leave } = useLeaving();
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
     opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; leaves?: boolean; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
@@ -157,13 +164,12 @@ export function useAction(o: { lead?: string } = {}) {
     const lead = opt.lead ?? o.lead ?? "";
     try {
       const r = c instanceof Promise ? await c : await send(c);
-      if (r.ok) { if (opt.leaves) setLeaving(true); opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
+      if (r.ok) { if (opt.leaves) leave(); opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
       else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }
   });
   // leave(): an action with its own handling inside guard calls it when it navigates after a success (UI-4)
-  const leave = () => setLeaving(true);
   return { run, guard, send, leave, busy: pending || s.refreshing || leaving, region: s.region, s };
 }
 
