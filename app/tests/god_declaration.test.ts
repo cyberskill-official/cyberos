@@ -323,11 +323,12 @@ describe("every function a route calls is declared, as an operation or outside (
     const g = granted();
     for (const [name, o] of Object.entries(GOD_OPERATIONS) as [string, { fn: string | null; subjectKind: string | null; idArg: string | null; reads?: Record<string, string>; fixed?: Record<string, string> }][]) {
       if (o.fn === null) { expect(name).toBe("run_job"); expect(o.subjectKind).toBe(GOD_JOB_ROUTE_KIND); continue; }
-      if (name === "god_delete") continue;   // its runner comes with T-GOD02-05
       expect(g.has(o.fn), name).toBe(true);
       const args = (await db.query<{ a: string[] }>(`select array_agg(distinct n) as a from pg_proc p, unnest(p.proargnames) n where p.proname = $1`, [o.fn])).rows[0].a;
       for (const a of [o.idArg, ...Object.keys(o.reads ?? {}), ...Object.keys(o.fixed ?? {}), "p_actor"].filter(Boolean)) expect(args, `${name}: ${a}`).toContain(a);
-      expect(o.subjectKind !== null && (o.subjectKind in GOD_RECORD_KIND_NAMES), name).toBe(true);
+      // god_change, god_delete and god_read act on a record of any declared kind, named by their kind argument (T-GOD02-05)
+      if (o.subjectKind === null) expect([(o as { kindArg?: string }).kindArg, ["god_change", "god_delete", "god_read"].includes(name)], name).toEqual(["p_kind", true]);
+      else expect(o.subjectKind in GOD_RECORD_KIND_NAMES, name).toBe(true);
       for (const k of Object.values(o.reads ?? {})) expect(k in GOD_RECORD_KIND_NAMES, `${name}: ${k}`).toBe(true);
       // an operation that takes no id names the installation or the actor's own record
       if (o.idArg === null) expect(["installation", "users"], name).toContain(o.subjectKind);
@@ -587,6 +588,15 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_subject_digest#4": "god_acts",
       "god_run_operation#1": "god_acts",
       "god_run_operation#2": "god_acts",
+      // god_change and god_delete (T-GOD02-05): the act that names the subject, the subject itself, and a missing subject
+      "god_change#1": "god_acts",
+      "god_change#2": "god_acts",
+      "god_change#3": "god_acts",
+      "god_change#4": "god_acts",
+      "god_change#5": "god_acts",
+      "god_delete#1": "god_acts",
+      "god_delete#2": "god_acts",
+      "god_delete#3": "god_acts",
       "propose_god_act#1": "god_acts",
       "propose_god_act#2": "god_acts",
       "propose_god_act#3": "god_acts",

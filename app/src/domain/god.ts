@@ -129,7 +129,24 @@ export const GOD_CODES = {
     { sentence: "The organization owner's address must be the sign-in address of the person, also not by a GOD act.",
       clears: "A GOD act sets the person's address to their sign-in address, then the step is tried again." },
     { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner, also not by a GOD act.",
-      clears: "The person signs in with an account that has only a Google identity." }] },
+      clears: "The person signs in with an account that has only a Google identity." },
+    // the rows no GOD act changes or deletes (DEC-370, DEC-402; T-GOD02-05; GOD_NOT_OWNER_CAUSES)
+    { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission, also not by a GOD act.",
+      clears: "The organization owner, on the People tab or the Organization screen." },
+    { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted, also not by a GOD act.",
+      clears: "Nobody: the organization owner changes them through the owner's own steps." },
+    { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted, also not by a GOD act.",
+      clears: "Nobody: a handover ends when it is used or lapses." },
+    { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address, also not by a GOD act.",
+      clears: "The organization owner, on the People tab or the Organization screen." },
+    { sentence: "A person's id is never changed, also not by a GOD act.",
+      clears: "Nobody: the id names the person for good." },
+    { sentence: "A person's address changes only to that account's own sign-in address, also not by a GOD act.",
+      clears: "Propose the change with the account's present sign-in address." },
+    { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
+      clears: "The person signs in first; then propose the admission with their sign-in address." },
+    { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
+      clears: "Delete the other dependent records first, or leave the record as it is." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
@@ -240,6 +257,23 @@ export const GOD_NOT_OWNER_CAUSES = {
     clears: "A GOD act sets the person's address to their sign-in address, then the step is tried again." },
   "other-identity": { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner, also not by a GOD act.",
     clears: "The person signs in with an account that has only a Google identity." },
+  // the rows no GOD act changes or deletes, raised at proposal (revision v0.26.3, DEC-370; DEC-402; T-GOD02-05)
+  "holding-record": { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission, also not by a GOD act.",
+    clears: "The organization owner, on the People tab or the Organization screen." },
+  "owner-settings": { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted, also not by a GOD act.",
+    clears: "Nobody: the organization owner changes them through the owner's own steps." },
+  "sign-in-handover": { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted, also not by a GOD act.",
+    clears: "Nobody: a handover ends when it is used or lapses." },
+  "owner-row": { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address, also not by a GOD act.",
+    clears: "The organization owner, on the People tab or the Organization screen." },
+  "user-id": { sentence: "A person's id is never changed, also not by a GOD act.",
+    clears: "Nobody: the id names the person for good." },
+  "user-email": { sentence: "A person's address changes only to that account's own sign-in address, also not by a GOD act.",
+    clears: "Propose the change with the account's present sign-in address." },
+  "admission-account": { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
+    clears: "The person signs in first; then propose the admission with their sign-in address." },
+  "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
+    clears: "Delete the other dependent records first, or leave the record as it is." },
 } as const satisfies Record<string, { sentence: string; clears: string }>;
 export type GodNotOwnerCause = keyof typeof GOD_NOT_OWNER_CAUSES;
 
@@ -532,8 +566,8 @@ type GodOperation = {
  *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
  *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
- *  `god_delete` is declared with its statement (the dependents and what stays) here; its runner, the function god_delete, comes
- *  with T-GOD02-05, and until then an approved delete is refused as not available, changing nothing. */
+ *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
+ *  god_change_delete, T-GOD02-05). */
 export const GOD_OPERATIONS = {
   add_catalog_profile: { fn: "add_catalog_profile", subjectKind: "installation", idArg: null, change: "none",
     effect: "Adds an AI profile to the installation's catalog, with the inputs below, not yet enabled.",
@@ -629,9 +663,15 @@ export const GOD_OPERATIONS = {
   gate2_accept: { fn: "gate2_accept", subjectKind: "submissions", idArg: "p_submission", change: "none",
     effect: "Records the delivery acceptance of the delivered version named as the subject.",
     undo: "A recorded verdict is never changed; it is not undone, and only a later act can add to the record." },
+  god_change: { fn: "god_change", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "change",
+    effect: "Changes the fields given in the inputs of the subject record, and nothing else of it.",
+    undo: "The record changes in place: a later act can change it back; the GOD record keeps the fingerprint of what was there before." },
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
     undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
+  god_read: { fn: "god_read", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "none",
+    effect: "Reads the subject record and returns it only in the answer to the holder and the approver; nothing of it is kept.",
+    undo: "Nothing changes: the record is only read, and the GOD record keeps only its fingerprint." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -913,13 +953,14 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
   with: "With: ",
 } as const;
 
-/** The record kinds no GOD act changes or deletes (review round 1, M2): the holdings, the owner's record and the people, agents and
- *  credentials they name change only through a grant, a revocation, a retirement or the end of an admission; a change or delete
- *  proposed on one is refused `[god:not_owner]`, its sentence followed by GOD_OWNER_RECORDS_TEXT. Interim and fail-closed, pending
- *  an analyst decision between REQ-GOD-05 (every declared-code refusal may be set aside) and REQ-GOD-01 (only S grants and revokes
- *  GOD). Equal to the database's god_owner_record_kinds() (tests/god_acts.test.ts). */
-export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
-export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
+/** The record kinds no GOD act changes or deletes (review round 1, M2, lifted by DEC-402): the holdings, the owner's record and
+ *  the credentials. A change or delete proposed on one is refused `[god:not_owner]` with the cause `holding-record`. Equal to the
+ *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
+ *  refused with the cause `owner-row` (GOD_NOT_OWNER_CAUSES). */
+export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_credentials"] as const;
+/** The record kinds `god_change` and `god_delete` also never touch (revision v0.26.3, DEC-370): the agents, the installation
+ *  settings and the sign-in handovers. Equal to the database's god_change_refused_kinds(). */
+export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers"] as const;
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 

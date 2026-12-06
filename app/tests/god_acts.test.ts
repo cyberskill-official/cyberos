@@ -8,9 +8,9 @@
 // D-066 the act has; a refusal the operation raises rolls the approval back, the act still proposed. Only the act functions change
 // an act's state, along the declared transitions (review round 2, N6); a direct write is refused.
 //
-// Setting the rules aside is T-GOD02-04a to -04c (god_set_aside in every guard), and the delete's runner is T-GOD02-05 (god_delete): until
-// they land, approving the first act is refused by the acceptance's own rule and approving a delete is refused as not available,
-// each changing nothing (checked below); the badge and an applied act of AC-GOD-02 come with them. The agents' acts (AC-GOD-04) are
+// Setting the rules aside is T-GOD02-04a to -04c (god_set_aside in every guard), and the delete's runner is T-GOD02-05 (god_delete):
+// approving the first act is refused by the acceptance's own rule, and approving a delete the act names no record rule for is
+// refused by that record's rule, each changing nothing (checked below); the badge and an applied act of AC-GOD-02 come with them. The agents' acts (AC-GOD-04) are
 // tests/god_agent_acts.test.ts.
 //
 // Also here, because this build makes them testable (AC-GOD-01's act part; not T-GOD02-03's deciding check): a holder who is not S
@@ -19,10 +19,10 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
-import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { AUTH_STAND_IN, asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import {
-  GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_OWNER_RECORDS_TEXT, GOD_STATEMENT_LINE_PREFIXES,
+  GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
   GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
@@ -60,7 +60,7 @@ let binding: string;
 let objectSha: string;
 
 beforeAll(async () => {
-  db = await open(); await seed(db);
+  db = await open(); await seed(db); await db.exec(AUTH_STAND_IN);
   f = teamFixtures(() => db);
   holder = await f.person("Holder Person"); approver = await f.person("Approver Person"); member = await f.person("Member Person");
   await rpc("grant_god", [holder, U.stephen, rid()]);
@@ -138,10 +138,16 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
       await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "unnamed_kind", id, actor: holder })).rejects.toThrow(/unnamed_kind has no plain name/);
     });
   });
-  it("the record kinds no act changes or deletes are god.ts's GOD_OWNER_RECORD_KINDS, refused with its sentence (review round 1, M2)", async () => {
+  it("the record kinds no act changes or deletes are god.ts's, and each cause of god:not_owner is raised with its declared sentence (DEC-370, DEC-402)", async () => {
     expect((await q<{ k: string[] }>(`select god_owner_record_kinds() as k`))[0].k).toEqual([...GOD_OWNER_RECORD_KINDS]);
-    const def = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid)'::regprocedure) as d`))[0].d.replace(/''/g, "'");
-    expect(def).toContain(`[god:not_owner] ${GOD_CODES.not_owner.sentence} ${GOD_OWNER_RECORDS_TEXT}`);
+    expect((await q<{ k: string[] }>(`select god_change_refused_kinds() as k`))[0].k).toEqual([...GOD_CHANGE_REFUSED_KINDS]);
+    const causes = ["holding-record", "owner-settings", "sign-in-handover", "owner-row", "user-id", "user-email", "admission-account", "dependent"] as const;
+    for (const c of causes) {
+      expect((await q<{ t: string }>(`select god_not_owner_cause_text($1) as t`, [c]))[0].t, c).toBe(GOD_NOT_OWNER_CAUSES[c].sentence);
+      await withRollback(db, async () => {
+        await expect(q(`select god_raise_not_owner($1)`, [c])).rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES[c].sentence}`);
+      });
+    }
   });
 });
 
@@ -331,9 +337,10 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
       // the name between the outer quotes: every quote inside it doubled, so the first lone quote is the closing one
       const quoted = people.slice(people.indexOf('"'), people.lastIndexOf('": ') + 1);
       expect(quoted.slice(1, -1).replace(/""/g, "")).not.toContain('"');
-      // not stale: the statement built again equals it, so the approval reaches the delete, not on this installation yet (T-GOD02-05)
+      // not stale (a stale act is answered, not raised): the statement built again equals it, so the approval reaches the delete, which
+      // a record's own rule refuses here, the act naming only C-26 (T-GOD02-05)
       await db.exec("savepoint a");
-      await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/not available on this installation yet/);
+      await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/^ERR_\w+: \[core:record_immutable\]/);
       await db.exec("rollback to savepoint a");
     });
   });
@@ -467,9 +474,9 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(await actRow(r.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
     expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
     expect(await head()).toBe(before);
-    // a delete is refused as not available until its runner exists (T-GOD02-05), changing nothing
+    // a delete of a decision the act names no rule of is refused by the decision's own rule (T-GOD02-05), changing nothing
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "decisions", id: decision, actor: holder });
-    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the operation god_delete is not available on this installation yet/);
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/^ERR_\w+: \[core:record_immutable\]/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
     expect(await f.count(`decisions where id = $1`, [decision])).toBe(1);
   });
@@ -620,9 +627,10 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     await staleAfter("projects", p, () => q(`update object_bindings set tombstoned_at = now() where id = $1`, [b9]));
     // the stored file: another attachment now names it, so the delete no longer removes it
     await staleAfter("object_bindings", b9, () => q(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [nine, project, member]));
-    // and nothing changed: the statement built again is the same, and the approval goes on to the operation (refused until T-GOD02-05)
+    // and nothing changed: the statement built again is the same, and the approval goes on to the operation, which a record's own
+    // rule refuses here, the act naming only C-26 (T-GOD02-05)
     const d = await propose({ op: "god_delete", codes: ["C-26"], kind: "projects", id: p, actor: holder });
-    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the operation god_delete is not available on this installation yet/);
+    await expect(approve(d.act_id, d.statement_sha256, holder)).rejects.toThrow(/^ERR_\w+: \[core:record_immutable\]/);
     expect((await actRow(d.act_id)).state).toBe("proposed");
   });
 
@@ -677,18 +685,29 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
     expect(await count()).toBe(n);
   });
-  it("a delete of a holding's or the owner's record, or of a person, an agent or a credential, is refused not_owner (M2, interim)", async () => {
+  it("a change or delete of a holding's or the owner's record, an agent or a credential, or of S's, a holder's or an identity's row, is refused not_owner; a person's row is not (DEC-402)", async () => {
     const n = await count();
     const [{ id: gh }] = await q<{ id: string }>(`select id from god_holders where user_id = $1 and effective_to is null`, [holder]);
     const [{ id: oa }] = await q<{ id: string }>(`select id from org_admins where effective_to is null`);
-    const message = `ERR_FORBIDDEN: [god:not_owner] ${GOD_CODES.not_owner.sentence} ${GOD_OWNER_RECORDS_TEXT}`;
-    for (const [kind, id] of [["god_holders", gh], ["org_admins", oa], ["users", U.stephen], ["users", member]] as const) {
-      await expect(propose({ op: "god_delete", codes: ["C-26"], kind, id, actor: holder }), kind).rejects.toThrow(message);
+    const said = (c: keyof typeof GOD_NOT_OWNER_CAUSES) => `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES[c].sentence}`;
+    for (const [kind, id] of [["god_holders", gh], ["org_admins", oa]] as const) {
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind, id, actor: holder }), kind).rejects.toThrow(said("holding-record"));
     }
     for (const kind of ["service_identities", "service_credentials"]) {
-      await expect(propose({ op: "god_delete", codes: ["C-26"], kind, id: randomUUID(), sha: "0".repeat(64), actor: holder }), kind).rejects.toThrow(message);
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind, id: randomUUID(), sha: "0".repeat(64), actor: holder }), kind).rejects.toThrow(said("holding-record"));
     }
+    // S's row and a current holder's row: owner-row, for a change as for a delete
+    for (const id of [U.stephen, holder]) {
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "users", id, actor: holder }), id).rejects.toThrow(said("owner-row"));
+      await expect(propose({ op: "god_change", codes: ["C-26"], kind: "users", id, actor: holder, args: { p_fields: { admitted_at: null } } }), id).rejects.toThrow(said("owner-row"));
+    }
+    // an id is never changed; an address only to the account's own sign-in address
+    await expect(propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { id: randomUUID() } } })).rejects.toThrow(said("user-id"));
+    await expect(propose({ op: "god_change", codes: ["C-26"], kind: "users", id: member, actor: holder, args: { p_fields: { email: "else@example.test" } } })).rejects.toThrow(said("user-email"));
     expect(await count()).toBe(n);
+    // an ordinary person's row is proposed (the interim block is lifted, DEC-402)
+    const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: member, actor: holder });
+    expect(r).toMatchObject({ status: "proposed", operation: "god_delete", subject_kind: "users", subject_id: member });
   });
   it("a holding that ended before the proposal reached its row is refused not_god_holder, nothing stored (L1)", async () => {
     // the check runs again under the GOD record's lock; with one connection here, the end is made to fall between the first check

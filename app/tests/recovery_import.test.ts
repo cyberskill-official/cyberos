@@ -275,6 +275,12 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       // a check of a record that is no operation's subject (0152; review of 8530b79eb, M1): reads the checked row by its declared
       // table name, only to compare its id, request id and foreign keys with the applying act's subject; it decides nothing alone
       god_set_aside_record: "the checked row, compared with the act's subject",
+      // T-GOD02-05: the act's subject, named by its kind, inside the applying act only (each checks its act first): the fields a
+      // change names, a delete of the subject and of the rows its statement lists, and the subject row a read answers to the approver
+      god_change: "the subject row's named fields, inside its act",
+      god_delete: "the subject row, inside its act",
+      god_delete_row: "a row the delete's statement lists",
+      god_subject_row: "the subject row for god_read, inside its act",
     };
     const dynamic = (await db.query<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~* '\\mexecute\\M' and p.prosrc ~ '%I' order by 1`)).rows.map((r) => r.proname);
