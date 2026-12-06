@@ -1,13 +1,13 @@
 ---
 id: BASELINE-SDD-001
 version: 0.10
-status: draft for Stephen's acceptance (proposal, not accepted), with the merged text (subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, 437610 bytes); the readable list of the v0.10 deltas. Named `yyyy.m.10` (for example `2026.12.10`) when the calver revision passes Gate 1 first (DEC-373)
+status: accepted with the merged text (DEC-431, subject sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, 437610 bytes); the readable list of the v0.10 deltas. Named `yyyy.m.10` (for example `2026.12.10`) when the calver revision passes Gate 1 first (DEC-373)
 derives_from: v0.9 accepted subject sha256 8e47644904d9cff91ea5db5b6f890f07bd598bd1f108cd2e46fcc6649b0ff9ef (docs/product/baseline-v0.9.md, DEC-383)
 revision_scope: DEC-424, DEC-425, DEC-428, DEC-429 and DEC-430 - the agent merge path: after Gate 1 the agent merges its own pull requests, and only a dangerous pull request needs Stephen's approval
 open_item: revision-agent-merge-path (owner analyst for the draft, Stephen for acceptance); plan sdd/plan/ops/revision-agent-merge-path-draft.md revision 8
 owner: Stephen Cheng
 prepared: 2026-12-07 (Claude, analyst)
-merged_text: docs/product/baseline-v0.10.md (not accepted; subject_sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, subject_bytes 437610; built by sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py)
+merged_text: docs/product/baseline-v0.10.md (accepted, DEC-431; subject_sha256 6525847d499bcb600117860fc038eec2ed9526e035f351aa953c8489a78eb437, subject_bytes 437610; built by sdd/records/evidence/baseline/v010-merge-2026-12-07/merge_v010.py)
 ---
 
 # CyberOS Product Baseline v0.10 - the agent merge path (draft)
