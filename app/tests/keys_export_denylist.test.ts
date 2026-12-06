@@ -120,57 +120,169 @@ describe("no builder reads provider_keys (source check)", () => {
     expect(modules.filter((p) => READS.test(code(readFileSync(p, "utf8")))).map((p) => relative(APP, p))).toEqual([]);
   });
 
-  /** Every function and view of public reachable from `roots` by name, with its body (comments removed). The walk follows every
-   *  name in a body, also a name in a string literal: a literal can go to a helper that runs it (execute) or to a function that
-   *  runs a query text (query_to_xml). The one literal it does not follow is a compared one (= 'god_delete', <> '...', != '...'):
-   *  a compared value calls nothing (god_set_aside compares an act's operation with 'god_delete'). An escape string (E'...') is
-   *  first read without its backslash escapes, so an escaped quote does not end it early and hide a call after it.
-   *  The check of what a reached body names reads the whole body, its literals included. */
+  /** One left-to-right pass over a function or view body. It drops a "--" comment and a block comment that are outside a
+   *  literal. Block comments can nest. It keeps the text of each literal: a single-quoted string, an escape string (E'...',
+   *  with backslash escapes) and a dollar-quoted string ($$...$$ or $tag$...$tag$). It writes each literal as '<text>'. In that
+   *  text, each quote and each escaped character becomes a space, so a literal cannot look like a second literal. It keeps a
+   *  double-quoted name as it is. It returns the result in lower case. */
+  function lex(src: string): string {
+    const word = (ch: string | undefined) => ch !== undefined && /[A-Za-z0-9_$]/.test(ch);
+    let out = ""; let i = 0; const n = src.length;
+    while (i < n) {
+      const c = src[i]; const d = src[i + 1];
+      if (c === "-" && d === "-") { const e = src.indexOf("\n", i); i = e < 0 ? n : e; out += " "; continue; }
+      if (c === "/" && d === "*") {
+        let depth = 1; i += 2;
+        while (i < n && depth > 0) {
+          if (src.startsWith("/*", i)) { depth++; i += 2; } else if (src.startsWith("*/", i)) { depth--; i += 2; } else i++;
+        }
+        out += " "; continue;
+      }
+      const escape = (c === "e" || c === "E") && d === "'" && !word(src[i - 1]);
+      if (c === "'" || escape) {
+        i += escape ? 2 : 1; let s = "";
+        while (i < n) {
+          if (escape && src[i] === "\\") { s += " "; i += 2; continue; }
+          if (src[i] === "'") { if (src[i + 1] === "'") { s += " "; i += 2; continue; } i++; break; }
+          s += src[i++];
+        }
+        out += `'${s}'`; continue;
+      }
+      const tag = c === "$" && !word(src[i - 1]) ? /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(src.slice(i, i + 65))?.[0] : undefined;
+      if (tag) {
+        const e = src.indexOf(tag, i + tag.length); const end = e < 0 ? n : e;
+        out += `'${src.slice(i + tag.length, end).replace(/'/g, " ")}'`; i = e < 0 ? n : end + tag.length; continue;
+      }
+      if (c === '"') {
+        let j = i + 1;
+        while (j < n && !(src[j] === '"' && src[j + 1] !== '"')) j += src[j] === '"' ? 2 : 1;
+        out += src.slice(i, j + 1); i = j + 1; continue;
+      }
+      out += c; i++;
+    }
+    return out.toLowerCase();
+  }
+
+  /** The functions and views that `roots` reach, each with its body as lex() gives it.
+   *  What the walk does:
+   *  - It reads the functions of every schema but pg_catalog and information_schema. It also reads each trigger function.
+   *  - It takes a function's body from prosrc. When prosrc is empty (a BEGIN ATOMIC body), it takes pg_get_functiondef.
+   *  - It follows every name in a body that is the name of a function or view. A name in a literal counts too: a literal can go
+   *    to a helper that runs it (execute) or to a function that runs a query text (query_to_xml).
+   *  - When a body writes to a table (insert into, update, delete from, merge into, truncate), it also follows the trigger
+   *    functions of that table and reads the default expressions of its columns.
+   *  - It skips one compared literal, by name: in god_set_aside, the text = 'god_delete'. There god_set_aside compares an act's
+   *    operation with that value. The comparison calls nothing. This is the same kind of named exception as
+   *    export_excluded_tables in the check below.
+   *  What the walk does not do:
+   *  - It does not follow a name that a body builds at run time. An example is format('select %I()', 'probe' || '_leak').
+   *    No static walk can follow such a name.
+   *  - It does not read pg_catalog or information_schema. It does not read rewrite rules or policies.
+   *  - It follows a name by its text only. It does not resolve overloads, schemas or search_path. Thus it can follow more
+   *    functions than a call reaches. It finds a table's triggers and column defaults by the table name only, for the same
+   *    reason. */
   async function reachable(db: Db, roots: string[]): Promise<Map<string, string>> {
     const defs = new Map<string, string>();
-    for (const r of (await db.query<{ name: string; body: string }>(`select p.proname as name, string_agg(p.prosrc, E'\\n') as body from pg_proc p
-        join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' group by p.proname
-      union all select viewname, definition from pg_views where schemaname = 'public'`)).rows)
-      defs.set(r.name, r.body.replace(/--.*$/gm, ""));
-    const seen = new Map<string, string>(); const todo = [...roots];
+    for (const r of (await db.query<{ name: string; body: string }>(`select lower(p.proname) as name,
+          string_agg(case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end, E'\\n') as body
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname not in ('pg_catalog', 'information_schema') or p.oid in (select tgfoid from pg_trigger) group by 1
+      union all select lower(viewname), definition from pg_views where schemaname not in ('pg_catalog', 'information_schema')`)).rows) {
+      const old = defs.get(r.name);
+      defs.set(r.name, old === undefined ? r.body : `${old}\n${r.body}`);
+    }
+    const triggers = new Map<string, string[]>(); const defaults = new Map<string, string[]>();
+    for (const r of (await db.query<{ tbl: string; fn: string }>(`select lower(c.relname) as tbl, lower(p.proname) as fn from pg_trigger t
+        join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid where not t.tgisinternal`)).rows)
+      triggers.set(r.tbl, [...(triggers.get(r.tbl) ?? []), r.fn]);
+    for (const r of (await db.query<{ tbl: string; expr: string }>(`select lower(c.relname) as tbl, pg_get_expr(d.adbin, d.adrelid) as expr
+        from pg_attrdef d join pg_class c on c.oid = d.adrelid`)).rows)
+      defaults.set(r.tbl, [...(defaults.get(r.tbl) ?? []), r.expr]);
+    const ident = String.raw`(?:"[^"]+"|[a-z_][a-z0-9_$]*)`;
+    const writes = new RegExp(String.raw`\b(?:insert\s+into|update|delete\s+from|merge\s+into|truncate(?:\s+table)?)\s+(?:only\s+)?(${ident}(?:\s*\.\s*${ident})?)`, "g");
+    const seen = new Map<string, string>(); const todo = [...roots.map((r) => r.toLowerCase())];
+    const follow = (text: string) => {
+      for (const w of new Set(text.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
+      for (const m of text.matchAll(writes)) {
+        const tbl = m[1].split(".").pop()!.trim().replace(/"/g, "");
+        for (const fn of triggers.get(tbl) ?? []) if (!seen.has(fn)) todo.push(fn);
+        const key = `column defaults of ${tbl}`;
+        if (defaults.has(tbl) && !seen.has(key)) { const e = lex(defaults.get(tbl)!.join("\n")); seen.set(key, e); follow(e); }
+      }
+    };
     while (todo.length) {
       const name = todo.pop()!;
       if (seen.has(name) || !defs.has(name)) continue;
-      const body = defs.get(name)!; seen.set(name, body);
-      const plain = body.replace(/\b[eE]'((?:[^'\\]|\\[\s\S]|'')*)'/g, (_, s: string) => `'${s.replace(/\\[\s\S]/g, " ")}'`);
-      const code = plain.replace(/(=|<>|!=)\s*'(?:[^']|'')*'/g, "$1 ''");
-      for (const w of new Set(code.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
+      const body = lex(defs.get(name)!);
+      expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
+      seen.set(name, body);
+      follow(name === "god_set_aside" ? body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''") : body);
     }
     return seen;
   }
+  /** The reached functions whose body names provider_keys or the secret function, but export_excluded_tables. */
+  const readers = (seen: Map<string, string>) =>
+    [...seen].filter(([name, body]) => name !== "export_excluded_tables" && /\bprovider_keys\b|provider_key_secret/.test(body)).map(([n]) => n);
   const BUILDER_FUNCTIONS = ["export_task_bundle", "export_project_archive", "trace_revision", "handoff_source", "record_handoff", "handoff_files",
     "projection_source", "record_projection", "projection_files", "export_snapshot", "record_export_run"];
   it("no database function or view a builder reaches names provider_keys or the secret function; the declared list is the one exception", async () => {
     const seen = await reachable(clean.db, BUILDER_FUNCTIONS);
     for (const f of BUILDER_FUNCTIONS) expect(seen.has(f), f).toBe(true);
     expect(seen.size).toBeGreaterThan(BUILDER_FUNCTIONS.length);   // helpers are followed (membership, replay, maintenance_guard...)
-    expect([...seen].filter(([name, body]) => name !== "export_excluded_tables" && /\bprovider_keys\b|provider_key_secret/.test(body)).map(([n]) => n)).toEqual([]);
+    expect(readers(seen)).toEqual([]);
     expect(seen.get("export_excluded_tables")).toMatch(/^\s*select array\['provider_keys'\]\s*$/);   // names the table only to leave it out
     expect((await clean.db.query(`select export_excluded_tables() as t`)).rows).toEqual([{ t: ["provider_keys"] }]);
   });
   it("the same walk finds the key functions that do read the table (the check is not blind)", async () => {
     const seen = await reachable(clean.db, ["save_provider_key", "provider_key_secret"]);
-    expect([...seen].filter(([, body]) => /\bprovider_keys\b/.test(body)).map(([n]) => n)).toEqual(expect.arrayContaining(["save_provider_key", "provider_key_secret"]));
-    // seeded leaks that call by a name in a literal (review of 2d9270e22, M-A): (c) a builder gives 'select probe_leak()' to a
-    // helper that runs it; (d) query_to_xml runs the literal; (e) an escape string with an escaped quote and a '= ' in it is
-    // followed by a real call. The walk must reach probe_leak, which reads the table, from each of them.
-    const probes = ["probe_builder_c", "probe_builder_d", "probe_builder_e"];
-    await clean.db.exec(`
-      create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
-      create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;
-      create function probe_builder_c() returns void language plpgsql as $$ begin perform probe_run('select probe_leak()'); end $$;
-      create function probe_builder_d() returns xml language sql as $$ select query_to_xml('select probe_leak()', true, false, '') $$;
-      create function probe_builder_e(v text) returns void language plpgsql as $$
-        begin if v = E'a\\' = ' then null; end if; perform probe_leak(); if v = 'z' then null; end if; end $$;`);
+    expect(readers(seen)).toEqual(expect.arrayContaining(["save_provider_key", "provider_key_secret"]));
+    // Seeded leaks. Each seed is a builder function that reaches a read of provider_keys. A seed with `leak` reaches probe_leak,
+    // which reads the table. A seed without `leak` names the table in its own body. For each seed, the walk must reach a
+    // function that the check reports. Reviews of 2d9270e22 (M-A) and bf7a7daff (M-1, M-2, M-3, L-4) found these routes.
+    const pl = (body: string) => `language plpgsql as $f$ declare n bigint; begin ${body} end $f$`;
+    const seeds: Array<{ id: string; leak: boolean; sql: string }> = [
+      { id: "a: a table name in a literal that query_to_xml runs", leak: false,
+        sql: `returns xml language sql as $f$ select query_to_xml('select ciphertext from provider_keys', true, false, '') $f$` },
+      { id: "b: execute of a literal query", leak: false, sql: `returns void ${pl(`execute 'select count(*) from provider_keys' into n;`)}` },
+      { id: "c: a literal given to a helper that runs it", leak: true, sql: `returns void ${pl(`perform probe_run('select probe_leak()');`)}` },
+      { id: "d: query_to_xml runs the literal", leak: true, sql: `returns xml language sql as $f$ select query_to_xml('select probe_leak()', true, false, '') $f$` },
+      { id: "e: an escape string with an escaped quote and = in it", leak: true,
+        sql: `returns void ${pl(`if n = E'a\\' = ' then null; end if; perform probe_leak(); if n = 'z' then null; end if;`)}` },
+      { id: "f: execute of a literal call", leak: true, sql: `returns void ${pl(`execute 'select probe_leak()';`)}` },
+      { id: "n1: an assignment, then execute", leak: true, sql: `returns void language plpgsql as $f$ declare q text; begin q := 'select probe_leak()'; execute q; end $f$` },
+      { id: "n1b: a DECLARE default, then execute", leak: true, sql: `returns void language plpgsql as $f$ declare q text := 'select probe_leak()'; begin execute q; end $f$` },
+      { id: "n2: a literal that is compared and then executed", leak: true,
+        sql: `returns void language plpgsql as $f$ declare q text := current_setting('x.q', true); begin if q = 'select probe_leak()' then execute q; end if; end $f$` },
+      { id: "n3c: a dollar string that holds = '", leak: true,
+        sql: `returns void ${pl(`perform length($q$ = '$q$); perform probe_leak(); if n = 'z' then null; end if;`)}` },
+      { id: "n5: a block comment that holds a quote", leak: true, sql: `returns void ${pl(`/* = ' */ perform probe_leak(); if n = 'z' then null; end if;`)}` },
+      { id: "n6: '--' in a literal, then a call on the same line", leak: true, sql: `returns void ${pl(`perform length('a--b'); perform probe_leak();`)}` },
+      { id: "n6b: '--' in a literal before a read on the same line", leak: false,
+        sql: `returns table (a text, id uuid) language sql as $f$ select '--' as a, k.id from provider_keys k $f$` },
+      { id: "n7: a block comment that holds --", leak: true, sql: `returns void ${pl(`/* -- */ perform probe_leak();`)}` },
+      { id: "n8: an upper-case call", leak: true, sql: `returns void ${pl(`PERFORM PROBE_LEAK();`)}` },
+      { id: "n9: an upper-case table name", leak: false, sql: `returns bigint language sql as $f$ SELECT count(*) FROM PROVIDER_KEYS $f$` },
+      { id: "n12: a BEFORE INSERT trigger on a table the builder writes to", leak: true, sql: `returns void ${pl(`insert into probe_t values (1);`)}` },
+      { id: "n12b: a column default on a table the builder writes to", leak: true, sql: `returns void ${pl(`insert into probe_d default values;`)}` },
+    ];
+    await clean.db.exec("begin");
     try {
-      for (const p of probes) expect((await reachable(clean.db, [p])).has("probe_leak"), p).toBe(true);
+      await clean.db.exec(`
+        create function probe_leak() returns bigint language sql as $$ select count(*) from provider_keys $$;
+        create function probe_run(q text) returns void language plpgsql as $$ begin execute q; end $$;
+        create table probe_t (id int);
+        create function probe_trigger() returns trigger language plpgsql as $$ begin perform probe_leak(); return new; end $$;
+        create trigger probe_t_before before insert on probe_t for each row execute function probe_trigger();
+        create table probe_d (n bigint default probe_leak());`);
+      for (const [i, s] of seeds.entries()) await clean.db.exec(`create function probe_builder_${i}() ${s.sql}`);
+      const misses: string[] = [];
+      for (const [i, s] of seeds.entries()) {
+        const root = `probe_builder_${i}`; const found = readers(await reachable(clean.db, [root]));
+        if (!found.includes(s.leak ? "probe_leak" : root)) misses.push(s.id);
+      }
+      expect(misses).toEqual([]);
     } finally {
-      await clean.db.exec(`drop function ${probes.map((p) => (p === "probe_builder_e" ? `${p}(text)` : `${p}()`)).join(", ")}, probe_run(text), probe_leak()`);
+      await clean.db.exec("rollback");
     }
   });
 });
