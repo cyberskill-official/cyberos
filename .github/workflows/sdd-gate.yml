@@ -310,7 +310,7 @@ jobs:
     name: records and tool tests
     needs: [secret-preflight]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35   # each half of the tool tests takes about 23 minutes on Python 3.12 and 26 on 3.10 (T-GOD02-07)
+    timeout-minutes: 35   # each half of the tool tests takes about 22 to 25 minutes on the runner (T-GOD02-07)
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -367,14 +367,15 @@ jobs:
         run: python3 sdd/tools/sdd_docs.py --check
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
-      # two halves on the runner's two cores, test_status.py sliced between them. The slices 0, 1 and 5 of 6 go with the
-      # kit tests, and the slices 2, 3 and 4 go with the other tests. Each half then takes about 23 minutes on Python 3.12
-      # (CI run 47596414544 and local durations, T-GOD02-07). The job fails when either half fails. test_governed_paths.py
-      # pins these lines.
+      # two halves on the runner's two cores, test_status.py sliced between them. The slices 0, 3 and 5 of 6 go with the
+      # kit tests, and the slices 1, 2 and 4 go with the other tests. Measured durations (T-GOD02-07): CI run 47600689967
+      # ran the kit half in 1167 s, 0.97 of the same command on a local machine; with every test timed locally, each half
+      # now takes about 1300 s locally, so about 22 to 25 minutes on the runner. The job fails when either half fails.
+      # test_governed_paths.py pins these lines.
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
         run: |
-          SDD_TEST_SHARD=0,1,5/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=2,3,4/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_archive_evidence.py sdd/tools/test_audit_exception.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
+          SDD_TEST_SHARD=0,3,5/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
+          SDD_TEST_SHARD=1,2,4/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_archive_evidence.py sdd/tools/test_audit_exception.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
           wait "$kit" || bad=1
           exit "${bad:-0}"
 
@@ -431,8 +432,8 @@ jobs:
       - name: The same tests under Python 3.10, the kit's floor (LSN-015)
         if: steps.scope.outputs.tools == 'true'
         run: |
-          SDD_TEST_SHARD=0,1,5/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=2,3,4/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_audit_exception.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
+          SDD_TEST_SHARD=0,3,5/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
+          SDD_TEST_SHARD=1,2,4/6 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_audit_exception.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
           wait "$kit" || bad=1
           exit "${bad:-0}"
 

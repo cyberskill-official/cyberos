@@ -1367,13 +1367,11 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertNotIn(f"{stated} carries override:", out)
 
-    def test_the_risks_are_a_statement_or_a_file_with_its_sha256_part_1(self): self.risks_cases(0)
-    def test_the_risks_are_a_statement_or_a_file_with_its_sha256_part_2(self): self.risks_cases(1)
-    def test_the_risks_are_a_statement_or_a_file_with_its_sha256_part_3(self): self.risks_cases(2)
-
-    def risks_cases(self, part):
-        """The risks cases, every third from part: one method ran some 220 checks, over 450 s, and a test method is
-        the unit of SDD_TEST_SHARD, so the cases are split in three to balance the slices (review round 28, H1)."""
+    def test_the_risks_are_a_statement_or_a_file_with_its_sha256(self):
+        """The risks cases in two status.py runs: one session holds a row for each case that passes, and the run passes;
+        another session holds a row for each case that fails, and each row fails with its own message. status.py judges
+        every GOD row and names the row in each failure, so the rows do not hide each other. One run for each case took
+        about 620 s on the runner (pending:god07-risks-batching)."""
         rel = "sdd/records/evidence/god-risks-fixture.md"; f = self.root / rel
         f.parent.mkdir(parents=True, exist_ok=True); f.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
         digest = hashlib.sha256(f.read_bytes()).hexdigest()
@@ -1579,18 +1577,22 @@ class StatusCheck(unittest.TestCase):
         with self.fixture_branch() as g:
             try:
                 self.commit(g, "risks file", rel)
-                for name, risks, needle in cases[part::3]:
-                    with self.subTest(name):
-                        self.tearDown(); self.setUp()
-                        loose.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
-                        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} {risks}")
-                        self.set_god(num(row))
-                        if isinstance(needle, tuple): self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle[1]}")
-                        elif needle: self.assertFails(rf"FAIL — {row} carries override: tokens but .*{needle}")
-                        else:
-                            code, out = run(self.root)
-                            self.assertEqual(code, 0, out[-3000:])
-                            self.assertIn("1 GOD row(s) from", out)
+                for passes in (True, False):
+                    group = [c for c in cases if (c[2] is None) == passes]
+                    self.tearDown(); self.setUp()
+                    loose.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
+                    rows = self.analyst_session(*(f"**Fixture override.** override:C-11 subject:{'c' * 40} {risks}" for _, risks, _ in group))
+                    self.set_god(num(rows[0]))
+                    code, out = run(self.root)
+                    if passes:   # all the rows pass, so the run passes
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertIn(f"{len(rows)} GOD row(s) from", out)
+                        continue
+                    self.assertEqual(code, 1, out[-3000:])
+                    for (name, risks, needle), row in zip(group, rows):
+                        with self.subTest(name):
+                            if isinstance(needle, tuple): self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle[1]}")
+                            else: self.assertRegex(out, rf"FAIL — {row} carries override: tokens but .*{needle}")
             finally:
                 f.unlink(missing_ok=True); loose.unlink(missing_ok=True)
 
@@ -4245,7 +4247,7 @@ class ShardSplit(unittest.TestCase):
                                    if isinstance(c, type) and issubclass(c, unittest.TestCase))
         ids = lambda spec: [t.id() for t in shard(whole, spec)]
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
-        for slices in (["0,1,5/6", "2,3,4/6"], ["0/2", "1/2"]):   # the gate's halves, precheck's halves
+        for slices in (["0,3,5/6", "1,2,4/6"], ["0/2", "1/2"]):   # the gate's halves, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
