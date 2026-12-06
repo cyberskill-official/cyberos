@@ -423,7 +423,7 @@ class Release(unittest.TestCase):
         self.assertEqual(pushed, []); self.assertEqual(self.fake.manifests["0.1.0"], first)
         # a tag the tag list shows but whose manifest the registry does not serve is refused as before
         self.fake.tags[:] = ["0.2.0"]
-        with self.assertRaisesRegex(kit.KitError, "0.2.0 is already published"):
+        with self.assertRaisesRegex(kit.KitError, "0.2.0 is already published: the tag list shows it, but the registry serves no manifest"):
             kit.publish_release(self.reg, "0.2.0", self.archive, self.sig, self.pub, revision="abc", source="s")
         self.assertNotIn("0.2.0", self.fake.manifests)
 
