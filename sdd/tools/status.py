@@ -1033,7 +1033,8 @@ for i, _, line in IN_TIME:
     if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
         open_debt = sorted(k for k, v in debt.items() if v)
         if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first")   # REC-AUDIT-002 F-07
-    for m in re.finditer(r"(pending|resolves):(spec-debt-[A-Za-z0-9_.-]+)", line): debt[m.group(2)] = m.group(1) == "pending"
+    for m in TOKEN.finditer(line):   # the open-item grammar of section 8, so "pending:spec-debt-X." opens spec-debt-X
+        if m.group(2).startswith("spec-debt-"): debt[m.group(2)] = m.group(1) == "pending"
 
 # 9f. generated status blocks in the entry documents
 for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
