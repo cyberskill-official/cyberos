@@ -418,8 +418,8 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(row.state).toBe("cancelled"); expect(row.decided_at).not.toBeNull(); expect(row.applying_txid).toBeNull();
     expect(await head()).toBe(before);
     expect(await f.count(`object_bindings where id = $1`, [binding])).toBe(1);
-    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_CONFLICT: this GOD act is cancelled/);
-    await expect(cancel(r.act_id, holder)).rejects.toThrow(/ERR_CONFLICT: this GOD act is cancelled/);
+    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is cancelled/);
+    await expect(cancel(r.act_id, holder)).rejects.toThrow(/ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is cancelled/);
   });
 
   it("stale when the subject changed after the statement: nothing else changes and no entry", async () => {
@@ -497,7 +497,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(run).not.toBe(r.act_id);
     expect((await q<{ actor_id: string; operation: string }>(`select actor_id, operation from request_log where request_id = $1`, [run]))[0])
       .toEqual({ actor_id: U.stephen, operation: "set_notice_setting" });
-    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: this GOD act is applied/);
+    await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is applied/);
     await rpc("set_notice_setting", [true, U.stephen, rid()]);
   });
 
@@ -673,7 +673,7 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, args: { p_nothing: 1 } })).rejects.toThrow(/the argument p_nothing is not one of/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "projects", id: project, actor: holder })).rejects.toThrow(/the operation set_notice_setting acts on a record of kind users/);
     await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "god_record", id: member, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/god_record is not one/);
-    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: the subject fingerprint does not match/);
+    await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, sha: "0".repeat(64), actor: holder })).rejects.toThrow(/ERR_STALE: \[god:subject_stale\] The subject fingerprint does not match/);
     await expect(propose({ op: "set_notice_setting", codes: ["C-26"], kind: "users", id: holder, actor: holder, token: "x".repeat(64), session: "s" })).rejects.toThrow(/a direction token goes with an act of an agent/);
     expect(await count()).toBe(n);
   });

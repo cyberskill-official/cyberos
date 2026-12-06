@@ -239,6 +239,18 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       credential_expired: [GOD_CODES.credential_expired.sentence, GOD_CODES.credential_expired.clears],
       act_not_usable: ["This override act cannot be used here: it is not applied, already used, too old, of another holder or subject, or its holder is no longer a current override-right holder.",
         GOD_CODES.act_not_usable.clears],   // revision v0.26.2
+      // revision v0.26.7 (DEC-399): the act path's own refusals, never set aside
+      not_act_party: ["Only an override act's holder, its approver and the organization owner see the act.", GOD_CODES.not_act_party.clears],
+      act_not_proposed: ["Only a proposed override act is approved or cancelled.", GOD_CODES.act_not_proposed.clears],
+      subject_stale: [GOD_CODES.subject_stale.sentence, GOD_CODES.subject_stale.clears],
+      holder_not_admitted: ["Only an admitted person is granted the override right.", GOD_CODES.holder_not_admitted.clears],
+      statement_not_for_person: ["A person is granted the override right without a standing statement; it goes with a grant to an agent or service identity.",
+        GOD_CODES.statement_not_for_person.clears],
+      identity_retired: ["This agent or service identity is retired: it is not granted the override right, and no direction token is made for it.",
+        GOD_CODES.identity_retired.clears],
+      direction_not_admitted: [GOD_CODES.direction_not_admitted.sentence, GOD_CODES.direction_not_admitted.clears],
+      not_direction_maker: [GOD_CODES.not_direction_maker.sentence, GOD_CODES.not_direction_maker.clears],
+      identity_unattended: [GOD_CODES.identity_unattended.sentence, GOD_CODES.identity_unattended.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

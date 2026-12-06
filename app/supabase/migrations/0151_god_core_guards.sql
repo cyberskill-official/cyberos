@@ -1,8 +1,8 @@
 -- CyberOS SDD - schema v0, part 151: setting rules aside, the core's guards (T-GOD02-04b; revision v0.26.5, DEC-385, narrowed by
--- v0.26.6, DEC-389 to DEC-397; spec section 26 REQ-GOD-05 and REQ-GOD-11; ADR-016 point 4; plan section 24 rows GOD-05 and 89). The
--- number is provisional: it is taken as the next free one at merge (tasks section 34). It depends on 0150 (god_set_aside, the
--- not-a-rule codes, god_rule_texts) and redefines the functions below as the snapshot holds them after 0150, signatures, attributes
--- and grants unchanged (create or replace keeps each function's privileges).
+-- v0.26.6, DEC-389 to DEC-397, and v0.26.7, DEC-398, DEC-399, DEC-403; spec section 26 REQ-GOD-05 and REQ-GOD-11, AC-89; ADR-016
+-- point 4; plan section 24 rows GOD-05 and 89). The number is provisional: it is taken as the next free one at merge (tasks section
+-- 34). It depends on 0150 (god_set_aside, the not-a-rule codes, god_rule_texts) and redefines the functions below as the snapshot
+-- holds them after 0150, signatures, attributes and grants unchanged (create or replace keeps each function's privileges).
 --
 -- The functions are the core's (the module declaration's core list; ADR-016 point 4: a function of no single module's entries, or of
 -- the entries of more than one, and a trigger function shared by tables of more than one declaration, so forbid_change,
@@ -10,11 +10,11 @@
 --
 -- a rule refusal      keeps its answer and is asked of god_set_aside with its code and the subject it is about, `if not
 --                     god_set_aside(code, kind, id) then raise ... end if`: the codes declared before (core:not_owner,
---                     core:not_admitted, team:not_owner, module:*) keep their text; a new core code's text is its declared sentence
---                     and remedy (god.ts GOD_CORE_CODES), then `Detail:` and the raise's former words, so a caller reading those
---                     still finds them. The status-form refusals carrying a declared code (end_admission, save_provider_key,
---                     remove_provider_key's not-admitted branch, set_member_keys) ask the same; remove_provider_key's uncoded
---                     `not_owner` stays as it was, still checked after a set-aside not-admitted.
+--                     core:not_admitted, team:not_owner, module:*) keep their text where these guards raise them; a new core
+--                     code's text is its declared sentence and remedy (god.ts GOD_CORE_CODES), then `Detail:` and the raise's
+--                     former words, so a caller reading those still finds them. The status-form refusals carrying a declared code
+--                     (end_admission, save_provider_key, remove_provider_key's not-admitted branch, set_member_keys) ask the same;
+--                     remove_provider_key's uncoded `not_owner` stays as it was, still checked after a set-aside not-admitted.
 -- not a rule          a record that does not exist, an input of the wrong shape or an internal invariant (a state a schema
 --                     constraint or the act functions already make impossible): its code (core:record_missing, core:input_shape,
 --                     core:invariant, or sdd: when the table it is about is SDD's) and declared sentence, then `:` and the former
@@ -24,11 +24,25 @@
 --                     trigger functions of no definer (forbid_change, forbid_truncate, range_end_guard, object_guard) run as the
 --                     writer, who may not execute god_set_aside, so they ask it only when an act is set (cyberos.god_act).
 -- TRUNCATE            names no single row, so forbid_truncate asks with no id, which god_set_aside always answers no.
--- the act functions   propose_god_act, approve_god_act, cancel_god_act, god_act_view, god_subject_digest, grant_god and
---                     create_direction_token: only their input shapes and records that do not exist are sorted here; their
---                     permission, state and staleness refusals that carry no code yet stay as they were. create_direction_token's
---                     two coded refusals (core:not_admitted, core:not_owner) are asked of god_set_aside like any other, as AC-89
---                     requires.
+-- the act functions   propose_god_act, approve_god_act, cancel_god_act, god_act_view, use_god_act, god_apply_act,
+--                     god_run_operation, grant_god, revoke_god, god_subject_digest and create_direction_token (god.ts
+--                     GOD_ACT_PATH_FUNCTIONS) never ask god_set_aside (revision v0.26.7, DEC-399; AC-89): an act that set one of
+--                     their refusals aside would decide its own proposal, approval or use. Every refusal they raise themselves
+--                     carries a god: code on the never list (god.ts GOD_NEVER_SET_ASIDE), a new one where no existing sentence
+--                     states it: who may view, approve or cancel an act (god:not_act_party, answered not found as before), the
+--                     act's state (god:act_not_proposed), its subject's staleness at proposal (god:subject_stale), who is granted
+--                     GOD (god:holder_not_admitted, god:statement_not_for_person, god:identity_retired) and the direction token
+--                     (god:direction_not_admitted, god:not_direction_maker, god:identity_retired, god:identity_unattended), each
+--                     with `Detail:` and its former words where it had some. create_direction_token's two refusals no longer
+--                     carry core:not_admitted and core:not_owner, which acts set aside elsewhere, and are no longer wrapped: one
+--                     not admitted is refused [god:direction_not_admitted] (403); an admitted person who neither answers for the
+--                     identity nor is S is answered ERR_NOT_FOUND as for an unknown or retired identity (ADR-016 point 3; v0.26.3,
+--                     DEC-370), its code god:not_direction_maker in the message only, which errors.ts drops for a not-found answer.
+--                     A check of a fact together with a rule is split (DEC-385 S1): a missing act, identity or user is
+--                     core:record_missing, keeping the answer. Their input shapes stay core:input_shape; a refusal an operation
+--                     returns through god_run_operation stays the operation's, and maintenance_guard's stays its own.
+-- the never list      god_set_aside answers no for every code of god.ts GOD_NEVER_SET_ASIDE, as listed in it below, even when an
+--                     applying act names one (none can: propose_god_act refuses a god: code no act sets aside).
 -- the owner's records  god_owner_record_kinds (0150) lists users, service_identities, service_credentials, org_admins and
 --                     god_holders: while that interim block stands, god_run_operation refuses an act whose operation changes or
 --                     deletes one of them, so the wraps of admit_user, end_admission, retire_service_identity and
@@ -41,13 +55,10 @@
 -- who is S             set_first_owner_email's closed step and users_kind_fixed decide who is or may become S: they raise
 --                     god:not_owner with its `also not by a GOD act`, as the other who-is-S refusals do (DEC-370 B3, DEC-395),
 --                     and are never set aside, since god_set_aside answers no for god:not_owner.
--- left to T-GOD02-04c of the functions this migration redefines, the status-form refusals that carry no declared code
---                     (remove_provider_key's not_owner, end_admission's not-admitted, approver and evidence-reviewer,
---                     save_provider_key's member_keys_not_allowed) get their codes in T-GOD02-04c. The other core functions that
---                     still answer uncoded status-form refusals are first_owner, start_owner_recovery, cancel_owner_recovery,
---                     hand_over_org_admin, move_org_admin, shell_handover_issue, shell_handover_take and reserve_allowance;
---                     where each goes is with the analyst. Whether the act functions' and the direction token's refusals are ever
---                     set aside is for a revision; create_direction_token's two wraps stay as they are until it lands.
+-- left to T-GOD02-04c every status-form refusal with no declared code, the core's and SDD's, is sorted in T-GOD02-04c (revision
+--                     v0.26.7, DEC-398, DEC-403): of the functions this migration redefines, remove_provider_key's not_owner,
+--                     end_admission's not-admitted, approver and evidence-reviewer and save_provider_key's
+--                     member_keys_not_allowed stay as they were here.
 -- unreachable wraps   god_run_started_by (called by record_export_run and record_mirror_parity, no GOD operation) and
 --                     read_module_events are no operation's, so no act reaches their wraps; they are tested with a fixture act.
 -- the module switch  module_write_allowed gains the set-aside branch ADR-014 point 4 asks for: a write module_record_guard
@@ -107,6 +118,28 @@ language sql immutable set search_path = public as $$
     ('job:scheduler_only', 'Only the scheduler runs a scheduled job.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('inference:identity_unattested', 'A job that needs an attested workstation never runs on an agent or service identity.', 'What the act lets through stays recorded; this act does not undo it.')
 $$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- god_set_aside: no for every code of the never list (god.ts GOD_NEVER_SET_ASIDE; revision v0.26.7, DEC-399), as 0150 wrote it
+-- otherwise; signatures and the revoked grants unchanged
+
+create or replace function god_set_aside(p_code text, p_kind text, p_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare v_act uuid := try_uuid(nullif(current_setting('cyberos.god_act', true), ''));
+begin
+  if v_act is null or p_code is null or p_kind is null or p_id is null
+     or p_code in ('god:not_owner', 'god:statement_not_approved', 'god:god_record_append_only',
+                   'god:standing_statement_missing', 'god:statement_stale', 'god:not_god_holder', 'god:direction_missing',
+                   'god:act_not_usable', 'god:not_act_party', 'god:act_not_proposed', 'god:subject_stale', 'god:holder_not_admitted',
+                   'god:statement_not_for_person', 'god:identity_retired', 'god:direction_not_admitted', 'god:not_direction_maker',
+                   'god:identity_unattended')
+     or exists (select 1 from god_not_a_rule_codes() n where n.code = p_code) then
+    return false;
+  end if;
+  return exists (select 1 from god_acts a
+                  where a.id = v_act and a.state = 'applying' and a.applying_txid = txid_current()
+                    and p_code = any(a.rule_codes) and a.subject_kind = p_kind and a.subject_id = p_id);
+end $$;
 
 -- acceptance_blockers_unscoped
 CREATE OR REPLACE FUNCTION public.acceptance_blockers_unscoped(p_submission uuid)
@@ -1044,19 +1077,23 @@ AS $function$
 declare v_resp jsonb; s service_identities; v_id uuid;
 begin
   v_resp := replay(p_request_id, 'create_direction_token', p_actor); if v_resp is not null then return v_resp; end if;
+  -- its own refusals carry god: codes never set aside, and it asks no god_set_aside (revision v0.26.7, DEC-399)
   if p_actor is null or not is_admitted(p_actor) then
-    if not god_set_aside('core:not_admitted', 'service_identities', p_identity) then raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this.' using errcode = 'P0001'; end if;
+    raise exception 'ERR_FORBIDDEN: [god:direction_not_admitted] Only an admitted person makes a direction token.' using errcode = 'P0001';
   end if;
   select * into s from service_identities where user_id = p_identity for share;
-  if not found or s.retired_at is not null then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if s.retired_at is not null then
+    raise exception 'ERR_NOT_FOUND: [god:identity_retired] This agent or service identity is retired: it is not granted GOD, and no direction token is made for it.' using errcode = 'P0002';
+  end if;
   -- the person who answers for the identity, or S (review round 1, M4; settled by DEC-370 B5). Anyone else is answered as for an
-  -- unknown identity, ERR_NOT_FOUND, so the answer does not disclose that the identity exists (ADR-016 point 3; v0.26.3, DEC-370).
-  -- The rule code and its wrap stay until revision v0.26.7 recodes them (T-GOD02-04b review round 3, H-2)
+  -- unknown or retired identity, ERR_NOT_FOUND, so the answer does not disclose that the identity exists (ADR-016 point 3; v0.26.3,
+  -- DEC-370): the code is in the message only, which errors.ts drops for a not-found answer (revision v0.26.7, reading 6)
   if p_actor is distinct from s.answerable_user_id and not is_org_admin(p_actor) then
-    if not god_set_aside('core:not_owner', 'service_identities', p_identity) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+    raise exception 'ERR_NOT_FOUND: [god:not_direction_maker] Only the organization owner, or the person who answers for the identity, makes its direction tokens.' using errcode = 'P0002';
   end if;
   if s.unattended then
-    raise exception 'ERR_UNPROCESSABLE: this identity runs unattended; no person directs its sessions' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [god:identity_unattended] An agent or service identity that runs unattended takes no direction token: no person directs its sessions.' using errcode = 'P0001';
   end if;
   if p_session_id is null or p_session_id !~ '^[A-Za-z0-9._:-]{1,200}$' then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: name the session: 1 to 200 letters, digits, dots, colons, underscores or hyphens' using errcode = 'P0001';
@@ -1851,7 +1888,7 @@ begin
   if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   -- the digest as the holder saw it, for every kind: the installation's that of the act's inputs, a job route's its path's (M1)
   if p_subject_sha256 is distinct from v_sha then
-    raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
+    raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Read it again.' using errcode = 'P0001';
   end if;
   -- directed or unattended (REQ-GOD-09): decided by facts the agent cannot set
   select kind into v_kind from users where id = p_actor;
@@ -1893,7 +1930,7 @@ begin
     v_sha := god_act_subject_sha256(p_subject_kind, p_subject_id, v_input);
     if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
     if v_sha is distinct from p_subject_sha256 then
-      raise exception 'ERR_STALE: the subject fingerprint does not match the record as it is now; read it again' using errcode = 'P0001';
+      raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Read it again.' using errcode = 'P0001';
     end if;
   end if;
   v_statement := god_statement(p_actor, p_operation, v_codes, p_subject_kind, p_subject_id, v_sha, v_args, t.person, v_unattended, v_input);
@@ -1934,11 +1971,12 @@ begin
   select * into a from god_acts where id = p_act for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
   v_approver := coalesce(a.directing_user_id, a.holder);
+  -- not the act's holder, approver or S: nothing disclosed (DEC-160), the code in the message only (revision v0.26.7, DEC-399)
   if p_actor is null or (p_actor is distinct from v_approver and p_actor is distinct from a.holder and not is_org_admin(p_actor)) then
-    raise exception 'ERR_NOT_FOUND' using errcode = 'P0002';   -- not the act's holder, approver or S: nothing disclosed (DEC-160)
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
   end if;
   if a.state <> 'proposed' then
-    raise exception 'ERR_CONFLICT: this GOD act is %; only a proposed act is approved', a.state using errcode = 'P0001';
+    raise exception 'ERR_CONFLICT: [god:act_not_proposed] Only a proposed GOD act is approved or cancelled. Detail: this GOD act is %; only a proposed act is approved', a.state using errcode = 'P0001';
   end if;
   if p_actor is distinct from v_approver or not is_admitted(p_actor) then
     raise exception 'ERR_FORBIDDEN: [god:statement_not_approved] A GOD act runs only once its approver approves the statement of the risks, naming that statement''s fingerprint. Its approver approves it, signed in themselves.' using errcode = 'P0001';
@@ -1989,11 +2027,16 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
   perform 1 from service_identities where user_id = p_user for share;         -- waits for a retirement in flight
+  -- a user that does not exist is a fact; a person's grant with a statement and a retired identity are its own refusals, with god:
+  -- codes never set aside (revision v0.26.7, DEC-399; DEC-385 S1)
+  if not exists (select 1 from users where id = p_user) then
+    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist: the standing statement goes with a grant to an agent or service identity' using errcode = 'P0001';
+  end if;
   if not exists (select 1 from users where id = p_user and kind = 'service') then
-    raise exception 'ERR_UNPROCESSABLE: the standing statement goes with a grant to an agent or service identity; a person is granted GOD without it' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [god:statement_not_for_person] A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity. Detail: the standing statement goes with a grant to an agent or service identity; a person is granted GOD without it' using errcode = 'P0001';
   end if;
   if exists (select 1 from service_identities where user_id = p_user and retired_at is not null) then
-    raise exception 'ERR_UNPROCESSABLE: this service identity is retired' using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [god:identity_retired] This agent or service identity is retired: it is not granted GOD, and no direction token is made for it. Detail: this service identity is retired' using errcode = 'P0001';
   end if;
   if v_statement is null then
     raise exception 'ERR_UNPROCESSABLE: [god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.' using errcode = 'P0001';
@@ -2009,6 +2052,96 @@ begin
                                  'standing_statement_sha256', encode(sha256(convert_to(v_statement, 'UTF8')), 'hex'));
   end if;
   return log_and_return(p_request_id, 'grant_god', p_actor, v_resp);
+end $function$;
+
+-- grant_god, a person's grant (0147, as the snapshot holds it): a user that does not exist is a fact, one not admitted its own
+-- refusal, with a god: code never set aside (revision v0.26.7, DEC-399)
+CREATE OR REPLACE FUNCTION public.grant_god(p_user uuid, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_id uuid;
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'grant_god', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_org_admin(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));           -- the GOD record's lock before any write (ADR-016 point 2)
+  perform 1 from users where id = p_user for share;                            -- waits for an admission end in flight (0135)
+  if exists (select 1 from users where id = p_user and kind = 'service') then
+    raise exception 'ERR_UNPROCESSABLE: [god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from users where id = p_user) then
+    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist: holder must be an admitted human user' using errcode = 'P0001';
+  end if;
+  if not is_admitted(p_user) then
+    raise exception 'ERR_UNPROCESSABLE: [god:holder_not_admitted] Only an admitted person is granted GOD. Detail: holder must be an admitted human user' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from god_holders where user_id = p_user and effective_to is null) then
+    v_resp := jsonb_build_object('status', 'unchanged', 'user_id', p_user);
+  else
+    insert into god_holders (user_id, granted_by) values (p_user, p_actor) returning id into v_id;
+    perform god_holding_entry('grant', 'grant_god', p_user, p_actor, p_actor, 'god_holders', v_id);
+    v_resp := jsonb_build_object('status', 'granted', 'user_id', p_user, 'holder_id', v_id);
+  end if;
+  return log_and_return(p_request_id, 'grant_god', p_actor, v_resp);
+end $function$;
+
+-- cancel_god_act (0148, as the snapshot holds it): an act that does not exist is a fact; one the actor neither holds nor directs is
+-- answered not found as before, and an act no longer proposed is refused, each with a god: code never set aside (revision
+-- v0.26.7, DEC-399)
+CREATE OR REPLACE FUNCTION public.cancel_god_act(p_act uuid, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; a god_acts;
+begin
+  perform set_config('cyberos.god_act_fn', 'cancel_god_act', true);   -- the act function of this transaction (N6, P3)
+  v_resp := replay(p_request_id, 'cancel_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
+  select * into a from god_acts where id = p_act for update;
+  if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if p_actor is null or (p_actor is distinct from a.holder and p_actor is distinct from a.directing_user_id) then
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder and the person directing it cancel the act.' using errcode = 'P0002';
+  end if;
+  if a.state <> 'proposed' then
+    raise exception 'ERR_CONFLICT: [god:act_not_proposed] Only a proposed GOD act is approved or cancelled. Detail: this GOD act is %; only a proposed act is cancelled', a.state using errcode = 'P0001';
+  end if;
+  update god_acts set state = 'cancelled', decided_at = now() where id = p_act;
+  return god_act_fn_done(god_log_and_return(p_request_id, 'cancel_god_act', p_actor, jsonb_build_object('status', 'cancelled', 'act_id', p_act, 'state', 'cancelled')));
+end $function$;
+
+-- god_act_view (0148, as the snapshot holds it): an act that does not exist is a fact; one the actor neither holds, approves nor is
+-- S for is answered not found as before, with a god: code never set aside (revision v0.26.7, DEC-399)
+CREATE OR REPLACE FUNCTION public.god_act_view(p_act uuid, p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare a god_acts; v_approver uuid; v_seq bigint;
+begin
+  select * into a from god_acts where id = p_act;
+  if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  v_approver := case when a.unattended then a.approved_by else coalesce(a.directing_user_id, a.holder) end;
+  if p_actor is null or (p_actor is distinct from a.holder and p_actor is distinct from v_approver and not is_org_admin(p_actor)) then
+    raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+  end if;
+  select g.seq into v_seq from god_record g where g.entry_kind = 'act' and g.act_id = a.id;
+  return jsonb_build_object('act_id', a.id, 'state', a.state, 'operation', a.operation, 'rule_codes', to_jsonb(a.rule_codes),
+    'subject_kind', a.subject_kind, 'subject_id', a.subject_id, 'subject_sha256', a.subject_sha256,
+    'statement', a.statement, 'statement_sha256', a.statement_sha256,
+    'holder_id', a.holder, 'holder', god_actor_name(a.holder), 'holder_kind', (select kind from users where id = a.holder),
+    'approver_id', v_approver, 'approver', god_actor_name(v_approver), 'directed', a.directing_user_id is not null,
+    'session_id', a.session_id, 'unattended', a.unattended, 'approved_by', a.approved_by,
+    'created_at', a.created_at, 'decided_at', a.decided_at, 'entry_seq', v_seq,
+    -- each a boolean, never null: an act with no directing person or no approver yet answers false (review round 6, L2)
+    'can_approve', coalesce(a.state = 'proposed' and p_actor = v_approver and is_admitted(p_actor), false),
+    'can_cancel', coalesce(a.state = 'proposed' and (p_actor = a.holder or p_actor = a.directing_user_id), false));
 end $function$;
 
 -- god_acts_guard

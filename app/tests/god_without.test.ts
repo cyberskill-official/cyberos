@@ -122,7 +122,7 @@ describe("create_project on the installation (DEC-385 S2)", () => {
       const args = JSON.stringify({ p_name: "No digest", p_approver: approverP });
       for (const digest of [null, "0".repeat(64)])
         expect(await refused(() => rpc("propose_god_act", ["create_project", JSON.stringify(["core:not_owner"]), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest,
-          args, null, null, holder, rid()]))).toMatch(/^ERR_STALE: the subject fingerprint does not match/);
+          args, null, null, holder, rid()]))).toMatch(/^ERR_STALE: \[god:subject_stale\] The subject fingerprint does not match/);
       expect((await q(`select 1 from god_acts where operation = 'create_project' and args->>'p_name' = 'No digest'`)).length).toBe(0);
     });
   });

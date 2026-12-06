@@ -96,7 +96,8 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     // the digest is the exact input's: another approver's digest names another act, refused 412 for these arguments
     const other = await inst(`?operation=create_project&args=${encodeURIComponent(JSON.stringify({ ...args, p_name: "Another" }))}`);
     expect(other.body.subject_sha256).not.toBe(d.body.subject_sha256);
-    expect((await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: other.body.subject_sha256, args })).status).toBe(412);
+    expect(await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: other.body.subject_sha256, args }))
+      .toMatchObject({ status: 412, body: { reason: "subject_stale" } });   // a god: code never set aside (revision v0.26.7)
     const pi = await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: d.body.subject_sha256, args });
     expect(pi).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "installation" } });
     expect(pi.body.statement).toContain("the installation");
@@ -122,12 +123,19 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     as(U.stephen);
     const p = await propose({ operation: "set_notice_setting", subjectKind: "users", subjectId: U.stephen, subjectSha256: await digestOf("users", U.stephen), args: { p_on: false } });
     as(U.outsider);
-    expect((await view(p.body.act_id)).status).toBe(404);
-    expect((await approve(p.body.act_id, p.body.statement_sha256)).status).toBe(404);
-    expect((await cancel(p.body.act_id)).status).toBe(404);
+    // the same answer as for no act at all: its code, god:not_act_party, is in the raise's message only (revision v0.26.7)
+    const none = randomUUID();
+    for (const [mine, missing] of [[await view(p.body.act_id), await view(none)], [await approve(p.body.act_id, p.body.statement_sha256), await approve(none, p.body.statement_sha256)],
+      [await cancel(p.body.act_id), await cancel(none)]]) {
+      expect(mine.status).toBe(404);
+      expect(mine.body).toEqual(missing.body);
+    }
     expect(await res(subjectRoute(get(`/api/v1/god/subjects/users/${U.demo}`), ctx({ kind: "users", id: U.demo })))).toMatchObject({ status: 403, body: { reason: "not_god_holder" } });
     as(U.stephen);
     expect(await cancel(p.body.act_id)).toMatchObject({ status: 200, body: { status: "cancelled" } });
+    // a cancelled act is neither approved nor cancelled again: 409 act_not_proposed, a god: code never set aside (revision v0.26.7)
+    expect(await cancel(p.body.act_id)).toMatchObject({ status: 409, body: { reason: "act_not_proposed" } });
+    expect(await approve(p.body.act_id, p.body.statement_sha256)).toMatchObject({ status: 409, body: { reason: "act_not_proposed" } });
     expect(await cancel(p.body.act_id)).toMatchObject({ status: 409 });
   });
   it("refusals at proposal: 403 not_god_holder, 403 with a never-set-aside code, 412 for an old digest, 422 for an undeclared code", async () => {
@@ -185,12 +193,20 @@ describe("an agent's acts through the routes (AC-GOD-04)", () => {
     expect(p).toMatchObject({ status: 200, body: { status: "applied", state: "applied", approved_by: U.stephen, result: { status: "probed", actor: unattended.id } } });
     as(U.stephen);
   });
-  it("direction tokens: 403 for an agent's credential, 404 for no such identity, 422 for an unattended one or a past expiry", async () => {
+  it("direction tokens: 403 for an agent's credential, 404 for no such identity and for a person neither answering for it nor S, 422 for an unattended one or a past expiry", async () => {
+    // the reasons are god: codes never set aside (revision v0.26.7, DEC-399): direction_not_admitted in place of core:not_admitted
     as(null);
-    expect(await makeToken({ identityId: directed.id, sessionId: "s" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
+    expect(await makeToken({ identityId: directed.id, sessionId: "s" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "direction_not_admitted" } });
+    // an admitted person who neither answers for the identity nor is S gets the unknown identity's answer, nothing disclosed (DEC-370)
+    as(U.outsider);
+    const notMaker = await makeToken({ identityId: directed.id, sessionId: "s" });
+    const unknown = await makeToken({ identityId: randomUUID(), sessionId: "s" });
+    expect(notMaker.status).toBe(404);
+    expect(notMaker.body).toEqual(unknown.body);
+    expect(JSON.stringify(notMaker.body)).not.toMatch(/not_direction_maker|not_owner|answers for/);
     as(U.demo);
     expect((await makeToken({ identityId: randomUUID(), sessionId: "s" })).status).toBe(404);
-    expect((await makeToken({ identityId: unattended.id, sessionId: "s" })).status).toBe(422);
+    expect(await makeToken({ identityId: unattended.id, sessionId: "s" })).toMatchObject({ status: 422, body: { reason: "identity_unattended" } });
     expect((await makeToken({ identityId: directed.id, sessionId: "s", expiresAt: new Date(Date.now() - 1000).toISOString() })).status).toBe(422);
     expect((await makeToken({ identityId: directed.id, sessionId: "s", expiresAt: "soon" })).status).toBe(422);
     as(U.stephen);

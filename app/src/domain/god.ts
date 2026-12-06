@@ -137,6 +137,30 @@ export const GOD_CODES = {
     // the use made while another act function's flag is set: the act itself may be usable (review round 9, A-L4)
     also: [{ sentence: "This GOD act cannot be used here: it is used inside another GOD act's work.",
       clears: "Nobody at the screen: the code that calls the act calls it outside another GOD act's work." }] },
+  // revision v0.26.7 (DEC-399; T-GOD02-04b, migration god_core_guards): the refusals the act functions, grant_god, revoke_god,
+  // god_subject_digest and create_direction_token raise themselves that no existing sentence states, each never set aside
+  // (GOD_NEVER_SET_ASIDE). not_act_party and not_direction_maker are answered not found, so the caller is told only that; the code
+  // is named here and in the raise's message, which errors.ts drops for a not-found answer (REQ-GOD-11).
+  not_act_party: { sentence: "Only a GOD act's holder, its approver and the organization owner see the act.",
+    clears: "The act's holder or its approver, signed in.",
+    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act.",
+      clears: "The act's holder or the person directing it, signed in." }] },
+  act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
+    clears: "The holder proposes the act again." },
+  subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
+    clears: "The holder reads the record again and proposes the act with its fingerprint as it is now." },
+  holder_not_admitted: { sentence: "Only an admitted person is granted GOD.",
+    clears: "The organization owner admits the person first." },
+  statement_not_for_person: { sentence: "A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity.",
+    clears: "The organization owner grants it to the person without a standing statement." },
+  identity_retired: { sentence: "This agent or service identity is retired: it is not granted GOD, and no direction token is made for it.",
+    clears: "Nobody: a retired identity is never used again; register a new one." },
+  direction_not_admitted: { sentence: "Only an admitted person makes a direction token.",
+    clears: "The organization owner admits the person; an agent or service identity never makes one." },
+  not_direction_maker: { sentence: "Only the organization owner, or the person who answers for the identity, makes its direction tokens.",
+    clears: "The person who answers for the identity, or the organization owner, signed in." },
+  identity_unattended: { sentence: "An agent or service identity that runs unattended takes no direction token: no person directs its sessions.",
+    clears: "Nobody: its acts apply at once under its standing statement." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -146,10 +170,22 @@ export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && 
  *  stay apart; the override rules keep their identifiers as recorded (C-10 and the others), which the carried entries name. */
 export const godCode = (c: GodCode) => `god:${c}` as const;
 
+/** The functions of the act path (REQ-GOD-05, REQ-GOD-11, AC-89; revision v0.26.7, DEC-399): they call god_set_aside not at all,
+ *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
+ *  its own proposal, approval or use. A refusal an operation returns through god_run_operation stays the operation's, and
+ *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
+export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "god_apply_act",
+  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token"] as const;
+
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
- *  skips the statement of the risks, and the GOD record is append-only. Qualified, so team:not_owner and module:not_owner, which a
- *  GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a). */
-export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"] as const satisfies readonly ReturnType<typeof godCode>[];
+ *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
+ *  act path's functions (GOD_ACT_PATH_FUNCTIONS) raise themselves, wherever else it is raised. Qualified, so team:not_owner and
+ *  module:not_owner, which a GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a;
+ *  migration god_core_guards). credential_expired, the credential lookup's, is raised by none of those functions. */
+export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only",
+  "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
+  "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
+  "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The raises declared not a rule (REQ-GOD-05; revision v0.26.5, DEC-385 S1 and S3; T-GOD02-04a), each with its own code: a
  *  record that does not exist, an input of the wrong shape and the internal invariants. One code per kind, qualified by the module
@@ -697,10 +733,6 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  GOD). Equal to the database's god_owner_record_kinds() (tests/god_acts.test.ts). */
 export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
 export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
-/** Who makes a direction token (review round 1, M4): the person who answers for the identity, or S. DEC-370 B5 settles who makes
- *  a token; revision v0.26.3 (DEC-370) settles that anyone else is answered ERR_NOT_FOUND, as for an unknown identity, so the
- *  answer does not disclose that the identity exists (create_direction_token, migration god_core_guards). */
-export const DIRECTION_TOKEN_MAKER_TEXT = "the owner, or the person who answers for the identity, makes its direction tokens.";
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 

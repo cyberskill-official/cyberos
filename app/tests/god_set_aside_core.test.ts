@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { open, seed, withRollback, asRole, U, type Db } from "./db";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GOD_CORE_CODES, GOD_OPERATIONS, godRuleCodes } from "@/domain/god";
+import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_OPERATIONS, godRuleCodes } from "@/domain/god";
 
 let db: Db;
 let project: string;
@@ -259,6 +259,63 @@ describe("who is S is never set aside: set_first_owner_email's closed step and u
   });
 });
 
+describe("the act path's own refusals are never set aside: a fixture act naming their codes, or every code, lets none through (revision v0.26.7, DEC-399)", () => {
+  // an act naming every rule code a GOD act names and every code never set aside, on the refusal's own subject
+  const every = () => [...Object.keys(godRuleCodes()), ...GOD_NEVER_SET_ASIDE];
+  const token = (identity: string, actor: string) =>
+    q(`select create_direction_token($1, 's-04b', now() + interval '1 hour', $2, $3, $4)`, [identity, "d".repeat(64), actor, randomUUID()]);
+  it("create_direction_token: core:not_admitted and core:not_owner, which it raised before, and its god: codes let no one through", async () => {
+    const admitted = /^ERR_FORBIDDEN: \[god:direction_not_admitted\] Only an admitted person makes a direction token\.$/;
+    const notMaker = /^ERR_NOT_FOUND: \[god:not_direction_maker\]/;
+    for (const codes of [["core:not_admitted", "core:not_owner"], ["god:direction_not_admitted", "god:not_direction_maker"], every()]) {
+      await withRollback(db, async () => {
+        const i = await identity();
+        await applyingAct(codes, "service_identities", i);
+        await expect(token(i, U.pending)).rejects.toThrow(admitted);
+      });
+      await withRollback(db, async () => {
+        const i = await identity();
+        await applyingAct(codes, "service_identities", i);
+        await expect(token(i, U.demo)).rejects.toThrow(notMaker);   // neither the answerable person nor S: not found, inside any act
+      });
+    }
+    // and its maker still makes one (the identity answers to S here)
+    await withRollback(db, async () => { const i = await identity(); expect((await one<{ r: { status: string } }>(`select create_direction_token($1, 's-04b', now() + interval '1 hour', $2, $3, $4) as r`, [i, "e".repeat(64), U.stephen, randomUUID()])).r.status).toBe("created"); });
+  });
+  it("grant_god: a person not admitted is not granted GOD inside an act naming every code on that person", async () => {
+    await run(async () => {
+      await expect(q(`select grant_god($1, $2, $3)`, [U.pending, U.stephen, randomUUID()])).rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:holder_not_admitted\] Only an admitted person is granted GOD\. Detail: holder must be an admitted human user$/);
+    }, [every(), "users", U.pending]);
+    await run(async () => {
+      await expect(q(`select grant_god($1, 'a standing statement', $2, $3)`, [U.demo, U.stephen, randomUUID()])).rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:statement_not_for_person\]/);
+    }, [every(), "users", U.demo]);
+  });
+  it("cancel_god_act and approve_god_act: an act no longer proposed is refused inside an act naming every code on it", async () => {
+    await withRollback(db, async () => {
+      const done = randomUUID();
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                 state, approved_by, request_id, decided_at)
+               values ($1, $2, 'owner:fixture', 'gate2_accept', '{C-26}', 'submissions', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'cancelled', null, $5, now())`,
+        [done, U.stephen, randomUUID(), "0".repeat(64), randomUUID()]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      await applyingAct(every(), "god_acts", done);
+      const conflict = /^ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is cancelled/;
+      await db.exec("savepoint a");   // the transaction kept usable for the approval's attempt
+      await expect(q(`select cancel_god_act($1, $2, $3)`, [done, U.stephen, randomUUID()])).rejects.toThrow(conflict);
+      await db.exec("rollback to savepoint a");
+      await expect(q(`select approve_god_act($1, encode(sha256('s'::bytea), 'hex'), $2, $3)`, [done, U.stephen, randomUUID()]))
+        .rejects.toThrow(/^ERR_CONFLICT: \[god:act_not_proposed\] Only a proposed GOD act is approved or cancelled\. Detail: this GOD act is cancelled/);
+    });
+  });
+  it("god_set_aside answers no for every code never set aside, even when the applying act names it on the subject asked", async () => {
+    await run(async () => {
+      for (const c of GOD_NEVER_SET_ASIDE) expect((await one<{ y: boolean }>(`select god_set_aside($1, 'users', $2::text) as y`, [c, U.demo])).y, c).toBe(false);
+      expect((await one<{ y: boolean }>(`select god_set_aside('C-26', 'users', $1::text) as y`, [U.demo])).y).toBe(true);
+    }, [every(), "users", U.demo]);
+  });
+});
+
 describe("review round 2: the rule codes of set_member_keys, remove_provider_key and god_run_started_by, and every wrap's subject", () => {
   it("core:member_keys_cloud_only (set_member_keys): a member-keys decision for a workstation profile", async () => {
     const p = await workstationProfile(true);
@@ -350,9 +407,13 @@ describe("the module switch is set aside by an act naming module:module_off, ask
       await q(`grant truncate on public."${leaf}" to service_role`);
       const before = await count();
       await q("savepoint tr");
-      await q("set local role service_role");
-      const err = await q(`truncate public."${leaf}"`).then(() => null, (e: Error) => e);
-      await q("rollback to savepoint tr");
+      // as the route's role, through the one helper (privileges.test.ts, F-09); the savepoint's rollback inside it leaves the
+      // transaction usable, so the helper's reset runs
+      const err = await asRole(db, "service_role", async () => {
+        const e = await q(`truncate public."${leaf}"`).then(() => null, (x: Error) => x);
+        await q("rollback to savepoint tr");
+        return e;
+      });
       expect(err?.message, leaf).toMatch(OFF);
       expect(await count()).toBe(before);
     }, [["module:module_off"], leaf, randomUUID()]);

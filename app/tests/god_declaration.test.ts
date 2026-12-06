@@ -14,7 +14,7 @@ import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_ENTRY_KINDS, GOD_HOLDER_KINDS, GOD_HOLDING_STATES,
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
-  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND,
+  GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { readdirSync, statSync } from "node:fs";
@@ -131,9 +131,10 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect([...GOD_HOLDER_KINDS]).toEqual(["person", "service"]);
     expect(await checkValues("god_record_holder_kind_check")).toEqual([...GOD_HOLDER_KINDS].sort());
   });
-  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), each with its plain sentence and who clears it", () => {
-    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_usable", "credential_expired", "direction_missing", "god_record_append_only", "not_god_holder",
-      "not_owner", "standing_statement_missing", "statement_not_approved", "statement_stale"]);
+  it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2) and the act path's own (revision v0.26.7), each with its plain sentence and who clears it", () => {
+    expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_missing", "direction_not_admitted",
+      "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "not_act_party", "not_direction_maker", "not_god_holder",
+      "not_owner", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
@@ -191,9 +192,15 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     for (const r of reasons) expect(isGodCoreCode(r) || Object.hasOwn(GOD_NOT_A_RULE_CODES, `core:${r}`), r).toBe(true);
     expect(isGodCoreCode("not_god_holder")).toBe(false);
   });
-  it("the codes never set aside are U-60 A's two and the record's own, qualified as god: codes (review round 1, M2)", () => {
-    expect([...GOD_NEVER_SET_ASIDE].sort()).toEqual(["god:god_record_append_only", "god:not_owner", "god:statement_not_approved"]);
+  it("the codes never set aside are U-60 A's two, the record's own and, with revision v0.26.7, every code the act path raises itself, qualified as god: codes (review round 1, M2; DEC-399)", () => {
+    expect(GOD_NEVER_SET_ASIDE.slice(0, 3)).toEqual(["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"]);
     for (const c of GOD_NEVER_SET_ASIDE) expect(isGodCode(c.slice(4)) && c === godCode(c.slice(4) as GodCode), c).toBe(true);
+    expect(new Set(GOD_NEVER_SET_ASIDE).size).toBe(GOD_NEVER_SET_ASIDE.length);
+    // every GOD code but the credential lookup's, which no act path function raises (resolve_service_credential, identities.ts)
+    expect(Object.keys(GOD_CODES).filter((c) => !(GOD_NEVER_SET_ASIDE as readonly string[]).includes(`god:${c}`))).toEqual(["credential_expired"]);
+    // god_set_aside's list is this one: the codes it names as never set aside, read from its body in the snapshot
+    const body = /^CREATE OR REPLACE FUNCTION public\.god_set_aside\(p_code text, p_kind text, p_id text\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
+    expect([...body.matchAll(/'(god:[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...GOD_NEVER_SET_ASIDE].sort());
   });
   it("no team or module code collides with them: team:not_owner and module:not_owner are rule codes a GOD act may set aside", () => {
     const keys = Object.keys(godRuleCodes());
@@ -368,7 +375,7 @@ describe("god_set_aside: yes only for the act applying in this transaction (REQ-
     await db.exec("begin");
     try {
       const subject = randomUUID(); const act = randomUUID();
-      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing"];
+      const codes = ["C-26", "core:maintenance", "god:not_owner", "core:record_missing", ...GOD_NEVER_SET_ASIDE.filter((c) => c !== "god:not_owner")];
       await db.query(`select set_config('cyberos.core_write', 'restore', true)`);
       await db.query(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
                  state, applying_txid, approved_by, request_id)
@@ -391,6 +398,46 @@ describe("god_set_aside: yes only for the act applying in this transaction (REQ-
       await db.query(`select set_config('cyberos.god_act', '', true)`);
       expect(await ask("C-26")).toBe(false);
     } finally { await db.exec("rollback"); }
+  });
+});
+
+describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-11, AC-89; revision v0.26.7, DEC-399; T-GOD02-04b)", () => {
+  const bodies = (fn: string) => routines(snapshot).filter((r) => r.fn === fn).map((r) => r.text.replace(/--.*$/gm, ""));
+  // god_run_operation passes on a refusal its operation returned: the operation's own, sorted with it (T-GOD02-04c)
+  const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_CONFLICT: the operation % refused: %; nothing changed"];
+  it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
+    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_view", "god_apply_act",
+      "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_god", "use_god_act"]);
+    for (const fn of GOD_ACT_PATH_FUNCTIONS) {
+      expect(bodies(fn).length, fn).toBeGreaterThan(0);
+      for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
+    }
+    expect(bodies("grant_god")).toHaveLength(2);   // both overloads
+  });
+  it("every refusal they raise themselves carries a god: code never set aside, or a code declared not a rule; none a settable rule code", () => {
+    const raised = new Set<string>();
+    const problems: string[] = [];
+    for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
+      if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;
+      const code = /^ERR_[A-Z_]+: \[([a-z]+:[a-z_]+)\] /.exec(r)?.[1];
+      if (code === undefined) { problems.push(`${fn}: no code: ${r.slice(0, 80)}`); continue; }
+      raised.add(code);
+      if (!(GOD_NEVER_SET_ASIDE as readonly string[]).includes(code) && !Object.hasOwn(GOD_NOT_A_RULE_CODES, code)) problems.push(`${fn}: ${code}`);
+    }
+    expect(problems).toEqual([]);
+    // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
+    // godActs.ts raises (approveGodAct)
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale"]);
+    // create_direction_token's two codes before revision v0.26.7 are raised by none of them
+    expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
+  });
+  it("the refusals answered not found name their code in the message only: errors.ts answers them as an unknown record (REQ-GOD-11; DEC-370)", () => {
+    for (const c of ["not_act_party", "not_direction_maker", "identity_retired"] as const) {
+      const e = fromPostgres({ message: `ERR_NOT_FOUND: [god:${c}] ${GOD_CODES[c].sentence}` }) as DomainError;
+      const unknown = fromPostgres({ message: "ERR_NOT_FOUND: [core:record_missing] The record named does not exist." }) as DomainError;
+      expect([e.code, e.reason, e.message], c).toEqual([unknown.code, unknown.reason, unknown.message]);
+      expect(e.reason, c).toBeUndefined();
+    }
   });
 });
 
@@ -481,9 +528,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "rotate_service_credential#1": "service_credentials",
       "rotate_service_credential#2": "service_credentials",
       "rotate_service_credential#3": "service_credentials",
-      "create_direction_token#1": "god_direction_tokens",
+      "create_direction_token#1": "service_identities",   // the identity named does not exist (revision v0.26.7, split from its retirement)
       "create_direction_token#2": "god_direction_tokens",
       "create_direction_token#3": "god_direction_tokens",
+      "create_direction_token#4": "god_direction_tokens",
       "set_first_owner_email#1": "installation_settings",
       "record_mail_verification#1": "installation_settings",
       "set_maintenance#1": "maintenance_windows",
@@ -546,7 +594,11 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#13": "god_acts",
       "propose_god_act#14": "god_acts",
       "approve_god_act#1": "god_acts",
-      "grant_god#1": "god_holders",
+      "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
+      "god_act_view#1": "god_acts",                       // and from who may see it
+      "grant_god#1": "users",                             // a person's grant (the first overload): the user does not exist
+      "grant_god#2": "users",                             // a grant with the standing statement: the user does not exist
+      "grant_god#3": "god_holders",
       "god_acts_guard#1": "god_acts",
       "god_acts_guard#2": "god_acts",
       "god_acts_guard#3": "god_acts",
