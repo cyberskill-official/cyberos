@@ -96,7 +96,9 @@ async function main(argv: string[]): Promise<number> {
     const r = await queueAct(server, cfg.request, randomUUID(), sessionId && token ? { token, sessionId } : undefined);
     log(r.status === "applied" ? `GOD act ${r.act_id} applied: job ${r.result?.job_id ?? "none"} ${r.result?.status ?? ""}`.trim()
       : `GOD act ${r.act_id} proposed; it waits for the approval of the person directing this session (statement ${r.statement_sha256})`);
-    if (r.ruleCodes.includes(QUEUE_UNATTESTED_CODE)) log("the job needs an attested workstation, and no attestation covers this identity: no connector claims it, so it waits unclaimed and expires");
+    if (r.ruleCodes.includes(QUEUE_UNATTESTED_CODE)) {
+      log(`${r.status === "applied" ? "" : "When the act is applied: "}The job needs an attested workstation. No attestation covers this identity. No connector claims the job. It waits, then expires.`);
+    }
     return 0;
   }
   const runtimeToken = () => (cfg.runtime.kind === "lmstudio" ? store.get(runtimeAccount(cfg.runtime.origin)) : Promise.resolve(null));

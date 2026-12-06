@@ -298,27 +298,56 @@ describe("create_inference_request refuses an identity a local job that needs an
 });
 
 describe("queue_inference refuses a holder that is not an agent or service identity (Q-C, Stephen's decision)", () => {
-  it("a person GOD holder who is a member is refused [god:queue_holder_not_identity]; no job is queued and none carries the act's id", async () => {
+  it("a person GOD holder who is a member is refused [god:queue_holder_not_identity] at proposal; no act is written and no job is queued", async () => {
     await rpc("grant_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
     try {
       const conv = await conversation();
       const args = queueArgs(local);
       const { subject_sha256 } = await rpc("god_subject_digest", { p_kind: "conversations", p_id: conv, p_actor: U.demo, p_operation: "queue_inference", p_args: JSON.stringify(args) });
-      const a = await rpc("propose_god_act", { p_operation: "queue_inference", p_rule_codes: JSON.stringify(["sdd:ai_paused"]), p_subject_kind: "conversations",
-        p_subject_id: conv, p_subject_sha256: subject_sha256, p_args: JSON.stringify(args), p_direction_token_sha256: null, p_session_id: null, p_actor: U.demo, p_request_id: rid() });
-      expect(a.status).toBe("proposed");
-      await expect(rpc("approve_god_act", { p_act: a.act_id, p_statement_sha256: a.statement_sha256, p_actor: U.demo, p_request_id: rid() }))
+      await expect(rpc("propose_god_act", { p_operation: "queue_inference", p_rule_codes: JSON.stringify(["sdd:ai_paused"]), p_subject_kind: "conversations",
+        p_subject_id: conv, p_subject_sha256: subject_sha256, p_args: JSON.stringify(args), p_direction_token_sha256: null, p_session_id: null, p_actor: U.demo, p_request_id: rid() }))
         .rejects.toThrow(/^ERR_FORBIDDEN: \[god:queue_holder_not_identity\] Only an agent or service identity queues an AI job by a GOD act\./);
-      expect(await q(`select id from inference_jobs where conversation_id = $1 or queue_act_id = $2`, [conv, a.act_id])).toEqual([]);
+      expect(await q(`select id from god_acts where holder = $1 and operation = 'queue_inference'`, [U.demo])).toEqual([]);
+      expect(await q(`select id from inference_jobs where conversation_id = $1`, [conv])).toEqual([]);
     } finally {
       await rpc("revoke_god", { p_user: U.demo, p_actor: U.stephen, p_request_id: rid() });
     }
+  });
+  it("queue_inference itself also refuses a person, inside an applying act that names its conversation (the second check)", async () => {
+    const conv = await conversation();
+    await state.db!.exec("begin");
+    try {
+      const a = randomUUID();
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                 state, applying_txid, approved_by, request_id)
+               values ($1, $2, 'owner:fixture', 'queue_inference', '{C-06-membership}', 'conversations', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $5)`,
+        [a, U.demo, conv, "0".repeat(64), rid()]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      await q(`select set_config('cyberos.god_act', $1, true)`, [a]);
+      await expect(rpc("queue_inference", { p_conversation: conv, ...queueArgs(local), p_actor: U.demo, p_request_id: rid() }))
+        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:queue_holder_not_identity\]/);
+    } finally { await state.db!.exec("rollback"); }
   });
   it("control: the identity's same act is applied and its job carries the act's id", async () => {
     const conv = await conversation();
     const r = await queue(unattended, conv, local);
     expect(r.body).toMatchObject({ status: "applied", result: { status: "queued" } });
     expect((await job(r.body.result.job_id)).queue_act_id).toBe(r.body.act_id);
+  });
+});
+
+describe("expire_jobs: each lapsed claim takes one branch (rest review round 2, L-2)", () => {
+  it("a lapsed claim with a queuing act and no identity is requeued, never given lease_lapsed_used_act; an identity's ends expired (control)", async () => {
+    const lapse = async (identity: string | null) => {
+      const jobId = (await queue(unattended, await conversation(), local)).body.result.job_id as string;
+      await q(`update inference_jobs set status = 'claimed', identity_id = $2, lease_until = now() - interval '1 second', claim_id = gen_random_uuid() where id = $1`, [jobId, identity]);
+      await rpc("expire_jobs", {});
+      const j = await job(jobId);
+      return { status: j.status as string, event: (j.availability as Array<{ event: string }>).at(-1)?.event };
+    };
+    expect(await lapse(null)).toEqual({ status: "queued", event: "lease_lapsed" });
+    expect(await lapse(unattended.id)).toEqual({ status: "expired", event: "lease_lapsed_used_act" });
   });
 });
 
@@ -349,10 +378,14 @@ describe("one rule decides that a job needs an attested workstation (REQ-AI-14; 
   it("job_required_tier is profile_required_tier; the digest's needs_attestation and create_inference_request's refusal agree", async () => {
     const untiered = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('local-no-tier', 'ollama', 'local', 'm', true) returning id`))[0].id;
     await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, untiered, U.stephen]);
-    const cases: Array<[string, string, boolean]> = [[local, "T1", false], [attested, "T2", true], [untiered, "T2", true], [cloud, "T2", false]];
+    const odd = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('local-odd-tier', 'ollama', 'local', 'm', true, 'T9') returning id`))[0].id;
+    await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, odd, U.stephen]);
+    const cases: Array<[string, string, boolean]> = [[local, "T1", false], [attested, "T2", true], [untiered, "T2", true], [odd, "T9", true], [cloud, "T2", false]];
     for (const [profile, tier, needs] of cases) {
-      const [{ t, n }] = await q<{ t: string; n: boolean }>(`select profile_required_tier($1) as t, profile_needs_attestation($1) as n`, [profile]);
+      const [{ t, n, u }] = await q<{ t: string; n: boolean; u: boolean }>(
+        `select profile_required_tier($1) as t, profile_needs_attestation($1) as n, identity_job_unattested($1) as u`, [profile]);
       expect(t).toBe(tier);
+      expect(u).toBe(needs);                                                   // the one rule the claim, the refusal and the digest ask
       // a person's job on the profile: job_required_tier reads the same tier
       const person = await rpc("create_inference_request", { p_conversation: await conversation(), p_profile: profile, p_operation: "discovery.propose",
         p_prompt_version: "gen-draft-v1", p_actor: U.demo, p_request_id: rid() });
@@ -369,7 +402,8 @@ describe("one rule decides that a job needs an attested workstation (REQ-AI-14; 
       else expect(r.body).toMatchObject({ status: "applied", result: { status: "queued" } });
     }
     // an unknown profile fails closed: it needs T2
-    expect((await q<{ t: string; n: boolean }>(`select profile_required_tier($1) as t, profile_needs_attestation($1) as n`, [randomUUID()]))[0]).toEqual({ t: "T2", n: true });
+    expect((await q<{ t: string; n: boolean; u: boolean }>(`select profile_required_tier($1) as t, profile_needs_attestation($1) as n, identity_job_unattested($1) as u`,
+      [randomUUID()]))[0]).toEqual({ t: "T2", n: true, u: true });
   });
 });
 

@@ -2371,7 +2371,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (404 names, 416 signatures): final definitions after all migrations
+-- Functions (405 names, 417 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3905,7 +3905,7 @@ begin
     where j.status = 'queued' and j.expires_at > now() and j.created_by = p_actor           -- only the jobs it queued itself
       and inference_request_refusal(j.project_id, j.profile_id) is null                     -- REQ-AI-13
       and not exists (select 1 from profiles p where p.id = j.profile_id and p.route_class = 'cloud')   -- REQ-KEY-11: the server's
-      and not profile_needs_attestation(j.profile_id)                                       -- no attestation covers an identity (REQ-AI-14)
+      and not identity_job_unattested(j.profile_id)                                         -- no attestation covers an identity (REQ-AI-14)
     order by j.created_at limit 1 for update skip locked;
   if not found then return jsonb_build_object('status', 'none'); end if;
   update inference_jobs set status = 'claimed', device_id = null, identity_id = p_actor, lease_until = now() + interval '60 seconds',
@@ -4389,7 +4389,7 @@ begin
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
   -- no attestation covers an agent or service identity, so its local job that needs one would never run (T-GOD02-05)
-  if v_pid is not null and is_service_user(p_actor) and v_proute is distinct from 'cloud' and profile_needs_attestation(v_pid) then
+  if v_pid is not null and is_service_user(p_actor) and identity_job_unattested(v_pid) then
     if not god_set_aside('inference:identity_unattested', 'conversations', p_conversation) then
       raise exception 'ERR_FORBIDDEN: [inference:identity_unattested] A job that needs an attested workstation never runs on an agent or service identity.' using errcode = 'P0001';
     end if;
@@ -5118,7 +5118,7 @@ begin
                           when identity_id is not null then 'the agent identity stopped renewing its lease; the job waits for its next claim'
                           else 'the server''s send ended without a result (stopped or timed out); the job waits for the next send' end)
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
-   where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is null;
+   where status = 'claimed' and lease_until < now() and expires_at >= now() and (queue_act_id is null or identity_id is null);   -- every other lapsed claim
   update inference_jobs set status = 'refused', refusal_reason = inference_request_refusal(project_id, profile_id), expires_at = null
    where status = 'queued' and inference_request_refusal(project_id, profile_id) is not null;   -- REQ-AI-13: ended, never handed out (0105)
   perform settle_job_reservation(x, null) from unnest(v_sent) x;   -- DEC-323: settled at the estimate, before the releases below
@@ -8019,7 +8019,7 @@ begin
     -- the one named, else the project's default, as create_inference_request takes it. The same rule decides it there
     v_prof := coalesce(try_uuid(p_args->>'p_profile'), (select pp.profile_id from conversations c
                          join project_profiles pp on pp.project_id = c.project_id and pp.is_default where c.id = try_uuid(v_id)));
-    v_needs := coalesce((select p.route_class <> 'cloud' from profiles p where p.id = v_prof), false) and profile_needs_attestation(v_prof);
+    v_needs := exists (select 1 from profiles p where p.id = v_prof) and identity_job_unattested(v_prof);
   elsif not god_kind_named(p_kind) then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a GOD act does not name a record of kind %', p_kind using errcode = 'P0001';
   else
@@ -8250,6 +8250,17 @@ begin
                 from progress_reports pr where pr.package_id = p.id), '[]'::jsonb));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.handoff_source(p_revision uuid, p_actor uuid) TO service_role;
+
+-- identity_job_unattested
+CREATE OR REPLACE FUNCTION public.identity_job_unattested(p_profile uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce((select p.route_class from profiles p where p.id = p_profile), 'local') <> 'cloud' and profile_needs_attestation(p_profile)
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.identity_job_unattested(p_profile uuid)
 
 -- import_project_archive
 CREATE OR REPLACE FUNCTION public.import_project_archive(p_project uuid, p_archive jsonb, p_identity_map jsonb, p_origin text, p_actor uuid, p_request_id uuid)
@@ -9942,7 +9953,7 @@ CREATE OR REPLACE FUNCTION public.profile_needs_attestation(p_profile uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select tier_rank(profile_required_tier(p_profile)) >= tier_rank('T2')
+  select not coalesce(tier_rank(profile_required_tier(p_profile)) < tier_rank('T2'), false)
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.profile_needs_attestation(p_profile uuid)
 
@@ -10332,6 +10343,10 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code % is not declared', c using errcode = 'P0001';
     end if;
   end loop;
+  -- only an agent or service identity queues its job by a GOD act (Q-C): a person's act is refused here, not left proposed
+  if p_operation = 'queue_inference' and not is_service_user(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [god:queue_holder_not_identity] Only an agent or service identity queues an AI job by a GOD act.' using errcode = 'P0001';
+  end if;
   -- the subject: of the operation's kind, its digest as the holder saw it
   if op.subject_kind is not null and p_subject_kind is distinct from op.subject_kind then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % acts on a record of kind %', p_operation, op.subject_kind using errcode = 'P0001';
