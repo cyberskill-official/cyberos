@@ -38,6 +38,8 @@ async function applyingAct(codes: string[], kind: string, id: string) {
 /** Runs `fn` in a transaction that is rolled back, inside the fixture act when one is given. */
 const run = (fn: () => Promise<void>, act?: [string[], string, string]) =>
   withRollback(db, async () => { if (act) await applyingAct(...act); await fn(); });
+/** Runs `fn` inside a fixture act in the current transaction (the caller rolls back). */
+const withActOn = async <T>(codes: string[], kind: string, id: string, fn: () => Promise<T>) => { await applyingAct(codes, kind, id); return fn(); };
 /** The guard refuses with `answer`: without an act, with an act on another subject, and with an act naming another code. */
 async function refusedAlways(code: string, kind: string, id: string, call: () => Promise<unknown>, answer: RegExp) {
   await run(async () => { await expect(call()).rejects.toThrow(answer); });
@@ -132,9 +134,10 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
     expect(Object.keys(GOD_SDD_CODES).filter((c) => !named.has(c))).toEqual([]);
     expect(named.has("key_unavailable")).toBe(false);
   });
-  it("over the whole snapshot, a function that is no operation asks with the record it checks; only three declared functions ask with the act's subject", () => {
-    // review of 8530b79eb, L4: bootstrap_load, maintenance_guard and module_write_allowed check no record of their own
-    const ACT_SUBJECT = new Set(["bootstrap_load", "maintenance_guard", "module_write_allowed"]);
+  it("over the whole snapshot, a function that is no operation asks with the record it checks; only two declared functions ask with the act's subject", () => {
+    // maintenance_guard (ADR-016 point 4) and module_write_allowed (T-GOD02-04b) check no record of their own. bootstrap_load asks
+    // with the installation subject (review of 71a615c0f, M2).
+    const ACT_SUBJECT = new Set(["maintenance_guard", "module_write_allowed"]);
     const opFns = new Set(Object.values(GOD_OPERATIONS as Record<string, { fn: string | null }>).map((o) => o.fn).filter(Boolean));
     const problems: string[] = []; let checked = 0;
     for (const m of snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$;/gm)) {
@@ -159,8 +162,11 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
     }
     expect(checked).toBeGreaterThan(60);
     expect(problems).toEqual([]);
-    // each of the three still asks with the act's subject, and with nothing else
+    // each of the two still exists; bootstrap_load asks with the installation subject only
     for (const fn of ACT_SUBJECT) expect(new RegExp(`FUNCTION public\\.${fn}\\(`).test(snapshot), fn).toBe(true);
+    const boot = snapshot.match(/^CREATE OR REPLACE FUNCTION public\.bootstrap_load\([\s\S]*?\$function\$;/m)?.[0] ?? "";
+    expect(boot).toContain("god_set_aside('core:not_owner', 'installation', god_installation_id())");
+    expect(boot).not.toMatch(/god_act_subject/);
   });
   it("god_act_subject_kind and god_act_subject_id answer null without an applying act, and its subject inside one", async () => {
     await run(async () => { expect(await one(`select god_act_subject_kind() as k, god_act_subject_id() as i`)).toEqual({ k: null, i: null }); });
@@ -297,7 +303,7 @@ describe("a check of another record is never set aside by an act on another subj
     await run(async () => { await expect(question(c2)).rejects.toThrow(notMember); }, [["C-06-membership"], "conversations", c1]);
     await run(async () => { await expect(view()).rejects.toThrow(notMember); }, [["C-06-membership"], "conversations", c1]);
   });
-  it("god_set_aside_record: the subject itself, a row that refers to the subject, a row the act's operation wrote; nothing else", async () => {
+  it("god_set_aside_record: the subject itself and the rows its allow list binds to the subject; nothing else (review of 71a615c0f, M1)", async () => {
     const ask = (code: string, kind: string, id: string | null) => one<{ r: boolean }>(`select god_set_aside_record($1, $2, $3::uuid) as r`, [code, kind, id]);
     const other = (await one<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen])).id;
     const exportRow = async (p: string, request: string) => (await one<{ id: string }>(
@@ -316,19 +322,27 @@ describe("a check of another record is never set aside by an act on another subj
       expect((await ask("sdd:not_approver", "projects", project)).r).toBe(false);   // a code the act does not name
       expect((await ask("C-06-membership", "exports", randomUUID())).r).toBe(false);   // no such row
     }, [["C-06-membership"], "projects", project]);
-    // the act's subject is a conversation: an export of the same project is bound only when the act's operation wrote it
-    const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
-    const conv = (await one<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [project, draft, U.demo])).id;
+    // the act's subject is a revision: an export of the same project is bound only when the act's operation wrote it
+    const pkg = (await one<{ id: string }>(`insert into packages (project_id, title, created_by) values ($1, 'P', $2) returning id`, [project, U.stephen])).id;
+    const rev = (await status(`select create_revision($1, null, $2, $3, $4) as r`, [pkg, JSON.stringify({ plan: { text: "p" } }), U.demo, rid()])).revision_id as string;
     await run(async () => {
       const written = await exportRow(project, await runRequest()); const unrelated = await exportRow(project, rid());
       expect((await ask("C-06-membership", "exports", written)).r).toBe(true);
       expect((await ask("C-06-membership", "exports", unrelated)).r).toBe(false);
       expect((await ask("C-06-membership", "projects", project)).r).toBe(false);   // the parent of the subject is not bound
-    }, [["C-06-membership"], "conversations", conv]);
+    }, [["C-06-membership"], "package_revisions", rev]);
     // the extra guard: a row of another project is never bound, also when the act's operation wrote it
     await run(async () => {
       const written = await exportRow(other, await runRequest());
       expect((await ask("C-06-membership", "exports", written)).r).toBe(false);
+    }, [["C-06-membership"], "package_revisions", rev]);
+    // the act's subject is a conversation: no entry binds an export to it, also one the act's operation wrote
+    const draft = (await status(`select create_draft($1, 'D', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
+    const conv = (await one<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [project, draft, U.demo])).id;
+    await run(async () => {
+      const written = await exportRow(project, await runRequest());
+      expect((await ask("C-06-membership", "exports", written)).r).toBe(false);
+      expect((await ask("C-06-membership", "conversations", conv)).r).toBe(true);   // the subject itself
     }, [["C-06-membership"], "conversations", conv]);
   });
   it("a check of a person asks with that person: my_provider_keys_view's core:not_admitted, set aside only on the person's users row", async () => {
@@ -338,6 +352,146 @@ describe("a check of another record is never set aside by an act on another subj
     await run(async () => { await expect(keys()).rejects.toThrow(/\[core:not_admitted\]/); }, [["core:not_admitted"], "users", U.outsider]);
     await run(async () => { await expect(keys()).rejects.toThrow(/\[core:not_admitted\]/); }, [["core:not_admitted"], "projects", project]);
     await run(async () => { expect((await keys()).r).toBeTruthy(); }, [["core:not_admitted"], "users", fresh]);
+  });
+});
+
+describe("an operation that reaches a check of another record: the act's own subject decides (review of 71a615c0f, H1, M1, M2, L-c)", () => {
+  /** A fixture act applying in this transaction, its operation run as approve_god_act runs it: god_run_operation inside the act. */
+  async function runApplying(operation: string, codes: string[], kind: string, id: string, args: Record<string, unknown>, holder = U.stephen) {
+    const act = randomUUID();
+    await q(`select set_config('cyberos.core_write', 'restore', true)`);
+    await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+               state, applying_txid, approved_by, args, request_id)
+             values ($1, $2, 'owner:fixture', $3, $4, $5, $6, $7, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $8, $9, $10)`,
+      [act, holder, operation, codes, kind, id, "0".repeat(64), U.stephen, JSON.stringify(args), rid()]);
+    await q(`select set_config('cyberos.core_write', '', true)`);
+    await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+    return (await one<{ r: Record<string, unknown> }>(`select god_run_operation(a) as r from god_acts a where a.id = $1`, [act])).r;
+  }
+  /** The answer of `fn` in a transaction that is rolled back: its result, or the message of its refusal. */
+  async function outcome(fn: () => Promise<unknown>): Promise<Record<string, unknown> | string> {
+    let r: Record<string, unknown> | string = "";
+    await withRollback(db, async () => { try { r = (await fn()) as Record<string, unknown>; } catch (e) { r = (e as Error).message; } });
+    return r;
+  }
+  const content = (plan: string) => JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: { text: plan },
+    tasks: [{ id: "T-GOD02-04c" }], criteria: [{ id: "AC-10", text: "override", check: "t" }, { id: "AC-16", text: "blockers", check: "t" }] });
+  const ev = JSON.stringify([{ criterion_id: "AC-10", result: "pass", summary: "ok" }, { criterion_id: "AC-16", result: "pass", summary: "ok" }]);
+  type Rev = { revision_id: string; content_sha256: string };
+  type Sub = { submission_id: string; content_sha256: string };
+  let pkg: string; let approved: Rev; let successor: Rev; let s1: Sub; let s2: Sub;
+  const revision = async (p: string, pred: string | null, plan: string) =>
+    (await status(`select create_revision($1, $2, $3, $4, $5) as r`, [p, pred, content(plan), U.demo, rid()])) as unknown as Rev;
+  const submit = async (title: string) => (await status(`select submit_delivery($1, null, $2, $3, $4, 'commit 1', null, 'Claude Code', $5, $6, null, $7, $8) as r`,
+    [pkg, title, approved.revision_id, approved.content_sha256, JSON.stringify([{ human_id: U.demo, role: "contributor" }]), ev, U.demo, rid()])) as unknown as Sub;
+  const override = async (rule: string, kind: string, subject: string, sha: string) => (await one<{ id: string }>(
+    `insert into overrides (project_id, rule_id, subject_kind, subject_id, subject_sha256, actor_id, rationale, request_id) values ($1, $2, $3, $4, $5, $6, 'fixture', $7) returning id`,
+    [project, rule, kind, subject, sha, U.stephen, rid()])).id;
+  beforeAll(async () => {
+    pkg = (await status(`select create_package($1, 'Bound', $2, $3) as r`, [project, U.stephen, rid()])).package_id as string;
+    approved = await revision(pkg, null, "v1");
+    await q(`select declare_contribution($1, $2, 'authored', null, $2, $3)`, [approved.revision_id, U.demo, rid()]);
+    await q(`select mark_ready($1, $2, $3, $4)`, [approved.revision_id, approved.content_sha256, U.demo, rid()]);
+    await q(`select gate1_approve($1, $2, $3, $4, null)`, [approved.revision_id, approved.content_sha256, U.stephen, rid()]);
+    successor = await revision(pkg, approved.revision_id, "v2");
+    s1 = await submit("Delivery 1"); s2 = await submit("Delivery 2");
+  });
+
+  it("gate1_approve: an override recorded on another revision is set aside only by an act on the revision the gate decides", async () => {
+    const pkgOf = async (t: string) => (await status(`select create_package($1, $2, $3, $4) as r`, [project, t, U.stephen, rid()])).package_id as string;
+    const [a, b] = [await revision(await pkgOf("A"), null, "a"), await revision(await pkgOf("B"), null, "b")];
+    const o = await override("C-10", "revision", b.revision_id, a.content_sha256);
+    const gate = (codes: string[], subject: string) => () => runApplying("gate1_approve", codes, "package_revisions", subject,
+      { p_subject_sha256: a.content_sha256, p_override: o });
+    const other = /^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/;
+    // the act on the revision decided: the override's subject is set aside, and the gate's next check speaks (no contribution)
+    expect(await outcome(gate(["sdd:override_other_subject"], a.revision_id))).toMatch(/^ERR_UNPROCESSABLE: \[sdd:attribution_missing\]/);
+    // controls: another code on the same revision; the code on the override's own revision, which the gate does not decide
+    expect(await outcome(gate(["C-26"], a.revision_id))).toMatch(other);
+    expect(await outcome(() => withActOn(["sdd:override_other_subject"], "package_revisions", b.revision_id, () =>
+      q(`select gate1_approve($1, $2, $3, $4, $5)`, [a.revision_id, a.content_sha256, U.stephen, rid(), o])))).toMatch(other);
+  });
+  it("gate2_accept: an override recorded on another delivered version is set aside only by an act on the version the gate decides", async () => {
+    const o = await override("C-12", "delivery", s2.submission_id, s1.content_sha256);
+    const scope = JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"],
+      coverage_version: (await one<{ v: unknown }>(`select coverage_inventory_version($1) as v`, [project])).v });
+    const args = { p_submission_sha256: s1.content_sha256, p_override: o, p_generated_scope: JSON.parse(scope) };
+    const other = /^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/;
+    // the act on the version decided: the gate accepts, and the verdict cites the override
+    expect(await outcome(() => runApplying("gate2_accept", ["sdd:override_other_subject"], "submissions", s1.submission_id, args)))
+      .toMatchObject({ status: "accepted", override_id: o, override_rule: "C-12" });
+    expect(await outcome(() => runApplying("gate2_accept", ["C-26"], "submissions", s1.submission_id, args))).toMatch(other);
+    expect(await outcome(() => withActOn(["sdd:override_other_subject"], "submissions", s2.submission_id, () =>
+      q(`select gate2_accept($1, $2, $3, $4, $5, $6)`, [s1.submission_id, s1.content_sha256, U.stephen, rid(), o, scope])))).toMatch(other);
+  });
+  it("apply_proposal: an act on the proposal applies it for a non-member; save_draft_write asks no second check of the draft", async () => {
+    const draft = (await status(`select create_draft($1, 'Proposal', $2, $3) as r`, [project, U.demo, rid()])).draft_id as string;
+    const conv = (await one<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [project, draft, U.demo])).id;
+    const proposal = async () => (await status(`select propose($1, 0, $2, 'manual', $3, $4) as r`, [conv, JSON.stringify({ intent: "x" }), U.demo, rid()])).proposal_id as string;
+    const [p1, p2] = [await proposal(), await proposal()];
+    const apply = (codes: string[], subject: string) => () => runApplying("apply_proposal", codes, "proposals", subject, { p_content: null }, U.outsider);
+    expect(await outcome(apply(["C-06-membership"], p1))).toMatchObject({ proposal_status: "applied", status: "saved", version: 1 });
+    // controls: another code on the proposal; the code on another proposal, applied directly in that act
+    expect(await outcome(apply(["C-26"], p1))).toMatch(/^ERR_NOT_FOUND: \[C-06-membership\]/);
+    expect(await outcome(() => withActOn(["C-06-membership"], "proposals", p2, () =>
+      q(`select apply_proposal($1, null, $2, $3)`, [p1, U.outsider, rid()])))).toMatch(/^ERR_NOT_FOUND: \[C-06-membership\]/);
+    // save_draft itself still asks the member check of the draft; save_draft_write is no role's to call
+    expect(await outcome(() => q(`select save_draft($1, $2, 0, '{}'::jsonb, $3, $4)`, [project, draft, U.outsider, rid()]))).toMatch(/^ERR_NOT_FOUND: \[C-06-membership\]/);
+    for (const role of ["anon", "authenticated", "service_role"])
+      expect((await one<{ y: boolean }>(`select has_function_privilege($1, 'public.save_draft_write(uuid, uuid, integer, jsonb, uuid, uuid)', 'execute') as y`, [role])).y, role).toBe(false);
+  });
+  it("probes: an act on a revision does not reach its parent package or its successor revision (review of 71a615c0f, M1)", async () => {
+    const notMember = /^ERR_NOT_FOUND: \[C-06-membership\]/;
+    expect((await one<{ c: string }>(`select current_approved_revision::text as c from packages where id = $1`, [pkg])).c).toBe(approved.revision_id);
+    const onApproved = (fn: () => Promise<unknown>) => outcome(() => withActOn(["C-06-membership"], "package_revisions", approved.revision_id, fn));
+    // the subject itself is set aside: the control
+    expect(await onApproved(() => one(`select revision_view($1, $2) as r`, [approved.revision_id, U.outsider]))).toMatchObject({ r: expect.anything() });
+    // the parent package (packages.current_approved_revision refers to the subject) and the successor (predecessor_id) are not
+    expect(await onApproved(() => one(`select package_view($1, $2) as r`, [pkg, U.outsider]))).toMatch(notMember);
+    expect(await onApproved(() => one(`select revision_view($1, $2) as r`, [successor.revision_id, U.outsider]))).toMatch(notMember);
+    expect(await onApproved(async () => [
+      (await one<{ r: boolean }>(`select god_set_aside_record('C-06-membership', 'packages', $1) as r`, [pkg])).r,
+      (await one<{ r: boolean }>(`select god_set_aside_record('C-06-membership', 'package_revisions', $1) as r`, [successor.revision_id])).r,
+      (await one<{ r: boolean }>(`select god_set_aside_record('C-06-membership', 'package_revisions', $1) as r`, [approved.revision_id])).r])).toEqual([false, false, true]);
+  });
+  it("bootstrap_load asks with the installation subject: an act on any other subject does not set aside core:not_owner (review of 71a615c0f, M2)", async () => {
+    const load = () => q(`select bootstrap_load('{}'::jsonb, $1, $2)`, [U.demo, rid()]);
+    const notOwner = /^ERR_FORBIDDEN: \[core:not_owner\] only the organization owner loads the seed/;
+    expect(await outcome(load)).toMatch(notOwner);
+    expect(await outcome(() => withActOn(["core:not_owner"], "projects", project, load))).toMatch(notOwner);
+    expect(await outcome(() => withActOn(["C-26"], "installation", "00000000-0000-0000-0000-000000000000", load))).toMatch(notOwner);
+    // set aside on the installation, the next check speaks: the bundle is of the wrong shape
+    expect(await outcome(() => withActOn(["core:not_owner"], "installation", "00000000-0000-0000-0000-000000000000", load))).toMatch(/^ERR_UNPROCESSABLE: \[sdd:input_shape\]/);
+  });
+  it("real runs that bind through the run request id or a foreign key (review of 71a615c0f, L-c)", async () => {
+    // export_project_archive: export_archive_response asks of the export row, which refers to the act's project
+    expect(await outcome(() => runApplying("export_project_archive", ["sdd:not_approver"], "projects", project, {}, U.demo))).toMatchObject({ status: "exported" });
+    expect(await outcome(() => runApplying("export_project_archive", ["C-26"], "projects", project, {}, U.demo))).toMatch(/^ERR_FORBIDDEN: \[sdd:not_approver\]/);
+    // export_review_bundle: export_review_bundle_response asks of the export row the act's own run wrote
+    const codes = ["sdd:not_approver", "team:not_one_person_case"];
+    expect(await outcome(() => runApplying("export_review_bundle_revision", codes, "package_revisions", approved.revision_id, {}, U.demo))).toMatchObject({ status: "exported" });
+    expect(await outcome(() => runApplying("export_review_bundle_revision", ["C-26"], "package_revisions", approved.revision_id, {}, U.demo))).toMatch(/\[sdd:not_approver\]|\[team:not_one_person_case\]/);
+    // an export of the same revision written under another request id is not bound to the act
+    const earlier = (await one<{ id: string }>(`insert into exports (project_id, kind, scope, manifest, manifest_sha256, request_id, created_by)
+      values ($1, 'review-bundle', $2, '{}', $3, $4, $5) returning id`,
+      [project, JSON.stringify({ subject_kind: "revision", subject_id: approved.revision_id }), "0".repeat(64), rid(), U.stephen])).id;
+    expect(await outcome(() => withActOn(codes, "package_revisions", approved.revision_id, () =>
+      q(`select export_review_bundle_response($1, $2)`, [earlier, U.demo])))).toMatch(/^ERR_FORBIDDEN: \[sdd:not_approver\]/);
+    // create_inference_request: reserve_allowance asks of the job, which refers to the act's conversation
+    const draft = (await status(`select create_draft($1, 'Cap', $2, $3) as r`, [project, U.stephen, rid()])).draft_id as string;
+    await q(`select save_draft($1, $2, 0, $3, $4, $5)`, [project, draft, JSON.stringify({ intent: "x" }), U.stephen, rid()]);
+    const conversation = async () => (await status(`select start_conversation($1, $2, 'ctx', $3, $4) as r`, [project, draft, U.stephen, rid()])).conversation_id as string;
+    const [c1, c2] = [await conversation(), await conversation()];
+    const paid = (await one<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, paid, est_cost_usd, enabled) values ($1, 'cloud:x', 'cloud', 'x-1', true, 0.05, true) returning id`,
+      [`cap-${randomUUID().slice(0, 8)}`])).id;
+    await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, paid, U.stephen]);
+    await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'x', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [paid, U.stephen]);
+    const request = { p_profile: paid, p_operation: "discovery.propose", p_prompt_version: "gen-draft-v1" };
+    expect(await outcome(() => runApplying("create_inference_request", ["sdd:allowance_cap"], "conversations", c1, request))).toMatchObject({ status: "queued" });
+    expect(await outcome(() => runApplying("create_inference_request", ["C-26"], "conversations", c1, request))).toMatch(/^ERR_FORBIDDEN: \[sdd:allowance_cap\]/);
+    // the code on another conversation: the job refers to c1, so the cap stays
+    expect(await outcome(() => withActOn(["sdd:allowance_cap"], "conversations", c2, () =>
+      status(`select create_inference_request($1, $2, 'discovery.propose', 'gen-draft-v1', $3, $4) as r`, [c1, paid, U.stephen, rid()])))).toMatchObject({ status: "refused", reason: "sdd:allowance_cap" });
   });
 });
 

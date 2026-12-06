@@ -848,7 +848,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "run_manifest_shape#1": "run_manifests",
       "run_manifest_shape#2": "run_manifests",
       "runs_to_acknowledge#1": "submissions",
-      "save_draft#1": "drafts",
+      "save_draft_write#1": "drafts",
       "select_context#1": "conversations",
       "select_context#2": "context_selections",
       "select_context#3": "context_selections",
