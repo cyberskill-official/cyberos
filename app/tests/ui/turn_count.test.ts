@@ -54,6 +54,22 @@ describe("the refresh every 60 seconds while visible (plan row DAY-03, fake cloc
     stop(); await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS * 2);
     expect(read).toHaveBeenCalledTimes(2);
   });
+  // REC-AUDIT-006 L-5: the interval and a return to the page can send two reads at once; an older answer that arrives late is
+  // not shown over a newer one
+  it("two reads at once: the answer of the older read, arriving last, does not replace the newer answer", async () => {
+    vi.useFakeTimers();
+    const doc = fakeDoc(); const seen: TurnRead[] = [];
+    const answers: Array<(n: TurnRead) => void> = [];
+    const read = vi.fn(() => new Promise<TurnRead>((res) => { answers.push(res); }));
+    const stop = startTurnRefresh({ doc, read, set: (n) => { seen.push(n); } });
+    await vi.advanceTimersByTimeAsync(TURN_INTERVAL_MS);   // read 1 is sent, no answer yet
+    doc.fire(); await vi.advanceTimersByTimeAsync(0);      // read 2 is sent
+    expect(read).toHaveBeenCalledTimes(2);
+    answers[1](5); await vi.advanceTimersByTimeAsync(0);   // the newer answer first
+    answers[0](3); await vi.advanceTimersByTimeAsync(0);   // the older answer last: dropped
+    expect(seen).toEqual([5]);
+    stop(); vi.useRealTimers();
+  });
   it("a failed read gives null (not known), never zero; the route's answer is checked", async () => {
     expect(await withFetch(async () => { throw new Error("offline"); })).toBeNull();
     expect(await withFetch(async () => new Response("{}", { status: 500 }))).toBeNull();

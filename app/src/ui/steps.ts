@@ -131,9 +131,23 @@ export const QUEUE_KINDS = {
   blocked: { group: "for your information", act: "Work is blocked" },
 } as const satisfies Record<string, { group: QueueGroup; act: string }>;
 export type QueueKind = keyof typeof QUEUE_KINDS;
+/** The detail of an admission item whose person's admission ended (DB1-9; markEndedAdmissions in @/domain/membership sets it). */
+export const ADMISSION_ENDED = "admission ended";
+/** The count line of admission (DB1-9), on the Organization screen and in S's setup steps. A person whose admission ended is
+ *  listed among the people waiting (REQ-KEY-09), but the line does not count that person as waiting: it names the ended
+ *  admissions apart. Null when nobody is listed. */
+export function admissionCount(waiting: number, ended: number): string | null {
+  const parts = [waiting === 0 ? null : waiting === 1 ? "One person waits for admission." : `${waiting} people wait for admission.`,
+    ended === 0 ? null : ended === 1 ? "The admission of one person ended." : `The admissions of ${ended} people ended.`].filter(Boolean);
+  return parts.length === 0 ? null : parts.join(" ");
+}
+/** The act of an item. An admission item of a person whose admission ended is not a person waiting: its act is to admit the
+ *  person again (DB1-9). */
+export const queueAct = (kind: QueueKind, detail?: string | null): string =>
+  kind === "admission" && detail === ADMISSION_ENDED ? "Admit the person again" : QUEUE_KINDS[kind].act;
 /** One item as one sentence: the act, its subject (with its detail), the project, and since when (REQ-J01-06). */
 export const queueSentence = (kind: QueueKind, x: { subject: string; project: string; since: string; detail?: string | null }) =>
-  `${QUEUE_KINDS[kind].act}: ${x.subject}${x.detail ? ` (${x.detail})` : ""} in ${x.project}${x.since ? `, since ${x.since}` : ""}.`;
+  `${queueAct(kind, x.detail)}: ${x.subject}${x.detail ? ` (${x.detail})` : ""} in ${x.project}${x.since ? `, since ${x.since}` : ""}.`;
 
 /** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
 export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
@@ -150,7 +164,7 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
     const k = QUEUE_KINDS[w.kind as QueueKind];
     if (!k) { out["for your information"].push({ kind: w.kind, href: w.href, at: w.at, act: w.label, sentence: w.label }); return; }
     const b = w as QueueItem & Partial<Building>;
-    out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: k.act, subject: w.subject ?? w.label,
+    out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: queueAct(w.kind as QueueKind, w.detail), subject: w.subject ?? w.label,
       sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }),
       ...(w.team_case ? { team_case: w.team_case } : {}),
       // the "deliver" item during "Approved, being built": the latest handoff and progress report (REQ-DAY-03; 0136)

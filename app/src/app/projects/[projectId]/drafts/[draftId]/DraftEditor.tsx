@@ -61,7 +61,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
     setSaving(true);
     try {
       intent.current = intentRequest(intent.current, JSON.stringify([draftId, expectedVersion, content]), rid);
-      const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: intent.current.id }, "PUT").catch(() => null);
+      const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: intent.current.id }, "PUT");
       const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
       if (o.kind === "message") { s.fail(o.message); return; }   // no answer or a refusal: the same intent keeps its request id
       intent.current = null;

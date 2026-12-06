@@ -84,6 +84,10 @@ export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: 
   return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
 }
 
+/** Did the server record an AI request under its request id? A success, or a refusal it captured (402 cap, 423 paused or no key:
+ *  composeOutcome shows it as a result). Then the intent ends, and the next click sends a new request (REC-AUDIT-006 H-1, R2-L3). */
+export const inferenceSettled = (r: Resp): boolean => !!r && (r.ok || composeOutcome(r).kind === "result");
+
 /** The draft "Start discovery" uses: the one picked if it is still listed, else the first listed (j02-draft-selector:
  *  the selection was set once from the first render, so a draft created afterwards left the button disabled). */
 export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string }>): string {
@@ -107,6 +111,30 @@ export function intentIds(fresh: () => string) {
   return {
     id: (key: string): string => { let id = ids.get(key); if (id === undefined) ids.set(key, (id = fresh())); return id; },
     answered: (key: string, ok: boolean) => { if (ok) ids.delete(key); },
+  };
+}
+
+/** A request that an action sends: the route, its JSON body without the request id, and the method (POST when not given).
+ *  `idIn: "query"` sends the request id in the query string, for a route that reads it there (a DELETE has no body).
+ *  `settled(r)` says that the server recorded the request under its id, so the intent ends; the default is `r.ok`. A route that
+ *  stores a refusal under the request id (a refused AI request, REQ-AI-13) gives its own test: otherwise the next click replays the
+ *  old refusal after the cause is gone (REC-AUDIT-006 review round 1, H-1). */
+export type IntentCall = { url: string; body: Record<string, unknown>; method?: string; idIn?: "query";
+  settled?: (r: { ok: boolean; status?: number; data?: unknown }) => boolean };
+
+/** Sends each request with the request id of its intent (DEC-248 clause 5; REC-AUDIT-006 UI-1). The intent is the method, the
+ *  route and the body. Two sends of one intent before an answer, or a retry after no answer or a refusal, use the same id, so the
+ *  server records the intent once and replays its answer. A success ends the intent (or what `settled` says): the next send of
+ *  the same body is new. */
+export function intentSender<R extends { ok: boolean }>(intents: ReturnType<typeof intentIds>, fetcher: (url: string, body?: unknown, method?: string) => Promise<R>) {
+  return async (c: IntentCall): Promise<R> => {
+    const key = JSON.stringify([c.method ?? "POST", c.url, c.body]);
+    const id = intents.id(key);
+    const r = c.idIn === "query"
+      ? await fetcher(`${c.url}${c.url.includes("?") ? "&" : "?"}requestId=${encodeURIComponent(id)}`, undefined, c.method ?? "POST")
+      : await fetcher(c.url, { ...c.body, requestId: id }, c.method ?? "POST");
+    intents.answered(key, c.settled ? c.settled(r) : r.ok);
+    return r;
   };
 }
 

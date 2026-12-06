@@ -724,10 +724,22 @@ def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, 
 
 def publish_release(reg: Registry, version: str, archive: bytes, signature: bytes, signer: str, revision: str = "",
                     source: str = "") -> str:
-    """Verify `signature` over `archive` with `signer`, refuse a version the registry already holds (in its tag list or
-    as a manifest under the tag: a release is never replaced), then push; returns the manifest digest. The release
-    workflow runs this from the installer inside the archive it has just verified, so the job that may write packages
-    runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line.
+    """Verify `signature` over `archive` with `signer`, then push the release under the tag `version`. Return the
+    manifest digest. A release is never replaced, so this refuses a version that the registry already holds.
+
+    One exception applies (REC-AUDIT-006 TOOL-1). The manifest under the tag can be byte for byte the manifest that
+    this call would push: the same archive, signature, version, revision and source. Then the release is already
+    there. This pushes nothing and returns that digest. A re-run of a publish whose read-back failed after the PUT
+    then ends green. The list of successful runs (release_names.py counts BUILD numbers from it) then includes the
+    release. A re-run gives the same bytes, because the archive is reproducible and an Ed25519 signature is
+    deterministic. Any other content is refused.
+
+    A version in the tag list with no manifest under the tag is refused with its own message. The registry is then
+    not in a state that this function can judge.
+
+    The release workflow runs this from the installer inside the archive it has just verified. So the job that may
+    write packages runs no other code of the repository (audit4-F067). The registry's package permissions remain the
+    last line.
 
     Not atomic (review4-lows-rest-2): the blobs go first and the manifest PUT under the tag is the one step that makes a
     release, so a publish cut short leaves no tag and a rerun completes it. But the registry offers no create-only PUT:
@@ -736,11 +748,19 @@ def publish_release(reg: Registry, version: str, archive: bytes, signature: byte
     if not VERSION_RE.fullmatch(version):
         raise KitError(f"{version!r} is not X.Y.Z")
     verify_sshsig(archive, signature, signer)
-    if version in reg.list_tags(missing_ok=True) or reg.has_manifest(version):
-        raise KitError(f"{version} is already published; a release is never replaced")
-    digest = push_release(reg, version, archive, signature, {
-        "org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
-        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
+    annotations = {"org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
+                   "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"}
+    if reg.has_manifest(version):
+        manifest = build_manifest(archive, signature, annotations)
+        if reg.get_manifest(version) == manifest:
+            print(f"{version} is already published with the same archive, signature and revision: nothing pushed",
+                  file=sys.stderr)
+            return "sha256:" + _sha256(manifest)
+        raise KitError(f"{version} is already published with other content; a release is never replaced")
+    if version in reg.list_tags(missing_ok=True):   # review round 1 L-7: listed, but no manifest is served under it
+        raise KitError(f"{version} is already published: the tag list shows it, but the registry serves no manifest under "
+                       "it; nothing is pushed, and a release is never replaced (ask the package's owner to check it)")
+    digest = push_release(reg, version, archive, signature, annotations)
     if "sha256:" + _sha256(reg.get_manifest(version)) != digest:
         raise KitError(f"{version} under the tag is not the manifest just pushed ({digest}); a concurrent publish replaced it")
     return digest

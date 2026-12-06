@@ -124,7 +124,12 @@ export async function setNoticeSetting(db: SupabaseClient, a: { on: unknown; act
   return call<{ status: "set" | "unchanged"; email_on: boolean }>(db, "set_notice_setting", { p_on: a.on, p_actor: a.actorId, p_request_id: a.requestId });
 }
 
-export type NoticeRun = { state: "not_configured" | "changed_since_verification" | "verified"; reached: number; sent: number;
+/** The mail state of a notice run (DEC-248 clause 1; sm2 C-6): not_configured (no verified settings are stored, so nothing is
+ *  recorded), changed_since_verification and verified. The database stores the last two (installation_settings_mail_state_check,
+ *  null for not_configured); tests/notices.test.ts pins them. */
+export const NOTICE_RUN_STATES = ["not_configured", "changed_since_verification", "verified"] as const;
+export type NoticeRunState = (typeof NOTICE_RUN_STATES)[number];
+export type NoticeRun = { state: NoticeRunState; reached: number; sent: number;
   failures: Partial<Record<Outcome, number>>; complete: boolean; alerted: boolean };
 export type NoticeDeps = {
   env?: Env; notifier: Notifier;

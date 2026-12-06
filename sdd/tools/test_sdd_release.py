@@ -482,7 +482,7 @@ class Signing(unittest.TestCase):
         out = self.d / "out"
         real = (sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes, sdd_release.now)
         sdd_release.clean_checkout = lambda: sdd_release.git("rev-parse", "HEAD").strip()   # this test checkout may have edits
-        sdd_release.generated_catalog = lambda: json.dumps(CATALOG).encode()                 # node is not on the records job
+        sdd_release.generated_catalog = lambda: json.dumps(CATALOG).encode()                 # node is not on the tool-test runners
         sdd_release.generated_notes = lambda start, head, operator: f"{operator}\n\n# notes\n".encode()
         sdd_release.now = lambda: datetime(2027, 1, 15, tzinfo=timezone.utc)                # a fake build clock (UTC)
         published = self.d / "published.txt"; published.write_text("sdd-v1.0.0-candidate.3\nsdd-v2027.1.1-candidate.11\n")

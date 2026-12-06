@@ -14,7 +14,10 @@ export type JobOutcome =
   | { kind: "stored"; jobId: string; proposalId: string; staleDraft: boolean }
   | { kind: "failed"; jobId: string; reason: string; detail: string }
   | { kind: "refused"; jobId: string; reason: string }
-  | { kind: "lease_lost"; jobId: string; detail: string };
+  | { kind: "lease_lost"; jobId: string; detail: string }
+  // the server refused the device on a call about this job (401/403: the pairing was revoked or the membership ended). The job
+  // ends as with a lost lease; the next claim decides whether the device is still accepted (REC-AUDIT-006 L-2)
+  | { kind: "device_refused"; jobId: string; detail: string };
 
 export type WorkerDeps = {
   server: ServerClient; runtime: RuntimeConfig; fetchFn: typeof fetch;
@@ -125,14 +128,17 @@ export function resultRefusal(text: string): "invalid_output" | "tool_call_outpu
  *  and 401/403 alike, since connector_held_job refuses a membership that ended with 403 (REC-AUDIT-005 db-discovery-ai-3#4). The
  *  next claim decides whether the device itself is still accepted. */
 const endsJob = (e: unknown) => e instanceof LeaseLost || e instanceof DeviceRefused;
+/** The outcome of a job that a refusal ended: device_refused for 401/403, else lease_lost (L-2). */
+const ended = (jobId: string, e: unknown): JobOutcome =>
+  ({ kind: e instanceof DeviceRefused ? "device_refused" : "lease_lost", jobId, detail: (e as Error).message });
 
 export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const sleep = d.sleep ?? defaultSleep; const retries = d.retries ?? 3; const log = d.log ?? (() => {});
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
-  const lease = new AbortController(); let leaseLost: string | null = null;
+  const lease = new AbortController(); let leaseLost: unknown = null;
   // a renewal is retried on a transport error, a timeout or a 5xx like result and fail; a 412 or a refusal ends the lease at once
   const renewer = setInterval(() => {
-    withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
+    withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = e ?? new Error("lease lost"); lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
   // the job's material, held in memory for this job only: never written to disk, dropped at its result, failure or lost lease
   const held: { material: unknown } = { material: null };
@@ -144,15 +150,15 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       outcome = await execute({ request: job.request, material: held.material, assurance: job.assurance },
         { fetchFn: d.fetchFn, runtime: d.runtime, runtimeToken: d.runtimeToken, probe: d.probe, signal: AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]) });
     } catch (e) {
-      if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
+      if (leaseLost) return ended(job.job_id, leaseLost);
       const reason = e instanceof JobRefused ? e.reason : (e as { reason?: string }).reason === "endpoint_refused" ? "endpoint_refused" : "runtime_error";
       const detail = (e as Error).message;
       log(`job ${job.job_id} refused: ${reason} — ${detail}`);
       try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
-      catch (f) { if (endsJob(f)) return { kind: "lease_lost", jobId: job.job_id, detail: (f as Error).message }; throw f; }
+      catch (f) { if (endsJob(f)) return ended(job.job_id, f); throw f; }
       return { kind: "failed", jobId: job.job_id, reason, detail };
     }
-    if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
+    if (leaseLost) return ended(job.job_id, leaseLost);
     try {
       const r = await withRetry(() => d.server.result(job.job_id, job.claim_id, outcome, requestId), retries, sleep);
       if (r.status === "refused") {   // REQ-AI-13: the server ended the request and stored nothing; final, no retry, no failure report
@@ -161,7 +167,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       }
       return { kind: "stored", jobId: job.job_id, proposalId: r.proposal_id, staleDraft: r.stale_draft };
     } catch (e) {
-      if (endsJob(e)) return { kind: "lease_lost", jobId: job.job_id, detail: (e as Error).message };
+      if (endsJob(e)) return ended(job.job_id, e);
       // connector_result refused the output itself (its shape rule, its result checks and the result's assurance, 0031/0033/0034):
       // end the job failed instead of rethrowing, so the job does not wait for its lease. The same key is reused: that refusal
       // rolled back and stored nothing. Any other error is rethrown (a database error the API does not name answers 500 since
@@ -171,7 +177,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0152
       log(`job ${job.job_id} result refused by the server: ${reason} — ${detail}`);
       try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
-      catch (f) { if (endsJob(f)) return { kind: "lease_lost", jobId: job.job_id, detail: (f as Error).message }; throw f; }
+      catch (f) { if (endsJob(f)) return ended(job.job_id, f); throw f; }
       return { kind: "failed", jobId: job.job_id, reason, detail };
     }
   } finally {

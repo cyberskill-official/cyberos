@@ -10,13 +10,15 @@ sdd/tools/precheck.sh --skip-app       # records-only change
 sdd/tools/precheck.sh --allow-partial  # run without Semgrep or gitleaks; the result says "partial"
 ```
 
+A run with `--skip-app` ends with "precheck passed (partial: ...)" and is not a full rehearsal of the gate.
+
 On a new machine run `sdd/tools/setup_scanners.sh` once: it installs the gate's exact semgrep and gitleaks into `~/.cache/sdd` (a gitleaks download must match the SHA-256 pinned in the script for its platform, the gate's own pin on linux x64; a platform without a pin is refused; a cached tool counts only if it runs at the pinned version), and precheck finds them there without any PATH change.
 
 Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it never touches the staging branch. Semgrep and gitleaks are checked first, against the versions the gate pins in `.github/workflows/sdd-gate.yml` (`pipx install semgrep==<SEMGREP_VERSION>`; gitleaks `<GITLEAKS_VERSION>`): one that is installed but cannot run, or is another version, fails; one that is missing stops the script with exit 2 before anything runs. `--allow-partial` runs the rest and ends with "precheck passed (partial: ...)"; the gate still runs both scanners on GitHub. The script runs the tool tests once, on your `python3`; the gate also runs them on Python 3.10 (`python3.10 -m unittest <the same modules>` rehearses that).
 
 ## 2. `act` — run the workflow file itself in Docker (when the workflow changes)
 
-The workflow has seven jobs: `governed-paths`, then `secret-preflight`, then `app`, `records`, `tools-py310` and `semgrep` in parallel, then `gate`, which needs all six and passes only when each reported success. Use act for what precheck cannot show: the YAML, the job graph, the actions' runtime and the artifact upload. It does not make the Python tests any faster.
+The workflow has eight jobs: `governed-paths`, then `secret-preflight`, then `app`, `records`, `tool-tests`, `tools-py310` and `semgrep` in parallel, then `gate`, which needs all seven and passes only when each reported success. `tool-tests` and `tools-py310` each run on four runners, with two test processes on each runner. On a pull request that changes only files under `app/` that the tool tests do not read, both jobs skip the tool tests; a change to `sdd/records/` runs them. Use act for what precheck cannot show: the YAML, the job graph, the actions' runtime and the artifact upload. It does not make the Python tests any faster.
 
 Setup once: a running Docker daemon (Docker Desktop or OrbStack) and `brew install act`. The repository's `.actrc` maps the `ubuntu-24.04` runner to the `catthehacker/ubuntu:act-24.04` image (a large first download, not a full GitHub-hosted VM) and runs amd64 containers on Apple silicon (emulated, so slower). act (0.2.94) does not allow `--artifact-server-path` in a project `.actrc`, so the command below passes it. act does not follow the Docker context: with OrbStack, set `DOCKER_HOST` to its socket (`DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock`).
 

@@ -11,8 +11,9 @@
       release-notes.md, from release_notes.py over REV..HEAD with that line first.
   python3 sdd/tools/kit_release.py push --version X.Y.Z --archive A --signature S [--package P] [--revision SHA]
       verify S (ssh-keygen -Y sign -n sdd-kit) against sdd/tools/kit-signer.pub, then push the archive, the signature
-      and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published is
-      refused: a release is never replaced, so a pinned SHA-256 stays valid. The release workflow does not run this
+      and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published with
+      other content is refused: a release is never replaced, so a pinned SHA-256 stays valid. The same manifest again
+      pushes nothing and succeeds (REC-AUDIT-006 TOOL-1). The release workflow does not run this
       command: its publish job runs kit.publish_release from the verified archive itself (audit4-F067).
 
 The version a release may carry is declared in sdd/tools/kit-version (as committed): build and push refuse any other, so
@@ -131,7 +132,8 @@ def build_archive_from(entries):
 
 
 def publish(registry, version, archive, signature, signer, revision=""):
-    """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published. The
+    """Verify, then push one release; returns the manifest's digest. Refuses a version already published with other
+    content; the same manifest again pushes nothing (REC-AUDIT-006 TOOL-1). The
     logic is kit.publish_release, which the release workflow runs from the verified archive's own installer."""
     return kit.publish_release(registry, version, archive, signature, signer, revision, SOURCE)
 

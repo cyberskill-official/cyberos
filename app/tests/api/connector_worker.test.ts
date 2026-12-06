@@ -260,7 +260,8 @@ describe("negative route tests (plan §4.6)", () => {
   });
   // REC-AUDIT-005 db-discovery-ai-3#4: a 403 about one held job (connector_held_job refuses a membership that ended with
   // ERR_FORBIDDEN) ended `connector run` as "device refused"; it ends that job, and the device goes on claiming
-  it("a 403 on the result of one job (membership ended) ends that job as lease lost; the next claim is answered, the device is not dropped", async () => {
+  // REC-AUDIT-006 L-2: that job's outcome is device_refused, not lease_lost, so an operator can tell the two apart
+  it("a 403 on the result of one job (membership ended) ends that job as device refused; the next claim is answered, the device is not dropped", async () => {
     // its own conversation, and its held job ended in finally: a failure here leaves no open job for the later tests
     const job = await queueJob(profile, await newConversation("403 on the result")); let c: Claimed | undefined;
     try {
@@ -271,7 +272,7 @@ describe("negative route tests (plan §4.6)", () => {
         return p.endsWith("/result") ? new Response(JSON.stringify({ error: "FORBIDDEN", message: "FORBIDDEN" }), { status: 403 }) : base(input, init);
       }) as typeof fetch);
       const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: forbidding, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
-      expect(o).toMatchObject({ kind: "lease_lost", jobId: job }); expect((o as { detail: string }).detail).toMatch(/refused the device \(403/);
+      expect(o).toMatchObject({ kind: "device_refused", jobId: job }); expect((o as { detail: string }).detail).toMatch(/refused the device \(403/);
       expect(failCalls).toBe(0); expect(await proposalsFor(job)).toBe(0);
       const next = await server().claim();   // answered (this device still holds the job until its lease lapses), not refused
       expect(next.status).toBe("busy");
@@ -287,7 +288,7 @@ describe("negative route tests (plan §4.6)", () => {
     as(U.demo); expect((await res(revokeRoute(req("DELETE", undefined, `http://test.local/api/v1/devices/${dev}?requestId=${rid()}`), ctx({ deviceId: dev })))).status).toBe(200);
     const rt = runtime(answer(JSON.stringify({ proposal: { intent: "late" } })), { delayMs: REMOTE ? 5000 : 2000 });
     const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: RENEW_MS });
-    expect(o.kind).toBe("lease_lost"); expect(rt.aborted).toBe(true); expect(await proposalsFor(job)).toBe(0);
+    expect(o.kind).toBe("device_refused"); expect((o as { detail: string }).detail).toMatch(/refused the device/); expect(rt.aborted).toBe(true); expect(await proposalsFor(job)).toBe(0);
     expect((await jobRow(job)).status).toBe("claimed");   // the lease lapses on the server (0030 records it as an availability event)
     await expect(server().claim()).rejects.toThrow(/refused the device/);
     as(U.demo); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).body).toMatchObject({ status: "cancelled", was: "claimed" });

@@ -8,8 +8,10 @@ only from ADVISORY in PACKAGE, as the audit's `via` chains show. The exception h
   - no patched version exists: the advisory's range is still RANGE, npm offers no non-breaking fix for PACKAGE, and
     the registry's latest PACKAGE is inside RANGE;
   - today (UTC) is on or before EXPIRES.
-Every run prints the excepted advisory. The four constants below are the one place the exception lives; delete them
-and this script (the gate step goes back to plain npm audit) when the advisory is fixed.
+Every run prints the excepted advisory. From WARN_DAYS days before EXPIRES, every run also prints a warning that the
+exception expires soon (REC-AUDIT-006 TOOL-5). Thus Stephen decides the renewal before the gate fails. The four
+constants below are the one place where the exception lives. When the advisory is fixed, delete the four constants
+and this script. The gate step then goes back to plain npm audit.
 
   python3 sdd/tools/audit_exception.py          (from the repository root; the gate's audit step)
 """
@@ -19,7 +21,8 @@ from pathlib import Path
 ADVISORY = "GHSA-fc5q-39xc-vjpf"   # picomatch ReDoS, high, no patched version (Stephen's choice A, PRG-2094)
 PACKAGE = "picomatch"
 RANGE = "<=4.0.7"                  # the vulnerable range when excepted; a changed range means a patch, re-review
-EXPIRES = datetime.date(2026, 12, 18)
+EXPIRES = datetime.date(2027, 1, 17)   # renewed 30 days from 2026-12-18, same conditions (Stephen, DEC-413; REC-AUDIT-006 TOOL-5)
+WARN_DAYS = 7                          # the warning starts EXPIRES - WARN_DAYS (UTC), the last week of the exception
 FAIL_AT = ("high", "critical")
 
 
@@ -59,6 +62,19 @@ def judge(full, prod, latest, today):
     return fails, sorted(excepted)
 
 
+def expiry_warning(today):
+    """The warning text for the last WARN_DAYS days up to EXPIRES, else None (after EXPIRES judge() fails instead)."""
+    left = (EXPIRES - today).days
+    if 0 <= left <= WARN_DAYS:
+        return (f"the exception for {ADVISORY} expires on {EXPIRES} ({left} day{'' if left == 1 else 's'} left): renew it "
+                f"with a reason, or remove it, before the gate fails on {EXPIRES + datetime.timedelta(days=1)}")
+    return None
+
+
+def utc_today():
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
 def npm(app, *args):
     return subprocess.run(["npm", *args], cwd=app, capture_output=True, text=True).stdout
 
@@ -67,9 +83,13 @@ def main():
     app = Path(__file__).resolve().parents[2] / "app"
     audit = lambda *extra: json.loads(npm(app, "audit", "--package-lock-only", "--json", *extra) or '{"error": "no output"}')
     latest = npm(app, "view", PACKAGE, "version").strip() or None
-    fails, excepted = judge(audit(), audit("--omit=dev"), latest, datetime.datetime.now(datetime.timezone.utc).date())
+    today = utc_today()
+    fails, excepted = judge(audit(), audit("--omit=dev"), latest, today)
     note = f"EXCEPTED {ADVISORY} ({PACKAGE} {RANGE}, dev tooling only; PRG-2094), expires {EXPIRES}: {len(excepted)} findings ({', '.join(excepted) or 'none now'})"
-    print(f"::warning title=Dependency audit exception::{note}" if os.environ.get("GITHUB_ACTIONS") else note)
+    ci = os.environ.get("GITHUB_ACTIONS") == "true"   # a CI run only when GitHub sets it so (review round 2 L2-7)
+    print(f"::warning title=Dependency audit exception::{note}" if ci else note)
+    soon = expiry_warning(today)
+    if soon: print(f"::warning title=Dependency audit exception expires soon::{soon}" if ci else f"WARNING {soon}")
     for f in fails: print(f"FAIL {f}")
     print("dependency audit: " + ("failed" if fails else "passed (high and critical, one named exception)"))
     return 1 if fails else 0

@@ -18,12 +18,13 @@ const useAdminAction = () => useAction({ lead: "Not done: " });
 
 /** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
  *  refreshed page, so the result is announced, and focused, outside the rows. */
-export function AdmissionList({ pending, primary = false }: { pending: Array<{ user_id: string; email: string; signedIn: string }>; primary?: boolean }) {
+/** `ended`: when S ended this person's admission (DB1-9); absent for a person who was never admitted. Both can be admitted. */
+export function AdmissionList({ pending, primary = false }: { pending: Array<{ user_id: string; email: string; signedIn: string; ended?: string }>; primary?: boolean }) {
   const { run, region, busy } = useAdminAction();
   return (
     <div>
-      <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
-        <button aria-label={`Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit this person</button></li>)}</ul>
+      <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>{u.ended ? `admission ended ${u.ended}` : `signed in ${u.signedIn}`}</small>{" "}
+        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
       {region}
     </div>
   );
@@ -368,7 +369,7 @@ async function base64Of(f: File): Promise<string> {
  *  the project archive downloads, the origin when this installation did not record the export, and an identity map, one
  *  "archive-actor-id email" pair per line. The server checks everything again and stores what the archive asserts as claims. */
 export function RecoveryImportForm({ projects, users }: { projects: Array<{ project_id: string; name: string }>; users: AdminUser[] }) {
-  const { run, region, busy } = useAdminAction();
+  const { run, guard, region, busy } = useAdminAction();
   const [projectId, setProjectId] = useState(projects[0]?.project_id ?? ""); const [file, setFile] = useState<File | null>(null);
   const [origin, setOrigin] = useState(""); const [map, setMap] = useState("");
   const submit = async () => {
@@ -383,8 +384,13 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
     }
     if (!file) return;
     const name = projects.find((p) => p.project_id === projectId)?.name ?? "the project";
-    await run(api("/api/v1/admin/recovery-imports", { projectId, archive: await base64Of(file), identityMap, origin: origin.trim() || null, requestId: rid() }),
-      `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
+    // the archive is encoded inside guard, so the button is off from the click and a second click cannot start a second import
+    // while a large file is encoded (REC-AUDIT-006 UI-3); run keeps it off until the answer and the refreshed page are shown
+    await guard(async () => {
+      const archive = await base64Of(file);
+      await run(api("/api/v1/admin/recovery-imports", { projectId, archive, identityMap, origin: origin.trim() || null, requestId: rid() }),
+        `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
+    });
   };
   return (
     <form aria-label="Recovery import" onSubmit={(e) => { e.preventDefault(); void submit(); }}>

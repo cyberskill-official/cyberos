@@ -80,7 +80,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   const [pred, setPred] = useState(currentApproved ?? "");
   const [form, setForm] = useState<RevisionFormState>(initial ?? (currentApproved ? contentToForm(contentOf(currentApproved)) : EMPTY_FORM));
   const [picked, setDraft] = useState(fillFrom && drafts.some((d) => d.draft_id === fillFrom) ? fillFrom : drafts[0]?.draft_id ?? ""); const draft = selectedDraft(picked, drafts.map((d) => ({ id: d.draft_id })));
-  const { guard, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
+  const { guard, leave, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const set = (p: Partial<RevisionFormState>) => setForm((f) => ({ ...f, ...p }));
   const setRow = <K extends "criteria" | "tasks">(k: K, i: number, p: Partial<RevisionFormState[K][number]>) =>
     setForm((f) => ({ ...f, [k]: (f[k] as Array<RevisionFormState[K][number]>).map((x, j) => (j === i ? { ...x, ...p } : x)) }));
@@ -101,7 +101,8 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     const r = await api(`/api/v1/packages/${packageId}/revisions`, { predecessorId: pred || null, content, requestId: rid() });
     if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
     // a navigation to the new revision, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
-    s.say("Revision created (unapproved)."); router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`);
+    // busy stays on until the new page opens, so a second click cannot create a second revision (REC-AUDIT-006 UI-4)
+    s.say("Revision created (unapproved)."); leave(); router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`);
   });
   const area = { className: "app-w-full" };
   return (

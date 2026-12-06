@@ -19,7 +19,7 @@ from sdd/sdd.toml (sdd_config.py; project values have no defaults, a missing one
 import re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sdd_config, records_archive
+import sdd_config, records_archive, records_grammar
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
@@ -45,7 +45,7 @@ def facts():
         if m: const = (m.group(1), i)
     gates = []
     for i, line in decs:
-        m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})(?:\s+scope:([A-Za-z0-9,_-]+))?", line)
+        m = records_grammar.GATE_VERDICT.search(line)   # one pattern with status.py
         if m: gates.append((i, m.group(1), m.group(2), m.group(3)[:8], m.group(4) or "")); continue
         m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)
         if m:
@@ -63,7 +63,7 @@ def facts():
 def block():
     const, gates, main, migs, wfs = facts()
     g1 = [g for g in gates if g[1] == "1"]; g2 = [g for g in gates if g[1] == "2"]
-    ok = [g for g in g1 if g[2].startswith("appr") and g[3] != "?"]   # status.py's governing rule (REC-AUDIT-005 tools-ci-1#9)
+    ok = [g for g in g1 if g[2] in records_grammar.GATE1_APPROVED and g[3] != "?"]   # status.py's governing rule (REC-AUDIT-005 tools-ci-1#9, class 5)
     d = CFG["docs"]; impl = CFG["implementation"]["dir"].strip("/")
     lines = [BEGIN,
              f"- Constitution: {d['constitution_id']} v{const[0]}, adopted {const[1]}." if const else "- Constitution: no adoption recorded.",

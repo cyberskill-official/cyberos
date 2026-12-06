@@ -35,11 +35,16 @@ export async function readTurn(): Promise<TurnRead> {
 export function startTurnRefresh(o: { doc: { visibilityState: string; addEventListener(t: "visibilitychange", f: () => void): void; removeEventListener(t: "visibilitychange", f: () => void): void }; read: () => Promise<TurnRead>;
   set: (n: TurnRead) => void; interval?: number }): () => void {
   let stopped = false;
+  // reads can overlap (the interval and a return to the page): only an answer to a read sent after the last one shown is shown, so
+  // an older answer that arrives late never replaces a newer one (REC-AUDIT-006 L-5)
+  let sent = 0, shown = 0;
   const stop = () => { stopped = true; clearInterval(id); o.doc.removeEventListener("visibilitychange", onVisible); };
   const tick = async () => {
     if (stopped || o.doc.visibilityState !== "visible") return;
+    const seq = ++sent;
     const n = await o.read();
-    if (stopped) return;
+    if (stopped || seq < shown) return;
+    shown = seq;
     o.set(n);
   };
   const id = setInterval(() => { void tick(); }, o.interval ?? TURN_INTERVAL_MS);

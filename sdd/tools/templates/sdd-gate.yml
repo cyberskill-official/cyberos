@@ -29,6 +29,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           PUSHED: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           # a pull request reads the base branch as it stands when this run starts, not as the event recorded it, so a
           # re-run after the kit is turned on again checks in full
@@ -45,6 +46,14 @@ jobs:
                            echo "off=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "off=false" >> "$GITHUB_OUTPUT" ;;
           esac
+          # a push that turns the kit on again: runs judged while it was off stay green until they run again
+          # (REC-AUDIT-006 TOOL-3); a push that creates the branch has no commit before it and prints nothing
+          if [ -z "$BASE_REF" ] && [ "$state" = on ] && [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ]; then
+            was=$(python3 @@TOOLS@@/review_evidence.py --kit-state --ref "$BEFORE" 2>/dev/null) || was=on
+            case "$was" in
+              "off since "*) echo "::warning title=Kit turned on again::the kit was $was before this push and is on now: re-run review-evidence and gate on every open pull request into @@BRANCH@@ (docs/guide/kit.md section 10)" ;;
+            esac
+          fi
       - name: Records check
         run: python3 @@TOOLS@@/status.py --check   # SDD_KIT_REF from the step above; while off: "kit off since <commit>", passes
       - name: Generated status blocks are current
