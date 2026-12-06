@@ -354,12 +354,14 @@ for i, c, line in decs:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))
 if not verdicts: print("none recorded")
+# a Gate 1 approval is one of these exact words, never a prefix ("approval-pending" approves nothing; REC-AUDIT-005 class 5)
+GATE1_APPROVED = sdd_config.GATE1_APPROVED
 for i, g, v, sha, t, _ in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t})")
-approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v.startswith("appr") and sha != "?"]
+approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_APPROVED and sha != "?"]
 authorized = {}  # package id -> source
 for i, g, v, sha, t, line in verdicts:
     m = re.search(r"scope:([A-Za-z0-9,_-]+)", line)
-    if m and g == "1" and v.startswith("appr"):
+    if m and g == "1" and v in GATE1_APPROVED:
         for p in m.group(1).split(","): authorized.setdefault(p.strip(), i)
 
 # 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
@@ -450,7 +452,7 @@ else: warn("sdd/tasks/tasks.md missing — no task board")
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
 h("Open items (pending: not yet resolves:)")
 state, opened, ever_resolved = {}, {}, set()
-TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+TOKEN = sdd_config.OPEN_ITEM_TOKEN   # the grammar records_archive.py and release_notes.py read too
 # REC-AUDIT-005 tools-ci-1#3: both logs replayed in row-time order (an unreadable time last, as NOW; ties keep decisions
 # then progress, file order), the one order the open-items list, the standing-register check and 9e all read
 IN_TIME = [r for *_, r in sorted(((when(c[1]) or NOW), n_, (i, c, line)) for n_, (i, c, line) in enumerate(decs + prg))]
@@ -1094,7 +1096,7 @@ for pk, _, tasks in packages:
     for tid, _, _ in tasks if starts else []: ev_from[tid] = min(starts)
 for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_prg"]), EVID["tasks_from_prg"])
 # a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: head = name
-# "yes", 0 failed, success True; staging: 0 failed), if that commit is in the history of the checked commit (HEAD; a
+# "yes", 0 failed, success True; staging: 0 failed and more than 0 tests), if that commit is in the history of the checked commit (HEAD; a
 # pull-request run is named after GitHub's test-merge commit, which is never in a later HEAD's history, so a row citing
 # it would pass once at most and then fail for good; the rule reads history, not refs, so it gives the same answer in
 # any full-history clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
@@ -1105,7 +1107,7 @@ if ev_manifest is not None and ev_manifest.is_file():
         for _, c_ in rows_:
             u = [archive_evidence.unquote(x) for x in c_]
             if kind == "ci" and len(u) >= 10 and u[1] == "yes" and u[8] == "0" and u[9] == "True": usable.add(u[5])
-            if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
+            if kind == "staging" and len(u) >= 7 and u[6] == "0" and u[4].isdigit() and int(u[4]) > 0: usable.add(u[3])   # a run of no test passes nothing (REC-AUDIT-005 class 5)
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
 # `merge-base --is-ancestor` answered from one `rev-list --parents --all HEAD`: a report commit in that graph has every

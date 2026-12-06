@@ -172,9 +172,9 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
 
     closed = []
     for rid in added_dec:
-        closed += [(k, rid) for k in re.findall(r"resolves:([A-Za-z0-9_.-]+[A-Za-z0-9])", dec_b[rid][1])]
+        closed += [(m.group(2), rid) for m in sdd_config.OPEN_ITEM_TOKEN.finditer(dec_b[rid][1]) if m.group(1) == "resolves"]
     for rid in added_prg:
-        closed += [(k, rid) for k in re.findall(r"resolves:([A-Za-z0-9_.-]+[A-Za-z0-9])", prg_b[rid][1])]
+        closed += [(m.group(2), rid) for m in sdd_config.OPEN_ITEM_TOKEN.finditer(prg_b[rid][1]) if m.group(1) == "resolves"]
 
     migs = []
     if MIGRATIONS:

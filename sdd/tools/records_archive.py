@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_config
 
 cells = sdd_config.cells   # the shared table-row parser (REC-AUDIT-004 F-106)
-TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")   # status.py's open-item tokens
+TOKEN = sdd_config.OPEN_ITEM_TOKEN   # status.py's open-item tokens, one grammar
 MARK = re.compile(r"\s*session:(start|end)(?![\w-])")   # status.py's mark(): a marker counts only opening the subject
 SEPARATOR = re.compile(r"\|(?:\s*:?-+:?\s*\|)+\s*")
 LOCK = re.compile(r"kind=(?:analyst|implementer|other) started=(\d{4}-\d\d-\d\d \d\d:\d\d) [+-]\d\d(?::?\d\d)? branch=\S+ what=.*")   # status.py's lock line

@@ -436,11 +436,12 @@ class StatusCheck(unittest.TestCase):
 
     def with_evidence_restored(self, body):
         manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"; saved = manifest.read_text(encoding="utf-8")
-        before = {p for p in (self.root / "sdd/records/evidence/ci").iterdir()}
+        dirs = [self.root / "sdd/records/evidence" / k for k in ("ci", "staging")]   # a staging fixture stores under staging/
+        before = {p for d in dirs if d.is_dir() for p in d.iterdir()}
         try: body()
         finally:
             manifest.write_text(saved, encoding="utf-8")
-            for p in set((self.root / "sdd/records/evidence/ci").iterdir()) - before: shutil.rmtree(p)
+            for p in {p for d in dirs if d.is_dir() for p in d.iterdir()} - before: shutil.rmtree(p)
 
     def stored_digest(self): return self.stored_report()[1]
 
@@ -519,6 +520,28 @@ class StatusCheck(unittest.TestCase):
         def body():
             self.v04_completion(f"report-sha256:{self.archive_fixture(self.head, head_matches='no')}")
             self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
+        self.with_evidence_restored(body)
+
+    def staging_fixture(self, commit, tests, failed):
+        """Store a staging report of `commit` whose counts are `tests` and `failed`; returns its digest."""
+        f = self.tmp / f"staging-{commit[:8]}-{tests}-{failed}.json"
+        import json
+        f.write_text(json.dumps({"numTotalTests": tests, "numPassedTests": tests - failed, "numFailedTests": failed, "success": failed == 0}), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-B", str(TOOL.parent / "archive_evidence.py"), "archive", "--kind", "staging", "--commit", commit,
+                            "--report", str(f), "--run", "fixture run", "--progress", "PRG-999"], env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return re.search(r"report-sha256:([0-9a-f]{64})", r.stdout + r.stderr).group(1)
+
+    def test_a_staging_report_of_no_test_does_not_count(self):   # REC-AUDIT-005 class 5: Failed 0 alone is no pass
+        def body():
+            self.v04_completion(f"report-sha256:{self.staging_fixture(self.head, 0, 0)}")
+            self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
+        self.with_evidence_restored(body)
+
+    def test_a_staging_report_of_one_passing_test_counts(self):   # the control for the test above
+        def body():
+            self.v04_completion(f"report-sha256:{self.staging_fixture(self.head, 1, 0)}")
+            code, out = run(self.root); self.assertEqual(code, 0, out[-3000:])
         self.with_evidence_restored(body)
 
     def test_fresh_report_of_the_bound_commit_passes(self):   # the control for the two tests above
@@ -787,6 +810,21 @@ class StatusCheck(unittest.TestCase):
         p = self.root / "README.md"
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
         self.assertFails(r"README.md: generated status block is stale")
+
+    def test_only_the_exact_verdict_words_approve(self):   # REC-AUDIT-005 class 5: status.py and sdd_docs.py, one rule
+        docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                                      capture_output=True, text=True, timeout=60).stdout
+        before = re.search(r"- Governing approved subject: .*", docs()).group(0)
+        self.dec(f"**Fixture gate.** gate:1 verdict:approval subject:{'d' * 40} scope:SDD-ZZPEND-01")
+        code, out = run(self.root)
+        self.assertNotIn("SDD-ZZPEND-01 (", out)    # "approval" only starts like approve: it authorizes no scope
+        self.assertIn(before, docs())               # the governing subject stays the last real approval
+        for word in ("approve", "approved"):        # the control: both exact words authorize and govern
+            with self.subTest(word=word):
+                d = self.dec(f"**Fixture gate.** gate:1 verdict:{word} subject:{'e' * 40} scope:SDD-ZZ{word.upper()}-01")
+                code, out = run(self.root)
+                self.assertIn(f"SDD-ZZ{word.upper()}-01 ({d})", out)
+                self.assertIn(f"- Governing approved subject: `eeeeeeee` ({d})", docs())
 
     def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
         docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
