@@ -351,9 +351,14 @@ describe("every function a route calls is declared, as an operation or outside (
     expect(gate).toMatch(/"use_god_act"/); expect(gate).not.toMatch(/god_set_aside/);
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device);
     expect(pair).toMatch(/use_god_act\(/); expect(pair).not.toMatch(/god_set_aside/);
-    // no other function of the database uses an act
+    // no other function of the database uses an act but the identity's claim of a queued job and the directed read act's use, each
+    // of which T-GOD02-05 names (ADR-016 points 1a and 4; DEC-368; revision v0.26.3, DEC-370); neither calls god_set_aside
     const users = [...snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?^AS \$function\$([\s\S]*?)\$function\$/gm)].filter((m) => /\buse_god_act\(/.test(m[2])).map((m) => m[1]);
-    expect(users.filter((n) => n !== "use_god_act")).toEqual(["pair_device"]);
+    expect(users.filter((n) => n !== "use_god_act").sort()).toEqual(["connector_claim", "pair_device", "use_god_read_act"]);
+    // the identity's form of the claim (the device's form asks core:not_admitted of god_set_aside, as before)
+    const identityClaim = functionSource("connector_claim").split("CREATE OR REPLACE FUNCTION").find((b) => b.includes("connector_claim(p_actor uuid)")) ?? "";
+    expect(identityClaim).toMatch(/use_god_act\(/);
+    for (const [fn, b] of [["connector_claim", identityClaim], ["use_god_read_act", functionSource("use_god_read_act")]]) expect(b.replace(/--.*$/gm, ""), fn).not.toMatch(/god_set_aside/);
   });
   it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
@@ -411,7 +416,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     "ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside."];
   it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
     expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "create_direction_token", "god_act_view", "god_apply_act",
-      "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_god", "use_god_act"]);
+      "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_god", "use_god_act", "use_god_read_act"]);
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);
       for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
@@ -586,6 +591,9 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "god_subject_digest#2": "god_acts",
       "god_subject_digest#3": "god_acts",
       "god_subject_digest#4": "god_acts",
+      "god_subject_digest#5": "god_acts",
+      "queue_inference#1": "god_acts",
+      "queue_inference#2": "god_acts",
       "god_run_operation#1": "god_acts",
       "god_run_operation#2": "god_acts",
       // god_change and god_delete (T-GOD02-05): the act that names the subject, the subject itself, and a missing subject

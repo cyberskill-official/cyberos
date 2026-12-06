@@ -54,6 +54,16 @@ export async function approveGodAct(db: SupabaseClient, a: { actId: string; stat
 export const cancelGodAct = (db: SupabaseClient, a: { actId: string; actorId: string; requestId: string }) =>
   call<GodActAnswer>(db, "cancel_god_act", { p_act: a.actId, p_actor: a.actorId, p_request_id: a.requestId });
 
+/** A directed agent act's GOD read, delivered at the identity's next request on that act (revision v0.26.3, DEC-370): the database
+ *  uses the act once and reads the subject again inside that use. The record comes back only when its digest is the act's subject
+ *  digest; a digest that differs is answered `act_not_usable` with nothing returned, and the act stays used. */
+export type GodReadAnswer = { status: "read"; act_id: string; kind: string; id: string; record: Record<string, unknown>; sha256: string };
+export async function readGodAct(db: SupabaseClient, a: { actId: string; actorId: string }): Promise<GodReadAnswer> {
+  const r = await call<GodReadAnswer | { status: "refused"; reason: string }>(db, "use_god_read_act", { p_act: a.actId, p_actor: a.actorId });
+  if (r.status !== "read") throw new DomainError("FORBIDDEN", `[god:act_not_usable] ${GOD_CODES.act_not_usable.sentence}`);
+  return r;
+}
+
 export const godActView = (db: SupabaseClient, a: { actId: string; actorId: string }) =>
   call<GodActView>(db, "god_act_view", { p_act: a.actId, p_actor: a.actorId });
 

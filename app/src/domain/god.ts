@@ -209,7 +209,7 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
  *  its own proposal, approval or use. A refusal an operation returns through god_run_operation stays the operation's, and
  *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
-export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "god_apply_act",
+export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
   "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token"] as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
@@ -567,7 +567,9 @@ type GodOperation = {
  *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
  *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
- *  god_change_delete, T-GOD02-05). */
+ *  god_change_delete, T-GOD02-05). `queue_inference` is the identity's queued inference (ADR-016 point 1a; DEC-367): its digest
+ *  is that of its inputs with the conversation, and its operation_input also names each draft_versions row of the job's material
+ *  with its digest (QUEUE_INFERENCE_MATERIAL_READ), so approval computes them again and the statement names them. */
 export const GOD_OPERATIONS = {
   add_catalog_profile: { fn: "add_catalog_profile", subjectKind: "installation", idArg: null, change: "none",
     effect: "Adds an AI profile to the installation's catalog, with the inputs below, not yet enabled.",
@@ -681,6 +683,10 @@ export const GOD_OPERATIONS = {
   propose: { fn: "propose", subjectKind: "conversations", idArg: "p_conversation", change: "none",
     effect: "Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.",
     undo: "It is not undone by this act: the proposal is discarded, as a new record; this one stays." },
+  queue_inference: { fn: "queue_inference", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Queues an AI job for the clarification conversation named as the subject, on the AI profile named in the inputs, for this agent. When the agent's own workstation connector claims the job, it receives the content of the draft versions listed below; for a job on a cloud profile, the server sends that content to the profile's provider instead. The job's result is stored as a proposal in the project, naming this agent, never applied. The job lives its usual ten minutes from the act's application.",
+    undo: "It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.",
+    reads: {p_profile: "profiles"} },
   raise_finding: { fn: "raise_finding", subjectKind: "submissions", idArg: "p_submission", change: "none",
     effect: "Raises the finding below against the delivered version named as the subject.",
     undo: "It is not undone by this act: the finding is resolved, as a new record; this one stays." },
@@ -830,6 +836,9 @@ export const GOD_OPERATIONS = {
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
 } as const satisfies Record<string, GodOperation>;
 export type GodOperationName = keyof typeof GOD_OPERATIONS;
+/** The read each draft_versions row of a queuing act's material adds to its operation_input (god_operation_input with the subject,
+ *  migration god_change_delete): its argument name and its kind, so the statement's "What it depends on" names each row. */
+export const QUEUE_INFERENCE_MATERIAL_READ = { arg: "material", kind: "draft_versions" } as const;
 export const isGodOperation = (o: unknown): o is GodOperationName => typeof o === "string" && Object.hasOwn(GOD_OPERATIONS, o);
 
 /** The statement of the risks (REQ-GOD-04): its five parts, in this order, each under its heading, and its fixed sentences. */
@@ -847,6 +856,8 @@ export const GOD_STATEMENT_TEXT = {
   dependents: "Also deleted, each named with its fingerprint:",
   stays: "What stays: copies already outside the database stay as they are, the backups made before, the mirror of stored files and the exports made before.",
   journalStays: "The chained copy of this decision in the decision journal stays.",
+  keptFiles: "Kept, because another record still names it, each file with the records that keep it:",
+  queueUnattested: "The job needs an attested workstation, and no attestation covers an agent: no connector claims it, so it waits unclaimed and expires.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
   approverUnattended: "No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.",
@@ -1017,7 +1028,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
-  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
+  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token"],
   grant: ["grant_god", "revoke_god"],
   owner: ["hand_over_org_admin"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",

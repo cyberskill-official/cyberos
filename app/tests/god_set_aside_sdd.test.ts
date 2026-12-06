@@ -224,7 +224,7 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
     // every entry of the allow list is used by an operation, and the operations that reach the helper are the known ones
     expect([...used].sort()).toEqual([...allow].sort());
     expect([...reached].sort()).toEqual(["bind_attachment", "create_inference_request", "export_project_archive", "export_review_bundle_delivery",
-      "export_review_bundle_revision", "export_task_bundle", "raise_finding", "record_assessment", "record_submission_review"]);
+      "export_review_bundle_revision", "export_task_bundle", "queue_inference", "raise_finding", "record_assessment", "record_submission_review"]);
   });
   it("god_act_subject_kind and god_act_subject_id answer null without an applying act, and its subject inside one", async () => {
     await run(async () => { expect(await one(`select god_act_subject_kind() as k, god_act_subject_id() as i`)).toEqual({ k: null, i: null }); });

@@ -46,9 +46,10 @@ export async function pairDevice(db: SupabaseClient, code: string, name: string,
   return r;
 }
 export const revokeDevice = (db: SupabaseClient, deviceId: string, actorId: string, requestId: string) => call<{ status: "revoked" }>(db, "revoke_device", { p_device: deviceId, p_actor: actorId, p_request_id: requestId });
-/** A device's claim carries the material; an identity's carries `material_sha256` and no material (the material is read at its
- *  claim by using the queuing act once, T-GOD02-05; until then a job carries none). */
-export const claim = (db: SupabaseClient, who: Claimant) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown; material_sha256?: string | null }>(db, "connector_claim", claimantArgs(who));
+/** A device's claim carries the material; an identity's carries the material's exact JSON text as `material_text` with its
+ *  `material_sha256`, read at the claim by using the queuing act once (ADR-016 point 1a, DEC-368; T-GOD02-05). An identity's job
+ *  whose act cannot be used, whose material changed or that no act queued ends `invalid_request`, and the claim answers `none`. */
+export const claim = (db: SupabaseClient, who: Claimant) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown; material_sha256?: string | null; material_text?: string }>(db, "connector_claim", claimantArgs(who));
 /** Renew, result and fail name the claim they belong to (0030): a result computed under an earlier claim is stale (412). */
 export const renew = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string) => call<{ status: "renewed" }>(db, "connector_renew", { ...claimantArgs(who), p_job: jobId, p_claim: claimId });
 export const result = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string, body: Record<string, unknown>, requestId: string) => call<{ status: "stored"; proposal_id: string; stale_draft: boolean; applied: false }>(db, "connector_result", { ...claimantArgs(who), p_job: jobId, p_claim: claimId, p_result: body, p_request_id: requestId });
