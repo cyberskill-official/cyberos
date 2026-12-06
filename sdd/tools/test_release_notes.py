@@ -193,10 +193,10 @@ class ReleaseNotes(unittest.TestCase):
             self.git("reset", "-q", "--hard", self.end)
 
     def test_closed_items_use_the_status_tools_one_grammar(self):   # REC-AUDIT-005 class 5: one open-item grammar
-        import re, records_archive, sdd_config
+        import re, records_archive, records_grammar
         tools = Path(__file__).resolve().parent
-        self.assertIs(records_archive.TOKEN, sdd_config.OPEN_ITEM_TOKEN)
-        self.assertIn("TOKEN = sdd_config.OPEN_ITEM_TOKEN", (tools / "status.py").read_text(encoding="utf-8"))   # status.py runs its check on import
+        self.assertIs(records_archive.TOKEN, records_grammar.OPEN_ITEM_TOKEN)
+        self.assertIn("TOKEN = records_grammar.OPEN_ITEM_TOKEN", (tools / "status.py").read_text(encoding="utf-8"))   # status.py runs its check on import
         self.assertNotRegex((tools / "release_notes.py").read_text(encoding="utf-8"), r're\.\w+\(r"resolves:')   # no grammar of its own
         with open(self.root / "sdd/records/progress.md", "a") as f:
             f.write("| PRG-005 | 2026-10-03 10:00 +07 | Grammar row | reported complete | x | xresolves:fx-a no-resolves:fx-b "
@@ -207,7 +207,7 @@ class ReleaseNotes(unittest.TestCase):
             # a token glued to a word or a hyphen closes nothing; a trailing dot ends the id; underscores and dotted ids stay
             self.assertEqual(got, ["fx-c", "fx-d_", "v1.2.x"])
             line = "xresolves:fx-a no-resolves:fx-b resolves:fx-c. resolves:fx-d_ resolves:v1.2.x"
-            self.assertEqual([m.group(2) for m in sdd_config.OPEN_ITEM_TOKEN.finditer(line) if m.group(1) == "resolves"], got)
+            self.assertEqual([m.group(2) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(line) if m.group(1) == "resolves"], got)
         finally:
             self.git("reset", "-q", "--hard", self.end)
 

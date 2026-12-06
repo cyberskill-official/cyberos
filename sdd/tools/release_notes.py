@@ -33,7 +33,7 @@ Read-only; standard library only (Python 3.10+). Paths come from sdd/sdd.toml th
 import argparse, hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sdd_config
+import sdd_config, records_grammar
 import release_names
 
 ROOT = sdd_config.ROOT
@@ -172,9 +172,9 @@ def build(start, end, ledger_rev=None, label=None, operator=None, tested=False):
 
     closed = []
     for rid in added_dec:
-        closed += [(m.group(2), rid) for m in sdd_config.OPEN_ITEM_TOKEN.finditer(dec_b[rid][1]) if m.group(1) == "resolves"]
+        closed += [(m.group(2), rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(dec_b[rid][1]) if m.group(1) == "resolves"]
     for rid in added_prg:
-        closed += [(m.group(2), rid) for m in sdd_config.OPEN_ITEM_TOKEN.finditer(prg_b[rid][1]) if m.group(1) == "resolves"]
+        closed += [(m.group(2), rid) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(prg_b[rid][1]) if m.group(1) == "resolves"]
 
     migs = []
     if MIGRATIONS:

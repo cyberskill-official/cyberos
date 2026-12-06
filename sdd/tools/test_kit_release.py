@@ -75,7 +75,7 @@ class Release(unittest.TestCase):
         # it from git while the file stays in the working tree; the clone runs this tree's copy of the release tool
         clone = self.tmp / "clone"
         subprocess.run(["git", "clone", "-q", str(REPO_ROOT), str(clone)], env=GIT_ENV, check=True, capture_output=True)
-        for name in ("kit_release.py", "kit.py", "sdd_init.py", "sdd_config.py", "release_names.py", "release_notes.py"): shutil.copy2(HERE / name, clone / "sdd/tools" / name)
+        for name in ("kit_release.py", "kit.py", "sdd_init.py", "sdd_config.py", "release_names.py", "release_notes.py", "records_grammar.py"): shutil.copy2(HERE / name, clone / "sdd/tools" / name)
         key = clone / "sdd/tools/kit-signer.pub"
         if key.exists():
             subprocess.run(["git", "-C", str(clone), "rm", "-q", "--cached", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)

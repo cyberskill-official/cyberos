@@ -646,12 +646,6 @@ CONFIG, PROBLEMS = load()
 if CONFIG["kit"]["package"]: TOOLS_REL = ".sdd/kit/sdd/tools"
 
 
-# the open-item tokens of both logs, the one grammar status.py, records_archive.py and release_notes.py read
-# (REC-AUDIT-005 class "SDD process tooling parses state from free text"): group 1 the word, group 2 the id
-GATE1_APPROVED = ("approve", "approved")   # the Gate 1 verdict words that approve: "verdict:approve", "GATE 1 - APPROVED"
-OPEN_ITEM_TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
-
-
 def package_re(prefix=None):
     """Work-package id pattern; group 1 = the key segments, group 2 = the number. Keys may contain digits after
     their first letter (SDD-GATE2-01), so no segment can be mistaken for the number."""
