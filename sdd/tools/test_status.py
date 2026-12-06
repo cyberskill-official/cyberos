@@ -3488,15 +3488,17 @@ class StatusCheck(unittest.TestCase):
                 cfg.write_text(keyed_cfg, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
                 # a git whose `cat-file --batch-check` fails when every spec it is given is sdd/sdd.toml at some commit, so the
                 # walk's existence answers come from the one-by-one fallback and the later batch for the records succeeds
-                real = shutil.which("git"); d = self.tmp / "fake-git-batch"; d.mkdir(exist_ok=True)
+                real = shutil.which("git"); d = self.tmp / "fake-git-batch"; d.mkdir(exist_ok=True); marker = d / "batch-refused"
                 (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*)\n  in=$(cat)\n'
-                                       f'  if ! printf "%s\\n" "$in" | grep -qv ":sdd/sdd.toml$"; then exit 1; fi\n'
+                                       f'  if ! printf "%s\\n" "$in" | grep -qv ":sdd/sdd.toml$"; then : > "{marker}"; exit 1; fi\n'
                                        f'  printf "%s\\n" "$in" | exec "{real}" "$@";;\nesac\nexec "{real}" "$@"\n', encoding="utf-8")
                 (d / "git").chmod(0o755)
                 for env_ in ({}, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                    marker.unlink(missing_ok=True)
                     code, out = push(b3, env_)
                     self.assertEqual(code, 1, out[-3000:])
                     self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+                    self.assertEqual(marker.exists(), bool(env_), "the fake git refused no batch read of sdd.toml")   # round 30, L1: the fallback was used
             with self.subTest("a row dated more than 24 hours after its commit, the run later still: fails (L-3)"):
                 g("reset", "-q", "--hard", b1)
                 self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ahead owner tester due now", t="2099-01-03 10:00 +07")
