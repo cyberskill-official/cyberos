@@ -216,6 +216,6 @@ describe("a bound report survives a reload (L-9)", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "IndependentReviewForm.tsx"), "utf8");
     expect(src).toMatch(/if \(typeof s\.data\.upload_id === "string"\) \{\s*setReport\(\{ state: "bound", uploadId: s\.data\.upload_id, sha256, size: file\.size \}\);/);
     expect(src).toMatch(/disabled=\{busy \|\| report\.state !== "bound" \|\| !identity\.trim\(\) \|\| !examined\.trim\(\)\}/);
-    expect(src).toContain("this exact file is already in the project, and you did not upload it. Attach the report as a new file");
+    // the refusal of a file that another upload bound runs the handler in tests/ui/independent_review_attach.test.ts (round 4 L-b)
   });
 });
