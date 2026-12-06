@@ -1,5 +1,5 @@
-// Protected credential store for the device token (T-AIPORT01-02; architecture §7 "stored in the OS keychain"; spec REQ-AI-04,
-// ADR-003). macOS: the login keychain through `security`; Linux: the Secret Service through `secret-tool`. The token is written
+// Protected credential store for the device token, or a service identity's credential in its place (T-AIPORT01-02; T-GOD02-05,
+// ADR-016 point 1a; architecture section 7 "stored in the OS keychain"; spec REQ-AI-04, ADR-003). macOS: the login keychain through `security`; Linux: the Secret Service through `secret-tool`. The token is written
 // over standard input, never on a command line (other processes can read argv) and never to a file. Any other platform, or a
 // missing tool, is refused: there is no plaintext fallback.
 import { spawn } from "node:child_process";
@@ -26,14 +26,18 @@ export const exec: Exec = (cmd, args, stdin) => new Promise((resolve, reject) =>
 });
 
 const TOKEN_RE = /^cyb_[A-Za-z0-9_-]{20,}$/;
+/** A service identity's credential (the server's identities.ts shape): the prefix and 32 random bytes in base64url, 43 characters.
+ *  The connector of an agent identity stores it in place of a device token and sends it as its bearer (T-GOD02-05). */
+export const SERVICE_CREDENTIAL_RE = /^cyos_svc_[A-Za-z0-9_-]{43}$/;
 const RUNTIME_TOKEN_RE = /^[A-Za-z0-9._~+/=:-]{8,512}$/;   // the runtime's own API token (LM Studio); no whitespace or quotes
-/** Accounts: `device:<server origin>#<device name>` holds that paired device's token — one Mac can pair one device per runtime
- *  route (LM Studio, Ollama), each with its own attestation (DEC-084); `runtime:<origin>` holds that runtime's API token. */
+/** Accounts: `device:<server origin>#<device name>` holds that paired device's token, or an agent identity's service credential in
+ *  its place. One Mac can pair one device per runtime route (LM Studio, Ollama), each with its own attestation (DEC-084);
+ *  `runtime:<origin>` holds that runtime's API token. */
 export const deviceAccount = (server: string, deviceName: string) => `device:${server}#${deviceName.replace(/[^A-Za-z0-9._-]/g, "_")}`;
 export const runtimeAccount = (origin: string) => `runtime:${origin}`;
 function checkToken(token: string, account = "") {
-  const ok = account.startsWith("runtime:") ? RUNTIME_TOKEN_RE.test(token) : TOKEN_RE.test(token);
-  if (!ok) throw new Error(account.startsWith("runtime:") ? "refusing to store a value that is not a runtime API token" : "refusing to store a value that is not a device token");
+  const ok = account.startsWith("runtime:") ? RUNTIME_TOKEN_RE.test(token) : TOKEN_RE.test(token) || SERVICE_CREDENTIAL_RE.test(token);
+  if (!ok) throw new Error(account.startsWith("runtime:") ? "refusing to store a value that is not a runtime API token" : "refusing to store a value that is not a device token or a service credential");
 }
 // `security -i` reads one command per line; the token alphabet (base64url) needs no quoting, the account is quoted.
 const q = (s: string) => `"${s.replace(/["\\]/g, "")}"`;

@@ -5,6 +5,10 @@
 //   node connector/cli.ts run [--once]           poll for jobs (--once: claim at most one job, then exit)
 //   node connector/cli.ts forget                 remove the local token (revoke the device in the GUI to end it server-side)
 //   node connector/cli.ts runtime-token          read the runtime's own API token (LM Studio) from stdin into the protected store
+//   node connector/cli.ts credential             read an agent identity's service credential from stdin into the protected store, in
+//                                                place of a device token (T-GOD02-05)
+//   node connector/cli.ts queue [--session <id>] propose one queue_inference GOD act for the request the configuration names; with
+//                                                --session, the direction token the person gave is read from stdin (never argv)
 //   node connector/cli.ts inspect                detect the runtime and model, label the assurance tier this workstation can
 //                                                show now, and print the configuration digest an attestation binds to
 //   node connector/cli.ts eval <fixtures.json> <out dir> [--label L] [--repeats N] [--seed S]
@@ -18,12 +22,14 @@
 //                                                with the contract's thresholds file, the hard-gate verdict per profile label
 //
 // Configuration: $CYBEROS_CONNECTOR_CONFIG or ~/.config/cyberos-connector/config.json (see config.ts). Node 22.18+ (type stripping).
+// The connector listens on nothing: every call is outbound, to the server or to the loopback runtime.
+import { randomUUID } from "node:crypto";
 import { configPath, loadConfig } from "./config.ts";
-import { deviceAccount, platformStore, runtimeAccount } from "./credentials.ts";
+import { SERVICE_CREDENTIAL_RE, deviceAccount, platformStore, runtimeAccount } from "./credentials.ts";
 import { adapterFor } from "./adapters.ts";
 import { runtimeFetch } from "./runtime.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
-import { DeviceRefused, serverClient } from "./server.ts";
+import { DeviceRefused, queueAct, serverClient } from "./server.ts";
 import { pollLoop, runJob, stopOnSignals } from "./worker.ts";
 import { blindRuns, runEvaluation } from "./eval.ts";
 import { scoreEvaluation } from "./eval-score.ts";
@@ -73,6 +79,25 @@ async function main(argv: string[]): Promise<number> {
     log(`runtime API token for ${cfg.runtime.origin} stored in the protected store`);
     return 0;
   }
+  const stdinText = async () => { const chunks: Buffer[] = []; for await (const c of process.stdin) chunks.push(c as Buffer); return Buffer.concat(chunks).toString("utf8").trim(); };
+  if (cmd === "credential") {
+    const credential = await stdinText();
+    if (!SERVICE_CREDENTIAL_RE.test(credential)) { console.error("refusing to store a value that is not a service credential"); return 2; }
+    await store.set(account, credential);          // never printed
+    log(`service credential stored in the protected store for ${cfg.server}, in place of a device token`);
+    return 0;
+  }
+  if (cmd === "queue") {
+    if (!cfg.request) { console.error("usage: queue [--session <id>]: the configuration names no request (request.conversation, profile, operation, promptVersion)"); return 2; }
+    const i = argv.indexOf("--session"); const sessionId = i >= 0 ? argv[i + 1] : undefined;
+    if (i >= 0 && !sessionId) { console.error("usage: queue [--session <id>]"); return 2; }
+    const token = sessionId ? await stdinText() : undefined;   // the direction token: never on the command line, never printed
+    if (sessionId && !token) { console.error("queue --session reads the direction token from stdin; none was given"); return 2; }
+    const r = await queueAct(server, cfg.request, randomUUID(), sessionId && token ? { token, sessionId } : undefined);
+    log(r.status === "applied" ? `GOD act ${r.act_id} applied: job ${r.result?.job_id ?? "none"} ${r.result?.status ?? ""}`.trim()
+      : `GOD act ${r.act_id} proposed; it waits for the approval of the person directing this session (statement ${r.statement_sha256})`);
+    return 0;
+  }
   const runtimeToken = () => (cfg.runtime.kind === "lmstudio" ? store.get(runtimeAccount(cfg.runtime.origin)) : Promise.resolve(null));
   if (cmd === "inspect") {
     const det = await adapterFor(cfg.runtime.kind).detect({ fetchFn: runtimeFetch, rt: cfg.runtime, token: await runtimeToken(), signal: AbortSignal.timeout(15_000) });
@@ -101,7 +126,7 @@ async function main(argv: string[]): Promise<number> {
     await pollLoop({ ...deps, stop: stopOnSignals(log) });   // only here: `run --once` keeps Node's own Ctrl-C
     return 0;
   }
-  console.error("usage: pair <code> | run [--once] | forget | runtime-token | inspect | eval <fixtures> <out> | blind <out> <runs…> | score <key> <a.csv> <b.csv> <fixtures> <report>"); return 2;
+  console.error("usage: pair <code> | run [--once] | forget | runtime-token | credential | queue [--session <id>] | inspect | eval <fixtures> <out> | blind <out> <runs...> | score <key> <a.csv> <b.csv> <fixtures> <report>"); return 2;
 }
 
 main(process.argv.slice(2)).then((code) => process.exit(code), (e: unknown) => {
