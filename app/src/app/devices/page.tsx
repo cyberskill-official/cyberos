@@ -3,7 +3,7 @@ import { currentUserId, transitionClient } from "@/db/server";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { attestationEnds, noAttestationText } from "@/ui/attestation";
-import { AttestForm, DeviceControls, PairingCode, type CurrentAttestation } from "./DeviceActions";
+import { AttestForm, DeviceControls, PairingCode, RefreshOnReturn, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
 import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
@@ -51,13 +51,15 @@ export default async function DevicesPage() {
   const toConfirm = next === 3 ? active.find((d) => !current.has(d.id as string) && !unknown.has(d.id as string))?.id : undefined;
   return (
     <Shell frame={{ ...frame, here: "/devices" }}>
+      <RefreshOnReturn />
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
       {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization owner to admit it.</strong></p>}
       <Panel title="Connect your workstation">
         <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
           <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>
-          {st.n === 1 && <PairingCode primary={next === 1} />}
+          {st.n === 1 && <PairingCode primary={next === 1} open={codeError ? null : openCode} />}
+          {st.n === 1 && codeError && <p>Whether a pairing code is still open could not be read right now. A new code is safe to get.</p>}
           {st.n === 2 && <p data-shown-value="command">Run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder.</p>}
         </li>)}</ol>
       </Panel>
