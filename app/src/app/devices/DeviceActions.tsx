@@ -30,9 +30,9 @@ export function codeShown(x: { code: string | null; deadline: number; now: numbe
   return x.pairedGrew || (x.confirmed && x.serverOpen === false) ? "used" : "code";
 }
 
-/** The count of paired devices that a code compares with (R2-L4): the count of the first page read after the issue. The page
- *  that is on the screen at the click can be old (another tab paired a device since), so its count is not the base: with it, a new
- *  code showed "used" at once. `issuedRead`: the id of the page read at the click; `base`: undefined until a later read arrives;
+/** The count of paired devices that a code compares with (R2-L4). It is the count of the first page read after the issue. The
+ *  page on the screen at the click can be old, because another tab can pair a device. If its count is the base, a new code shows
+ *  "used" at once. `issuedRead` is the id of the page read at the click. `base` is undefined until a later read arrives. It is
  *  null when that read failed. */
 export function codeBase(c: { issuedRead: string | null; base: number | null | undefined }, page: { readId: string | null; paired: number | null }): number | null | undefined {
   if (c.base !== undefined) return c.base;
