@@ -66,7 +66,10 @@ if [ -d _incoming ]; then        # LSN-016, LSN-020: a hand-over is checked by i
   echo "compare each SHA-256 with the one the sending session recorded, and review each diff before moving a file (LSN-016, LSN-020)"
 fi
 step "governed paths";           # DEC-116: against the working branch, as the gate compares a pull request with its base
-base="$(git merge-base HEAD "origin/$(python3 sdd/tools/sdd_config.py get implementation.branch)" 2>/dev/null || true)"
+working="$(python3 sdd/tools/sdd_config.py get implementation.branch)"
+base="$(git merge-base HEAD "origin/$working" 2>/dev/null || true)"
+# no base (no origin/<branch> here): governed_paths checks every file of HEAD against HEAD's list (REC-AUDIT-005 class 5)
+if [ -z "$base" ]; then echo "notice: no merge base with origin/$working: checking every file of HEAD (run git fetch origin $working to compare as the gate does)"; fi
 python3 sdd/tools/governed_paths.py --base "$base"
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
@@ -135,9 +138,12 @@ fi
 if [ "$SKIP_APP" != yes ]; then
   step "app: typecheck + tests (PGlite)"
   (cd app && env -u STAGING_DATABASE_URL npm run typecheck && env -u STAGING_DATABASE_URL npm test)
+else
+  skipped+=("app typecheck and tests (--skip-app)")   # REC-AUDIT-005 tools-ci-2#0: a skipped step is no full pass
 fi
 if [ "${#skipped[@]}" -gt 0 ]; then
-  printf '\nprecheck passed (partial: %s not run as the gate runs it) — the gate will run it on GitHub.\n' "$(IFS=,; echo "${skipped[*]}")"
+  # the gate runs the app checks only when the change touches the app, so this line does not promise that it runs them
+  printf '\nprecheck passed (partial: %s not run here) - this is not a full rehearsal of the gate.\n' "$(IFS=,; echo "${skipped[*]}")"
 else
   printf '\nprecheck passed — the sdd gate should pass on GitHub too.\n'
 fi
