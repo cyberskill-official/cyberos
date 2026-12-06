@@ -391,6 +391,42 @@ class Release(unittest.TestCase):
         with self.assertRaisesRegex(kit.KitError, "0.1.0 under the tag is not the manifest just pushed"):
             kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub)
 
+    def test_a_rerun_after_a_failed_read_back_ends_green_and_other_content_stays_refused(self):   # REC-AUDIT-006 TOOL-1
+        # the PUT lands, then the read-back fails: the run is red although the registry holds the release
+        real_get = self.reg.get_manifest
+        def lost(ref): raise kit.KitError("GET manifest: HTTP 502")
+        self.reg.get_manifest = lost
+        with self.assertRaisesRegex(kit.KitError, "HTTP 502"):
+            kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub, revision="abc", source="s")
+        first = self.fake.manifests["0.1.0"]
+        self.reg.get_manifest = real_get
+        pushed = []
+        real_put = self.reg.push_manifest
+        self.reg.push_manifest = lambda tag, m: (pushed.append(tag), real_put(tag, m))
+        # a whole-workflow re-run rebuilds and re-signs: the bytes must not change (fixed archive, Ed25519 SSHSIG)
+        self.assertEqual(kit_release.build_archive(self.pub, "0.1.0"), self.archive)
+        self.assertEqual(sign(self.tmp, self.key, self.archive), self.sig)
+        # the re-run of the same job: same archive, signature, revision and source -> the existing digest, no push
+        for tags in ([], ["0.1.0"]):   # the tag list can lag behind the manifest or show it
+            self.fake.tags[:] = tags
+            with self.subTest(tags=tags):
+                digest = kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub, revision="abc", source="s")
+                self.assertEqual(digest, "sha256:" + hashlib.sha256(first).hexdigest())
+        self.assertEqual(pushed, []); self.assertEqual(self.fake.manifests["0.1.0"], first)
+        # any difference is still a replacement and is refused, with nothing pushed
+        other_archive = kit_release.build_archive(self.pub, "0.1.0", b"other notes\n")
+        cases = {"revision": (self.archive, self.sig, "def", "s"), "source": (self.archive, self.sig, "abc", "t"),
+                 "archive": (other_archive, sign(self.tmp, self.key, other_archive), "abc", "s")}
+        for what, (a, s, rev, src) in cases.items():
+            with self.subTest(differs=what), self.assertRaisesRegex(kit.KitError, "0.1.0 is already published with other content"):
+                kit.publish_release(self.reg, "0.1.0", a, s, self.pub, revision=rev, source=src)
+        self.assertEqual(pushed, []); self.assertEqual(self.fake.manifests["0.1.0"], first)
+        # a tag the tag list shows but whose manifest the registry does not serve is refused as before
+        self.fake.tags[:] = ["0.2.0"]
+        with self.assertRaisesRegex(kit.KitError, "0.2.0 is already published"):
+            kit.publish_release(self.reg, "0.2.0", self.archive, self.sig, self.pub, revision="abc", source="s")
+        self.assertNotIn("0.2.0", self.fake.manifests)
+
     def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
         import re
         src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate

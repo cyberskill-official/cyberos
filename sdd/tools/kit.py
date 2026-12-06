@@ -725,7 +725,14 @@ def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, 
 def publish_release(reg: Registry, version: str, archive: bytes, signature: bytes, signer: str, revision: str = "",
                     source: str = "") -> str:
     """Verify `signature` over `archive` with `signer`, refuse a version the registry already holds (in its tag list or
-    as a manifest under the tag: a release is never replaced), then push; returns the manifest digest. The release
+    as a manifest under the tag: a release is never replaced), then push; returns the manifest digest.
+
+    One exception (REC-AUDIT-006 TOOL-1): when the manifest under the tag is byte for byte the manifest this call would
+    push (the same archive, signature, version, revision and source), the release is already there. Nothing is pushed
+    and its digest is returned, so a re-run of a publish whose read-back failed after the PUT ends green, and the
+    list of successful runs that counts BUILD numbers (release_names.py) includes the release. The archive is
+    reproducible and an Ed25519 signature is deterministic, so a re-run gives the same bytes; any other content is
+    still refused. The release
     workflow runs this from the installer inside the archive it has just verified, so the job that may write packages
     runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line.
 
@@ -736,11 +743,17 @@ def publish_release(reg: Registry, version: str, archive: bytes, signature: byte
     if not VERSION_RE.fullmatch(version):
         raise KitError(f"{version!r} is not X.Y.Z")
     verify_sshsig(archive, signature, signer)
-    if version in reg.list_tags(missing_ok=True) or reg.has_manifest(version):
-        raise KitError(f"{version} is already published; a release is never replaced")
-    digest = push_release(reg, version, archive, signature, {
-        "org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
-        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
+    annotations = {"org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
+                   "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"}
+    held = reg.has_manifest(version)
+    if held or version in reg.list_tags(missing_ok=True):
+        manifest = build_manifest(archive, signature, annotations)
+        if held and reg.get_manifest(version) == manifest:
+            print(f"{version} is already published with the same archive, signature and revision: nothing pushed",
+                  file=sys.stderr)
+            return "sha256:" + _sha256(manifest)
+        raise KitError(f"{version} is already published with other content; a release is never replaced")
+    digest = push_release(reg, version, archive, signature, annotations)
     if "sha256:" + _sha256(reg.get_manifest(version)) != digest:
         raise KitError(f"{version} under the tag is not the manifest just pushed ({digest}); a concurrent publish replaced it")
     return digest
