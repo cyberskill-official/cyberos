@@ -13,6 +13,7 @@ import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNE
 import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { refusalWords, resultRefusal } from "../connector/worker";
+import { stripSqlComments } from "./support/sql_text";
 
 let db: Db;
 let project: string;
@@ -169,10 +170,12 @@ describe("every SDD rule code is asked of god_set_aside, with its subject (REQ-G
     expect(boot).not.toMatch(/god_act_subject/);
   });
   it("from each operation, every god_set_aside_record call it reaches checks the subject's own kind or a pair of the allow list (review of 0056662e4, L-2)", () => {
-    // the functions of the snapshot, comments removed, and the calls between them (a name followed by an opening parenthesis)
+    // The functions of the snapshot, without comments, and the calls between them (a name followed by an opening parenthesis).
+    // A pass that reads each literal as one piece removes the comments, so a "--" in a literal does not hide the rest of its line
+    // (review of c1ce512b9, L-3).
     const bodies = new Map<string, string>();
     for (const m of snapshot.matchAll(/^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$;/gm))
-      bodies.set(m[1], (bodies.get(m[1]) ?? "") + m[2].replace(/--[^\n]*/g, "").toLowerCase());
+      bodies.set(m[1], (bodies.get(m[1]) ?? "") + stripSqlComments(m[2]).toLowerCase());
     const calls = new Map([...bodies].map(([fn, body]) =>
       [fn, new Set([...body.matchAll(/\b([a-z_][a-z0-9_]*)\s*\(/g)].map((c) => c[1]).filter((c) => c !== fn && bodies.has(c)))]));
     const reach = (root: string) => {
@@ -287,7 +290,8 @@ describe("each kind of wrap sets aside its rule in a fixture act and refuses wit
     const attestMissing = () => status(`select record_attestation($1, $2, $3, $4, $5, $6, $7) as r`,
       [missing, "runtime", JSON.stringify({}), JSON.stringify({}), new Date(Date.now() + 86400000).toISOString(), U.demo, rid()]);
     await run(async () => { await expect(attestMissing()).rejects.toThrow(/^ERR_NOT_FOUND: \[sdd:not_device_owner\]/); }, [every(), "devices", missing]);
-    // set aside, the call refuses with its next check: the inputs (here of the wrong shape) or the actor's own state
+    // When the act sets aside the code, the call refuses with its next check. That check reads the inputs (here of the wrong
+    // shape) or the actor's own state.
     await run(async () => { await expect(attest()).rejects.not.toThrow(/\[sdd:not_device_owner\]/); }, [["sdd:not_device_owner"], "devices", theirs]);
   });
   it("create_generation_contract: deciding checks not a list is sdd:input_shape, never set aside; an empty list is sdd:deciding_checks_missing (review of 29e77c747, M4)", async () => {
@@ -462,8 +466,8 @@ describe("an operation that reaches a check of another record: the act's own sub
     const gate = (codes: string[], subject: string) => () => runApplying("gate1_approve", codes, "package_revisions", subject,
       { p_subject_sha256: a.content_sha256, p_override: o });
     const other = /^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/;
-    // The act is on the revision that the gate decides. The override's subject is set aside. The gate refuses with its next
-    // check (no contribution).
+    // The act is on the revision that the gate decides. The act sets aside the override's subject. The gate refuses with its
+    // next check (no contribution).
     expect(await outcome(gate(["sdd:override_other_subject"], a.revision_id))).toMatch(/^ERR_UNPROCESSABLE: \[sdd:attribution_missing\]/);
     // controls: another code on the same revision; the code on the override's own revision, which the gate does not decide
     expect(await outcome(gate(["C-26"], a.revision_id))).toMatch(other);
@@ -498,7 +502,7 @@ describe("an operation that reaches a check of another record: the act's own sub
     expect(await accept(staleOther, all)).toMatch(/^ERR_STALE: \[sdd:subject_changed\]/);
     const ruleOther = await override("C-10", "delivery", s1.submission_id, s1.content_sha256, other);
     expect(await accept(ruleOther, all)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_not_for_gate\]/);
-    // The controls: the same overrides in the gate's project are set aside by the same act (review of bf7a7daff, M-4).
+    // These are the controls. The same act sets aside the same overrides in the gate's project (review of bf7a7daff, M-4).
     const onThis = await override("C-12", "delivery", s2.submission_id, s1.content_sha256);
     expect(await accept(onThis, all)).toMatchObject({ status: "accepted", override_id: onThis });
     const staleThis = await override("C-12", "delivery", s1.submission_id, "f".repeat(64));
@@ -519,8 +523,8 @@ describe("an operation that reaches a check of another record: the act's own sub
     expect(await approve(revStaleOther)).toMatch(/^ERR_STALE: \[sdd:subject_changed\]/);
     const revRuleOther = await override("C-12", "revision", a.revision_id, a.content_sha256, other);
     expect(await approve(revRuleOther)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_not_for_gate\]/);
-    // The controls: the same overrides in the gate's project are set aside. The gate refuses with its next check (no
-    // contribution).
+    // These are the controls. The act sets aside the same overrides in the gate's project. The gate refuses with its next
+    // check (no contribution).
     const revThis = await override("C-10", "revision", b.revision_id, a.content_sha256);
     expect(await approve(revThis)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:attribution_missing\]/);
     const revStaleThis = await override("C-10", "revision", a.revision_id, "f".repeat(64));
@@ -581,7 +585,7 @@ describe("an operation that reaches a check of another record: the act's own sub
     expect(await outcome(load)).toMatch(notOwner);
     expect(await outcome(() => withActOn(["core:not_owner"], "projects", project, load))).toMatch(notOwner);
     expect(await outcome(() => withActOn(["C-26"], "installation", "00000000-0000-0000-0000-000000000000", load))).toMatch(notOwner);
-    // set aside on the installation, the call refuses with its next check: the bundle is of the wrong shape
+    // When the act on the installation sets aside the code, the call refuses with its next check. The bundle has the wrong shape.
     expect(await outcome(() => withActOn(["core:not_owner"], "installation", "00000000-0000-0000-0000-000000000000", load))).toMatch(/^ERR_UNPROCESSABLE: \[sdd:input_shape\]/);
   });
   it("real runs that bind through the run request id (review of 71a615c0f, L-c; review of 0056662e4, L-1)", async () => {
