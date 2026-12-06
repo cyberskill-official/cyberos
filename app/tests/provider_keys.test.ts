@@ -42,9 +42,9 @@ async function refused(fn: () => Promise<unknown>, re: RegExp) {
 
 beforeAll(async () => { db = await open(); });
 
-// sm2 C-8, option B: authority comes before key availability. With no key-encryption key a save still answers the authority
-// refusal first; only a person with the authority learns that keys are unavailable. A removal decrypts nothing and needs no
-// key-encryption key: removeKey takes none.
+// sm2 C-8, option B (DEC-416): authority comes before key availability. With no key-encryption key a save or a removal still
+// answers the authority refusal first; only a person with the authority learns that keys are unavailable (REQ-KEY-07: every key
+// action is unavailable then, the removal included; review round 3, M-3).
 describe("authority before key availability (sm2 C-8)", () => {
   const saveNoKek = (p: string, actorId: string, ownerKind: "organization" | "member") =>
     saveKey(client(), { profileId: p, ownerKind, key: KEY, actorId, requestId: randomUUID() }, null);
@@ -69,14 +69,30 @@ describe("authority before key availability (sm2 C-8)", () => {
       expect(await count("provider_keys")).toBe(0);
     });
   });
-  it("a removal needs no key-encryption key: S removes the key, and a person not admitted gets core:not_admitted", async () => {
+  it("no key-encryption key, a removal: not admitted core:not_admitted, no authority not_owner, else key_unavailable; nothing removed", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await cloud();
       await save(p);
-      const rm = (actorId: string) => removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId, requestId: randomUUID() });
+      const rm = (actorId: string, ownerKind: "organization" | "member", ownerUser: string | null, cause: "removed_by_owner" | "removed_by_s") =>
+        removeKey(client(), { profileId: p, ownerKind, ownerUser, cause, actorId, requestId: randomUUID() }, null);
+      expect(await rm(U.pending, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await rm(U.demo, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });
+      expect(await rm(U.demo, "member", U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });   // another person's key
+      expect(await rm(U.demo, "member", U.stephen, "removed_by_s")).toEqual({ status: "refused", reason: "not_owner" });       // not S
+      expect(await rm(U.stephen, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await rm(U.demo, "member", U.demo, "removed_by_owner")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await rm(U.stephen, "member", U.demo, "removed_by_s")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await count("provider_keys")).toBe(1);   // nothing removed
+    });
+  });
+  it("with a key-encryption key the key function answers the same authority refusals for a removal (the other order)", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      await save(p);
+      const rm = (actorId: string) => removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId, requestId: randomUUID() }, KEKS);
       expect(await rm(U.pending)).toEqual({ status: "refused", reason: "core:not_admitted" });
+      expect(await rm(U.demo)).toEqual({ status: "refused", reason: "not_owner" });
       expect(await rm(U.stephen)).toMatchObject({ status: "removed", state: "removed" });
-      expect(await count("provider_keys")).toBe(0);
     });
   });
 });
@@ -113,7 +129,7 @@ describe("the organization's key: save, replace, remove (REQ-KEY-04, REQ-KEY-07)
     await withRollback(db, async () => {
       await seed(db); const p = await cloud();
       await save(p);
-      const rm = () => removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: U.stephen, requestId: randomUUID() });
+      const rm = () => removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: U.stephen, requestId: randomUUID() }, KEKS);
       expect(await rm()).toMatchObject({ status: "removed", state: "removed" });
       expect(await count("provider_keys")).toBe(0);
       expect((await events()).at(-1)).toMatchObject({ event: "removed", cause: "removed_by_owner", actor_id: U.stephen });
@@ -132,7 +148,7 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
       for (const who of [U.pending, randomUUID()]) expect(await save(p, KEY, who)).toEqual({ status: "refused", reason: "core:not_admitted" });
       await save(p);
       // the removal: an actor not admitted answers core:not_admitted (0147, M3); an admitted person not the key's owner keeps not_owner
-      for (const [who, reason] of [[U.demo, "not_owner"], [U.pending, "core:not_admitted"]]) expect(await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: who, requestId: randomUUID() }))
+      for (const [who, reason] of [[U.demo, "not_owner"], [U.pending, "core:not_admitted"]]) expect(await removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: who, requestId: randomUUID() }, KEKS))
         .toEqual({ status: "refused", reason });
       expect([await count("provider_keys"), await count("provider_key_events")]).toEqual([1, 1]);
     });
@@ -150,7 +166,7 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
       // a member slot written directly (member keys are allowed only from T-KEYS01-02): the removal rules are what is tested here
       await db.query(`insert into provider_keys (id, profile_id, owner_kind, owner_user, provider, state, ciphertext, nonce, kek_version, saved_by)
                       values ($1, $2, 'member', $3, 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $3)`, [randomUUID(), p, U.demo]);
-      const rm = (actorId: string, cause: "removed_by_owner" | "removed_by_s") => removeKey(client(), { profileId: p, ownerKind: "member", ownerUser: U.demo, cause, actorId, requestId: randomUUID() });
+      const rm = (actorId: string, cause: "removed_by_owner" | "removed_by_s") => removeKey(client(), { profileId: p, ownerKind: "member", ownerUser: U.demo, cause, actorId, requestId: randomUUID() }, KEKS);
       expect(await rm(U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });
       expect(await rm(U.outsider, "removed_by_s")).toEqual({ status: "refused", reason: "not_owner" });
       expect(await rm(U.stephen, "removed_by_s")).toMatchObject({ status: "removed" });
@@ -162,7 +178,7 @@ describe("refusals name their code and store nothing (REQ-KEY-02, REQ-KEY-03, RE
       await seed(db); const l = await local();
       await refused(() => save(l), /a key belongs to a cloud profile/);
       await refused(() => save(randomUUID()), /NOT_FOUND/);
-      await refused(() => removeKey(client(), { profileId: l, ownerKind: "organization", ownerUser: null, cause: "removed_by_s", actorId: U.stephen, requestId: randomUUID() }), /removal names/);
+      await refused(() => removeKey(client(), { profileId: l, ownerKind: "organization", ownerUser: null, cause: "removed_by_s", actorId: U.stephen, requestId: randomUUID() }, KEKS), /removal names/);
       expect(await count("provider_keys")).toBe(0);
     });
   });

@@ -1,7 +1,7 @@
 // POST /api/v1/admin/profiles/:id/organization-key {key, requestId} — S saves or replaces the organization's key for a cloud profile;
 // DELETE {requestId} — S removes it (T-KEYS01-02; REQ-KEY-04, REQ-KEY-08, AC-74; ADR-010 point 3). The key arrives once, in this
 // body, never in the address; it is encrypted before it reaches the database, written nowhere else, and never returned: the answer
-// is the slot's state and time. 200 · 403 `core:not_admitted` (not admitted), else `core:not_owner` on a save or not_owner on a removal · 503 key_unavailable (a save with no key-encryption key configured; a removal needs none) · 404 · 422.
+// is the slot's state and time. 200 · 403 `core:not_admitted` (not admitted), else `core:not_owner` on a save or not_owner on a removal · 503 key_unavailable (no key-encryption key configured; checked after the authority, DEC-416) · 404 · 422.
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
 import { keyAnswer, noAddressKey, removeKey, requireKeyShape, saveKey } from "@/domain/keys";

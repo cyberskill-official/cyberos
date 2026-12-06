@@ -2,8 +2,8 @@
 // and withdrawal; plan §6 rows KEY-01 and 74): only S saves, replaces or removes the organization's key and allows or withdraws
 // member keys; an approver, a member, a GOD holder and an unadmitted user are refused by direct request with a declared code (core:not_owner, core:not_admitted or not_owner) and
 // nothing is stored; allowing is recorded as an installation decision with the profile, actor, time and the SHA-256 of the
-// statement shown; withdrawal removes every member key of the profile in the same change; without a key-encryption key a save by S
-// answers key_unavailable, anyone else gets the authority refusal first, and a removal still works (sm2 C-8); a key in an address is refused; no answer carries a key. The real route handlers run on PGlite.
+// statement shown; withdrawal removes every member key of the profile in the same change; without a key-encryption key a save or a
+// removal by S answers key_unavailable, and anyone else gets the authority refusal first (sm2 C-8, DEC-416); a key in an address is refused; no answer carries a key. The real route handlers run on PGlite.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { boot, as, state, serverMock, req, ctx, res } from "./_harness";
@@ -73,17 +73,20 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
     expect(JSON.stringify(bad.body)).not.toContain("short key");
     expect(await n(`provider_keys where profile_id = $1`, [p])).toBe(0);
   });
-  it("without a key-encryption key S's save answers key_unavailable (503) and stores nothing; a removal works; the rest serves", async () => {
+  it("without a key-encryption key S's save and removal answer key_unavailable (503) and store nothing; the rest serves", async () => {
     as(U.stephen); const p = await cloud();
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {
       const before = await counts();
       expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });
-      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 200, body: { status: "none", state: "none" } });   // a removal needs no key-encryption key (sm2 C-8)
+      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });   // REQ-KEY-07 (review round 3, M-3)
       expect(await counts()).toEqual(before);
       // authority before availability (sm2 C-8): a member gets core:not_owner and a person not admitted core:not_admitted, never 503
       as(U.demo); expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 403, body: { reason: "core:not_owner" } });
       as(U.pending); expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
+      // the removal too: authority first, then key_unavailable
+      as(U.demo); expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { reason: "not_owner" } });
+      as(U.pending); expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
       as(U.stephen);
       expect((await memberKeys(p, { allowed: true, statementSha256: await statementSha(), requestId: randomUUID() })).status).toBe(200);
     } finally { Object.assign(process.env, KEK); }
