@@ -139,19 +139,25 @@ describe("no builder reads provider_keys (source check)", () => {
   function tableName(t: string): string {
     return t.trim().replace(/^only\s+/, "").replace(/\s*\*$/, "").split(".").pop()!.trim().replace(/"/g, "");
   }
-  /** A truncate with CASCADE. Group 1 is the list of tables. */
-  const CASCADES = new RegExp(String.raw`\btruncate(?:\s+table)?\s+(${truncated}(?:\s*,\s*${truncated})*)(?:\s+(?:restart|continue)\s+identity)?\s+cascade\b`, "g");
 
-  /** The functions and views that `roots` reach, each with its body as lex() gives it.
+  type Walk = (roots: string[], texts?: Array<[string, string]>) => Map<string, string>;
+  /** walker() reads the catalog once and returns the walk. The walk gives the functions and views that `roots` reach, each with
+   *  its body as lex() gives it. `texts` are more start points. Each is a label and a text. The walk lexes the text, keeps it
+   *  under the label and follows it.
    *  What the walk does:
    *  - It reads the functions of every schema except pg_catalog and information_schema. It also reads each trigger function.
    *  - It takes a function's body from prosrc. When prosrc is empty (a BEGIN ATOMIC body), it takes pg_get_functiondef.
    *  - It splits each lexed body into words. A word is a letter or an underscore, then letters, digits or underscores. The walk
-   *    follows each word that is the name of a function or view that it read. The word does not have to be a call: a column,
+   *    follows each word that is the name of a function or view that it read. The word does not have to be a call. A column,
    *    a variable, a part of a qualified name or a word in a literal with that name counts too. A word in a literal must count:
    *    a literal can go to a helper that runs it (execute) or to a function that runs a query text (query_to_xml).
    *  - When a body writes to a table (insert into, update, delete from, merge into, truncate of one table or of a list), the
-   *    walk also follows the trigger functions of that table and reads the default expressions of its columns.
+   *    walk also reads the text of each trigger of that table and the default expressions of its columns. The trigger text is
+   *    pg_get_triggerdef from FOR EACH on: the WHEN clause, the trigger function and its arguments (review of 3c4fc55f8, M-2).
+   *  - When a body writes to a view, the walk also takes each table and view that the view's _RETURN rule refers to as written
+   *    (pg_depend). Thus it reads the triggers and the column defaults of the base table of an updatable view (review of
+   *    3c4fc55f8, M-1).
+   *  - The walk follows a trigger on a view as a trigger of the table name.
    *  - It skips one compared literal, by name: in god_set_aside, the text = 'god_delete'. There god_set_aside compares an act's
    *    operation with that value. The comparison calls nothing. This is the same kind of named exception as
    *    export_excluded_tables in the check below.
@@ -162,12 +168,11 @@ describe("no builder reads provider_keys (source check)", () => {
    *    decode a Unicode string (U&'...'). Such a literal can spell a name with escapes, and the walk does not see that name.
    *  - It does not read pg_catalog or information_schema.
    *  - It follows a name by its text only. It does not resolve overloads, schemas or search_path. Thus it can follow more
-   *    functions than a call reaches. It finds a table's triggers and column defaults by the table name only, for the same
-   *    reason.
-   *  - It does not read the routes of the closed list at blindRoutes() below: the routes where PostgreSQL runs user code
-   *    without a call by name in a body that the walk reads. The guard test below fails when one of them appears in a schema
-   *    other than pg_catalog and information_schema. */
-  async function reachable(db: Db, roots: string[]): Promise<Map<string, string>> {
+   *    functions than a call reaches. It finds the triggers, the column defaults and the base tables of a table by the table
+   *    name only, for the same reason.
+   *  - It does not read the code that PostgreSQL runs without a call by name in a body that the walk reads. blindRoutes() below
+   *    walks each such text from the catalog (implicitTexts()). It also lists the routes that have no text. */
+  async function walker(db: Db): Promise<Walk> {
     const defs = new Map<string, string>();
     for (const r of (await db.query<{ name: string; body: string }>(`select lower(p.proname) as name,
           string_agg(case when p.prosrc ~ '\\S' then p.prosrc else pg_get_functiondef(p.oid) end, E'\\n') as body
@@ -177,31 +182,53 @@ describe("no builder reads provider_keys (source check)", () => {
       const old = defs.get(r.name);
       defs.set(r.name, old === undefined ? r.body : `${old}\n${r.body}`);
     }
-    const triggers = new Map<string, string[]>(); const defaults = new Map<string, string[]>();
-    for (const r of (await db.query<{ tbl: string; fn: string }>(`select lower(c.relname) as tbl, lower(p.proname) as fn from pg_trigger t
-        join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid where not t.tgisinternal`)).rows)
-      triggers.set(r.tbl, [...(triggers.get(r.tbl) ?? []), r.fn]);
-    for (const r of (await db.query<{ tbl: string; expr: string }>(`select lower(c.relname) as tbl, pg_get_expr(d.adbin, d.adrelid) as expr
-        from pg_attrdef d join pg_class c on c.oid = d.adrelid`)).rows)
-      defaults.set(r.tbl, [...(defaults.get(r.tbl) ?? []), r.expr]);
-    const seen = new Map<string, string>(); const todo = [...roots.map((r) => r.toLowerCase())];
-    const follow = (text: string) => {
-      for (const w of new Set(text.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
-      for (const tbl of writtenTables(text)) {
-        for (const fn of triggers.get(tbl) ?? []) if (!seen.has(fn)) todo.push(fn);
-        const key = `column defaults of ${tbl}`;
-        if (defaults.has(tbl) && !seen.has(key)) { const e = lex(defaults.get(tbl)!.join("\n")); seen.set(key, e); follow(e); }
-      }
+    const byTable = async (sql: string) => {
+      const m = new Map<string, string[]>();
+      for (const r of (await db.query<{ tbl: string; v: string }>(sql)).rows) m.set(r.tbl, [...(m.get(r.tbl) ?? []), r.v]);
+      return m;
     };
-    while (todo.length) {
-      const name = todo.pop()!;
-      if (seen.has(name) || !defs.has(name)) continue;
-      const body = lex(defs.get(name)!);
-      expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
-      seen.set(name, body);
-      follow(name === "god_set_aside" ? body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''") : body);
-    }
-    return seen;
+    const triggers = await byTable(`select lower(c.relname) as tbl, ${TRIGGER_TEXT("t.oid")} as v from pg_trigger t
+        join pg_class c on c.oid = t.tgrelid where not t.tgisinternal`);
+    const defaults = await byTable(`select lower(c.relname) as tbl, pg_get_expr(d.adbin, d.adrelid) as v
+        from pg_attrdef d join pg_class c on c.oid = d.adrelid`);
+    const bases = await byTable(`select distinct lower(v.relname) as tbl, lower(b.relname) as v from pg_rewrite r
+        join pg_class v on v.oid = r.ev_class and v.relkind = 'v'
+        join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
+        join pg_class b on b.oid = d.refobjid and b.oid <> v.oid where r.rulename = '_RETURN'`);
+    /** The table, and when it is a view, the tables and views that the view refers to, step by step. */
+    const written = (tbl: string): Set<string> => {
+      const out = new Set([tbl]); const todo = [tbl];
+      while (todo.length) for (const b of bases.get(todo.pop()!) ?? []) if (!out.has(b)) { out.add(b); todo.push(b); }
+      return out;
+    };
+    return (roots, texts = []) => {
+      const seen = new Map<string, string>(); const todo = [...roots.map((r) => r.toLowerCase())];
+      const keep = (key: string, text: string) => { if (!seen.has(key)) { const e = lex(text); seen.set(key, e); follow(e); } };
+      const follow = (text: string) => {
+        for (const w of new Set(text.match(/\b[a-z_][a-z0-9_]*\b/g) ?? [])) if (defs.has(w) && !seen.has(w)) todo.push(w);
+        for (const tbl of writtenTables(text)) for (const t of written(tbl)) {
+          if (triggers.has(t)) keep(`triggers of ${t}`, triggers.get(t)!.join("\n"));
+          if (defaults.has(t)) keep(`column defaults of ${t}`, defaults.get(t)!.join("\n"));
+        }
+      };
+      for (const [key, text] of texts) keep(key, text);
+      while (todo.length) {
+        const name = todo.pop()!;
+        if (seen.has(name) || !defs.has(name)) continue;
+        const body = lex(defs.get(name)!);
+        expect(body.trim().length, `${name} has a body`).toBeGreaterThan(0);
+        seen.set(name, body);
+        follow(name === "god_set_aside" ? body.replace(/(?<![:<>!])=\s*'god_delete'/g, "= ''") : body);
+      }
+      return seen;
+    };
+  }
+  /** SQL: the text of trigger `oid` from FOR EACH on. It holds the WHEN clause, the trigger function and its arguments. It
+   *  leaves out the table name: the trigger belongs to the table, and the table name there is not a read. */
+  const TRIGGER_TEXT = (oid: string) => `regexp_replace(pg_get_triggerdef(${oid}), '^.*? FOR EACH ', 'FOR EACH ')`;
+  /** The walk from `roots`, on a catalog that reachable() reads for this call. */
+  async function reachable(db: Db, roots: string[]): Promise<Map<string, string>> {
+    return (await walker(db))(roots);
   }
   /** The reached functions whose body names provider_keys or the secret function, except export_excluded_tables. */
   const readers = (seen: Map<string, string>) =>
@@ -222,7 +249,7 @@ describe("no builder reads provider_keys (source check)", () => {
     // These are seeded leaks. Each seed is a builder function that reaches a read of provider_keys. A seed with `leak` reaches
     // probe_leak, which reads the table. A seed without `leak` names the table in its own body. For each seed, the walk must
     // reach a function that the check reports. Reviews of 2d9270e22 (M-A), bf7a7daff (M-1, M-2, M-3, L-4) and 78cc0e6bd (M-1,
-    // L-2) found these routes. Seed z1 shows that the walk reads a view (blindRoutes(), the routes that are not in the list).
+    // L-2) found these routes. Seed z1 shows that the walk reads a view. Review of 3c4fc55f8 found seeds v1 to v4 (M-1, M-2).
     const pl = (body: string) => `language plpgsql as $f$ declare n bigint; begin ${body} end $f$`;
     const seeds: Array<{ id: string; leak: boolean; sql: string }> = [
       { id: "a: a table name in a literal that query_to_xml runs", leak: false,
@@ -257,6 +284,11 @@ describe("no builder reads provider_keys (source check)", () => {
         sql: `returns void ${pl(`perform length(E'\\'--'); perform probe_leak();`)}` },
       { id: "z1: a view whose definition calls the reader (the walk reads pg_views)", leak: true,
         sql: `returns bigint language sql as $f$ select n from probe_v $f$` },
+      { id: "v1: an insert into an updatable view whose base table has a trigger", leak: true, sql: `returns void ${pl(`insert into probe_vw values (1);`)}` },
+      { id: "v2: an insert into an updatable view whose base table has a column default", leak: true,
+        sql: `returns void ${pl(`insert into probe_vw2 (n) values (1);`)}` },
+      { id: "v3: a trigger WHEN clause on a table the builder writes to", leak: true, sql: `returns void ${pl(`insert into probe_tw values (1);`)}` },
+      { id: "v4: a trigger argument that the trigger function executes", leak: true, sql: `returns void ${pl(`insert into probe_ta values (1);`)}` },
     ];
     await clean.db.exec("begin");
     try {
@@ -272,7 +304,18 @@ describe("no builder reads provider_keys (source check)", () => {
         create trigger probe_tt_before before truncate on probe_tt for each statement execute function probe_truncate();
         create schema probe_s;
         create function probe_s.probe_other() returns bigint language sql as $$ select probe_leak() $$;
-        create view probe_v as select probe_leak() as n;`);
+        create view probe_v as select probe_leak() as n;
+        create function probe_noop() returns trigger language plpgsql as $$ begin return new; end $$;
+        create function probe_targ() returns trigger language plpgsql as $$ begin execute tg_argv[0]; return new; end $$;
+        create table probe_vb (n int);
+        create trigger probe_vb_before before insert on probe_vb for each row execute function probe_trigger();
+        create view probe_vw as select n from probe_vb;
+        create table probe_vb2 (n int, k bigint default probe_leak());
+        create view probe_vw2 as select n from probe_vb2;
+        create table probe_tw (n int);
+        create trigger probe_tw_before before insert on probe_tw for each row when (probe_leak() >= 0) execute function probe_noop();
+        create table probe_ta (n int);
+        create trigger probe_ta_before before insert on probe_ta for each row execute function probe_targ('select probe_leak()');`);
       for (const [i, s] of seeds.entries()) await clean.db.exec(`create function probe_builder_${i}() ${s.sql}`);
       const misses: string[] = [];
       for (const [i, s] of seeds.entries()) {
@@ -285,27 +328,6 @@ describe("no builder reads provider_keys (source check)", () => {
     }
   });
 
-  /** The tables whose check constraint can call a function outside pg_catalog and information_schema. The walk does not read
-   *  check constraints. Thus each entry is safe only while no builder writes to the table; the guard test below checks that
-   *  with the walk. A foreign key action or an inheritance that writes to such a table is a route of its own (see
-   *  blindRoutes()). */
-  const CHECK_ALLOW: Record<string, string> = {
-    // profiles_endpoint_check calls cloud_adapter_host(). No builder writes to profiles.
-    profiles: "profiles_endpoint_check",
-    // overrides_rule_in_closed_list calls override_rules(). No builder writes to overrides.
-    overrides: "overrides_rule_in_closed_list",
-  };
-  /** The functions that a row-level security policy can call. A read of a table with a policy runs the policy's expression,
-   *  and the walk does not read pg_policy. Thus the guard test below walks from these functions and requires that none of them
-   *  reaches a reader of provider_keys. */
-  const POLICY_ALLOW: Record<string, string> = {
-    // The project membership check: module_readable('sdd') and is_current_member(p_project, auth.uid()).
-    is_member_here: "the member read policies",
-    // The module switch check: module_state(p_module) = 'on'.
-    module_readable: "the module read policies",
-    // auth.uid(): the user of the session.
-    uid: "the self read policies",
-  };
   const SYSTEM = `('pg_catalog', 'information_schema')`;
   /** SQL: true when the function `oid` is in a schema other than pg_catalog and information_schema. Oid 0 (no function) is
    *  false. */
@@ -313,87 +335,103 @@ describe("no builder reads provider_keys (source check)", () => {
     `exists (select 1 from pg_proc uf join pg_namespace un on un.oid = uf.pronamespace where uf.oid = ${oid} and un.nspname not in ${SYSTEM})`;
   /** SQL: true when the namespace `oid` is not pg_catalog or information_schema. */
   const userNs = (oid: string) => `${oid} in (select oid from pg_namespace where nspname not in ${SYSTEM})`;
-  /** SQL joins: the functions outside pg_catalog and information_schema that object `objid` of catalog `cls` calls. pg_depend
-   *  records each function that an expression of the object calls. The function is `p`. */
-  const calls = (cls: string, objid: string) => `join pg_depend d on d.classid = '${cls}'::regclass and d.objid = ${objid}
-      and d.refclassid = 'pg_proc'::regclass join pg_proc p on p.oid = d.refobjid and ${userNs("p.pronamespace")}`;
-  /** SQL: the tables where a write runs user code that the walk reads only when a body names the table. These are a table
-   *  with a trigger, a generated column that calls a user function, a check or exclusion constraint that calls a user function
-   *  (also on a table of CHECK_ALLOW), or an index that calls a user function. */
-  const CODED = `(select t.tgrelid from pg_trigger t where not t.tgisinternal
-      union select a.adrelid from pg_attrdef a join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum and t.attgenerated <> ''
-        ${calls("pg_attrdef", "a.oid")}
-      union select k.conrelid from pg_constraint k ${calls("pg_constraint", "k.oid")} where k.contype in ('c', 'x')
-      union select i.indrelid from pg_index i ${calls("pg_class", "i.indexrelid")})`;
-  const textArray = (list: string[]) => `array[${list.map((v) => `'${v.replace(/'/g, "''")}'`).join(", ")}]::text[]`;
 
-  /** The routes where PostgreSQL runs user code without a call by name in a body that the walk reads. This is the closed list.
-   *  Each entry gives the catalog that the guard reads and the reason why the walk does not see the route. "User" means a
-   *  schema other than pg_catalog and information_schema, and a "user function" is a function in such a schema. pg_depend
-   *  gives the functions that an expression calls.
-   *  1. Argument default (pg_proc.proargdefaults). A call that leaves out an argument runs the default expression. The walk
-   *     reads prosrc, not proargdefaults.
-   *  2. Aggregate, also an ordered-set aggregate (pg_aggregate). A call runs the transition, final, combine, serial,
-   *     deserial and moving-aggregate functions. The walk reads only the aggregate's name, and pg_proc has no body for it.
-   *  3. Window function (pg_proc.prokind = 'w'). Only C code (language c or internal) can be a window function, and the walk
+  /** The texts in the catalog that PostgreSQL can run without a call by name in a body that the walk reads. Each item is a
+   *  label and a text, from every schema except pg_catalog and information_schema. blindRoutes() walks each text. Where the
+   *  definition names the table that the object belongs to, the text leaves out that name: the name there is not a read.
+   *  T1. Row-level security policy: pg_policies qual and with_check. A read or a write of the table runs them.
+   *  T2. Check and exclusion constraint, also a domain check: pg_get_constraintdef. A write runs it.
+   *  T3. Argument default: pg_get_expr of pg_proc.proargdefaults. A call that leaves out an argument runs it. The walk reads
+   *      prosrc, not proargdefaults.
+   *  T4. Trigger: pg_get_triggerdef from FOR EACH on (the WHEN clause, the function and its arguments). A trigger runs only at a
+   *      write to its table. The walk reads the triggers of each table that a body writes to by name. Thus T4 holds only the
+   *      triggers of a table that gets writes without its name: an inheritance child or a partition, the child of a foreign key
+   *      with CASCADE, SET NULL or SET DEFAULT, and a truncate trigger of the child of any foreign key (TRUNCATE ... CASCADE).
+   *      This limit is necessary. god_acts_guard compares the name of the session's act function with literals such as
+   *      'propose_god_act'. The walk follows each such literal as a word, and those act functions reach the key functions. The
+   *      comparison calls nothing. Each write to god_acts names the table, so the walk reads the trigger where a body writes to it.
+   *  T5. Column default and generated column: pg_get_expr of pg_attrdef. A SET DEFAULT foreign key action runs a default without
+   *      the table name in a body.
+   *  T6. Index expression and partial index predicate: pg_get_indexdef from USING on, for an index with an expression or a
+   *      predicate. A write runs them. An exclusion constraint keeps its expressions here too.
+   *  T7. Partition key: pg_get_partkeydef. A write to the partitioned table runs its expressions (review of 3c4fc55f8, M-3).
+   *  T8. View and materialized view: pg_get_viewdef. A policy, a rule or a refresh runs it.
+   *  T9. Rewrite rule other than the _RETURN rule of a view: pg_get_ruledef from the condition on. A write runs it. */
+  async function implicitTexts(db: Db): Promise<Array<[string, string]>> {
+    return (await db.query<{ label: string; text: string }>(`
+        select 'policy ' || o.policyname || ' on ' || o.tablename as label, concat_ws(E'\\n', o.qual, o.with_check) as text
+          from pg_policies o where o.schemaname not in ${SYSTEM}
+      union all select 'constraint ' || k.conname || ' on ' || coalesce(c.relname, format_type(k.contypid, null)), pg_get_constraintdef(k.oid)
+          from pg_constraint k left join pg_class c on c.oid = k.conrelid where k.contype in ('c', 'x') and ${userNs("k.connamespace")}
+      union all select 'argument defaults of ' || f.proname, pg_get_expr(f.proargdefaults, 0)
+          from pg_proc f where f.proargdefaults is not null and ${userNs("f.pronamespace")}
+      union all select 'trigger ' || t.tgname || ' on ' || c.relname, ${TRIGGER_TEXT("t.oid")}
+          from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and ${userNs("c.relnamespace")}
+            and (t.tgrelid in (select inhrelid from pg_inherits)
+              or t.tgrelid in (select conrelid from pg_constraint where contype = 'f' and (confdeltype in ('c', 'n', 'd') or confupdtype in ('c', 'n', 'd')))
+              or t.tgtype & 32 <> 0 and t.tgrelid in (select conrelid from pg_constraint where contype = 'f'))   -- 32: TRUNCATE
+      union all select case when t.attgenerated <> '' then 'generated column ' else 'default of ' end || c.relname || '.' || t.attname,
+            pg_get_expr(a.adbin, a.adrelid)
+          from pg_attrdef a join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum join pg_class c on c.oid = a.adrelid
+          where ${userNs("c.relnamespace")}
+      union all select 'index ' || c.relname, regexp_replace(pg_get_indexdef(i.indexrelid), '^.*? USING ', 'USING ')
+          from pg_index i join pg_class c on c.oid = i.indexrelid
+          where (i.indexprs is not null or i.indpred is not null) and ${userNs("c.relnamespace")}
+      union all select 'partition key of ' || c.relname, pg_get_partkeydef(c.oid) from pg_class c where c.relkind = 'p' and ${userNs("c.relnamespace")}
+      union all select case c.relkind when 'm' then 'materialized view ' else 'view ' end || c.relname, pg_get_viewdef(c.oid)
+          from pg_class c where c.relkind in ('v', 'm') and ${userNs("c.relnamespace")}
+      union all select 'rule ' || r.rulename || ' on ' || c.relname, regexp_replace(pg_get_ruledef(r.oid), '^CREATE RULE .*? TO \\S+', '')
+          from pg_rewrite r join pg_class c on c.oid = r.ev_class where r.rulename <> '_RETURN' and ${userNs("c.relnamespace")}`))
+      .rows.map((r) => [r.label, r.text]);
+  }
+
+  /** The guard. It reports each object of implicitTexts() whose text names provider_keys or the secret function, or whose walk
+   *  reaches a reader. It also reports each object of a route that has no text. This is the closed list of those routes. Each
+   *  entry gives the catalog that the guard reads and the reason why the walk does not see the route. "User" means a schema
+   *  other than pg_catalog and information_schema. A "user function" is a function in such a schema.
+   *  1. Aggregate, also an ordered-set aggregate (pg_aggregate). A call runs the transition, final, combine, serial,
+   *     deserial and moving-aggregate functions. The walk reads only the aggregate's name. pg_proc has no body for it.
+   *  2. Window function (pg_proc.prokind = 'w'). Only C code (language c or internal) can be a window function. The walk
    *     reads no C code.
-   *  4. Planner support function (pg_proc.prosupport). The planner calls it when it plans a call of the function.
-   *  5. Operator (pg_operator: oprcode, oprrest, oprjoin). An operator calls its function, and the planner calls its
-   *     estimators. The walk sees only the symbol of the operator, which is not a word.
-   *  6. Operator class support function (pg_amproc). An index, a sort or a hash calls it, without a name in a body.
-   *  7. Access method (pg_am.amhandler). Each use of a table or an index of that method runs the handler.
-   *  8. Cast (pg_cast.castfunc). A cast or an assignment calls the cast function, and the walk sees only the type name.
-   *  9. Domain (pg_type, typtype = 'd'). Its default and its checks run when a value takes the type. They are in pg_type and
-   *     pg_constraint.
-   *  10. Type function (pg_type: typinput, typoutput, typreceive, typsend, typmodin, typmodout, typanalyze, typsubscript).
-   *      Each conversion of a value to or from text or binary calls them. A base type has such functions. A composite type and
-   *      a range type use built-in functions, unless someone changes them.
-   *  11. Range type function (pg_range: rngcanonical, rngsubdiff). Each range value and each GiST index on it calls them.
-   *  12. Check or exclusion constraint (pg_constraint, contype c or x). A write to the table runs it. The guard lets a check
-   *      constraint call a user function only on a table of CHECK_ALLOW.
-   *  13. Index expression and the predicate of a partial index (pg_index, through pg_depend on the index). A write to the
-   *      table runs them. An exclusion constraint keeps its expressions here too.
-   *  14. Generated column (pg_attribute.attgenerated, the expression in pg_attrdef). A write to the row computes it. The walk
-   *      reads it when a body names the table, but a foreign key action (15) or an inheritance (17) writes to the table
-   *      without its name.
-   *  15. Foreign key action (pg_constraint: confdeltype, confupdtype). CASCADE, SET NULL and SET DEFAULT write to the child
-   *      table. The guard reports such a key when the child has user code (CODED: a trigger, a generated column, a check
-   *      or exclusion constraint, an index). It reports each SET DEFAULT, since that runs the child's column defaults.
-   *  16. TRUNCATE ... CASCADE in a body that the builders reach (the reached bodies, with pg_constraint and pg_trigger). It
-   *      truncates each table that refers to a truncated table, whatever the foreign key action, and the truncate triggers of
-   *      those tables run. The walk follows only the tables that the truncate names.
-   *  17. Inheritance and partitions (pg_inherits). A write to the parent writes to a child, and the child's user code runs.
-   *      The guard reports a child with user code (CODED).
-   *  18. Rewrite rule (pg_rewrite, a rule other than the _RETURN rule of a view). A write to the table runs the rule's
-   *      actions. The walk does not read pg_rewrite.
-   *  19. Row-level security policy (pg_policy). A read or a write of the table runs its expressions. The guard lets a policy
-   *      call only a function of POLICY_ALLOW, and the guard test walks from those functions.
-   *  20. Event trigger (pg_event_trigger). DDL runs it, without a name in a body.
-   *  21. Materialized view (pg_matviews). Its query is not in pg_views, and a refresh runs it.
-   *  22. Foreign table and foreign-data wrapper (pg_foreign_table; pg_foreign_data_wrapper: fdwhandler, fdwvalidator). A read
-   *      of a foreign table runs the wrapper's handler, which is C code.
-   *  23. Transform (pg_transform). A call of a function that names the transform runs its functions.
-   *  24. Procedural language (pg_language: lanplcallfoid, laninline, lanvalidator). Each function of the language runs
+   *  3. Planner support function (pg_proc.prosupport). The planner calls it when it plans a call of the function.
+   *  4. Operator (pg_operator: oprcode, oprrest, oprjoin). An operator calls its function. The planner calls its estimators.
+   *     The walk sees only the symbol of the operator, which is not a word.
+   *  5. Operator class support function (pg_amproc). An index, a sort or a hash calls it, without a name in a body.
+   *  6. Access method (pg_am.amhandler). Each use of a table or an index of that method runs the handler.
+   *  7. Cast (pg_cast.castfunc). A cast or an assignment calls the cast function. The walk sees only the type name.
+   *  8. Domain (pg_type, typtype = 'd'). Its default and its checks run when a value takes the type. T2 walks its checks.
+   *  9. Type function (pg_type: typinput, typoutput, typreceive, typsend, typmodin, typmodout, typanalyze, typsubscript).
+   *     Each conversion of a value to or from text or binary calls them. A base type has such functions. A composite type and
+   *     a range type always use built-in functions.
+   *  10. Range type function (pg_range: rngcanonical, rngsubdiff). Each range value and each GiST index on it calls them.
+   *  11. Event trigger (pg_event_trigger). DDL runs it, without a name in a body.
+   *  12. Foreign table and foreign-data wrapper (pg_foreign_table; pg_foreign_data_wrapper: fdwhandler, fdwvalidator). A read
+   *      of a foreign table runs the wrapper's handler. The handler is C code.
+   *  13. Transform (pg_transform). A call of a function that names the transform runs its functions.
+   *  14. Procedural language (pg_language: lanplcallfoid, laninline, lanvalidator). Each function of the language runs
    *      through its handler.
-   *  25. Text search parser and template (pg_ts_parser, pg_ts_template). A text search with a configuration that uses them
+   *  15. Text search parser and template (pg_ts_parser, pg_ts_template). A text search with a configuration that uses them
    *      calls their functions.
-   *  26. Encoding conversion (pg_conversion.conproc). A conversion between encodings calls it.
-   *  27. Extended statistics (pg_statistic_ext, through pg_depend). ANALYZE computes their expressions.
-   *  These are not routes, and the guard does not read them:
-   *  - A view (pg_views). The walk reads its definition, and a word of it that names a function is followed (seed z1 in the
-   *    test above). A trigger on a view is followed as a trigger of the table name.
-   *  - A trigger and a column default of a table that a body names. The walk reads them (seeds n12, n12b, x7).
-   *  - A publication (pg_publication). Its row filter can call only immutable built-in functions, and a publication runs
-   *    no code at a write.
-   *  - A subscription (pg_subscription). Its apply worker runs outside each builder call, and the application makes none.
+   *  16. Encoding conversion (pg_conversion.conproc). A conversion between encodings calls it.
+   *  17. Extended statistics (pg_statistic_ext, through pg_depend). ANALYZE computes their expressions.
+   *  The guard has no entry for these. The reason follows each item.
+   *  - A foreign key action, a TRUNCATE ... CASCADE, an inheritance child and a partition. Each runs triggers, defaults,
+   *    generated columns, checks and indexes of a table that no body names. The guard walks the checks, the defaults and the
+   *    indexes of each table (T2, T5, T6). It walks the triggers of each table that such a write reaches (T4).
+   *  - A publication (pg_publication). Its row filter can call only immutable built-in functions. A publication runs no code
+   *    at a write.
+   *  - A subscription (pg_subscription). Its apply worker runs outside each builder call. The application makes no
+   *    subscription.
    *  PGlite has each of these catalogs. */
-  async function blindRoutes(db: Db, reached: Map<string, string>,
-    allow: { checks: string[]; policies: string[] } = { checks: Object.keys(CHECK_ALLOW), policies: Object.keys(POLICY_ALLOW) }): Promise<string[]> {
-    const rel = (oid: string) => `(select relname from pg_class where oid = ${oid})`;
-    const routes = (await db.query<{ route: string }>(`
-        select distinct 'argument default of ' || f.proname || ' calls ' || p.proname as route from pg_proc f ${calls("pg_proc", "f.oid")}
-          where f.proargdefaults is not null and ${userNs("f.pronamespace")}
-      union all select 'aggregate ' || g.aggfnoid::regproc::text from pg_aggregate g join pg_proc f on f.oid = g.aggfnoid
+  async function blindRoutes(db: Db): Promise<string[]> {
+    const walk = await walker(db); const done = new Map<string, string[]>();
+    const routes: string[] = [];
+    for (const [label, text] of await implicitTexts(db)) {
+      if (!done.has(text)) done.set(text, readers(walk([], [["its own text", text]])).sort());
+      if (done.get(text)!.length) routes.push(`${label} reaches ${done.get(text)!.join(", ")}`);
+    }
+    routes.push(...(await db.query<{ route: string }>(`
+        select 'aggregate ' || g.aggfnoid::regproc::text as route from pg_aggregate g join pg_proc f on f.oid = g.aggfnoid
           where ${userNs("f.pronamespace")} or ${["aggtransfn", "aggfinalfn", "aggcombinefn", "aggserialfn", "aggdeserialfn", "aggmtransfn",
             "aggminvtransfn", "aggmfinalfn"].map((c) => userFn(`g.${c}`)).join(" or ")}
       union all select 'window function ' || f.proname from pg_proc f where f.prokind = 'w' and ${userNs("f.pronamespace")}
@@ -408,26 +446,8 @@ describe("no builder reads provider_keys (source check)", () => {
       union all select 'type function of ' || t.typname from pg_type t where ${["typinput", "typoutput", "typreceive", "typsend", "typmodin",
             "typmodout", "typanalyze", "typsubscript"].map((c) => userFn(`t.${c}`)).join(" or ")}
       union all select 'range type function of ' || r.rngtypid::regtype::text from pg_range r where ${userFn("r.rngcanonical")} or ${userFn("r.rngsubdiff")}
-      union all select distinct 'constraint ' || k.conname || ' on ' || c.relname || ' calls ' || p.proname from pg_constraint k
-          join pg_class c on c.oid = k.conrelid and c.relname <> all(${textArray(allow.checks)}) ${calls("pg_constraint", "k.oid")}
-          where k.contype in ('c', 'x')
-      union all select distinct 'index ' || c.relname || ' calls ' || p.proname from pg_index i join pg_class c on c.oid = i.indexrelid
-          ${calls("pg_class", "i.indexrelid")}
-      union all select distinct 'generated column ' || c.relname || '.' || t.attname || ' calls ' || p.proname from pg_attrdef a
-          join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum and t.attgenerated <> '' join pg_class c on c.oid = a.adrelid
-          ${calls("pg_attrdef", "a.oid")}
-      union all select 'foreign key ' || k.conname || ' writes to ' || ${rel("k.conrelid")} from pg_constraint k
-          where k.contype = 'f' and ((k.confdeltype in ('c', 'n', 'd') or k.confupdtype in ('c', 'n', 'd')) and k.conrelid in ${CODED}
-            or 'd' in (k.confdeltype, k.confupdtype))
-      union all select 'inheritance: ' || ${rel("h.inhrelid")} || ' (a child of ' || ${rel("h.inhparent")} || ') has user code' from pg_inherits h
-          where h.inhrelid in ${CODED}
-      union all select 'rule ' || r.rulename || ' on ' || c.relname from pg_rewrite r join pg_class c on c.oid = r.ev_class
-          where r.rulename <> '_RETURN' and ${userNs("c.relnamespace")}
-      union all select distinct 'policy ' || o.polname || ' on ' || c.relname || ' calls ' || p.proname from pg_policy o
-          join pg_class c on c.oid = o.polrelid ${calls("pg_policy", "o.oid")} where p.proname <> all(${textArray(allow.policies)})
       union all select 'event trigger ' || e.evtname from pg_event_trigger e
-      union all select 'materialized view ' || v.matviewname from pg_matviews v where v.schemaname not in ${SYSTEM}
-      union all select 'foreign table ' || ${rel("ft.ftrelid")} from pg_foreign_table ft
+      union all select 'foreign table ' || (select relname from pg_class where oid = ft.ftrelid) from pg_foreign_table ft
       union all select 'foreign-data wrapper ' || w.fdwname from pg_foreign_data_wrapper w where ${userFn("w.fdwhandler")} or ${userFn("w.fdwvalidator")}
       union all select 'transform for ' || format_type(x.trftype, null) from pg_transform x
       union all select 'language ' || l.lanname from pg_language l
@@ -436,48 +456,46 @@ describe("no builder reads provider_keys (source check)", () => {
           where ${["prsstart", "prstoken", "prsend", "prsheadline", "prslextype"].map((c) => userFn(`s.${c}`)).join(" or ")}
       union all select 'text search template ' || s.tmplname from pg_ts_template s where ${userFn("s.tmplinit")} or ${userFn("s.tmpllexize")}
       union all select 'conversion ' || v.conname from pg_conversion v where ${userFn("v.conproc")}
-      union all select distinct 'statistics ' || s.stxname || ' calls ' || p.proname from pg_statistic_ext s ${calls("pg_statistic_ext", "s.oid")}`)).rows.map((r) => r.route);
-    // Entry 16: a TRUNCATE ... CASCADE in a reached body, and the tables that refer to its tables, step by step.
-    const refs = (await db.query<{ child: string; parent: string }>(`select lower(c.relname) as child, lower(p.relname) as parent
-        from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_class p on p.oid = k.confrelid where k.contype = 'f'`)).rows;
-    const truncateTriggers = new Set((await db.query<{ tbl: string }>(`select distinct lower(c.relname) as tbl from pg_trigger t
-        join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and t.tgtype & 32 <> 0`)).rows.map((r) => r.tbl));   // 32: TRUNCATE
-    for (const [fn, body] of reached) for (const m of body.matchAll(CASCADES)) {
-      const named = new Set(m[1].split(",").map(tableName)); const hit = new Set(named); const todo = [...named];
-      while (todo.length) { const t = todo.pop()!; for (const r of refs) if (r.parent === t && !hit.has(r.child)) { hit.add(r.child); todo.push(r.child); } }
-      for (const t of hit) if (!named.has(t) && truncateTriggers.has(t)) routes.push(`truncate cascade in ${fn} reaches ${t}, which has a truncate trigger`);
-    }
+      union all select distinct 'statistics ' || s.stxname || ' calls ' || p.proname from pg_statistic_ext s
+          join pg_depend d on d.classid = 'pg_statistic_ext'::regclass and d.objid = s.oid and d.refclassid = 'pg_proc'::regclass
+          join pg_proc p on p.oid = d.refobjid and ${userNs("p.pronamespace")}`)).rows.map((r) => r.route));
     return routes.sort();
   }
-  it("no route of the closed list appears in the schema; no builder writes to a table of the check allow list; the policy functions reach no reader (reviews of 78cc0e6bd, M-2, M-3, and c683b85f1, M-1 to M-5)", async () => {
-    const message = "a route appears that the walk does not read: extend the walk or the allow list";
-    const reached = await reachable(clean.db, BUILDER_FUNCTIONS);
-    expect(await blindRoutes(clean.db, reached), message).toEqual([]);
-    // Each entry of the check allow list has its check constraint, so the list cannot keep an entry that is not necessary.
-    expect(await blindRoutes(clean.db, reached, { checks: [], policies: Object.keys(POLICY_ALLOW) }), message).toEqual([
-      "constraint overrides_rule_in_closed_list on overrides calls override_rules", "constraint profiles_endpoint_check on profiles calls cloud_adapter_host"]);
-    const written = new Set([...reached.values()].flatMap(writtenTables));
-    expect(written.size).toBeGreaterThan(3);   // the builders write their own rows (exports, handoffs, projections...)
-    expect(Object.keys(CHECK_ALLOW).filter((t) => written.has(t)), message).toEqual([]);
-    // Each function of the policy allow list is in use, and no policy function reaches a reader of provider_keys.
-    const policyCalls = (await blindRoutes(clean.db, reached, { checks: Object.keys(CHECK_ALLOW), policies: [] })).map((r) => /^policy .* calls (\S+)$/.exec(r)?.[1]);
-    expect([...new Set(policyCalls)].sort()).toEqual(Object.keys(POLICY_ALLOW).sort());
-    const fromPolicies = await reachable(clean.db, Object.keys(POLICY_ALLOW));
-    for (const f of Object.keys(POLICY_ALLOW)) expect(fromPolicies.has(f), f).toBe(true);
-    expect(readers(fromPolicies)).toEqual([]);
+  it("no catalog text that PostgreSQL runs without a call by name reaches a reader; no route of the closed list appears in the schema (reviews of 78cc0e6bd, c683b85f1 and 3c4fc55f8)", async () => {
+    expect(await blindRoutes(clean.db), "an object that the walk does not read reaches provider_keys, or a route without text appears").toEqual([]);
+    // The guard reads the texts of the real schema: each policy, each check constraint, the defaults and the triggers.
+    const texts = await implicitTexts(clean.db);
+    const count = (kind: string) => texts.filter(([label]) => label.startsWith(kind)).length;
+    expect(count("policy ")).toBeGreaterThan(100);
+    expect(count("trigger ")).toBeGreaterThan(0);
+    expect(count("default of ")).toBeGreaterThan(0);
+    expect(texts.map(([label]) => label)).toEqual(expect.arrayContaining(["constraint profiles_endpoint_check on profiles",
+      "constraint overrides_rule_in_closed_list on overrides"]));
+    // The walk from those texts reaches the functions that they call: the policy functions and the check functions.
+    const walk = await walker(clean.db);
+    const fromPolicies = walk([], texts.filter(([label]) => label.startsWith("policy ")));
+    for (const f of ["is_member_here", "module_readable", "uid"]) expect(fromPolicies.has(f), f).toBe(true);
+    const fromChecks = walk([], texts.filter(([label]) => label.startsWith("constraint ")));
+    for (const f of ["cloud_adapter_host", "override_rules"]) expect(fromChecks.has(f), f).toBe(true);
   });
-  it("the guard reports each route of the closed list (the guard is not blind)", async () => {
+  it("the guard reports each text that reaches a reader and each route of the closed list (the guard is not blind)", async () => {
     await clean.db.exec("begin");
     try {
+      // probe_gr, probe_g and probe_gki read provider_keys. A text seed reaches one of them. A route seed without text needs no
+      // reader. probe_g and probe_gki name the schema: PostgreSQL 17 builds an index with search_path pg_catalog, pg_temp.
       await clean.db.exec(`
-        create function probe_g(x int) returns boolean language sql immutable as $$ select x > 0 $$;
+        create function probe_gr() returns bigint language sql as $$ select count(*) from provider_keys $$;
+        create function probe_g(x int) returns boolean language sql immutable as $$ select x > (select count(*) from public.provider_keys) $$;
+        create function probe_gki(x int) returns int language sql immutable as $$ select x + (select count(*) from public.provider_keys)::int $$;
         create function probe_g2(a int, b int) returns boolean language sql immutable as $$ select a > b $$;
         create function probe_gs(s int, x int) returns int language sql as $$ select s $$;
         create function probe_gdef(x boolean default probe_g(1)) returns boolean language sql as $$ select x $$;
         create aggregate probe_gagg(int) (sfunc = probe_gs, stype = int);
         create function probe_gwin() returns bigint language internal window as 'window_row_number';
         create function probe_gsup(internal) returns internal language internal as 'textlike_support';
-        alter function probe_g(int) support probe_gsup;
+        alter function probe_g2(int, int) support probe_gsup;
+        create function probe_gsd(x int default 1) returns int language sql as $$ select x $$;
+        alter function probe_gsd(int) support probe_gsup;
         create operator === (leftarg = int, rightarg = int, function = probe_g2);
         create function probe_gcmp(a int, b int) returns int language sql immutable as $$ select case when a < b then -1 when a > b then 1 else 0 end $$;
         create operator class probe_goc for type int using btree as operator 1 <, operator 2 <=, operator 3 =, operator 4 >=, operator 5 >,
@@ -501,14 +519,13 @@ describe("no builder reads provider_keys (source check)", () => {
         create index probe_gi_part on probe_gi (n) where probe_g(n);
         create table probe_gp (id int primary key);
         create table probe_gc (pid int references probe_gp on delete cascade);
-        create function probe_gtr() returns trigger language plpgsql as $$ begin return null; end $$;
+        create function probe_gtr() returns trigger language plpgsql as $$ begin perform probe_gr(); return null; end $$;
         create trigger probe_gc_before before delete on probe_gc for each row execute function probe_gtr();
-        create table probe_gd (pid int default 0 references probe_gp on delete set default);
+        create table probe_gd (pid int default probe_gr() references probe_gp on delete set default);
         create table probe_gn (pid int references probe_gp on delete set null, g boolean generated always as (probe_g(pid)) stored);
         create table probe_gtp (id int primary key);
         create table probe_gtc (pid int references probe_gtp);
         create trigger probe_gtc_truncate before truncate on probe_gtc for each statement execute function probe_gtr();
-        create function probe_gtb() returns void language plpgsql as $$ begin truncate probe_gtp cascade; end $$;
         create table probe_gpar (n int);
         create table probe_gchi () inherits (probe_gpar);
         create trigger probe_gchi_before before delete on probe_gchi for each row execute function probe_gtr();
@@ -518,7 +535,8 @@ describe("no builder reads provider_keys (source check)", () => {
         create rule probe_grule as on insert to probe_gk do also select probe_g(1);
         alter table probe_gk enable row level security;
         create policy probe_gpol on probe_gk using (probe_g(n));
-        create materialized view probe_gmv as select 1 as n;
+        create view probe_gv as select probe_gr() as n;
+        create materialized view probe_gmv as select probe_g(1) as n with no data;
         create function probe_gfv(text[], oid) returns void language plpgsql as $$ begin end $$;
         create foreign data wrapper probe_gw validator probe_gfv;
         create server probe_gsrv foreign data wrapper probe_gw;
@@ -543,44 +561,77 @@ describe("no builder reads provider_keys (source check)", () => {
         create table probe_gsch.probe_gi2 (n int);
         create index probe_gi2_expr on probe_gsch.probe_gi2 ((probe_g(n)));
         create function probe_get() returns event_trigger language plpgsql as $$ begin end $$;
-        create event trigger probe_gevt on ddl_command_start execute function probe_get();`);
-      const found = await blindRoutes(clean.db, await reachable(clean.db, ["probe_gtb"]));
+        create event trigger probe_gevt on ddl_command_start execute function probe_get();
+        -- Review of 3c4fc55f8: texts that reach a reader through a WHEN clause, a trigger argument, a partition key, a view in a
+        -- policy, or a query text in a literal that a built-in function runs (query_to_xml).
+        create function probe_gnoop() returns trigger language plpgsql as $$ begin return new; end $$;
+        create function probe_gtarg() returns trigger language plpgsql as $$ begin execute tg_argv[0]; return new; end $$;
+        create table probe_gtw (pid int references probe_gp on delete cascade);
+        create trigger probe_gtw_when before delete on probe_gtw for each row when (probe_gr() >= 0) execute function probe_gnoop();
+        create table probe_gta (pid int references probe_gp on delete cascade);
+        create trigger probe_gta_arg before delete on probe_gta for each row execute function probe_gtarg('select probe_gr()');
+        create table probe_gpk (n int) partition by range ((probe_gki(n)));
+        create table probe_gpk1 partition of probe_gpk for values from (0) to (100);
+        create view probe_gpv as select probe_gr() as n;
+        create table probe_gpt (n int);
+        alter table probe_gpt enable row level security;
+        create policy probe_gpt_view on probe_gpt for select using (exists (select 1 from probe_gpv));
+        create policy probe_gpt_text on probe_gpt for select using (query_to_xml('select probe_gr()', true, false, '') is not null);
+        create policy probe_gpt_direct on probe_gpt for select using (exists (select 1 from provider_keys));
+        create table probe_gck (n int constraint probe_gck_text check (query_to_xml('select probe_gr()', true, false, '') is not null));
+        create function probe_gad(x xml default query_to_xml('select probe_gr()', true, false, '')) returns int language plpgsql as
+          $$ begin return length(x::text); end $$;`);
+      const found = await blindRoutes(clean.db);
       const routes = [
-        "argument default of probe_gdef calls probe_g",                       // 1
-        "aggregate probe_gagg",                                               // 2
-        "window function probe_gwin",                                         // 3
-        "support function of probe_g",                                        // 4
-        "operator ===",                                                       // 5
-        "operator class support function probe_gcmp",                         // 6
-        "access method probe_gam",                                            // 7
-        "cast integer as probe_gcomp calls probe_gcast",                      // 8 (review of c683b85f1, M-4)
-        "domain probe_gdom",                                                  // 9
-        "type function of probe_gbt",                                         // 10
-        "range type function of probe_grng",                                  // 11
-        "constraint probe_gk_check on probe_gk calls probe_g",                // 12
-        "index probe_gx_excl calls probe_g",                                  // 13 (the exclusion constraint's expression)
-        "index probe_gi_expr calls probe_g", "index probe_gi_part calls probe_g",
-        "generated column probe_gn.g calls probe_g",                          // 14 (review of c683b85f1, M-5)
-        "foreign key probe_gc_pid_fkey writes to probe_gc",                   // 15
-        "foreign key probe_gd_pid_fkey writes to probe_gd",
-        "foreign key probe_gn_pid_fkey writes to probe_gn",                   //    (review of c683b85f1, M-5: SET NULL, generated column)
-        "truncate cascade in probe_gtb reaches probe_gtc, which has a truncate trigger",   // 16 (review of c683b85f1, M-2)
-        "inheritance: probe_gchi (a child of probe_gpar) has user code",      // 17 (review of c683b85f1, M-3)
-        "inheritance: probe_gpp1 (a child of probe_gpp) has user code",
-        "rule probe_grule on probe_gk",                                       // 18
-        "policy probe_gpol on probe_gk calls probe_g",                        // 19
-        "event trigger probe_gevt",                                           // 20
-        "materialized view probe_gmv",                                        // 21
-        "foreign table probe_gft", "foreign-data wrapper probe_gw",           // 22
-        "transform for integer",                                              // 23
-        "language probe_gl",                                                  // 24
-        "text search parser probe_gprs", "text search template probe_gtmpl",  // 25
-        "conversion probe_gconv",                                             // 26
-        "statistics probe_gstx calls probe_g",                                // 27
+        // the texts (implicitTexts(), T1 to T9)
+        "policy probe_gpol on probe_gk reaches probe_g",                      // T1
+        "constraint probe_gk_check on probe_gk reaches probe_g",              // T2
+        "constraint probe_gx_excl on probe_gx reaches probe_g",
+        "argument defaults of probe_gdef reaches probe_g",                    // T3
+        "trigger probe_gc_before on probe_gc reaches probe_gr",               // T4: a foreign key action runs it
+        "trigger probe_gtc_truncate on probe_gtc reaches probe_gr",           //     TRUNCATE ... CASCADE runs it
+        "trigger probe_gchi_before on probe_gchi reaches probe_gr",           //     an inheritance child
+        "trigger probe_gpp1_before on probe_gpp1 reaches probe_gr",           //     a partition
+        "default of probe_gd.pid reaches probe_gr",                           // T5: a SET DEFAULT foreign key action runs it
+        "generated column probe_gn.g reaches probe_g",                        //     a SET NULL foreign key action runs it
+        "index probe_gx_excl reaches probe_g",                                // T6 (the exclusion constraint's expression)
+        "index probe_gi_expr reaches probe_g", "index probe_gi_part reaches probe_g",
+        "partition key of probe_gpk reaches probe_gki",                       // T7 (review of 3c4fc55f8, M-3)
+        "view probe_gv reaches probe_gr", "materialized view probe_gmv reaches probe_g",   // T8
+        "rule probe_grule on probe_gk reaches probe_g",                       // T9
+        // review of 3c4fc55f8: seeds B, C, E, E2, E3, F, G
+        "trigger probe_gtw_when on probe_gtw reaches probe_gr",               // B: a WHEN clause
+        "trigger probe_gta_arg on probe_gta reaches probe_gr",                // C: an argument that the trigger function executes
+        "policy probe_gpt_view on probe_gpt reaches probe_gr",                // E: a view in a policy
+        "policy probe_gpt_text on probe_gpt reaches probe_gr",                // E2: a query text in a literal
+        "policy probe_gpt_direct on probe_gpt reaches its own text",          // E3: the policy names provider_keys
+        "constraint probe_gck_text on probe_gck reaches probe_gr",            // F: a query text in a literal
+        "argument defaults of probe_gad reaches probe_gr",                    // G: a query text in a literal, plpgsql
+        // the routes without text (the closed list of blindRoutes())
+        "aggregate probe_gagg",                                               // 1
+        "window function probe_gwin",                                         // 2
+        "support function of probe_g2", "support function of probe_gsd",      // 3
+        "operator ===",                                                       // 4
+        "operator class support function probe_gcmp",                         // 5
+        "access method probe_gam",                                            // 6
+        "cast integer as probe_gcomp calls probe_gcast",                      // 7
+        "domain probe_gdom",                                                  // 8
+        "type function of probe_gbt",                                         // 9
+        "range type function of probe_grng",                                  // 10
+        "event trigger probe_gevt",                                           // 11
+        "foreign table probe_gft", "foreign-data wrapper probe_gw",           // 12
+        "transform for integer",                                              // 13
+        "language probe_gl",                                                  // 14
+        "text search parser probe_gprs", "text search template probe_gtmpl",  // 15
+        "conversion probe_gconv",                                             // 16
+        "statistics probe_gstx calls probe_g",                                // 17
         // a schema other than public (review of c683b85f1, M-1)
-        "domain probe_gdom2", "argument default of probe_gdef2 calls probe_g", "index probe_gi2_expr calls probe_g",
+        "domain probe_gdom2", "argument defaults of probe_gdef2 reaches probe_g", "index probe_gi2_expr reaches probe_g",
       ];
       expect(routes.filter((k) => !found.includes(k))).toEqual([]);
+      // A text that reaches no reader is not a report: the support function of probe_gsd is not in its argument default
+      // (review of 3c4fc55f8, L-1), and the default 1 reaches nothing.
+      expect(found.filter((k) => /probe_gsd/.test(k))).toEqual(["support function of probe_gsd"]);
     } finally {
       await clean.db.exec("rollback");
     }
