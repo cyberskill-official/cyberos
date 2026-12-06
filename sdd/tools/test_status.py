@@ -4,17 +4,24 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import contextlib, datetime, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, datetime, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 TOOL = REPO / "sdd/tools/status.py"
+CLOCK = "2099-01-01 12:00 +07"   # the run's time the fixtures inject (review round 16, L2)
 COPY = ["sdd", "docs", "README.md", "AGENTS.md", "CLAUDE.md", "app/README.md", "app/supabase/migrations", ".github"]
 
 
-def run(root):
-    r = subprocess.run([sys.executable, str(TOOL), "--check"], env={**os.environ, "SDD_ROOT": str(root)},
-                       capture_output=True, text=True, timeout=300)
+def run(root, env=None):
+    """status.py --check on the fixture as a local run: the gate's GITHUB_* variables are dropped, so a test run under CI
+    judges the fixture as it does on a person's machine; `env` adds variables (a simulated gate run, review round 4), and
+    a variable it gives as None is dropped."""
+    base = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    # the fixtures' rows are dated 2099: the run's time for the GOD rows' upper date bound is injected (review round 16,
+    # L2); a test passes SDD_CHECK_NOW "" for the clock
+    env_ = {k: v for k, v in {**base, "SDD_ROOT": str(root), "SDD_CHECK_NOW": CLOCK, **(env or {})}.items() if v is not None}
+    r = subprocess.run([sys.executable, str(TOOL), "--check"], env=env_, capture_output=True, text=True, timeout=300)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -31,6 +38,14 @@ class StatusCheck(unittest.TestCase):
             elif src.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
         cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+        # the gate's checkout (a detached merge ref) has no local branches, so its clone lacks origin's working branch that
+        # a clone of a person's repository has: it is mirrored from the checkout's own remote-tracking ref (review round 4)
+        # A person's clone mirrors it too: the copy's origin/* refs are the repository's local branches, and a stale local
+        # branch would give the copy an older base than status.py reads in the repository itself, which judges every
+        # record line added since as added (review round 13, L-4)
+        wk = "refs/remotes/origin/impl/first-wave"
+        src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
+        if src: subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
@@ -863,6 +878,7 @@ class StatusCheck(unittest.TestCase):
     def set_enforcement(self, **kv):
         cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
         self.assertEqual(text.count("\n[enforcement]\n"), 1)
+        for k in kv: text = re.sub(rf"(?m)^{k}\s*=.*\n", "", text)   # a key the file sets already is replaced, not repeated (review round 2, M-b)
         cfg.write_text(text.replace("\n[enforcement]\n", "\n[enforcement]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())), encoding="utf-8")
 
     def archive_records(self, progress=True, standing=False):
@@ -1322,6 +1338,2662 @@ class StatusCheck(unittest.TestCase):
                        r"after the last session row", r"in its actor cell, but", r"a session stopped without its row"):
             self.assertNotRegex(out, needle)
 
+    # AC-87 (plan §6 row 87; T-GOD02-07; constitution v0.11 C-32 and C-37 as drafted): GOD rows of this repository
+    def god_dec(self, text, t="2099-01-01 10:05 +07"):
+        """A decision row signed by the GOD holder (roles.god), so the override listing of 8b passes and only 8c judges it."""
+        n = self.next_id("DEC")
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f:
+            f.write(f"| DEC-{n:03d} | {t} | {text} | Stephen Cheng (verdict); Claude (record, analyst) | fixture |\n")
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f:
+            f.write(f"\n- fixture DEC-{n:03d}\n")
+        return f"DEC-{n:03d}"
+
+    def analyst_session(self, *texts, hour="10"):
+        """An analyst session holding one GOD decision row per text, at 2099-01-01 <hour>:00 to :06; returns their ids."""
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", f"pending:fx-g{hour} owner tester due now", t=f"2099-01-01 {hour}:00 +07")
+        ids = [self.god_dec(x, t=f"2099-01-01 {hour}:05 +07") for x in texts]
+        self.prg("session:end — fixture", "reported complete", "Claude (analyst)", f"resolves:fx-g{hour} next: none", t=f"2099-01-01 {hour}:06 +07")
+        return ids
+
+    @contextlib.contextmanager
+    def commit_clock(self, at="2099-01-01T12:00:00+07:00"):
+        """The fixture's commits dated `at` (the run's time the fixtures inject), so a replayed commit's rows, dated 2099,
+        are not dated ahead of its commit (review round 24, L-3)."""
+        was = {k: os.environ.get(k) for k in ("GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE")}
+        os.environ.update(GIT_COMMITTER_DATE=at, GIT_AUTHOR_DATE=at)
+        try:
+            yield
+        finally:
+            for k, v in was.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+
+    @contextlib.contextmanager
+    def fixture_branch(self, name="feat/god-row-fixture"):
+        """A branch of the fixture's own that is never merged; its commits and refs go afterwards."""
+        g, before = self.git_checkout_saved()
+        start = g("rev-parse", "HEAD")
+        g("checkout", "-q", "-B", name)
+        try:
+            yield g
+        finally:   # the fixture's own commits go; the working tree stays for tearDown to restore
+            g("reset", "-q", start)
+            g("checkout", "-q", *before)
+            g("branch", "-q", "-D", name)
+            (self.root / ".gitattributes").unlink(missing_ok=True)
+
+    RECORDS = ("sdd/records/decisions.md", "sdd/records/standing.md", "sdd/records/progress.md")
+
+    def floor(self):
+        """enforcement.god_risks_from_dec as committed at the fixture's HEAD (0 when unset): once a commit sets it, status.py
+        holds every later value to it, so the tests judge from it instead of their own row (review round 2, M-b)."""
+        t = subprocess.run(["git", "show", "HEAD:sdd/sdd.toml"], cwd=self.root, capture_output=True, text=True).stdout
+        m = re.search(r"(?m)^god_risks_from_dec\s*=\s*(\d+)", t)
+        return int(m[1]) if m else 0
+
+    def set_god(self, n):
+        self.set_enforcement(god_risks_from_dec=self.floor() or n)
+
+    def commit(self, g, msg, *paths):
+        ps = paths or self.RECORDS
+        g("add", *ps)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", msg, "--only", *ps)
+
+    def try_git(self, *a):   # cleanup that may find nothing to undo
+        subprocess.run(["git", *a], cwd=self.root, capture_output=True)
+
+    RISKS_TEXT = "risks: the evidence reviewer's check of this subject is set aside; it cannot be undone; it affects SDD-GOD-02"
+
+    def test_a_god_row_states_the_risks_from_the_row_the_configuration_names_on(self):
+        before, after = self.analyst_session("**Fixture override.** override:C-11 subject:" + "a" * 40,
+                                             "**Fixture override.** override:C-11 subject:" + "b" * 40)
+        floor = self.floor()
+        if not floor:   # off (0): no row is judged
+            self.set_enforcement(god_risks_from_dec=0)
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertNotIn("GOD rows (from", out)
+        self.set_god(num(after))
+        self.assertFails(rf"FAIL — {after} carries override: tokens but states no risks")
+        code, out = run(self.root)
+        if not floor:   # no risks rule before the row the configuration names; review round 15, L-c: the adopting change adds no
+            self.assertNotIn(f"{before} carries override: tokens but", out)   # override: there
+            self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {before} carries override: and is added before the cut-over line")
+
+    def test_a_one_person_mode_verdict_row_states_the_risks(self):
+        verdict = f"**Fixture gate.** gate:1 verdict:approve subject:{self.head} override:C-11 override:C-12 override:C-35 override:C-36 override:C-40"
+        bare, stated = self.analyst_session(verdict, verdict + " " + self.RISKS_TEXT)
+        self.set_god(num(bare))
+        self.assertFails(rf"FAIL — {bare} carries override: tokens but states no risks")
+        code, out = run(self.root)
+        self.assertNotIn(f"{stated} carries override:", out)
+
+    def test_the_risks_are_a_statement_or_a_file_with_its_sha256(self):
+        """The risks cases in two status.py runs: one session holds a row for each case that passes, and the run passes;
+        another session holds a row for each case that fails, and each row fails with its own message. status.py judges
+        every GOD row and names the row in each failure, so the rows do not hide each other. One run for each case took
+        about 620 s on the runner (pending:god07-risks-batching)."""
+        rel = "sdd/records/evidence/god-risks-fixture.md"; f = self.root / rel
+        f.parent.mkdir(parents=True, exist_ok=True); f.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
+        digest = hashlib.sha256(f.read_bytes()).hexdigest()
+        agents = hashlib.sha256(subprocess.run(["git", "show", "HEAD:AGENTS.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
+        kit = hashlib.sha256(subprocess.run(["git", "show", "HEAD:docs/guide/kit.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
+        loose = self.root / "sdd/records/evidence/god-risks-uncommitted.md"   # in the checkout only: no file HEAD holds (L-2)
+        LINK = r"holds a link \('\]\('\) under risks:, which is a citation"   # review round 12, R4
+        LBL = r"has the label 'SHA-256' under risks: and the first later word holding a digit"
+        cases = (("statement", self.RISKS_TEXT, None),
+                 ("statement, the word in capitals", self.RISKS_TEXT.replace("risks:", "RISKS:"), None),
+                 # M-1 (review round 9): every 64-hex run binds to the word before it, a colon between them too
+                 ("statement whose last word is followed by a colon and a digest", "risks: sdd/records/evidence/not-a-file.md would hold stale text: " + "e" * 64, r"names text under risks:, which is not a file committed at HEAD"),
+                 # L-1 (review round 7): a word directly followed by a digest is a citation anywhere in the text
+                 ("statement whose last word is directly followed by a digest", "risks: sdd/records/evidence/not-a-file.md would hold stale text " + "e" * 64, r"names text under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a file with its digest", f"risks: as {rel} {digest} states", None),
+                 ("file", f"risks: {rel} (SHA-256 {digest})", None),
+                 ("file in backticks", f"risks:`{rel}` sha256:{digest}", None),
+                 ("file, its digest in capitals", f"risks: {rel} {digest.upper()}", None),
+                 # review round 11, M-3: a backslash fails in a risks text, the escaped pipe of a cell too
+                 ("cell ends the statement", "risks: \\| one \\| two", r'holds a backslash or "%2F" under risks:'),
+                 ("placeholder", "risks: none", r"has risks: with no statement after it"),
+                 ("empty", "risks:", r"has risks: with no statement after it"),
+                 ("file without its digest", f"risks: {rel}", r"cites sdd/records/evidence/god-risks-fixture.md under risks: without the file's SHA-256"),
+                 ("statement citing a file without its digest", f"risks: as {rel} states", r"without the file's SHA-256 directly after it"),
+                 ("file with another digest", f"risks: {rel} (SHA-256 {'0' * 64})", r"with SHA-256 0000000000000000…, but the file's is"),
+                 ("missing file", f"risks: sdd/records/evidence/no-such-risks.md {digest}", r"which is not a file committed at HEAD"),
+                 # L-1 (review round 4): a cited path is normalised as git names it, so ./, // and an inner .. are the same file
+                 ("a path through .. inside the repository", f"risks: sdd/../{rel} {digest}", None),
+                 ("a path through .. out of the repository", f"risks: ../{rel} {digest}", r"which is not a file committed at HEAD"),
+                 ("a ./ path with its digest", f"risks: ./{rel} {digest}", None),
+                 ("a path with // and its digest", f"risks: sdd//records/evidence/god-risks-fixture.md {digest}", None),
+                 ("statement citing a ./ path without its digest", "risks: as ./AGENTS.md says, nothing is undone", r"cites \./AGENTS\.md under risks: without the file's SHA-256"),
+                 ("statement citing a path with // without its digest", "risks: the rule in sdd//sdd.toml is set aside", r"cites sdd//sdd\.toml under risks: without the file's SHA-256"),
+                 ("statement citing a path without its digest", "risks: the rule in sdd/sdd.toml is set aside", r"cites sdd/sdd\.toml under risks: without the file's SHA-256"),
+                 ("a path through .git", f"risks: sdd/.git/god-risks-fixture.md {digest}", r"which is not a file committed at HEAD"),
+                 # L-1 (review round 3): a file HEAD holds at the root or without an extension needs its digest too
+                 ("root-level file", f"risks: AGENTS.md {agents}", None),
+                 ("statement citing a root-level file with its digest", f"risks: as `AGENTS.md` (SHA-256 {agents}) says", None),
+                 ("statement citing a root-level file without its digest", "risks: as AGENTS.md says, nothing is undone", r"cites AGENTS.md under risks: without the file's SHA-256"),
+                 ("statement citing an extensionless file without its digest", "risks: .github/CODEOWNERS keeps its owners", r"cites .github/CODEOWNERS under risks: without the file's SHA-256"),
+                 ("root-level file with another digest", f"risks: AGENTS.md {'0' * 64}", r"names AGENTS.md under risks: with SHA-256 0000000000000000…"),
+                 ("words that name no file", "risks: the sdd records stand; nothing in app is undone", None),
+                 # L-2: only HEAD's blobs are read, never the checkout's files
+                 ("file in the checkout only", f"risks: sdd/records/evidence/god-risks-uncommitted.md {digest}", r"which is not a file committed at HEAD"),
+                 # L-2 (review round 6): a word directly followed by a digest is the file form whether or not the file is there
+                 ("missing root-level file", f"risks: RISKS {digest}", r"names RISKS under risks:, which is not a file committed at HEAD"),
+                 ("missing extensionless file", f"risks: sdd/records/evidence/RISKS {digest}", r"names sdd/records/evidence/RISKS under risks:, which is not a file committed at HEAD"),
+                 ("missing file in backticks", f"risks: `RISKS` (SHA-256 {digest})", r"names RISKS under risks:, which is not a file committed at HEAD"),
+                 # L-1 (review round 7): a word directly followed by a digest mid-text is a citation whether or not the file is there
+                 ("statement citing a missing root-level file with a digest", f"risks: see RISKS {digest}", r"names RISKS under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a missing path with a digest", f"risks: stated in sdd/records/evidence/god-risks.md {digest}", r"names sdd/records/evidence/god-risks\.md under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a missing path in backticks with a digest", f"risks: (see `sdd/records/evidence/god-risks.md` SHA-256 {digest})", r"names sdd/records/evidence/god-risks\.md under risks:, which is not a file committed at HEAD"),
+                 ("statement citing a file, its digest labelled SHA-256", f"risks: as {rel} SHA-256 {digest} states", None),
+                 # L-2 (review round 8): a hex word is never a cited path; a SHA-256 label cites the word before it
+                 ("statement giving a SHA-512", f"risks: the pack's sha512 {'a' * 128} is stated in the release notes", None),
+                 # review round 9, M-1 part 2: a run longer than 64 other than 128 fails closed
+                 ("statement giving a 65-hex key", f"risks: the key {'a' * 65} is rotated after the override", r"has a run of 65 hex digits under risks:, which is neither a SHA-256 nor a SHA-512"),
+                 ("missing file, its digest glued on", f"risks: see missing.md{digest}", r"has a run of 65 hex digits under risks:, which is neither"),
+                 ("file, its digest glued on", f"risks: see {rel}{digest}", r"has a run of 65 hex digits under risks:, which is neither a SHA-256 nor a SHA-512; put a space or a label between a file and its SHA-256"),
+                 ("statement citing a missing path, a comma before its label", f"risks: see missing/x.md, SHA-256 {digest}", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),
+                 # L-3 (review round 8): a backtick may open the digest
+                 ("missing path with its digest in backticks", f"risks: missing/x.md `{digest}`", r"names missing/x\.md under risks:, which is not a file committed at HEAD"),
+                 # M-1 (review round 9): one rule for every 64-hex run, whatever non-word characters stand before its label
+                 ("missing path, a dash before the label", f"risks: see missing/x.md - SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path in quotes, a label", f'risks: see "missing/x.md" SHA-256 {digest}', r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, the label in brackets", f"risks: see missing/x.md [SHA-256 {digest}]", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, = before the label", f"risks: see missing/x.md = SHA-256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("missing path, a no-break space before the label", f"risks: see missing/x.md\u00a0SHA-256 {digest}", r"holds U\+00A0 under risks:, which is not printable ASCII"),
+                 ("missing path, a comma and a label with a colon", f"risks: see missing/x.md, SHA-256: {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("file, a comma and a label with a colon", f"risks: see {rel}, SHA-256: {digest}", None),
+                 ("file, a comma before its label", f"risks: see {rel}, SHA-256 {digest}", None),
+                 ("file, a dash before the label, another digest", f"risks: see {rel} - SHA-256 {'0' * 64}", r"with SHA-256 0000000000000000…, but the file's is"),
+                 ("file with its digest, then a missing path with a digest", f"risks: {rel} {digest}, and missing/y.md {digest}", r"names missing/y\.md under risks:, which is not"),
+                 ("a digest with no word before it", f"risks: SHA-256 {digest} of the pack", r"gives the SHA-256 [0-9a-f]{16}… under risks: with no file named before it"),
+                 ("a second digest bound to the first", f"risks: {rel} {digest} SHA-256 {'0' * 64} noted", rf"names {digest} under risks:, which is not"),
+                 # review round 10, M-1 a: every word holding a "/" is a citation, bound to its file's SHA-256
+                 ("lone missing path", "risks: sdd/records/evidence/no-such-risks.md", r"cites sdd/records/evidence/no-such-risks\.md under risks: \(a word holding"),
+                 ("statement citing a missing path", "risks: see sdd/records/evidence/no-such-risks.md", r"cites sdd/records/evidence/no-such-risks\.md under risks: \(a word holding"),
+                 ("file with 63 hex digits", f"risks: {rel} {digest[:63]}", r"cites sdd/records/evidence/god-risks-fixture\.md under risks: without the file's SHA-256"),
+                 ("statement naming the decision log with its directory", "risks: rewriting sdd/records/decisions.md row DEC-100 loses its history", r"cites sdd/records/decisions\.md under risks: without the file's SHA-256"),
+                 ("file with a trailing slash", f"risks: {rel}/ {digest}", r"cites sdd/records/evidence/god-risks-fixture\.md/ under risks: \(a word holding"),
+                 ("a URL holding a missing path", "risks: see https://github.com/o/r/blob/main/sdd/records/evidence/no-such-risks.md", r"cites https://github\.com/\S+ under risks: \(a word holding"),
+                 ("statement naming the decision log without its directory", "risks: rewriting decisions.md row DEC-100 loses its history", None),
+                 # review round 10, M-1 b: a SHA-256 label is followed by exactly 64 hex digits (L-4: "SHA 256" too)
+                 ("missing file, 16 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:16]}", r"has the label 'SHA-256' under risks: and the first later word holding a digit"),
+                 ("missing file, 63 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:63]}", r"has the label 'SHA-256' under risks: and the first later word holding a digit"),
+                 ("missing file, 128 hex digits", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest}{digest}", r"has the label 'SHA-256' under risks: and the first later word holding a digit"),
+                 ("missing file, a Cyrillic letter in the digest", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "a" * 30 + "\u0430" + "a" * 33, r"holds U\+0430 under risks:, which is not printable ASCII"),
+                 ("missing file, the digest grouped", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + " ".join(digest[k:k + 8] for k in range(0, 64, 8)), r"has the label 'SHA-256' under risks: and the first later word holding a digit"),
+                 ("missing file, the digest in colon pairs", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + ":".join(digest[k:k + 2] for k in range(0, 64, 2)), r"has the label 'SHA-256' under risks: and the first later word holding a digit"),
+                 ("missing file, the digest full-width", "risks: sdd/records/evidence/no-such-risks.md SHA-256 " + "".join(chr(ord(ch) + 0xFEE0) for ch in digest), r"holds U\+FF.. under risks:, which is not printable ASCII"),
+                 # review round 11, L-5 c: "digest", "hash" or "checksum" directly after the label are part of it
+                 ("file, SHA-256 digest before the digest", f"risks: {rel} SHA-256 digest {digest}", None),
+                 ("file, SHA-256 hash before the digest", f"risks: {rel}, SHA-256 hash {digest}", None),
+                 ("file, sha256 checksum before the digest", f"risks: {rel} sha256 checksum: {digest}", None),
+                 ("missing file, SHA-256 digest before the digest", f"risks: missing/x.md SHA-256 digest {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("file, another word between the label and the digest", f"risks: {rel} SHA-256 value {digest}", r"names value under risks:, which is not"),
+                 ("file, its digest labelled SHA 256", f"risks: {rel} SHA 256 {digest}", None),
+                 ("missing file, its digest labelled SHA 256", f"risks: missing/x.md SHA 256 {digest}", r"names missing/x\.md under risks:, which is not"),
+                 ("a digest labelled SHA 256 with no word before it", f"risks: SHA 256 {digest} of the pack", r"gives the SHA-256 [0-9a-f]{16}… under risks: with no file named before it"),
+                 # review round 10, M-1 c: a format character inside a path or a digest fails
+                 ("missing file, a zero-width space in the digest", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:30]}\u200b{digest[30:]}", r"holds the format character U\+200B \(Unicode Cf\) under risks:"),
+                 ("missing file, a soft hyphen in the digest", f"risks: sdd/records/evidence/no-such-risks.md SHA-256 {digest[:30]}\u00ad{digest[30:]}", r"holds the format character U\+00AD \(Unicode Cf\) under risks:"),
+                 ("file, a zero-width space in the digest", f"risks: {rel} {digest[:30]}\u200b{digest[30:]}", r"holds the format character U\+200B"),
+                 ("file, a zero-width space in its path", f"risks: sdd/records/\u200bevidence/god-risks-fixture.md {digest}", r"holds the format character U\+200B"),
+                 # review round 10, L-1: a placeholder in quotes or brackets, or followed by more placeholder words
+                 ("placeholder in quotes", 'risks: "none"', r"has risks: with no statement after it"),
+                 ("placeholder in brackets", "risks: (none)", r"has risks: with no statement after it"),
+                 ("placeholder in square brackets", "risks: [TBD]", r"has risks: with no statement after it"),
+                 ("placeholder followed by yet", "risks: none yet", r"has risks: with no statement after it"),
+                 ("placeholder in backticks, then for now", "risks: `n/a` for now", r"has risks: with no statement after it"),
+                 ("statement starting with none", "risks: none of the evidence reviewer's checks is undone", None),
+                 # review round 11, L-3: more placeholder heads and fillers
+                 *((f"placeholder {p!r}", f"risks: {p}", r"has risks: with no statement after it") for p in (
+                     "no risks", "nothing", "not applicable", "N.A.", "none to report", "no known risks", "see above", "0",
+                     "none whatsoever", "TBD - later", "none (yet)", "none!", "zero", "no risk to report", "as above")),
+                 ("statement starting with no", "risks: no audit trail is kept for this subject, so a wrong merge goes unseen", None),
+                 ("statement starting with nothing", "risks: nothing checks the subject's second review", None),
+                 # review round 11, M-3: a risks text is printable ASCII only, without a backslash or %2F
+                 *((f"missing path, its slashes {name}", f"risks: see {'sdd/records/evidence/no-such-risks.md'.replace('/', ch)}", needle_) for name, ch, needle_ in (
+                     ("U+2215", "\u2215", r"holds U\+2215 under risks:, which is not printable ASCII"),
+                     ("U+2044", "\u2044", r"holds U\+2044 under risks:, which is not printable ASCII"),
+                     ("U+29F8", "\u29f8", r"holds U\+29F8 under risks:, which is not printable ASCII"),
+                     ("U+FF0F", "\uff0f", r"holds U\+FF0F under risks:, which is not printable ASCII"),
+                     ("backslashes", "\\", r'holds a backslash or "%2F" under risks:'),
+                     ("%2F", "%2F", r'holds a backslash or "%2F" under risks:'),
+                     ("%2f", "%2f", r'holds a backslash or "%2F" under risks:'))),
+                 ("committed file, its slashes U+2215", "risks: see docs\u2215guide\u2215kit.md", r"holds U\+2215 under risks:, which is not printable ASCII"),
+                 ("statement in Vietnamese", "risks: d\u1eef li\u1ec7u c\u00f3 th\u1ec3 b\u1ecb m\u1ea5t", r"holds U\+1EEF under risks:, which is not printable ASCII"),
+                 ("statement with a no-break space", "risks: data\u00a0may be lost", r"holds U\+00A0 under risks:, which is not printable ASCII"),
+                 ("statement ending in U+2026", "risks: data may be lost\u2026", r"holds U\+2026 under risks:, which is not printable ASCII"),
+                 # review round 11, L-1: a word holding ":" or "+" together with "/" fails as a citation as a whole
+                 ("file after a colon", f"risks: x:docs/guide/kit.md {kit}", r"cites x:docs/guide/kit\.md under risks: \(a word holding"),
+                 ("file after a plus", f"risks: a+docs/guide/kit.md {kit}", r"cites a\+docs/guide/kit\.md under risks: \(a word holding"),
+                 # review round 11, L-5 a: a word holding "/" is a citation only when its last segment holds a ".", its
+                 # first segment names a top-level entry of the tree, or it holds "://"; URLs and Markdown links fail
+                 *((f"statement with {w!r}", f"risks: {w}", None) for w in (
+                     "data and/or the audit trail may be lost", "the service runs 24/7 and an outage may go unnoticed",
+                     "about 1/2 of the evidence is set aside", "from 2026/12/04 the check is off for every pull request",
+                     "read/write access is granted to the agent")),
+                 ("statement with a URL", "risks: the rollback is described at https://example.com/rollback and may fail", r"cites https://example\.com/rollback under risks: \(a word holding"),
+                 ("Markdown link with the digest", f"risks: [the risks](docs/guide/kit.md) {kit}", LINK),
+                 ("Markdown link to an extensionless path", "risks: see [the notes](notes/risks)", LINK),
+                 ("a path whose last segment holds a dot", "risks: see notes/risks.txt", r"cites notes/risks\.txt under risks: \(a word holding"),
+                 # review round 12, R4: a word holding "/" is a statement word only with at most three segments of ASCII letters or digits
+                 ("a path under a top-level directory, two segments", "risks: see app/notes for the rollback steps of this release", None),
+                 ("a path of three segments", "risks: see app/notes/rollback for the steps of this release", None),
+                 ("a path of four segments", "risks: see app/notes/rollback/steps for this release", r"cites app/notes/rollback/steps under risks: \(a word holding"),
+                 ("a path segment with a hyphen", "risks: see app/roll-back for the steps of this release", r"cites app/roll-back under risks: \(a word holding"),
+                 ("an href", "risks: see the page href=x for the steps of this release", r"holds a link \('href='\) under risks:"),
+                 ("a src", "risks: see the image src=x for the steps of this release", r"holds a link \('src='\) under risks:"),
+                 ("a label, then a short number", "risks: the SHA-256 of 3 files is not compared before the release", LBL),
+                 ("a label, then a hex word with a 0x prefix", "risks: risks-400.md SHA-256 0x1234567890abcdef is the digest", LBL),
+                 ("file in angle brackets with its digest", f"risks: <docs/guide/kit.md> {kit}", ("line", r"holds HTML \('<d'")),
+                 ("file, its digest after a labelled colon in brackets", f"risks: docs/guide/kit.md (SHA-256: {kit})", None),
+                 # review round 11, L-5 b: the label rule applies only before a word of hex digits or non-ASCII characters
+                 *((f"statement with {w!r}", f"risks: {w}", None) for w in (
+                     "the sha256sum of the backup may not match", "the SHA256SUMS file is not checked",
+                     "the sha256-based check is skipped", "SHA-256 hashes of the pack are not compared")),
+                 # the reviewer's other probes of rounds 10 and 11
+                 ("file, its slashes escaped", f"risks: docs\\/guide\\/kit.md {kit}", r'holds a backslash or "%2F" under risks:'),
+                 ("file, an HTML entity before its digest", f"risks: docs/guide/kit.md&#32;{kit}", r"names 32 under risks:, which is not"),
+                 ("Markdown link, another digest", f"risks: [risks](docs/guide/kit.md) ({'f' * 64})", LINK),
+                 ("file with a non-ASCII letter in its path", f"risks: docs/guide/kit\u00e9.md {kit}", r"holds U\+00E9 under risks:, which is not printable ASCII"),
+                 ("file, a hyphen after its path", f"risks: docs/guide/kit.md- {kit}", None),
+                 ("file, a full stop after its path", f"risks: docs/guide/kit.md. {kit}", None),
+                 ("file, its digest in capitals, another file", f"risks: docs/guide/kit.md {kit.upper()}", None),
+                 ("file with 63 hex digits, another file", f"risks: docs/guide/kit.md {kit[:63]}", r"cites docs/guide/kit\.md under risks: without the file's SHA-256"),
+                 ("file through ./ and //", f"risks: docs/./guide//kit.md {kit}", None),
+                 ("file and digest in backticks", f"risks: `docs/guide/kit.md` `{kit}`", None),
+                 ("missing file without a directory, with a digest", f"risks: risks-400.md {kit}", r"names risks-400\.md under risks:, which is not"),
+                 ("statement with a 40-hex commit", "risks: reverting 804421321" + "a" * 31 + " may lose data", None),
+                 ("file, a SHA-256 digest label and another digest", "risks: docs/guide/kit.md SHA-256 digest " + "0" * 64, r"names docs/guide/kit\.md under risks: with SHA-256 0000000000000000…"),
+                 ("file, a zero-width space in its path, another file", f"risks: docs/guide/\u200bkit.md {kit}", r"holds the format character U\+200B"),
+                 # unchanged this round (the reviewer's probes): a root file named in another case, or without its extension
+                 ("statement naming a root file in lower case", "risks: agents.md is bypassed for this subject by the agent session", None),
+                 ("statement naming a root file without its extension", "risks: AGENTS is bypassed for this subject by the agent session", None),
+                 # review round 12, R5 (L-3): a statement that cites no file holds five words of three or more letters
+                 ("a statement of four words", "risks: the gate stays off", r"has risks: with no statement after it .*at least five words"),
+                 # the round 12 reviewer's inputs (god07-r12/rh.py): each fails
+                 *((f"round 12 input {t!r}", f"risks: {t}", r".") for t in (
+                     "risks-400.md SHA-256 0x1234567890abcdef", "risks-400.md SHA-256 is 1234abcd", f"see docs/guide/kit.md SHA-256 0x{kit}",
+                     "the pack's SHA-256 is unknown", "risks.md sha256: TBD", "see AGENTS SHA-256 0x1234", "see https:example.com",
+                     "see www.example.com/rollback", "see example.com/rollback", "see sdd/records", "see docs", "see Docs/Guide/Kit",
+                     "see sdd/records/evidence/x", "see records/evidence/god/risks-400", "see evidence/risks-400", "see ../../etc/passwd",
+                     "see ./risks", "see /sdd/records/x", "see sdd//records//evidence/x", "see [r](x)", "see [r]( sdd/x)",
+                     "see <a href=sdd/x.md>r</a>", "see sdd /records/x.md", "see sdd/ records/x.md", "see `sdd`/`x.md`", "see sdd/*x*.md",
+                     "see sdd/{x}.md", "see SDD/RECORDS/x.md", "see app/README.md", "see README.md", "see readme.md", "the gate is off",
+                     "risks: two", "none, but see the commit", "N/A", "n/a.", "- none -", "none.", "TBD.", "TODO: write", "?", "??", "---",
+                     "nope", "no comment", "same as DEC-370", "ditto", "idem", "see DEC-370", "see above (DEC-370)", "as before",
+                     "unknown", "nothing new", "na na", "none none none", "0 risks", "no", "No.", "N/A (see DEC-370)",
+                     'see <a href="sdd/records/x">the risks</a>', "see <a href='docs/guide/kit.md'>r</a>", "see [r](risks-400.md)",
+                     "see [r](god-risks.md)", "see [r](<sdd/records/x.md>)", "see [r]( docs/guide/kit.md )", "see ![r](sdd/x.png)",
+                     "see [r](sdd/records/x)", "see [r](#anchor)", "see sdd/records/evidence/god/risks-400", "see SDD/x")),
+                 ("round 12 input that states the risks", "risks: data may be lost; risks-400.md holds the detail", None),
+                 # review round 13, L-7: a statement whose first word is tbd, todo or tba, in any case
+                 *((f"first word {t.split()[0]!r}", f"risks: {t}", r"has risks: whose first word is") for t in (
+                     "TBD: we will add the full risks statement in a later row", "todo - the reviewer writes the risks statement here later",
+                     "(Tba) the risks statement of this subject follows in another row",
+                     # review round 14, L-3 (probe N8)
+                     "TBC: the risks will be listed in a later row by the analyst",
+                     "Pending: the analyst writes them up in the next decision row today")))
+        with self.fixture_branch() as g:
+            try:
+                self.commit(g, "risks file", rel)
+                for passes in (True, False):
+                    group = [c for c in cases if (c[2] is None) == passes]
+                    self.tearDown(); self.setUp()
+                    loose.write_text("Risks of the fixture override: none undone.\n", encoding="utf-8")
+                    rows = self.analyst_session(*(f"**Fixture override.** override:C-11 subject:{'c' * 40} {risks}" for _, risks, _ in group))
+                    self.set_god(num(rows[0]))
+                    code, out = run(self.root)
+                    if passes:   # all the rows pass, so the run passes
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertIn(f"{len(rows)} GOD row(s) from", out)
+                        continue
+                    self.assertEqual(code, 1, out[-3000:])
+                    for (name, risks, needle), row in zip(group, rows):
+                        with self.subTest(name):
+                            if isinstance(needle, tuple): self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle[1]}")
+                            else: self.assertRegex(out, rf"FAIL — {row} carries override: tokens but .*{needle}")
+            finally:
+                f.unlink(missing_ok=True); loose.unlink(missing_ok=True)
+
+    def test_the_risks_file_is_hashed_as_committed(self):   # L3: the blob at HEAD, not the checkout's bytes
+        rel = "sdd/records/evidence/god-risks-fixture.md"; f = self.root / rel
+        with self.fixture_branch() as g:
+            try:
+                f.write_text("Risks as committed.\n", encoding="utf-8")
+                digest = hashlib.sha256(f.read_bytes()).hexdigest()
+                self.commit(g, "risks file", rel)
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} risks: {rel} {digest}")
+                self.set_god(num(row))
+                f.write_text("Risks changed in the checkout only.\n", encoding="utf-8")
+                code, out = run(self.root)
+                self.assertNotIn(f"{row} carries override:", out)
+            finally:
+                f.unlink(missing_ok=True)
+
+    def test_every_risks_of_a_row_is_judged(self):   # review round 10, L-2: a second risks: is judged by the same rule
+        dec = self.root / "sdd/records/decisions.md"
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        self.set_god(num(row))
+        text = dec.read_text(encoding="utf-8")
+        line = next(x for x in text.split("\n") if x.startswith(f"| {row} |"))
+        self.assertTrue(line.endswith(" fixture |"))
+        dec.write_text(text.replace(line, line.removesuffix(" fixture |") + f" risks: sdd/records/evidence/no-such-risks.md {'e' * 64} |"), encoding="utf-8")
+        self.assertFails(rf"FAIL — {row} carries override: tokens but names sdd/records/evidence/no-such-risks\.md under risks:, which is not a file committed at HEAD")
+
+    def test_a_committed_symlink_is_no_risks_file(self):   # review round 10, L-6: only modes 100644 and 100755 are files
+        rel = "sdd/records/evidence/god-risks-link.md"; link = self.root / rel
+        with self.fixture_branch() as g:
+            try:
+                link.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink("god-risks-fixture.md", link)
+                self.commit(g, "risks symlink", rel)
+                self.assertEqual(subprocess.run(["git", "ls-tree", "HEAD", rel], cwd=self.root, capture_output=True, text=True).stdout.split(" ")[0], "120000")
+                digest = hashlib.sha256(b"god-risks-fixture.md").hexdigest()   # the blob of a symlink is its target
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'c' * 40} risks: {rel} {digest}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — {row} carries override: tokens but names sdd/records/evidence/god-risks-link\.md under risks:, which is not a file committed at HEAD")
+            finally:
+                link.unlink(missing_ok=True)
+
+    def test_a_decision_line_whose_id_cell_is_not_exact_fails(self):   # review round 10, H-1
+        dec = self.root / "sdd/records/decisions.md"
+        for start in ("|  DEC-{n} |", "|DEC-{n}|", " | DEC-{n} |"):
+            with self.subTest(start):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                with open(dec, "a", encoding="utf-8") as f:
+                    f.write(start.format(n=num(row) + 1) + f" 2099-01-01 10:07 +07 | **Fixture override.** override:C-11 subject:{'e' * 40} | Stephen Cheng (verdict) | fixture |\n")
+                lineno = len(dec.read_text(encoding="utf-8").split("\n")) - 1
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno} is not a decision row")
+
+    HIDDEN = "| {id} | 2099-01-01 10:07 +07 | **Hidden.** override:C-11 subject:" + "e" * 40 + " | Stephen Cheng (verdict); Claude (record, analyst) | fixture |"
+
+    @contextlib.contextmanager
+    def god_on_base(self, *texts):
+        """One analyst session's GOD rows and the key committed on a fixture branch that origin's working branch then holds:
+        the base holds the key and the rows (review round 12, R1). Yields (git, the rows' ids)."""
+        texts = texts or (f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",)
+        with self.fixture_branch() as g:
+            rows = self.analyst_session(*texts)
+            self.set_god(num(rows[0]))
+            self.commit(g, "god rows and the key", *self.RECORDS, "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                yield g, rows
+
+    def line_at(self, k, line):
+        """`line` inserted as line k + 1 of the decision log, counted from its first row."""
+        dec = self.root / "sdd/records/decisions.md"
+        lines = dec.read_text(encoding="utf-8").split("\n")
+        at = next(n for n, x in enumerate(lines) if x.startswith("| DEC-")) + k
+        dec.write_text("\n".join(lines[:at] + [line] + lines[at:]), encoding="utf-8")
+        return at + 1
+
+    def append_dec(self, line):
+        dec = self.root / "sdd/records/decisions.md"
+        with open(dec, "a", encoding="utf-8") as f: f.write(line + "\n")
+        return len(dec.read_text(encoding="utf-8").split("\n")) - 1
+
+    NOT_ROW = r"FAIL — sdd/records/decisions\.md:{n} is not a decision row"
+    CHANGED = r"FAIL — sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{12} \(.*\) is changed or removed"
+
+    def test_every_line_from_the_cut_over_on_is_a_decision_row(self):   # review rounds 11 and 12, H-1 (2), (3); R1
+        cases = [(f"id cell {c!r}", "| " + c + self.HIDDEN.removeprefix("| {id}")) for c in
+                 ("**DEC-{n}**", "`DEC-{n}`", "[DEC-{n}](#x)", "DEC {n}", "DEC_{n}", "DEC‐{n}", "DEC‑{n}", "DEC−{n}", "DEC-١{n}")]
+        cases += [(f"line prefix {pre!r}", pre + self.HIDDEN.replace("{id}", "DEC-{n}")) for pre in ("> ", "- ", "｜ ")]
+        cases += [("a line of prose", "Note: nothing here {n}"), ("a zero-width space", "​"), ("a bare pipe", "|"),
+                  ("a no-break space, no blank (review round 15, L-a)", "\u00a0"), ("a unit separator (L-a)", "\x1f"),
+                  ("a row-like line without spaces", "|DEC-{n}| 2099-01-01 10:07 +07 | **Inserted.** over[ride](https://x.y):C-12 | Stephen Cheng (verdict) | x |")]
+        for name, line in cases:
+            with self.subTest(name):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.assertFails(self.NOT_ROW.format(n=self.append_dec(line.format(n=num(row) + 1))))
+        for name, line in (("spaces", "  "), ("a tab", "\t")):   # blank lines pass; a no-break space is no blank (review round 15, L-a)
+            with self.subTest(f"a blank line: {name}"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.append_dec(line)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+        with self.subTest("trailing spaces on the fixture's own row"):
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            dec = self.root / "sdd/records/decisions.md"; dec.write_text(dec.read_text(encoding="utf-8").rstrip("\n") + "  \n", encoding="utf-8")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+        with self.subTest("a trailing tab on the fixture's own row fails (review round 16, M1)"):
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            dec = self.root / "sdd/records/decisions.md"; dec.write_text(dec.read_text(encoding="utf-8").rstrip("\n") + "  \t\n", encoding="utf-8")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds a tab: a judged line holds no whitespace")
+        with self.subTest("the whole log checked out with CRLF"):
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            dec = self.root / "sdd/records/decisions.md"; dec.write_bytes(dec.read_bytes().replace(b"\n", b"\r\n"))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+        # before the cut-over line: judged once the base holds the key (R1), and then every line the base holds stays
+        for name, line in (("quoted row", "> " + self.HIDDEN.replace("{id}", "**DEC-100**")), ("prose", "Override noted: C-11 was set aside"),
+                           ("a token only a reader sees", "a note: over​ride for C-11"),
+                           ("a row-like line with a link-form override", "|DEC-050| 2026-09-01 10:00 +07 | **Inserted.** over[ride](https://x.y):C-12 subject:" + "e" * 40 + " | Stephen Cheng (verdict) | x |")):
+            self.tearDown(); self.setUp()
+            with self.subTest(f"before the cut-over, the base holding the key: {name}"), self.god_on_base():
+                self.assertFails(self.NOT_ROW.format(n=self.line_at(5, line)))
+        self.tearDown(); self.setUp()
+        with self.subTest("before the cut-over, the base not holding the key: the line rules still apply (review round 13, L-4)"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            n = self.line_at(5, f"a note: over*ride:C-12 subject:{'e' * 40}")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{n} (?:holds|shows)")
+        self.tearDown(); self.setUp()
+        with self.subTest("before the cut-over, the base not holding the key (the adopting change, a known limit)"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.line_at(5, "Override noted: C-11 was set aside")
+            code, out = run(self.root)
+            self.assertNotRegex(out, r"is not a decision row")
+
+    def test_a_line_the_base_holds_never_changes_once_it_holds_the_key(self):   # review round 12, R1 (probes4, old.log)
+        dec = self.root / "sdd/records/decisions.md"
+        for old in ("DEC-358", "DEC-050"):   # Stephen Cheng's verdict row, and a row of another author
+            self.tearDown(); self.setUp()
+            with self.subTest(old), self.god_on_base() as (g, (row,)):
+                t = dec.read_text(encoding="utf-8")
+                t2 = re.sub(rf"(?m)^(\| {old} \| [^|]*\| )", r"\1**Override.** override:C-12 subject:" + "f" * 40 + " ", t, count=1)
+                self.assertNotEqual(t2, t); dec.write_text(t2, encoding="utf-8")
+                self.assertFails(self.CHANGED)
+                self.commit(g, f"edit {old}")   # committed on the branch: the same
+                self.assertFails(self.CHANGED)
+        self.tearDown(); self.setUp()
+        with self.subTest("a removed line"), self.god_on_base():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            dec.write_text("\n".join(lines[:3] + lines[4:]), encoding="utf-8")
+            self.assertFails(self.CHANGED)
+
+    def test_decision_numbers_rise_through_the_added_rows(self):   # review rounds 11 and 12, H-1 (1), (4); L-2
+        for idc, needles in (("DEC-1", [r"DEC-1 does not follow DEC-\d{3}", r"DEC-1 is not written DEC-001", r"DEC-1 is added below the cut-over"]),
+                             ("DEC-0", [r"DEC-0 does not follow"]),
+                             ("DEC-07", [r"DEC-07 is not written DEC-007", r"DEC-07 does not follow"])):
+            with self.subTest(f"{idc} after the cut-over"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                lineno = self.append_dec(self.HIDDEN.format(id=idc))
+                for nd in needles: self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno}: {nd}")
+        for idc, needles in (("DEC-05", [r"DEC-05 is not written DEC-005", r"DEC-05 is added below the cut-over"]),
+                             ("DEC-0{n}", [r"DEC-0\d+ is not written DEC-\d{3}"])):
+            self.tearDown(); self.setUp()
+            with self.subTest(f"{idc} among earlier rows, the base holding the key"), self.god_on_base() as (g, (row,)):
+                lineno = self.line_at(5, self.HIDDEN.format(id=idc.format(n=num(row))))
+                for nd in needles: self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno}: {nd}")
+        with self.subTest("an Arabic-Indic digit"):   # (1): ASCII digits only
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.assertFails(self.NOT_ROW.format(n=self.append_dec(self.HIDDEN.format(id="DEC-١"))))
+        self.tearDown(); self.setUp()
+        with self.subTest("a row added above a later row the base holds (review round 13, L-6)"), self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            hi = num(row) + 5
+            self.append_dec(f"| DEC-{hi:03d} | 2099-01-01 10:07 +07 | **Plain.** a plain note | Stephen Cheng (verdict); Claude (record, analyst) | fixture |")
+            self.set_god(num(row)); self.commit(g, "rows and the key", *self.RECORDS, "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                lineno = self.line_at(0, f"| DEC-{num(row) + 3:03d} | 2099-01-01 10:07 +07 | **Plain.** a plain note | Stephen Cheng (verdict); Claude (record, analyst) | fixture |")
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{lineno}: DEC-{num(row) + 3:03d} is not above DEC-{hi:03d} after it")
+        with self.subTest("a number skipped ahead is a plain row"):   # probes3: DEC-<n+1>0
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.append_dec(f"| DEC-{num(row) + 1}0 | 2099-01-01 10:07 +07 | **Plain.** a plain note | Stephen Cheng (verdict); Claude (record, analyst) | fixture |")
+            code, out = run(self.root)
+            self.assertNotRegex(out, r"FAIL — sdd/records/decisions\.md")
+
+    def test_the_cut_over_row_not_written_yet(self):   # review round 12, R3 and L-5: cut_line past the last row
+        n = self.next_id("DEC")
+        self.set_enforcement(god_risks_from_dec=n)
+        with self.subTest("a line after the last row"):
+            self.assertFails(self.NOT_ROW.format(n=self.append_dec("Note: nothing here")))
+        self.tearDown(); self.setUp(); self.set_enforcement(god_risks_from_dec=n)
+        with self.subTest("the first row written past the key, then a progress override"):   # probes3
+            self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-g10 owner tester due now", t="2099-01-01 10:00 +07")
+            self.append_dec(f"| DEC-{n + 1:03d} | 2099-01-01 10:05 +07 | **Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT} | Stephen Cheng (verdict); Claude (record, analyst) | fixture |")
+            with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(f"\n- fixture DEC-{n + 1:03d}\n")
+            self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-g10 next: none", t="2099-01-01 10:06 +07")
+            late = self.prg("**Late.** override:C-12 subject:" + "e" * 40, "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+            self.assertFails(rf"FAIL — {late} is a progress row carrying override: tokens that the base does not hold")
+
+    HIDING = r"FAIL — sdd/records/decisions\.md:\d+ {row} (?:holds|shows)"
+    ASCII_ONLY = r"holds '.*' and the non-ASCII character U\+[0-9A-F]{4} .*: a line on which a reader sees override: \(a GOD line\) is written in printable ASCII only"
+    NON_ASCII_RUN = r"holds '.*', a run of non-ASCII characters a reader may take for override:"
+
+    def test_a_decision_row_hiding_an_override_token_fails(self):   # review rounds 10 to 12, M-2, M-1, H-1: the token view
+        for token in ("over​ride:C-11", "override：C-11", "ｏverride:C-11", "override\\:C-11", "override&#58;C-11",
+                      "override&colon;C-11", "override&amp;#58;C-11", "*override*:C-11", "override<!-- -->:C-11", "`override`:C-11",
+                      "over<b></b>ride:C-11", "~~over~~ride:C-11", "over_ride:C-11", "override :C-11", "override — C-11",
+                      # round 12 (hidden.log): a link, joining, variation and combining marks, look-alike letters and colons
+                      "override[:](https://x.y)C-12", "over[ride](https://x.y):C-12", "over͏ride:C-12", "override️:C-12",
+                      "overrid̲e:C-12", "оverride:C-12", "overrideːC-12", "override։C-12", "override꞉C-12",
+                      "override∶C-12", "overㅤride:C-12", "<!-- override:C-11 --> override&#58;C-12", "override:`C-12`"):
+            with self.subTest(token):
+                self.tearDown(); self.setUp()
+                row, hid = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
+                                                f"**Hidden.** {token} subject:{'e' * 40}")
+                self.set_god(num(row))
+                self.assertFails(self.HIDING.format(row=hid))
+        # S-A (round 12): a comment holding a token, an entity making another; S-B: a rule id or subject not ASCII
+        for name, text, needle in (
+                ("S-A", f"<!-- override:C-11 subject:{'d' * 40} --> override&#58;C-12 subject:{'e' * 40}", r"holds HTML \('<!'"),
+                ("a no-break hyphen in the rule", "override:C‑11", self.ASCII_ONLY),
+                ("an Arabic-Indic digit in the rule", "override:C-1٢", self.ASCII_ONLY),
+                ("a full-width subject", "override:C-11 subject:" + "ｄ" * 40, self.NON_ASCII_RUN),
+                ("a Cyrillic subject", "override:C-11 subject:" + "а" * 40, self.NON_ASCII_RUN),
+                ("a backslash", "override:C-11 subject:" + "d" * 40 + " a \\n b", r"holds a backslash other than the \\\| cell escape")):
+            with self.subTest(name):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+        with self.subTest("plain prose and the cell escape pass"):   # the one-person-mode template and a \| (round 16, M2 a)
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** Override (C-32 one-person mode) with the overrides below:"
+                                          f" override:C-11 subject:{'d' * 40} a \\| b, section 3 - du lieu {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_god_row_holding_an_ellipsis_passes_and_stays_as_written_once_on_the_base(self):   # review rounds 11 and 12, M-2, R1
+        dec = self.root / "sdd/records/decisions.md"
+        with self.god_on_base(f"**Fixture override, as before…** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}") as (g, (row,)):
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertIn("1 GOD row(s) from", out)
+            text = dec.read_text(encoding="utf-8"); line = next(x for x in text.split("\n") if x.startswith(f"| {row} |"))
+            dec.write_text(text.replace(line, line.replace("…", "...")), encoding="utf-8")
+            self.assertEditFails(row)
+
+    EDITED = rf"FAIL — {{row}} is a GOD row \(or the correction of one\) and its text differs from its first appearance"
+    REMOVED = rf"FAIL — {{row}} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{{{12}}}} on the base and is no longer in"
+
+    def assertEditFails(self, row, where="in commit"):
+        self.assertFails(self.EDITED.format(row=row) + rf" {where}")
+
+    def test_a_god_row_is_corrected_freely_until_the_base_holds_it(self):   # review round 12, R1 (AC-87, DEC-178)
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml")   # on this branch only: not merged
+            original = dec.read_text(encoding="utf-8")
+            edited = original.replace("it affects SDD-GOD-02", "it affects SDD-GOD-03")
+            self.assertNotEqual(edited, original)
+            for text in (edited, "".join(x for x in original.splitlines(keepends=True) if not x.startswith(f"| {row} |"))):
+                dec.write_text(text, encoding="utf-8")   # edited, then removed, in the working tree: corrected before the merge
+                code, out = run(self.root)
+                self.assertNotRegex(out, r"is a GOD row \(or the correction of one\)", out[-3000:])
+            dec.write_text(original, encoding="utf-8")
+            with self.working_branch_at(g, "HEAD"):   # merged: the base holds it
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+                dec.write_text(edited, encoding="utf-8")
+                self.assertEditFails(row)
+                self.commit(g, "edit the god row")   # DEC-178's correction before the first merge does not apply
+                self.assertEditFails(row)
+                dec.write_text(edited.replace("override:C-11 ", ""), encoding="utf-8")   # its tokens taken out: still its first text
+                self.assertEditFails(row)
+                dec.write_text("".join(x for x in original.splitlines(keepends=True) if not x.startswith(f"| {row} |")), encoding="utf-8")   # removed
+                self.assertFails(self.REMOVED.format(row=row))
+                dec.write_text(original, encoding="utf-8")
+                (fix,) = self.analyst_session(f"**Fixture correction of {row}.** It affects SDD-GOD-03, not SDD-GOD-02; {row} stands as written.", hour="11")
+                code, out = run(self.root)   # a correction is a new row citing it
+                self.assertNotRegex(out, rf"FAIL — {row} is a GOD row|FAIL — {fix}", out[-3000:])
+                # H1: a .gitattributes that makes the log binary does not hide an edit
+                (self.root / ".gitattributes").write_text("sdd/records/decisions.md -diff\nsdd/records/*.md binary\n", encoding="utf-8")
+                self.commit(g, "attributes", ".gitattributes")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-04"), encoding="utf-8")
+                self.assertEditFails(row)
+
+    def test_a_god_row_added_in_a_merge_commit_is_never_edited_once_on_the_base(self):   # M2: first-parent diffs of merges are read
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                g("checkout", "-q", "-b", "side-fixture")
+                g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "side")
+                g("checkout", "-q", "feat/god-row-fixture")
+                try:   # with an identity, as every other merge here: the gate's runner has none (PR #650); git's own error if it fails
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-commit", "side-fixture")
+                except subprocess.CalledProcessError as e:
+                    self.fail(f"git merge --no-commit side-fixture exited {e.returncode}: {e.stderr.strip()}")
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                g("add", *self.RECORDS)
+                g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "merge with a god row")
+                self.assertEqual(len(g("rev-parse", "HEAD^@").split()), 2)
+                with self.working_branch_at(g, "HEAD"):
+                    code, out = run(self.root)
+                    self.assertEqual(code, 0, out[-3000:])
+                    dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                    self.assertEditFails(row)
+            finally:
+                g("merge", "--abort") if (self.root / ".git/MERGE_HEAD").exists() else None
+                g("checkout", "-q", "feat/god-row-fixture")
+                g("branch", "-q", "-D", "side-fixture")
+
+    def test_a_god_row_amended_or_removed_after_a_push_is_free_until_merged(self):   # review round 12, R1 (formerly M5, M-c)
+        """The @{upstream} replay is gone: a row the base does not hold is corrected freely, an amend after a push too."""
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.commit(g, "god row")
+                g("update-ref", "refs/remotes/origin/feat/god-row-fixture", "HEAD")   # as a push leaves it
+                g("branch", "-q", "--set-upstream-to=origin/feat/god-row-fixture")
+                original = dec.read_text(encoding="utf-8")
+                for text in (original.replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"),
+                             "".join(x for x in original.splitlines(keepends=True) if not x.startswith(f"| {row} |"))):
+                    dec.write_text(text, encoding="utf-8")
+                    g("add", *self.RECORDS)
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit", "--no-verify")
+                    code, out = run(self.root)
+                    self.assertNotRegex(out, r"is a GOD row \(or the correction of one\)", out[-3000:])
+            finally:
+                self.try_git("update-ref", "-d", "refs/remotes/origin/feat/god-row-fixture")
+                self.try_git("config", "--unset", "branch.feat/god-row-fixture.remote"); self.try_git("config", "--unset", "branch.feat/god-row-fixture.merge")
+
+    def test_a_row_that_gained_its_tokens_after_the_merge_is_an_edit(self):   # L7, base-relative (review round 12, R1)
+        dec = self.root / "sdd/records/decisions.md"
+        with self.god_on_base("**Fixture decision.** plain") as (g, (row,)):
+            original = dec.read_text(encoding="utf-8")
+            dec.write_text(original.replace("**Fixture decision.** plain", f"**Fixture decision.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}"), encoding="utf-8")
+            self.commit(g, "tokens added")
+            self.assertEditFails(row)   # a GOD act recorded by editing a row is an edit too
+            self.assertFails(self.CHANGED)
+            dec.write_text("".join(x for x in original.splitlines(keepends=True) if not x.startswith(f"| {row} |")), encoding="utf-8")
+            self.assertFails(self.CHANGED)   # removed: a line the base holds
+
+    def test_a_god_row_without_risks_is_corrected_by_a_later_row_citing_it(self):   # M3: AC-87, a correction is a new row
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40}")
+            self.set_god(num(row))
+            self.commit(g, "god row without risks")
+            missing = rf"FAIL — {row} carries override: tokens but states no risks .*and no later decision row carrying risks-of:{row} states them"
+            self.assertFails(missing)
+            (other,) = self.analyst_session(f"**Fixture.** risks-of:{row}0 {self.RISKS_TEXT}", hour="11")   # DEC-3610 is not DEC-361
+            self.assertFails(missing)
+            # E1: another GOD act that only mentions the row, with risks of its own, corrects nothing
+            (act,) = self.analyst_session(f"**Fixture override.** override:C-12 subject:{'e' * 40} which follows {row}. {self.RISKS_TEXT}", hour="12")
+            self.assertFails(missing)
+            (fix,) = self.analyst_session(f"**Risks of {row}.** risks-of:{row} {self.RISKS_TEXT}", hour="13")
+            (fix2,) = self.analyst_session(f"**Risks of {row}, again.** risks-of:{row} {self.RISKS_TEXT}", hour="14")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.commit(g, "the corrections")
+            with self.working_branch_at(g, "HEAD"):   # merged: each correction is held like the GOD row
+                original = dec.read_text(encoding="utf-8")
+                dec.write_text(original.replace(f"**Risks of {row}.** risks-of:{row} risks: the", f"**Risks of {row}.** risks-of:{row} risks: a"), encoding="utf-8")
+                self.assertEditFails(fix)   # E2: the second one standing or not
+                dec.write_text("".join(x for x in original.splitlines(keepends=True) if not x.startswith(f"| {fix} |")), encoding="utf-8")
+                self.assertFails(self.REMOVED.format(row=fix))
+
+    def test_an_override_on_a_progress_row_fails_whatever_its_time(self):   # M4, review round 12 R3: the decision log is the GOD record
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        rows = {"before the cut-over row's time": self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:01 +07"),
+                "after it": self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:07 +07"),
+                "dated before the cut-over (probes2)": self.prg("**Backdated.** override:C-12 subject:" + "e" * 40, "reported complete", "Stephen Cheng (verdict)", "next: none", t="2026-01-01 10:00 +07"),
+                "a time cell that does not parse (probes2)": self.prg("**Undated.** override:C-12 subject:" + "e" * 40, "reported complete", "Stephen Cheng (verdict)", "next: none", t="soon")}
+        self.set_god(num(row))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for name, prg in rows.items():
+            with self.subTest(name):
+                self.assertRegex(out, rf"FAIL — {prg} is a progress row carrying override: tokens that the base does not hold")
+        for name, token, needle in (("an entity", "override&#58;C-11", r"holds HTML"), ("a link (probes)", "override[:](https://x.y)C-12", r"holds a Markdown link"),
+                                    ("a combining grapheme joiner (probes)", "over͏ride:C-12", r"holds 'over")):
+            self.tearDown(); self.setUp()
+            with self.subTest(name):
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                hidden = self.prg(f"Fixture progress {token}", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:08 +07")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — {hidden} is a progress row that {needle}")
+        for name, line in (("a line that is no row", "override:C-12 subject:" + "e" * 40 + " (a line of the progress log that is no row)"),
+                           ("a row-like line without spaces (probes2)", "|PRG-99999| 2099-01-01 10:08 +07 | **Row-like.** override:C-12 subject:" + "e" * 40 + " | reported complete | Stephen Cheng (verdict) | next: none |")):
+            self.tearDown(); self.setUp()
+            with self.subTest(name):
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f: f.write(line + "\n")
+                self.assertFails(r"FAIL — sdd/records/progress\.md:\d+ is not a progress row")
+        self.tearDown(); self.setUp()
+        with self.subTest("a row the base holds is judged from the cut-over row's time"), self.god_on_base() as (g, (row,)):
+            code, out = run(self.root)   # the session rows the base holds, before and after: no override in them
+            self.assertEqual(code, 0, out[-3000:])
+
+    GOD_ROW = "**Fixture override.** override:C-11 subject:" + "d" * 40 + " " + RISKS_TEXT
+    SEPARATOR_CHARS = {"a lone CR": "\r", "U+2028": " ", "a form feed": "\f", "U+0085": "\x85", "a vertical tab": "\v",
+                       "U+001C": "\x1c", "U+001D": "\x1d", "U+001E": "\x1e", "U+2029": "\u2029"}   # review round 14, L-6
+
+    def test_a_line_break_other_than_newline_in_the_progress_log_fails(self):   # review round 13, H-1 (probes P1, P2, P10)
+        """progress.md and every progress archive are read as bytes: a line break other than \\n fails, as in the decision
+        log, and a row is judged as git splits it, so the override: token after the break is seen too."""
+        log = self.root / "sdd/records/progress.md"
+        brk = r"FAIL — sdd/records/progress\.md holds a line break other than \\n"
+        def row(n, sep):
+            return f"| PRG-{n:03d} | 2099-01-01 10:08 +07 | plain note | reported complete | Claude (analyst) | next: none |{sep}override:C-12 subject:{'e' * 40}\n".encode()
+        for name, sep in self.SEPARATOR_CHARS.items():
+            with self.subTest(f"a new row: {name}"):
+                self.tearDown(); self.setUp()
+                (god,) = self.analyst_session(self.GOD_ROW)
+                self.set_god(num(god))
+                n = self.next_id("PRG")
+                with open(log, "ab") as f: f.write(row(n, sep))
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, brk)
+                self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens that the base does not hold")
+            with self.subTest(f"a row the base holds: {name}"):
+                self.tearDown(); self.setUp()
+                with self.fixture_branch() as g:
+                    (god,) = self.analyst_session(self.GOD_ROW)
+                    n = self.next_id("PRG")
+                    with open(log, "ab") as f: f.write(row(n, sep))
+                    self.set_god(num(god)); self.commit(g, "a held row with a line break", *self.RECORDS, "sdd/sdd.toml")
+                    with self.working_branch_at(g, "HEAD"):
+                        code, out = run(self.root)
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, brk)
+                        self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens at or after DEC-\d+'s time")
+        self.tearDown(); self.setUp()
+        with self.subTest("an archive"):
+            (god,) = self.analyst_session(self.GOD_ROW)
+            self.set_god(num(god))
+            a = next((self.root / "sdd/records/archive").glob("progress-*.md"))
+            self.rehash(a, a.read_text(encoding="utf-8") + "x\fy\n")
+            self.assertFails(rf"FAIL — sdd/records/archive/{a.name} holds a line break other than \\n")
+        self.tearDown(); self.setUp()
+        with self.subTest("the gate's pull-request run (P10)"), self.god_on_base() as (g, _):
+            base = g("rev-parse", "HEAD")
+            try:
+                g("checkout", "-q", "-b", "side-fixture")
+                n = self.next_id("PRG")
+                with open(log, "ab") as f: f.write(row(n, "\r"))
+                self.commit(g, "a row with a CR")
+                self.merge_onto(g, base, "side-fixture")
+                code, out = run(self.root, self.gate())
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, brk)
+                self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens that the base does not hold")
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_a_written_rule_id_is_the_one_8b_lists(self):   # review round 13, M-2, L-1, L-2 (probes P5, P11)
+        d, e = "d" * 40, "e" * 40
+        for name, text, needle in (
+                ("a comma list", f"override:C-11,C-12 subject:{d}", r"holds override:C-11,C-12 but 8b lists the rule 'C-11'"),
+                ("a slash list", f"override:C-11/C-12 subject:{d}", r"holds override:C-11/C-12 but 8b lists the rule 'C-11'"),
+                ("a plus list", f"override:C-11+C-12 subject:{d}", r"holds override:C-11\+C-12 but 8b lists the rule 'C-11'"),
+                ("a rule then a parenthesis", f"override:C-11(C-12) subject:{d}", r"holds override:C-11\(C-12\) but 8b lists the rule 'C-11'"),
+                ("two trailing marks", f"override:C-11). subject:{d}", r"holds override:C-11\)\. but 8b lists the rule 'C-11'"),
+                ("an upper-case subject", f"override:C-11 subject:{d.upper()}", r"holds subject:'D{24}', which is not 7 to 64 lower-case hex digits"),
+                ("subject: then a space (round 15, M-A)", f"override:C-11 subject: {d}", rf"holds 'subject' followed in its clause by '{d[:16]}', which a reader takes for a subject"),
+                ("subject: then spaces and a code span (rounds 14 and 15, M-2, M-A)", f"override:C-11 the subject:  `{e}`",
+                 rf"holds 'subject' followed in its clause by '{e[:16]}', which a reader takes for a subject"),
+                ("subject: then spaces and emphasis (rounds 14 and 15, M-2, M-A)", f"override:C-11 subject: **{e[:7]}**",
+                 r"holds 'subject' followed in its clause by 'e{7}', which a reader takes for a subject"),
+                ("two subjects (round 14, L-4)", f"override:C-11 subject:{d} subject:{e}", r"carries override: and holds more than one subject: token"),
+                ("a second subject in another case (round 14, L-4)", f"override:C-11 subject:{d} SUBJECT:{e}",
+                 r"carries override: and holds more than one subject: token"),
+                ("subject: then a code span", f"override:C-11 subject:`{d}`", r"holds subject:'`d{23}', which is not"),
+                ("a short subject", f"override:C-11 subject:abc12", r"holds subject:'abc12', which is not"),
+                ("two marks after the subject", f"override:C-11 subject:{d}).", rf"holds subject:'{d[:24]}', which is not"),
+                ("only the subjects differ (L-2; round 15, M-A finds it first)", f"override:C-11 subject:{d} *subject*:{e}",
+                 rf"holds 'subject' followed in its clause by '{e[:16]}', which a reader takes for a subject 8b does not list")):
+            with self.subTest(name):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+        for name, text in (("a trailing full stop", f"override:C-11. subject:{d}"), ("in parentheses", f"(override:C-11) subject:{d}"),
+                           ("trailing comma and semicolon", f"override:C-11, override:C-12; subject:{d}"),
+                           # review round 14, M-2: only a subject: directly followed by a word is the hex form
+                           ("a subject in prose", f"override:C-11 subject:{d} as the subject: package commit"),
+                           ("a full stop after the subject", f"override:C-11 subject:{d}."),
+                           ("a subject in parentheses", f"(override:C-11 subject:{d})"),
+                           ("subject: then a word of six hex digits", f"override:C-11 subject:{d}; the subject: decade later")):
+            with self.subTest(f"passes: {name}"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** {text} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+
+    CONTROLS = {"SOH": ("over\x01ride:C-12", "0001"), "DEL": ("overrid\x7fe:C-12", "007F"),
+                "a backspace overprint": ("overridX\x08e:C-12", "0008"), "ESC[0m": ("over\x1b[0mride:C-12", "001B")}
+
+    def test_a_judged_line_holds_no_control_character(self):   # review round 14, M-1 (probe N1)
+        """An ASCII control character (a tab fails as whitespace, review round 16, M1), which a terminal may not show or may let rewrite what it shows,
+        fails on an added decision row and on a judged progress row, the token it hides or not."""
+        e = "e" * 40
+        for name, (tok, code_) in self.CONTROLS.items():
+            with self.subTest(f"a decision row: {name}"):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} a note {tok} {self.RISKS_TEXT}")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds the control character U\+{code_}, which a reader may not see")
+            with self.subTest(f"a progress row: {name}"):
+                self.tearDown(); self.setUp()
+                (god,) = self.analyst_session(self.GOD_ROW)
+                self.set_god(num(god))
+                p = self.prg(f"**Note.** {tok} subject:{e}", "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+                self.assertFails(rf"FAIL — {p} is a progress row that holds the control character U\+{code_}, which a reader may not see")
+        self.tearDown(); self.setUp()
+        with self.subTest("a tab fails (review round 16, M1)"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40}\tnote {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds a tab: a judged line holds no whitespace but the space U\+0020")
+
+    def test_a_god_line_shows_one_subject(self):   # review rounds 15 to 17, M-A, M2 b, L5, M-2 to M-5 (probes15, lp16, cand2, probes17)
+        """On a GOD line every subject word ("subj" or "subject" in any case, 5 for s and 3 for e counting) directly followed
+        by ":" and a character other than a space is the lower-case written subject:<hex> token. Every run of 7 or more
+        hex digits, in either case, holding a letter a to f is judged when a subject word precedes it in its clause (up to
+        ";", a "|" other than the "\\|" cell escape, or risks:; ". " ends none): after another subject word every run
+        after it in the clause, the written token's words too; with no other one before it, after the written token the
+        runs of the words directly after it, up to the first word that is not a hex run. A judged run is the written subject, a prefix of it or a string it is a prefix of, case
+        folded. The line is printable ASCII, so a homoglyph hex fails (M2 a)."""
+        d, e = "d" * 40, "e" * 40
+        seen = lambda w, h: rf"holds '{w}' followed in its clause by '{h[:16]}', which a reader takes for a subject 8b does not list"
+        form = lambda w: rf"holds '{w}:', which a reader takes for subject: written in another form"
+        homoglyph = "3f2\u04359\u04411\u04304b7\u043590\u043012\u04414"   # Cyrillic e, c and a among the hex digits (lp16)
+        fails = (("subject: (hex), none written", f"override:C-11 subject: ({e})", seen("subject", e)),
+                 ("a second subject: (hex)", f"override:C-11 subject:{d} subject: ({e})", seen("subject", e)),
+                 ("a second subject: 0xhex", f"override:C-11 subject:{d} subject: 0x{e}", seen("subject", e)),
+                 ("a second subject: #hex", f"override:C-11 subject:{d} subject: #{e}", seen("subject", e)),
+                 ("a second subject :hex", f"override:C-11 subject:{d} subject :{e}", seen("subject", e)),
+                 ("SUBJECT:hex alone", f"override:C-11 SUBJECT:{e}", form("SUBJECT")),
+                 ("Subject: HEX after the written subject", f"override:C-11 subject:{d} Subject: {e.upper()}", seen("Subject", e.upper())),
+                 ("a Cyrillic u in a second subject", f"override:C-11 subject:{d} s\u0443bject:{e}", self.ASCII_ONLY),
+                 ("the subject is hex", f"override:C-11 subject:{d} the subject is {e}", seen("subject", e)),
+                 ("subject: commit 0xhex", f"override:C-11 subject: commit 0x{e}", seen("subject", e)),
+                 ("subject: package commit `hex` of another commit", f"override:C-11 subject:{d} . Exact subject: package commit `{e}`", seen("subject", e)),
+                 ("subject = hex", f"override:C-11 subject = {e}", seen("subject", e)),
+                 ("a full-width colon", f"override:C-11 subject\uff1a{e}", self.ASCII_ONLY),
+                 # review round 16, M2 (lp16, p16, cand2): three words, a comma, 0x twice, a word with a digit, a hyphenated word
+                 ("three words then a second subject", f"override:C-11 subject:{d} subject: the package commit {e}", seen("subject", e)),
+                 ("a comma then a second subject", f"override:C-11 subject:{d} subject, commit {e}", seen("subject", e)),
+                 ("0x twice then a second subject", f"override:C-11 subject:{d} subject: 0x 0x{e}", seen("subject", e)),
+                 ("a word with a digit then a second subject", f"override:C-11 subject:{d} subject: v2 commit {e}", seen("subject", e)),
+                 ("a hyphenated word then a second subject", f"override:C-11 subject:{d} subject: pre-merge commit {e}", seen("subject", e)),
+                 ("a second subject in homoglyph hex", f"override:C-11 subject:{d} subject: {homoglyph}", self.ASCII_ONLY),
+                 ("only a subject in homoglyph hex", f"override:C-11 subject: {homoglyph}", self.ASCII_ONLY),
+                 ("Subjects: hex", f"override:C-11 subject:{d} Subjects: {e}", seen("Subject", e)),
+                 ("a hex word in the clause", f"override:C-11 subject:{d} subject effaced", seen("subject", "effaced")),
+                 # review round 17, M-3 and M-4: ". " ends no clause, an escaped "\|" ends none, "subj" is a subject word
+                 ("i.e. after the subject", f"override:C-11 subject:{d} the subject, i.e. {e}, was rebased", seen("subject", e)),
+                 ("e.g. after the subject", f"override:C-11 subject:{d} subject e.g. {e}", seen("subject", e)),
+                 ("cf. after the subject", f"override:C-11 subject:{d} the subject, cf. {e}", seen("subject", e)),
+                 ("no. after the subject", f"override:C-11 subject:{d} subject no. {e}", seen("subject", e)),
+                 ("an escaped pipe after the subject", f"override:C-11 subject:{d} subject \\| {e}", seen("subject", e)),
+                 ("subj. abbreviated", f"override:C-11 subject:{d} subj. {e}", seen("subj", e)),
+                 ("subj: abbreviated", f"override:C-11 subject:{d} subj: {e}", seen("subj", e)),
+                 # M-2: look-alike letters in a subject word
+                 ("5ubject:hex", f"override:C-11 subject:{d} 5ubject:{e}", form("5ubject")),
+                 ("5UBJ3CT:hex alone", f"override:C-11 5UBJ3CT:{e}", form("5UBJ3CT")),
+                 ("the 5ubject is hex", f"override:C-11 subject:{d} the 5ubject is {e}", seen("5ubject", e)),
+                 # M-5: the hex runs of the words directly after the written token are judged
+                 ("a hex run directly after the written subject", f"override:C-11 subject:{d} {e}", seen("subject", e)),
+                 ("a hex run in parentheses after the written subject", f"override:C-11 subject:{d} ({e})", seen("subject", e)),
+                 ("a second hex run after the written subject", f"override:C-11 subject:{d} {d[:12]} {e}", seen("subject", e)),
+                 # a subject word before the written token judges the whole clause after it (round 17, subject scope)
+                 ("a subject word before the written token", f"override:C-11 subject foo subject:{d} bar {e}", seen("subject", e)),
+                 # review round 18, L3: a word that begins with a hex run is a hex word after the written token
+                 ("0x hex after the written subject", f"override:C-11 subject:{d} 0x{e}", seen("subject", e)),
+                 ("a hex range after the written subject", f"override:C-11 subject:{d} {e[:12]}..{e[12:24]}", seen("subject", e[:12])),
+                 ("hex/hex after the written subject", f"override:C-11 subject:{d} {e}/{e[:20]}", seen("subject", e)),
+                 ("hex's after the written subject", f"override:C-11 subject:{d} {e}'s parent", seen("subject", e)),
+                 ("hex-rebased after the written subject", f"override:C-11 subject:{d} {e}-rebased", seen("subject", e)))
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for (name, _, needle), row in zip(fails, rows):
+            with self.subTest(f"fails: {name}"):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+        self.tearDown(); self.setUp()
+        passes = (f"override:C-11 subject:{d} . Exact subject: package commit `{d}`", f"override:C-11 subject:{d} as the subject: package commit",
+                  f"override:C-11 subject:{d}; the subject: decade later", f"override:C-11 subject:{d} subject: {d[:12]}",
+                  f"override:C-11 subject:{d} the Subject: of {d.upper()}",
+                  f"override:C-11 subject:{d[:7]} (subject: {d})",   # L5: the written subject is a prefix of the run
+                  f"override:C-11 subject:{d} the waiver is subject to 1000000 requests",   # L5: no letter a to f
+                  f"override:C-11 subject:{d} subject matter 20261204 build",
+                  f"override:C-11 subject:{d} the subject; {e} is another clause",   # the clause ends at ";" (round 17, M-3)
+                  f"override:C-11 subject:{d}; {e} in the next clause",
+                  # M-5: after the written token a word that is not a hex run ends what is judged (DEC-338, 339, 344, 356)
+                  f"override:C-11 subject:{d} delivery-sha256:{e} scope:SDD-VER-01",
+                  f"override:C-11 subject foo; subject:{d} bar {e}")   # round 18, L6: the subject word is in another clause
+        agents = hashlib.sha256(subprocess.run(["git", "show", "HEAD:AGENTS.md"], cwd=self.root, capture_output=True).stdout).hexdigest()
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for t in passes), f"**Note.** a plain line, Subject: {e} as prose",
+                                    # M-4: a clause ends at risks:, whose citation the risks rules judge
+                                    f"**Fixture override.** override:C-11 subject:{d} the subject is the deploy commit, risks: AGENTS.md {agents}",
+                                    # round 18, M2: a subject word in the risks: text opens no judged span
+                                    f"**Fixture override.** override:C-11 subject:{d} risks: the subject commit only changes docs, see AGENTS.md {agents}",
+                                    f"**Fixture override.** override:C-11 subject:{d} risks: a subjective judgement that commit {e} stays as it is;"
+                                    " it cannot be undone; it affects SDD-GOD-02")
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_look_alike_override_fails(self):   # review round 17, M-2 (probes17)
+        """An ASCII look-alike of a letter of override: (0 for o; 1, l, | or ! for i, the cell escape \\| too; 3 for e) shows a
+        reader an override: token that is not written as one, so it fails as any other such token does."""
+        e = "e" * 40
+        tokens = (f"0VERRIDE:C-12 subject:{e}", "0verride:C-12", "overr1de:C-12", "overrlde:C-12", "overr!de:C-12", "0verr1d3:C-12",
+                  "overr\\|de:C-12", "OVERR\\|DE:C-12")   # review round 18, H1: GitHub shows the cell escape as "|"
+        rows = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
+                                    *(f"**Hidden.** {t} a note" for t in tokens))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for t, row in zip(tokens, rows[1:]):
+            with self.subTest(t):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds {re.escape(repr(t.split(':')[0] + ':'))}, which a reader takes for override:")
+
+    def test_the_subject_search_is_linear(self):   # review rounds 17 and 18, L-5, H2 (perf2, perf18): 4000 subject words
+        """The line rules, taken from status.py's own source, judge a GOD line of "subject " repeated 4000 times well under a
+        second, and so a line whose token view joins 4000 written tokens into one word, with and without 4000 hex words
+        after it, and one whose token view writes a token in each of 4000 hex words: the clause ends are found once, the hex
+        runs walked once, and a token's end and reach once per word, tokens sharing one word or one reach sharing them."""
+        src = TOOL.read_text(encoding="utf-8").split("\n")
+        def block(a, b):
+            i = next(n for n, l in enumerate(src) if l.startswith(a)); j = next(n for n in range(i + 1, len(src)) if src[n].startswith(b))
+            return "\n".join(src[i:j])
+        import bisect, collections, time, unicodedata
+        ns = {"re": re, "bisect": bisect, "collections": collections, "datetime": datetime, "unicodedata": unicodedata}
+        for a, b in (("def short(", "def num("), ("OVERRIDE = re.compile", "def overrides("), ("DEC_START = re.compile", "def text_log(")):
+            exec(block(a, b), ns)
+        head = f"| DEC-371 | 2099-01-01 10:00 +07 | override:C-12 subject:{'d' * 40} "
+        for name, body, passes in (("subject words", "subject " * 4000, True), ("tokens in one word", "subject*:" * 4000 + "x ", False),
+                                   ("tokens in one word, then hex words", "subject*:" * 4000 + "x " + "1234567 " * 4000, False),
+                                   # review round 18, H2: a token in each of 4000 hex words shares the reach found once
+                                   ("a token in each of 4000 hex words", f"dddddddsubject*:{'d' * 40} " * 4000, False)):
+            with self.subTest(name):
+                start = time.perf_counter()
+                why = ns["line_problem"](head + body + "| a | x |")
+                took = time.perf_counter() - start
+                if passes: self.assertIsNone(why)
+                else: self.assertIsNotNone(why)
+                self.assertLess(took, 0.25, f"line_problem took {took:.2f}s")
+
+    def test_a_judged_line_holds_no_whitespace_but_the_space(self):   # review round 16, M1 (lp16, p16 test_a)
+        """A judged line holds no whitespace but U+0020: a tab or any other Unicode space (category Zs) fails wherever it
+        stands, inside override:, before or after its colon, inside a rule id or a subject, or on a plain added row. A
+        blank line of spaces and tabs is not judged."""
+        d, e = "d" * 40, "e" * 40
+        spaces = {"NBSP": "\u00a0", "U+2000": "\u2000", "thin U+2009": "\u2009", "hair U+200A": "\u200a", "U+3000": "\u3000",
+                  "NNBSP U+202F": "\u202f", "MMSP U+205F": "\u205f", "tab": "\t"}
+        where = {"inside override": "over{s}ride:C-12 subject:" + d, "before the colon": "override{s}:C-12 subject:" + d,
+                 "after the colon": "override:{s}C-12 subject:" + d, "inside a rule id C-1|2": "override:C-1{s}2 subject:" + d,
+                 "inside a rule id C|-12": "override:C{s}-12 subject:" + d, "inside the subject": "override:C-12 subject:1234567{s}890abcd",
+                 "in a second subject": "override:C-12 subject:" + d + " sub{s}ject:" + e, "on a plain row": "a plain note{s}here"}
+        cases = [(f"{n} {w}", t.replace("{s}", c), c) for n, c in spaces.items() for w, t in where.items()]
+        rows = self.analyst_session(*(f"**Fixture.** {t} {self.RISKS_TEXT}" for _, t, _ in cases))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for (name, _, c), row in zip(cases, rows):
+            with self.subTest(name):
+                what = "a tab" if c == "\t" else f"the whitespace character U\\+{ord(c):04X}"
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds {what}: a judged line holds no whitespace but the space U\+0020")
+        for name, text in (("a hair space in a rule id", "override:C-1\u200a2 subject:" + e), ("a thin space in a rule id", "override:C\u2009-12 subject:" + e),
+                           ("a hair space in the subject's digits", "override:C-12 subject:1234567\u200a890abcd"), ("a tab in a rule id", "override:C-1\t2 subject:" + e)):
+            self.tearDown(); self.setUp()
+            with self.subTest(f"the base holding the key: {name} (p16)"), self.god_on_base():
+                (row,) = self.analyst_session(f"**Second.** {text} {self.RISKS_TEXT}", hour="11")
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds (?:a tab|the whitespace character U\+[0-9A-F]{{4}}): a judged line")
+        self.tearDown(); self.setUp()
+        with self.subTest("a blank line of spaces and a tab, appended, is not judged"), self.god_on_base():
+            self.append_dec("  \t ")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_god_line_is_printable_ascii(self):   # review round 16, M2 a and L4 (lp16)
+        """A line on which the search for override: finds a match is written in printable ASCII only, so a quoted answer in
+        Vietnamese, a section sign or an em dash fails there and passes on another line; a run of 8 or more non-ASCII
+        characters that the search matches fails on any judged line, with its own message."""
+        d = "d" * 40
+        fails = (("a Vietnamese quote", f"override:C-11 subject:{d} \"Chap nhan\" - \u0111\u1ed3ng \u00fd", self.ASCII_ONLY),
+                 ("a section sign", f"override:C-11 subject:{d} under \u00a7 3", self.ASCII_ONLY),
+                 ("an arrow", f"override:C-11 subject:{d} a\u2192b", self.ASCII_ONLY),
+                 ("a CJK quote on a GOD line", f"override:C-11 subject:{d} \u300c\u6211\u540c\u610f\u8fd9\u4e2a\u6539\u53d8\u7684\u7ed3\u679c\u300d", self.NON_ASCII_RUN),
+                 ("a CJK run of 9 on a plain line", "plain note \u6211\u540c\u610f\u8fd9\u4e2a\u6539\u53d8\u7684\u7ed3", self.NON_ASCII_RUN),
+                 ("an em dash run on a plain line", "a note " + "\u2014" * 9 + " end", self.NON_ASCII_RUN),
+                 ("8 em dashes on a plain line (round 17, L-2)", "a note " + "\u2014" * 8 + " end", self.NON_ASCII_RUN),
+                 ("8 non-ASCII letters and a colon", "a note " + "\u00e9" * 8 + ": end", self.NON_ASCII_RUN))
+        rows = self.analyst_session(*(f"**Fixture.** {t} {self.RISKS_TEXT}" for _, t, _ in fails))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for (name, _, needle), row in zip(fails, rows):
+            with self.subTest(f"fails: {name}"):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} {needle}")
+        self.tearDown(); self.setUp()
+        with self.subTest("the quote in a following plain row passes"):
+            rows = self.analyst_session(f"**Fixture override.** override:C-11 subject:{d} the verdict, quoted in the next row {self.RISKS_TEXT}",
+                                        "**Quote.** Stephen's words: \"Ch\u1ea5p nh\u1eadn, duy\u1ec7t\" \u00a7 3 \u2014 \u2192 seven \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9")
+            self.set_god(num(rows[0]))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+
+    def test_an_added_row_is_dated_in_the_fixed_form_and_not_ahead(self):   # review round 16, L1 and L2 (p16 test_b)
+        """From the cut-over line on an added row's time cell begins exactly "YYYY-MM-DD HH:MM +HH" or "-HH", an optional
+        ":MM" after it, the zone directly after the time, and the row is dated no later than the run's time plus 24 hours."""
+        e = "e" * 40
+        for name, t in (("a zone read from 'PR-23'", "2098-12-31 20:00 PR-23"), ("'UTC'", "2099-01-01 11:05 UTC"),
+                        ("no zone", "2099-01-01 11:05"), ("a zone after a word", "2099-01-01 11:05 at +07"),
+                        ("no space before the zone", "2099-01-01 11:05+07"),
+                        # review round 17, M-1: the hours 00 to 14, the minutes 00 to 59
+                        ("a zone of +23", "2099-01-01 11:05 +23"), ("a zone of +1500", "2099-01-01 11:05 +1500"),
+                        ("a zone of +07:60", "2099-01-01 11:05 +07:60"), ("a zone of three digits", "2099-01-01 11:05 +070")):
+            self.tearDown(); self.setUp()
+            with self.subTest(f"fails: {name}"), self.god_on_base():
+                n = self.next_id("DEC")
+                k = self.append_dec(f"| DEC-{n:03d} | {t} | **Second.** override:C-12 subject:{e} {self.RISKS_TEXT} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: DEC-{n:03d}'s time cell \('{re.escape(t)}'\) does not parse as")
+        for name, t, env, ok in (("+05:30, the minutes after a colon", "2099-01-01 06:00 +05:30", None, True),
+                                 # review round 17, M-1: "+0700" is what date '+%Y-%m-%d %H:%M %z' prints
+                                 ("+0700, a zone of four digits", "2099-01-01 11:05 +0700", None, True),
+                                 ("+07:00", "2099-01-01 11:05 +07:00", None, True), ("+07", "2099-01-01 11:05 +07", None, True),
+                                 ("+0030 at the run's time plus 24 hours", "2099-01-02 05:30 +0030", None, True),
+                                 ("-0030, west of UTC, an hour later", "2099-01-02 05:30 -0030", None, False),
+                                 ("the run's time plus 24 hours", "2099-01-02 12:00 +07", None, True),
+                                 ("a minute later", "2099-01-02 12:01 +07", None, False),
+                                 ("2099 by the clock", "2099-01-01 11:05 +07", {"SDD_CHECK_NOW": ""}, False)):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.god_on_base():
+                n = self.next_id("DEC")
+                self.append_dec(f"| DEC-{n:03d} | {t} | **Second.** a plain row | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+                code, out = run(self.root, env)
+                ahead = rf"FAIL — sdd/records/decisions\.md:\d+: DEC-{n:03d} is dated .*, later than .*, the time of this run, plus 24 hours"
+                if ok: self.assertNotRegex(out, ahead); self.assertNotRegex(out, rf"DEC-{n:03d}'s time cell")
+                else: self.assertRegex(out, ahead)
+        self.tearDown(); self.setUp()
+        with self.subTest("SDD_CHECK_NOW that is no time"), self.god_on_base():
+            for v in ("tomorrow", "2099-01-01 12:00 +07 and more", "2099-01-01 12:00 +23", "2099-01-01 12:00"):   # round 17, L-1
+                code, out = run(self.root, {"SDD_CHECK_NOW": v})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — SDD_CHECK_NOW \({re.escape(repr(v))}\) is no time")
+        with self.subTest("SDD_CHECK_NOW set is named in a warning (round 17, L-1)"):
+            code, out = run(self.root)
+            self.assertRegex(out, rf"WARNING: SDD_CHECK_NOW is set \({re.escape(repr(CLOCK))}\): the run's time")
+            code, out = run(self.root, {"SDD_CHECK_NOW": ""})
+            self.assertNotRegex(out, r"SDD_CHECK_NOW")
+
+    def test_a_judged_line_holds_no_format_or_c1_control_character(self):   # review round 15, M-B and L-b (probes15 test_bidi, lp15)
+        """A judged line holds no character of Unicode category Cc (a C1 CSI U+009B included) and none of
+        category Cf: a right-to-left override (U+202E) or isolate (U+2067 to U+2069) that shows a reader a reordered
+        override: token, or a right-to-left mark (U+200F) inside a rule id, fails."""
+        d, e = "d" * 40, "e" * 40
+        cases = (("U+202E reordering a token", f"override:C-11 subject:{d} a note \u202e21-C:edirrevo\u202c", "format character U\\+202E"),
+                 ("U+2067 and U+2069 reordering a token", f"override:C-11 subject:{d} a note \u206721-C:edirrevo\u2069", "format character U\\+2067"),
+                 ("U+200F inside a rule id", f"override:C-1\u200f1 subject:{d}", "format character U\\+200F"),
+                 ("a C1 CSI U+009B", f"override:C-11 subject:{d} a note \x9b31m red", "control character U\\+009B"))
+        rows = self.analyst_session(*(f"**Fixture override.** {t} {self.RISKS_TEXT}" for _, t, _ in cases))
+        self.set_god(num(rows[0]))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        for (name, _, what), row in zip(cases, rows):
+            with self.subTest(f"a decision row: {name}"):
+                self.assertRegex(out, rf"FAIL — sdd/records/decisions\.md:\d+ {row} holds the {what}, which a reader may not see")
+        self.tearDown(); self.setUp()
+        with self.subTest("an added plain row reordered by U+202E, the base holding the key"), self.god_on_base():
+            n = self.next_id("DEC")
+            k = self.append_dec(f"| DEC-{n:03d} | 2099-01-01 11:05 +07 | **Plain.** a note \u202e21-C:edirrevo\u202c subject:{e} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k} DEC-{n:03d} holds the format character U\+202E, which a reader may not see")
+        self.tearDown(); self.setUp()
+        with self.subTest("a progress row reordered by U+2067 and U+2069"):
+            (god,) = self.analyst_session(self.GOD_ROW)
+            self.set_god(num(god))
+            p = self.prg(f"**Note.** \u2067:edirrevo\u2069C-12 subject:{e}", "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+            self.assertFails(rf"FAIL — {p} is a progress row that holds the format character U\+2067, which a reader may not see")
+
+    def test_append_only_an_added_row_comes_last_and_is_dated(self):   # the append-only rule (review round 14, AO) and L-2 (probes N5, N7)
+        """The append-only rule (AO): once the base holds the key the decision log is append-only: a row inserted among the
+        rows the base holds fails, its number the highest or not (N5). An added row from the cut-over line on whose time cell does not parse fails,
+        the cut-over row included, since the cut-over time is read from it (N7)."""
+        with self.subTest("a row inserted mid-log (N5)"), self.god_on_base() as (g, rows):
+            n = self.next_id("DEC")
+            k = self.line_at(30, f"| DEC-{n:03d} | 2099-01-01 11:05 +07 | **Mid-log override.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | Stephen Cheng (verdict); Claude (record, analyst) | x |")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: DEC-{n:03d} is added before line \d+, which the base holds: once the base holds")
+        self.tearDown(); self.setUp()
+        with self.subTest("the cut-over row's time cell does not parse (N7)"), self.fixture_branch() as g:
+            held = self.prg(f"**Late.** override:C-12 subject:{'e' * 40}", "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+            self.commit(g, "a held progress row carrying override:")
+            with self.working_branch_at(g, "HEAD"):
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                dec = self.root / "sdd/records/decisions.md"
+                dec.write_text(dec.read_text(encoding="utf-8").replace(f"| {row} | 2099-01-01 10:05 +07 |", f"| {row} | soon |"), encoding="utf-8")
+                self.set_god(num(row))
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+: {row}'s time cell \('soon'\) does not parse")
+
+    def test_append_only_a_blank_or_other_line_comes_last_too(self):   # the append-only rule, review round 15, AO and L-a (probes15 test_append)
+        """Once the base holds the key every added line, a blank one too, comes after the last line (not blank) the base
+        holds; a blank line is empty or holds only spaces and tabs, so a no-break space or a control character is no blank.
+        A held row moved to the end fails as a changed line and as a row numbered below the cut-over."""
+        dec = self.root / "sdd/records/decisions.md"
+        for name, line, needle in (("an empty line mid-log", "", r"a blank line is added before line \d+, which the base holds"),
+                                   ("spaces and a tab mid-log", "  \t", r"a blank line is added before line \d+, which the base holds"),
+                                   ("a no-break space mid-log", "\u00a0", r"the line '\\xa0' is added before line \d+, which the base holds"),
+                                   ("a unit separator mid-log", "\x1f", r"the line '\\x1f' is added before line \d+, which the base holds")):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.god_on_base():
+                k = self.line_at(20, line)
+                self.assertFails(rf"FAIL — sdd/records/decisions\.md:{k}: {needle}: once the base holds")
+        self.tearDown(); self.setUp()
+        with self.subTest("an empty line between the table's header and its separator"), self.god_on_base():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            h = next(i for i, l in enumerate(lines) if re.match(r"\|\s*:?-{3,}", l))
+            dec.write_text("\n".join(lines[:h] + [""] + lines[h:]), encoding="utf-8")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:{h + 1}: a blank line is added before line \d+, which the base holds")
+        self.tearDown(); self.setUp()
+        with self.subTest("a held row moved to the end"), self.god_on_base():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            k = next(i for i, l in enumerate(lines) if l.startswith("| DEC-")) + 20
+            mv = lines.pop(k); end = max(i for i, l in enumerate(lines) if l.strip()) + 1; lines.insert(end, mv)
+            dec.write_text("\n".join(lines), encoding="utf-8")
+            self.assertFails(self.CHANGED)
+        self.tearDown(); self.setUp()
+        with self.subTest("an empty line appended after the rows passes"), self.god_on_base():
+            with open(dec, "a", encoding="utf-8") as f: f.write("\n\n")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+
+    def test_an_added_row_is_dated_no_earlier_than_the_rows_before_it(self):   # review round 15, M-D (probes15 test_time)
+        """From the cut-over line on an added row's time is no earlier than the latest time of any row before it in the
+        file: a row dated 1970, or a former GOD holder's row backdated into the time the holding lasted, fails; a row dated
+        2999 is dated ahead and fails (review round 16, L2), and were the run's time 2999 it passes this rule and every row
+        added after it is then held to 2999."""
+        late = "Stephen Cheng (verdict); Claude (record, analyst)"
+        backdated = r"FAIL — sdd/records/decisions\.md:\d+: DEC-{n:03d} is dated {t}, earlier than {latest}, the latest time of a row before it"
+        with self.subTest("a row dated 1970"), self.god_on_base():
+            n = self.next_id("DEC")
+            self.append_dec(f"| DEC-{n:03d} | 1970-01-01 00:00 +07 | **Second.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | {late} | x |")
+            self.assertFails(backdated.format(n=n, t=r"1970-01-01 00:00 \+0700", latest=r"2099-01-01 10:05 \+0700"))
+        self.tearDown(); self.setUp()
+        with self.subTest("a row dated 2999, then a row of 2099 after it"), self.god_on_base():
+            n = self.next_id("DEC")
+            self.append_dec(f"| DEC-{n:03d} | 2999-12-31 23:59 +07 | **Second.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | {late} | x |")
+            self.assertFails(rf"FAIL — sdd/records/decisions\.md:\d+: DEC-{n:03d} is dated 2999-12-31 23:59 \+0700, later than 2099-01-01 12:00 \+0700, the time of this run, plus 24 hours")
+            at_2999 = {"SDD_CHECK_NOW": "2999-12-31 23:00 +07"}
+            code, out = run(self.root, at_2999)
+            self.assertNotRegex(out, r"is dated .*, (?:earlier|later) than")
+            self.append_dec(f"| DEC-{n + 1:03d} | 2099-01-01 12:00 +07 | **Third.** a plain note | {late} | x |")
+            code, out = run(self.root, at_2999)
+            self.assertEqual(code, 1, out[-3000:])
+            self.assertRegex(out, backdated.format(n=n + 1, t=r"2099-01-01 12:00 \+0700", latest=r"2999-12-31 23:59 \+0700"))
+        self.tearDown(); self.setUp()
+        cfg = self.root / "sdd/sdd.toml"
+        cfg.write_text(cfg.read_text(encoding="utf-8") + '\n[[roles.former]]\nrole = "god"\nname = "Old Holder"\nuntil = "2026-01-01 00:00 +07"\n', encoding="utf-8")
+        with self.subTest("a former holder's row backdated to 2025-12-31, added after rows of 2099"), self.god_on_base():
+            n = self.next_id("DEC")
+            self.append_dec(f"| DEC-{n:03d} | 2025-12-31 10:00 +07 | **Backdated.** override:C-12 subject:{'e' * 40} {self.RISKS_TEXT} | Old Holder (verdict); Claude (record, analyst) | x |")
+            self.assertFails(backdated.format(n=n, t=r"2025-12-31 10:00 \+0700", latest=r"2099-01-01 10:05 \+0700"))
+
+    def test_the_adopting_change_adds_no_override_before_the_cut_over_line(self):   # review round 15, L-c (round 12 probe 4)
+        """While the base does not hold the key, an added or edited line before the cut-over line that carries override:
+        fails: an earlier row (DEC-358 in round 12's probe) edited to carry override:C-12 and no risks is never judged for
+        its risks, since it lies before the cut-over."""
+        dec = self.root / "sdd/records/decisions.md"
+        def edit_early_row():
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            k = next((i for i, l in enumerate(lines) if l.startswith("| DEC-358 |")), None)
+            if k is None: k = next(i for i, l in enumerate(lines) if l.startswith("| DEC-")) + 5
+            cells = lines[k].split("|"); cells[3] = " override:C-12" + cells[3]; lines[k] = "|".join(cells)
+            dec.write_text("\n".join(lines), encoding="utf-8")
+            return k + 1, re.match(r"\| (DEC-\d+) \|", lines[k])[1]
+        needle = r"FAIL — sdd/records/decisions\.md:{k} {i} carries override: and is added before the cut-over line \d+"
+        with self.subTest("edited in the working tree"):
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            k, i = edit_early_row()
+            self.assertFails(needle.format(k=k, i=i))
+        self.tearDown(); self.setUp()
+        with self.subTest("the same, committed on a branch"), self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            k, i = edit_early_row()
+            self.commit(g, "an early row edited", *self.RECORDS, "sdd/sdd.toml")
+            self.assertFails(needle.format(k=k, i=i))
+
+    def test_a_shortcut_reference_link_hides_no_token(self):   # review round 13, M-3 (probes P12)
+        """"over[ride]:C-12" with a "[ride]: url" definition shows a reader override:C-12: the token view drops "[" and "]",
+        and the definition is an added progress line that is not blank and no row."""
+        for keyed in (False, True):
+            self.tearDown(); self.setUp()
+            with self.subTest(f"the base holding the key: {keyed}"), (self.god_on_base() if keyed else contextlib.nullcontext()):
+                if not keyed:
+                    (god,) = self.analyst_session(self.GOD_ROW); self.set_god(num(god))
+                n = self.next_id("PRG")
+                with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
+                    f.write(f"| PRG-{n:03d} | 2099-01-01 10:08 +07 | **Note.** over[ride]:C-12 subject:{'e' * 40} | reported complete | Stephen Cheng (verdict) | next: none |\n\n[ride]: https://example.com/x\n")
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — PRG-{n:03d} is a progress row that shows a reader other override: tokens .*written none, seen \['C-12'\]")
+                self.assertRegex(out, r"FAIL — sdd/records/progress\.md:\d+ is not a progress row \('\[ride\]: https")
+        self.tearDown(); self.setUp()
+        with self.subTest("a decision row"):
+            row, hid = self.analyst_session(self.GOD_ROW, f"**Hidden.** over[ride]:C-12 subject:{'e' * 40}")
+            self.set_god(num(row))
+            self.assertFails(self.HIDING.format(row=hid))
+
+    def test_an_archive_holds_only_moved_rows_and_its_header(self):   # review round 13, M-4 (probes P7)
+        with self.god_on_base():
+            a = self.root / "sdd/records/archive/progress-2026-10.md"; m = self.root / "sdd/records/archive/MANIFEST.md"
+            p = self.root / "sdd/records/progress.md"
+            old = hashlib.sha256(a.read_bytes()).hexdigest()
+            a.write_bytes(a.read_bytes() + f"override:C-12 subject:{'e' * 40} (a line of the archive that is no row)\n".encode())
+            new = hashlib.sha256(a.read_bytes()).hexdigest()
+            for f in (m, p): f.write_text(f.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")   # the custody rehashed
+            self.assertFails(r"FAIL — sdd/records/archive/progress-2026-10\.md:\d+ \('override:C-12 .*'\) is a line the base does not hold and not one moved verbatim")
+        self.tearDown(); self.setUp()
+        with self.subTest("a month records_archive.py moves"), self.god_on_base():
+            self.archive_records()
+            code, out = run(self.root)
+            self.assertNotRegex(out, r"is a line the base does not hold|is not a progress row", out[-3000:])
+
+    def test_a_progress_row_the_base_holds_is_read_as_8b_reads_it(self):   # review round 13, L-3 and L-8
+        """A progress row the base holds fails from the cut-over row's time on when it carries override: as 8b reads a
+        progress row (archived PRG-086, PRG-089, PRG-134, PRG-561 mention the token in prose and pass)."""
+        for name, subject, actor, fails in (("prose", "Fixture note: the `override:` token and record_override: a are prose", "Claude (analyst)", False),
+                                            ("an override", f"**Late.** override:C-12 subject:{'e' * 40}", "Stephen Cheng (verdict)", True)):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.fixture_branch() as g:
+                (god,) = self.analyst_session(self.GOD_ROW)
+                held = self.prg(subject, "reported complete", actor, "next: none", t="2099-01-01 10:08 +07")
+                self.set_god(num(god)); self.commit(g, "held rows", *self.RECORDS, "sdd/sdd.toml")
+                with self.working_branch_at(g, "HEAD"):
+                    code, out = run(self.root)
+                    (self.assertRegex if fails else self.assertNotRegex)(out, rf"FAIL — {held} is a progress row carrying override: tokens at or after DEC-\d+'s time")
+
+    def test_moved_duplicated_or_whitespace_changed_base_lines_fail(self):   # review round 13, L-8 (probes P4)
+        dec = self.root / "sdd/records/decisions.md"
+        def line50(lines): return next(k for k, x in enumerate(lines) if x.startswith("| DEC-050 |"))
+        def moved(ls): k = line50(ls); x = ls.pop(k); ls.insert(k + 3, x); return ls
+        def dup_next(ls): k = line50(ls); ls.insert(k + 1, ls[k]); return ls
+        def dup_end(ls): k = line50(ls); ls.insert(len(ls) - 1, ls[k]); return ls
+        def trailing(ls): k = line50(ls); ls[k] += " "; return ls
+        def blank(ls): k = next(k for k, x in enumerate(ls) if x == "" and k > 0); ls[k] = "  "; return ls
+        for name, edit, needles in (("moved", moved, [self.CHANGED, r"DEC-050 is added below the cut-over"]),
+                                    ("duplicated next to itself", dup_next, [r"decisions\.md:\d+: DEC-050 is added below the cut-over"]),
+                                    ("duplicated at the end", dup_end, [r"decisions\.md:\d+: DEC-050 is added below the cut-over", r"DEC-050 does not follow"]),
+                                    ("a trailing space", trailing, [self.CHANGED]),
+                                    ("a blank line made spaces", blank, [self.CHANGED])):
+            self.tearDown(); self.setUp()
+            with self.subTest(name), self.god_on_base():
+                dec.write_text("\n".join(edit(dec.read_text(encoding="utf-8").split("\n"))), encoding="utf-8")
+                code, out = run(self.root)
+                self.assertEqual(code, 1, out[-3000:])
+                for nd in needles: self.assertRegex(out, nd)
+
+    @contextlib.contextmanager
+    def working_branch_at(self, g, rev):
+        """origin's working branch (refs/remotes/origin/impl/first-wave) at `rev` for the block, as a merge leaves it; the
+        base status.py judges GOD rows and the key against is its merge-base with HEAD."""
+        ref = "refs/remotes/origin/impl/first-wave"
+        was = subprocess.run(["git", "rev-parse", "-q", "--verify", ref], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        g("update-ref", ref, g("rev-parse", rev))
+        try:
+            yield
+        finally:
+            g("update-ref", ref, was) if was else g("update-ref", "-d", ref)
+
+    def test_the_god_key_once_set_is_never_switched_off(self):   # M1: one sdd.toml edit does not switch the check off
+        cfg = self.root / "sdd/sdd.toml"
+        with self.fixture_branch() as g, contextlib.ExitStack() as merged:
+            start, adopted = g("rev-parse", "HEAD"), self.floor()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row)); cut = self.floor() or num(row)
+            self.commit(g, "god row and key", *self.RECORDS, "sdd/sdd.toml")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            text = cfg.read_text(encoding="utf-8")
+            if not adopted:   # H-2 (review round 3): until the working branch holds the key, the adoption's own value counts
+                with self.working_branch_at(g, start):
+                    cfg.write_text(text.replace(f"god_risks_from_dec = {cut}\n", f"god_risks_from_dec = {cut + 1}\n"), encoding="utf-8")
+                    code, out = run(self.root)
+                    self.assertNotIn("FAIL — configuration: enforcement.god_risks_from_dec", out)
+                    cfg.write_text(text, encoding="utf-8")
+            merged.enter_context(self.working_branch_at(g, "HEAD"))   # merged: the working branch's history holds the key
+            for v in (0, cut + 1):
+                with self.subTest(v=v):
+                    cfg.write_text(text.replace(f"god_risks_from_dec = {cut}\n", f"god_risks_from_dec = {v}\n"), encoding="utf-8")
+                    self.assertFails(rf"FAIL — configuration: enforcement.god_risks_from_dec = {v}, but commit [0-9a-f]{{12}} set it to {cut}")
+            cfg.write_text(text.replace(f"god_risks_from_dec = {cut}\n", ""), encoding="utf-8")   # the key deleted reads as 0
+            self.assertFails(rf"enforcement.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to {cut}")
+            moved = self.root / "sdd/records/decisions-moved.md"
+            try:
+                moved.write_text((self.root / "sdd/records/decisions.md").read_text(encoding="utf-8"), encoding="utf-8")
+                cfg.write_text(text.replace('decisions = "sdd/records/decisions.md"', 'decisions = "sdd/records/decisions-moved.md"'), encoding="utf-8")
+                self.assertFails(r"FAIL — configuration: paths.decisions is sdd/records/decisions-moved.md, but it was sdd/records/decisions.md")
+            finally:
+                moved.unlink(missing_ok=True)
+
+    def test_a_line_forked_before_a_merged_god_row_plants_no_first_appearance(self):   # review round 3, H-1
+        """The working branch holds a GOD row; a branch forked before it appends the row's edited text (D1) and takes it out
+        again (D2), merges the working branch and edits the row. Its first appearance is read from the working branch's
+        first-parent history alone, on the branch and on a pull-request merge ref (a detached merge, the base its first
+        parent) alike; the control without D1 and D2 fails the same way."""
+        dec = self.root / "sdd/records/decisions.md"
+        for decoy in (True, False):
+            self.tearDown(); self.setUp()   # each case from the same records
+            with self.subTest(decoy=decoy), self.fixture_branch() as g:
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+                    (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                    self.set_god(num(row))
+                    self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml"); god = g("rev-parse", "HEAD")
+                    line = next(x for x in dec.read_text(encoding="utf-8").split("\n") if x.startswith(f"| {row} |"))
+                    with self.working_branch_at(g, god):
+                        g("checkout", "-q", "-b", "decoy-fixture", start)
+                        if decoy:
+                            before = dec.read_text(encoding="utf-8")
+                            dec.write_text(before + line.replace("SDD-GOD-02", "SDD-GOD-03") + "\n", encoding="utf-8")
+                            self.commit(g, "D1", "sdd/records/decisions.md")
+                            dec.write_text(before, encoding="utf-8")
+                            self.commit(g, "D2", "sdd/records/decisions.md")
+                        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", god)
+                        dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                        self.commit(g, "edit the god row", "sdd/records/decisions.md")
+                        self.assertEditFails(row)
+                        g("checkout", "-q", "--detach", god)   # the gate's merge ref: the base first, the branch second
+                        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "decoy-fixture")
+                        self.assertEqual(g("rev-parse", "HEAD^1"), god)
+                        self.assertEditFails(row)
+                finally:
+                    if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+                    g("checkout", "-q", "feat/god-row-fixture")
+                    self.try_git("branch", "-q", "-D", "decoy-fixture")
+
+    def test_a_side_line_cannot_raise_the_floor_of_the_god_key(self):   # review round 3, H-2
+        """The working branch sets the key at a GOD row without risks; a branch forked before that sets it past the row
+        (P1) and back (P2), merges the working branch and sets it past the row again. The floor is the working branch's
+        own, so the higher value fails and the row is still judged; the control without P1 and P2 fails the same way."""
+        cfg = self.root / "sdd/sdd.toml"
+        for side in (True, False):
+            self.tearDown(); self.setUp()   # each case from the same records
+            with self.subTest(side=side), self.fixture_branch() as g:
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+                    plain = cfg.read_text(encoding="utf-8")
+                    (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40}")
+                    self.set_god(num(row)); cut = self.floor() or num(row)
+                    self.commit(g, "god row and key", *self.RECORDS, "sdd/sdd.toml"); key = g("rev-parse", "HEAD")
+                    with self.working_branch_at(g, key):
+                        g("checkout", "-q", "-b", "side-fixture", start)
+                        if side:
+                            self.set_enforcement(god_risks_from_dec=num(row) + 1)
+                            self.commit(g, "P1", "sdd/sdd.toml")
+                            cfg.write_text(plain, encoding="utf-8")
+                            self.commit(g, "P2", "sdd/sdd.toml")
+                        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", key)
+                        self.set_enforcement(god_risks_from_dec=num(row) + 1)
+                        code, out = run(self.root)
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, rf"FAIL — configuration: enforcement.god_risks_from_dec = {num(row) + 1}, but commit {key[:12]} set it to {cut}")
+                        self.assertIn(f"FAIL — {row} carries override: tokens but states no risks", out)
+                finally:
+                    if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+                    g("checkout", "-q", "feat/god-row-fixture")
+                    self.try_git("branch", "-q", "-D", "side-fixture")
+
+    def test_rows_before_the_cut_over_are_not_judged_in_a_repository_of_their_own(self):   # review round 3, M-2
+        """Plan §6 row 87's other half, whatever the real configuration holds: in a fresh repository whose own history sets
+        the key at a GOD row, an override row before it without risks is not reported, nor a progress override before its
+        time; the row at the cut-over and a progress override after it are."""
+        fresh = self.tmp / "fresh-god"; shutil.rmtree(fresh, ignore_errors=True)
+        for rel in COPY:
+            src, dst = self.root / rel, fresh / rel
+            if src.is_dir(): shutil.copytree(src, dst)
+            elif src.exists(): dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
+        cfg = fresh / "sdd/sdd.toml"
+        cfg.write_text(re.sub(r"(?m)^god_risks_from_dec\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
+        g = lambda *a: subprocess.run(["git", *a], cwd=fresh, capture_output=True, text=True, check=True).stdout.strip()
+        g("init", "-q", "-b", "impl/first-wave")
+        g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "fresh")
+        self.root = fresh   # the helpers write to the fresh repository
+        try:
+            (before,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'a' * 40}", hour="10")
+            early = self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 10:30 +07")
+            (after,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'b' * 40}", hour="11")
+            late = self.prg("Fixture progress override:C-11", "in progress", "Stephen Cheng (override)", "notes", t="2099-01-01 11:07 +07")
+            self.set_enforcement(god_risks_from_dec=num(after))
+            g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "the key and the rows")
+            self.assertEqual(self.floor(), num(after))   # the fresh repository's own floor
+            code, out = run(fresh)
+            self.assertEqual(code, 1, out[-3000:])
+            self.assertIn(f"FAIL — {after} carries override: tokens but states no risks", out)
+            self.assertIn(f"FAIL — {late} is a progress row carrying override: tokens at or after {after}'s time", out)
+            self.assertNotIn(f"{before} carries override:", out)
+            self.assertNotIn(f"FAIL — {early} is a progress row", out)
+        finally:
+            del self.root
+            shutil.rmtree(fresh, ignore_errors=True)
+
+    def test_every_spelling_of_override_needs_a_god_holder(self):   # review round 3, L-3
+        for spelled in ("Override:C-12", "re-override:C-12", "OVERRIDE:C-12", "no-override:C-12"):
+            with self.subTest(spelled=spelled):
+                self.tearDown(); self.setUp()
+                row = self.dec(f"**Fixture.** {spelled} subject:{'d' * 40}")   # signed by Tester, no GOD holder
+                self.assertFails(rf"FAIL — {row} records override:C-12 but its author cell names no GOD holder")
+        self.tearDown(); self.setUp()
+        row = self.dec(f"**Fixture.** override: C-12 subject:{'d' * 40}")   # on a decision row any override: counts
+        self.assertFails(rf"FAIL — {row} records override:C-12 but its author cell names no GOD holder")   # spaces skipped (round 4)
+        self.tearDown(); self.setUp()
+        row = self.dec(f"**Fixture.** override: (no rule) subject:{'d' * 40}")
+        self.assertFails(rf"FAIL — {row} records override:\? but its author cell names no GOD holder")
+        # a progress row: a rule directly after override:, or a constitution rule after spaces or quotes (review round 4)
+        for spelled in ("Override:C-12", "override: C-12", "override: `C-12`", "override:'C-12'", 'OVERRIDE: "c-12"'):
+            with self.subTest(progress=spelled):
+                self.tearDown(); self.setUp()
+                prg = self.prg(f"Fixture {spelled}", "in progress", "Tester", "notes")
+                self.assertFails(rf"FAIL — {prg} records override:[Cc]-12 but its author cell names no GOD holder")
+        self.tearDown(); self.setUp()
+        prose = self.prg("Fixture: status.py lists the `override:` token, record_override: a subject", "in progress", "Tester", "notes")
+        code, out = run(self.root)   # a progress row's prose mention, as archived rows have them, is no override
+        self.assertNotIn(f"FAIL — {prose} records override", out)
+
+    # H-1 (review round 2): a collision renumbered after both rows were committed, the way AGENTS.md has it done
+    def collide(self, g):
+        """main (the fixture branch) and two branches from it: B commits a plain row, A a GOD row, both under the next id;
+        main merges A; B merges main, keeps A's row and renumbers its own to the id after; main merges B. Returns
+        (A's id, B's new id)."""
+        texts = lambda: {p: (self.root / p).read_text(encoding="utf-8") for p in self.RECORDS}
+        write = lambda t: [(self.root / p).write_text(v, encoding="utf-8") for p, v in t.items()]
+        self.commit(g, "main base"); base = texts()
+        g("checkout", "-q", "-b", "b-fixture")
+        (plain,) = self.analyst_session("**Fixture decision of B.** plain", hour="12"); tb = texts()
+        self.commit(g, "B: plain row")
+        g("checkout", "-q", "-b", "a-fixture", "feat/god-row-fixture")
+        (god,) = self.analyst_session(f"**Fixture override of A.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", hour="11"); ta = texts()
+        self.assertEqual(plain, god)
+        self.set_god(num(god))
+        self.commit(g, "A: god row")
+        g("checkout", "-q", "feat/god-row-fixture")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "a-fixture")
+        g("checkout", "-q", "b-fixture")
+        merged = {}
+        for p in self.RECORDS:   # A's file, then B's own lines with its ids moved past A's
+            mine = tb[p][len(base[p]):]
+            n_dec, n_prg = num(god) + 1, max(int(x) for x in re.findall(r"(?m)^\| PRG-(\d+) ", ta["sdd/records/progress.md"])) + 1
+            mine = mine.replace(f"| {plain} |", f"| DEC-{n_dec:03d} |").replace(f"fixture {plain}\n", f"fixture DEC-{n_dec:03d}\n")
+            for k, old in enumerate(re.findall(r"(?m)^\| (PRG-\d+) ", mine)): mine = mine.replace(f"| {old} |", f"| PRG-{n_prg + k:03d} |", 1)
+            merged[p] = ta[p] + mine
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-commit", "feat/god-row-fixture"],
+                       cwd=self.root, capture_output=True, text=True)   # conflicts in the three files, resolved below
+        write(merged); g("add", *self.RECORDS)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B merges main, renumbers its row")
+        g("checkout", "-q", "feat/god-row-fixture")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "b-fixture")
+        return god, f"DEC-{num(god) + 1:03d}"
+
+    def drop_collision_branches(self, g):
+        for b in ("a-fixture", "b-fixture"): self.try_git("branch", "-q", "-D", b)
+
+    def test_a_collision_renumbered_after_commit_is_no_edit(self):
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                god, moved = self.collide(g)
+                with self.working_branch_at(g, "HEAD"):   # the working branch holds both merges
+                    code, out = run(self.root)
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertIn(f"{moved} | 2099-01-01 12:05 +07 | **Fixture decision of B.** plain", dec.read_text(encoding="utf-8"))
+                    dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                    self.assertEditFails(god)   # A's row is still held
+            finally:
+                self.drop_collision_branches(g)
+
+    def test_a_god_row_renumbered_away_from_the_working_branch_is_an_edit(self):   # a row merged there stays under its id
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "god row")
+            with self.working_branch_at(g, "HEAD"):   # merged: the working branch holds it
+                text = dec.read_text(encoding="utf-8")
+                dec.write_text(text.replace(f"| {row} |", f"| DEC-{num(row) + 1:03d} |"), encoding="utf-8")
+                self.assertFails(self.REMOVED.format(row=row))
+
+    def test_a_collision_renumbered_by_a_rewrite_after_a_push_is_no_edit(self):   # the upstream variant of H-1, base-relative
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            try:
+                self.commit(g, "main base")
+                start = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "b-fixture")
+                (plain,) = self.analyst_session("**Fixture decision of B.** plain", hour="12")
+                self.commit(g, "B: plain row")
+                g("update-ref", "refs/remotes/origin/b-fixture", "HEAD")   # B pushed it
+                g("branch", "-q", "--set-upstream-to=origin/b-fixture")
+                g("checkout", "-q", "-b", "a-fixture", start)
+                (god,) = self.analyst_session(f"**Fixture override of A.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", hour="11")
+                self.set_god(num(god))
+                self.commit(g, "A: god row")
+                a_rows = {p: (self.root / p).read_text(encoding="utf-8") for p in self.RECORDS}
+                a = g("rev-parse", "HEAD")
+                g("checkout", "-q", "b-fixture")
+                g("reset", "-q", "a-fixture")   # B rebases onto A and renumbers its row: the pushed commit is rewritten
+                n = num(god) + 1
+                dec.write_text(a_rows["sdd/records/decisions.md"] + f"| DEC-{n:03d} | 2099-01-01 12:05 +07 | **Fixture decision of B.** plain | Stephen Cheng (verdict); Claude (record, analyst) | fixture |\n", encoding="utf-8")
+                (self.root / "sdd/records/standing.md").write_text(a_rows["sdd/records/standing.md"] + f"\n- fixture DEC-{n:03d}\n", encoding="utf-8")
+                (self.root / "sdd/records/progress.md").write_text(a_rows["sdd/records/progress.md"], encoding="utf-8")
+                self.commit(g, "B rebased: its row renumbered")
+                with self.working_branch_at(g, a):   # A is merged; B is not
+                    code, out = run(self.root)
+                    self.assertNotIn("is a GOD row (or the correction of one)", out)
+                    dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                    self.assertEditFails(god)
+            finally:
+                self.try_git("checkout", "-q", "--", *self.RECORDS)   # tearDown restores them
+                g("checkout", "-q", "feat/god-row-fixture")
+                self.try_git("update-ref", "-d", "refs/remotes/origin/b-fixture")
+                self.try_git("config", "--unset", "branch.b-fixture.remote"); self.try_git("config", "--unset", "branch.b-fixture.merge")
+                self.drop_collision_branches(g)
+
+    def test_a_statement_citing_a_file_with_a_wrong_digest_fails(self):   # L-a
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: as sdd/sdd.toml {'0' * 64} states")
+        self.set_god(num(row))
+        self.assertFails(rf"FAIL — {row} carries override: tokens but names sdd/sdd.toml under risks: with SHA-256 0000000000000000…")
+
+    def fake_git(self, refuse):
+        """A git on PATH that fails the calls whose arguments include `refuse` and runs the real git otherwise."""
+        real = shutil.which("git"); d = self.tmp / "fake-git"; d.mkdir(exist_ok=True)
+        (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" {refuse} "*) exit 1;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
+        (d / "git").chmod(0o755)
+        return {**os.environ, "SDD_ROOT": str(self.root), "SDD_CHECK_NOW": CLOCK, "PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+    def test_an_unreadable_configuration_history_fails(self):   # L-b
+        for refuse, needle in (("--full-history", r"FAIL — the history of sdd/sdd.toml could not be read"),
+                               ("--batch", r"FAIL — the versions of sdd/sdd.toml could not be read \(0 of \d+\)")):
+            with self.subTest(refuse=refuse):
+                r = subprocess.run([sys.executable, str(TOOL), "--check"], env=self.fake_git(refuse), capture_output=True, text=True, timeout=300)
+                self.assertEqual(r.returncode, 1, (r.stdout + r.stderr)[-3000:])
+                self.assertRegex(r.stdout, needle)
+
+    def test_an_unreadable_history_fails(self):   # L1
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        self.set_god(num(row))
+        head = self.root / ".git/HEAD"; saved = head.read_text(encoding="utf-8")
+        try:
+            head.write_text("ref: refs/heads/no-such-branch-fixture\n", encoding="utf-8")   # git log has nothing to read
+            self.assertFails(r"FAIL — the history of sdd/records/decisions.md could not be read")
+        finally:
+            head.write_text(saved, encoding="utf-8")
+
+    def test_a_line_break_other_than_newline_in_the_decision_log_fails(self):   # L2; a lone CR too (review round 10, L-5)
+        for brk in ("\u2028", "\r"):
+            with self.subTest(repr(brk)):
+                self.tearDown(); self.setUp()
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}{brk}more")
+                self.set_god(num(row))
+                self.assertFails(r"FAIL — sdd/records/decisions.md holds a line break other than \\n")
+        with self.subTest("a CRLF inside a row"):   # one LF (review round 11, L-4): the rest of the row is no row
+            self.tearDown(); self.setUp()
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}\r\nmore")
+            self.set_god(num(row))
+            self.assertFails(r"FAIL — sdd/records/decisions\.md:\d+ is not a decision row \('more")
+
+    def test_a_decision_log_checked_out_with_crlf_passes(self):   # review round 11, L-4: core.autocrlf=true
+        dec = self.root / "sdd/records/decisions.md"
+        with self.fixture_branch() as g:
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "god row")
+            dec.write_bytes(dec.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+            self.assertIn("1 GOD row(s) from", out)
+
+    def test_agent_account_must_be_exempt_from_approval(self):   # C-37 v0.11 (DEC-342 answer 3 A)
+        # no real value is pinned: the account is set in sdd.toml before the adoption (review round 2, M-b)
+        cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
+        text = re.sub(r"(?m)^agent_account\s*=.*\n", "", text)
+        self.assertEqual(len(re.findall(r"(?m)^\[roles\]\n", text)), 1); self.assertEqual(len(re.findall(r"(?m)^approval_optional_authors = .*$", text)), 1)
+        def config(account, exempt):
+            t = re.sub(r"(?m)^approval_optional_authors = .*$", "approval_optional_authors = " + exempt, text)
+            cfg.write_text(t.replace("\n[roles]\n", f'\n[roles]\nagent_account = "{account}"\n'), encoding="utf-8")
+        config("", '["zintaen"]')
+        code, out = run(self.root)   # empty: passes
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("agent sessions' GitHub account: (not set)", out)
+        config("cyberos-agent", '["zintaen"]')
+        self.assertFails(r"FAIL — configuration: roles.agent_account: cyberos-agent is not in review.approval_optional_authors")
+        config("cyberos-agent", '["zintaen", "cyberos-agent"]')
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("agent sessions' GitHub account: cyberos-agent", out)
+
+    def test_god_risks_cut_over_past_the_last_decision_row_fails(self):   # REC-AUDIT-004 F-066, as the other cut-overs
+        self.set_enforcement(god_risks_from_dec=100000)
+        self.assertFails(r"configuration: enforcement.god_risks_from_dec = 100000 lies past the last decision row .*so nothing is enforced")
+
+    # Review round 4 (the reviewer's reproductions R1 to R8): the base GOD rows and the key are judged against comes from
+    # the gate's merge ref, a push's HEAD or the base commit's own sdd.toml, never from the change's configuration (H-1);
+    # git is given fully qualified refs (H-2); a missing working branch is never a silent fallback to HEAD (M-1); a cited
+    # file is read at the row's first commit (M-2); a cited path is normalised (L-1, in the risks table above).
+    WK_REF = "refs/remotes/origin/impl/first-wave"
+    KEY0 = r"FAIL — configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{12} set it to"
+
+    def gate(self, event="pull_request", base_ref="impl/first-wave", before=None, ref="refs/heads/impl/first-wave"):
+        """The variables of the gate's run on this fixture: GitHub Actions on its own checkout. A push run's event file
+        holds github.event.before when `before` is given (a commit, or a literal value), and no before key otherwise
+        (review round 13, M-1)."""
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": str(self.root), "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base_ref,
+               "GITHUB_REF": ref}
+        if event == "push":
+            ev = self.tmp / f"event-{len(list(self.tmp.glob('event-*.json')))}.json"
+            if before is not None and not re.fullmatch(r"[0-9a-f]{40}|0+", before):
+                before = subprocess.run(["git", "rev-parse", before], cwd=self.root, capture_output=True, text=True).stdout.strip()
+            ev.write_text(json.dumps({} if before is None else {"before": before}), encoding="utf-8")
+            env["GITHUB_EVENT_PATH"] = str(ev)
+        return env
+
+    def set_branch(self, name):
+        """implementation.branch in the working tree's sdd.toml: the change's own configuration."""
+        cfg = self.root / "sdd/sdd.toml"; t = cfg.read_text(encoding="utf-8")
+        t2 = re.sub(r'(?m)^branch = "impl/first-wave"', f'branch = "{name}"', t, count=1)
+        self.assertNotEqual(t2, t); cfg.write_text(t2, encoding="utf-8")
+
+    @contextlib.contextmanager
+    def refs_at(self, g, refs):
+        """Fully qualified refs {ref: commit, or None to delete it} for the block, put back afterwards."""
+        was = {r: subprocess.run(["git", "rev-parse", "-q", "--verify", r], cwd=self.root, capture_output=True, text=True).stdout.strip() for r in refs}
+        try:
+            for r, v in refs.items():
+                if v is None: self.try_git("update-ref", "-d", r)
+                else: g("update-ref", r, g("rev-parse", v))
+            yield
+        finally:
+            for r, v in was.items():
+                if v: g("update-ref", r, v)
+                else: self.try_git("update-ref", "-d", r)
+
+    def merge_ref(self, g):
+        """start, then god (a GOD row and the key) on the fixture branch; decoy-fixture from start adds the row's edited
+        text (D1) and takes it out (D2), merges god and edits the row; HEAD is left on the gate's merge ref of god and
+        decoy-fixture (god its first parent). Returns (row, start, god, decoy-fixture's head)."""
+        dec = self.root / "sdd/records/decisions.md"
+        self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+        (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+        self.set_god(num(row))
+        self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml"); god = g("rev-parse", "HEAD")
+        line = next(x for x in dec.read_text(encoding="utf-8").split("\n") if x.startswith(f"| {row} |"))
+        g("checkout", "-q", "-b", "decoy-fixture", start)
+        before = dec.read_text(encoding="utf-8")
+        dec.write_text(before + line.replace("SDD-GOD-02", "SDD-GOD-03") + "\n", encoding="utf-8")
+        self.commit(g, "D1", "sdd/records/decisions.md")
+        dec.write_text(before, encoding="utf-8")
+        self.commit(g, "D2", "sdd/records/decisions.md")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", god)
+        dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+        self.commit(g, "edit the god row", "sdd/records/decisions.md"); head = g("rev-parse", "HEAD")
+        g("checkout", "-q", "--detach", god)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "decoy-fixture")
+        self.assertEqual(g("rev-parse", "HEAD^1"), god)
+        return row, start, god, head
+
+    def leave_merge_ref(self, g):
+        if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+        g("checkout", "-q", "-f", "feat/god-row-fixture")
+        for b in ("decoy-fixture", "side-fixture"): self.try_git("branch", "-q", "-D", b)
+
+    def assertFailsIn(self, needle, env):
+        code, out = run(self.root, env)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertRegex(out, needle)
+
+    def test_the_base_is_never_taken_from_the_change_s_own_configuration(self):   # H-1: R1, R2, R3, R5
+        """On the gate's merge ref, with implementation.branch of the change left alone (R1), naming a stale branch (R2),
+        the pull request's own head branch (R3) or no branch at all (R5): the edit of the merged GOD row fails, and so does
+        the key set to 0, locally (the working branch read from the base commit's sdd.toml) and in the gate (the merge
+        ref's first parent); a changed implementation.branch fails on its own."""
+        for case, named in (("R1", None), ("R2", "stale-fixture"), ("R3", "decoy-fixture"), ("R5", "no-such-fixture")):
+            self.tearDown(); self.setUp()   # each case from the same records
+            with self.subTest(case=case), self.fixture_branch() as g:
+                try:
+                    row, start, god, head = self.merge_ref(g)
+                    refs = {self.WK_REF: god, "refs/remotes/origin/stale-fixture": start, "refs/remotes/origin/decoy-fixture": head}
+                    with self.refs_at(g, refs):
+                        if named: self.set_branch(named)
+                        for env in (None, self.gate()):
+                            code, out = run(self.root, env)
+                            self.assertEqual(code, 1, out[-3000:])
+                            self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                            changed = (rf"FAIL — configuration: implementation\.branch names {re.escape(named or '')} here but impl/first-wave as committed at"
+                                       r" .* merged by an owner bypass and recorded by a decision row in an analyst session")   # round 8: this path keeps its advice
+                            (self.assertRegex if named else self.assertNotRegex)(out, changed)
+                        self.set_enforcement(god_risks_from_dec=0)   # the change switches the key off: the base's floor holds
+                        for env in (None, self.gate()):
+                            code, out = run(self.root, env)
+                            self.assertRegex(out, self.KEY0)
+                            self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                finally:
+                    self.leave_merge_ref(g)
+
+    def test_a_tag_of_the_working_branch_s_name_never_stands_in(self):   # H-2: R4
+        with self.fixture_branch() as g:
+            try:
+                row, start, god, head = self.merge_ref(g)
+                tags = ("refs/tags/origin/impl/first-wave", "refs/tags/impl/first-wave", "refs/tags/refs/remotes/origin/impl/first-wave")
+                with self.refs_at(g, {self.WK_REF: god, **{t: start for t in tags}}):
+                    for env in (None, self.gate()):
+                        code, out = run(self.root, env)
+                        self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+                        self.assertNotIn("implementation.branch names", out)
+                    self.set_enforcement(god_risks_from_dec=0)
+                    for env in (None, self.gate()):
+                        code, out = run(self.root, env)
+                        self.assertRegex(out, self.KEY0)
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_without_the_working_branch_there_is_no_base(self):   # M-1: R6; review round 12, R1 point 2
+        """A pull request adds a GOD row and, in a later commit, a row hiding an override token, a progress row carrying one
+        dated after the cut-over, one with a time that does not parse and one dated in the past. With origin's working
+        branch the added rows fail, locally and in the gate. With no ref of the working branch there is no base, never
+        HEAD: a local run warns and still judges the decision log from the cut-over line and the progress rows dated after
+        the cut-over or undated, not the past-dated one (history); the gate fails."""
+        with self.fixture_branch() as g:
+            try:
+                (plain,) = self.analyst_session("**Fixture plain.** plain", hour="09")
+                self.set_god(num(plain)); self.commit(g, "key", *self.RECORDS, "sdd/sdd.toml"); base = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "decoy-fixture", base)
+                (row, hid) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}",
+                                                  f"**Hidden.** over*ride:C-12 subject:{'e' * 40}")
+                late = self.prg("**Late.** override:C-12 subject:" + "e" * 40, "reported complete", "Stephen Cheng (verdict)", "next: none", t="2099-01-01 10:08 +07")
+                undated = self.prg("**Undated.** override:C-12 subject:" + "e" * 40, "reported complete", "Stephen Cheng (verdict)", "next: none", t="soon")
+                past = self.prg("**Past.** override:C-12 subject:" + "e" * 40, "reported complete", "Stephen Cheng (verdict)", "next: none", t="2026-01-01 10:00 +07")
+                self.commit(g, "add the rows")
+                g("checkout", "-q", "--detach", base)
+                g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "decoy-fixture")
+                hiding = self.HIDING.format(row=hid)
+                carried = r"FAIL — {} is a progress row carrying override: tokens that the base does not hold"
+                with self.refs_at(g, {self.WK_REF: base, "refs/heads/impl/first-wave": None}):
+                    for env in (None, self.gate()):
+                        code, out = run(self.root, env)
+                        self.assertRegex(out, hiding)
+                        for p_ in (late, undated, past): self.assertRegex(out, carried.format(p_))
+                        self.assertNotIn("shares a commit with HEAD", out)
+                gone = r"neither refs/remotes/origin/impl/first-wave nor refs/heads/impl/first-wave shares a commit with HEAD: there is no base"
+                with self.refs_at(g, {self.WK_REF: None, "refs/heads/impl/first-wave": None}):
+                    code, out = run(self.root)
+                    self.assertRegex(out, "WARNING: " + gone)
+                    self.assertRegex(out, hiding)   # judged as added, never held by HEAD
+                    for p_ in (late, undated): self.assertRegex(out, carried.format(p_))
+                    self.assertNotRegex(out, carried.format(past))   # history before the cut-over
+                    self.assertFailsIn("FAIL — " + gone, self.gate("workflow_dispatch"))
+                    code, out = run(self.root, self.gate())   # the merge ref's first parent is the base, but it cannot be checked
+                    self.assertRegex(out, r"FAIL — a pull-request run: refs/remotes/origin/impl/first-wave names no commit")
+                    self.assertRegex(out, hiding)
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_the_gate_takes_its_base_from_the_event(self):   # H-1: a pull request's merge ref; round 13 M-1: a push's previous tip
+        """A push run's base is github.event.before, which must lie on HEAD's first-parent line: a missing value, or one off
+        that line, fails (an all-zero value, the branch's creation, is test_a_push_creating_the_branch's), and a push that adds a bad line fails (the lines it adds are judged). A tag's push adds
+        no line: its base is HEAD. A pull-request run's base is the merge ref's first parent, origin's base branch tip."""
+        with self.fixture_branch() as g:
+            try:
+                self.own_commit(g); prev = g("rev-parse", "HEAD")
+                self.own_commit(g); tip = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "side-fixture", tip); self.own_commit(g); side = g("rev-parse", "HEAD")
+                g("checkout", "-q", "feat/god-row-fixture")
+                with self.refs_at(g, {self.WK_REF: tip}):
+                    code, out = run(self.root, self.gate("push", before=prev))   # the tip before the push, on HEAD's line
+                    self.assertEqual(code, 0, out[-3000:])
+                    code, out = run(self.root, self.gate("push", ref="refs/tags/sdd-v9.9.9"))   # a tag: HEAD, no before needed
+                    self.assertEqual(code, 0, out[-3000:])
+                    for name, before, needle in (
+                            ("no before", None, r"github\.event\.before is missing in GITHUB_EVENT_PATH"),
+                            ("a before off HEAD's first-parent line (a force push)", side,
+                             rf"FAIL — a push run whose previous tip {side[:12]} \(github\.event\.before\) is not on HEAD's first-parent line")):
+                        with self.subTest(name):
+                            self.assertFailsIn(needle, self.gate("push", before=before))
+                    self.assertFailsIn(r"FAIL — a pull-request run \(GITHUB_EVENT_NAME=pull_request\) whose HEAD is not the gate's merge ref", self.gate())
+                    self.own_commit(g); ahead = g("rev-parse", "HEAD")   # a commit origin's working branch does not hold
+                    g("checkout", "-q", "--detach", ahead)   # a merge whose first parent is not origin's base branch
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "side-fixture")
+                    self.assertFailsIn(rf"FAIL — a pull-request run: the merge ref's first parent {ahead[:12]} is not refs/remotes/origin/impl/first-wave nor on its first-parent line", self.gate())
+                    g("checkout", "-q", "--detach", tip)   # the merge ref proper: its first parent is the base branch's tip
+                    g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", "side-fixture")
+                    code, out = run(self.root, self.gate())
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertFailsIn(r"FAIL — a pull-request run: refs/remotes/origin/no-such-fixture names no commit", self.gate(base_ref="no-such-fixture"))
+            finally:
+                self.leave_merge_ref(g)
+
+    def test_a_push_that_adds_a_bad_line_fails(self):   # review round 13, M-1 and L-8 (probes P3, P9, P9c)
+        """Each push is judged against the tip before it, so what it adds fails as in a pull request: a line that is no row,
+        an edit of the GOD row or of an older row the base holds, a progress row carrying override:."""
+        dec, log = self.root / "sdd/records/decisions.md", self.root / "sdd/records/progress.md"
+        with self.god_on_base() as (g, (row,)):
+            kept = {f: f.read_text(encoding="utf-8") for f in (dec, log)}
+            n = self.next_id("PRG")
+            for name, f, edit, needle in (
+                    ("a line that is no row, hiding a token", dec, lambda t: t + f"Note: over*ride:C-12 subject:{'e' * 40} (no row)\n",
+                     r"FAIL — sdd/records/decisions\.md:\d+ is not a decision row \('Note: over"),
+                    ("the GOD row edited", dec, lambda t: t.replace("it affects SDD-GOD-02", "it affects SDD-GOD-09"), self.EDITED.format(row=row)),
+                    ("an older row edited", dec, lambda t: t.replace("| DEC-050 | ", "| DEC-050 | x ", 1), self.CHANGED),
+                    ("a progress row carrying override:", log, lambda t: t + f"| PRG-{n:03d} | 2099-01-01 10:08 +07 | **Late.** override:C-12 subject:{'e' * 40} | reported complete | Stephen Cheng (verdict) | next: none |\n",
+                     rf"FAIL — PRG-{n:03d} is a progress row carrying override: tokens that the base does not hold")):
+                with self.subTest(name):
+                    for f_, t in kept.items(): f_.write_text(t, encoding="utf-8")
+                    self.commit(g, "the tip before the push"); prev = g("rev-parse", "HEAD")
+                    self.assertNotEqual(edit(kept[f]), kept[f]); f.write_text(edit(kept[f]), encoding="utf-8")
+                    self.commit(g, f"pushed: {name}")
+                    with self.working_branch_at(g, "HEAD"):   # origin's working branch is the pushed tip
+                        self.assertFailsIn(needle, self.gate("push", before=prev))
+
+    def test_a_push_creating_the_branch(self):   # review round 14, departure 2 and L-5 (probes N9, N3d, N3e)
+        """An all-zero github.event.before is the branch's creation: with the key 0 at HEAD and never set above 0 on HEAD's
+        first-parent line the run warns and judges no GOD row (N9); otherwise it fails, never falling back to the
+        merge-base. A before that is absent is "missing"; one that is no full lower-case object id is named so (L-5)."""
+        zero = "0" * 40
+        creating = r"a push run creating the branch \(github\.event\.before is all zero\)"
+        with self.fixture_branch() as g:
+            self.own_commit(g); prev = g("rev-parse", "HEAD")
+            self.own_commit(g)
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the key 0, never set: warns, judges nothing (N9)"):
+                    code, out = run(self.root, self.gate("push", before=zero))
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertRegex(out, rf"WARNING: {creating}, with enforcement\.god_risks_from_dec 0 at HEAD")
+                    self.assertNotIn("GOD rows (from", out)
+                with self.subTest("an upper-case before (L-5)"):
+                    env = self.gate("push", before=prev)
+                    Path(env["GITHUB_EVENT_PATH"]).write_text(json.dumps({"before": prev.upper()}), encoding="utf-8")
+                    self.assertFailsIn(rf"github\.event\.before is '{prev.upper()}', not a full lower-case object id in GITHUB_EVENT_PATH", env)
+                with self.subTest("an event that is a list (L-5)"):
+                    env = self.gate("push", before=prev)
+                    Path(env["GITHUB_EVENT_PATH"]).write_text(json.dumps([prev]), encoding="utf-8")
+                    self.assertFailsIn(r"github\.event\.before is missing in GITHUB_EVENT_PATH", env)
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row)); key = self.floor() or num(row)
+            self.commit(g, "god row and the key", *self.RECORDS, "sdd/sdd.toml"); set_at = g("rev-parse", "HEAD")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the key set at HEAD: fails"):
+                    self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
+            self.set_enforcement(god_risks_from_dec=0)
+            self.commit(g, "the key back to 0", "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the key 0 at HEAD, set above 0 earlier on its line: fails"):
+                    self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit {set_at[:12]}", self.gate("push", before=zero))
+
+    def test_god_lines_merged_while_the_kit_was_off_are_judged_when_it_is_turned_on(self):   # review round 20, M-1 (offgap.py)
+        """REQ-KITOFF-04: A adopts the key, B1 turns the kit off ([kit] off = true), B2 adds a GOD row holding a non-ASCII
+        character while it is off (its own run passes without checking), C turns it on. The push of C (before = B2) and a
+        pull request whose merge ref's first parent is B2 judge against A, the nearest commit of the base's first-parent
+        line with the kit on, and fail on B2's row; with no such commit (the line begins at B1, or a shallow boundary there)
+        the run fails closed, naming the reason. Review round 21: a commit inside the span with a configuration problem or
+        without sdd.toml does not end it (M-1); a GOD row added and then edited or removed while off, and the key adopted
+        while off and set back to 0, fail when the kit is turned on, since those rules read up to the unmoved base (H-1)."""
+        cfg = self.root / "sdd/sdd.toml"
+        bad = r"holds 'override:' and the non-ASCII character U\+00A7"
+        moved = r"the kit is off at the base [0-9a-f]{12} \(judged against [0-9a-f]{12} and earlier\)"
+        with self.commit_clock(), self.fixture_branch() as g:   # commits dated at the run's time (review round 24, L-3)
+            start = g("rev-parse", "HEAD")
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+            on = cfg.read_text(encoding="utf-8")
+            cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
+            self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            self.analyst_session(f"**Fixture, § 7.** override:C-11 subject:{'e' * 40} {self.RISKS_TEXT}", hour="11")
+            self.commit(g, "B2: a GOD row merged while the kit is off"); b2 = g("rev-parse", "HEAD")
+            cfg.write_text(on, encoding="utf-8")
+            self.commit(g, "C: the kit on", "sdd/sdd.toml"); c = g("rev-parse", "HEAD")
+            with self.working_branch_at(g, c):
+                with self.subTest("the push that turns the kit on (before = B2)"):
+                    code, out = run(self.root, self.gate("push", before=b2))
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, bad); self.assertRegex(out, moved)
+                    self.assertIn(f"judged against {a[:12]}", out)
+                with self.subTest("a push from B1, where the kit is already off, to C (before = B1)"):
+                    code, out = run(self.root, self.gate("push", before=b1))
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, bad); self.assertIn(f"judged against {a[:12]}", out)
+                with self.subTest("a pull request whose merge ref's first parent is B2"):
+                    g("checkout", "-q", "--detach", b2)
+                    try:
+                        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", c)
+                        self.assertEqual(g("rev-parse", "HEAD^1"), b2)
+                        code, out = run(self.root, self.gate("pull_request"))
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, bad); self.assertIn(f"judged against {a[:12]}", out)
+                    finally:
+                        g("checkout", "-q", "-f", "feat/god-row-fixture")
+                none = r"FAIL — the kit is off \(\[kit\] off = true in sdd/sdd\.toml\) at the base [0-9a-f]{12} .*no commit of its first-parent line has it on \("
+                with self.subTest("no commit with the kit on: the line begins at B1"):
+                    g("replace", "--graft", b1)   # stands in for a root commit, so the run reads replace refs: the gate's job sets
+                    try:                          # GIT_NO_REPLACE_OBJECTS, which hid the graft when these tests ran there (PR #650)
+                        self.assertFailsIn(none + rf"the kit is off at {b1[:12]}, where its first-parent line begins",
+                                           {**self.gate("push", before=b2), "GIT_NO_REPLACE_OBJECTS": None})
+                    finally:
+                        g("replace", "-d", b1)
+                with self.subTest("no commit with the kit on: a shallow boundary at B1"):
+                    shallow = self.root / ".git/shallow"
+                    was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
+                    shallow.write_text((was or "") + b1 + "\n", encoding="utf-8")
+                    try:
+                        self.assertFailsIn(none + rf"its first-parent line ends at the shallow boundary {b1[:12]}", self.gate("push", before=b2))
+                    finally:
+                        if was is None: shallow.unlink()
+                        else: shallow.write_text(was, encoding="utf-8")
+            def turned_on(before, *needles):   # C turns the kit on; the push of C (before = `before`) fails on each needle
+                cfg.write_text(on, encoding="utf-8")
+                self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                with self.working_branch_at(g, "HEAD"):
+                    code, out = run(self.root, self.gate("push", before=before))
+                    self.assertEqual(code, 1, out[-3000:])
+                    for n_ in needles: self.assertRegex(out, n_)
+            # review round 21, M-1: a commit inside the span with a configuration problem, or without sdd.toml, does not end
+            # the span the kit was off: the base still moves back to A
+            # review round 22, L-1: a file that does not parse is off only when its [kit] table sets off = true; a file that
+            # parses is read by sdd_config.kit_off, so off = true under another table is on and ends the span
+            for variant, text in (("[kit] off = true and a configuration problem", on + "\n[kit]\noff = true\n\n[nosuch]\nx = 1\n"),
+                                  ("sdd.toml deleted", None),
+                                  ("[kit] off = true in a file that does not parse", on + "\n[kit]\noff = true\n\n[broken\n"),
+                                  ("off = true under another table: on", on + "\n[nosuch]\noff = true\n")):
+                with self.subTest(f"B3 inside the span the kit was off: {variant}"):
+                    g("reset", "-q", "--hard", b2)
+                    if text is None:
+                        g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B3: sdd.toml deleted while off")
+                    else:
+                        cfg.write_text(text, encoding="utf-8")
+                        self.commit(g, f"B3: {variant}", "sdd/sdd.toml")
+                    b3 = g("rev-parse", "HEAD")
+                    cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "B4: still off", "sdd/sdd.toml"); b4 = g("rev-parse", "HEAD")
+                    # off = true under another table reads on at B3, a turn-on no run saw at a tip: since review round 24
+                    # (M-1) it ends no span, so B2's row is judged all the same
+                    turned_on(b4, bad, rf"judged against {b3[:12] if variant.endswith(': on') else a[:12]}")
+            # review round 21, H-1: the edit, removal and floor rules read the history up to the unmoved base, so a break
+            # made while the kit was off fails when it is turned on
+            for case in ("edited", "removed"):
+                with self.subTest(f"a GOD row added and then {case} while the kit was off"):
+                    g("reset", "-q", "--hard", b1)
+                    (row2,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'f' * 40} {self.RISKS_TEXT}", hour="11")
+                    self.commit(g, "B2: a GOD row while off")
+                    dec = self.root / "sdd/records/decisions.md"; lines = dec.read_text(encoding="utf-8").split("\n")
+                    lines = ([x.replace("it affects SDD-GOD-02", "it affects SDD-GOD-03") if x.startswith(f"| {row2} |") else x for x in lines]
+                             if case == "edited" else [x for x in lines if not x.startswith(f"| {row2} |")])
+                    dec.write_text("\n".join(lines), encoding="utf-8")
+                    self.commit(g, f"B3: the GOD row {case} while off", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                    turned_on(b3, self.EDITED.format(row=row2) if case == "edited" else
+                              rf"FAIL — {row2} is a GOD row \(or the correction of one\) first recorded in commit [0-9a-f]{{12}} on the base and is no longer in")
+            with self.subTest("the key adopted while the kit was off and set back to 0 before it is turned on"):
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                if not self.floor():   # the key not yet set where the fixture starts
+                    on = cfg.read_text(encoding="utf-8")
+                    cfg.write_text(on + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                    (row3,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                    self.set_god(num(row3))
+                    self.commit(g, "B2: the key adopted while off", *self.RECORDS, "sdd/sdd.toml")
+                    self.set_enforcement(god_risks_from_dec=0)
+                    self.commit(g, "B3: the key back to 0 while off", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                    on = cfg.read_text(encoding="utf-8").replace("\n[kit]\noff = true\n", "")
+                    turned_on(b3, self.KEY0)
+
+    def test_god_rules_after_the_kit_was_off_judge_as_with_it_on(self):   # review round 22, M-1, M-2, L-2, L-3 (probe_r22.py)
+        """When the kit is turned on, the lines merged while it was off are judged as each push would have been with the kit
+        on: a key adopted inside the span makes the lines before the adoption history, so a row legal then passes (M-1),
+        also for a project that adopted the kit while off, from a commit without sdd.toml (L-3); a plain row the log held
+        with the key set and then edited or removed while off fails (M-2); a shallow boundary inside the span at a commit
+        without sdd.toml fails closed (L-2)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push_of_c(before):
+            cfg.write_text(cfg.read_text(encoding="utf-8").replace(off, ""), encoding="utf-8")
+            self.commit(g, "C: the kit on", "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, self.gate("push", before=before))
+        with self.commit_clock(), self.fixture_branch() as g:   # commits dated at the run's time (review round 24, L-3)
+            start = g("rev-parse", "HEAD")
+            for case in ("from a commit with sdd.toml (M-1)", "a project adopting the kit while off (L-3)"):
+                with self.subTest(f"the key adopted while the kit was off, a row legal before it: passes, {case}"):
+                    g("reset", "-q", "--hard", start)
+                    for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                    if self.floor(): self.skipTest("the key is set where the fixture starts")
+                    on = cfg.read_text(encoding="utf-8")
+                    if "L-3" in case:
+                        g("rm", "-q", "--cached", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B0: no sdd.toml")
+                    cfg.write_text(on + off, encoding="utf-8")
+                    self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                    (r1,) = self.analyst_session(f"**Fixture verdict.** override:C-11 subject:{'a' * 40} reason: fixture, key 0 then")
+                    self.commit(g, "B2: an override row while the key is 0")
+                    self.set_enforcement(god_risks_from_dec=num(r1) + 1)
+                    self.commit(g, "B3: the key adopted, one past the last row", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                    self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", hour="11")
+                    self.commit(g, "B4: a GOD row with risks"); b4 = g("rev-parse", "HEAD")
+                    code, out = push_of_c(b4)
+                    self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
+            with self.subTest("the key set by a commit touching only sdd.toml inside the span, a plain row then edited while off: fails"):
+                # the security review of f1d47f194: the commit that set the key is not in the decision log's history, so
+                # whether a commit's first parent held the key is decided from the unfiltered first-parent line
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                if self.floor(): self.skipTest("the key is set where the fixture starts")
+                self.commit(g, "A: start", *self.RECORDS, "sdd/sdd.toml")
+                on = cfg.read_text(encoding="utf-8")
+                cfg.write_text(on + off, encoding="utf-8")
+                self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                self.set_enforcement(god_risks_from_dec=self.next_id("DEC"))
+                self.commit(g, "B2: the key set, sdd.toml only", "sdd/sdd.toml")
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision, no override", hour="11")
+                self.commit(g, "B3: a plain row")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision, no override", "a plain decision, rewritten"), encoding="utf-8")
+                self.commit(g, "B4: the plain row edited", "sdd/records/decisions.md"); b4 = g("rev-parse", "HEAD")
+                code, out = push_of_c(b4)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b4[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            g("reset", "-q", "--hard", start)
+            for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+            on = cfg.read_text(encoding="utf-8")
+            cfg.write_text(on + off, encoding="utf-8")
+            self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            for case in ("edited", "removed"):
+                with self.subTest(f"a plain row added and then {case} while the kit was off: fails (M-2)"):
+                    g("reset", "-q", "--hard", b1)
+                    (r,) = self.analyst_session("**Fixture plain row.** a plain decision, no override", hour="11")
+                    self.commit(g, "B2: a plain row")
+                    lines = dec.read_text(encoding="utf-8").split("\n")
+                    lines = ([x.replace("a plain decision, no override", "a plain decision, rewritten") for x in lines] if case == "edited"
+                             else [x for x in lines if not x.startswith(f"| {r} |")])
+                    dec.write_text("\n".join(lines), encoding="utf-8")
+                    self.commit(g, f"B3: the plain row {case}", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                    code, out = push_of_c(b3)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("a shallow boundary inside the span at a commit without sdd.toml: fails closed (L-2)"):
+                g("reset", "-q", "--hard", b1)
+                g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B2: sdd.toml deleted while off")
+                b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8")
+                self.commit(g, "B3: still off", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                shallow = self.root / ".git/shallow"
+                was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
+                shallow.write_text((was or "") + b2 + "\n", encoding="utf-8")
+                try:
+                    code, out = push_of_c(b3)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"no commit of its first-parent line has it on \(its first-parent line ends at the shallow boundary {b2[:12]}")
+                finally:
+                    if was is None: shallow.unlink()
+                    else: shallow.write_text(was, encoding="utf-8")
+
+    def test_god_off_span_commits_are_replayed_as_pushes(self):   # review round 23, H-1, L-1, L-2 (probe_r23.py)
+        """Each commit merged while the kit was off is judged as its push would have been with the kit on: after a key set
+        while off by a commit touching only sdd.toml, a backdated row DEC-0nnn or a line that is no row inserted mid-log
+        fails the same rules, whether an off-span commit or the turn-on change adds it (H-1); with the key set before the
+        span, a blank line inserted between rows added while off fails the append-only rule (L-1); in a shallow clone whose
+        fetched line holds no sdd/sdd.toml, the failure says so (L-2)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def insert_mid(text):
+            lines = dec.read_text(encoding="utf-8").split("\n")
+            rows_ = [i for i, x in enumerate(lines) if x.startswith("| DEC-")]
+            lines.insert(rows_[len(rows_) // 2] + 1, text); dec.write_text("\n".join(lines), encoding="utf-8")
+        def push(before):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, self.gate("push", before=before))
+        row = "| DEC-0050 | 2020-01-01 10:00 +07 | **Inserted.** a backdated plain decision slipped into history | Stephen | - |"
+        with self.commit_clock(), self.fixture_branch() as g:   # commits dated at the run's time (review round 24, L-3)
+            start = g("rev-parse", "HEAD")
+            for what, needles in (("a backdated row DEC-0050", (r"DEC-0050 is added before line \d+, which the base holds", r"DEC-0050 is not written DEC-050",
+                                                               r"DEC-0050 does not follow DEC-\d+", r"DEC-0050 is dated 2020-01-01 10:00 \+0700, earlier than")),
+                                  ("a line that is no row", (r"the line 'junk text, no row' is added before line \d+", r"is not a decision row \('junk text, no row'\)"))):
+                for where in ("an off-span commit", "the turn-on change"):
+                    with self.subTest(f"{what} inserted mid-log after a key set while off, by {where}: fails (H-1)"):
+                        g("reset", "-q", "--hard", start)
+                        for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                        if self.floor(): self.skipTest("the key is set where the fixture starts")
+                        self.commit(g, "A: start", *self.RECORDS, "sdd/sdd.toml")
+                        on = cfg.read_text(encoding="utf-8")
+                        cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                        self.set_enforcement(god_risks_from_dec=self.next_id("DEC"))
+                        self.commit(g, "B2: the key set, sdd.toml only", "sdd/sdd.toml"); prev = g("rev-parse", "HEAD")
+                        text = row if "DEC" in what else "junk text, no row"
+                        if where == "an off-span commit":
+                            insert_mid(text); self.commit(g, "B3: a line inserted mid-log", "sdd/records/decisions.md"); prev = g("rev-parse", "HEAD")
+                            pre = rf"FAIL — commit {prev[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md:\d+"
+                        else:
+                            insert_mid(text); pre = r"FAIL — sdd/records/decisions\.md:\d+"
+                        cfg.write_text(cfg.read_text(encoding="utf-8").replace(off, ""), encoding="utf-8")
+                        self.commit(g, "C: the kit on", "sdd/sdd.toml", "sdd/records/decisions.md")
+                        code, out = push(prev)
+                        self.assertEqual(code, 1, out[-3000:])
+                        for n_ in needles: self.assertRegex(out, pre + r"[: ].*" + n_)
+            with self.subTest("a blank line inserted between rows added while off, the key set before the span: fails (L-1)"):
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row0))
+                self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml")
+                on = cfg.read_text(encoding="utf-8")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                r1, _ = self.analyst_session("**Fixture plain row.** one", "**Fixture plain row.** two", hour="11")
+                self.commit(g, "B2: two plain rows")
+                lines = dec.read_text(encoding="utf-8").split("\n")
+                lines.insert(next(i for i, x in enumerate(lines) if x.startswith(f"| {r1} |")) + 1, ""); dec.write_text("\n".join(lines), encoding="utf-8")
+                self.commit(g, "B3: a blank line between them", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b3)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md:\d+: a blank line is added before line \d+, which the base holds")
+            with self.subTest("a shallow clone whose fetched line holds no sdd/sdd.toml: the failure says so (L-2)"):
+                g("reset", "-q", "--hard", start)
+                for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")   # the working tree setUp saw
+                self.commit(g, "A: start", *self.RECORDS, "sdd/sdd.toml")
+                on = cfg.read_text(encoding="utf-8")
+                g("rm", "-q", "sdd/sdd.toml"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "B1: no sdd.toml")
+                b1 = g("rev-parse", "HEAD")
+                self.own_commit(g); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: sdd.toml back", "sdd/sdd.toml")
+                shallow = self.root / ".git/shallow"
+                was = shallow.read_text(encoding="utf-8") if shallow.exists() else None
+                shallow.write_text((was or "") + b1 + "\n", encoding="utf-8")
+                try:
+                    code, out = push(b2)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — the kit is not on \(there is no sdd/sdd\.toml\) at the base {b2[:12]} .*no fetched commit of its first-parent line holds sdd/sdd\.toml, and the line ends at the shallow boundary {b1[:12]}")
+                finally:
+                    if was is None: shallow.unlink()
+                    else: shallow.write_text(was, encoding="utf-8")
+
+    def test_god_off_span_replay_survives_a_momentary_turn_on(self):   # review round 24, M-1, L-2, L-3, L-4 (probe_r24.py)
+        """The replay starts at the commit that set the key: each commit with the kit off is its own push, each run of
+        consecutive commits with the kit on one push, so a turn-on no run saw at a tip (C1 on and C2 off pushed together)
+        ends no span (M-1); the key
+        switched off inside the span and restored fails the floor (L-2); a row dated more than 24 hours after its commit
+        fails though the run's time is later (L-3); commits changing none of the records are judged too (round 28, M1)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        off = "\n[kit]\noff = true\n"
+        def push(before, env=None):
+            with self.working_branch_at(g, "HEAD"):
+                return run(self.root, {**self.gate("push", before=before), **(env or {})})
+        with self.commit_clock(), self.fixture_branch() as g:
+            (row0,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row0))
+            self.commit(g, "A: the key and a GOD row", *self.RECORDS, "sdd/sdd.toml")
+            on = cfg.read_text(encoding="utf-8"); keyed_cfg = on
+            cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+            with self.subTest("an R1 break while off, then C1 on and C2 off pushed together, then D on: fails (M-1)"):
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision", hour="11")
+                self.commit(g, "B2: a plain row")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+                self.commit(g, "B3: the plain row edited", "sdd/records/decisions.md"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C1: the kit on", "sdd/sdd.toml")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "C2: the kit off again", "sdd/sdd.toml"); c2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "D: the kit on", "sdd/sdd.toml")
+                code, out = push(c2)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("the key switched off inside the span and restored before the turn-on: fails the floor (L-2), the batch read of sdd.toml failing too (round 29, low 2)"):
+                g("reset", "-q", "--hard", b1)
+                self.set_enforcement(god_risks_from_dec=0); self.commit(g, "B2: the key 0 while off", "sdd/sdd.toml"); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(keyed_cfg + off, encoding="utf-8"); self.commit(g, "B3: the key restored", "sdd/sdd.toml"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(keyed_cfg, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                # a git whose `cat-file --batch-check` fails when every spec it is given is sdd/sdd.toml at some commit, so the
+                # walk's existence answers come from the one-by-one fallback and the later batch for the records succeeds
+                real = shutil.which("git"); d = self.tmp / "fake-git-batch"; d.mkdir(exist_ok=True); marker = d / "batch-refused"
+                (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*)\n  in=$(cat)\n'
+                                       f'  if ! printf "%s\\n" "$in" | grep -qv ":sdd/sdd.toml$"; then : > "{marker}"; exit 1; fi\n'
+                                       f'  printf "%s\\n" "$in" | exec "{real}" "$@";;\nesac\nexec "{real}" "$@"\n', encoding="utf-8")
+                (d / "git").chmod(0o755)
+                for env_ in ({}, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                    marker.unlink(missing_ok=True)
+                    code, out = push(b3, env_)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{{12}} set it to")
+                    self.assertEqual(marker.exists(), bool(env_), "the fake git refused no batch read of sdd.toml")   # round 30, L1: the fallback was used
+            with self.subTest("a row dated more than 24 hours after its commit, the run later still: fails (L-3)"):
+                g("reset", "-q", "--hard", b1)
+                self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ahead owner tester due now", t="2099-01-03 10:00 +07")
+                r = self.god_dec("**Fixture plain row.** dated ahead of its commit", t="2099-01-03 10:05 +07")
+                self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-ahead next: none", t="2099-01-03 10:06 +07")
+                self.commit(g, "B2: a row dated two days after its commit"); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b2, {"SDD_CHECK_NOW": "2099-01-05 10:00 +07"})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit (?:off|on) there\): sdd/records/decisions\.md:\d+: {r} is dated 2099-01-03 10:05 \+0700, later than 2099-01-01 05:00 \+0000, its last commit time, plus 24 hours")
+            with self.subTest("commits changing only README.md are judged too, each its own push (round 28, M1)"):
+                g("reset", "-q", "--hard", b1)
+                for k_ in range(2):
+                    with open(self.root / "README.md", "a", encoding="utf-8") as f: f.write(f"\nline {k_}\n")
+                    self.commit(g, f"B: README only {k_}", "README.md")
+                b = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = push(b)
+                self.assertEqual(code, 0, "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:])
+                self.assertIn("4 push(es) since the key was set replayed, the kit off at the base", out)   # A, B1 and the two
+
+    # the replay of a span the kit was off (review rounds 23 to 28): shared steps of the tests below
+    OFF = "\n[kit]\noff = true\n"
+
+    def rp_push(self, g, before, env=None):
+        """The push run of the fixture's HEAD with github.event.before `before`: (exit code, output)."""
+        with self.working_branch_at(g, "HEAD"):
+            return run(self.root, {**self.gate("push", before=before), **(env or {})})
+
+    def rp_key(self, g, *texts):
+        """Commit A: an analyst session with a GOD row (and `texts`), the key set at it; returns its rows."""
+        rows = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}", *texts)
+        self.set_god(num(rows[0])); self.commit(g, "A: the key and rows", *self.RECORDS, "sdd/sdd.toml")
+        return rows
+
+    def rp_off_on(self, g, on, at=None, env=None):
+        """B turns the kit off, C on again: the replay's verdict, the push run of C from B."""
+        cfg = self.root / "sdd/sdd.toml"
+        with self.commit_clock(at) if at else contextlib.nullcontext():
+            cfg.write_text(on + self.OFF, encoding="utf-8"); self.commit(g, "B: the kit off", "sdd/sdd.toml"); b = g("rev-parse", "HEAD")
+            cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+        return self.rp_push(g, b, env)
+
+    def rp_restart(self, g, start):
+        """Back to the fixture branch's start, with the working tree setUp saw."""
+        g("reset", "-q", "--hard", start)
+        for p_, s_ in self.saved.items(): (self.root / p_).write_text(s_, encoding="utf-8")
+
+    def rp_same(self, gate_, replay_, want):
+        fails = lambda out: "\n".join(x for x in out.splitlines() if x.startswith("FAIL")) or out[-3000:]
+        self.assertEqual((gate_[0], replay_[0]), (want, want), f"gate:\n{fails(gate_[1])}\nreplay:\n{fails(replay_[1])}")
+
+    def test_god_off_span_replay_passes_what_the_gate_passes(self):   # review rounds 26 and 27: p1, p2, p3, f1, L3
+        """A push the gate passes with the kit on passes its replay (REQ-KITOFF-07), each pair run on the same push: the run
+        holding the key's commit is the adopting push, so a correction of a row it added (p1) and an edit of a row its base
+        holds (L3) pass; an edit a later commit of the push restores passes (p2); a row dated within 24 hours of the push's
+        last commit passes (p3); the floor is read at the push's tip, so [key 0, key restored] passes (f1)."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        with self.commit_clock(), self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
+            with self.subTest("p1 and L3: [A sets the key, P1 corrects a row A added and edits a row A's base holds]"):
+                lines = dec.read_text(encoding="utf-8").split("\n"); k_ = next(i for i, x in enumerate(lines) if x.startswith("| DEC-"))
+                self.rp_key(g, "**Fixture plain row.** a plain decision"); on = cfg.read_text(encoding="utf-8")
+                lines = dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, corrected").split("\n"); lines[k_] += " edited"
+                dec.write_text("\n".join(lines), encoding="utf-8"); self.commit(g, "P1: corrected and edited", "sdd/records/decisions.md")
+                self.rp_same(self.rp_push(g, start), self.rp_off_on(g, on), 0)
+            with self.subTest("p2 and f1: [P1 edits a held row and sets the key 0, P2 restores both], after the key"):
+                self.rp_restart(g, start)
+                self.rp_key(g, "**Fixture plain row.** a plain decision"); a = g("rev-parse", "HEAD"); on = cfg.read_text(encoding="utf-8")
+                held = dec.read_text(encoding="utf-8")
+                zero = re.sub(r"(?m)^god_risks_from_dec\s*=.*$", "god_risks_from_dec = 0", on); self.assertNotEqual(zero, on)
+                def p1_p2():
+                    dec.write_text(held.replace("a plain decision", "a plain decision, edited"), encoding="utf-8"); cfg.write_text(zero, encoding="utf-8")
+                    self.commit(g, "P1: a held row edited, key 0", "sdd/records/decisions.md", "sdd/sdd.toml")
+                    dec.write_text(held, encoding="utf-8"); cfg.write_text(on, encoding="utf-8")
+                    self.commit(g, "P2: both restored", "sdd/records/decisions.md", "sdd/sdd.toml")
+                p1_p2(); gate_ = self.rp_push(g, a)
+                g("reset", "-q", "--hard", a)   # the same push after an off commit, so its run is keyed and not the adopting push
+                cfg.write_text(on + self.OFF, encoding="utf-8"); self.commit(g, "Q1: off", "sdd/sdd.toml")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "Q2: on", "sdd/sdd.toml")
+                p1_p2()
+                self.rp_same(gate_, self.rp_off_on(g, on), 0)
+            with self.subTest("p3: a row dated 26 hours after its commit, within 24 hours of the push's last commit"):
+                self.rp_restart(g, start)
+                self.rp_key(g); a = g("rev-parse", "HEAD"); on = cfg.read_text(encoding="utf-8")
+                self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-d owner tester due now", t="2099-01-02 14:00 +07")
+                self.god_dec("**Fixture plain row.** dated 26 h after its commit", t="2099-01-02 14:05 +07")
+                self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-d next: none", t="2099-01-02 14:06 +07")
+                self.commit(g, "P1: a row dated 26 h after its commit")
+                with self.commit_clock("2099-01-01T20:00:00+07:00"):
+                    with open(self.root / "README.md", "a", encoding="utf-8") as f: f.write("\nlater\n")
+                    self.commit(g, "P2: README", "README.md")
+                gate_ = self.rp_push(g, a, {"SDD_CHECK_NOW": "2099-01-01 21:00 +07"})
+                self.rp_same(gate_, self.rp_off_on(g, on, "2099-01-03T20:00:00+07:00", {"SDD_CHECK_NOW": "2099-01-04 10:00 +07"}), 0)
+
+    def test_god_off_span_replay_fails_what_the_gate_fails(self):   # review rounds 24 to 27; the gate's verdicts pinned elsewhere
+        """A push the gate fails fails its replay, named by the push and with the gate's own message: a line that is no row
+        in the run holding the key's commit; an off commit editing a held row (R1); [C1 on, C2 edits a row an off commit
+        added] pushed with the next turn-off (round 24 security); paths.decisions moved by an off commit and restored by a
+        later one (f2); a held progress row carrying override: at the adopting push (f3); a GOD row without risks that a
+        later off commit corrects (f4)."""
+        cfg, dec, prg = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md", self.root / "sdd/records/progress.md"
+        off = self.OFF
+        with self.commit_clock(), self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
+            with self.subTest("a line that is no row in the run holding the key's commit; then an off commit's R1 break"):
+                (row0, r) = self.rp_key(g, "**Fixture plain row.** a plain decision"); a = g("rev-parse", "HEAD"); on = cfg.read_text(encoding="utf-8")
+                with open(dec, "a", encoding="utf-8") as f: f.write("not a decision row\n")
+                self.commit(g, "P1: a line that is no row", "sdd/records/decisions.md"); p1 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+                self.commit(g, "B2: a held row edited, the kit off", "sdd/records/decisions.md"); b2 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: the kit on", "sdd/sdd.toml")
+                code, out = self.rp_push(g, b2)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commits {a[:12]}\.\.{p1[:12]}, replayed as one push \(the kit on there\): sdd/records/decisions\.md:\d+ is not a decision row")
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit off there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("round 24 security: [C1 on, C2 edits a row an off commit added], then C3 off"):
+                self.rp_restart(g, start)
+                self.rp_key(g); on = cfg.read_text(encoding="utf-8")
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: the kit off", "sdd/sdd.toml")
+                (r,) = self.analyst_session("**Fixture plain row.** a plain decision", hour="11"); self.commit(g, "B2: a plain row while off")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C1: the kit on", "sdd/sdd.toml"); c1 = g("rev-parse", "HEAD")
+                dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+                self.commit(g, "C2: the plain row edited", "sdd/records/decisions.md"); c2 = g("rev-parse", "HEAD")
+                code, out = self.rp_off_on(g, on)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commits {c1[:12]}\.\.{c2[:12]}, replayed as one push \(the kit on there\): sdd/records/decisions\.md: line \d+ of the base [0-9a-f]{{12}} \('\| {r} \|.* is changed or removed")
+            with self.subTest("f2 and round 28 M1: an off commit edits AGENTS.md's generated block alone, another moves paths.decisions, a later one restores both"):
+                self.rp_restart(g, start)
+                agents = self.root / "AGENTS.md"; good_agents = agents.read_text(encoding="utf-8")
+                bad_agents = good_agents.replace("- Live view: `python3", "- Live view (edited by hand): `python3", 1); self.assertNotEqual(bad_agents, good_agents)
+                self.rp_key(g); on = cfg.read_text(encoding="utf-8")
+                self.assertIn('decisions = "sdd/records/decisions.md"', on)
+                moved = on.replace('decisions = "sdd/records/decisions.md"', 'decisions = "sdd/records/decisions2.md"')
+                cfg.write_text(on + off, encoding="utf-8"); self.commit(g, "B1: off", "sdd/sdd.toml")
+                agents.write_text(bad_agents, encoding="utf-8")
+                self.commit(g, "B2: the generated block edited alone, no record changed, kit off", "AGENTS.md"); b2 = g("rev-parse", "HEAD")
+                shutil.copy(dec, self.root / "sdd/records/decisions2.md"); cfg.write_text(moved + off, encoding="utf-8")
+                self.commit(g, "B3: paths.decisions moved, kit off", "sdd/sdd.toml", "sdd/records/decisions2.md"); b3 = g("rev-parse", "HEAD")
+                cfg.write_text(on + off, encoding="utf-8"); agents.write_text(good_agents, encoding="utf-8")
+                self.commit(g, "B4: both restored, kit off", "sdd/sdd.toml", "AGENTS.md"); b4 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: on", "sdd/sdd.toml")
+                code, out = self.rp_push(g, b4)
+                (self.root / "sdd/records/decisions2.md").unlink(missing_ok=True)
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — commit {b3[:12]}, replayed \(the kit off there\): configuration: paths\.decisions is sdd/records/decisions2\.md, but it was sdd/records/decisions\.md")
+                self.assertRegex(out, rf"FAIL — commit {b2[:12]}, replayed \(the kit off there\): .*AGENTS\.md")   # a commit changing no record is replayed too (M1)
+            with self.subTest("f3 and f4: the adopting push's base holds a progress row carrying override:, and its GOD row has no risks"):
+                self.rp_restart(g, start)
+                bad = self.prg("fixture progress row override:C-11 here", "reported complete", "Claude (analyst)", "fixture", t="2099-01-01 09:30 +07")
+                self.commit(g, "X: a progress row carrying override:, no key", "sdd/records/progress.md")
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} no statement here", hour="09")
+                self.set_god(num(row)); self.commit(g, "A: key, a GOD row without risks", *self.RECORDS, "sdd/sdd.toml"); a = g("rev-parse", "HEAD")
+                on = cfg.read_text(encoding="utf-8")
+                cfg.write_text(on + off, encoding="utf-8")
+                prg.write_text("".join(ln for ln in prg.read_text(encoding="utf-8").splitlines(True) if not ln.startswith(f"| {bad} |")), encoding="utf-8")
+                self.analyst_session(f"**Fixture risks.** risks-of:{row} {self.RISKS_TEXT}", hour="11")
+                self.commit(g, "B1: off, the row removed, risks-of", *self.RECORDS, "sdd/sdd.toml"); b1 = g("rev-parse", "HEAD")
+                cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: on", "sdd/sdd.toml")
+                code, out = self.rp_push(g, b1)
+                self.assertEqual(code, 1, out[-3000:])
+                who = rf"FAIL — commit {a[:12]}, replayed \(the kit on there\): "
+                self.assertRegex(out, who + rf"{bad} is a progress row carrying override: tokens at or after DEC-\d+'s time")   # the gate's text (test at 2549)
+                self.assertRegex(out, who + rf"{row} carries override: tokens but states no risks")   # the gate's text (test at 1355)
+
+    def test_god_off_span_replay_fails_closed(self):   # review rounds 25 to 28: L-b, L2 (round 26), f5, p4, L3 and L5 (round 28)
+        """The replay never passes what it cannot judge: a git call it needs that fails (a commit's time, the worktree, its
+        checkout), a commit whose sdd.toml git cannot read (its blob, p4; the one-by-one fallback, f5), an inner run that
+        does not complete; and a run told it is a replayed push without the replaying run's nonce fails."""
+        cfg, dec = self.root / "sdd/sdd.toml", self.root / "sdd/records/decisions.md"
+        with self.commit_clock(), self.fixture_branch() as g:
+            self.rp_key(g, "**Fixture plain row.** a plain decision"); on = cfg.read_text(encoding="utf-8")
+            cfg.write_text(on + self.OFF, encoding="utf-8")
+            dec.write_text(dec.read_text(encoding="utf-8").replace("a plain decision", "a plain decision, edited"), encoding="utf-8")
+            self.commit(g, "B1: off, a held row edited", "sdd/sdd.toml", "sdd/records/decisions.md"); b1 = g("rev-parse", "HEAD")
+            cfg.write_text(on, encoding="utf-8"); self.commit(g, "C: on", "sdd/sdd.toml")
+            for refuse, needle in (("--format=%H %ct", r"commits? [0-9a-f.]+, replayed[^:]*: its commit time cannot be read \(git show\)"),
+                                   ("worktree add", r"the commits merged while the kit was off cannot be checked out \(git worktree add\)"),
+                                   ("checkout -q --detach", r"commits? [0-9a-f.]+, replayed[^:]*: it cannot be checked out \(git checkout\)"),
+                                   (f"blob {g('rev-parse', f'{b1}:sdd/sdd.toml')}", rf"the kit's state at commit [0-9a-f]{{12}} cannot be read \(git cannot read its sdd/sdd\.toml\)")):
+                with self.subTest(f"a failed git call: {refuse}"):
+                    code, out = self.rp_push(g, b1, {"PATH": self.fake_git(refuse)["PATH"]})
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertRegex(out, rf"FAIL — {needle}")
+            real = shutil.which("git"); d = self.tmp / "fake-git-rp"; d.mkdir(exist_ok=True)
+            with self.subTest("f5: the batch read and the one-by-one fallback cannot read the off commit's sdd.toml"):
+                (d / "git").write_text(f'#!/bin/sh\ncase " $* " in *" --batch-check "*) exit 1;; *" -e {b1}:sdd/sdd.toml "*) exit 1;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
+                (d / "git").chmod(0o755)
+                code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, rf"FAIL — the kit's state at commit {b1[:12]} cannot be read")
+            with self.subTest("an inner run that does not complete (killed by its first git call) fails, named by the push"):
+                (d / "git").write_text(f'#!/bin/sh\ncase "$(pwd -P)" in *sdd-replay-*) case " $* " in *" checkout "*|*" worktree "*) ;; *) kill -9 $PPID; exit 1;; esac;; esac\nexec "{real}" "$@"\n', encoding="utf-8")
+                code, out = self.rp_push(g, b1, {"PATH": f"{d}{os.pathsep}{os.environ.get('PATH', '')}"})
+                self.assertEqual(code, 1, out[-3000:])
+                self.assertRegex(out, r"FAIL — commits? [0-9a-f.]+, replayed[^:]*: the push check did not complete \(exit -9")
+            with self.subTest("SDD_REPLAY_UNIT without the nonce of the event file, with another one, or with one under 32 characters: refused (L5)"):
+                ev = self.tmp / "forged-event.json"; ev.write_text(json.dumps({"before": b1, "sdd_replay_nonce": "a" * 32}), encoding="utf-8")
+                ev31 = self.tmp / "short-nonce-event.json"; ev31.write_text(json.dumps({"before": b1, "sdd_replay_nonce": "c" * 31}), encoding="utf-8")
+                for env in ({"SDD_REPLAY_UNIT": "1"}, {"SDD_REPLAY_UNIT": "b" * 32, "GITHUB_EVENT_PATH": str(ev)},
+                            {"SDD_REPLAY_UNIT": "c" * 31, "GITHUB_EVENT_PATH": str(ev31)}):   # the same nonce, one short (round 29, low 3)
+                    code, out = run(self.root, env)
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertIn("FAIL — SDD_REPLAY_UNIT is set, but not to the nonce of the event file at GITHUB_EVENT_PATH", out)
+            with self.subTest("a replayed push reads the kit state at HEAD and prints no 'kit state read at' note (god07-kitref-replay)"):
+                ev = self.tmp / "replay-event.json"; ev.write_text(json.dumps({"before": b1, "sdd_replay_nonce": "d" * 32}), encoding="utf-8")
+                for env in ({"SDD_REPLAY_UNIT": "d" * 32, "GITHUB_EVENT_PATH": str(ev)},   # a local run reads origin/<branch> otherwise
+                            {"SDD_REPLAY_UNIT": "d" * 32, "GITHUB_EVENT_PATH": str(ev), "SDD_KIT_REF": b1}):   # b1 has the kit off
+                    code, out = run(self.root, env)
+                    self.assertIn("SDD_REPLAY_UNIT is set: this run is one replayed push", out)
+                    self.assertNotIn("kit state read at", out); self.assertNotIn("kit off since", out)
+
+    def test_a_recreated_working_branch(self):   # review round 15, M-C and known limit (5) (probes15 test_recreate)
+        """A push creating the branch fails when a commit reachable from a tag or a remote-tracking ref sets the key above
+        0, so a working branch deleted and recreated at a commit before the adoption is seen while such a ref holds the
+        adoption. With no such ref (the plain case) it is judged as never adopted, known limit (5): deleting the working
+        branch is a ruleset matter. A push from the old tip onto the recreated one is a force push and fails."""
+        zero = "0" * 40
+        creating = r"a push run creating the branch \(github\.event\.before is all zero\)"
+        with self.fixture_branch() as g:
+            start = g("rev-parse", "HEAD")
+            (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+            self.set_god(num(row)); key = self.floor() or num(row)
+            self.commit(g, "adopt", *self.RECORDS, "sdd/sdd.toml"); adopted = g("rev-parse", "HEAD")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the adopted tip, a push from the start"):
+                    code, out = run(self.root, self.gate("push", before=start))
+                    self.assertEqual(code, 0, out[-3000:])
+            g("reset", "-q", "--hard", start)   # the branch recreated at the start: a row lacking risks, the key 0
+            self.tearDown(); self.setUp()
+            self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: none")
+            self.set_enforcement(god_risks_from_dec=0)
+            self.commit(g, "recreated", *self.RECORDS, "sdd/sdd.toml")
+            with self.working_branch_at(g, "HEAD"):
+                with self.subTest("the plain case: no ref holds the adoption (known limit 5)"):
+                    code, out = run(self.root, self.gate("push", before=zero))
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertRegex(out, rf"WARNING: {creating}, with enforcement\.god_risks_from_dec 0 at HEAD")
+                with self.subTest("a push from the old tip: a force push"):
+                    self.assertFailsIn(r"github\.event\.before\) is not on HEAD's first-parent line", self.gate("push", before=adopted))
+                for ref in ("refs/tags/sdd-v9.9.9", "refs/remotes/origin/old-wave"):
+                    with self.subTest(f"{ref} holds the adopted tip"), self.refs_at(g, {ref: adopted}):
+                        self.assertFailsIn(rf"FAIL — {creating}, but enforcement\.god_risks_from_dec is set to {key} by commit"
+                                           rf" {adopted[:12]}, reachable from a tag or a remote-tracking ref", self.gate("push", before=zero))
+
+    def cite_agents(self, d):
+        return f"**Fixture override.** override:C-11 subject:{'d' * 40} risks: the rule of AGENTS.md {d} is set aside for this subject"
+
+    def merge_onto(self, g, onto, branch):
+        """A --no-ff merge of `branch` onto `onto`, detached: the gate's merge ref, or the merge commit it lands as."""
+        g("checkout", "-q", "--detach", onto)
+        g("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-ff", "--no-edit", branch)
+        return g("rev-parse", "HEAD")
+
+    def test_a_cited_file_is_read_where_the_row_first_appeared_or_will(self):   # round 4 M-2 (R7), round 5 H-2
+        """A row the base holds reads its cited file where it first appeared on the base's line, so a later edit of the
+        file on the working branch breaks neither the row nor a later, unrelated pull request. A row the base does not
+        hold reads it at HEAD, the merge commit in the gate: the branch editing the file after the row (m2a) and the
+        working branch editing it meanwhile (m2b) both fail on the merge ref, before the merge. A wrong digest fails."""
+        agents = self.root / "AGENTS.md"; kept = agents.read_bytes()
+        digest = hashlib.sha256(kept).hexdigest()
+        mismatch = r"names AGENTS\.md under risks: with SHA-256 {d}…, but the file's is [0-9a-f]{{16}}… at {at}"
+        def leave(g, branches=()):
+            if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+            g("checkout", "-q", "-f", "feat/god-row-fixture")
+            for b in branches: self.try_git("branch", "-q", "-D", b)
+            agents.write_bytes(kept)
+        try:
+            with self.fixture_branch() as g:   # a correct merge, then the working branch edits the file
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+                    (row,) = self.analyst_session(self.cite_agents(digest))
+                    self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md")
+                    code, out = run(self.root)
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertIn("1 GOD row(s) from", out)
+                    with self.refs_at(g, {self.WK_REF: start}):
+                        m = self.merge_onto(g, start, "feat/god-row-fixture")
+                        code, out = run(self.root, self.gate())
+                        self.assertEqual(code, 0, out[-3000:])
+                    with self.refs_at(g, {self.WK_REF: m}):
+                        code, out = run(self.root, self.gate("push", before=start))
+                        self.assertEqual(code, 0, out[-3000:])
+                        agents.write_bytes(kept + b"\ntrunk line\n"); self.commit(g, "the working branch edits AGENTS.md", "AGENTS.md")
+                        t2 = g("rev-parse", "HEAD")
+                    with self.refs_at(g, {self.WK_REF: t2}):
+                        code, out = run(self.root, self.gate("push", before=m))
+                        self.assertEqual(code, 0, out[-3000:])
+                        g("checkout", "-q", "-b", "next-fixture", t2); self.own_commit(g)
+                        self.merge_onto(g, t2, "next-fixture")   # a later, unrelated pull request
+                        code, out = run(self.root, self.gate())
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertNotIn(f"{row} carries override:", out)
+                finally:
+                    leave(g, ("next-fixture",))
+            self.tearDown(); self.setUp()
+            with self.fixture_branch() as g:   # m2a: the branch edits the cited file after the row
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); start = g("rev-parse", "HEAD")
+                    (row,) = self.analyst_session(self.cite_agents(digest))
+                    self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md")
+                    agents.write_bytes(kept + b"\nfixture line\n"); self.commit(g, "a later edit of AGENTS.md", "AGENTS.md")
+                    with self.refs_at(g, {self.WK_REF: start}):
+                        self.assertFails(rf"FAIL — {row} carries override: tokens but " + mismatch.format(d=digest[:16], at="HEAD"))
+                        self.merge_onto(g, start, "feat/god-row-fixture")
+                        self.assertFailsIn(rf"FAIL — {row} carries override: tokens but " + mismatch.format(d=digest[:16], at="HEAD"), self.gate())
+                finally:
+                    leave(g)
+            self.tearDown(); self.setUp()
+            with self.fixture_branch() as g:   # m2b: the working branch edits the cited file meanwhile
+                try:
+                    self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); b0 = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-b", "trunk-fixture", b0)
+                    agents.write_bytes(kept + b"\ntrunk line\n"); self.commit(g, "the working branch edits AGENTS.md", "AGENTS.md")
+                    b1 = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-f", "feat/god-row-fixture"); agents.write_bytes(kept)
+                    (row,) = self.analyst_session(self.cite_agents(digest))
+                    self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml")
+                    with self.refs_at(g, {self.WK_REF: b1}):
+                        code, out = run(self.root)   # the branch tip still holds the cited copy
+                        self.assertNotIn(f"{row} carries override:", out)
+                        self.merge_onto(g, b1, "feat/god-row-fixture")
+                        self.assertFailsIn(rf"FAIL — {row} carries override: tokens but " + mismatch.format(d=digest[:16], at="HEAD"), self.gate())
+                finally:
+                    leave(g, ("trunk-fixture",))
+            self.tearDown(); self.setUp()
+            with self.fixture_branch() as g:   # a wrong digest
+                (row,) = self.analyst_session(self.cite_agents("0" * 64))
+                self.set_god(num(row)); self.commit(g, "god row", *self.RECORDS, "sdd/sdd.toml", "AGENTS.md")
+                self.assertFails(rf"FAIL — {row} carries override: tokens but names AGENTS\.md under risks: with SHA-256 0000000000000000…, but the file's is {digest[:16]}… at HEAD")
+        finally:
+            agents.write_bytes(kept)
+
+    def test_retarget_old_trunk_base(self):   # round 5 H-1
+        """A pull request whose head is the working branch's tip plus the key set to 0 and a GOD row edited, merged onto an
+        old commit of the working branch's line under another name: its base would hold no key and no row, so the run
+        fails unless GITHUB_BASE_REF is the working branch the base names; into the working branch the key and the edit
+        fail as usual."""
+        dec = self.root / "sdd/records/decisions.md"
+        retarget = (r"FAIL — a pull-request run into old-fixture, but the working branch is impl/first-wave \(implementation\.branch as"
+                    r" committed at the base [0-9a-f]{12}\)")
+        with self.fixture_branch() as g:
+            try:
+                self.commit(g, "start", *self.RECORDS, "sdd/sdd.toml"); t0 = g("rev-parse", "HEAD")
+                (row,) = self.analyst_session(f"**Fixture override.** override:C-11 subject:{'d' * 40} {self.RISKS_TEXT}")
+                self.set_god(num(row)); self.commit(g, "the working branch adopts the key with a GOD row", *self.RECORDS, "sdd/sdd.toml")
+                t1 = g("rev-parse", "HEAD")
+                self.set_enforcement(god_risks_from_dec=0)
+                dec.write_text(dec.read_text(encoding="utf-8").replace("it affects SDD-GOD-02", "it affects SDD-GOD-03"), encoding="utf-8")
+                self.commit(g, "key off, GOD row edited", *self.RECORDS, "sdd/sdd.toml")
+                with self.refs_at(g, {self.WK_REF: t1, "refs/remotes/origin/old-fixture": t0}):
+                    self.merge_onto(g, t0, "feat/god-row-fixture")
+                    self.assertFailsIn(retarget, self.gate(base_ref="old-fixture"))
+                    self.merge_onto(g, t1, "feat/god-row-fixture")
+                    code, out = run(self.root, self.gate())
+                    self.assertEqual(code, 1, out[-3000:])
+                    self.assertNotRegex(out, r"FAIL — a pull-request run into")
+                    self.assertRegex(out, self.KEY0)
+                    self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
+            finally:
+                if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+                g("checkout", "-q", "-f", "feat/god-row-fixture")
+
+    def test_on_a_base_without_sdd_toml_a_change_that_sets_the_key_fails_the_gate(self):   # rounds 6-9: H-1, M-1, L-6
+        """A pull request into a branch whose tip holds no sdd/sdd.toml, the head naming that branch as the working one: the
+        working branch and the key are the change's own. With no commit between the base and HEAD setting
+        enforcement.god_risks_from_dec above 0 (the adopting pull request, the key 0 by default) every run warns; once a
+        commit in that range sets it (a change from a line that set it, or an adoption that sets it: adopt with 0 and set
+        the key in a later pull request) a gate run fails, naming the commit, and a local run warns."""
+        cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_bytes()
+        nobase = r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml"
+        keyset = (r"FAIL — the base [0-9a-f]{12} holds no readable sdd/sdd\.toml, but commit ([0-9a-f]{12}) since it sets"
+                  r" enforcement\.god_risks_from_dec = 7: the working branch old-fixture and the key, which GOD rows are judged"
+                  r" by, are this change's own here \(implementation\.branch in this change's own sdd/sdd\.toml\), so a gate run"
+                  r" cannot judge them; adopt with 0 and set the key in a later pull request")
+        adopted = (r"WARNING: the base [0-9a-f]{12} holds no readable sdd/sdd\.toml: the working branch old-fixture is taken"
+                   r" from this change's own configuration \(implementation\.branch in this change's own sdd/sdd\.toml\), and"
+                   r" no commit since the base sets enforcement\.god_risks_from_dec above 0")
+        with self.fixture_branch() as g:
+            try:
+                cfg.unlink(); self.commit(g, "a branch without sdd/sdd.toml", "sdd/sdd.toml"); b0 = g("rev-parse", "HEAD")
+                cfg.write_bytes(kept); self.set_branch("old-fixture"); self.set_enforcement(god_risks_from_dec=0)
+                self.commit(g, "the head names its target as the working branch", "sdd/sdd.toml")
+                with self.refs_at(g, {"refs/remotes/origin/old-fixture": b0}):
+                    self.merge_onto(g, b0, "feat/god-row-fixture")
+                    for env in (self.gate(base_ref="old-fixture"), {}):   # the gate's run and a local run warn alike
+                        code, out = run(self.root, env)
+                        self.assertNotRegex(out, nobase); self.assertRegex(out, adopted)
+                    g("checkout", "-q", "-f", "--detach", b0); self.own_commit(g)   # a push onto such a commit: its base holds none either
+                    code, out = run(self.root, self.gate("push", base_ref="", before=b0))
+                    self.assertNotRegex(out, nobase); self.assertRegex(out, r"WARNING: the base [0-9a-f]{12} holds no readable")
+                    g("checkout", "-q", "-f", "feat/god-row-fixture")   # a commit in the range sets the key, the next one clears it
+                    self.set_enforcement(god_risks_from_dec=7); self.commit(g, "the key set", "sdd/sdd.toml"); k = g("rev-parse", "HEAD")
+                    self.set_enforcement(god_risks_from_dec=0); self.commit(g, "the key off", "sdd/sdd.toml")
+                    self.merge_onto(g, b0, "feat/god-row-fixture")
+                    code, out = run(self.root, self.gate(base_ref="old-fixture"))
+                    self.assertEqual(code, 1, out[-3000:])
+                    m = re.search(keyset, out); self.assertIsNotNone(m, out[-3000:]); self.assertEqual(m[1], k[:12])
+                    self.assertNotRegex(out, r"holds no readable sdd/sdd\.toml, but .*owner bypass")   # round 8: no bypass advice there
+                    code, out = run(self.root)   # a local run of the same merge warns
+                    self.assertNotRegex(out, nobase); self.assertRegex(out, keyset.replace("FAIL —", "WARNING:"))
+            finally:
+                if (self.root / ".git/MERGE_HEAD").exists(): self.try_git("merge", "--abort")
+                g("checkout", "-q", "-f", "feat/god-row-fixture"); cfg.write_bytes(kept)
+
+    def test_the_gate_s_checkout_is_the_workspace_or_inside_it(self):   # round 6 L-3
+        """ROOT at GITHUB_WORKSPACE or inside it is the gate's checkout; GitHub Actions elsewhere is a local run that says so."""
+        notmerge = r"FAIL — a pull-request run \(GITHUB_EVENT_NAME=pull_request\) whose HEAD is not the gate's merge ref"
+        local = r"WARNING: GITHUB_ACTIONS is true, but this repository \(.*\) is not at or inside GITHUB_WORKSPACE"
+        elsewhere = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, elsewhere, True)
+        # The fixture clones the committed HEAD, which is a merge commit right after a branch merges its base; put a plain
+        # commit on top so HEAD is no merge ref whatever the clone's source is, and take it off afterwards.
+        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+        head = g("rev-parse", "HEAD")
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "fixture work")
+        self.addCleanup(g, "reset", "-q", "--soft", head)
+        for ws, gate_run in ((self.root, True), (self.root.parent, True), (self.root / "sdd", False), (elsewhere, False)):
+            with self.subTest(str(ws)):
+                code, out = run(self.root, {**self.gate(), "GITHUB_WORKSPACE": str(ws)})
+                if gate_run:   # HEAD is no merge ref: judged as the gate's pull-request run, it fails
+                    self.assertRegex(out, notmerge); self.assertNotRegex(out, local)
+                else:
+                    self.assertNotRegex(out, notmerge); self.assertRegex(out, local)
+
+def num(i): return int(re.search(r"(\d+)$", i).group(1))
+
 
 def job_texts(wf):
     """{job id: its text} of a workflow, from each `  <id>:` line under jobs: to the next."""
@@ -1671,7 +4343,7 @@ class ShardSplit(unittest.TestCase):
                                    if isinstance(c, type) and issubclass(c, unittest.TestCase))
         ids = lambda spec: [t.id() for t in shard(whole, spec)]
         everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
-        for slices in (["0/3", "1,2/3"], ["0/2", "1/2"]):
+        for slices in (["0,3,5/6", "1,2,4/6"], ["0/2", "1/2"]):   # the gate's halves, precheck's halves
             self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
         for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
             with self.assertRaises(ValueError, msg=bad): shard(whole, bad)

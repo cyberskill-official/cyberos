@@ -69,7 +69,10 @@ KIT_DEFAULTS = {
                     "session_row_from_prg": 0, "row_chars_from_prg": 0, "row_chars_warn": 400, "row_chars_fail": 800,
                     # readback_from_prg (DEC-191, LSN-023), 0 = off: from this row on, a resolves: of an item marked
                     # readback:<id> names its source with readback-source:screenshot|api|cli
-                    "readback_from_prg": 0},
+                    "readback_from_prg": 0,
+                    # god_risks_from_dec (constitution v0.11 C-32, REQ-GOD-12, AC-87; T-GOD02-07), 0 = off: from this
+                    # decision row on, a row with override: tokens states the risks and is never edited
+                    "god_risks_from_dec": 0},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},
@@ -77,7 +80,9 @@ KIT_DEFAULTS = {
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
     # agents: names an agent may sign a records row with; on a main-push row every name is a person of [roles] or one
     # of these, never prose ("Retracted by …", review 6078274992 L1-R)
-    "roles": {"former": [], "agents": ["Claude", "Codex", "Cursor"]},
+    # agent_account: the GitHub login agent sessions work under (constitution v0.11 C-37; T-GOD02-07), "" for none; a set
+    # one must be listed in review.approval_optional_authors
+    "roles": {"former": [], "agents": ["Claude", "Codex", "Cursor"], "agent_account": ""},
     # stored test reports (ADR-007 §8, T-EVID01-02): per-package start rows and single tasks are optional refinements
     "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
     # the installed kit release (sdd/kit.py install fetches it into .sdd/kit/): registry package, version (the OCI tag),
@@ -401,6 +406,15 @@ def check_values(cfg, missing=()):
                             "pull request (author github-actions[bot]) would merge a new sdd/kit.py with nobody approving it")
     approvers = {x.casefold() for x in rv["approvers"]}
     exempt = {x.casefold() for x in rv["approval_optional_authors"]}
+    agent = r.get("agent_account", "")   # C-37 v0.11 (DEC-342 answer 3 A; AC-87): empty, or a login exempt from approval
+    if agent and not LOGIN.fullmatch(agent): problems.append(f"roles.agent_account: {agent!r} is not a GitHub login")
+    elif agent and agent.casefold() not in exempt:
+        problems.append(f"roles.agent_account: {agent} is not in review.approval_optional_authors — list it there (C-37 v0.11) or leave agent_account empty")
+    if agent and agent.casefold() in approvers:   # the agent approves nothing (C-08, C-37 v0.11)
+        problems.append(f"roles.agent_account: {agent} is in review.approvers — an agent session's account never approves (C-37 v0.11); remove it there")
+    if agent and not approvers:   # any non-author's approval would count, the agent's own included (review round 3, L-4)
+        problems.append(f"roles.agent_account: {agent} is set but review.approvers is empty, so an approval by any account other than"
+                        " the author counts, the agent's included (C-37 v0.11); list the approvers")
     if not approvers:
         if given("review.approvers"): notes.append("review.approvers is empty: an approval by any non-author counts (list the approvers to restrict it)")
     else:
