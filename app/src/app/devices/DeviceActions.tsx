@@ -30,6 +30,15 @@ export function codeShown(x: { code: string | null; deadline: number; now: numbe
   return x.pairedGrew || (x.confirmed && x.serverOpen === false) ? "used" : "code";
 }
 
+/** The count of paired devices that a code compares with (R2-L4): the count of the first page read after the issue. The page
+ *  that is on the screen at the click can be old (another tab paired a device since), so its count is not the base: with it, a new
+ *  code showed "used" at once. `issuedRead`: the id of the page read at the click; `base`: undefined until a later read arrives;
+ *  null when that read failed. */
+export function codeBase(c: { issuedRead: string | null; base: number | null | undefined }, page: { readId: string | null; paired: number | null }): number | null | undefined {
+  if (c.base !== undefined) return c.base;
+  return page.readId !== c.issuedRead ? page.paired : undefined;
+}
+
 /** Reads the page again when the person comes back to it (UI-6): the tab becomes visible, or the window gets focus (back from the
  *  terminal that ran the pairing command). At most one read in `minGapMs`. Returns the stop function. */
 export function refreshOnReturn(o: { doc: { visibilityState: string; addEventListener(t: "visibilitychange", f: () => void): void; removeEventListener(t: "visibilitychange", f: () => void): void };
@@ -47,14 +56,16 @@ export function RefreshOnReturn() {
   return null;
 }
 
-/** `paired`: the count of the person's paired devices that the page read; null when that read failed. */
-export function PairingCode({ primary = false, open = null, paired = null }: { primary?: boolean; open?: boolean | null; paired?: number | null }) {
+/** `paired`: the count of the person's paired devices that the page read; null when that read failed. `readId`: a new value for
+ *  each page read, so the part knows which read came after the issue (R2-L4). */
+export function PairingCode({ primary = false, open = null, paired = null, readId = null }: { primary?: boolean; open?: boolean | null; paired?: number | null; readId?: string | null }) {
   const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
   // the code is shown once and never read again; only the client clock and the page's open-code fact hide it (UI-6)
-  const [code, setCode] = useState<{ code: string; deadline: number; paired: number | null } | null>(null);
+  const [code, setCode] = useState<{ code: string; deadline: number; issuedRead: string | null; base: number | null | undefined } | null>(null);
   const [confirmed, setConfirmed] = useState(false); const [now, setNow] = useState(0);
   if (code && open === true && !confirmed) setConfirmed(true);
-  const pairedGrew = code !== null && code.paired !== null && paired !== null && paired > code.paired;
+  if (code && code.base === undefined) { const base = codeBase(code, { readId, paired }); if (base !== undefined) setCode({ ...code, base }); }
+  const pairedGrew = code !== null && typeof code.base === "number" && paired !== null && paired > code.base;
   const shown = codeShown({ code: code?.code ?? null, deadline: code?.deadline ?? 0, now, serverOpen: open, confirmed, pairedGrew });
   // back to the page (a timer can run late while the computer sleeps): read the clock again, so an expired code is hidden (L-c)
   useEffect(() => refreshOnReturn({ doc: document, win: window, refresh: () => setNow(Date.now()), minGapMs: 0 }), []);
@@ -69,7 +80,7 @@ export function PairingCode({ primary = false, open = null, paired = null }: { p
     const sentAt = Date.now();
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() });
     if (r.ok) {
-      setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600), paired }); setConfirmed(false); setNow(sentAt);
+      setCode({ code: r.data.code as string, deadline: codeDeadline(sentAt, Number(r.data.expires_in_seconds) || 600), issuedRead: readId, base: undefined }); setConfirmed(false); setNow(sentAt);
       s.say("Pairing code issued, valid for 10 minutes.", { refresh: true });
     } else s.fail(refusal(r, "No code: "));
     setBusy(false);
