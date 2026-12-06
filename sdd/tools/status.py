@@ -70,6 +70,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
 import sdd_config  # sdd/sdd.toml (KIT-01): project values required, kit layout defaults only
+import records_grammar  # the row tokens every records tool reads (REC-AUDIT-005 class 5)
 import archive_evidence  # stored test reports and their manifest (T-EVID01-02)
 
 ROOT = sdd_config.ROOT
@@ -193,12 +194,27 @@ def rows(path, prefix, cells_expected):
 if "--fetch" in ARGS: git("fetch", "-q", "origin")
 NOW = datetime.datetime.now(datetime.timezone.utc)
 
-# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
-# gate sets it), else the remote base branch of a pull-request run, else HEAD. review_evidence.kit_state decides it for
-# every check; any doubt is on. While off, --check says "kit off since <commit>" and passes without checking; a run
-# without --check, which a person starts, still reports everything.
+# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. kit_ref()
+# picks the ref. SDD_KIT_REF comes first, and the gate sets it. Next comes the remote base branch of a pull-request run.
+# Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
+# not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
+# is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). When the ref does not resolve,
+# a local run reads HEAD. A local run prints the ref that it read on one line.
+# review_evidence.kit_state makes the decision for every check. When there is any doubt, the kit is on. While the kit
+# is off, --check says "kit off since <commit>" and passes without checking. A run without --check still reports
+# everything, because a person starts it.
 import review_evidence
-KIT_REF = os.environ.get("SDD_KIT_REF") or (f"origin/{os.environ['GITHUB_BASE_REF']}" if os.environ.get("GITHUB_BASE_REF") else "HEAD")
+def kit_ref():
+    if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
+    if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
+    branch = CFG["implementation"]["branch"]
+    if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None   # a push run checks what it pushed
+    if not branch: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
+    remote = f"refs/remotes/origin/{branch}"
+    if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
+    return "HEAD", f"kit state read at HEAD: {remote} does not resolve here (run git fetch origin {branch} to read the base branch as the gate does)"
+KIT_REF, kit_ref_note = kit_ref()
+if kit_ref_note: print(kit_ref_note)
 KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
 for n_ in kit_notes: print(n_)
 if KIT_OFF_SINCE:
@@ -336,19 +352,21 @@ if MANIFEST.is_file() or carried:
 h("Gate verdicts")
 verdicts = []
 for i, c, line in decs:
-    m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})", line)
+    m = records_grammar.GATE_VERDICT.search(line)   # one pattern with sdd_docs.py
     if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16], line)); continue
     m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)   # em dash or hyphen (CO-01)
     if m:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))
 if not verdicts: print("none recorded")
+# the Gate 1 verdict words that approve, declared in records_grammar.py: an exact word, never a prefix ("approval" approves nothing)
+GATE1_APPROVED = records_grammar.GATE1_APPROVED
 for i, g, v, sha, t, _ in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t})")
-approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v.startswith("appr") and sha != "?"]
+approved = [sha for i, g, v, sha, t, _ in verdicts if g == "1" and v in GATE1_APPROVED and sha != "?"]
 authorized = {}  # package id -> source
 for i, g, v, sha, t, line in verdicts:
     m = re.search(r"scope:([A-Za-z0-9,_-]+)", line)
-    if m and g == "1" and v.startswith("appr"):
+    if m and g == "1" and v in GATE1_APPROVED:
         for p in m.group(1).split(","): authorized.setdefault(p.strip(), i)
 
 # 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
@@ -439,7 +457,7 @@ else: warn("sdd/tasks/tasks.md missing — no task board")
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
 h("Open items (pending: not yet resolves:)")
 state, opened, ever_resolved = {}, {}, set()
-TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+TOKEN = records_grammar.OPEN_ITEM_TOKEN   # the open-item grammar of records_grammar.py, shared with the other records tools
 # REC-AUDIT-005 tools-ci-1#3: both logs replayed in row-time order (an unreadable time last, as NOW; ties keep decisions
 # then progress, file order), the one order the open-items list, the standing-register check and 9e all read
 IN_TIME = [r for *_, r in sorted(((when(c[1]) or NOW), n_, (i, c, line)) for n_, (i, c, line) in enumerate(decs + prg))]
@@ -540,7 +558,7 @@ STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up n
 for i, c, line in prg:
     if carry(c): continue   # records_archive.py's carry row: its notes list open ids, not prose (DEC-155 (a))
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
-    opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
+    opens = any(m.group(1) == "pending" for m in TOKEN.finditer(line))   # section 8's grammar: "no-pending:x" opens nothing
     strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
     if strong or (caveat and not opens and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
@@ -951,7 +969,7 @@ for i, c, line in prg:
     if not m: continue
     tid = m.group(1)
     if num(i) >= ENFORCE_PRG and not TASK_STATUS.match(c[3]):
-        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (AGENTS.md)")
+        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (the status values of {CFG['paths']['tasks']})")
     if c[3].startswith("reported complete"): complete_tasks[tid] = i
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):
@@ -1008,7 +1026,7 @@ for i, c, line in prg:
         (fail if over == "fail" else warn)(f"{i} is {len(line)} characters, over enforcement.row_chars_{over} {ROW_FAIL if over == 'fail' else ROW_WARN}"
                                            " — keep the row to what the next session needs; detail goes in the delivery or annex it cites (DEC-155)")
     if num(i) < ENFORCE_PRG: continue
-    opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
+    opens = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "pending"]   # the grammar of section 8
     if opens and mark(c) != "start" and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
         warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
     if len(line) > LONG_ROW and not rule_c and not is_carry: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
@@ -1019,7 +1037,8 @@ for i, _, line in IN_TIME:
     if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
         open_debt = sorted(k for k, v in debt.items() if v)
         if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first")   # REC-AUDIT-002 F-07
-    for m in re.finditer(r"(pending|resolves):(spec-debt-[A-Za-z0-9_.-]+)", line): debt[m.group(2)] = m.group(1) == "pending"
+    for m in TOKEN.finditer(line):   # the open-item grammar of section 8, so "pending:spec-debt-X." opens spec-debt-X
+        if m.group(2).startswith("spec-debt-"): debt[m.group(2)] = m.group(1) == "pending"
 
 # 9f. generated status blocks in the entry documents
 for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
@@ -1083,7 +1102,7 @@ for pk, _, tasks in packages:
     for tid, _, _ in tasks if starts else []: ev_from[tid] = min(starts)
 for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_prg"]), EVID["tasks_from_prg"])
 # a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: head = name
-# "yes", 0 failed, success True; staging: 0 failed), if that commit is in the history of the checked commit (HEAD; a
+# "yes", 0 failed, success True; staging: 0 failed and more than 0 tests), if that commit is in the history of the checked commit (HEAD; a
 # pull-request run is named after GitHub's test-merge commit, which is never in a later HEAD's history, so a row citing
 # it would pass once at most and then fail for good; the rule reads history, not refs, so it gives the same answer in
 # any full-history clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
@@ -1094,7 +1113,7 @@ if ev_manifest is not None and ev_manifest.is_file():
         for _, c_ in rows_:
             u = [archive_evidence.unquote(x) for x in c_]
             if kind == "ci" and len(u) >= 10 and u[1] == "yes" and u[8] == "0" and u[9] == "True": usable.add(u[5])
-            if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
+            if kind == "staging" and len(u) >= 7 and u[6] == "0" and u[4].isdigit() and int(u[4]) > 0: usable.add(u[3])   # a run of no test passes nothing (REC-AUDIT-005 class 5)
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
 # `merge-base --is-ancestor` answered from one `rev-list --parents --all HEAD`: a report commit in that graph has every

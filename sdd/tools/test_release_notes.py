@@ -192,6 +192,39 @@ class ReleaseNotes(unittest.TestCase):
             for t in tags: self.git("tag", "-d", t)
             self.git("reset", "-q", "--hard", self.end)
 
+    def test_closed_items_use_the_status_tools_one_grammar(self):   # REC-AUDIT-005 class 5: one open-item grammar
+        import re, records_archive, records_grammar
+        tools = Path(__file__).resolve().parent
+        self.assertIs(records_archive.TOKEN, records_grammar.OPEN_ITEM_TOKEN)
+        self.assertIn("TOKEN = records_grammar.OPEN_ITEM_TOKEN", (tools / "status.py").read_text(encoding="utf-8"))   # status.py runs its check on import
+        self.assertNotRegex((tools / "release_notes.py").read_text(encoding="utf-8"), r're\.\w+\(r"resolves:')   # no grammar of its own
+        with open(self.root / "sdd/records/progress.md", "a") as f:
+            f.write("| PRG-005 | 2026-10-03 10:00 +07 | Grammar row | reported complete | x | xresolves:fx-a no-resolves:fx-b "
+                    "resolves:fx-c. resolves:fx-d_ resolves:v1.2.x |\n")
+        self.commit("records: grammar row")
+        try:
+            got = self.facts(f"{self.end}..{self.head()}")["closed"]
+            # a token glued to a word or a hyphen closes nothing; a trailing dot ends the id; underscores and dotted ids stay
+            self.assertEqual(got, ["fx-c", "fx-d_", "v1.2.x"])
+            line = "xresolves:fx-a no-resolves:fx-b resolves:fx-c. resolves:fx-d_ resolves:v1.2.x"
+            self.assertEqual([m.group(2) for m in records_grammar.OPEN_ITEM_TOKEN.finditer(line) if m.group(1) == "resolves"], got)
+        finally:
+            self.git("reset", "-q", "--hard", self.end)
+
+    def test_gate_rows_use_one_declared_grammar(self):   # REC-AUDIT-006 review round 2 L2-2
+        import records_grammar
+        tools = Path(__file__).resolve().parent
+        self.assertEqual(records_grammar.GATE1_APPROVED, ("approve", "approved"))
+        for name in ("status.py", "sdd_docs.py", "release_notes.py"):   # status.py runs its check on import, so read the text
+            text = (tools / name).read_text(encoding="utf-8")
+            self.assertIn("records_grammar.GATE_VERDICT.search(", text, name)
+            self.assertNotIn(r"verdict:\w+\s+subject:", text, name)   # no private copy of the whole row grammar
+        m = records_grammar.GATE_VERDICT.search("x gate:1 verdict:approve subject:abcdef1 scope:SDD-A,SDD-B y")
+        self.assertEqual(m.groups(), ("1", "approve", "abcdef1", "SDD-A,SDD-B"))
+        self.assertEqual(records_grammar.GATE_VERDICT.search("gate:2 verdict:reject subject:" + "a" * 40).groups(), ("2", "reject", "a" * 40, None))
+        self.assertIsNone(records_grammar.GATE_VERDICT.search("gate:3 verdict:approve subject:abcdef1"))
+        self.assertIsNone(records_grammar.GATE_VERDICT.search("GATE 1 - APPROVED"))
+
     def test_empty_range(self):
         f = self.facts(f"{self.end}..{self.end}")
         self.assertEqual((f["bound"], f["unbound"], f["decisions"], f["migrations"], f["closed"]), ({}, [], [], [], []))
