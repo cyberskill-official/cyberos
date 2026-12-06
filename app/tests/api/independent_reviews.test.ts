@@ -189,6 +189,19 @@ describe("a bound report survives a reload (L-9)", () => {
     const r = await postRevision(f, body(f.rev.sha, again.body.upload_id as string, { identity: "Reload Reviewer" }));
     expect([r.status, r.body.status, r.body.report_sha256]).toEqual([201, "recorded", createHash("sha256").update(bytes).digest("hex")]);
   });
+  it("another member's bound file gives no upload id: the form refuses it and asks for a new file (REQ-TEAM-05, review round 3 M-2)", async () => {
+    const B = await person(); const f = await fixture(A.id, [B.id]);
+    as(B.id);
+    const bytes = new TextEncoder().encode("synthetic report bound by another member\n");
+    const first = await stageBytes(f.project, bytes);
+    state.blobs.set(`evidence/${first.body.storage_path}`, bytes); state.blobTypes.set(`evidence/${first.body.storage_path}`, "text/plain");
+    expect((await res(bindPost(req("POST", { requestId: rid() }), ctx({ uploadId: first.body.upload_id })))).status).toBe(200);
+    as(A.id);
+    const mine = await stageBytes(f.project, bytes);
+    expect([mine.status, mine.body.status, mine.body.upload_id]).toEqual([200, "already_bound", null]);
+    as(B.id);   // the member who bound it gets their own upload back
+    expect((await stageBytes(f.project, bytes)).body.upload_id).toBe(first.body.upload_id);
+  });
   it("with no bound upload the form still asks for one: a staged but unbound file is staged again with a new upload", async () => {
     as(A.id); const f = await fixture(A.id);
     const bytes = new TextEncoder().encode("synthetic review report never bound\n");
@@ -203,5 +216,6 @@ describe("a bound report survives a reload (L-9)", () => {
     const src = readFileSync(join(__dirname, "..", "..", "src", "ui", "IndependentReviewForm.tsx"), "utf8");
     expect(src).toMatch(/if \(typeof s\.data\.upload_id === "string"\) \{\s*setReport\(\{ state: "bound", uploadId: s\.data\.upload_id, sha256, size: file\.size \}\);/);
     expect(src).toMatch(/disabled=\{busy \|\| report\.state !== "bound" \|\| !identity\.trim\(\) \|\| !examined\.trim\(\)\}/);
+    expect(src).toContain("this exact file is already in the project, and you did not upload it. Attach the report as a new file");
   });
 });

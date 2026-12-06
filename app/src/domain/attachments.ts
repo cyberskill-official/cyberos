@@ -28,11 +28,12 @@ export function parseStage(b: Record<string, unknown>) {
   return { sha256: requireSha256(b.sha256), size, mime: b.mime.trim().toLowerCase(), requestId: requireUuid(b.requestId, "requestId") };
 }
 
-/** The upload that bound these bytes to the project, read back so a form can name the report it already bound before a reload
- *  (REC-AUDIT-006 L-9, option A). Null when the binding came from no upload (a restore or seed load). */
-async function boundUpload(db: SupabaseClient, projectId: string, sha256: string): Promise<string | null> {
+/** The person's own upload that bound these bytes to the project, read back so a form can name the report that the person bound
+ *  before a reload (REC-AUDIT-006 L-9, option A; DEC-417). Only the actor's own upload counts. Null when another member's upload or
+ *  no upload (a restore or seed load) bound them: then the form refuses the file and asks for a new one (REQ-TEAM-05). */
+async function boundUpload(db: SupabaseClient, projectId: string, sha256: string, actorId: string): Promise<string | null> {
   const { data, error } = await db.from("object_uploads").select("id").eq("project_id", projectId).eq("sha256", sha256).eq("status", "bound")
-    .order("bound_at", { ascending: false }).limit(1);
+    .eq("created_by", actorId).order("bound_at", { ascending: false }).limit(1);
   if (error) throw fromPostgres(error);
   return ((data ?? [])[0]?.id as string | undefined) ?? null;
 }
@@ -40,7 +41,7 @@ async function boundUpload(db: SupabaseClient, projectId: string, sha256: string
 /** Stage an upload intent and issue the signed upload URL for it (nothing is bound or eligible yet). */
 export async function stageAttachment(db: SupabaseClient, a: { projectId: string; sha256: string; size: number; mime: string; actorId: string; requestId: string }) {
   const s = await call<Staged>(db, "stage_attachment", { p_project: a.projectId, p_sha256: a.sha256, p_size: a.size, p_mime: a.mime, p_actor: a.actorId, p_request_id: a.requestId });
-  if (s.status === "already_bound") return { ...s, upload_id: await boundUpload(db, a.projectId, a.sha256) };
+  if (s.status === "already_bound") return { ...s, upload_id: await boundUpload(db, a.projectId, a.sha256, a.actorId) };
   // upsert false stated (agent review 6130228167 medium 3): the token outlives the intent, so it must never replace bound bytes.
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUploadUrl(s.storage_path, { upsert: false });
   if (error || !data) throw new DomainError("UNPROCESSABLE", `could not issue an upload URL: ${error?.message ?? "unknown"}`);
