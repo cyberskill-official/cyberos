@@ -46,7 +46,7 @@ Not changed: the constitution, the architecture, the baselines, every ADR other 
 | R14 candidate numbers | TOOL-10 | REQ-VER-04, AC-102 | T-STATE02-07 | none |
 | R15 fail-open reads | L-11 | REQ-UI-03 (8), AC-104 | T-STATE02-03 (a test only) | none |
 
-SDD-CH-01: T-CH01-01's list and code; SDD-AGT-01: T-AGT01-01's agent-account refusal of functions that gain `p_channel` names the three new S functions when T-GOD02-09 merged first, so the Gate 1 scope names SDD-CH-01 too.
+SDD-CH-01: T-CH01-01's list of functions that gain `p_channel` names the three new S functions when T-GOD02-09 merged first, and `grant_god`, `revoke_god` and those three refuse with `god:session_only`. SDD-AGT-01: T-AGT01-01 adds the agent-account refusal of the three new functions when it merges after T-GOD02-09. The Gate 1 scope therefore names SDD-CH-01 and SDD-AGT-01 too.
 
 The in-flight batch: T-GOD02-04c and T-GOD02-05 do not change. T-GOD02-08 gains one dependency, T-GOD02-09, so its audit runs after T-GOD02-09 and covers its writers. If T-GOD02-08's audit runs before this Gate 1, it must run again over T-GOD02-09. T-GOD02-09 carries its own guide lines, so T-GOD02-08's guide part does not change.
 
