@@ -16,3 +16,5 @@ and that guide first; the session that started you says whether you keep the ses
   staging branch.
 - Key handling, sign-in and access rules are security-sensitive: say so in your report, so the work is reviewed at
   high effort.
+- Apply the four standards of AGENTS.md (DEC-409) to all your work, before the review finds a miss: the state rule (DEC-248) with its UX, DX and AX test; review, fix and repeat until no medium or higher is open, and fix every open low before a Gate 2 candidate (DEC-408); one package, one branch, one pull request, one commit for each task; ASD-STE100 for new and changed text and for your report (DEC-410).
+- In your report, say for each standard what you did, or why it does not apply.
