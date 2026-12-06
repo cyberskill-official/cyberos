@@ -216,3 +216,34 @@ describe("a save serializes with an admission end and a withdrawal (review H1)",
   });
 });
 
+
+// REC-AUDIT-006 DB1-5 (0162): member_keys_allowed reads the latest decision by decided_at. With the default now(), a transaction
+// that started first and then waited for the profile lock recorded the older time, so the later commit lost. PGlite runs one
+// connection, so the race runs only on a hosted database; here the insert time is pinned against the transaction's start.
+describe("a member-key decision carries the time of its insert (REC-AUDIT-006 DB1-5)", () => {
+  it("a trigger sets decided_at for the two member-key methods only; the other methods keep the default now()", async () => {
+    const t = (await db.query<{ d: string }>(`select pg_get_triggerdef(oid) d from pg_trigger where tgname = 'installation_decisions_member_keys_time'`)).rows[0].d;
+    expect(t).toMatch(/BEFORE INSERT ON public\.installation_decisions FOR EACH ROW WHEN \(\(new\.method = ANY \(ARRAY\['member-keys-allowed'::text, 'member-keys-withdrawn'::text\]\)\)\)/);
+    const d = (await db.query<{ d: string }>(`select pg_get_expr(adbin, adrelid) d from pg_attrdef a join pg_attribute t on t.attrelid = a.adrelid and t.attnum = a.adnum
+      where a.adrelid = 'installation_decisions'::regclass and t.attname = 'decided_at'`)).rows[0].d;
+    expect(d).toBe("now()");
+  });
+  it("a transaction that waited records a time after its wait, and the latest decision is the one member_keys_allowed reads", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await cloud();
+      const sha = (await db.query<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`)).rows[0].s;
+      const start = (await db.query<{ t: string }>(`select now() as t`)).rows[0].t;
+      await db.query(`select pg_sleep(0.2)`);   // stands for the wait on the profile lock
+      const allow = await db.query<{ r: { status: string; decision_id: string } }>(`select set_member_keys($1, true, $2, $3, $4) as r`, [p, sha, U.stephen, randomUUID()]);
+      expect(allow.rows[0].r.status).toBe("allowed");
+      const withdraw = await db.query<{ r: { status: string; decision_id: string } }>(`select set_member_keys($1, false, null, $2, $3) as r`, [p, U.stephen, randomUUID()]);
+      expect(withdraw.rows[0].r.status).toBe("withdrawn");
+      const at = (await db.query<{ id: string; ms: number }>(`select id, extract(epoch from (decided_at - $2::timestamptz)) * 1000 as ms from installation_decisions
+        where profile_id = $1 order by decided_at, id`, [p, start])).rows;
+      expect(at.map((x) => x.id)).toEqual([allow.rows[0].r.decision_id, withdraw.rows[0].r.decision_id]);
+      expect(Number(at[0].ms)).toBeGreaterThanOrEqual(200);   // with now() it was 0: the transaction's start
+      expect(Number(at[1].ms)).toBeGreaterThan(Number(at[0].ms));
+      expect((await db.query<{ a: boolean }>(`select member_keys_allowed($1) as a`, [p])).rows[0].a).toBe(false);
+    });
+  });
+});

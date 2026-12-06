@@ -166,6 +166,9 @@ describe("lease, failure and REQ-AI-13", () => {
     await q(`update profiles set enabled = false where id = $1`, [cloudProfile]);
     expect(await rpc("cloud_claim", [r.job_id])).toEqual({ status: "none", job_id: r.job_id });
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable" });
+    // REC-AUDIT-006 DB1-7 (0162): expire_jobs ends it with an end time, as every other path that ends a job refused
+    const ended = await job(r.job_id); expect(ended.completed_at).not.toBeNull();
+    expect(Math.abs(Date.parse(ended.completed_at) - Date.now())).toBeLessThan(60_000);
     await q(`update profiles set enabled = true where id = $1`, [cloudProfile]);
     await q(`select set_config('sdd.profile_enable', '', false)`);
   });
