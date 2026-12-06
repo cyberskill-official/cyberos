@@ -153,3 +153,28 @@ export type AdmissionEndResult =
   | { status: "refused"; reason: AdmissionEndRefusal };
 export const endAdmission = (db: SupabaseClient, a: { userId: string; reason: unknown; actorId: string; requestId: string }) =>
   call<AdmissionEndResult>(db, "end_admission", { p_user: a.userId, p_reason: requireText(a.reason, "reason", 1000), p_actor: a.actorId, p_request_id: a.requestId });
+
+// ---------- an ended admission (REC-AUDIT-006 DB1-9, option A) ----------
+
+/** A person who is not admitted is in one of two states (DEC-248 clause 1): waiting (never admitted), or ended (S ended the
+ *  admission and nobody admitted the person again). admitted_at is null in both states, so the admission-ended decision tells them
+ *  apart. A new admission sets admitted_at, so the person is no longer listed as not admitted at all. */
+export type AdmissionEnd = { subject_user: string | null; email: string; decided_at: string };
+/** The time of the latest admission end of each person, by user id or by email. */
+export function admissionEnds(rows: readonly AdmissionEnd[], key: "subject_user" | "email"): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const r of rows) {
+    const k = r[key]; const at = new Date(r.decided_at).toISOString();
+    if (k && (!m.has(k) || at > m.get(k)!)) m.set(k, at);
+  }
+  return m;
+}
+/** Reads the admission-ended decisions, of one person when `subjectUser` is given. Null when the read failed: then no person is
+ *  said to be ended, and the screen shows the waiting state as before. */
+export async function readAdmissionEnds(db: SupabaseClient, subjectUser?: string): Promise<AdmissionEnd[] | null> {
+  let q = db.from("installation_decisions").select("subject_user, email, decided_at").eq("method", "admission-ended");
+  if (subjectUser) q = q.eq("subject_user", subjectUser);
+  const { data, error } = await q;
+  if (error) { console.error("admission ends: read failed:", error.message); return null; }
+  return (data ?? []) as AdmissionEnd[];
+}

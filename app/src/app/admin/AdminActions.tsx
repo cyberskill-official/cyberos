@@ -18,12 +18,13 @@ const useAdminAction = () => useAction({ lead: "Not done: " });
 
 /** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
  *  refreshed page, so the result is announced, and focused, outside the rows. */
-export function AdmissionList({ pending, primary = false }: { pending: Array<{ user_id: string; email: string; signedIn: string }>; primary?: boolean }) {
+/** `ended`: when S ended this person's admission (DB1-9); absent for a person who was never admitted. Both can be admitted. */
+export function AdmissionList({ pending, primary = false }: { pending: Array<{ user_id: string; email: string; signedIn: string; ended?: string }>; primary?: boolean }) {
   const { run, region, busy } = useAdminAction();
   return (
     <div>
-      <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
-        <button aria-label={`Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit this person</button></li>)}</ul>
+      <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>{u.ended ? `admission ended ${u.ended}` : `signed in ${u.signedIn}`}</small>{" "}
+        <button aria-label={u.ended ? `Admit ${u.email} again` : `Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>{u.ended ? "Admit this person again" : "Admit this person"}</button></li>)}</ul>
       {region}
     </div>
   );
