@@ -1489,6 +1489,23 @@ class Precheck(unittest.TestCase):
             r = self.run_pre("--skip-app", "--allow-partial", SEMGREP="no-such-semgrep-xyz", GITLEAKS=leaks_ok)
             self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn("semgrep: no, gitleaks: yes", r.stdout)
 
+    def test_skip_app_is_a_partial_pass_and_an_empty_base_is_named(self):   # REC-AUDIT-005 tools-ci-2#0 and class 5
+        pre = self.PRE.read_text(encoding="utf-8")
+        tail = pre[pre.index('if [ "$SKIP_APP" != yes ]; then'):]   # the verdict block alone: the whole run is the rehearsal
+        def verdict(skip_app, skipped=""):
+            script = f'step() {{ echo "STEP $1"; }}\nSKIP_APP={skip_app}\nskipped=({skipped})\ncd() {{ return 0; }}\nenv() {{ return 0; }}\n' + tail
+            return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60).stdout
+        out = verdict("yes")
+        self.assertIn("precheck passed (partial: app typecheck and tests (--skip-app) not run here) - this is not a full rehearsal of the gate.", out)
+        self.assertNotIn("should pass on GitHub too", out); self.assertNotIn("the gate will run", out)
+        out = verdict("yes", '"semgrep"')
+        self.assertIn("partial: semgrep,app typecheck and tests (--skip-app) not run here", out)
+        out = verdict("no")   # the app step stubbed out: nothing skipped is the full pass
+        self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed — the sdd gate should pass on GitHub too.", out)
+        # governed paths: an empty base is a notice, never a silent narrowing, and the run still goes on
+        self.assertIn('if [ -z "$base" ]; then echo "notice: no merge base with origin/$working: checking every file of HEAD', pre)
+        self.assertLess(pre.index('if [ -z "$base" ]'), pre.index('python3 sdd/tools/governed_paths.py --base "$base"'))
+
     def pins(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
