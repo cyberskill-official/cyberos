@@ -194,13 +194,15 @@ def rows(path, prefix, cells_expected):
 if "--fetch" in ARGS: git("fetch", "-q", "origin")
 NOW = datetime.datetime.now(datetime.timezone.utc)
 
-# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04), read as committed on the base branch: SDD_KIT_REF (the
-# gate sets it), else the remote base branch of a pull-request run, else HEAD in CI (a push run checks what it pushed).
-# A local run (GITHUB_ACTIONS is not "true") reads origin/<implementation.branch> when that ref resolves, as the gate
-# would, so an off line committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2); else HEAD.
-# A local run prints the ref it read on one line.
-# review_evidence.kit_state decides it for every check; any doubt is on. While off, --check says "kit off since
-# <commit>" and passes without checking; a run without --check, which a person starts, still reports everything.
+# The kit's off setting (plan §23, REQ-KITOFF-02, REQ-KITOFF-04) is read as committed on the base branch. kit_ref()
+# picks the ref. SDD_KIT_REF comes first, and the gate sets it. Next comes the remote base branch of a pull-request run.
+# Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
+# not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
+# is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). When the ref does not resolve,
+# a local run reads HEAD. A local run prints the ref that it read on one line.
+# review_evidence.kit_state makes the decision for every check. When there is any doubt, the kit is on. While the kit
+# is off, --check says "kit off since <commit>" and passes without checking. A run without --check still reports
+# everything, because a person starts it.
 import review_evidence
 def kit_ref():
     if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
