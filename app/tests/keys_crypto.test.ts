@@ -51,7 +51,7 @@ describe("the key-encryption keys are optional server-only configuration (REQ-KE
     expect(await decryptForSend(db, randomUUID(), null)).toEqual({ ok: false, code: "key_unavailable" });
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["is_org_admin"]);
     // removeKey takes no key-encryption key: a removal decrypts nothing (tests/provider_keys.test.ts)
-    expect(removeKey.length).toBe(1);
+    expect(removeKey.length).toBe(2);   // (db, a): no third parameter
   });
   it("reads every configured version and the current one", () => {
     const k = providerKeyEncryptionKeys({ PROVIDER_KEY_ENCRYPTION_KEY_V1: b64(KEK1), PROVIDER_KEY_ENCRYPTION_KEY_V2: b64(KEK2), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "2" })!;
