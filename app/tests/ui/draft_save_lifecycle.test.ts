@@ -86,6 +86,6 @@ describe("Re-apply mine is off while a save is in flight", () => {
   it("the draft editor and Discovery pass their in-flight state to it", () => {
     expect(src).toMatch(/<ConflictState conflict=\{conflict\} busy=\{saving\}/);
     const discovery = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "Discovery.tsx"), "utf8");
-    expect(discovery).toMatch(/<ConflictState conflict=\{conflict\} busy=\{applying\}/);
+    expect(discovery).toMatch(/<ConflictState conflict=\{conflict\} busy=\{busy \|\| applying\}/);   // also while the area is busy (REC-AUDIT-006 UI-1)
   });
 });

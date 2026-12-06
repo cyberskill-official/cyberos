@@ -114,6 +114,15 @@ describe("the record's checks (AC-TEAM-01)", () => {
       await expect(record({ subject: solo.rev.id, sha: solo.rev.sha, upload: up, actor: A.id })).rejects.toThrow(/\[team:independent_review_incomplete\]/);
     expect(await count()).toBe(0);
   });
+  // REC-AUDIT-006 round 4 L-a (0155): the write check matches the form's read-back (DEC-248 clause 3). Only the actor's own upload
+  // counts. The other person stands for another member or a former member. Their upload is bound with a live binding.
+  it("a direct call with another person's bound upload of the project is refused independent_review_incomplete", async () => {
+    const other = await person();
+    const theirs = await upload(solo.project, other.id);
+    await expect(record({ subject: solo.rev.id, sha: solo.rev.sha, upload: theirs, actor: A.id })).rejects.toThrow(/^ERR_UNPROCESSABLE: \[team:independent_review_incomplete\] /);
+    await expect(record({ kind: "delivery", subject: solo.sub.id, sha: solo.sub.sha, upload: theirs, actor: A.id })).rejects.toThrow(/\[team:independent_review_incomplete\]/);
+    expect(await count()).toBe(0);
+  });
   it("an identity holding the approver's email or account id, or their display name as whole words, in any case, names the actor", async () => {
     for (const identity of [`reviewed via ${A.email.toUpperCase()}`, `agent of ${A.id.toUpperCase()}`, "ANN LEE's agent", "ann-lee (bot)", "by Ann  Lee"])
       await expect(record({ subject: solo.rev.id, sha: solo.rev.sha, identity, upload: report, actor: A.id }), identity)

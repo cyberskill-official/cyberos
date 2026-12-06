@@ -2,11 +2,12 @@
 // list whatever the server answered (REQ-J02-03 and AC-05: the shown selected context must be what is sent; REQ-J02-04).
 // Every call now goes through the guarded api() helper, failures are shown, and a removal changes the list only when the server
 // removed the selection.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement, type ReactNode } from "react";
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));   // the section uses the shared action hook (REC-AUDIT-006 UI-1)
 import { ContextAndRequest, removeSelection, type ContextSelection } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { api } from "@/ui/api";
 import { applyRemoval } from "@/ui/outcomes";

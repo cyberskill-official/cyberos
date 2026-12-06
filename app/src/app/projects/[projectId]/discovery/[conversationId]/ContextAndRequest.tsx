@@ -8,14 +8,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
-import { focusLost, useActionStatus } from "@/ui/announce";
-import { aiRefusalText, applyRemoval, composeOutcome, refusalPausedReason, type Resp } from "@/ui/outcomes";
+import { focusLost, useAction } from "@/ui/announce";
+import { aiRefusalText, applyRemoval, composeOutcome, inferenceSettled, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { sha } from "@/ui/Shell";
 
 const rid = () => crypto.randomUUID();
-// Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
-const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
+// Every call goes through api(), which never rejects: no answer is a result with status 0 (REC-AUDIT-004 F-061, REC-AUDIT-005 H12).
+const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method);
 
 const FINAL: readonly JobView["state"][] = ["completed", "failed", "expired", "cancelled", "refused"];
 /** The job state to show after a read (L-10): a non-final state of the same job never replaces a final one — a poll sent before the
@@ -58,8 +58,10 @@ export async function pollJob(jobId: string, d: { call: (url: string) => Promise
  *  with the Cancel button already gone, so focus lands on the message, not on the body when the next poll would remove the button.
  *  When the cancel succeeded but the re-read failed, the cancel response itself is applied (asCancelled, L-9). */
 export async function cancelRequest(jobId: string, d: { call: (url: string, body?: unknown) => Promise<Resp>; setJob: SetJob;
-  say: (m: ReactNode) => void; fail: (m: ReactNode) => void }) {
-  const r = await d.call(`/api/v1/inference/jobs/${jobId}/cancel`, { requestId: rid() });
+  say: (m: ReactNode) => void; fail: (m: ReactNode) => void;
+  /** Sends the cancel; the screen passes the action hook's send, so a retry of the same cancel keeps its request id (UI-1). */
+  cancel?: (jobId: string) => Promise<Resp> }) {
+  const r = await (d.cancel ? d.cancel(jobId) : d.call(`/api/v1/inference/jobs/${jobId}/cancel`, { requestId: rid() }));
   const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
   if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
   if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
@@ -99,7 +101,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const unread = initialSelections === null;
   const [selections, setSelections] = useState<ContextSelection[]>(initialSelections ?? []);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
-  const s = useActionStatus();
+  // the shared action hook (DEC-248 clause 5; REC-AUDIT-006 UI-1): busy until settled, one request id per intent through send
+  const { guard, send, busy, s } = useAction();
   const open = openJob === "unread" ? null : openJob;
   const [job, setJob] = useState<JobView | null>(open?.view ?? null);
   // the job followed: the one this screen queued, else the one in flight when the page was read; the server's job is the only
@@ -133,33 +136,37 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     void tick();
     return () => { stop = true; };
   }, [followedId]);
-  async function cancel() {
+  const cancel = () => guard(async () => {
     if (!followedId) return;
     s.begin();
-    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail });
-  }
+    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail, cancel: (id) => send({ url: `/api/v1/inference/jobs/${id}/cancel`, body: {} }) });
+  });
 
-  async function add() {
+  const add = () => guard(async () => {
     s.begin();
-    const r = await call(`/api/v1/conversations/${conversationId}/context`, { refType, refId, requestId: rid() });
-    if (!r?.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
+    const r = await send({ url: `/api/v1/conversations/${conversationId}/context`, body: { refType, refId } });
+    if (!r.ok) { s.fail(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
     const b = r.data as { selection_id: string; content_sha256: string };
     setSelections((cur) => [...cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); s.say(`Selected ${refType}:${refId} as context.`);
-  }
-  async function remove(id: string) {
+  });
+  // the route reads the request id from the query string (a DELETE has no body)
+  const remove = (id: string) => guard(async () => {
     s.begin();
-    await removeSelection(id, { remove: (x) => call(`/api/v1/conversations/${conversationId}/context/${x}?requestId=${rid()}`, undefined, "DELETE"),
+    await removeSelection(id, { remove: (x) => send({ url: `/api/v1/conversations/${conversationId}/context/${x}`, body: {}, method: "DELETE", idIn: "query" }),
       setSelections, say: s.say, fail: s.fail });
-  }
-  async function request() {
+  });
+  const request = () => guard(async () => {
     // Classify before rendering (REC-AUDIT-004 F-056): an error body is a message, never a result; the screen and its text stay.
     s.begin();
-    const r = await api(`/api/v1/inference/requests`, { conversationId, profileId: null, requestId: rid() }).catch(() => null);
+    // the route stores a refused request (402 cap, 423 paused or no key) under its id: a captured answer ends the intent, so a
+    // click after AI resumes or a key is saved sends a new request (REC-AUDIT-006 review round 1, H-1)
+    const r = await send({ url: `/api/v1/inference/requests`, body: { conversationId, profileId: null },
+      settled: (x) => inferenceSettled(x as Resp) });
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }
     if (o.result.status === "queued") { setJob(null); setFollowed({ id: o.result.job_id, mine: true }); }
     setResult(o.result); s.say(o.result.status === "queued" ? "AI request sent: queued; the exact request is shown below." : "AI request not sent; the request it would have sent is shown below.");
-  }
+  });
   const reason = result ? aiRefusalText(result.reason, refusalPausedReason(result, pausedReason)) : null;
 
   return (
@@ -171,10 +178,10 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
-        <button disabled={unread} onClick={() => void add()}>Add to the context</button>
+        <button disabled={busy || unread} onClick={() => void add()}>Add to the context</button>
       </div>
-      <ul>{selections.map((s) => <li key={s.id}>{s.refType === "object" ? "attachment" : s.refType} <details className="app-inline-block"><summary>reference</summary><code>{s.refType}:{s.refId}</code></details> {sha(s.sha)} <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
-      <p><button disabled={unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>
+      <ul>{selections.map((s) => <li key={s.id}>{s.refType === "object" ? "attachment" : s.refType} <details className="app-inline-block"><summary>reference</summary><code>{s.refType}:{s.refId}</code></details> {sha(s.sha)} <button aria-label={`Remove ${s.refType}:${s.refId}`} disabled={busy} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
+      <p><button disabled={busy || unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>
       {s.region}
       {result && (
         <div className="cs-card app-flat app-box">
@@ -188,7 +195,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       <div role="status">{openJob === "unread" && <p>Whether an AI request of this conversation is waiting or running could not be read. Reload the page to try again.</p>}</div>
       <div tabIndex={-1} ref={jobState}><FollowedJob job={job} mine={followed?.mine ?? true} note={pollNote} /></div>
       {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
-      {followed?.mine && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button ref={cancelButton} onClick={() => void cancel()}>Cancel request</button></p>}
+      {followed?.mine && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button ref={cancelButton} disabled={busy} onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
   );
 }

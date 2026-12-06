@@ -112,7 +112,9 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <section><h3>Readiness</h3><p>The checks add no gate.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
-        {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
+        {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject },
+          // a 422 (blocked) is recorded under the request id: it ends the intent, so a click after a fix sends a new request (R2-L2)
+          settled: (x) => x.ok || x.status === 422 }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>
       <section><h3>Accountable contributors</h3><p>Humans only: an agent&apos;s identity is not attribution.</p>

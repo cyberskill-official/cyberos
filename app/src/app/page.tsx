@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
 import { Frame, Gate, Panel } from "@/ui/Shell";
-import { FRAME_ENTRIES, hiddenWhy, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
+import { admissionEndsNow, FRAME_ENTRIES, hiddenWhy, moduleStatesNow, offered, resumeViewOf, workstationSelected } from "@/ui/load";
 import { PART_OPERATIONS, moduleOf } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
 
 import { ADMIN_HREF, when, type Item } from "@/ui/ItemList";
+import { admissionEnds, markEndedAdmissions } from "@/domain/membership";
 import { groupQueue, turnCount, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
 import { TeamLabel } from "@/ui/TeamLabel";
@@ -45,11 +46,15 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const { data: keys } = await db.rpc("member_keys_offered", {});   // the frame's My AI keys link (REQ-UI-03 (1); T-KEYS01-03)
   const workstation = ok("/devices") && await workstationSelected(actorId);   // My workstation up front once a workstation profile is selected (REQ-DAY-02)
   const notAdmitted = !meError && !!me && !me.admitted_at;
+  // waiting or ended (DB1-9): the admission-ended decisions tell them apart, and S's queue names an ended admission as ended. The
+  // person whose admission ended sees the waiting statement, as REQ-KEY-09 says.
+  const ends = isS === true ? await admissionEndsNow() : null;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
   const { data: rv, error: rvError } = await resumeViewOf(actorId);   // the one read, shared with the title (review M-3)
   if (rvError) console.error("home: resume_view failed:", rvError.message);
   const read = (rv ?? { projects: [], admission: [] }) as Resume;
-  const resume: Resume = projectsOff ? { projects: [], admission: read.admission ?? [] } : read;
+  const admission = markEndedAdmissions(read.admission ?? [], ends);
+  const resume: Resume = projectsOff ? { projects: [], admission } : { ...read, admission };
   // the frame's count (REQ-DAY-04; T-DAY01-04): from this page's own read, no second call; 0 and no refresh for a person not yet
   // admitted; "not known" when the queue could not be read
   const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} keys={keys === true} workstation={workstation}
@@ -89,7 +94,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       <h1>My work</h1>
       <p data-purpose>{TERMS.find((t) => t.term === "My work")?.explain}</p>
       {projectsOff && <ModuleOffStatement module={projectsOff} unread={projectsUnread} />}
-      <FirstRun projects={projectsOff ? undefined : rvError ? null : resume.projects} setup={setup} god={god === true} offered={ok}>
+      <FirstRun projects={projectsOff ? undefined : rvError ? null : resume.projects} setup={setup} god={god === true} offered={ok} ended={admissionEnds(ends ?? [], "subject_user")}>
         {notices && <NoticeSetting on={notices.email_on} verified={notices.mail_verified} />}
       </FirstRun>
       {rvError ? <p>Your work queue is unavailable right now{error || projectsOff ? "" : "; your projects are listed below"}.</p>

@@ -165,3 +165,28 @@ final class ClearingTests: XCTestCase {
 
 import WebKit
 enum WKWebsiteDataStoreTypes { static var all: Set<String> { WKWebsiteDataStore.allWebsiteDataTypes() } }
+
+// REC-AUDIT-006 R2-L6: every transition of the sign-out state (4 states x 5 events).
+final class SignOutTests: XCTestCase {
+    func testEveryTransition() {
+        typealias T = (SignOut, SignOut.Event, SignOut, SignOut.Effect)
+        let table: [T] = [
+            (.idle, .pagePosted, .posted, .none), (.idle, .forgetStarted, .forgetting, .none), (.idle, .serverAnswered, .idle, .none),
+            (.idle, .loadFinished, .idle, .none), (.idle, .loadFailed, .idle, .none),
+            (.posted, .pagePosted, .posted, .none), (.posted, .forgetStarted, .forgetting, .none), (.posted, .serverAnswered, .answered, .none),
+            (.posted, .loadFinished, .idle, .clearAndReload), (.posted, .loadFailed, .idle, .none),
+            (.answered, .pagePosted, .answered, .none), (.answered, .forgetStarted, .forgetting, .none),
+            (.answered, .serverAnswered, .answered, .none), (.answered, .loadFinished, .idle, .clearAndReload),
+            (.answered, .loadFailed, .idle, .clearAndShowUnreachable),
+            (.forgetting, .pagePosted, .forgetting, .none), (.forgetting, .forgetStarted, .forgetting, .none),
+            (.forgetting, .serverAnswered, .forgetting, .none), (.forgetting, .loadFinished, .idle, .forget),
+            (.forgetting, .loadFailed, .idle, .forget),
+        ]
+        XCTAssertEqual(table.count, 4 * SignOut.Event.allCases.count, "every state and event has one row")
+        for (from, event, to, effect) in table {
+            let (next, got) = from.on(event)
+            XCTAssertEqual(next, to, "\(from) + \(event)")
+            XCTAssertEqual(got, effect, "\(from) + \(event)")
+        }
+    }
+}

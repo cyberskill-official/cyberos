@@ -35,7 +35,7 @@ import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror
 export const EXPORT_FORMAT = "cyberos/export/v1";
 export const EXPORTS_PREFIX = "exports/";
 /** The newest migration this code exports (tests/logical_export.test.ts fails when a newer migration is added without it). */
-export const SCHEMA_MIGRATION = "0151";
+export const SCHEMA_MIGRATION = "0155";
 /** The job's own deadline, below the route's 800 s function limit; the export stops before writing its manifest past it. */
 export const EXPORT_DEADLINE_MS = 600_000;
 /** Above this many bytes per export a warning alert asks the operators to plan a larger runner. The snapshot is one jsonb value
@@ -411,12 +411,17 @@ export function exportReportAlert(r: ExportReport): Alert | null {
     summary: `export ${r.export_id} written and verified, but its GOD record does not hold the previous backup ${r.god_record_regressed.backup}'s newest entry `
       + `${r.god_record_regressed.head.seq}: entries were removed or kept out of the snapshot; that backup is kept. See the operator guide on the GOD record check`,
     details: { export_id: r.export_id, ...godDetails, ...rest } };
+  // a run below the previous backup through a confirmed restore keeps its warning when a critical branch below wins (sm2 C-11):
+  // the details carry god_record_regressed and the summary asks the operator to check the restore
+  const restoreNote = r.god_record_regressed?.restore
+    ? `; also, its GOD record does not hold the previous backup ${r.god_record_regressed.backup}'s newest entry ${r.god_record_regressed.head.seq}, `
+      + `which the restore entry ${r.god_record_regressed.restore.restore_seq} explains: check that the restore was made by an operator` : "";
   if (!r.recorded) return { source: "logical-export", severity: "critical", at: r.finished_at,
-    summary: `export ${r.export_id} written and verified, but not recorded in export_runs: the health check will report the export as stale`,
-    details: { export_id: r.export_id, error: r.record_error, warnings: r.warnings } };
+    summary: `export ${r.export_id} written and verified, but not recorded in export_runs: the health check will report the export as stale${restoreNote}`,
+    details: { export_id: r.export_id, ...godDetails, error: r.record_error, warnings: r.warnings } };
   if (r.retention.error) return { source: "logical-export", severity: "critical", at: r.finished_at,
-    summary: `export ${r.export_id} written and verified, but the retention failed: old exports were not removed`,
-    details: { export_id: r.export_id, error: r.retention.error, deleted: r.retention.deleted, warnings: r.warnings } };
+    summary: `export ${r.export_id} written and verified, but the retention failed: old exports were not removed${restoreNote}`,
+    details: { export_id: r.export_id, ...godDetails, error: r.retention.error, deleted: r.retention.deleted, warnings: r.warnings } };
   if (r.god_record_regressed?.restore) return { source: "logical-export", severity: "warning", at: r.finished_at,
     summary: `export ${r.export_id} written and verified; its GOD record does not hold the previous backup ${r.god_record_regressed.backup}'s newest entry `
       + `${r.god_record_regressed.head.seq}, which the restore entry ${r.god_record_regressed.restore.restore_seq} (from the backup ${r.god_record_regressed.restore.backup}) explains; `

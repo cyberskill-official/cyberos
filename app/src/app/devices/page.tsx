@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { frameData } from "@/ui/load";
 import { currentUserId, transitionClient } from "@/db/server";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { attestationEnds, noAttestationText } from "@/ui/attestation";
-import { AttestForm, DeviceControls, PairingCode, type CurrentAttestation } from "./DeviceActions";
+import { AttestForm, DeviceControls, PairingCode, RefreshOnReturn, type CurrentAttestation } from "./DeviceActions";
 import { nextStep, workstationSteps } from "./steps";
 import { offScreen } from "@/ui/ModuleOff";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export default async function DevicesPage() {
   if (!actorId) return <Gate state="signed-out" />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const db = transitionClient();
+  const readId = randomUUID();   // a new value for each read of this page (PairingCode, R2-L4)
   const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
   if (meError) console.error("devices: user read failed:", meError.message);
   const { data: devices, error } = await db.from("devices").select("id, name, paired_at, revoked_at, last_seen_at").eq("user_id", actorId).order("paired_at", { ascending: false });
@@ -51,13 +53,15 @@ export default async function DevicesPage() {
   const toConfirm = next === 3 ? active.find((d) => !current.has(d.id as string) && !unknown.has(d.id as string))?.id : undefined;
   return (
     <Shell frame={{ ...frame, here: "/devices" }}>
+      <RefreshOnReturn />
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
       {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization owner to admit it.</strong></p>}
       <Panel title="Connect your workstation">
         <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
           <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>
-          {st.n === 1 && <PairingCode primary={next === 1} />}
+          {st.n === 1 && <PairingCode primary={next === 1} open={codeError ? null : openCode} paired={error ? null : active.length} readId={readId} />}
+          {st.n === 1 && codeError && <p>The page cannot read now whether a pairing code is still open. You can safely get a new code.</p>}
           {st.n === 2 && <p data-shown-value="command">Run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder.</p>}
         </li>)}</ol>
       </Panel>

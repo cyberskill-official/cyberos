@@ -37,8 +37,15 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
       const s = await api(`/api/v1/projects/${projectId}/attachments`, { sha256, size: file.size, mime: file.type || "application/octet-stream", requestId: rid() });
       if (!s.ok) { setReport({ state: "none" }); status.fail(refusal(s, "Report not attached: ")); return; }
-      if (s.data.status !== "staged") {   // already bound in this project: stage_attachment makes no upload, so there is none to name
-        setReport({ state: "none" }); status.fail("Report not attached: this exact file is already in the project, so no new upload names it. Attach the report as a new file (for example with its date in it)."); return;
+      if (s.data.status !== "staged") {
+        // Already bound in this project. If the person's own upload bound it (for example before a reload, L-9), the server returns
+        // that upload, and the form names it. Then the report is not uploaded again.
+        if (typeof s.data.upload_id === "string") {
+          setReport({ state: "bound", uploadId: s.data.upload_id, sha256, size: file.size });
+          status.say("Report already in this project and verified; this review uses it."); return;
+        }
+        // another member's file, or a file from no upload: refused, a new file is asked for (REQ-TEAM-05)
+        setReport({ state: "none" }); status.fail("Report not attached: this exact file is already in the project, and you did not upload it. Attach the report as a new file (for example with its date in it)."); return;
       }
       const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
       if (!put.ok) { setReport({ state: "none" }); status.fail(`Report not attached: upload failed (${put.status})`); return; }

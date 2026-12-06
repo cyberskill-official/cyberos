@@ -21,7 +21,7 @@ describe("the discovery screen shows loading and a failed load as such, never as
     expect(html).not.toContain("Nothing answered or retracted yet");
   });
   it("a failed first read is a state with Load again through the action hook; only the first read sets it", () => {
-    expect(src).toMatch(/state === "failed" \? <p>The conversation is not loaded\. <button onClick=\{\(\) => void loadAgain\(\)\}>Load again<\/button><\/p>/);
+    expect(src).toMatch(/state === "failed" \? <p>The conversation is not loaded\. <button disabled=\{busy\} onClick=\{\(\) => void loadAgain\(\)\}>Load again<\/button><\/p>/);
     expect(src).toMatch(/async function loadAgain\(\) \{\s*s\.begin\(\);\s*const r = await refresh\(\);\s*if \(r\?\.ok\) s\.say\([^)]*\); else s\.fail\(/);
     expect(src.match(/"failed"\)/g)?.length).toBe(1);   // the mount effect's setState only; done() keeps what is shown
     expect(src).toMatch(/\{loaded && <DiscoveryHistory history=\{loaded\.history\} \/>\}/);

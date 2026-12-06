@@ -40,7 +40,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     s.begin(); setRefused(null);
     const r = await p();
     if (r?.ok) { s.say(ok, { refresh: true }); return; }
-    const cur = r?.status === 412 ? await api(`/api/v1/deliveries/${deliveryId}`).catch(() => null) : null;
+    const cur = r?.status === 412 ? await api(`/api/v1/deliveries/${deliveryId}`) : null;
     const o = gate2Refusal(r, submissionSha, cur?.ok ? cur.data?.latest_content_sha256 ?? null : null);
     if (o.kind === "message") s.fail(o.message); else { setRefused(o); s.fail(o.kind === "stale" ? "Not accepted: your view is out of date (see below)." : "Not accepted: already decided (see below)."); }
   });
