@@ -103,7 +103,7 @@ describe("the database's publication equals the declaration (DEC-248 clause 1; A
   it("publish_event refuses a kind the declaration does not list for the module", async () => {
     for (const [m, k] of [["sdd", "module_switched"], ["core", "revision_ready"], ["evolve", "revision_ready"], ["sdd", "approver_ended"], ["probe", "revision_ready"]])
       await expect(q(`select publish_event($1, $2, null, gen_random_uuid(), $3)`, [m, k, "0".repeat(64)]), `${m} ${k}`)
-        .rejects.toThrow(/ERR_UNPROCESSABLE: the module declaration lists no event kind/);
+        .rejects.toThrow(/ERR_UNPROCESSABLE: \[core:invariant\] This would break an internal invariant of the records, which no act changes: the module declaration lists no event kind/);
   });
 });
 

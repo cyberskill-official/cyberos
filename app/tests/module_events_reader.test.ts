@@ -90,7 +90,7 @@ describe("the test reader probe (AC-MOD-05; ADR-015 points 3 and 5)", () => {
       expect(await read("probe", sdd[sdd.length - 1].seq)).toEqual([]);
       for (const limit of [0, -1, 1001]) {
         await db.exec("savepoint s");
-        await expect(read("probe", 0, limit), String(limit)).rejects.toThrow(/ERR_UNPROCESSABLE: limit must be 1 to 1000/);
+        await expect(read("probe", 0, limit), String(limit)).rejects.toThrow(/ERR_UNPROCESSABLE: \[core:input_shape\] An input is not of the shape the operation takes: limit must be 1 to 1000/);
         await db.exec("rollback to savepoint s");
       }
       // still only probe: the publishers' list names no other reader
