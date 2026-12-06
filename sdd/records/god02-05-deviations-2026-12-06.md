@@ -9,7 +9,7 @@ owner: Claude (implementer per DEC-041)
 
 # T-GOD02-05: deviations, files changed outside the row, and notes for the records
 
-Branch impl/sdd-god-02-rest-05 against c683b85f1. The row is T-GOD02-05 in tasks.md (revision v0.26.5 and v0.26.3). The migration is `0153_god_change_delete.sql`, its number provisional and taken at merge.
+Branch impl/sdd-god-02-rest-05 against c683b85f1. The row is T-GOD02-05 in tasks.md (revision v0.26.5 and v0.26.3). The migration is `0153_god_change_delete.sql`, its number provisional and taken at merge; the base merge renumbered it `0157_god_change_delete.sql`.
 
 ## Deviation: one function uses the read act and reads the subject
 
@@ -19,7 +19,7 @@ The reason is the transaction. `use_god_act` names the act for its transaction o
 
 ## Additions the row does not name (rest review M1 and M3)
 
-- `profile_required_tier(p_profile)` gives the tier a job on a profile needs: the profile's own tier, else T2. An unknown profile also gives T2. `job_required_tier` (0029, redefined in 0153) reads it.
+- `profile_required_tier(p_profile)` gives the tier a job on a profile needs: the profile's own tier, else T2. An unknown profile also gives T2. `job_required_tier` (0029, redefined in 0157) reads it.
 - `profile_needs_attestation(p_profile)` is the one rule that a job on a profile needs an attested workstation. A tier outside T0 to T3 also needs one, so it fails closed.
 - `identity_job_unattested(p_profile)` is the one rule that a job never runs on an identity. The job is local and needs an attested workstation. An unknown profile counts as local. The identity's claim filter, `create_inference_request` and the queuing act's digest ask this function. For the tiers T0 to T3, the claim and `create_inference_request` behave as before.
 - `god_subject_digest` for `queue_inference` also answers `needs_attestation`. ADR-016 point 1a says that the queuing act names `inference:identity_unattested` when the job's tier needs an attestation. The connector's configuration names a profile, not its tier, so the connector asks the server. The `queue` command adds the code when the answer is true, and logs that the job waits unclaimed. The server decides the need with the same rule as the refusal.

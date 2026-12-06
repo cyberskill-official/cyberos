@@ -1,7 +1,10 @@
--- CyberOS SDD - schema v0, part 152: setting rules aside, SDD's guards (T-GOD02-04c; revision v0.26.5, DEC-385, and v0.26.7,
+-- CyberOS SDD - schema v0, part 156: setting rules aside, SDD's guards (T-GOD02-04c; revision v0.26.5, DEC-385, and v0.26.7,
 -- DEC-398, DEC-403, DEC-404; spec section 26 REQ-GOD-05 and REQ-GOD-11, AC-89; ADR-016 point 4; plan section 24 rows GOD-05 and
 -- 89). The number is provisional. It is taken as the next free one at merge (tasks section 34). This migration depends on 0151.
 -- It redefines the functions below as the snapshot holds them after 0151. Signatures, attributes and grants do not change.
+-- The base merge renumbered it from 0152; it runs after 0152 to 0155 of the app batch and keeps their changes: from 0155
+-- (REC-AUDIT-006 round 4 L-a), record_independent_review takes only the actor's own upload, and the sentence of
+-- team:independent_review_incomplete names that cause in the raise text and in god_rule_texts.
 -- One function is new: save_draft_write, the inner form of save_draft. It has no EXECUTE beyond the owner.
 --
 -- The functions are SDD's: the functions and tables on SDD's list of the module declaration (ADR-016 point 4). connector_replay
@@ -92,7 +95,7 @@ AS $function$
     ('C-06-membership', 'This needs an admitted member of the project.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:independent_review_missing', 'No independent review of this exact subject is recorded.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:independent_review_subject', 'The independent review does not name this subject''s current fingerprint.', 'What the act lets through stays recorded; this act does not undo it.'),
-    ('team:independent_review_incomplete', 'Every field of an independent review must be filled, with its report uploaded and verified for this project.', 'What the act lets through stays recorded; this act does not undo it.'),
+    ('team:independent_review_incomplete', 'Every field of an independent review must be filled, with a report you uploaded and verified for this project.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:independent_review_names_actor', 'The independent reviewer''s identity names you; an independent review is by someone else.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:not_one_person_case', 'This is only for a package whose case is one person.', 'What the act lets through stays recorded; this act does not undo it.'),
     ('team:other_person_not_member', 'The other counted person must review this subject, and they are not a current member.', 'What the act lets through stays recorded; this act does not undo it.'),
@@ -4070,11 +4073,11 @@ begin
   if p_subject_sha256 is distinct from v_sha then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_subject', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_subject', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_subject] The independent review does not name this subject''s current fingerprint.' using errcode = 'P0001'; end if;
   end if;
-  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound';
+  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound' and created_by = p_actor;
   if coalesce(p_reviewer_kind, '') not in ('agent', 'person') or coalesce(p_identity, '') !~ '[^[:space:]]' or coalesce(p_examined, '') !~ '[^[:space:]]'
      or u.id is null or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
                                      where o.sha256 = u.sha256 and b.project_id = v_project and b.tombstoned_at is null) then
-    if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with its report uploaded and verified for this project.' using errcode = 'P0001'; end if;
+    if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001'; end if;
   end if;
   if char_length(p_identity) > 300 then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: the identity is at most 300 characters' using errcode = 'P0001'; end if;
   if char_length(p_examined) > 4000 then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: what was examined is at most 4000 characters' using errcode = 'P0001'; end if;

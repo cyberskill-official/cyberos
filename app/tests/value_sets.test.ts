@@ -142,15 +142,18 @@ describe("lists stated in a function's body equal the app's lists (sm2 C-6)", ()
   /** The states provider_key_slot answers: the stored states, and each literal 'state' it builds (none, removed). */
   const slotStates = (text = snapshot) =>
     sorted([...declared("provider_keys_state_check", text), ...[...fnBody("provider_key_slot", text).matchAll(/'state', '([a-z_]+)'/g)].map((m) => m[1])]);
-  /** The refusal reasons the key actions' functions return that are not core codes (the core codes have their own answer). */
+  /** The refusal reasons the key actions' functions return, less the two core codes that keyAnswer answers in the raised form
+   *  (core:not_admitted, core:not_owner; 0147, review round 1, M3). The key codes core:not_key_owner and core:member_keys_not_allowed
+   *  stay: they are in KEY_REFUSALS (T-GOD02-04c, DEC-398). */
+  const RAISED_FORM_CODES = ["core:not_admitted", "core:not_owner"];
   const KEY_ACTION_FUNCTIONS = ["save_provider_key", "remove_provider_key", "set_member_keys"];
   const keyReasons = (text = snapshot) => sorted(KEY_ACTION_FUNCTIONS.flatMap((f) => [...fnBody(f, text).matchAll(/'reason', '([a-z_:]+)'/g)].map((m) => m[1]))
-    .filter((r) => !r.startsWith("core:")));
-  /** The KEY_REFUSALS codes that no key action function answers (review round 1, L-e). keys.ts answers key_unavailable by itself
+    .filter((r) => !RAISED_FORM_CODES.includes(r)));
+  /** The KEY_REFUSALS codes that no key action function answers (review round 1, L-e). keys.ts answers core:key_unavailable by itself
    *  when no key-encryption key is configured (REQ-KEY-07, ADR-010 point 2). key_invalid is not a key action's answer: the send's
    *  key read (decryptForSend) answers it for a slot in the stored state invalid, and a request ends refused with it
    *  (inference_jobs_refusal_reason_check). */
-  const APP_SIDE_KEY_REFUSALS = ["key_unavailable"]; const SEND_SIDE_KEY_REFUSALS = ["key_invalid"];
+  const APP_SIDE_KEY_REFUSALS = ["core:key_unavailable"]; const SEND_SIDE_KEY_REFUSALS = ["key_invalid"];
 
   it("IN_FLIGHT_STATUSES equals each status list of inference_jobs_one_in_flight", () => {
     const lists = inFlight();
@@ -174,7 +177,7 @@ describe("lists stated in a function's body equal the app's lists (sm2 C-6)", ()
     expect(inFlight(snapshot.replace("status in ('queued', 'claimed') and exists", "status in ('queued', 'claimed', 'leased') and exists")).flat()).toContain("leased");
     expect(claimants(snapshot.replace("else 'server' end end;", "else 'robot' end end;"))).toContain("robot");
     expect(slotStates(snapshot.replace("jsonb_build_object('state', 'none')", "jsonb_build_object('state', 'empty')"))).toContain("empty");
-    expect(keyReasons(snapshot.replace("'reason', 'not_owner');", "'reason', 'not_yours');"))).toContain("not_yours");
+    expect(keyReasons(snapshot.replace("'reason', 'core:not_key_owner');", "'reason', 'core:not_yours');"))).toContain("core:not_yours");
     expect(() => fnBody("no_such_function")).toThrow(/defines no function/);
     expect(() => claimants(snapshot.replace("v_holder := case", "v_owner := case"))).toThrow(/sets no held_by/);
   });

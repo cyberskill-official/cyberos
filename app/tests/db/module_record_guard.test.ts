@@ -326,11 +326,11 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // dynamic SQL is what a text scan cannot read: the functions that run it are pinned, so a new one is read before it is added
     // (export_snapshot, a security-definer function, which could not change the role, builds its reads of each table from the catalog;
     // the GOD acts' functions of 0148 and 0149 (god_subject_project), each security definer, read and lock the act's subject by its declared table name, and
-    // god_run_operation calls the declared core operation by name; pinned at the merge with SDD-GOD-02; god_set_aside_record (0152)
+    // god_run_operation calls the declared core operation by name; pinned at the merge with SDD-GOD-02; god_set_aside_record (0156)
     // reads the checked row by its declared table name, to compare it with the act's subject;
     // god_change, god_delete and god_delete_row (T-GOD02-05) change or delete a row of the act's subject kind by name, and
-    // god_subject_row reads it for god_read)
-    const dynamic = ["approve_god_act", "export_snapshot", "god_change", "god_delete", "god_delete_row", "god_dependents", "god_run_operation", "god_set_aside_record",
+    // god_subject_row reads it for god_read; god_delete_files (0157), which god_dependents calls, walks the subject's dependents)
+    const dynamic = ["approve_god_act", "export_snapshot", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_run_operation", "god_set_aside_record",
       "god_statement", "god_subject_project", "god_subject_row", "god_subject_sha256", "propose_god_act"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
     for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
@@ -524,7 +524,7 @@ describe("the switch waits for the writers it would refuse, and the writers afte
     }
     // the GOD record's lock (0146, ADR-016 point 3): taken first wherever it is taken, before any other lock and any publish
     const god = functionPairs.filter(([, b]) => keys(b).some((x) => x.startsWith("god")));
-    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "end_admission", "grant_god", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential", "use_god_act"]);   // 0147: the holding's writers; 0148: the GOD act functions; 0149: the restore entry; 0150: not pair_device, which takes it only through use_god_act (review5 low 5)
+    expect(god.map(([n]) => n).sort()).toEqual(["append_god_entry", "approve_god_act", "connector_claim", "end_admission", "grant_god", "grant_god", "hand_over_org_admin", "move_org_admin", "propose_god_act", "record_god_restore", "retire_service_identity", "revoke_god", "rotate_service_credential", "use_god_act"]);   // 0147: the holding's writers; 0148: the GOD act functions; 0149: the restore entry; 0150: not pair_device, which takes it only through use_god_act (review5 low 5); 0157: connector_claim, in its shared form before connector_identity and expire_jobs
     for (const [name, body] of god) {
       expect(keys(body)[0], name).toBe("god:record");
       if (body.includes("publish_event(")) expect(body.indexOf("'god:record'"), name).toBeLessThan(body.indexOf("publish_event("));

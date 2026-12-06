@@ -29,7 +29,7 @@ import type { RuntimeConfig } from "../../connector/runtime.ts";
 import { lmstudio } from "../../connector/adapters.ts";
 import { configDigest } from "../../connector/assurance.ts";
 
-/** resultRefusal as connector/worker.ts had it before migration 0152 (no codes, no refusalWords): the copy on a workstation that
+/** resultRefusal as connector/worker.ts had it before migration 0156 (no codes, no refusalWords): the copy on a workstation that
  *  was not updated. The connector routes must keep the words this copy reads (review of 29e77c747, M2). */
 function preCodeResultRefusal(message: string): "invalid_output" | "tool_call_output" | "assurance_unmet" | null {
   if (message.startsWith("tool-call outputs are rejected")) return "tool_call_output";
@@ -228,7 +228,7 @@ describe("negative route tests (plan §4.6)", () => {
       expect(o).toMatchObject({ kind: "failed", reason }); expect((o as { detail: string }).detail).toMatch(message);
       const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toMatchObject({ reason }); expect(String(row.failure!.detail)).toMatch(message);
       expect(await proposalsFor(job)).toBe(0);
-      // review of 29e77c747, M2: a workstation installed before 0152 reads the route's `message` with its own resultRefusal, which
+      // review of 29e77c747, M2: a workstation installed before 0156 reads the route's `message` with its own resultRefusal, which
       // knows no codes. The message is in the former words, so that copy finds the same reason. The code is in `reason`.
       expect(answered!.message).toMatch(message);
       expect(preCodeResultRefusal(answered!.message)).toBe(reason);

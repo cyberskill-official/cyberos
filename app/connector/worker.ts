@@ -102,7 +102,7 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   return outcome;
 }
 
-/** The former words of a refusal. Since migration 0152 (T-GOD02-04c) the server's message starts with its code and declared
+/** The former words of a refusal. Since migration 0156 (T-GOD02-04c) the server's message starts with its code and declared
  *  sentence. A rule's former words follow `Detail: `. A fact's (sdd:input_shape, sdd:record_missing) follow the sentence's `: `.
  *  A message with no code is returned as it is, so an older server is read as before. */
 export function refusalWords(message: string): string {
@@ -174,7 +174,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       // errors.ts maps it to INTERNAL; another 422 is not one of these refusals): the lease lapses and the job is claimed again.
       const reason = e instanceof ServerError && e.status === 422 ? resultRefusal(e.serverMessage) : null;
       if (!reason) throw e;
-      const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0152
+      const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0156
       log(`job ${job.job_id} result refused by the server: ${reason} — ${detail}`);
       try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
       catch (f) { if (endsJob(f)) return ended(job.job_id, f); throw f; }

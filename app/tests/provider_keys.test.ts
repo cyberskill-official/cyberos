@@ -48,15 +48,15 @@ beforeAll(async () => { db = await open(); });
 describe("authority before key availability (sm2 C-8)", () => {
   const saveNoKek = (p: string, actorId: string, ownerKind: "organization" | "member") =>
     saveKey(client(), { profileId: p, ownerKind, key: KEY, actorId, requestId: randomUUID() }, null);
-  it("no key-encryption key: not admitted is core:not_admitted, not S on the organization's key is core:not_owner, else key_unavailable", async () => {
+  it("no key-encryption key: not admitted is core:not_admitted, not S on the organization's key is core:not_owner, else core:key_unavailable", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await cloud();
       expect(await saveNoKek(p, U.pending, "organization")).toEqual({ status: "refused", reason: "core:not_admitted" });
       expect(await saveNoKek(p, U.pending, "member")).toEqual({ status: "refused", reason: "core:not_admitted" });
       expect(await saveNoKek(p, randomUUID(), "member")).toEqual({ status: "refused", reason: "core:not_admitted" });   // no such person
       expect(await saveNoKek(p, U.demo, "organization")).toEqual({ status: "refused", reason: "core:not_owner" });
-      expect(await saveNoKek(p, U.stephen, "organization")).toEqual({ status: "refused", reason: "key_unavailable" });
-      expect(await saveNoKek(p, U.demo, "member")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await saveNoKek(p, U.stephen, "organization")).toEqual({ status: "refused", reason: "core:key_unavailable" });
+      expect(await saveNoKek(p, U.demo, "member")).toEqual({ status: "refused", reason: "core:key_unavailable" });
       expect(await count("provider_keys")).toBe(0);
       expect(await count("provider_key_events")).toBe(0);
     });
@@ -69,19 +69,19 @@ describe("authority before key availability (sm2 C-8)", () => {
       expect(await count("provider_keys")).toBe(0);
     });
   });
-  it("no key-encryption key, a removal: not admitted core:not_admitted, no authority not_owner, else key_unavailable; nothing removed", async () => {
+  it("no key-encryption key, a removal: not admitted core:not_admitted, no authority core:not_key_owner, else core:key_unavailable; nothing removed", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await cloud();
       await save(p);
       const rm = (actorId: string, ownerKind: "organization" | "member", ownerUser: string | null, cause: "removed_by_owner" | "removed_by_s") =>
         removeKey(client(), { profileId: p, ownerKind, ownerUser, cause, actorId, requestId: randomUUID() }, null);
       expect(await rm(U.pending, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "core:not_admitted" });
-      expect(await rm(U.demo, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });
-      expect(await rm(U.demo, "member", U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "not_owner" });   // another person's key
-      expect(await rm(U.demo, "member", U.stephen, "removed_by_s")).toEqual({ status: "refused", reason: "not_owner" });       // not S
-      expect(await rm(U.stephen, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "key_unavailable" });
-      expect(await rm(U.demo, "member", U.demo, "removed_by_owner")).toEqual({ status: "refused", reason: "key_unavailable" });
-      expect(await rm(U.stephen, "member", U.demo, "removed_by_s")).toEqual({ status: "refused", reason: "key_unavailable" });
+      expect(await rm(U.demo, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "core:not_key_owner" });
+      expect(await rm(U.demo, "member", U.stephen, "removed_by_owner")).toEqual({ status: "refused", reason: "core:not_key_owner" });   // another person's key
+      expect(await rm(U.demo, "member", U.stephen, "removed_by_s")).toEqual({ status: "refused", reason: "core:not_key_owner" });       // not S
+      expect(await rm(U.stephen, "organization", null, "removed_by_owner")).toEqual({ status: "refused", reason: "core:key_unavailable" });
+      expect(await rm(U.demo, "member", U.demo, "removed_by_owner")).toEqual({ status: "refused", reason: "core:key_unavailable" });
+      expect(await rm(U.stephen, "member", U.demo, "removed_by_s")).toEqual({ status: "refused", reason: "core:key_unavailable" });
       expect(await count("provider_keys")).toBe(1);   // nothing removed
     });
   });
@@ -91,7 +91,7 @@ describe("authority before key availability (sm2 C-8)", () => {
       await save(p);
       const rm = (actorId: string) => removeKey(client(), { profileId: p, ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId, requestId: randomUUID() }, KEKS);
       expect(await rm(U.pending)).toEqual({ status: "refused", reason: "core:not_admitted" });
-      expect(await rm(U.demo)).toEqual({ status: "refused", reason: "not_owner" });
+      expect(await rm(U.demo)).toEqual({ status: "refused", reason: "core:not_key_owner" });
       expect(await rm(U.stephen)).toMatchObject({ status: "removed", state: "removed" });
     });
   });

@@ -130,7 +130,7 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
   });
 }
 
-/** A connector route's refusal in the words a workstation installed before migration 0152 reads (review of 29e77c747, M2): the
+/** A connector route's refusal in the words a workstation installed before migration 0156 reads (review of 29e77c747, M2): the
  *  `message` is the refusal's former words, without its code and declared sentence, and `reason` carries the code. A workstation of
  *  that time classifies the answer as before; a newer one reads the code in `reason`. Other errors pass unchanged. */
 export async function inFormerWords<T>(fn: () => Promise<T>): Promise<T> {

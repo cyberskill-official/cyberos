@@ -170,10 +170,10 @@ describe("no builder reads provider_keys (source check)", () => {
   }
   /** The user functions and views that the code of god_acts_guard names, exactly. The walk follows each of them. Reason for
    *  is_service_user: use_god_act can mark a god_read act as used only when the act's holder is a service identity (migration
-   *  0153). A new name makes the walk fail until a reviewer adds it here (review of 60139bd82, M-2). A new user function or
+   *  0157). A new name makes the walk fail until a reviewer adds it here (review of 60139bd82, M-2). A new user function or
    *  view with the name of a word in the code of the guard also fails this check, and the message names the guard. */
   const GUARD_CALLS = ["is_service_user"];
-  /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migration 0153). The walk skips the
+  /** The sha256 of the exact prosrc of public.god_acts_guard() after all migrations (migration 0157). The walk skips the
    *  literals of god_acts_guard only when its prosrc has this hash (walker()). Reviews in rounds 9 to 14 read this text. The
    *  last is the review of 14b9b85ec. Its literals are the setting names cyberos.god_act_fn, cyberos.core_write and role, the
    *  names of the columns that an act can change, the trigger operations DELETE and INSERT, the core writer name restore, the

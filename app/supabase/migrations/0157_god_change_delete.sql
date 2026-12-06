@@ -1,7 +1,9 @@
--- CyberOS SDD - schema v0, part 153: GOD read, change and delete (T-GOD02-05; revision v0.26.5 and v0.26.3, DEC-370; DEC-402;
+-- CyberOS SDD - schema v0, part 157: GOD read, change and delete (T-GOD02-05; revision v0.26.5 and v0.26.3, DEC-370; DEC-402;
 -- spec section 26 REQ-GOD-05, AC-GOD-02; ADR-016 point 4; plan section 24 rows GOD-02 and 89). The number is provisional: it is
 -- taken as the next free one at merge (tasks section 34). It depends on 0148 (the act functions, god_dependents, god_kind_named),
--- 0150 to 0152 (god_set_aside and the guards). Functions it redefines keep their signatures, attributes and grants.
+-- 0150, 0151 and 0156 (god_set_aside and the guards). Functions it redefines keep their signatures, attributes and grants.
+-- The base merge renumbered it from 0153; it runs after 0152 to 0155 of the app batch. expire_jobs keeps the change of 0154
+-- (REC-AUDIT-006 DB1-7): a queued job it ends refused gets completed_at = now().
 --
 -- god_change          changes the named fields of the subject record. It runs only inside the applying act that names that
 --                     subject, and calls maintenance_guard() first (DEC-386). The record's own triggers still ask god_set_aside.
@@ -290,7 +292,7 @@ revoke execute on function god_subject_row(text, uuid) from public, anon, authen
 -- god_read is defined with the identity's queued inference, below
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
--- god_set_aside: as 0152 wrote it (the never list from god_never_set_aside(), DEC-403), and for an applying god_delete act a row its statement lists as deleted with the subject counts as
+-- god_set_aside: as 0156 wrote it (the never list from god_never_set_aside(), DEC-403), and for an applying god_delete act a row its statement lists as deleted with the subject counts as
 -- the subject (ADR-016 point 4: the delete removes each listed row; question Q8). god_delete names the list for its own transaction;
 -- only god_apply_act makes an act applying, so only god_delete reaches this branch. An objects row is matched by its sha256.
 
@@ -1547,7 +1549,7 @@ begin
                           else 'the server''s send ended without a result (stopped or timed out); the job waits for the next send' end)
            || case when identity_id is not null then jsonb_build_object('identity_id', identity_id) else '{}'::jsonb end)
    where status = 'claimed' and lease_until < now() and expires_at >= now() and queue_act_id is null;
-  update inference_jobs set status = 'refused', refusal_reason = inference_request_refusal(project_id, profile_id), expires_at = null
+  update inference_jobs set status = 'refused', refusal_reason = inference_request_refusal(project_id, profile_id), expires_at = null, completed_at = now()
    where status = 'queued' and inference_request_refusal(project_id, profile_id) is not null;   -- REQ-AI-13: ended, never handed out (0105)
   perform settle_job_reservation(x, null) from unnest(v_sent) x;   -- DEC-323: settled at the estimate, before the releases below
   update allowance_reservations r set status = 'released', amount_usd = 0
@@ -1658,7 +1660,7 @@ begin
   return connector_material_from(p_job, false, null);
 end $function$;
 
--- the codes never set aside: god_never_set_aside() as 0152 wrote it, with god:queue_holder_not_identity (DEC-422)
+-- the codes never set aside: god_never_set_aside() as 0156 wrote it, with god:queue_holder_not_identity (DEC-422)
 CREATE OR REPLACE FUNCTION public.god_never_set_aside()
  RETURNS TABLE(code text)
  LANGUAGE sql

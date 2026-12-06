@@ -8,6 +8,6 @@ import { connectorCaller, handle, inFormerWords, json } from "../../../../../_li
 export const POST = (req: Request, ctx: { params: Promise<{ jobId: string }> }) => handle(req, async () => {
   const { jobId } = await ctx.params; const b = await json(req);
   const detail = typeof b.detail === "string" ? b.detail.slice(0, 500) : null;
-  // a refusal in its former words, the code in `reason`, so a workstation installed before 0152 classifies it as before (M2)
+  // a refusal in its former words, the code in `reason`, so a workstation installed before 0156 classifies it as before (M2)
   return NextResponse.json(await inFormerWords(async () => fail(transitionClient(), await connectorCaller(req), requireUuid(jobId, "jobId"), requireUuid(b.claimId, "claimId"), requireText(b.reason, "reason", 40), detail, requireUuid(b.requestId, "requestId"))));
 });

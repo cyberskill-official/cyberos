@@ -8,6 +8,6 @@ export const POST = (req: Request, ctx: { params: Promise<{ jobId: string }> }) 
   const { jobId } = await ctx.params; const b = await json(req); const requestId = requireUuid(b.requestId, "requestId");
   const claimId = requireUuid(b.claimId, "claimId");
   const { requestId: _omit, claimId: _claim, ...payload } = b; void _omit; void _claim;
-  // a refusal in its former words, the code in `reason`, so a workstation installed before 0152 classifies it as before (M2)
+  // a refusal in its former words, the code in `reason`, so a workstation installed before 0156 classifies it as before (M2)
   return NextResponse.json(await inFormerWords(async () => result(transitionClient(), await connectorCaller(req), requireUuid(jobId, "jobId"), claimId, payload, requestId)));
 });

@@ -159,7 +159,8 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // 0148: the act functions read it (the grant entry an unattended act cites, an act's entry) and name it as a kind no act names
     // 0149: the readers (the whole record, a project's entries, an entry's project), the export and the archive's manifest; the backups'
     // heads, their copies and the restore entries are held against the record in application code, from a plain read (v0.26.4)
-    expect(naming).toEqual(["append_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_dependents", "god_entries_for_project", "god_entry_project",
+    // 0157: god_delete_files names it only to leave it out of the dependents a delete removes; god_dependents calls god_delete_files
+    expect(naming).toEqual(["append_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_delete_files", "god_entries_for_project", "god_entry_project",
       "god_kind_named", "god_record_head", "god_record_view", "propose_god_act", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
