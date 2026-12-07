@@ -134,7 +134,7 @@ export default async function AdminPage(props?: AdminProps) {
             Its credential is shown once, when you register the identity or rotate the credential.</p>
           {(v.identities ?? []).length === 0 ? <p>No identity is registered.</p> : (
             <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email}
-              {i.answerable_admitted === false && " (not admitted now: give the agent another answerable person)"};
+              {i.answerable_admitted === false && !i.retired_at && " (not admitted now: give the agent another answerable person)"};
               {i.unattended ? " runs unattended" : " directed by a person"};{" "}
               {i.retired_at ? `retired ${when(i.retired_at)}` : i.credential_expires_at
                 ? `credential ${credentialStateText(i.credential_state)} (${i.credential_state === "expired" ? "expired" : "expires"} ${when(i.credential_expires_at)})`

@@ -845,17 +845,18 @@ export const GOD_OPERATIONS = {
   select_project_profile: { fn: "select_project_profile", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Selects or deselects, as given, the AI profile named in the inputs for the project named as the subject.",
     undo: "It is not undone by this act: the selection is changed again, as a new record; this one stays." },
-  // T-GOD02-08 (audit M-4): a declared operation, so an act of the organization owner can set aside core:answerable_not_admitted
-  set_answerable_person: { fn: "set_answerable_person", subjectKind: "service_identities", idArg: "p_identity", change: "change",
-    effect: "Gives the agent identity named as the subject the answerable person named in the inputs.",
-    undo: "The record changes in place: the organization owner gives the identity another answerable person, as a new change; the change record and the GOD record keep what was there before.",
-    reads: {p_person: "users"} },
   set_adapter_config: { fn: "set_adapter_config", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Sets the toolkit export settings below for the project named as the subject.",
     undo: "It is not undone by this act: the settings are set again, as a new record; this one stays." },
   set_ai_pause: { fn: "set_ai_pause", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Pauses or resumes, as given, AI work in the project named as the subject.",
     undo: "It is not undone by this act: it is paused or resumed again, as a new record; this one stays." },
+  // T-GOD02-08 (audit M-4): a declared operation, so that an act of the organization owner can set aside
+  // core:answerable_not_admitted. Not reachable yet: god_kind_named() does not name service_identities (no id column)
+  set_answerable_person: { fn: "set_answerable_person", subjectKind: "service_identities", idArg: "p_identity", change: "change",
+    effect: "Gives the agent identity named as the subject the answerable person named in the inputs.",
+    undo: "The record changes in place. The organization owner gives the identity another answerable person as a new change. The change record and the GOD record keep what was there before.",
+    reads: {p_person: "users"} },
   set_assumption_status: { fn: "set_assumption_status", subjectKind: "assumptions", idArg: "p_assumption", change: "change",
     effect: "Sets the status below on the assumption named as the subject.",
     undo: "The record changes in place: the status is set again; the GOD record keeps the fingerprint of what was there before." },

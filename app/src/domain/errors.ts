@@ -15,9 +15,10 @@ export class DomainError extends Error {
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */
   readonly module?: string;
-  /** The state of the direction token a GOD refusal of a token that is not valid names (revoked, expired or not_directable;
-   *  REQ-GOD-09), read from the refusal's fixed detail, which the database fills from direction_token_state(), and checked against god.ts's
-   *  DIRECTION_TOKEN_STATES; carried to the answer as `token_state` (state audit of T-GOD02-08, L-1). Unset otherwise. */
+  /** The state of the direction token that a GOD refusal names when the token is not valid: revoked, expired or not_directable
+   *  (REQ-GOD-09). The database writes it in the refusal's fixed detail from direction_token_state(). This class reads it from
+   *  that detail and checks it against god.ts's DIRECTION_TOKEN_STATES. The route layer sends it as `token_state` (state audit
+   *  of T-GOD02-08, L-1). It is unset otherwise. */
   readonly tokenState?: DirectionTokenState;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);

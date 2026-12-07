@@ -10,6 +10,9 @@
 --                for set_answerable_person.
 -- operation      set_answerable_person is now a declared operation. Its subject is the identity. It reads the person, so a
 --                change of that person's row makes the act stale. Only the organization owner runs it, also as an act.
+--                Not reachable yet: god_kind_named() needs an id column, and service_identities is keyed by user_id. Thus
+--                propose_god_act refuses each act on an identity with core:input_shape (review of ca021dd0a, H-2). The
+--                set-aside in set_answerable_person runs only when that gap is closed.
 -- removed code   god:new_answerable_not_admitted is no longer raised. It leaves the list of codes never set aside.
 
 CREATE OR REPLACE FUNCTION public.god_operations()
@@ -235,15 +238,15 @@ AS $function$
     ('select_project_profile', 'select_project_profile', 'projects', 'p_project', null, 'none',
      'Selects or deselects, as given, the AI profile named in the inputs for the project named as the subject.',
      'It is not undone by this act: the selection is changed again, as a new record; this one stays.'),
-    ('set_answerable_person', 'set_answerable_person', 'service_identities', 'p_identity', null, 'change',
-     'Gives the agent identity named as the subject the answerable person named in the inputs.',
-     'The record changes in place: the organization owner gives the identity another answerable person, as a new change; the change record and the GOD record keep what was there before.'),
     ('set_adapter_config', 'set_adapter_config', 'projects', 'p_project', null, 'none',
      'Sets the toolkit export settings below for the project named as the subject.',
      'It is not undone by this act: the settings are set again, as a new record; this one stays.'),
     ('set_ai_pause', 'set_ai_pause', 'projects', 'p_project', null, 'none',
      'Pauses or resumes, as given, AI work in the project named as the subject.',
      'It is not undone by this act: it is paused or resumed again, as a new record; this one stays.'),
+    ('set_answerable_person', 'set_answerable_person', 'service_identities', 'p_identity', null, 'change',
+     'Gives the agent identity named as the subject the answerable person named in the inputs.',
+     'The record changes in place. The organization owner gives the identity another answerable person as a new change. The change record and the GOD record keep what was there before.'),
     ('set_assumption_status', 'set_assumption_status', 'assumptions', 'p_assumption', null, 'change',
      'Sets the status below on the assumption named as the subject.',
      'The record changes in place: the status is set again; the GOD record keeps the fingerprint of what was there before.'),
@@ -432,7 +435,7 @@ begin
   end if;
   if not is_admitted(p_person) then
     if not god_set_aside('core:answerable_not_admitted', 'service_identities', p_identity) then
-      raise exception 'ERR_UNPROCESSABLE: [core:answerable_not_admitted] This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.' using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: [core:answerable_not_admitted] This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person. Detail: the person who answers for the identity must be an admitted person' using errcode = 'P0001';
     end if;
   end if;
   if s.answerable_user_id = p_person then

@@ -7614,15 +7614,15 @@ AS $function$
     ('select_project_profile', 'select_project_profile', 'projects', 'p_project', null, 'none',
      'Selects or deselects, as given, the AI profile named in the inputs for the project named as the subject.',
      'It is not undone by this act: the selection is changed again, as a new record; this one stays.'),
-    ('set_answerable_person', 'set_answerable_person', 'service_identities', 'p_identity', null, 'change',
-     'Gives the agent identity named as the subject the answerable person named in the inputs.',
-     'The record changes in place: the organization owner gives the identity another answerable person, as a new change; the change record and the GOD record keep what was there before.'),
     ('set_adapter_config', 'set_adapter_config', 'projects', 'p_project', null, 'none',
      'Sets the toolkit export settings below for the project named as the subject.',
      'It is not undone by this act: the settings are set again, as a new record; this one stays.'),
     ('set_ai_pause', 'set_ai_pause', 'projects', 'p_project', null, 'none',
      'Pauses or resumes, as given, AI work in the project named as the subject.',
      'It is not undone by this act: it is paused or resumed again, as a new record; this one stays.'),
+    ('set_answerable_person', 'set_answerable_person', 'service_identities', 'p_identity', null, 'change',
+     'Gives the agent identity named as the subject the answerable person named in the inputs.',
+     'The record changes in place. The organization owner gives the identity another answerable person as a new change. The change record and the GOD record keep what was there before.'),
     ('set_assumption_status', 'set_assumption_status', 'assumptions', 'p_assumption', null, 'change',
      'Sets the status below on the assumption named as the subject.',
      'The record changes in place: the status is set again; the GOD record keeps the fingerprint of what was there before.'),
@@ -9870,7 +9870,8 @@ begin
     'identities', coalesce((select jsonb_agg(jsonb_build_object('user_id', s.user_id, 'name', s.name, 'kind', 'agent',
                          'answerable_user_id', s.answerable_user_id,
                          'answerable_email', (select email from users where id = s.answerable_user_id), 'unattended', s.unattended,
-                         -- whether the answerable person is admitted now: an act may have set aside core:person_is_answerable (audit L-6)
+                         -- whether the answerable person is admitted now: an act may have set aside core:person_is_answerable or
+                         -- core:answerable_not_admitted (audit L-6)
                          'answerable_admitted', is_admitted(s.answerable_user_id),
                          'created_at', s.created_at, 'retired_at', s.retired_at,
                          'credential_expires_at', (select c.expires_at from service_credentials c where c.identity = s.user_id and c.ended_at is null),
@@ -13349,7 +13350,7 @@ begin
   end if;
   if not is_admitted(p_person) then
     if not god_set_aside('core:answerable_not_admitted', 'service_identities', p_identity) then
-      raise exception 'ERR_UNPROCESSABLE: [core:answerable_not_admitted] This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person.' using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: [core:answerable_not_admitted] This is refused because the person who answers for an agent or service identity must be an admitted person. Name an admitted person. Detail: the person who answers for the identity must be an admitted person' using errcode = 'P0001';
     end if;
   end if;
   if s.answerable_user_id = p_person then

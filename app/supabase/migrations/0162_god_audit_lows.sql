@@ -126,7 +126,8 @@ begin
     'identities', coalesce((select jsonb_agg(jsonb_build_object('user_id', s.user_id, 'name', s.name, 'kind', 'agent',
                          'answerable_user_id', s.answerable_user_id,
                          'answerable_email', (select email from users where id = s.answerable_user_id), 'unattended', s.unattended,
-                         -- whether the answerable person is admitted now: an act may have set aside core:person_is_answerable (audit L-6)
+                         -- whether the answerable person is admitted now: an act may have set aside core:person_is_answerable or
+                         -- core:answerable_not_admitted (audit L-6)
                          'answerable_admitted', is_admitted(s.answerable_user_id),
                          'created_at', s.created_at, 'retired_at', s.retired_at,
                          'credential_expires_at', (select c.expires_at from service_credentials c where c.identity = s.user_id and c.ended_at is null),

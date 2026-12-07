@@ -2,7 +2,7 @@
 -- on 2026-12-07: "Không điều khiển được"; DEC-248 clause 4). It depends on 0158. The function it redefines keeps its signature,
 -- attributes and grants. It does not change god_acts_guard.
 --
--- may_direct     A retired identity is directed by no person. may_direct(identity, person) is false when the identity is retired.
+-- may_direct     No person directs a retired identity. may_direct(identity, person) is false when the identity is retired.
 --                direction_token_state() reads may_direct, so the token of a retired identity is not_directable. That state is
 --                not new. The order stays: revoked; expired; not_directable; valid. create_direction_token refuses a retired
 --                identity before it reads may_direct (god:identity_retired), so its answers do not change.

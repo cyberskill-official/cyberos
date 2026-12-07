@@ -120,7 +120,7 @@ export function GodEntryItem({ e, corrections = [], canCorrect = false }: { e: G
 /** The entries with each correction beside the entry it corrects (REQ-GOD-06: whoever reads an entry reads each correction that
  *  cites it; god_entries_for_project gives a project's members both). Grouped by the root the server sends with each entry
  *  (root_seq, from god_entry_chain; state audit of T-GOD02-08, L-2), never by a chain walked here. A correction whose root is not
- *  listed stays out of the list, as before. */
+ *  listed stays out of the list. The server sends whole groups, so this does not occur. */
 export function groupCorrections(entries: GodEntry[]): Array<{ entry: GodEntry; corrections: GodEntry[] }> {
   const out = new Map<number, { entry: GodEntry; corrections: GodEntry[] }>();
   for (const e of entries) if (e.root_seq === e.seq) out.set(e.seq, { entry: e, corrections: [] });
