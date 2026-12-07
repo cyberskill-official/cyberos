@@ -67,7 +67,8 @@ jobs:
       - name: The pull request's head commit (while the kit is off, what it changes decides whether an approval is needed)
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: while the kit is off, the review rule then applies with no author exempt"
+        run: |
+          git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: while the kit is off, the review rule then applies with no author exempt"
       - name: The pull request that adopts the kit brings the installer its base lacks
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
