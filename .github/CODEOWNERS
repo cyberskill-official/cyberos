@@ -14,4 +14,6 @@
 # reads the auto-merge state back before each push. Before each merge that the agent makes itself, it reruns
 # review-evidence when the base moved after the last run (REQ-MERGE-03). Stephen withdraws this by a decision row.
 # Then he commits the agent's work again under his own name (AGENTS.md, agent merge path). The agent never approves.
+# Stephen commits and pushes each change under /.github/workflows/, because the agent account's token has no
+# Workflows permission (DEC-440).
 /.github/ @zintaen @Justin-CyberSkill @Ryan-LT
