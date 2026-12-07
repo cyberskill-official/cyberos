@@ -14,6 +14,7 @@ import { POST as contributionsPost } from "@/app/api/v1/revisions/[revisionId]/c
 import { POST as readyPost } from "@/app/api/v1/revisions/[revisionId]/ready/route";
 import { POST as approvePost } from "@/app/api/v1/revisions/[revisionId]/approve/route";
 import { POST as actApproval } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { POST as registerIdentity } from "@/app/api/v1/admin/identities/route";
 
 const rid = () => randomUUID();
 beforeAll(boot);
@@ -56,6 +57,22 @@ describe("GOD grants/revocations and overrides", () => {
     const ok = await post(body());
     expect(ok.status).toBe(200);
     expect(ok.body.result).toMatchObject({ status: "recorded", rule_id: "C-11", subject_id: revisionId, actor_id: U.stephen });
+  });
+  it("an unattended identity's override on a revision: the act names C-06-membership too and the route answers 200 applied (DEC-437)", async () => {
+    // The revisions route calls the same proposeOverride as the submissions route (tests/api/gate2_overrides.test.ts).
+    as(U.stephen);
+    const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+      new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    const id = await res(registerIdentity(post("/api/v1/admin/identities", { name: "Revision Override Job", answerableUserId: U.demo, unattended: true,
+      expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: rid() })));
+    expect(id.status).toBe(201);
+    expect((await res(grants(post("/api/v1/admin/god/grants", { userId: id.body.identity_id, standingStatement: "Standing statement of Revision Override Job.", requestId: rid() })))).status).toBe(201);
+    as(null);                                                           // the credential alone, no session
+    const r = await res(overrides(post(`/api/v1/revisions/${revisionId}/overrides`, { projectId: state.project, rule: "C-11", subjectSha256: sha,
+      rationale: "applied by the unattended job", requestId: rid() }, { authorization: `Bearer ${id.body.credential}` }), ctx({ revisionId })));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: "applied", rule_codes: ["C-11", "C-06-membership"],
+      result: { status: "recorded", rule_id: "C-11", subject_id: revisionId, actor_id: id.body.identity_id } });
   });
   it("200 revoke · 200 unchanged · 403 non-S; overrides survive", async () => {
     as(U.demo);

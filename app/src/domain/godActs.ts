@@ -142,6 +142,18 @@ export const correctGodEntry = (db: SupabaseClient, a: { seq: number; reason: st
   call<{ status: "recorded"; entry_seq: number; cites_seq: number; fields: GodCorrectionField[] }>(db, "correct_god_entry",
     { p_seq: a.seq, p_reason: a.reason, p_fields: a.fields, p_actor: a.actorId, p_request_id: a.requestId });
 
+/** The rule codes of an override act (DEC-437). The chosen rule is always one. A service identity is never a member of a project, so
+ *  record_override's C-06-membership check refuses it. So when the holder is a service identity and not a current member of the
+ *  project, the act names C-06-membership too, and the statement names it. A person's act names only the chosen rule, as before.
+ *  A failed read throws, and then no act is proposed. */
+export async function overrideRuleCodes(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; actorId: string }): Promise<string[]> {
+  const { data: holder, error } = await db.from("users").select("kind").eq("id", a.actorId).maybeSingle();
+  if (error) throw fromPostgres(error);
+  if ((holder as { kind?: string } | null)?.kind !== "service") return [a.rule];
+  const member = await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId });
+  return member === true ? [a.rule] : [a.rule, "C-06-membership"];
+}
+
 /** An override of a process rule on one exact revision or delivered version, proposed as a GOD act (REQ-J05-04; revision v0.26.5;
  *  T-GOD02-04a review round 1, H1): the operation record_override on the project, the rule overridden as the act's rule code, the
  *  subject record, its digest and the rationale as the inputs. The answer is the proposal with the statement; the act's approver
@@ -149,7 +161,7 @@ export const correctGodEntry = (db: SupabaseClient, a: { seq: number; reason: st
 export async function proposeOverride(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: "revision" | "delivery"; subjectId: string;
   subjectSha256: string; rationale: string; actorId: string; requestId: string }) {
   const project = await godSubjectDigest(db, { kind: "projects", id: a.projectId, actorId: a.actorId });
-  return proposeGodAct(db, { operation: "record_override", ruleCodes: [a.rule], subjectKind: "projects", subjectId: a.projectId,
+  return proposeGodAct(db, { operation: "record_override", ruleCodes: await overrideRuleCodes(db, a), subjectKind: "projects", subjectId: a.projectId,
     subjectSha256: project.subject_sha256, actorId: a.actorId, requestId: a.requestId,
     args: { p_rule: a.rule, p_subject_kind: a.subjectKind, p_subject_id: a.subjectId, p_subject_sha256: a.subjectSha256, p_rationale: a.rationale } });
 }
