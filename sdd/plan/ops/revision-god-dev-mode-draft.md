@@ -265,7 +265,7 @@ Stephen confirms these at Gate 1. Each goes with its recommendation (DEC-429). N
 8. The migrations go to staging and the remote suite passes. The main database gets them only with Stephen's per-push authorization (DEC-066).
 9. Task 9's state audit has no finding open, lows included (DEC-408).
 10. Gate 2 on the exact delivery, Stephen's verdict in one-person mode.
-11. The open items close: revision-god-dev-mode at Gate 1; revision-god-journal-kind when this package passes Gate 1. spec-debt-DEC-433 and spec-debt-DEC-434 (rows A18, A19, T8) close by `resolves:` in this package's progress row, written before its Gate 1 verdict row, as revision v0.28 did (its manifest §1a), because check 9e reads the open debts before the verdict row's own tokens. Revision v0.28 states spec-debt-DEC-422 and spec-debt-DEC-426, and they close with its Gate 1, so this revision does not state them again.
+11. The open items close: revision-god-dev-mode at Gate 1; revision-god-journal-kind when this package passes Gate 1. spec-debt-DEC-433 and spec-debt-DEC-434 (rows A18, A19, T8) close by `resolves:` in this package's progress row, written before its Gate 1 verdict row, as revision v0.28 did (its manifest §1a), because check 9e reads the open debts before the verdict row's own tokens. Until T-MERGE01-07 sets `enforcement.god_risks_from_dec`, a verdict row names the one-person-mode exceptions in words and carries no `override` token (check 8c, C-32 v0.11; DEC-432 as corrected); after that, the row carries the tokens and its `risks:` statement. Revision v0.28 states spec-debt-DEC-422 and spec-debt-DEC-426, and they close with its Gate 1, so this revision does not state them again.
 
 ## Annex A. The limits audit at 60139bd82
 
