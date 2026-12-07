@@ -332,6 +332,22 @@ describe("AC-99: a direction token's state, its revocation, and the acts that ca
     });
   });
 
+  it("not directable: the token of a retired identity, its person and S alike; a revoked token stays revoked (T-GOD02-08, audit L-5)", async () => {
+    const t = await token(directed, "ret-1");
+    const s = await token(directed, "ret-2", U.stephen);
+    const r = await token(directed, "ret-3");
+    await withRollback(db, async () => {
+      await declareProbe();
+      const p = await propose(directed, { token: t, session: "ret-1" });
+      await rpc("revoke_direction_token", [await tokenId(r), person, rid()]);
+      expect(await rpc("retire_service_identity", [directed, U.stephen, rid()])).toMatchObject({ status: "retired" });
+      // no person directs a retired identity: the existing state, in the approved order revoked, expired, not_directable, valid
+      expect([await state(t), await state(s), await state(r)]).toEqual(["not_directable", "not_directable", "revoked"]);
+      expect(await rpc("god_act_view", [p.act_id, U.stephen])).toMatchObject({ direction_token_state: "not_directable", can_cancel: true });
+      expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, person, rid()]))).toMatch(missing("not_directable"));
+    });
+  });
+
   it("not directable: a token whose person is no longer admitted is refused, the detail naming the state; S may cancel the act", async () => {
     const t = await token(directed, "adm-1");
     await withRollback(db, async () => {

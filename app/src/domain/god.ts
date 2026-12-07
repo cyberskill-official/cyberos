@@ -1033,7 +1033,8 @@ export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_set
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 /** A direction token's states (REQ-GOD-09; revision v0.26.8, DEC-414), in the order the database's direction_token_state() decides
  *  them: revoked; expired (its expiry counted as at most DIRECTION_TOKEN_MAX_DAYS after it was made); not_directable (its person is
- *  no longer admitted, or is neither the identity's answerable person nor the organization owner); else valid. Each with its plain
+ *  no longer admitted, or is neither the identity's answerable person nor the organization owner, or the identity is retired: audit
+ *  L-5, T-GOD02-08); else valid. Each with its plain
  *  words for the screens. Only a valid token lets an act be proposed or approved. */
 export const DIRECTION_TOKEN_STATES = {
   revoked: "revoked",
