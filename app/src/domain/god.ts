@@ -219,14 +219,13 @@ export const GOD_CODES = {
   queue_holder_not_identity: { sentence: "Only an agent or service identity queues an AI job by a GOD act.",
     clears: "A member of the project makes the AI request in the project, with no act." },
   // revision v0.26.8 (DEC-414; T-GOD02-09, migration god_state_gaps): the refusals that correct_god_entry, set_answerable_person,
-  // revoke_direction_token and create_direction_token raise themselves, each never set aside (GOD_NEVER_SET_ASIDE). not_token_revoker
+  // revoke_direction_token and create_direction_token raise themselves, each never set aside (GOD_NEVER_SET_ASIDE). The admission of
+  // the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08, audit M-4). not_token_revoker
   // is answered not found, so the answer does not disclose the token; the code is in the raise's message only.
   not_corrector: { sentence: "Only the organization owner records a correction of a GOD record entry.",
     clears: "The organization owner, signed in, on the override record screen." },
   not_answerable_changer: { sentence: "Only the organization owner gives an agent or service identity another answerable person.",
     clears: "The organization owner, signed in, on the Organization screen." },
-  new_answerable_not_admitted: { sentence: "The new answerable person of an agent or service identity must be an admitted person.",
-    clears: "The organization owner names an admitted person, or admits the person first." },
   not_token_revoker: { sentence: "Only the direction token's person and the organization owner revoke the token.",
     clears: "The token's person or the organization owner, signed in." },
   direction_expiry_too_far: { sentence: "A direction token lasts at most 90 days from when it is made.",
@@ -247,7 +246,7 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
 export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
   "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
   // revision v0.26.8 (T-GOD02-09)
-  "revoke_direction_token", "correct_god_entry", "set_answerable_person"] as const;
+  "revoke_direction_token", "correct_god_entry"] as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
  *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
@@ -262,8 +261,9 @@ export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
   "god:credential_expired", "god:queue_holder_not_identity",
   // revision v0.26.8 (T-GOD02-09): the refusals of correct_god_entry, set_answerable_person, revoke_direction_token and
-  // create_direction_token. god:session_only is T-CH01-01's to declare (task row part 8)
-  "god:not_corrector", "god:not_answerable_changer", "god:new_answerable_not_admitted", "god:not_token_revoker",
+  // create_direction_token. god:session_only is T-CH01-01's to declare (task row part 8). The admission of the answerable person is
+  // core:answerable_not_admitted, which an act sets aside (T-GOD02-08, audit M-4)
+  "god:not_corrector", "god:not_answerable_changer", "god:not_token_revoker",
   "god:direction_expiry_too_far"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
@@ -347,6 +347,9 @@ export const GOD_NOT_A_RULE_CODES = {
   // aside: with no key, or no key-encryption key, there is nothing to send.
   "sdd:key_unavailable": "No usable provider key is saved for this profile.",
   "core:key_unavailable": "The operator has not configured key encryption in this installation.",
+  // T-GOD02-08 (audit M-4): the answerable person of an identity exists and is a person. A fact, so no act sets it aside; whether the
+  // person is admitted is the rule core:answerable_not_admitted
+  "core:answerable_not_person": "The answerable person named is not a person of this installation.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -842,6 +845,11 @@ export const GOD_OPERATIONS = {
   select_project_profile: { fn: "select_project_profile", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Selects or deselects, as given, the AI profile named in the inputs for the project named as the subject.",
     undo: "It is not undone by this act: the selection is changed again, as a new record; this one stays." },
+  // T-GOD02-08 (audit M-4): a declared operation, so an act of the organization owner can set aside core:answerable_not_admitted
+  set_answerable_person: { fn: "set_answerable_person", subjectKind: "service_identities", idArg: "p_identity", change: "change",
+    effect: "Gives the agent identity named as the subject the answerable person named in the inputs.",
+    undo: "The record changes in place: the organization owner gives the identity another answerable person, as a new change; the change record and the GOD record keep what was there before.",
+    reads: {p_person: "users"} },
   set_adapter_config: { fn: "set_adapter_config", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Sets the toolkit export settings below for the project named as the subject.",
     undo: "It is not undone by this act: the settings are set again, as a new record; this one stays." },
@@ -1098,7 +1106,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token", "revoke_direction_token"],
   grant: ["grant_god", "revoke_god"],
-  owner: ["hand_over_org_admin", "correct_god_entry", "set_answerable_person"],
+  owner: ["hand_over_org_admin", "correct_god_entry"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",

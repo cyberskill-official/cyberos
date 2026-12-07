@@ -181,8 +181,8 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     await expect(rpc("retire_service_identity", [holding, U.demo, randomUUID()]))
       .rejects.toThrow(/\[god:not_owner\] Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act\./);
     expect(await rpc("is_current_god", [holding])).toBe(true);
-    // the answerable person is an admitted person, never an identity
-    await expect(rpc("register_service_identity", ["x", id, false, later(), digest, U.stephen, randomUUID()])).rejects.toThrow(/admitted person/);
+    // the answerable person is a person, never an identity: a fact of the data, never set aside (T-GOD02-08, audit M-4)
+    await expect(rpc("register_service_identity", ["x", id, false, later(), digest, U.stephen, randomUUID()])).rejects.toThrow(/\[core:answerable_not_person\]/);
     // only the digest is stored: the credential appears in no table
     const { credential } = await register();
     const dump = JSON.stringify(await q(`select (select jsonb_agg(c) from service_credentials c) as c, (select jsonb_agg(r) from request_log r) as r`));

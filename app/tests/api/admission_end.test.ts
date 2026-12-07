@@ -161,14 +161,15 @@ describe("AC-97: the person who answers for an identity, and another answerable 
     expect(await changes(id)).toEqual([]);
     expect(await end(u)).toMatchObject({ status: 200, body: { status: "ended" } });
   });
-  it("refused, nothing changed: anyone but S (403), a person not admitted or an identity as the new person (422), an unknown identity (404)", async () => {
+  it("refused, nothing changed: anyone but S (403), a person not admitted, an identity or no user as the new person (422), an unknown identity (404)", async () => {
     as(U.stephen);
     const u = await person(), heir = await person(), id = await identity(u);
     for (const who of [U.demo, u, heir]) { as(who); expect(await give(id, heir)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_answerable_changer" } }); }
     as(U.stephen);
-    expect(await give(id, U.pending)).toMatchObject({ status: 422, body: { reason: "new_answerable_not_admitted" } });
-    expect(await give(id, await identity(U.stephen))).toMatchObject({ status: 422, body: { reason: "new_answerable_not_admitted" } });
-    expect(await give(id, randomUUID())).toMatchObject({ status: 422, body: { reason: "new_answerable_not_admitted" } });
+    // the rule (an act may set it aside) and the fact (no act sets it aside) have their own codes (T-GOD02-08, audit M-4)
+    expect(await give(id, U.pending)).toMatchObject({ status: 422, body: { reason: "core:answerable_not_admitted" } });
+    expect(await give(id, await identity(U.stephen))).toMatchObject({ status: 422, body: { reason: "core:answerable_not_person" } });
+    expect(await give(id, randomUUID())).toMatchObject({ status: 422, body: { reason: "core:answerable_not_person" } });
     expect(await give(randomUUID(), heir)).toMatchObject({ status: 404 });
     expect((await give(id, "not-a-uuid")).status).toBe(422);
     expect(await changes(id)).toEqual([]);

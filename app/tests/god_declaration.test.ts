@@ -129,7 +129,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
   });
   it("the GOD refusal codes are the nine of REQ-GOD-11 (act_not_usable with revision v0.26.2), the act path's own (revision v0.26.7), queue_holder_not_identity (DEC-422) and the five of revision v0.26.8 (T-GOD02-09), each with its plain sentence and who clears it", () => {
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
-      "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended", "new_answerable_not_admitted",
+      "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
       "queue_holder_not_identity", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
@@ -428,7 +428,7 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
     expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_view",
       "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
-      "set_answerable_person", "use_god_act", "use_god_read_act"]);
+      "use_god_act", "use_god_read_act"]);
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);
       for (const b of bodies(fn)) expect(b, fn).not.toMatch(/god_set_aside/);
@@ -447,8 +447,9 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     }
     expect(problems).toEqual([]);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
-    // godActs.ts raises (approveGodAct), and credential_expired, which only the credential lookup raises (identities.ts)
-    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired"]);
+    // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), and
+    // not_answerable_changer, which set_answerable_person raises: that function is a declared operation now, off the act path (audit M-4)
+    expect(GOD_NEVER_SET_ASIDE.filter((c) => !raised.has(c))).toEqual(["god:statement_stale", "god:credential_expired", "god:not_answerable_changer"]);
     // create_direction_token's two codes before revision v0.26.7 are raised by none of them
     expect([...raised].filter((c) => c.startsWith("core:") && !Object.hasOwn(GOD_NOT_A_RULE_CODES, c))).toEqual([]);
   });
@@ -550,6 +551,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "register_service_identity#2": "service_identities",
       "register_service_identity#3": "service_identities",
       "register_service_identity#4": "service_identities",
+      "register_service_identity#5": "users",   // the answerable person named is not a person: a fact of the data (T-GOD02-08, audit M-4)
       "retire_service_identity#1": "service_identities",
       "rotate_service_credential#1": "service_credentials",
       "rotate_service_credential#2": "service_credentials",
@@ -572,6 +574,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "correct_god_entry#12": "god_record",   // the entry named does not exist
       "revoke_direction_token#1": "god_direction_tokens",
       "set_answerable_person#1": "service_identities",
+      "set_answerable_person#2": "users",   // the same fact (T-GOD02-08, audit M-4)
       "set_first_owner_email#1": "installation_settings",
       "record_mail_verification#1": "installation_settings",
       "set_maintenance#1": "maintenance_windows",

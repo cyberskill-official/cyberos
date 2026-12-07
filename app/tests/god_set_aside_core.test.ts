@@ -143,6 +143,27 @@ describe("each rule code of the core's guards is set aside in a fixture act and 
     await refusedAlways("core:answerable_not_admitted", "installation", INSTALLATION, reg);
     await run(async () => { await reg(); }, [["core:answerable_not_admitted"], "installation", INSTALLATION]);
   });
+  it("core:answerable_not_admitted (set_answerable_person): the same rule, unless an act names it on the identity (T-GOD02-08, audit M-4)", async () => {
+    const id = await identity();
+    const give = () => q(`select set_answerable_person($1, $2, $3, $4)`, [id, U.pending, U.stephen, randomUUID()]);
+    await refusedAlways("core:answerable_not_admitted", "service_identities", id, give);
+    await run(async () => {
+      await give();
+      expect((await one<{ a: string }>(`select answerable_user_id::text as a from service_identities where user_id = $1`, [id])).a).toBe(U.pending);
+    }, [["core:answerable_not_admitted"], "service_identities", id]);
+  });
+  it("core:answerable_not_person: a user that does not exist, or is not a person, is a fact that no act sets aside, in both writers (T-GOD02-08, audit M-4)", async () => {
+    const id = await identity(), agent = await identity();
+    for (const who of [agent, randomUUID()]) {
+      const reg = () => q(`select register_service_identity('agent-y', $1, false, now() + interval '30 days', $2, $3, $4)`, [who, "e".repeat(64), U.stephen, randomUUID()]);
+      const give = () => q(`select set_answerable_person($1, $2, $3, $4)`, [id, who, U.stephen, randomUUID()]);
+      await refusedAlways("core:answerable_not_admitted", "installation", INSTALLATION, reg, "core:answerable_not_person");
+      await run(async () => { await expect(reg()).rejects.toThrow("[core:answerable_not_person]"); }, [["core:answerable_not_admitted"], "installation", INSTALLATION]);
+      await refusedAlways("core:answerable_not_admitted", "service_identities", id, give, "core:answerable_not_person");
+      await run(async () => { await expect(give()).rejects.toThrow("[core:answerable_not_person]"); }, [["core:answerable_not_admitted"], "service_identities", id]);
+    }
+    expect((await one<{ c: number }>(`select count(*)::int as c from god_not_a_rule_codes() where code = 'core:answerable_not_person'`)).c).toBe(1);
+  });
   it("core:identity_retired (rotate_service_credential)", async () => {
     const id = await identity();
     await q(`select retire_service_identity($1, $2, $3)`, [id, U.stephen, randomUUID()]);
