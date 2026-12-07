@@ -1195,7 +1195,8 @@ class ForeignCommits(unittest.TestCase):
         commits = self.own()[:2] + [commit(H, "someone")]
         self.assertEqual(self.found(commits), [f"{H[:8]}: another committer (someone)"])
         passed, lines = self.judge("zintaen", commits)
-        self.assertFalse(passed, lines); self.assertTrue(any("REQ-MERGE-02" in l for l in lines), lines); self.assertIn("waiting", lines[-1])
+        self.assertFalse(passed, lines); self.assertTrue(any("REQ-MERGE-02" in l for l in lines), lines)
+        self.assertIn("can approve this pull request", lines[-1])   # STEPHEN lists only zintaen: nobody else can approve
         self.assertFalse(self.judge("zintaen", commits, [rv("zintaen", "APPROVED")])[0])   # never the author's own
         passed, lines = self.judge(AGENT, [commit(s, "zintaen") for s in self.SHAS], [rv("zintaen", "APPROVED")])
         self.assertTrue(passed, lines)   # the agent's pull request with Stephen's commits: Stephen's approval
@@ -1289,6 +1290,8 @@ class ForeignCommits(unittest.TestCase):
                                                   lambda: [], lambda: review_evidence.foreign_commits("zintaen", H, 3, self.listing(*commits)))
         self.assertFalse(passed)
         self.assertTrue(any("Commit the work again, signed, on a new branch" in l for l in lines), lines)
+        self.assertIn("no account in [review] approvers other than zintaen can approve", lines[-1])   # round 2, N2
+        self.assertFalse(any("waiting for an approval" in l for l in lines), lines)
         passed, lines = self.judge("zintaen", commits)   # STEPHEN lists only zintaen too
         self.assertTrue(any("Commit the work again" in l for l in lines), lines)
         passed, lines = self.judge(AGENT, [commit(s, "zintaen") for s in self.SHAS])   # the agent: Stephen can approve

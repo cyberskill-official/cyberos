@@ -232,6 +232,9 @@ def decide(reviews, author, head, optional_authors, approvers=(), agent="", dang
         lines += lost
     if passing:
         return True, lines + ["review-evidence: passed"]
+    if approvers and not [a for a in approvers if a.casefold() != author.casefold()]:   # review round 2, N2
+        return False, lines + [f"review-evidence: failed — no account in [review] approvers other than {author} can "
+                               "approve this pull request"]
     who = f"by one of {', '.join(approvers)}, other than the author" if approvers else "by someone other than the author"
     return False, lines + [f"review-evidence: waiting for an approval on the head commit, {who}"]
 
