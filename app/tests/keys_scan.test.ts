@@ -8,6 +8,10 @@
 // journal check with its alerts; every table but provider_keys is read (request_log and provider_key_events among them), and the
 // server's log output (console) is captured for the whole file. All of it is searched for each key in plain, base64 (standard and
 // URL-safe), hex and URL-encoded forms and a part of it, and for the stored ciphertexts and the key-encryption key: any hit fails.
+// One answer is the exception (revision v0.28, DEC-426; ADR-010 points 3 and 6): a GOD read of a key row (god_read inside a GOD
+// act, ADR-016 point 4) returns its stored form, the ciphertext, nonce and key-encryption-key version, and never the plain key. The
+// scan accepts the stored form only in that answer: the answer is searched for each key in every form, and it is the one output
+// not searched for the stored ciphertexts. The act's other answers, its entries and the request log are outputs like every other.
 // Not covered here: the release build (sdd/tools/sdd_release.py, Python; its deny-list and seeded pattern are tested by
 // sdd/tools/test_sdd_release.py) and the scheduled routes' own wrappers (cron/export needs the Blob store: runExport is run
 // directly; cron/inference sends to the profile's real endpoint: the sender is run with the stub as its endpoint).
@@ -53,10 +57,13 @@ const Handoff = await import("@/app/api/v1/handoffs/[handoffId]/route");
 const Adapters = await import("@/app/api/v1/projects/[projectId]/adapters/route");
 const Projections = await import("@/app/api/v1/revisions/[revisionId]/projections/route");
 const Projection = await import("@/app/api/v1/projections/[projectionId]/route");
+const GodActs = await import("@/app/api/v1/god/acts/route");
+const GodApproval = await import("@/app/api/v1/god/acts/[actId]/approval/route");
 const { transitionClient } = await import("@/db/server");
 const { chosenKey, sendCloudJob } = await import("@/domain/providers");
 
 const MEMBER2 = "00000000-0000-4000-8000-0000000000b2", MEMBER3 = "00000000-0000-4000-8000-0000000000b3";
+const GOD_HOLDER = "00000000-0000-4000-8000-0000000000c2";
 const q = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => (await state.db!.query<T>(sql, args)).rows;
 const rpc = async (fn: string, args: unknown[]) =>   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a transition function's jsonb answer
   (await q<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
@@ -70,6 +77,8 @@ async function answer(label: string, r: Response | Promise<Response>) {
 }
 const keepCiphertexts = async () => { for (const r of await q<{ ciphertext: string }>(`select ciphertext from provider_keys`)) ciphertexts.add(r.ciphertext); };
 let stub: StubProvider; let profile: string; let project: string; let draft: string;
+/** The answer of the GOD read of the organization's key row (DEC-426), and that row's stored form: kept out of `outputs`. */
+let godRead = ""; let orgRow: { id: string; ciphertext: string; nonce: string; kek_version: number };
 const sentKeys: string[] = [];
 
 async function ask(label: string, who: string, extra: Record<string, unknown> = {}) {
@@ -155,6 +164,19 @@ beforeAll(async () => {
   expect((await answer("admission ended", Admission.DELETE(req("DELETE", { reason: "Left on 2026-11-27", requestId: rid() }), ctx({ userId: MEMBER3 })))).body).toMatchObject({ status: "ended" });
   expect(await q(`select owner_kind from provider_keys`)).toEqual([{ owner_kind: "organization" }]);   // the organization's key stays for the copies below
 
+  // a GOD holder reads the organization's key row inside a GOD read act (DEC-426): the proposal's answer is an output; the read's is not
+  await q(`insert into users (id, email, admitted_at) values ($1, 'god.holder@example.test', now())`, [GOD_HOLDER]);
+  await q(`insert into god_holders (user_id, granted_by) values ($1, $2)`, [GOD_HOLDER, U.stephen]);
+  orgRow = (await q<typeof orgRow>(`select id, ciphertext, nonce, kek_version from provider_keys where owner_kind = 'organization'`))[0];
+  const subjectSha256 = (await q<{ s: string }>(`select god_subject_sha256('provider_keys', $1) as s`, [orgRow.id]))[0].s;
+  as(GOD_HOLDER);
+  const act = await answer("GOD read act proposed", GodActs.POST(req("POST", { operation: "god_read", ruleCodes: ["C-26"], subjectKind: "provider_keys",
+    subjectId: orgRow.id, subjectSha256, requestId: rid() })));
+  expect(act).toMatchObject({ status: 201, body: { status: "proposed" } });
+  const read = await res(GodApproval.POST(req("POST", { statementSha256: act.body.statement_sha256, requestId: rid() }), ctx({ actId: act.body.act_id })));
+  expect(read).toMatchObject({ status: 200, body: { status: "applied", result: { kind: "provider_keys", id: orgRow.id } } });
+  godRead = JSON.stringify(read);
+
   // every output that runs in-process
   const pkg = (await rpc("create_package", [project, "P", U.stephen, rid()])).package_id;
   const rev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { title: "P", text: "t" }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [],
@@ -234,11 +256,11 @@ describe("the search finds a key in every form (self-test)", () => {
   });
 });
 
-describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 point 6)", () => {
+describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 points 3 and 6; DEC-426)", () => {
   it("every output was produced and the server's log was captured", () => {
     const labels = outputs.map(([l]) => l);
-    for (const want of ["answer: task bundle", "answer: project archive", "answer: trace", "answer: handoff files", "answer: projection files", "recovery export report",
-      "installer backup manifest.json", "installer report", "diagnostics", "journal check", "table request_log", "table provider_key_events", "table inference_jobs", "table journal"])
+    for (const want of ["answer: GOD read act proposed", "answer: task bundle", "answer: project archive", "answer: trace", "answer: handoff files", "answer: projection files", "recovery export report",
+      "installer backup manifest.json", "installer report", "diagnostics", "journal check", "table request_log", "table provider_key_events", "table inference_jobs", "table journal", "table god_acts", "table god_record"])
       expect(labels, want).toContain(want);
     expect(labels.some((l) => /^recovery export exports\/.*\/manifest\.json$/.test(l))).toBe(true);
     expect(logs.some((l) => l.includes("PROVIDER_KEY_ENCRYPTION_KEY_V1"))).toBe(true);   // the malformed configuration was logged, by name
@@ -252,6 +274,11 @@ describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 point 6)", () =>
     const secrets: Record<string, string> = { "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
     [...ciphertexts].forEach((c, i) => { secrets[`ciphertext ${i}`] = c; });
     expect(scan([...outputs, ["server log", logs.join("\n")]], secrets)).toEqual([]);
+  });
+  it("a GOD read of a key row answers the stored form, and neither key in any form (DEC-426)", () => {
+    expect(JSON.parse(godRead).body.result.record).toMatchObject({ id: orgRow.id, ciphertext: orgRow.ciphertext, nonce: orgRow.nonce, kek_version: orgRow.kek_version });
+    expect(ciphertexts.has(orgRow.ciphertext)).toBe(true);   // so the scan above, which leaves this answer out, searches every other output for it
+    expect(scan([["answer: GOD read of a key row", godRead]], { "organization key": KEY_ORG, "member key": KEY_MEMBER, "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 })).toEqual([]);
   });
   it("the key routes' request_log responses hold only the slot's state and time", async () => {
     const rows = await q<{ response: Record<string, unknown> }>(`select response from request_log where operation in ('save_provider_key', 'remove_provider_key')`);
