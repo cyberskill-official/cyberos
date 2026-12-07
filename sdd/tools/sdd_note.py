@@ -50,7 +50,8 @@ ORIGINS = {"sdd": "https://github.com/cyberskill-official/cyberos",
 OWN_FILES = {"sdd": ((".sdd/kit/", None), ("sdd/kit.py", None), ("sdd/tools/", "sdd/tools/sdd_note.py"),
                      ("docs/guide/kit.md", "sdd/tools/kit_release.py"))}
 SKIP_DIRS = (".git", "node_modules", "__pycache__")   # also every directory that holds its own .git (review N3)
-RULES = HERE.parents[1] / ".github/gitleaks.toml"   # the kit repository's root, .sdd/kit in an installed project, or a vendored project's root
+RULES = HERE.parents[1] / ".github/gitleaks.toml"   # the kit repository's root, or .sdd/kit in an installed project. In a vendored copy (the kit in
+# sdd/tools/), send reads the rules file at the project's .github/gitleaks.toml.
 # The SHA-256 of the gate's rules file. The scan uses RULES only when its bytes have this digest, so a project's own
 # .github/gitleaks.toml (in a vendored copy, RULES is the project's file) never decides the scan (review N1).
 # test_notes.py checks it against .github/gitleaks.toml; change both together.
