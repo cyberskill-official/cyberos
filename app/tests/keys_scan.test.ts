@@ -8,13 +8,14 @@
 // journal check with its alerts; every table but provider_keys is read (request_log and provider_key_events among them), and the
 // server's log output (console) is captured for the whole file. All of it is searched for each key in plain, base64 (standard and
 // URL-safe), hex and URL-encoded forms and a part of it, and for the stored ciphertexts and the key-encryption key: any hit fails.
-// The stored nonces are searched for too. The exception (revision v0.28, DEC-426; ADR-010 points 3 and 6): a GOD read of a key row
-// (god_read inside a GOD act, ADR-016 point 4) returns its stored form, the ciphertext, nonce and key-encryption-key version, and
-// never the plain key. The scan accepts that row's stored form only in the answers that return it: a holder's approval of a GOD
-// read, and a directed agent's take of its approved act through POST /api/v1/god/acts/:actId/read (use_god_read_act), with the
-// approval's answer to the person who directs it. The scan searches each of these answers for each key in every form, for the
-// key-encryption key and for every other row's ciphertext and nonce. The acts' other answers, their entries and the request log
-// are outputs like every other.
+// The scan also searches for the stored nonces, and for the hex of the bytes of each ciphertext and nonce.
+// The exception (revision v0.28, DEC-426; ADR-010 points 3 and 6): a GOD read of a key row (god_read inside a GOD act, ADR-016
+// point 4) returns its stored form, the ciphertext, nonce and key-encryption-key version, and never the plain key. The scan accepts
+// that row's stored form only in three answers, and the test makes sure that each of them returns it. The first is a holder's
+// approval of a GOD read. The second is the approval of a directed agent's GOD read, to the person who directs the agent. The
+// third is the agent's request to POST /api/v1/god/acts/:actId/read (use_god_read_act). The scan searches each of these answers
+// for each key in every form, for the key-encryption key and for every other row's ciphertext and nonce. The acts' other answers,
+// their entries and the request log are outputs like every other.
 // Not covered here: the release build (sdd/tools/sdd_release.py, Python; its deny-list and seeded pattern are tested by
 // sdd/tools/test_sdd_release.py) and the scheduled routes' own wrappers (cron/export needs the Blob store: runExport is run
 // directly; cron/inference sends to the profile's real endpoint: the sender is run with the stub as its endpoint).
@@ -82,6 +83,8 @@ async function answer(label: string, r: Response | Promise<Response>) {
   const a = await res(r); outputs.push([`answer: ${label}`, JSON.stringify(a)]); return a;
 }
 const nonces = new Set<string>();
+/** The hex of the bytes of a base64 value: the form of a bytea copy or a logged Buffer (the scan matches hex in either case). */
+const bytesHex = (b64: string) => Buffer.from(b64, "base64").toString("hex");
 const keepCiphertexts = async () => {
   for (const r of await q<{ ciphertext: string; nonce: string }>(`select ciphertext, nonce from provider_keys`)) { ciphertexts.add(r.ciphertext); nonces.add(r.nonce); }
 };
@@ -90,7 +93,7 @@ let stub: StubProvider; let profile: string; let project: string; let draft: str
 /** The answers that return the stored form of the organization's key row (DEC-426), kept out of `outputs`: a holder's GOD read
  *  (the approval's answer) and a directed agent's (the approval's answer to the directing person and the /read route's answer). */
 const godReads: Output[] = []; let orgRow: { id: string; ciphertext: string; nonce: string; kek_version: number };
-/** A route called with an identity's bearer credential and no session, at its own address. */
+/** Calls a route with an identity's bearer credential, with no session, at the route's own address. */
 async function bearer(token: string, handler: (r: Request, c: never) => Promise<Response>, path: string, body: unknown, params: Record<string, string> = {}) {
   as(null);
   try {
@@ -211,7 +214,7 @@ beforeAll(async () => {
   expect(agentAct).toMatchObject({ status: 201, body: { status: "proposed" } });
   as(U.stephen);
   const approved = await res(GodApproval.POST(req("POST", { statementSha256: agentAct.body.statement_sha256, requestId: rid() }), ctx({ actId: agentAct.body.act_id })));
-  expect(approved).toMatchObject({ status: 200, body: { status: "applied" } });
+  expect(approved).toMatchObject({ status: 200, body: { status: "applied", result: { kind: "provider_keys", id: orgRow.id } } });
   godReads.push(["answer: approval of the agent's GOD read", JSON.stringify(approved)]);
   const taken = await bearer(agent.credential, GodRead.POST as never, `/api/v1/god/acts/${agentAct.body.act_id}/read`, {}, { actId: agentAct.body.act_id });
   expect(taken).toMatchObject({ status: 200, body: { status: "read", kind: "provider_keys", id: orgRow.id } });
@@ -303,7 +306,7 @@ describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 points 3 and 6; 
     for (const want of ["answer: GOD read act proposed", "answer: task bundle", "answer: project archive", "answer: trace", "answer: handoff files", "answer: projection files", "recovery export report",
       "installer backup manifest.json", "installer report", "diagnostics", "journal check", "table request_log", "table provider_key_events", "table inference_jobs", "table journal", "table god_acts", "table god_record"])
       expect(labels, want).toContain(want);
-    // the act tables were read after both GOD reads: their rows are in the scanned outputs
+    // the test reads the act tables after both GOD reads, so their rows are in the scanned outputs
     for (const t of ["table god_acts", "table god_record"]) for (const id of actIds) expect(outputs.find(([l]) => l === t)?.[1], `${t} ${id}`).toContain(id);
     expect(actIds).toHaveLength(2);
     expect(labels.some((l) => /^recovery export exports\/.*\/manifest\.json$/.test(l))).toBe(true);
@@ -317,21 +320,22 @@ describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 points 3 and 6; 
     expect(ciphertexts.size).toBeGreaterThanOrEqual(3);
     expect(nonces.size).toBe(ciphertexts.size);
     const secrets: Record<string, string> = { "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
-    [...ciphertexts].forEach((c, i) => { secrets[`ciphertext ${i}`] = c; });
-    [...nonces].forEach((n, i) => { secrets[`nonce ${i}`] = n; });
+    [...ciphertexts].forEach((c, i) => { secrets[`ciphertext ${i}`] = c; secrets[`ciphertext ${i} bytes`] = bytesHex(c); });
+    [...nonces].forEach((n, i) => { secrets[`nonce ${i}`] = n; secrets[`nonce ${i} bytes`] = bytesHex(n); });
     expect(scan([...outputs, ["server log", logs.join("\n")]], secrets)).toEqual([]);
   });
-  it("a GOD read of a key row returns the row's stored form and no other secret: the scan searches each such answer for each key, the key-encryption key and every other row's stored form (DEC-426)", () => {
+  it("a GOD read of a key row returns the row's stored form and no other secret (DEC-426)", () => {
+    // the scan searches each answer that returns the stored form for each key, the key-encryption key and every other row's stored form
     const record = (o: Output) => { const a = JSON.parse(String(o[1])); return a.body.record ?? a.body.result?.record; };
     expect(godReads.map(([l]) => l)).toEqual(["answer: holder's GOD read of a key row", "answer: approval of the agent's GOD read", "answer: agent's /read of a key row"]);
-    for (const o of [godReads[0], godReads[2]])
+    for (const o of godReads)
       expect(record(o), o[0]).toMatchObject({ id: orgRow.id, ciphertext: orgRow.ciphertext, nonce: orgRow.nonce, kek_version: orgRow.kek_version });
     // so the scan above, which leaves these answers out, searches every other output for this row's stored form
     expect(ciphertexts.has(orgRow.ciphertext) && nonces.has(orgRow.nonce)).toBe(true);
     const secrets: Record<string, string> = { "organization key": KEY_ORG, "member key": KEY_MEMBER, "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
-    [...ciphertexts].filter((c) => c !== orgRow.ciphertext).forEach((c, i) => { secrets[`other ciphertext ${i}`] = c; });
-    [...nonces].filter((n) => n !== orgRow.nonce).forEach((n, i) => { secrets[`other nonce ${i}`] = n; });
-    expect(Object.keys(secrets).length).toBeGreaterThanOrEqual(7);
+    [...ciphertexts].filter((c) => c !== orgRow.ciphertext).forEach((c, i) => { secrets[`other ciphertext ${i}`] = c; secrets[`other ciphertext ${i} bytes`] = bytesHex(c); });
+    [...nonces].filter((n) => n !== orgRow.nonce).forEach((n, i) => { secrets[`other nonce ${i}`] = n; secrets[`other nonce ${i} bytes`] = bytesHex(n); });
+    expect(Object.keys(secrets).length).toBeGreaterThanOrEqual(11);
     expect(scan(godReads, secrets)).toEqual([]);
   });
   it("the key routes' request_log responses hold only the slot's state and time", async () => {
