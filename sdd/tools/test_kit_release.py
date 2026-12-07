@@ -369,7 +369,7 @@ class Release(unittest.TestCase):
         self.assertIn("kit.publish_release(", run)
         # the read before each tag covers everything the key signs or runs beside, not only the workflow files
         for text in (rel, (root / "docs/guide/kit-maintainers.md").read_text()):
-            self.assertIn("-- .github/workflows/ sdd/tools/ docs/guide/kit.md`", text)
+            self.assertIn("-- .github/workflows/ .github/gitleaks.toml sdd/tools/ docs/guide/kit.md`", text)
 
     def test_publish_release_lives_in_the_installer_the_signature_covers(self):   # audit4-F067
         other, _ = keygen(self.tmp, "other")
