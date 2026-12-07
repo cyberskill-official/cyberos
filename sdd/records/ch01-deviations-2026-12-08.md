@@ -31,7 +31,7 @@ How a GOD act sets aside `approval_needs_session` is not built here. It is open 
 
 ## Note: the grant_god call rule and its DX cost (review L2)
 
-The header of 0163 states the call rule. `grant_god` takes `p_channel` last, with the default `session`. A caller with four positional arguments is ambiguous with the old form, so each call gives `'session'` as the fifth argument. The DX cost: tests and scripts that call `grant_god` by position must give five arguments.
+The header of 0163 states the call rule. `grant_god` has a person form and an identity form. Both take `p_channel` last, with the default `session`. A call to the person form with four positional arguments also fits the identity form, so Postgres refuses it as not unique (review L-f). Thus a caller gives the person form five arguments, or uses named arguments, as the application does. The DX cost: tests and scripts that call the person form by position must give five arguments.
 
 ## Note: paired credential on a device route or a job route (review L3)
 
@@ -39,8 +39,12 @@ A paired credential on a connector route or a job route is refused 401 with the 
 
 ## Note: remote MCP off (review M2)
 
-`resolve_paired_credential` now gives the reason of a refusal. A `remote_mcp` credential that is valid in all other ways is refused 403 `[channel:remote_mcp_off]` while the switch is off. A credential that is not valid stays 401 `credential_invalid`.
+One function, `paired_credential_refusal`, gives the reason of a refusal: null, `remote_mcp_off` or `credential_invalid`. `is_valid_credential` is true when that reason is null. `resolve_paired_credential` reads the same reason (review M-c). So validity is decided in one place. A `remote_mcp` credential that is valid in all other ways is refused 403 `[channel:remote_mcp_off]` while the switch is off. A credential that is not valid stays 401 `credential_invalid`.
 
 ## Note: one credential per device (review L1)
 
 `redeem_pairing_code` takes `pg_advisory_xact_lock` on the person and the device label before it revokes the earlier credential. The two-connection test runs only on staging (`STAGING_DATABASE_URL`). Here it skips, because no staging is set.
+
+## Note: one commit for two tasks (review L-h)
+
+Commit e16e86670 holds the review fixes of T-CH01-01 and of T-CH01-03 (M3, the input schemas). The first review named findings of both tasks in one list, and the fixes were made and tested together. That joined two tasks in one commit, against the rule of one commit for each task. Amend is not allowed, so the commit stays. Each later commit holds one task only.
