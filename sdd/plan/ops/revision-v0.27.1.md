@@ -2,44 +2,47 @@
 id: REV-SDD-027-1
 title: Revision v0.27.1 - change manifest (six more session-only acts; the channel of a GOD act's operation)
 date: 2026-12-08
-status: package candidate 1, for review rounds and Gate 1; not approved
-derives_from: DEC-439 (Stephen: "Both, via revision (Recommended)"); DEC-384 (Gate 1 of revision v0.27, SDD-CH-01); DEC-415 (Gate 1 of revision v0.26.8, REQ-CH-06 as qualified); DEC-433; DEC-427 (the GOD developer mode direction); PRG-2842 (ch01-session-setaside-mechanism); the independent agent review of lane 1's T-CH01-01 (reported by the coordinator on 2026-12-08)
+status: package candidate 2 (review round 1 answered), for review rounds and Gate 1; not approved
+derives_from: DEC-439 (Stephen: "Both, via revision (Recommended)"); DEC-384 (Gate 1 of revision v0.27, SDD-CH-01); DEC-415 (Gate 1 of revision v0.26.8, REQ-CH-06 as qualified); DEC-433; DEC-427 (the GOD developer mode direction); PRG-2838 (opens ch01-session-setaside-mechanism); the independent agent review of lane 1's T-CH01-01 (reported by the coordinator on 2026-12-08)
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0.27.1-2026-12-08
 ---
 
 # Revision v0.27.1 - six more session-only acts
 
-A paired credential (the CLI or MCP token on a device) can do every act its person can do, except the approvals of REQ-CH-06. Two gaps follow. First, it can make a workstation pairing code, so a stolen token makes a device token that stays valid after the paired credential is revoked or expires. Second, it can hand over the owner role, appoint an approver, admit a person, end an admission or switch a module, with no browser session. Stephen chose to close both by a revision (DEC-439). This package makes those six acts session-only with the mechanism that REQ-CH-06 already states. It also states how a GOD act's operation gets its channel, because the build passes none today. Every new sentence follows ASD-STE100 (DEC-410).
+A paired credential (the CLI or MCP token on a device) can do every act its person can do, except the approvals of REQ-CH-06. Two gaps follow. First, it can make a workstation pairing code. So a stolen token can make a device token that stays valid after the paired credential is revoked or expires. Second, it can hand over the owner role, appoint an approver, admit a person, end an admission or switch a module, with no browser session. Stephen chose to close both gaps by a revision (DEC-439). This package makes those six acts session-only, with the mechanism that REQ-CH-06 already states. It also states how a GOD act's operation gets its channel, because the build passes none today. Every new sentence follows ASD-STE100 (DEC-410).
 
 ## 1. Changes to the approved subject
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.29. REQ-CH-06: one passage after the list of S's session-only acts names the six acts, makes their routes approval routes, and makes their functions refuse another channel with `approval_needs_session`; a GOD act runs a function that refuses with `approval_needs_session` only when the act names that code, and never runs a function that refuses with `god:session_only`. AC-CH-01: one sentence (SPEC v0.29). §16: the line "Decided for SPEC v0.29". §17: one traceability row | DEC-439 |
-| `sdd/plan/adr/ADR-017-access-channels.md` | status: point 4 also qualified by revision v0.27.1; derives_from adds DEC-439. Point 4: the six acts join the approval routes and the list of functions; `p_channel` has no default; new sentences on the channel of an act's operation | DEC-439; section 3, Q3, Q5 |
-| `sdd/plan/plan.md` | version 0.34 (derives from spec v0.29). §1: one order bullet for revision v0.27.1. §6 row CH-01: the six acts, the act's channel and the call with no channel. §25: the paragraph "Revision v0.27.1" | DEC-439 |
-| `sdd/tasks/tasks.md` | version 0.34 (derives from spec v0.29 and plan v0.34). §1: the row "v0.27.1 package". T-CH01-01: the six functions gain `p_channel`, their routes are marked, `p_channel` has no default, `god_run_operation` passes the channel explicitly | DEC-439 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.29. REQ-CH-06: one passage after the list of S's session-only acts. It names the six acts, makes their routes approval routes and makes their functions refuse another channel with `approval_needs_session`. A GOD act runs such a function only when a person approves the act in a session and the act names `channel:approval_needs_session`. No GOD act runs a function that refuses with `god:session_only`. AC-CH-01: two sentences (SPEC v0.29). §16: the line "Decided for SPEC v0.29". §17: one traceability row | DEC-439 |
+| `sdd/plan/adr/ADR-017-access-channels.md` | status: point 4 also qualified by revision v0.27.1; derives_from adds DEC-439. Point 4: the six acts join the approval routes and the list of functions. The used-act sentence now covers only `approve_god_act`, `create_direction_token` and `revoke_direction_token`. New sentences state the channel of an act's operation and the rule that every call names the channel | DEC-439; section 3, Q3, Q5 |
+| `sdd/plan/adr/ADR-016-god-record.md` | status: point 1a also qualified by revision v0.27.1; derives_from adds DEC-439. Point 1a, pairing: the act of `create_pairing_code` also names `channel:approval_needs_session` | DEC-439 |
+| `sdd/plan/plan.md` | version 0.34 (derives from spec v0.29). §1: one order bullet for revision v0.27.1. §6 row GOD-05: the pairing act names the code. Row 89: the used-act mechanism is due with the SDD-GOD-03 package (Q3 (b)). Row CH-01: the six acts, the act's channel and the call that names no channel. §25: the paragraph "Revision v0.27.1" | DEC-439 |
+| `sdd/tasks/tasks.md` | version 0.34 (derives from spec v0.29 and plan v0.34). §1: the row "v0.27.1 package". T-CH01-01: the six functions gain `p_channel` and their routes are marked; `god_run_operation` gives the channel explicitly; the tests of GOD acts on these functions join its files | DEC-439 |
 
 The characters § and — stay as the fixed tokens these files already use.
 
-Not changed: the constitution, the architecture, the baselines, every ADR other than ADR-017, and every requirement, criterion, plan row and task not named above. The §3 permission rows of the six acts do not change; REQ-CH-06 states the channel rule for each of them. No file under `app/` or `sdd/tools/` changes in this package.
+Not changed: the constitution, the architecture, the baselines, every ADR other than ADR-016 and ADR-017, and every requirement, criterion, plan row and task not named above. The §3 permission rows of the six acts do not change, because REQ-CH-06 states the channel rule for each of them. The §3 row "Switch a module on or off" still lets a GOD holder who is not S switch a module by a GOD act; that act now names `channel:approval_needs_session` too (ADR-017 point 4). No file under `app/` or `sdd/tools/` changes in this package.
 
 ## 2. The exact changed text
 
 Spec REQ-CH-06, the passage added after "and turning remote MCP, the update check or the entitlement fetch on.":
 
-> (P; revision v0.27.1, DEC-439) Six more acts are session-only, so that a paired credential that leaks cannot keep access after its revocation and cannot move authority: making a workstation pairing code (`create_pairing_code`), handing over the organization owner role (`hand_over_org_admin`), admitting a person (`admit_user`), ending a person's admission (`end_admission`), appointing a project's approver (`appoint_approver`) and switching a module on or off (`set_module_state`). Their routes are approval routes. The functions behind them refuse another channel with `approval_needs_session`, as the function behind the approval of a GOD act does. A GOD act runs a function that refuses with `approval_needs_session` only when the act names that code among its rule codes, and it never runs a function that refuses with `god:session_only` (revision v0.27.1).
+> (P; revision v0.27.1, DEC-439) Six more acts are session-only. Then a paired credential that leaks cannot keep access after its revocation, and it cannot move authority. The six acts are making a workstation pairing code (`create_pairing_code`), handing over the organization owner role (`hand_over_org_admin`), admitting a person (`admit_user`), ending a person's admission (`end_admission`), appointing a project's approver (`appoint_approver`) and switching a module on or off (`set_module_state`). Their routes are approval routes. The functions behind them refuse another channel with `approval_needs_session`, as the function behind the approval of a GOD act does. A GOD act runs such a function only when a person approves the act in a signed-in session and the act names `channel:approval_needs_session` among its rule codes. No GOD act runs a function that refuses with `god:session_only` (revision v0.27.1).
 
-Spec AC-CH-01, the sentence added at the end of its text:
+Spec AC-CH-01, the sentences added at the end of its text:
 
-> (SPEC v0.29) Also: a paired and an agent-account credential are refused `approval_needs_session` when they make a workstation pairing code, hand over the owner role, admit a person, end an admission, appoint an approver or switch a module; a GOD act that does not name `approval_needs_session` does not run a function that refuses with that code.
+> (SPEC v0.29) Also: a paired and an agent-account credential are refused `approval_needs_session` when they make a workstation pairing code, hand over the owner role, admit a person, end an admission, appoint an approver or switch a module. A GOD act that does not name `channel:approval_needs_session`, or that applies at its proposal, does not run a function that refuses with that code.
 
-ADR-017 point 4, the sentence added at its end:
+ADR-017 point 4, the sentences that replace the approved last sentence ("`approval_needs_session` and `paired_not_god` are ordinary rule codes ... nothing else lifts them."):
 
-> The channel of an act's operation (revision v0.27.1): `god_run_operation` passes `p_channel` explicitly to a function that takes it. It refuses an act whose operation is a function that refuses with `god:session_only`, with that code, so no act runs those functions. It passes `session` to a function that refuses with `approval_needs_session` only when the act names `channel:approval_needs_session` among its rule codes, and otherwise refuses with that code before the function runs; the act's entry in the GOD record then names the code set aside. How a used act sets aside `approval_needs_session` of `approve_god_act`, `create_direction_token` and `revoke_direction_token`, which no act runs, stays open (ch01-session-setaside-mechanism).
+> `approval_needs_session` and `paired_not_god` are ordinary rule codes (v0.8 proposal 12): a GOD act approved in a session may set either aside for one named subject. For `approve_god_act`, `create_direction_token` and `revoke_direction_token`, which no act runs, the bearer then uses that applied act once in its own transaction, as ADR-016 point 1a's used act; how is open (ch01-session-setaside-mechanism). For a function that an act runs as its operation, the act sets the code aside as it applies, as the next sentences say (revision v0.27.1). Nothing else lifts them. `god_run_operation` gives the operation its channel explicitly. That channel replaces any `p_channel` in the act's arguments. The channel is `session` only when `approve_god_act` applies the act and the act names `channel:approval_needs_session` among its rule codes. In every other case the channel is `agent`: an unattended act, which applies at its proposal, and an act that does not name the code. A function that refuses with `god:session_only` always gets `agent`, so no act runs it. The function then raises its own refusal, and `god_run_operation` passes it on as the operation's refusal. The act's entry in the GOD record names the codes the act sets aside. `channels.ts` declares the functions that refuse with `approval_needs_session` and the functions that refuse with `god:session_only`, and a test keeps `god_run_operation`'s lists equal to them. An act whose operation is one of these functions names `channel:approval_needs_session` beside the other codes it sets aside. This also holds for the pairing act of ADR-016 point 1a and for an act of `gate2_accept`. Every call of a function that takes `p_channel` names the channel: the transition client adds the reader's channel, and `god_run_operation` gives its own. A test fails a call that names none (revision v0.27.1).
 
-ADR-017 point 4 also adds the six acts to its two lists, and says that `p_channel` has no default, "so a call that names no channel fails". The spec's §16 line, plan §1, plan row CH-01, plan §25, tasks §1 and T-CH01-01 say the same in their own words; `git diff origin/impl/first-wave -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks` on this branch shows every changed line.
+Because `god_run_operation` only gives a channel, the refusal stays the function's own. So `god_run_operation` raises no new code, and the never-set-aside lists of REQ-GOD-05, ADR-016 point 4 and plan row 89 do not change.
+
+ADR-017 point 4 also adds the six acts to its two lists. The spec's §16 line, ADR-016 point 1a, plan §1, plan rows GOD-05, 89 and CH-01, plan §25, tasks §1 and T-CH01-01 say the same in their own words. `git diff origin/impl/first-wave -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks` on this branch shows every changed line.
 
 ## 3. Questions for Gate 1
 
@@ -47,94 +50,107 @@ Each question has options, the main trade-off of each, and a recommendation. The
 
 ### Q1. Open spec debts block the verdict row (blocking)
 
-`status.py` check 9e fails a gate verdict row while any `spec-debt-*` item is open. Five are open: `spec-debt-DEC-433` to `spec-debt-DEC-437`. Each of their decisions says that the GOD developer mode package (SDD-GOD-03) states it. The open item `revision-db1-11-lock` (DEC-421: `end_admission` locks the person's projects) is also due "the next revision", and it is not a spec debt, so it does not block.
+`status.py` check 9e fails a gate verdict row while any `spec-debt-*` item is open. It reads the open debts before the tokens of the verdict row, so an earlier row must resolve each debt. Six are open now. `spec-debt-DEC-439` is this package's own: the progress row of this candidate resolves it, as PRG-2838 did for v0.26.8. The other five, `spec-debt-DEC-433` to `spec-debt-DEC-437`, each say that the GOD developer mode package (SDD-GOD-03) states them. The open item `revision-db1-11-lock` (DEC-421: `end_admission` locks the person's projects) is due "the next revision" too. It is not a spec debt, so it does not block.
 
-- A. Candidate 2 of this package also states the five debts, as built, and DEC-421's lock. This is the v0.28 precedent: v0.28 stated DEC-422 and DEC-426 that the GOD draft had planned, and the GOD draft then dropped them. Trade-off: a larger package and more review rounds, but SDD-CH-01 is not held behind SDD-GOD-03.
-- B. This package waits and goes to Gate 1 together with SDD-GOD-03. Trade-off: no duplicated work, but T-CH01-01's six acts wait for the whole GOD developer mode revision, which still needs a baseline delta.
-- C. Candidate 2 states the five debts only; DEC-421 waits for the next revision. Trade-off: as A, a little smaller.
+- A. Candidate 3 also states the five debts as built, and DEC-421's lock. This is the v0.28 precedent: v0.28 stated DEC-422 and DEC-426, which the GOD draft had planned, and the GOD draft then dropped them. Trade-off: a larger package and more review rounds, but SDD-CH-01 does not wait for SDD-GOD-03.
+- B. This package waits and goes to Gate 1 together with SDD-GOD-03. Trade-off: no work is done twice, but T-CH01-01's six acts wait for the whole GOD developer mode revision, which still needs a baseline delta.
+- C. Candidate 3 states the five debts only, and DEC-421 waits for the next revision. Trade-off: as A, a little smaller.
 
-Recommendation: A. The debts are short and already built (migrations 0160 to 0162), and `end_admission` is in this package already.
+Recommendation: A. The five debts are short, and most are built already: DEC-433 in migration 0160, DEC-435 in 0158 (the cause `act-party`), DEC-436 as its row says, and DEC-437 in the application (PR #660, `godActs.ts`). Candidate 3 checks DEC-434 against the build. `end_admission` is in this package already.
 
 ### Q2. The pairing code
 
-A paired credential can make a workstation pairing code and so a device token (`cyb_`) that outlives the credential.
+A paired credential can make a workstation pairing code, and with it a device token (`cyb_`) that outlives the credential.
 
-- A. `create_pairing_code` is session-only (the text, DEC-439). Trade-off: a person pairs a workstation only from the browser, as the devices page already does; the CLI cannot start a workstation pairing.
-- B. The device is tied to the paired credential that made its code: the device token is refused once that credential is revoked or expired. Trade-off: the CLI can still pair a workstation, but a new column, a new state and a new check on every connector request.
+- A. `create_pairing_code` is session-only (the text, DEC-439). Trade-off: a person pairs a workstation only from the browser, as the devices page already does. The CLI cannot start a workstation pairing.
+- B. The device is tied to the paired credential that made its code, and the device token is refused once that credential is revoked or expired. Trade-off: the CLI can still pair a workstation, but this needs a new column, a new state and a new check on every connector request.
 - C. Both. Trade-off: the most work, for little more safety than A.
 
 Recommendation: A. It is what Stephen chose, it adds no state, and the browser already offers the pairing.
 
-### Q3. The channel of a GOD act's operation (pending ch01-session-setaside-mechanism, PRG-2842; part (a))
+### Q3. The channel of a GOD act's operation (open item ch01-session-setaside-mechanism, opened in PRG-2838)
 
-`god_run_operation` calls an act's operation with no channel, so the default `session` applies. An applied act whose operation is `gate1_approve`, `gate2_accept` or `register_service_identity` then passes `approval_needs_session` without naming that code, and the GOD record does not show that the rule was set aside. An unattended act applies at its proposal, from an agent's credential, so no session exists anywhere in that path.
+Today `god_run_operation` calls an act's operation with no channel, so the default `session` applies. An applied act whose operation is `gate1_approve`, `gate2_accept` or `register_service_identity` then passes `approval_needs_session` without naming that code, and the GOD record does not show that the rule was set aside. Lane 1 now builds a fail-closed part that the approved text settles already: an act does not run a function that refuses with `god:session_only`, and no call relies on the default. That part is not on `impl/sdd-ch-01` at 778fbda07 yet (channels.ts there still says that the act's call "runs with the channel `session`").
 
-- A. `god_run_operation` passes the channel explicitly; it refuses an act on a function that refuses with `god:session_only`; it passes `session` to a function that refuses with `approval_needs_session` only when the act names `channel:approval_needs_session`, and otherwise refuses (the text; the lane 1 reviewer's proposal). Trade-off: an act on an approval must name one more rule code, and the record shows it.
-- B. The act's own channel: `session` when `approve_god_act` applies the act, the proposer's channel when an unattended act applies at its proposal. Trade-off: an attended act sets the channel rule aside with no code named, so the GOD record does not show it.
-- C. Keep `session` for every act's operation, and state it: the act's approval, or the standing statement of an unattended act, counts as the session. Trade-off: no change to the build, but an agent's unattended act then makes or moves authority with no session and no named code.
+Part (a), an attended act (one that a person approves in a session):
 
-Recommendation: A. Lane 1 already builds its fail-closed part (the refusal of the session-only functions in acts, and no reliance on the default).
+- A. `god_run_operation` gives the channel `session` only when `approve_god_act` applies the act and the act names `channel:approval_needs_session`; else `agent`, so the function refuses with its own code (the text; the lane 1 reviewer's proposal). Trade-off: an act on one of these functions names one more code, and the GOD record shows it. Existing acts and tests of `gate2_accept` and of pairing name the code.
+- B. The act's own channel: `session` when `approve_god_act` applies the act, with no code named. Trade-off: no extra code, but the GOD record does not show that the channel rule was set aside.
+- C. Keep the call with no channel, and state it. Trade-off: no change to the build, but a bearer's act gets through with no named code.
 
-Part (b): how a used act sets aside `approval_needs_session` of `approve_god_act`, `create_direction_token` and `revoke_direction_token`. No act runs these three, so part (a) does not reach them.
+Recommendation: A.
 
-- A. The item stays open. Its due point moves to the SDD-GOD-03 package, which changes the act functions anyway. Until then no act sets aside the channel rule of these three. Trade-off: the rule is settable in the text but not yet in the build.
-- B. This package names a declared operation whose applied act the bearer uses once in its own transaction, with the three functions as declared exceptions beside the job gate and `pair_device`. Trade-off: one more operation and three exceptions, for a use that lets an agent approve a GOD act.
+Part (b), an unattended act (an agent's act that applies at its proposal, from the agent's credential, under the standing statement of its grant). No person approves it in a session.
+
+- A. An unattended act never sets aside `approval_needs_session`: its operation always gets `agent` (the text). This keeps the approved words "a GOD act approved in a session". Trade-off: an agent cannot run these six acts, a gate verdict or the register of an identity unattended. A person approves such an act.
+- B. An unattended act that names the code gets `session`. Trade-off: an agent can admit a person or approve a gate with no session anywhere. This widens the approved ADR-017 point 4 sentence.
+
+Recommendation: A.
+
+Part (c), how a used act sets aside `approval_needs_session` of `approve_god_act`, `create_direction_token` and `revoke_direction_token`. No act runs these three, so parts (a) and (b) do not reach them. The item's due point was "before T-CH01-01 starts", and T-CH01-01 is built (PRG-2990), so the item is overdue.
+
+- A. The item stays open, due with the SDD-GOD-03 package, which changes the act functions anyway (plan row 89 says so in the text). Until then no act sets aside the channel rule of these three. Trade-off: the rule is settable in the text, but not yet in the build.
+- B. A declared operation whose applied act the bearer uses once in its own transaction, with the three functions as declared exceptions beside the job gate and `pair_device`. Trade-off: one more operation and three exceptions, so that an agent can approve a GOD act.
+- C. One `god_set_aside` call for this code alone in each of the three functions (revision v0.26.8, reading 15). Trade-off: `god_set_aside` reads an act that applies in the current transaction. A bearer's call of `approve_god_act` has no such act, so this works only with B's used act under it.
 
 Recommendation: A.
 
 ### Q4. `set_answerable_person`
 
-REQ-CH-06 says that no GOD act runs `set_answerable_person`, and the function refuses another channel with `god:session_only`. Migration 0160 made it a declared GOD operation (DEC-433), so that its admission check can be set aside. Inside an act with the default channel it passes `god:session_only`. No act reaches it today, because `god_kind_named` refuses `service_identities` as a subject (0160, review H-2).
+REQ-CH-06 says that no GOD act runs `set_answerable_person`, and the function refuses another channel with `god:session_only`. Migration 0160 made it a declared GOD operation (DEC-433), so that an act can set aside its admission check. With the call that has no channel, it passes `god:session_only` inside an act. No act reaches it today, because `god_kind_named` refuses `service_identities` as a subject (0160, review H-2).
 
-- A. Leave it to SDD-GOD-03, which makes `god:session_only` settable and lets an act run these functions (draft rows S40, A17, A23 and P9). Until then, Q3 A refuses an act on it with `god:session_only`, so the build is fail-closed. Trade-off: the declared operation cannot run until SDD-GOD-03.
-- B. State now: it leaves the `god:session_only` set and refuses with `approval_needs_session`, which an act that names the code sets aside. Trade-off: it follows DEC-433 now, but SDD-GOD-03 rewrites the same sentences.
-- C. Remove it from `god_operations()`; it keeps `god:session_only`. Trade-off: it follows REQ-CH-06 as approved, but it takes back the part of DEC-433 that lets an act set aside its admission check.
-
-Recommendation: A.
-
-### Q5. The default of `p_channel`
-
-The functions that take `p_channel` default it to `session`, for internal callers and tests. A caller that forgets the channel is then treated as a session.
-
-- A. No default: a call that names no channel fails (the text; the lane 1 reviewer's suggestion). Trade-off: every internal caller and test names the channel.
-- B. Keep the default `session`. Trade-off: less change, but a missed channel opens an approval.
+- A. Leave it to SDD-GOD-03, which makes `god:session_only` settable and lets an act run these functions (draft rows S40, A17, A23 and P9). Until then, ADR-017 point 4 gives it `agent`, so the build is fail-closed. Trade-off: the declared operation cannot run until SDD-GOD-03.
+- B. State now that it leaves the `god:session_only` set and refuses with `approval_needs_session`. Trade-off: it follows DEC-433 now, but SDD-GOD-03 rewrites the same sentences.
+- C. Remove it from `god_operations()`, and it keeps `god:session_only`. Trade-off: it follows REQ-CH-06 as approved, but it takes back the part of DEC-433 that lets an act set aside its admission check.
 
 Recommendation: A.
+
+### Q5. A call that names no channel
+
+The build gives `p_channel` the default `session`, for internal callers and tests. In the build, `p_channel` comes last, after parameters that have defaults (for example `gate1_approve` after `p_override` and `p_rationale`). A caller that forgets the channel is treated as a session.
+
+- A. Keep the default. Every call names the channel: the transition client adds the reader's channel, and `god_run_operation` gives its own. A test fails a call that names none (the text). Trade-off: no change of signatures; the test, not the database, catches a missed channel.
+- B. The default becomes null, and each function refuses a null channel with a new declared not-a-rule code. Trade-off: the database fails closed with no change of parameter order, but one new code, and every test and script that calls these functions with no channel changes (for example `app/scripts/bootstrap-demo.sql`, which calls `admit_user` with four arguments).
+- C. No default, with `p_channel` moved before the parameters that have defaults. Trade-off: fail-closed, but every signature and every positional caller changes.
+
+Recommendation: A. The functions are granted to the service role only, and the application already adds the channel in one place (`app/src/db/channel.ts`).
 
 ### Q6. The code of `hand_over_org_admin`
 
-No GOD act runs `hand_over_org_admin` today (it is declared outside `god_operations()`, category `owner`). Revision v0.26.8 gave such S acts the never-set-aside code `god:session_only`.
+No GOD act runs `hand_over_org_admin` today. It is declared outside `god_operations()`, in the category `owner`. Revision v0.26.8 gave such S acts the never-set-aside code `god:session_only`.
 
-- A. `approval_needs_session`, as for the other five (the text; DEC-439 as the coordinator stated it). Trade-off: the code is settable in name only until SDD-GOD-03 lets an act change who is S (DEC-429), and then it fits.
+- A. `approval_needs_session`, as for the other five (the text; DEC-439 as the coordinator stated it). Trade-off: the code is settable in name only until SDD-GOD-03 lets an act change who is S (DEC-427), and then it fits.
 - B. `god:session_only`, as `grant_god`. Trade-off: it matches v0.26.8 today, and SDD-GOD-03 makes that code settable anyway.
 
 Recommendation: A.
 
 ### Q7. Other acts that move or keep authority
 
-These functions are reachable from a paired credential and are not in the text. Each is an option; none is added without Stephen's answer.
+A paired credential can reach these functions, and the text does not name them. Each is an option. None is added without Stephen's answer.
 
 | Function | What a stolen credential can do | Recommendation |
 |---|---|---|
-| `cancel_owner_recovery` | S's credential cancels the operator's owner recovery, so the attacker keeps the owner role | add |
-| `designate_evidence_reviewer` | names the person who approves evidence in a project, as `appoint_approver` names the approver | add |
+| `cancel_owner_recovery` | S's credential cancels the operator's owner recovery, so the attacker keeps the access of S's credential. DEC-429 keeps this cancel outside GOD acts, so it has Q6's code question | add, with `approval_needs_session` |
+| `create_project` | makes a project and names its approver, as `appoint_approver` names one | add |
+| `designate_evidence_reviewer` | names the person who approves evidence in a project. Its path `/api/v1/projects/[projectId]/evidence-reviewer` also has a GET, and the marking works by path, so the GET would refuse every bearer too, unless the marking learns methods | add, with a method on the marking |
 | `set_full_separation` | turns off "Require full separation", a review control | add |
+| `set_maintenance` | starts a maintenance window, which stops other people's work; it moves no authority | do not add |
 | `add_member` | an approver adds an admitted person to a project; admission itself is session-only by this package | do not add |
 | `set_authorization` | an approver pauses or resumes a package's authorization; the Gate 1 verdict that grants it is already session-only | do not add |
 | `revoke_paired_credential`, `revoke_device`, `remove_member`, `remove_member_by_owner` | take authority away; a person must be able to revoke a credential from that credential | do not add |
-| `save_provider_key` (the organization's key) | S's credential replaces the organization's AI key; this moves no authority, but it can redirect AI traffic | ask in the next security batch |
+| `save_provider_key` (the organization's key) | S's credential replaces the organization's AI key; this moves no authority, but it can send AI traffic to another account | ask in the next security batch |
 
-Recommendation: add the first three, with the mechanism of the six acts.
+Recommendation: add the first four.
 
 ## 4. Where it lands, and the in-flight effect
 
-SDD-CH-01 only: T-CH01-01. Lane 1 builds T-CH01-01 on the local branch `impl/sdd-ch-01` (PRG-2990 to PRG-2993, not merged). It builds the fail-closed part that the approved text settles already. The six acts, the explicit channel with the named code and the removal of the default wait for this Gate 1: in T-CH01-01's pull request when it has not merged yet, else in a later pull request under the same task. The routes of the six acts are `POST /api/v1/devices/pairing-codes`, `POST /api/v1/admin/owner/handover`, `POST /api/v1/admin/users`, `DELETE /api/v1/admin/users/[userId]/admission`, `POST /api/v1/projects/[projectId]/approver` and `PUT /api/v1/admin/modules/[module]`. Each of these paths has one method, so marking the path marks only the act.
+SDD-CH-01 only: T-CH01-01. Lane 1 builds T-CH01-01 on the local branch `impl/sdd-ch-01` (PRG-2990 to PRG-2993, not merged). The coordinator reports that lane 1 now builds the fail-closed part of Q3; this manifest cites its commit when it is on the branch. The six acts and the channel rule of ADR-017 point 4 wait for this Gate 1. They go in T-CH01-01's pull request when that has not merged yet, else in a later pull request and a later migration under the same task. The routes of the six acts are `POST /api/v1/devices/pairing-codes`, `POST /api/v1/admin/owner/handover`, `POST /api/v1/admin/users`, `DELETE /api/v1/admin/users/[userId]/admission`, `POST /api/v1/projects/[projectId]/approver` and `PUT /api/v1/admin/modules/[module]`. Each of these paths has one method, so to mark the path marks only the act.
 
 Gate 1 scope: SDD-CH-01 (T-CH01-01 as changed).
 
 ## 5. Risks
 
-The lane 1 agent review rated the six acts as they are now, without this package (an agent review, not a decision):
+The lane 1 agent review rated the six acts as they are now, without this package. This is an agent review, not a decision:
 
 - `hand_over_org_admin`: high. S's paired credential, used by an agent that follows hostile text (R-57), can hand the root of authority to another account.
 - `admit_user`: medium. It can admit an account that an attacker controls.
@@ -146,8 +162,9 @@ The lane 1 agent review rated the six acts as they are now, without this package
 After this package:
 
 - No second person reads the package. An error that the agent review rounds miss reaches the build.
-- A CLI or MCP client that calls one of the six routes gets `approval_needs_session` (403). No such client exists yet (T-CH01-04 and -05 are not built).
-- Until SDD-GOD-03, no act runs `set_answerable_person` (Q4 A) and no act sets aside the channel rule of the three act functions (Q3 (b) A).
+- A CLI or MCP client that calls one of the six routes gets `approval_needs_session` (403). No such client exists yet: T-CH01-04 and T-CH01-05 are not built.
+- An agent cannot run the six acts, a gate verdict or the register of an identity in an unattended act (Q3 (b) A).
+- Until SDD-GOD-03, no act runs `set_answerable_person` (Q4 A), and no act sets aside the channel rule of the three act functions (Q3 (c) A).
 
 ## 6. Package candidate hashes
 
@@ -155,9 +172,12 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 
 | File | SHA-256 |
 |---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | 756312d08e93d5430685926ea854bfc768b6aff307d077ad7f943f5653f3d33a |
-| `sdd/plan/plan.md` | a855710f11ad623a891a8d475dc533d1124187952aeb987411a3e0c5c2a09bcb |
-| `sdd/tasks/tasks.md` | 33d93acef3d3bf1be906be7fe26c3229d3e22db774d6e192fc018611e38e9f31 |
-| `sdd/plan/adr/ADR-017-access-channels.md` | f9e7fbd5a27615249113ad2b66d2b5eadb37cbc8674852bb35829bfdbb2cc778 |
+| `sdd/specs/sdd-first-gui/spec.md` | 2f3fb5be0208fa04a706a32dc27fba8f0f66d697d09522012a58ecd6d6ad0aed |
+| `sdd/plan/plan.md` | 37e24b475ef2c25f46510d6e84f44f65c54d1d45874861792e8f731b127aa135 |
+| `sdd/tasks/tasks.md` | 12daecfa87a05846423e68125d9149966de2f48b1a66daa76ad15ffdbd4d8ed3 |
+| `sdd/plan/adr/ADR-017-access-channels.md` | b2d44855ea3c89416e3d4611416ec33663f1394c86755efb26db4cc63ac7383a |
+| `sdd/plan/adr/ADR-016-god-record.md` | db6622887885b5cbeb4d7026ed69f861c80148a1e673e7601658fe00a50ff3d9 |
 
 ## 7. Review history
+
+- Round 1 (independent agent review, candidate 1 at 52d875c46): 1 high, 7 medium, 11 low, answered in candidate 2. H1: an unattended act could lift the channel rule; the used-act sentence now covers only the three act functions, and Q3 (b) asks about unattended acts. M1: `god_run_operation` only gives a channel, so the refusal stays the function's. M2, M3: the "no default" text is replaced by "every call names the channel" in all places (Q5). M4: ADR-016 point 1a, plan row GOD-05 and T-CH01-01's files named; a later migration allowed. M5: plan row 89 names SDD-GOD-03. M6: the fail-closed part is described as in progress. M7: the declaration, the test and the replaced `p_channel` named. L1 to L11: spec-debt-DEC-439 in Q1; the built places of the debts; DEC-427 cited; Q7 extended; Q3 (c) option C; PRG-2838 and the overdue item; "sentences"; the qualified code in AC-CH-01; row CH-01 wording; short sentences; this section.
