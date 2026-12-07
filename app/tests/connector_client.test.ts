@@ -11,7 +11,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
-import { pollLoop, resultRefusal, stopOnSignals } from "../connector/worker.ts";
+import { pollLoop, stopOnSignals } from "../connector/worker.ts";
+import { resultRefusal } from "../connector/refusal.ts";
 import { DeviceRefused, ServerError, type Claimed, type ClaimResponse, type ServerClient } from "../connector/server.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, runtimeFetch, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";

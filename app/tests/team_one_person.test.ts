@@ -77,7 +77,7 @@ describe("Gate 1, one person (AC-TEAM-01)", () => {
     await expect(t.approve(draft, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )revision is not ready \(status draft\)$/);
     const bare = await t.revision(pkg, A, { ready: false, declare: false });
     const c10 = await t.override(project, bare, A, "C-10");
-    await expect(t.approve(bare, A, c10)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )no contribution declared \(U-06, C-09\); attribution is never overridden$/);
+    await expect(t.approve(bare, A, c10)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )no contribution declared \(U-06, C-09\); the override control does not set attribution aside$/);
     const rev = await t.revision(pkg, A);
     await t.independentReview(project, rev, A);
     await expect(t.approve({ id: rev.id, sha: "f".repeat(64) }, A)).rejects.toThrow(/^ERR_STALE: \[[^\]]+\] .*(?:Detail: |: )subject digest does not match$/);

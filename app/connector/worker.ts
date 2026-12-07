@@ -9,7 +9,7 @@ import { adapterFor } from "./adapters.ts";
 import { assess, probeExposure, tierRank, type Attestation, type ExposureProbe } from "./assurance.ts";
 import { JobRefused, isObj, postJson, validateRequest, type ChatOutcome, type Material, type RuntimeConfig } from "./runtime.ts";
 import { DeviceRefused, LeaseLost, ServerError, type Claimed, type ServerClient } from "./server.ts";
-import { refusalWords } from "./refusal.ts";
+import { refusalWords, resultRefusal } from "./refusal.ts";
 
 export type JobOutcome =
   | { kind: "stored"; jobId: string; proposalId: string; staleDraft: boolean }
@@ -101,17 +101,6 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   outcome.warnings.unshift(...det.warnings);
   outcome.warnings.unshift(...warnings);
   return outcome;
-}
-
-/** The failure reason for a 422 that is connector_result's own refusal of the output (0033 raise messages, without their
- *  ERR_UNPROCESSABLE prefix) or check_result_assurance's refusal of its observed assurance (0031, 0034: no assurance, an unknown
- *  tier, a tier below the job's, T0, a lapsed attestation; REC-AUDIT-005 db-discovery-ai-2#6), or null for any other 422. */
-export function resultRefusal(text: string): "invalid_output" | "tool_call_output" | "assurance_unmet" | null {
-  const message = refusalWords(text);
-  if (message.startsWith("tool-call outputs are rejected")) return "tool_call_output";
-  if (/^(invalid_output: |unknown result field |proposal must be an object$|result must be an object$)/.test(message)) return "invalid_output";
-  if (/^(result carries no observed assurance$|unknown or reserved assurance tier$|assurance |attestation lapsed )/.test(message)) return "assurance_unmet";
-  return null;
 }
 
 /** A refusal of a call about one held job (renew, result, fail) ends that job, not the device: 412 (the lease or the job lapsed)

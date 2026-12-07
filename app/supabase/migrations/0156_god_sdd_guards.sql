@@ -1002,7 +1002,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('adapter:' || p_project || ':' || p_adapter, 0));
   v_cfg := adapter_config(p_project, p_adapter);
   select * into m from adapter_migrations where project_id = p_project and adapter = p_adapter order by seq desc limit 1;
-  -- no migration record at all is a fact of the data, never set aside; a record in another step is the rule (review of 7977ca3a9, M-1)
+  -- No migration record at all is a fact of the data. No act sets it aside. A record in another step is the rule (review of 7977ca3a9, M-1).
   if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: no dry-run recorded for this migration; dry-run first (REQ-ADP-06)' using errcode = 'P0001'; end if;
   if m.step not in ('dry_run', 'failed') then if not god_set_aside('sdd:dry_run_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: no dry-run recorded for this migration; dry-run first (REQ-ADP-06)' using errcode = 'P0001'; end if; end if;
   if m.step = 'failed' then if not god_set_aside('sdd:dry_run_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: the latest dry-run failed; the current configuration stays (REQ-ADP-06)' using errcode = 'P0001'; end if; end if;
@@ -2195,7 +2195,7 @@ begin
     if not god_set_aside('core:not_owner', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [core:not_owner] only the organization owner designates the evidence reviewer (DEC-073)' using errcode = 'P0001'; end if;
   end if;
   if not exists (select 1 from projects where id = p_project) then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  -- no person named, or no such user, is a fact of the data, never set aside; a user not admitted is the rule (review of 7977ca3a9, M-1)
+  -- No person named, or no such user, is a fact of the data. No act sets it aside. A user not admitted is the rule (review of 7977ca3a9, M-1).
   if p_user is null or not exists (select 1 from users where id = p_user) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if;
   if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if; end if;
   perform 1 from projects where id = p_project for update;                       -- serializes designations and approver appointments
@@ -2551,7 +2551,7 @@ begin
   -- Set aside only by a GOD act (REQ-GOD-05), never by an override row (C-09, C-32): an accountable human is declared on the revision; a C-10 override above covers readiness
   -- only, never this (F-043). A ready revision always has one (readiness_blockers), so only a cited C-10 reaches it on a draft.
   if not exists (select 1 from contributions where revision_id = p_revision) then
-    if not god_set_aside('sdd:attribution_missing', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:attribution_missing] This is refused because no accountable contributor is declared. Declare the contribution first. Detail: no contribution declared (U-06, C-09); attribution is never overridden' using errcode = 'P0001'; end if;
+    if not god_set_aside('sdd:attribution_missing', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:attribution_missing] This is refused because no accountable contributor is declared. Declare the contribution first. Detail: no contribution declared (U-06, C-09); the override control does not set attribution aside' using errcode = 'P0001'; end if;
   end if;
   if revision_out_of_date(p_revision) then   -- the label's own function, read under the package lock (0109)
     if not god_set_aside('sdd:revision_superseded', 'package_revisions', p_revision) then raise exception 'ERR_STALE: [sdd:revision_superseded] This is refused because a newer approved revision exists. Work from the current approved revision. Detail: a newer approved revision exists; this revision does not build on it' using errcode = 'P0001'; end if;
@@ -2635,7 +2635,7 @@ begin
   -- Set aside only by a GOD act (REQ-GOD-05), never by an override row (C-32): actor, digest, superseded scope (C-14 ordering), latest version (AC-17), attribution (C-09),
   -- and work outside the approved revision's tasks (AC-29; scope is no process rule C-32 lets an override bypass; 0076).
   if not exists (select 1 from submission_declarations d where d.submission_id = p_submission and d.role = 'contributor') then
-    if not god_set_aside('sdd:attribution_missing', 'submissions', p_submission) then raise exception 'ERR_UNPROCESSABLE: [sdd:attribution_missing] This is refused because no accountable contributor is declared. Declare the contribution first. Detail: no accountable contributor declared (U-06, C-09); attribution is never overridden' using errcode = 'P0001'; end if;
+    if not god_set_aside('sdd:attribution_missing', 'submissions', p_submission) then raise exception 'ERR_UNPROCESSABLE: [sdd:attribution_missing] This is refused because no accountable contributor is declared. Declare the contribution first. Detail: no accountable contributor declared (U-06, C-09); the override control does not set attribution aside' using errcode = 'P0001'; end if;
   end if;
   if try_uuid(p_generated_scope->>'run_manifest_id') is not null
      and not exists (select 1 from run_manifests r where r.id = try_uuid(p_generated_scope->>'run_manifest_id') and r.project_id = s.project_id) then
@@ -2647,7 +2647,7 @@ begin
   end if;
   v_block := scope_blockers(p_submission, try_uuid(p_generated_scope->>'run_manifest_id'));   -- the run this acceptance cites, too (0077)
   if jsonb_array_length(v_block) > 0 then
-    if not god_set_aside('C-12', 'submissions', p_submission) then raise exception 'ERR_UNPROCESSABLE: [C-12] Acceptance needs every required criterion satisfied by evidence for the exact delivered version, no unresolved blocking finding, and the required review. Detail: not acceptable: %; scope is never overridden', (select string_agg(x, '; ') from jsonb_array_elements_text(v_block) x) using errcode = 'P0001'; end if;
+    if not god_set_aside('C-12', 'submissions', p_submission) then raise exception 'ERR_UNPROCESSABLE: [C-12] Acceptance needs every required criterion satisfied by evidence for the exact delivered version, no unresolved blocking finding, and the required review. Detail: not acceptable: %; the override control does not set scope aside', (select string_agg(x, '; ') from jsonb_array_elements_text(v_block) x) using errcode = 'P0001'; end if;
   end if;
   -- DEC-136: a run of the delivered commit Gate 2 does not count, recorded by the submission, that worked out of scope never blocks,
   -- but the approver acknowledges each one; acknowledging is not an override (no override stands in for it) and does not count it
@@ -4015,7 +4015,7 @@ begin
   if coalesce(btrim(p_base_ref), '') = '' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: baseRef (the code base the work starts from) is required' using errcode = 'P0001'; end if;
   if p_previous is not null then
     select * into v_prev from handoffs where id = p_previous;
-    -- no such handoff is a fact of the data, never set aside; a handoff of another package is the rule (review of 7977ca3a9, M-1)
+    -- No such handoff is a fact of the data. No act sets it aside. A handoff of another package is the rule (review of 7977ca3a9, M-1).
     if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if;
     if v_prev.package_id <> r.package_id then if not god_set_aside('sdd:not_of_this_package', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if; end if;
     if exists (select 1 from handoffs where previous_id = p_previous) then   -- 0109: a chain never forks (REQ-HND-02)
@@ -4081,15 +4081,16 @@ begin
   if p_subject_sha256 is distinct from v_sha then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_subject', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_subject', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_subject] The independent review does not name this subject''s current fingerprint.' using errcode = 'P0001'; end if;
   end if;
-  -- the upload is read whoever made it. A field left blank and no bound upload are facts of the data: no act sets them aside
-  -- (review of 7977ca3a9, M-1). Another person's upload, or a report not bound in this project, is the rule: a GOD act that sets
-  -- team:independent_review_incomplete aside covers it (REQ-GOD-05; base-merge review M-1)
-  select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound';
+  -- the upload is read by its id only, whoever made it. A field left blank and no such upload are facts of the data. No act sets
+  -- them aside (review of 7977ca3a9, M-1). Another person's upload, an upload of another project and an upload that is not bound
+  -- are the rule. A GOD act that sets team:independent_review_incomplete aside covers them (REQ-GOD-05; review of 5205f72f7, M-1)
+  select * into u from object_uploads where id = p_upload;
   if coalesce(p_reviewer_kind, '') not in ('agent', 'person') or coalesce(p_identity, '') !~ '[^[:space:]]' or coalesce(p_examined, '') !~ '[^[:space:]]'
      or u.id is null then
     raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001';
   end if;
-  if u.created_by is distinct from p_actor or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
+  if u.project_id is distinct from v_project or u.status is distinct from 'bound' or u.created_by is distinct from p_actor
+     or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
                                      where o.sha256 = u.sha256 and b.project_id = v_project and b.tombstoned_at is null) then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001'; end if;
   end if;
@@ -5111,7 +5112,11 @@ begin
 
   -- exact references: an approved (or since superseded) revision of this package, at the digest the submitter saw
   select id, package_id, status, content_sha256, content into v_rev from package_revisions where id = p_revision;
-  if not found or v_rev.package_id <> p_package then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: revision not in this package' using errcode = 'P0002'; end if;
+  -- no such revision is a fact of the data. A revision of another package is the rule (REQ-GOD-05; review of 5205f72f7, M-2).
+  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: revision not in this package' using errcode = 'P0002'; end if;
+  if v_rev.package_id <> p_package then
+    if not god_set_aside('sdd:not_of_this_package', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the revision is not in this package' using errcode = 'P0001'; end if;
+  end if;
   if v_rev.status not in ('approved', 'superseded') then
     if not god_set_aside('sdd:revision_not_approved', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:revision_not_approved] This is refused because only a revision that passed Gate 1 is used here. Use the approved revision. Detail: revision % has not passed Gate 1; deliveries implement approved revisions only', p_revision using errcode = 'P0001'; end if;
   end if;
@@ -5126,7 +5131,7 @@ begin
   if p_declarations is null or jsonb_typeof(p_declarations) <> 'array' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: declarations must be an array' using errcode = 'P0001'; end if;
   for d in select * from jsonb_array_elements(p_declarations) loop
     v_human := try_uuid(d->>'human_id');
-    -- no human named, or no such user, is a fact of the data, never set aside (review of 7977ca3a9, M-1)
+    -- No human named, or no such user, is a fact of the data. No act sets it aside (review of 7977ca3a9, M-1).
     if v_human is null or not exists (select 1 from users where id = v_human) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: every declaration names a human (agent identity is not attribution)' using errcode = 'P0001'; end if;
     if not (is_admitted(v_human) and is_current_member(v_project, v_human)) then
       if not god_set_aside('sdd:person_not_member', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_member] This is refused because the person named must be a current member of the project. Add the person to the project first. Detail: declared human % is not an admitted current member of this project', v_human using errcode = 'P0001'; end if;
@@ -5164,7 +5169,7 @@ begin
     if v_run is null then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: every named run is a run manifest id' using errcode = 'P0001'; end if;
     if v_run = any (v_runs) then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: run % is named twice', v_run using errcode = 'P0001'; end if;
     select output_commit, project_id into v_commit, v_run_project from run_manifests where id = v_run;
-    -- no such run is a fact of the data, never set aside; a run of another project is the rule (review of 7977ca3a9, M-1)
+    -- No such run is a fact of the data. No act sets it aside. A run of another project is the rule (review of 7977ca3a9, M-1).
     if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
     if v_run_project <> v_project then if not god_set_aside('sdd:run_not_of_project', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if; end if;
     if coalesce(norm_commit(v_commit), '') <> norm_commit(p_output_ref) then   -- DEC-135: equal after trimming and lower-casing (0081: any whitespace)

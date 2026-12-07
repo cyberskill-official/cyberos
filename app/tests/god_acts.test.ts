@@ -744,29 +744,37 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     expect(r).toMatchObject({ status: "proposed", operation: "god_delete", subject_kind: "users", subject_id: member });
   });
   it("a person an override act or a direction token names is refused act-party at proposal, not a raw foreign-key error (review of 7977ca3a9, L-1)", async () => {
-    const said = `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["act-party"].sentence}`;
-    await withRollback(db, async () => {
-      const named = await f.person("Act Party");
-      await q(`select set_config('cyberos.core_write', 'restore', true)`);
-      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, state, applying_txid, approved_by, request_id)
-               values ($1, $2, 'owner:fixture', 'gate2_accept', '{C-12}', 'submissions', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $6, $5)`,
-        [randomUUID(), holder, sub.id, "0".repeat(64), rid(), named]);
-      await q(`select set_config('cyberos.core_write', '', true)`);
-      const n = await count();
+    const said = (c: keyof typeof GOD_NOT_OWNER_CAUSES) => `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES[c].sentence}`;
+    const refused = async (id: string, cause: keyof typeof GOD_NOT_OWNER_CAUSES) => {
       await db.exec("savepoint p");
-      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: named, actor: holder })).rejects.toThrow(said);
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "users", id, actor: holder }), id).rejects.toThrow(said(cause));
       await db.exec("rollback to savepoint p");
-      expect(await count()).toBe(n);
-    });
+    };
     await withRollback(db, async () => {
-      const named = await f.person("Token Person");
+      // each of the five columns that name a person: the act's holder, directing person and approver; the token's person and revoker
+      const [actHolder, directing, approvedBy, tokenPerson, revoker, admitter] = [await f.person("Act Holder"), await f.person("Directing Person"),
+        await f.person("Approving Person"), await f.person("Token Person"), await f.person("Revoking Person"), await f.person("Admitting Person")];
       const agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
         [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
-      await q(`insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id) values ($1, $2, $3, 's-1', now() + interval '1 day', $4)`,
-        [sha(randomUUID()), agent, named, rid()]);
-      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: named, actor: holder })).rejects.toThrow(said);
+      const token = (await q<{ id: string }>(`insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id)
+        values ($1, $2, $3, 's-1', now() + interval '1 day', $4) returning id`, [sha(randomUUID()), agent, tokenPerson, rid()]))[0].id;
+      await q(`insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id, revoked_at, revoked_by)
+        values ($1, $2, $3, 's-2', now() + interval '1 day', $4, now(), $5)`, [sha(randomUUID()), agent, U.stephen, rid(), revoker]);
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, state,
+                 applying_txid, approved_by, request_id, direction_token, session_id, directing_user_id)
+               values ($1, $2, 'owner:fixture', 'gate2_accept', '{C-12}', 'submissions', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying',
+                 txid_current(), $5, $6, $7, 's-1', $8)`, [randomUUID(), actHolder, sub.id, "0".repeat(64), approvedBy, rid(), token, directing]);
+      await q(`update users set admitted_by = $1 where id = $2`, [admitter, actHolder]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      const n = await count();
+      for (const id of [actHolder, directing, approvedBy, tokenPerson, revoker]) await refused(id, "act-party");
+      // a person whose dependents include a person an act names: the walk refuses the dependent
+      await refused(admitter, "dependent");
+      expect(await count()).toBe(n);
     });
   });
+
   it("a holding that ended before the proposal reached its row is refused not_god_holder, nothing stored (L1)", async () => {
     // the check runs again under the GOD record's lock; with one connection here, the end is made to fall between the first check
     // and the second by a holding read that answers null in this transaction only

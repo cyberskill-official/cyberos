@@ -159,7 +159,7 @@ export const GOD_CODES = {
     { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
       clears: "Delete the other dependent records first, or leave the record as it is." },
     // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
-    { sentence: "An override act or a direction token names this person, and that record is never changed or deleted, so the person's record is not deleted, also not by a GOD act.",
+    { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
       clears: "Nobody: the person's record stays. End the person's admission instead." },
     // revision v0.26.8 (T-GOD02-09): the changes of an identity's answerable person are kept as written
     { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
@@ -319,8 +319,9 @@ export const GOD_NOT_OWNER_CAUSES = {
     clears: "The person signs in first; then propose the admission with their sign-in address." },
   "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
-  // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
-  "act-party": { sentence: "An override act or a direction token names this person, and that record is never changed or deleted, so the person's record is not deleted, also not by a GOD act.",
+  // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted. REQ-GOD-05 does not name
+  // this refusal yet: a deviation in sdd/records/god02-05-deviations-2026-12-06.md, spec debt with GOD_KINDS_NEVER_NAMED's
+  "act-party": { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
     clears: "Nobody: the person's record stays. End the person's admission instead." },
   // revision v0.26.8 (T-GOD02-09)
   "answerable-change": { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",

@@ -62,7 +62,7 @@ export type AdminIdentity = { user_id: string; name: string; kind: "agent"; answ
 export const credentialShown = (r: { data?: { credential?: unknown } | null }): string | false =>
   typeof r.data?.credential === "string" && r.data.credential ? r.data.credential : false;
 /** The words for an answer with no credential: the rotate control of the identity's row makes a new one. */
-export const CREDENTIAL_LOST = "The credential was shown once, in an answer that did not arrive. Rotate the credential to get a new one.";
+export const CREDENTIAL_LOST = "The server sent the credential once. That answer did not arrive. Rotate the credential to get a new one.";
 /** A credential shown once (REQ-GOD-02): the answer of the request that made it is the only place it appears; the page never reads it
  *  again, so it is kept in this component's state until the person leaves the page. `false`: the answer had no credential. */
 export function ShownOnce({ credential }: { credential: string | false | null }) {

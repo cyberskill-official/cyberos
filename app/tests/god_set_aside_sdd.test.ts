@@ -12,8 +12,7 @@ import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNE
   GOD_STATUS_NEVER_CODES, GOD_CODES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
 import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { refusalWords } from "../connector/refusal";
-import { resultRefusal } from "../connector/worker";
+import { refusalWords, resultRefusal } from "../connector/refusal";
 import { lexSql } from "./support/sql_text";
 
 let db: Db;
@@ -814,6 +813,29 @@ describe("a fact of the data is never set aside: an act that names every code st
   it("record_independent_review: no upload is team:independent_review_incomplete", async () => {
     await coded("package_revisions", rev.revision_id, () => q(`select record_independent_review('revision', $1, $2, 'agent', 'Bot', 'all', null, $3, $4)`,
       [rev.revision_id, rev.content_sha256, U.stephen, rid()]), /^ERR_\w+: \[team:independent_review_incomplete\]/);
+    // a blank field is a fact too (review of 5205f72f7, L-2)
+    const staged = (await one<{ id: string }>(`insert into object_uploads (project_id, sha256, size_bytes, mime, storage_path, status, request_id, created_by)
+      values ($1, $2, 1, 'text/plain', 'staged/x', 'staged', $3, $4) returning id`, [project, "c".repeat(64), rid(), U.stephen])).id;
+    const review = (examined: string) => q(`select record_independent_review('revision', $1, $2, 'agent', 'Bot', $3, $4, $5, $6)`,
+      [rev.revision_id, rev.content_sha256, examined, staged, U.stephen, rid()]);
+    await coded("package_revisions", rev.revision_id, () => review("  "), /^ERR_\w+: \[team:independent_review_incomplete\]/);
+    // an upload that exists but is not bound is the rule (review of 5205f72f7, M-1): refused under an act that names every other
+    // code, recorded under one that names this code too
+    const others = every().filter((c) => c !== "team:independent_review_incomplete");
+    await run(async () => { await expect(review("all")).rejects.toThrow(/^ERR_\w+: \[team:independent_review_incomplete\]/); }, [others, "package_revisions", rev.revision_id]);
+    await run(async () => { await expect(review("all")).resolves.toBeDefined(); }, [every(), "package_revisions", rev.revision_id]);
+  });
+  it("submit_delivery: a revision of another package is sdd:not_of_this_package, set aside on the package; an unknown one is sdd:record_missing (review of 5205f72f7, M-2)", async () => {
+    const other = (await status(`select create_package($1, 'Other', $2, $3) as r`, [project, U.stephen, rid()])).package_id as string;
+    const ev = JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]);
+    const submit = (revision: string) => q(`select submit_delivery($1, null, 'Facts', $2, $3, 'commit 1', null, 'Claude Code', $4, $5, null, $6, $7)`,
+      [other, revision, rev.content_sha256, JSON.stringify([{ human_id: U.demo, role: "contributor" }]), ev, U.demo, rid()]);
+    await run(async () => { await expect(submit(rev.revision_id)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[sdd:not_of_this_package\]/); });
+    await run(async () => {
+      const said = await submit(rev.revision_id).then(() => "submitted", (e: Error) => e.message);
+      expect(said).not.toMatch(/\[sdd:not_of_this_package\]/);
+    }, [["sdd:not_of_this_package"], "packages", other]);
+    await coded("packages", other, () => submit(randomUUID()), /^ERR_NOT_FOUND: \[sdd:record_missing\]/);
   });
   it("designate_evidence_reviewer: an unknown person and no person are sdd:person_not_admitted", async () => {
     for (const who of [randomUUID(), null]) {

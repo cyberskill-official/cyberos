@@ -940,7 +940,7 @@ AS $function$
     when 'user-id' then 'A person''s id is never changed, also not by a GOD act.'
     when 'user-email' then 'A person''s address changes only to that account''s own sign-in address, also not by a GOD act.'
     when 'admission-account' then 'Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.'
-    when 'act-party' then 'An override act or a direction token names this person, and that record is never changed or deleted, so the person''s record is not deleted, also not by a GOD act.'
+    when 'act-party' then 'A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person''s record is not deleted, also not by a GOD act.'
     when 'answerable-change' then 'A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.'
     when 'dependent' then 'This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.'
   end
@@ -960,7 +960,7 @@ begin
   if p_cause = 'user-id' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s id is never changed, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'user-email' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s address changes only to that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'admission-account' then raise exception 'ERR_FORBIDDEN: [god:not_owner] Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
-  if p_cause = 'act-party' then raise exception 'ERR_FORBIDDEN: [god:not_owner] An override act or a direction token names this person, and that record is never changed or deleted, so the person''s record is not deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
+  if p_cause = 'act-party' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person''s record is not deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'answerable-change' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'dependent' then raise exception 'ERR_FORBIDDEN: [god:not_owner] This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.' using errcode = 'P0001'; end if;
   raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';
