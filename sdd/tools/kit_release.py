@@ -19,7 +19,8 @@
 The version a release may carry is declared in sdd/tools/kit-version (as committed): build and push refuse any other, so
 the tag kit-vX.Y.Z and the tree agree. Bump that file in the pull request that prepares the next release.
 
-The archive holds the tools, their templates, the approval workflows, the signer's public key and docs/guide/kit.md;
+The archive holds the tools, their templates, the approval workflows, the signer's public key, docs/guide/kit.md and
+the gate's secret-scan rules .github/gitleaks.toml (sdd_note.py scans notes with them);
 never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
 manifest format come from kit.py, so release and install cannot disagree.
 """

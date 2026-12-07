@@ -147,6 +147,27 @@ class Notes(unittest.TestCase):
         b = self.note(place=RECORD_LINE)
         self.assertIn("project-content", {c for _, c, _ in sdd_note.preview(self.root, [b])["flags"]})
 
+    def test_rules_that_are_not_the_pinned_file_refuse(self):
+        other = self.root.parent / f"{self.root.name}-rules.toml"
+        other.write_text('title = "a project file"\n', encoding="utf-8")
+        try:
+            with unittest.mock.patch.object(sdd_note, "RULES", other), unittest.mock.patch.object(sdd_note, "gitleaks_binary", lambda: "gitleaks"):
+                with self.assertRaises(sdd_note.Refused) as c: sdd_note.secret_flags("text")
+            self.assertEqual(c.exception.code, "scan-unavailable"); self.assertIn("not the rules file", str(c.exception))
+        finally:
+            other.unlink()
+
+    def test_worktrees_nested_repositories_and_other_notes_are_left_out(self):
+        line = "A line that only a nested repository and a worktree note hold."
+        self.put("nested/.git/HEAD", "ref: refs/heads/main\n"); self.put("nested/a.md", line + "\n")
+        self.put("wt/.git", "gitdir: /elsewhere\n"); self.put("wt/sdd/records/notes/sdd-1.md", line + "\n")
+        self.put("copy/sdd/records/notes/sdd-4.md", line + "\n")
+        self.put("bin.dat", "x\0y\n")
+        path = self.note(problem=line)
+        with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            pv = sdd_note.preview(self.root, [path])
+        self.assertEqual(pv["flags"], []); self.assertEqual(pv["skipped"], 0, "a binary file is not counted")
+
     def test_write_refuses_a_linked_notes_directory(self):
         outside = self.root.parent / f"{self.root.name}-outside"; outside.mkdir()
         try:
@@ -247,6 +268,8 @@ class Notes(unittest.TestCase):
         gate = (HERE.parents[1] / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"GITLEAKS_VERSION: *([0-9.]+)", gate)), {sdd_note.GITLEAKS_VERSION})
         self.assertEqual(sdd_note.RULES, HERE.parents[1] / kit_release.RULES, "the scan reads the rules the release ships")
+        import hashlib
+        self.assertEqual(hashlib.sha256(sdd_note.RULES.read_bytes()).hexdigest(), sdd_note.RULES_SHA256)
         self.assertIn("sdd_note.py", __import__("sdd_init").TOOLS, "the release ships sdd_note.py")
 
 

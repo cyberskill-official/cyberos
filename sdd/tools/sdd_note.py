@@ -49,8 +49,12 @@ ORIGINS = {"sdd": "https://github.com/cyberskill-official/cyberos",
 # that is not listed has no own files here, so every repository file is project content.
 OWN_FILES = {"sdd": ((".sdd/kit/", None), ("sdd/kit.py", None), ("sdd/tools/", "sdd/tools/sdd_note.py"),
                      ("docs/guide/kit.md", "sdd/tools/kit_release.py"))}
-SKIP_DIRS = (".git", "node_modules", "__pycache__")
+SKIP_DIRS = (".git", "node_modules", "__pycache__")   # also every directory that holds its own .git (review N3)
 RULES = HERE.parents[1] / ".github/gitleaks.toml"   # the kit repository's root, or .sdd/kit in an installed project
+# The SHA-256 of the gate's rules file. The scan uses RULES only when its bytes have this digest, so a project's own
+# .github/gitleaks.toml (in a vendored copy, RULES is the project's file) never decides the scan (review N1).
+# test_notes.py checks it against .github/gitleaks.toml; change both together.
+RULES_SHA256 = "76bcc9ab1e4dfd5319f3d596eb539f0659914860b08c6f33f4133f2d7394a79e"
 MIN_LINE = 20            # shorter lines (blank lines, headings, a closing brace) are too common to show a copy
 FILE_MAX = 2 << 20       # a larger file is not read for the rule (a dump or a binary)
 ADDRESS_MAX = 8000       # a longer prefilled-issue address is cut by browsers and hosts: use --export instead
@@ -194,21 +198,26 @@ def _pieces(line):
 
 
 def _repo_files(root):
-    """Every file under root, ignored files included, except the directories in SKIP_DIRS. Links are not followed."""
-    out = []
+    """Every file under root, ignored files included. It leaves out the directories in SKIP_DIRS, every directory that
+    holds its own .git (a worktree or a nested repository) and every notes directory. Links are not followed."""
+    out, root = [], Path(root)
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS]
-        out += [Path(dirpath, f).relative_to(root).as_posix() for f in filenames]
+        d = Path(dirpath)
+        dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS and not os.path.lexists(d / x / ".git")]
+        rel = d.relative_to(root).as_posix()
+        if rel == NOTES_DIR or rel.endswith("/" + NOTES_DIR): dirnames[:] = []; continue
+        out += [(d / f).relative_to(root).as_posix() for f in filenames]
     return sorted(out)
 
 
 def _line_digests(path):
-    """The digests of the long lines of a file; None when the rule leaves the file out (size, a binary, not UTF-8)."""
+    """The digests of the long lines of a file; None when the rule leaves out a text file (size, not UTF-8). A binary
+    file (one that holds a NUL byte) gives no lines and is not counted."""
     try:
         if path.is_symlink() or not path.is_file(): return set()
         if path.stat().st_size > FILE_MAX: return None
         data = path.read_bytes()
-        if b"\0" in data: return None
+        if b"\0" in data: return set()
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return None
@@ -248,16 +257,22 @@ def gitleaks_binary():
 
 
 def secret_flags(text):
-    """[(first line, last line, rule id)] that gitleaks finds in text, with its own built-in rules only. Refused when it cannot run."""
+    """[(first line, last line, rule id)] that gitleaks finds in text, with the rules of RULES only. Refused when it
+    cannot run, or when RULES is missing or is not the pinned file."""
     exe = gitleaks_binary()
     if not exe: raise Refused("scan-unavailable", f"gitleaks {GITLEAKS_VERSION} is not in the setup_scanners.sh cache or on PATH")
-    if RULES.is_symlink() or not RULES.is_file(): raise Refused("scan-unavailable", f"no rules file at {RULES}")
+    try: rules = RULES.read_bytes() if not RULES.is_symlink() else None
+    except OSError: rules = None
+    if rules is None: raise Refused("scan-unavailable", f"no rules file at {RULES}")
+    if hashlib.sha256(rules).hexdigest() != RULES_SHA256:
+        raise Refused("scan-unavailable", f"{RULES} is not the rules file this kit pins (SHA-256 {RULES_SHA256[:12]}...)")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITLEAKS_")}   # no configuration from the environment
     with tempfile.TemporaryDirectory(prefix="sdd-note-scan-") as t:
         src = Path(t, "src"); src.mkdir()
         (src / "note.txt").write_text(text, encoding="utf-8")
+        cfg = Path(t, "rules.toml"); cfg.write_bytes(rules)   # the bytes checked above, not the path read again
         report = Path(t, "report.json")
-        r = subprocess.run([exe, "dir", str(src), "--config", str(RULES), "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow",
+        r = subprocess.run([exe, "dir", str(src), "--config", str(cfg), "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow",
                             "--gitleaks-ignore-path", str(src), "--report-format", "json", "--report-path", str(report)],
                            cwd=t, env=env, capture_output=True, text=True, timeout=120)
         try: found = json.loads(report.read_text(encoding="utf-8")) if r.returncode == 0 else None
