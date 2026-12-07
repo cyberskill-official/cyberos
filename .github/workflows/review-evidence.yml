@@ -11,8 +11,8 @@
 # approval of the last push, so the approval of the head commit is the one that counts; (3) whether a workflow on an
 # unmerged branch can create a check run of this name through the Checks API is not verified (T-MERGE01-10 (b)).
 # The agent account ([roles] agent_account, REQ-MERGE-01): its pull request is exempt only when it is not dangerous.
-# The check asks governed_paths.dangerous_changes() about the merge of the head commit into the base branch, so it
-# fetches the base branch's whole history and the head commit; when it cannot tell, the pull request needs an approval.
+# The check asks governed_paths.dangerous_changes() about the merge of the head commit into the base branch. For this,
+# it fetches the base branch's whole history and the head commit. When it cannot tell, the pull request needs an approval.
 # An exempt author is exempt only when each commit of the pull request is that author's signed commit (REQ-MERGE-02).
 # It runs only for pull requests into the working branch, and again when a pull request is edited, so a changed base is
 # judged again. Before an approval it fails on purpose ("waiting for …").
