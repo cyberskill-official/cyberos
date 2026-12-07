@@ -1329,13 +1329,15 @@ class ForeignCommits(unittest.TestCase):
 
 
 class WorkflowPlainScalars(unittest.TestCase):
-    """GitHub rejects a workflow whose plain-scalar value holds ": " (YAML reads a mapping there), and then the check
-    never reports. The gate parses no YAML, so this test looks for that error in each workflow and workflow template."""
+    """GitHub rejects a workflow if a plain-scalar value holds ": ". YAML reads a mapping there. Then the check never
+    reports. The gate parses no YAML, so this test looks for this one error in each workflow and each workflow template,
+    and in the gate step that sdd_init writes. It finds only a plain value on a key line. It does not find every YAML
+    error."""
     ROOT = Path(__file__).resolve().parents[2]
-    KEY = re.compile(r"^(\s*)(?:-\s+)?[A-Za-z0-9_.-]+:(?:\s+(.*))?$")
+    KEY = re.compile(r"^(\s*(?:-\s+)?)[A-Za-z0-9_.-]+:(?:\s+(.*))?$")
 
     def bad_lines(self, text):
-        bad, block = [], None   # block: the indent of the key that opened a block scalar
+        bad, block = [], None   # block: the column of the key that opened a block scalar
         for n, line in enumerate(text.splitlines(), 1):
             indent = len(line) - len(line.lstrip())
             if block is not None and (not line.strip() or indent > block):
@@ -1360,12 +1362,15 @@ class WorkflowPlainScalars(unittest.TestCase):
         self.assertEqual(self.bad_lines('      - run: git fetch || echo "::warning::no $HEAD: approval"\n'), [1])
         self.assertEqual(self.bad_lines('      - run: |\n          echo "a: b"\n        env:\n          A: x\n'), [])
         self.assertEqual(self.bad_lines('      - run: npm run check   # stale: rerun\n'), [])
+        self.assertEqual(self.bad_lines('      - run: |\n          echo x\n        if: a: b\n'), [3])   # a sibling key
 
     def test_no_workflow_has_the_error(self):
         paths = sorted((self.ROOT / ".github/workflows").glob("*.yml")) + sorted((self.ROOT / "sdd/tools/templates").glob("*.yml"))
         self.assertTrue(paths)
         for p in paths:
             self.assertEqual(self.bad_lines(p.read_text(encoding="utf-8")), [], str(p.relative_to(self.ROOT)))
+        import sdd_init
+        self.assertEqual(self.bad_lines(sdd_init.KIT_STEP), [], "sdd_init.KIT_STEP")
 
 
 if __name__ == "__main__":
