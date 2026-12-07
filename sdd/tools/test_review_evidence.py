@@ -450,7 +450,11 @@ class KitOff(unittest.TestCase):
             "gate": ({".github/workflows/sdd-gate.yml": "x\n"}, [".github/workflows/sdd-gate.yml"]),
             "review workflow deleted": ({".github/workflows/review-evidence.yml": None}, [".github/workflows/review-evidence.yml"]),
             "update workflow": ({".github/workflows/kit-update.yml": "x\n"}, [".github/workflows/kit-update.yml"]),
-            "rerun workflow": ({".github/workflows/review-evidence-rerun.yml": "x\n"}, []),   # not one of the three
+            # every workflow file, not only the three the kit writes (kit-off-workflow-gap, T-MERGE01-03)
+            "rerun workflow": ({".github/workflows/review-evidence-rerun.yml": "x\n"}, [".github/workflows/review-evidence-rerun.yml"]),
+            "new workflow": ({".github/workflows/extra.yaml": "x\n"}, [".github/workflows/extra.yaml"]),
+            "nested workflow file": ({".github/workflows/sub/x.yml": "x\n"}, [".github/workflows/sub/x.yml"]),
+            "other .github file": ({".github/dependabot.yml": "x\n"}, []),   # not a workflow: the review rule while on
         }
         for name, (edits, want) in cases.items():
             with self.subTest(name):
@@ -580,6 +584,17 @@ class KitOff(unittest.TestCase):
                     self.assertFalse(passed); self.assertIn("no author exempt", lines[0]); self.assertIn(f"kit off since {since}", lines[0])
                     passed, _ = review_evidence.judge(since, author, H, ["zintaen"], LIST, lambda: approve, guarded)
                     self.assertTrue(passed)
+        # a change of any workflow file while off needs the approval, for every author (T-MERGE01-03)
+        self.turn_off()
+        head = self.branch("any-workflow", {".github/workflows/extra.yml": "x\n"})
+        for author in ("zintaen", "someone", "cyberskill-agent"):
+            with self.subTest(author=author, change="a workflow"):
+                args = (since, author, head, ["zintaen", "cyberskill-agent"], LIST)
+                guarded = lambda: review_evidence.guarded_changes("main", head, self.root)
+                passed, lines = review_evidence.judge(*args, lambda: [], guarded, "cyberskill-agent", lambda: [])
+                self.assertFalse(passed); self.assertIn("changes .github/workflows/extra.yml", lines[0])
+                approve_head = [rv("cyberskill-demo", "APPROVED", commit=head)]
+                self.assertTrue(review_evidence.judge(*args, lambda: approve_head, guarded, "cyberskill-agent", lambda: [])[0])
         # on: the rule as it stands, exemptions included
         self.assertTrue(review_evidence.judge(None, "zintaen", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
         self.assertFalse(review_evidence.judge(None, "someone", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])

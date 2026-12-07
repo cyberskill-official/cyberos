@@ -19,11 +19,14 @@ every call, and `python3` the interpreter running this test (`python3 <kit.py> i
 fetch faked). `uses:` steps are what the host does itself.
 
 The sequence: the pull request that turns the kit off is judged with the kit on (non-exempt author: fails without an
-approval, passes with one; exempt author: passes with none) and merges; the update job opens no pull request; a pull
+approval, passes with one; exempt author: passes with none; the agent account: fails without an approval, passes with
+one, T-MERGE01-03) and merges; the update job opens no pull request; a pull
 request that breaks a records rule passes `gate` and `review-evidence` with no approval, both logs naming the commit
 that turned the kit off, and merges; each protected change (a [kit] pin key, sdd/kit.py, each of the three workflow
 files, an [enforcement], [roles] and [review] value, custody.baselines, approved.paths) still fails `review-evidence`
-without an approval and passes with one, for a non-exempt and an exempt author; a pull request that would merge an
+without an approval and passes with one, for a non-exempt and an exempt author; while off, a change of any workflow file
+under .github/workflows/ fails without an approval for every author, the agent account included, and a dangerous change
+of the agent account fails without an approval (T-MERGE01-03); a pull request that would merge an
 sdd/sdd.toml kit.py refuses (off = false, a broken pin) fails `review-evidence` even approved; a pull request opened
 while off passes both; the pull request that turns the kit on again changes only the off setting and passes with no
 approval; the first push after its merge runs every check and fails on the broken row, and the pull request opened
@@ -51,6 +54,9 @@ PROJECT = json.loads((FIXTURE / "project.json").read_text(encoding="utf-8"))
 BROKEN_ROW = (FIXTURE / "broken-row.md").read_text(encoding="utf-8")
 PIN, LOGINS, OFF = PROJECT["pin"], PROJECT["logins"], PROJECT["off_line"]
 EXEMPT, WRITER, APPROVER = LOGINS["exempt"], LOGINS["non_exempt"], LOGINS["approver"]
+# the agent account (REQ-MERGE-01, T-MERGE01-03): exempt, and [roles] agent_account; APPROVER's approval stands for
+# Stephen's (an account in [review] approvers other than the author)
+AGENT = "kit-agent"
 GIT_ID = ["-c", "user.name=kit-off-test", "-c", "user.email=kit-off@test.invalid", "-c", "commit.gpgsign=false",
           "-c", "init.defaultBranch=main", "-c", "core.hooksPath=/dev/null"]
 WORKFLOWS = ("sdd-gate.yml", "review-evidence.yml", "kit-update.yml")   # the three an installed kit writes
@@ -240,6 +246,13 @@ class Host:
         r = subprocess.run([sys.executable, "-B", str(self.release / "sdd/tools/sdd_init.py"), "init", str(work), "--no-input", *flags],
                            capture_output=True, text=True, timeout=300, env=self.env())
         if r.returncode != 0: raise RuntimeError(f"sdd_init init failed:\n{r.stdout}{r.stderr}")
+        # the agent account: exempt, and named by [roles] agent_account (the scaffold has no flag for it)
+        cfg = work / "sdd/sdd.toml"
+        text = cfg.read_text(encoding="utf-8")
+        exempt = f'approval_optional_authors = ["{EXEMPT}"]'
+        if text.count(exempt) != 1 or text.count("\n[roles]\n") != 1: raise RuntimeError("fixture: unexpected sdd/sdd.toml")
+        text = text.replace(exempt, f'approval_optional_authors = ["{EXEMPT}", "{AGENT}"]')
+        cfg.write_text(text.replace("\n[roles]\n", f'\n[roles]\nagent_account = "{AGENT}"\n'), encoding="utf-8")
         git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
         git(self.origin, "config", "uploadpack.allowFilter", "true")   # the partial clone of a sparse checkout
         git(work, "init", "-q", "-b", "main")
@@ -510,6 +523,10 @@ class KitOffSequence(unittest.TestCase):
         r["off writer, no valid approval"] = h.review_evidence(writer)
         h.review(writer, APPROVER)
         r["off writer, approved"] = h.review_evidence(writer)
+        agent = h.open_pr(AGENT, "turn-off")           # the agent account's turning off is dangerous (REQ-KITOFF-05)
+        r["off agent, no approval"] = h.review_evidence(agent)
+        h.review(agent, APPROVER)
+        r["off agent, approved"] = h.review_evidence(agent)
         owner = h.open_pr(EXEMPT, "turn-off")
         r["off exempt, no approval"] = h.review_evidence(owner)
         cls.off_merge = h.merge(owner)                 # the owner turns the kit off alone
@@ -524,6 +541,21 @@ class KitOffSequence(unittest.TestCase):
         h.merge(broken)
         r["after broken push"] = h.gate_push()
         r["update job after broken"] = h.update_job()
+
+        # 2b. while off: any workflow file needs an approval, for every author; a dangerous change of the agent account
+        # needs one too (T-MERGE01-03, REQ-KITOFF-03, REQ-MERGE-01)
+        cls.workflow = {}
+        h.branch("any-workflow", {".github/workflows/extra.yml": "name: extra\n"})
+        for author in (WRITER, EXEMPT, AGENT):
+            n = h.open_pr(author, "any-workflow")
+            without = h.review_evidence(n)
+            h.review(n, APPROVER)
+            cls.workflow[author] = (without, h.review_evidence(n))
+        h.branch("agent-row", {"sdd/records/decisions.md": lambda t: t + "| DEC-900 | t | **an agent's row** | w | x |\n"})
+        n = h.open_pr(AGENT, "agent-row")
+        without = h.review_evidence(n)
+        h.review(n, APPROVER)
+        cls.agent_row = (without, h.review_evidence(n))
 
         # 3. each protected change, by a non-exempt and an exempt author, without and with an approval
         cls.protected = {}
@@ -629,6 +661,12 @@ class KitOffSequence(unittest.TestCase):
             self.assertNotIn("kit off since", self.r[key].text)
         self.assertRun(self.r["off writer, approved"], True)
 
+    def test_turning_off_by_the_agent_account_needs_stephens_approval(self):   # T-MERGE01-03, REQ-KITOFF-05
+        self.assertRun(self.r["off agent, no approval"], False)
+        self.assertNotIn("approval optional", self.r["off agent, no approval"].text)
+        self.assertNotIn("kit off since", self.r["off agent, no approval"].text)
+        self.assertRun(self.r["off agent, approved"], True)
+
     def test_turning_off_by_an_exempt_author_needs_none(self):
         self.assertRun(self.r["off exempt, no approval"], True)
         self.assertIn("approval optional", self.r["off exempt, no approval"].text)
@@ -682,6 +720,23 @@ class KitOffSequence(unittest.TestCase):
                 self.assertIn(self.since(), without.text)
                 self.assertIn("no author exempt", without.text)
                 self.assertRun(approved, True)
+
+    def test_any_workflow_file_needs_an_approval_while_off_whoever_the_author(self):   # T-MERGE01-03
+        self.assertEqual(sorted(self.workflow), sorted((WRITER, EXEMPT, AGENT)))
+        for author, (without, approved) in self.workflow.items():
+            with self.subTest(author=author):
+                self.assertRun(without, False)
+                self.assertIn(self.since(), without.text)
+                self.assertIn("changes .github/workflows/extra.yml", without.text)
+                self.assertIn("no author exempt", without.text)
+                self.assertRun(approved, True)
+
+    def test_a_dangerous_change_of_the_agent_account_needs_an_approval_while_off(self):   # T-MERGE01-03
+        without, approved = self.agent_row
+        self.assertRun(without, False)
+        self.assertIn(self.since(), without.text)
+        self.assertIn("exceptions hold while the kit is off", without.text)
+        self.assertRun(approved, True)
 
     # --- 4. and 5. turning it on again, and the first push after it
     def test_turning_on_changes_only_the_off_setting_and_passes_with_the_kit_off(self):
@@ -794,7 +849,8 @@ class KitOffSequence(unittest.TestCase):
         self.assertEqual(self.host.show(self.before_on, "sdd/sdd.toml"), self.host.show(self.start, "sdd/sdd.toml") + OFF.encode())
 
     def test_no_run_writes_a_file(self):
-        runs = list(self.r.values()) + [x for pair in self.protected.values() for x in pair] + list(self.refused.values())
+        runs = (list(self.r.values()) + [x for pair in self.protected.values() for x in pair] + list(self.refused.values())
+                + [x for pair in self.workflow.values() for x in pair] + list(self.agent_row))
         for run in runs:
             with self.subTest(run=f"{run.workflow} {run.event}"):
                 installed = {k for k in run.after if k.startswith(".sdd/kit/")}

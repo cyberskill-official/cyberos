@@ -20,8 +20,8 @@ exceptions hold also while the kit is off. For another exempt author U-57 B hold
 
 While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
 says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
-anything but the off setting alone, or sdd/kit.py, or one of the three workflow files the kit writes: then the rule
-above applies with no author exempt (proposal 35, REQ-KITOFF-03). A pull request that would merge an sdd/sdd.toml whose
+anything but the off setting alone, or sdd/kit.py, or any workflow file under .github/workflows/ (T-MERGE01-03): then
+the rule above applies with no author exempt (proposal 35, REQ-KITOFF-03). A pull request that would merge an sdd/sdd.toml whose
 pin or off setting kit.py refuses fails whatever its approvals, on a base that installs the kit: every later run of
 both checks would stop at `kit.py install`. kit_state() is the one function that decides the
 state for this check, for status.py --check and for the gate workflow (`--kit-state`); any doubt leaves the kit on.
@@ -221,9 +221,15 @@ def optional_authors(path=None):
 # --- the kit's off setting (plan §23; REQ-KITOFF-02 to REQ-KITOFF-04) ----------------------------------------------
 CONFIG_REL = "sdd/sdd.toml"
 # what the review rule still covers while the kit is off, beside sdd/sdd.toml (proposal 35, REQ-KITOFF-03): the
-# installer and the three workflow files an installed kit writes under .github/workflows/
-KIT_GUARDED = ("sdd/kit.py", ".github/workflows/sdd-gate.yml", ".github/workflows/review-evidence.yml",
-               ".github/workflows/kit-update.yml")
+# installer and every workflow file under .github/workflows/, not only the three an installed kit writes (revision
+# v0.28, v0.10 proposal 3; kit-off-workflow-gap, T-MERGE01-03). Any of them can report a required check.
+KIT_GUARDED = ("sdd/kit.py",)
+GUARDED_DIR = ".github/workflows/"
+
+
+def kit_guarded(path):
+    """True when the review rule still covers a change of `path` while the kit is off (sdd/sdd.toml aside)."""
+    return path in KIT_GUARDED or path.startswith(GUARDED_DIR)
 OFF_SINCE = re.compile(r"off since ([0-9a-f]{40}|[0-9a-f]{64})")
 
 
@@ -485,7 +491,7 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
     next run (review round 5, L1). ConfigUnfetched when git cannot read the object of a regular file it names, or
     cannot list the tree entry of a revision it reads (review round 7, L1); ConfigUnreadable when git cannot read a
     revision. A directory or a submodule at sdd/sdd.toml in `before_rev` or `base_rev` reads as no file there."""
-    out = [p for p in KIT_GUARDED if p in changed]
+    out = sorted(p for p in changed if kit_guarded(p))
     if CONFIG_REL in changed:
         read = lambda rev, entry: _blob(root, rev, CONFIG_REL) if entry is not None and entry[1] == "blob" else None
         base_same = base_rev in (None, before_rev)

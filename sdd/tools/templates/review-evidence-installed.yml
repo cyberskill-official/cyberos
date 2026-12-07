@@ -16,8 +16,9 @@
 # on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
 # While the base branch sets [kit] off = true in sdd/sdd.toml, the check says "kit off since <commit>" and passes,
-# except for a pull request that changes sdd/sdd.toml in anything but the off setting, sdd/kit.py, sdd-gate.yml,
-# review-evidence.yml or kit-update.yml: that one needs the approval above, whoever its author is. A pull request that
+# except for a pull request that changes sdd/sdd.toml in anything but the off setting, sdd/kit.py, or any workflow
+# file under .github/workflows/: that one needs the approval above, whoever its author is. A dangerous pull request of
+# the agent account ([roles] agent_account) needs that approval too, while the kit is off and while it is on. A pull request that
 # would merge an sdd/sdd.toml whose pin or off setting kit.py refuses fails whatever its approvals: every later run
 # of both checks would stop at `kit.py install`. So does one that would merge an sdd/sdd.toml whose [review] this
 # check would refuse (a [review] problem, or a file it cannot read), or that deletes sdd/sdd.toml or puts anything but
