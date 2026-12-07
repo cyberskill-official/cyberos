@@ -865,6 +865,7 @@ CREATE TABLE public.god_direction_tokens (
 );
 ALTER TABLE public.god_direction_tokens ENABLE ROW LEVEL SECURITY;
 CREATE TRIGGER god_direction_tokens_guard BEFORE DELETE OR UPDATE ON public.god_direction_tokens FOR EACH ROW EXECUTE FUNCTION range_end_guard('revoked_at', 'revoked_by');
+CREATE TRIGGER god_direction_tokens_no_truncate BEFORE TRUNCATE ON public.god_direction_tokens FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 
 CREATE TABLE public.god_holders (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
