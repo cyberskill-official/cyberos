@@ -6,9 +6,10 @@
 // of a member's key and the end of a member's admission. Then every output that runs in-process is produced: both export kinds,
 // the trace, a handoff, a projection, the recovery export, the installer's backup and report, the diagnostics output and the
 // journal check with its alerts; every table but provider_keys is read (request_log and provider_key_events among them), and the
-// server's log output (console) is captured for the whole file. All of it is searched for each key in plain, base64 (standard and
+// server's log output (console) is captured for the whole file. The scan searches all of it for each key in plain, base64 (standard and
 // URL-safe), hex and URL-encoded forms and a part of it, and for the stored ciphertexts and the key-encryption key: any hit fails.
-// The scan also searches for the stored nonces, and for the hex of the bytes of each ciphertext and nonce.
+// The scan also searches for the stored nonces, and for the bytes of each ciphertext and nonce in hex, as a bytea copy or a logged
+// Buffer shows them.
 // The exception (revision v0.28, DEC-426; ADR-010 points 3 and 6): a GOD read of a key row (god_read inside a GOD act, ADR-016
 // point 4) returns its stored form, the ciphertext, nonce and key-encryption-key version, and never the plain key. The scan accepts
 // that row's stored form only in three answers, and the test makes sure that each of them returns it. The first is a holder's
@@ -83,8 +84,10 @@ async function answer(label: string, r: Response | Promise<Response>) {
   const a = await res(r); outputs.push([`answer: ${label}`, JSON.stringify(a)]); return a;
 }
 const nonces = new Set<string>();
-/** The hex of the bytes of a base64 value: the form of a bytea copy or a logged Buffer (the scan matches hex in either case). */
+/** The hex of the bytes of a base64 value: the form of a bytea copy (the scan matches hex in either case). */
 const bytesHex = (b64: string) => Buffer.from(b64, "base64").toString("hex");
+/** The first 16 bytes of a base64 value as Node logs a Buffer: hex with a space between the bytes (inspect gives <Buffer 0a 1b ...>). */
+const loggedBytes = (b64: string) => Buffer.from(b64, "base64").subarray(0, 16).toString("hex").match(/../g)!.join(" ");
 const keepCiphertexts = async () => {
   for (const r of await q<{ ciphertext: string; nonce: string }>(`select ciphertext, nonce from provider_keys`)) { ciphertexts.add(r.ciphertext); nonces.add(r.nonce); }
 };
@@ -320,8 +323,8 @@ describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 points 3 and 6; 
     expect(ciphertexts.size).toBeGreaterThanOrEqual(3);
     expect(nonces.size).toBe(ciphertexts.size);
     const secrets: Record<string, string> = { "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
-    [...ciphertexts].forEach((c, i) => { secrets[`ciphertext ${i}`] = c; secrets[`ciphertext ${i} bytes`] = bytesHex(c); });
-    [...nonces].forEach((n, i) => { secrets[`nonce ${i}`] = n; secrets[`nonce ${i} bytes`] = bytesHex(n); });
+    [...ciphertexts].forEach((c, i) => { secrets[`ciphertext ${i}`] = c; secrets[`ciphertext ${i} bytes`] = bytesHex(c); secrets[`ciphertext ${i} logged`] = loggedBytes(c); });
+    [...nonces].forEach((n, i) => { secrets[`nonce ${i}`] = n; secrets[`nonce ${i} bytes`] = bytesHex(n); secrets[`nonce ${i} logged`] = loggedBytes(n); });
     expect(scan([...outputs, ["server log", logs.join("\n")]], secrets)).toEqual([]);
   });
   it("a GOD read of a key row returns the row's stored form and no other secret (DEC-426)", () => {
@@ -333,9 +336,9 @@ describe("no output holds a key (REQ-KEY-08, AC-KEY-03; ADR-010 points 3 and 6; 
     // so the scan above, which leaves these answers out, searches every other output for this row's stored form
     expect(ciphertexts.has(orgRow.ciphertext) && nonces.has(orgRow.nonce)).toBe(true);
     const secrets: Record<string, string> = { "organization key": KEY_ORG, "member key": KEY_MEMBER, "key-encryption key": KEK_ENV.PROVIDER_KEY_ENCRYPTION_KEY_V1 };
-    [...ciphertexts].filter((c) => c !== orgRow.ciphertext).forEach((c, i) => { secrets[`other ciphertext ${i}`] = c; secrets[`other ciphertext ${i} bytes`] = bytesHex(c); });
-    [...nonces].filter((n) => n !== orgRow.nonce).forEach((n, i) => { secrets[`other nonce ${i}`] = n; secrets[`other nonce ${i} bytes`] = bytesHex(n); });
-    expect(Object.keys(secrets).length).toBeGreaterThanOrEqual(11);
+    [...ciphertexts].filter((c) => c !== orgRow.ciphertext).forEach((c, i) => { secrets[`other ciphertext ${i}`] = c; secrets[`other ciphertext ${i} bytes`] = bytesHex(c); secrets[`other ciphertext ${i} logged`] = loggedBytes(c); });
+    [...nonces].filter((n) => n !== orgRow.nonce).forEach((n, i) => { secrets[`other nonce ${i}`] = n; secrets[`other nonce ${i} bytes`] = bytesHex(n); secrets[`other nonce ${i} logged`] = loggedBytes(n); });
+    expect(Object.keys(secrets).length).toBeGreaterThanOrEqual(15);
     expect(scan(godReads, secrets)).toEqual([]);
   });
   it("the key routes' request_log responses hold only the slot's state and time", async () => {
