@@ -56,9 +56,10 @@ class BatchExists(unittest.TestCase):
             blob = run("rev-parse", "HEAD:f")
             # a blob sharing a commit's 4-hex prefix: merge-base refuses that short id as ambiguous (review 3 L1).
             # git names objects by SHA-1, so predicting a blob's id needs it; no security use. No task removes it: it stays
-            # while git object ids are SHA-1 (the repository's object format)
-            # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
-            n = next(n for n in range(1 << 22) if hashlib.sha1(b"blob %d\0%d\n" % (len(b"%d\n" % n), n)).hexdigest()[:4] == side[:4])
+            # while git object ids are SHA-1 (the repository's object format). usedforsecurity=False says so; the gate's
+            # Semgrep step ignores suppression comments (--disable-nosem, T-MERGE01-06)
+            sha1 = lambda data: hashlib.new("sha1", data, usedforsecurity=False)
+            n = next(n for n in range(1 << 22) if sha1(b"blob %d\0%d\n" % (len(b"%d\n" % n), n)).hexdigest()[:4] == side[:4])
             subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=d, input=b"%d\n" % n, check=True, capture_output=True)
             commits = ["HEAD", merge, *m, side, side[:7], side[:4], gone, blob, "0" * 40, "nope"]
             ns = helpers(Path(d))

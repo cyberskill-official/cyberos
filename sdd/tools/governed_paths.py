@@ -20,9 +20,10 @@ in one pull request and its code follows in another.
 
 A change to the gate's own enforcement is reported as an "enforcement change" and fails unless it is declared with the
 token [gate-change] in the head commit's message (or, for a merge commit, its last parent's) or in SDD_GATE_DECLARED
-(the gate passes the pull request title there). The enforcement is this file and sdd_config.py (the path rule and the
-TOML reader it imports), in sdd/tools and in .sdd/kit/sdd/tools (WATCHED, constants: never derived from a checkout's
-configuration), in .github/workflows/sdd-gate.yml the workflow's top-level settings, the whole governed-paths job (the
+(the gate passes the pull request title there). The enforcement is each tool that a required check runs and each
+module that it imports (this file and sdd_config.py, the path rule and the TOML reader it imports, among them), in
+sdd/tools and in .sdd/kit/sdd/tools (WATCHED, constants: never derived from a checkout's configuration; T-MERGE01-01),
+in .github/workflows/sdd-gate.yml the workflow's top-level settings, the whole governed-paths job (the
 check runs there alone, review 6138206684 M1), the whole secret-preflight job (the secret scan every job that runs the
 repository's code needs first; the gate split of 2026-10-19), how the gate job requires them (gate's keys, its needs
 among them, and its steps up to the one that reads the governed-paths job's result, where it asserts every job), any
@@ -40,6 +41,9 @@ copy of the workflow, so it can drop the job or gate's requirement of it, and th
 isolation (its own runner, no other step before the check, python3 -I) stops an earlier step from switching the check
 off through files; it does not stop that. The control that holds is who can
 push and merge: DEC-117 (only Stephen and Demo hold push until the code-owner rule of revision v0.8, DEC-097, is active).
+
+dangerous_changes(root, base, head) decides which changes of a pull request are dangerous (REQ-MERGE-01, plan §31):
+review_evidence.py and the runner call it, and neither copies it. It judges the merge result of head into base.
 
   python3 <tools>/governed_paths.py --base <commit>    files added or modified in <commit>..HEAD
   python3 <tools>/governed_paths.py --base ""          no comparable base: every file of HEAD, against HEAD's list
@@ -59,13 +63,18 @@ sys.path.insert(0, str(_HERE))
 def _import_sdd_config():
     """sdd_config for its path rule, its defaults and its Python 3.10 TOML reader only. It reads <SDD_ROOT>/sdd/sdd.toml
     when imported, so SDD_ROOT points at an empty directory for the import and no checkout's configuration is read
-    (review 6131483403 M1, route B); nothing here uses its CONFIG, ROOT or TOOLS_REL."""
+    (review 6131483403 M1, route B); nothing here uses its CONFIG, ROOT or TOOLS_REL. When this import loads the module,
+    it is taken out of sys.modules again, so that a later `import sdd_config` in the same process (review_evidence.py
+    imports this file, T-MERGE01-02) reads the checkout's configuration and not the empty directory."""
+    if "sdd_config" in sys.modules:
+        return sys.modules["sdd_config"]
     saved = os.environ.get("SDD_ROOT")
     with tempfile.TemporaryDirectory() as empty:
         os.environ["SDD_ROOT"] = empty
         try:
             import sdd_config
         finally:
+            sys.modules.pop("sdd_config", None)
             if saved is None: os.environ.pop("SDD_ROOT", None)
             else: os.environ["SDD_ROOT"] = saved
     return sdd_config
@@ -77,10 +86,21 @@ ZERO = "0" * 40
 TOKEN = "[gate-change]"   # declares a change to the gate's own enforcement (review 6130228167 M1)
 WORKFLOW = ".github/workflows/sdd-gate.yml"
 CONFIG = "sdd/sdd.toml"
-# the enforcement's files, as constants (review 6131483403 M1): the checker and the module it imports, in the kit's own
-# layout and in an installed kit's
+# the enforcement's files, as constants (review 6131483403 M1): each tool that a required check runs (sdd-gate.yml,
+# review-evidence.yml and the kit's templates of both) and each module that such a tool imports, in the kit's own layout
+# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)). Tests stay ordinary changes (v0.10 proposal 2).
+# test_governed_paths.py reads the workflows and the imports and fails when a file is missing here. For a dangerous
+# change, every other file in a tools directory is a tool too (tool_path), the tools that build and release the kit
+# included: the tools put their own directory first on sys.path, so a new sdd/tools/json.py would replace the standard
+# library's json in every later run of review-evidence. WATCHED alone decides an enforcement change.
 CHECKER = "sdd/tools/governed_paths.py"
-WATCHED = (CHECKER, "sdd/tools/sdd_config.py", ".sdd/kit/sdd/tools/governed_paths.py", ".sdd/kit/sdd/tools/sdd_config.py")
+KIT_COPY = ".sdd/kit/"
+GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
+              "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
+TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
+# sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
+WATCHED = (tuple(f"sdd/tools/{n}" for n in GATE_TOOLS) + tuple(f"{KIT_COPY}sdd/tools/{n}" for n in GATE_TOOLS)
+           + ("sdd/kit.py",))
 SECTIONS = ("repository", "implementation", "kit", "roles", "review", "enforcement")   # the tables of sdd/sdd.toml whose change is an enforcement change
 
 
@@ -101,12 +121,13 @@ def must(root, *args):
 
 
 def text_at(root, rev, path):
-    """The text of `path` at `rev`, None when `rev` has no such path. A git failure stops the check (must) instead of
-    reading as an absent file, since one on both sides would compare equal, no change (review8-notes N-2): the commit
-    must be readable, presence is read from its tree (a missing blob is not an absent path), and a listed path must show.
+    """The text of `path` at `rev` (a commit id or a tree id, T-MERGE01-01), None when `rev` has no such path. A git
+    failure stops the check (must) instead of reading as an absent file, since one on both sides would compare equal,
+    no change (review8-notes N-2): the commit or tree must be readable, presence is read from its tree (a missing blob
+    is not an absent path), and a listed path must show.
     A listed path that is not a regular file stops the check too: a directory or a submodule would show as a tree
     listing or a commit, and a symlink (mode 120000, a blob to git) as its target string, none of them the file."""
-    must(root, "cat-file", "-e", f"{rev}^{{commit}}")
+    must(root, "cat-file", "-e", f"{rev}^{{tree}}")
     entry = must(root, "ls-tree", "-z", rev, "--", path).split("\0")[0]
     if not entry: return None
     mode, kind = entry.split()[:2]
@@ -315,15 +336,16 @@ def gate_prelude(text):
     return "\n".join(top), paths, gate, preflight
 
 
-def enforcement_changes(root, base):
-    """What base..HEAD changes of the gate's own enforcement: the WATCHED files, the workflow step, the SECTIONS
+def enforcement_changes(root, base, head="HEAD"):
+    """What base..head changes of the gate's own enforcement: the WATCHED files, the workflow step, the SECTIONS
     tables of sdd/sdd.toml as parsed ([repository], [implementation], [kit], [roles], [review], [enforcement]), and the two
-    allow-list values."""
+    allow-list values. `base` and `head` are each a commit id or a tree id, so the merge result of a pull request can be
+    judged (T-MERGE01-01)."""
     out = []
-    status = must(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", *WATCHED).split("\0")
+    status = must(root, "diff", "--name-status", "--no-renames", "-z", base, head, "--", *WATCHED).split("\0")
     for st, name in zip(status[0::2], status[1::2]):
         out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')}")
-    wf0, wf1 = text_at(root, base, WORKFLOW), text_at(root, "HEAD", WORKFLOW)
+    wf0, wf1 = text_at(root, base, WORKFLOW), text_at(root, head, WORKFLOW)
     was, now = gate_step(wf0), gate_step(wf1)
     if was != now:
         out.append(f"{WORKFLOW} governed-paths step " + ("removed" if now is None else "added" if was is None else "changed"))
@@ -339,7 +361,7 @@ def enforcement_changes(root, base):
             out.append(f"{WORKFLOW}: job {job} {what} (a job's name decides which required check it reports: {', '.join(REQUIRED)})")
     # any other workflow: a job of it can report a required check too, and none of them is compared step by step
     # (review 6139737039 L-1); a change to one is an enforcement change
-    other = must(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", WORKFLOWS).split("\0")
+    other = must(root, "diff", "--name-status", "--no-renames", "-z", base, head, "--", WORKFLOWS).split("\0")
     for st, name in zip(other[0::2], other[1::2]):
         if name != WORKFLOW:
             out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')} (a workflow can report a required check)")
@@ -349,21 +371,219 @@ def enforcement_changes(root, base):
                               f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)",
                               f"{PREFLIGHT_JOB} job (its keys and every step)")):
         if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
-    if text_at(root, base, CONFIG) != text_at(root, "HEAD", CONFIG):
-        (t0, _), (t1, _) = toml_at(root, base), toml_at(root, "HEAD")
+    if text_at(root, base, CONFIG) != text_at(root, head, CONFIG):
+        (t0, _), (t1, _) = toml_at(root, base), toml_at(root, head)
         if t0 is None or t1 is None:
             out.append(f"{CONFIG} changed and is not readable as TOML at " + ("both commits" if t0 is None and t1 is None else "the base" if t0 is None else "HEAD"))
         else:
             out += [f"{CONFIG} [{s}] changed" for s in SECTIONS if t0.get(s) != t1.get(s)]
-    (g0, d0, _), (g1, d1, _) = config_at(root, base), config_at(root, "HEAD")
+    (g0, d0, _), (g1, d1, _) = config_at(root, base), config_at(root, head)
     if g0 != g1: out.append(f"[repository] governed {g0} -> {g1}")
     if d0 != d1: out.append(f"[implementation] dir {d0!r} -> {d1!r}")
     # a governed entry that is a file at the base governs that file only; deleted (or made a directory), it would govern
     # a directory of that name from the next pull request on (review 6138206684 low 1)
     for g in validate(g0, d0)[0]:
-        if (git(root, "cat-file", "-t", f"{base}:{g}") or "").strip() == "blob" and (git(root, "cat-file", "-t", f"HEAD:{g}") or "").strip() != "blob":
+        if (git(root, "cat-file", "-t", f"{base}:{g}") or "").strip() == "blob" and (git(root, "cat-file", "-t", f"{head}:{g}") or "").strip() != "blob":
             out.append(f"governed file {g} deleted (an entry that is not a file governs a directory of that name)")
     return out
+
+
+# --- dangerous changes (REQ-MERGE-01, plan §31 items 1 to 3; T-MERGE01-01) ---------------------------------------------
+# The kinds of dangerous change, declared once. Each finding of dangerous_changes() names one of them.
+DANGER_KINDS = {
+    "gate-rule": "an enforcement change of the gate (the set that needs the [gate-change] token)",
+    "github": "a path under .github/",
+    "config": "sdd/sdd.toml, any part of it",
+    "tool": "a WATCHED tool, or any other file in a tools directory except a test module and fixtures/ (tool_path)",
+    "approved-text": "an approved text, by [approved] paths of the base branch",
+    "records": "a records line of the approver's act",
+    "discipline": "an agent discipline file",
+    "gate-input": "a file that decides what the gate job runs",
+    "nosem": "an added line that contains nosem, in any letter case",
+    "grant-migration": "an added migration line that names a grant function or its tables",
+}
+# the agent discipline files (DEC-429): AGENTS.md and CLAUDE.md at any depth, every path under a .claude/ directory,
+# .mcp.json at any depth, the script of the SessionStart hook, and the agent guide
+DISCIPLINE_NAMES = ("agents.md", "claude.md", ".mcp.json")   # compared casefolded, at any depth
+DISCIPLINE_DIR = ".claude"   # a path with this part, compared casefolded, at any depth
+DISCIPLINE_FILES = ("sdd/tools/cloud_session_start.sh", "docs/guide/agent.md")
+# the files that decide what the gate job runs from a pull request: its npm steps, and the settings of npm and Semgrep
+GATE_INPUT_FILES = ("app/package.json", "app/package-lock.json", "app/vitest.config.mts", "app/eslint.config.mjs",
+                    "app/tsconfig.json", "app/scripts/schema-snapshot.mjs")
+GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any depth
+NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
+# the inbox's grant functions and their tables (ADR-019 point 2); who_grants reads is_org_admin and org_admins
+GRANT_NAMES = ("who_grants", "grant_request", "decline_request", "request_grants", "approval_requests", "is_org_admin",
+               "org_admins")
+RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
+
+
+def merge_pairs(root, base, head):
+    """(tip, [(old, new), ...]): what merging `head` into `base` lands, as pairs to compare. On git 2.38 or later one
+    pair, the base tip and the merge result that `git merge-tree --write-tree` writes. On an older git (merge-tree exits
+    128 with `unknown rev --write-tree`) one pair for each merge base, that merge base and `head`: a path counts as
+    changed when it differs from any merge base. Raises SystemExit (fail closed) when git cannot read the base or the
+    head, when the merge has a conflict, when there is no merge base, or when a git command fails."""
+    tip = must(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").strip()
+    one = must(root, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}").strip()
+    try:
+        r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "merge-tree", "--write-tree", tip, one],
+                           capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise SystemExit(f"governed paths: git merge-tree failed ({e}); failing closed")
+    if r.returncode == 0:
+        tree = r.stdout.split("\n", 1)[0].strip()
+        must(root, "cat-file", "-e", f"{tree}^{{tree}}")
+        return tip, [(tip, tree)]
+    if r.returncode == 128 and r.stderr.strip().startswith("fatal: unknown rev --write-tree"):
+        bases = must(root, "merge-base", "--all", tip, one).split()
+        if not bases: raise SystemExit("governed paths: no merge base of the base and the head; failing closed")
+        return tip, [(mb, one) for mb in bases]
+    raise SystemExit(f"governed paths: git merge-tree exited {r.returncode} (a conflict, or git failed); failing closed")
+
+
+def diff_lines(root, old, new, *pathspec):
+    """(removed, added): the lines that old..new removes and adds, in the files of `pathspec` (every file when none).
+    Read from `git diff -U0 --text` by the line counts of each hunk header, so a content line that looks like a header
+    is still content; --text, so a .gitattributes line cannot hide a file's lines as binary."""
+    out = must(root, "diff", "-U0", "--text", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", old, new,
+               "--", *pathspec)
+    removed, added, left = [], [], (0, 0)
+    for line in out.split("\n"):
+        if left != (0, 0):
+            if line.startswith("\\"): continue   # "\ No newline at end of file"
+            if line.startswith("-") and left[0]: removed.append(line[1:]); left = (left[0] - 1, left[1]); continue
+            if line.startswith("+") and left[1]: added.append(line[1:]); left = (left[0], left[1] - 1); continue
+            raise SystemExit("governed paths: git diff printed a hunk that its header does not count; failing closed")
+        m = re.match(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@", line)
+        if m: left = (int(m.group(1) or "1"), int(m.group(2) or "1"))
+    if left != (0, 0): raise SystemExit("governed paths: git diff ended inside a hunk; failing closed")
+    return removed, added
+
+
+def _table(data, name):
+    return data[name] if isinstance(data, dict) and isinstance(data.get(name), dict) else {}
+
+
+def _strings(value, default):
+    if isinstance(value, str): return [value]
+    return value if isinstance(value, list) and all(isinstance(v, str) for v in value) else default
+
+
+def base_lists(root, tip):
+    """The lists that judge a pull request, read from sdd/sdd.toml as committed at the base tip, never from the pull
+    request: the approved paths, the records files, the migrations directory and the names of the person who acts
+    (the approver and the GOD holders). A missing or mistyped value is the kit's default."""
+    data, _ = toml_at(root, tip)
+    d = sdd_config.DEFAULTS
+    approved = _strings(_table(data, "approved").get("paths"), d["approved"]["paths"])
+    paths = _table(data, "paths")
+    records = [p for k in RECORDS_KEYS for p in _strings(paths.get(k), [d["paths"][k]])]
+    migrations = _table(data, "implementation").get("migrations", d["implementation"]["migrations"])
+    roles = _table(data, "roles")
+    people = _strings(roles.get("approver"), []) + _strings(roles.get("god"), [])
+    return ([a.rstrip("/") for a in approved if a.strip("/")], records,
+            migrations.rstrip("/") if isinstance(migrations, str) else "", [p for p in people if p.strip()])
+
+
+def _actor_names_person(line, people):
+    """True when the actor cell of a progress row (its fifth cell) names one of `people`: the first word of a name, as
+    a whole word, casefolded. A line that is not a row of six cells is judged as a whole."""
+    cells = sdd_config.cells(line)
+    text = cells[4] if len(cells) >= 6 else line
+    return any(re.search(r"(?<!\w)" + re.escape(name.split()[0].casefold()) + r"(?!\w)", text.casefold()) for name in people)
+
+
+def _grammar():
+    """records_grammar, the forms of the records lines of the approver's acts ([roles] approver), declared once. It is imported only here: the
+    gate's governed-paths job copies this file and sdd_config.py alone, and its check needs no records forms. When it
+    is missing, the check cannot tell (fail closed)."""
+    try:
+        import records_grammar
+    except ImportError as e:
+        raise SystemExit(f"governed paths: records_grammar.py is not installed ({e}); failing closed")
+    return records_grammar
+
+
+def records_act(kind, line, people):
+    """Why a records line (added, changed or removed) records an act of the approver ([roles] approver), or None
+    (REQ-MERGE-01 (f))."""
+    records_grammar = _grammar()
+    if kind == "decisions":
+        return "a decision row" if line.lstrip().startswith("|") else None
+    if kind == "progress":
+        if records_grammar.GATE_VERDICT.search(line) or records_grammar.GATE_VERDICT_OLD.search(line): return "a gate verdict"
+        if records_grammar.CONSTITUTION_ADOPTED.search(line): return "a constitution adoption"
+        if records_grammar.OVERRIDE.search(line): return "an override: token"
+        if records_grammar.MAIN_SCHEMA.search(line): return "a main-schema: token"
+        if line.lstrip().startswith("|") and _actor_names_person(line, people): return "an actor cell that names the approver"
+        return None
+    return "an authorized-packages: line" if records_grammar.AUTHORIZED_PACKAGES.search(line) else None
+
+
+def tool_path(path):
+    """True when a change of `path` is a change of the gate's tools: a WATCHED file, or any file in a tools directory
+    (TOOL_DIRS) other than a test module (test_*.py) or a file under fixtures/. Python finds a module in the tools
+    directory before the standard library, so any new module there can change what a tool runs."""
+    if path in WATCHED:
+        return True
+    root = next((d for d in TOOL_DIRS if path.startswith(d + "/")), None)
+    if root is None:
+        return False
+    parts = path[len(root) + 1:].split("/")
+    return not (parts[0] == "fixtures" or (len(parts) == 1 and parts[0].startswith("test_") and parts[0].endswith(".py")))
+
+
+def path_kinds(path, approved):
+    """The kinds of dangerous change that a change of `path` is by its name alone."""
+    low, parts = path.casefold(), path.casefold().split("/")
+    out = []
+    if under(path, ".github"): out.append("github")
+    if path == CONFIG: out.append("config")
+    if tool_path(path): out.append("tool")
+    if any(under(path, a) for a in approved): out.append("approved-text")
+    if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
+        out.append("discipline")
+    if path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES: out.append("gate-input")
+    return out
+
+
+def dangerous_changes(root, base, head):
+    """[(kind, detail)]: the dangerous changes of a pull request whose head commit is `head`, into the branch whose tip
+    is `base` (REQ-MERGE-01; plan §31 items 1 to 3). Empty when it has none. What lands is judged: the merge result
+    (merge_pairs), with --no-renames and no diff filter, so a deletion counts and both names of a rename count. The
+    approved paths, the records files and the people are read from the base tip (base_lists); WATCHED and the other
+    lists are this file's constants, and review-evidence runs the base branch's copy of this file. Raises SystemExit
+    when it cannot tell (fail closed): the caller then treats the pull request as dangerous. Each kind is one of
+    DANGER_KINDS. A migration line is dangerous when it holds a grant function's or table's name as plain text. A
+    line that writes the name in another form (an escaped identifier, or dynamic SQL that joins its parts) is not found:
+    the database-push grant (REQ-INB-02, DEC-066) is the control for that risk."""
+    root = Path(root)
+    tip, pairs = merge_pairs(root, base, head)
+    approved, records, migrations, people = base_lists(root, tip)
+    found = set()
+    for old, new in pairs:
+        names = [n for n in must(root, "diff", "--name-only", "--no-renames", "-z", old, new, "--").split("\0") if n]
+        for n in names:
+            for kind in path_kinds(n, approved): found.add((kind, n))
+        for e in enforcement_changes(root, old, new): found.add(("gate-rule", e))
+        for key, rel in zip(RECORDS_KEYS, records):
+            if rel not in names: continue
+            removed, added = diff_lines(root, old, new, rel)
+            for sign, lines in (("-", removed), ("+", added)):
+                for line in lines:
+                    why = records_act(key, line, people)
+                    if why: found.add(("records", f"{rel}: {sign} {why}: {line[:120]}"))
+        _, added = diff_lines(root, old, new)
+        for line in added:
+            if NOSEM in line.casefold(): found.add(("nosem", line.strip()[:120]))
+        spec = [migrations] if migrations else [f":(glob)**/*.sql"]
+        _, added = diff_lines(root, old, new, *spec)
+        for line in added:
+            low = line.casefold()
+            hit = [g for g in GRANT_NAMES if g in low]
+            if hit: found.add(("grant-migration", f"{', '.join(hit)}: {line.strip()[:120]}"))
+    return sorted(found)
 
 
 def declared(root):

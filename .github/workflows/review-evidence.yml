@@ -6,12 +6,16 @@
 # that, protect-impl-first-wave requires code-owner review (DEC-150, active since its read-back, PRG-947) and
 # .github/CODEOWNERS owns /.github/, so a pull request that edits this file is to need the approval of a code owner other
 # than its author (DEC-097, ADR-007 Decision 4). Residuals, not closed: (1) that GitHub enforces it with 0 required
-# approvals is shown only by the REV-SDD-008 step 4 probe (v08-probe); (2) the ruleset neither dismisses stale approvals
-# on push nor requires approval of the last push, so a code owner's approval of an earlier commit may survive a later
-# push that edits this file, although C-37 asks for approval of the current head commit; (3) whether a workflow on an
-# unmerged branch can create a check run of this name through the Checks API is not verified. It runs only for pull requests into the working
-# branch, and again when
-# a pull request is edited, so a changed base is judged again. Before an approval it fails on purpose ("waiting for …").
+# approvals is shown only by the REV-SDD-008 step 4 probe (v08-probe); (2) the ruleset dismisses stale approvals on push
+# (DEC-151), so a code owner's approval of an earlier commit does not survive a later push; it does not require
+# approval of the last push, so the approval of the head commit is the one that counts; (3) whether a workflow on an
+# unmerged branch can create a check run of this name through the Checks API is not verified (T-MERGE01-10 (b)).
+# The agent account ([roles] agent_account, REQ-MERGE-01): its pull request is exempt only when it is not dangerous.
+# The check asks governed_paths.dangerous_changes() about the merge of the head commit into the base branch. For this,
+# it fetches the base branch's whole history and the head commit. When it cannot tell, the pull request needs an approval.
+# An exempt author is exempt only when each commit of the pull request is that author's signed commit (REQ-MERGE-02).
+# It runs only for pull requests into the working branch, and again when a pull request is edited, so a changed base is
+# judged again. Before an approval it fails on purpose ("waiting for …").
 # It runs only on pull-request events; each edit adds one more run on the same head commit, and
 # review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or
 # dismissed, so no stale failed run remains beside the current one.
@@ -29,7 +33,7 @@ jobs:
   review-evidence:
     name: review-evidence
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10   # the base branch's whole history and the head commit are fetched (T-MERGE01-06)
     steps:
       - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
         env:
@@ -38,10 +42,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0   # the merge of the head into the base is judged (governed_paths.dangerous_changes)
           sparse-checkout: |
             /sdd/tools/
             /sdd/sdd.toml
           sparse-checkout-cone-mode: false
+      - name: The pull request's head commit (what its merge would land decides whether it is dangerous)
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: a pull request of the agent account then needs an approval"
       - name: Approval on the head commit, unless the author's approval is optional
         env:
           GH_TOKEN: ${{ github.token }}

@@ -11,10 +11,22 @@ with a space, such as `<paste my actual output>`) does not count (PRG-239) — a
 .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a pull request cannot change the
 rule that judges it. Standard library only.
 
+The agent account (REQ-MERGE-01, plan §31; T-MERGE01-02). When [roles] agent_account names the author (compared
+casefolded) and the author is exempt, the check asks governed_paths.dangerous_changes(), the one function that decides,
+for the merge of the pull request into the base. A dangerous pull request of the agent account needs the approval of an
+account in [review] approvers other than its author on its head commit, Stephen's approval. When the check cannot tell,
+governed_paths.py missing or a git failure included, the pull request needs that approval too (fail closed). These
+exceptions hold also while the kit is off. For another exempt author U-57 B holds.
+
+An exempt author's commits (REQ-MERGE-02, plan §31 item 5; T-MERGE01-11). The exemption of an exempt author, the agent
+account and an exempt person alike, covers a pull request only when each of its commits is that author's commit:
+foreign_commits() reads the commits through the API, every page, and a commit counts only when GitHub shows it as
+verified and its committer's login is the author's. Anything it cannot tell needs an approval.
+
 While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
 says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
-anything but the off setting alone, or sdd/kit.py, or one of the three workflow files the kit writes: then the rule
-above applies with no author exempt (proposal 35, REQ-KITOFF-03). A pull request that would merge an sdd/sdd.toml whose
+anything but the off setting alone, or sdd/kit.py, or any workflow file under .github/workflows/ (T-MERGE01-03): then
+the rule above applies with no author exempt (proposal 35, REQ-KITOFF-03). A pull request that would merge an sdd/sdd.toml whose
 pin or off setting kit.py refuses fails whatever its approvals, on a base that installs the kit: every later run of
 both checks would stop at `kit.py install`. kit_state() is the one function that decides the
 state for this check, for status.py --check and for the gate workflow (`--kit-state`); any doubt leaves the kit on.
@@ -66,14 +78,163 @@ def verdict(reviews, author, head, approvers=()):
     return passing, problems
 
 
-def decide(reviews, author, head, optional_authors, approvers=()):
-    """(passed, lines): the check's verdict and the log lines explaining it."""
+class CannotTell(Exception):
+    """The check cannot tell whether a pull request of the agent account is dangerous (REQ-MERGE-01): it needs an
+    approval (fail closed). The message is the log line."""
+
+
+GP_MISSING = "review-evidence: governed_paths.py is not installed, so a pull request by the agent account needs an approval"
+
+
+def dangerous_changes(base, head, root=None):
+    """[(kind, detail)]: the dangerous changes of merging `head` into `base`, as governed_paths.dangerous_changes()
+    decides them (the one function, REQ-MERGE-01; this file never copies its list). Raises CannotTell when
+    governed_paths.py is not installed, or when that function cannot tell (it raises SystemExit, a BaseException)."""
+    import sdd_config
+    root = Path(root) if root else sdd_config.ROOT
+    try:
+        import governed_paths
+    except ImportError:
+        raise CannotTell(GP_MISSING) from None
+    try:
+        return governed_paths.dangerous_changes(root, base, head)
+    except SystemExit as e:
+        raise CannotTell(f"review-evidence: cannot tell whether this pull request is dangerous ({e}), so a pull request "
+                         "by the agent account needs an approval") from None
+
+
+def is_agent(author, agent):
+    """True when `agent` ([roles] agent_account of the base branch) is set and names `author`, compared casefolded."""
+    return bool(agent) and author.casefold() == agent.casefold()
+
+
+def agent_exception(author, agent, dangerous):
+    """The log lines that say why the agent account's exemption does not cover this pull request, [] when it does or
+    when the author is not the agent account. `dangerous` is a callable that returns [(kind, detail)]; it is asked only
+    for the agent account. No callable, or any failure of it, is "cannot tell" (fail closed)."""
+    if not is_agent(author, agent):
+        return []
+    try:
+        if dangerous is None:
+            raise CannotTell("review-evidence: no dangerous-change check was given, so a pull request by the agent "
+                             "account needs an approval")
+        found = dangerous()
+    except CannotTell as e:
+        return [str(e)]
+    except (Exception, SystemExit) as e:
+        return [f"review-evidence: cannot tell whether this pull request is dangerous ({type(e).__name__}: {e}), so a "
+                "pull request by the agent account needs an approval"]
+    if not found:
+        return []
+    return [f"dangerous change ({kind}): {detail}" for kind, detail in found] + [
+        f"review-evidence: {author} is the agent account ([roles] agent_account) and this pull request is dangerous "
+        "(REQ-MERGE-01), so its exemption does not apply: it needs Stephen's approval on its head commit"]
+
+
+WEB_FLOW = "web-flow"   # the committer of a commit that GitHub makes and signs itself
+# The probe of T-MERGE01-10 part 1 (d): does GitHub sign an API commit that names another person as author? None until
+# that probe is recorded; until then a web-flow commit is "cannot tell". The pull request that follows the record sets
+# it to (the PRG row that records the probe, the `verification.verified` value that the probe read). With False, a
+# web-flow commit counts when GitHub shows it as verified and its author's login is the pull request author's; with
+# True it stays "cannot tell".
+WEB_FLOW_PROBE = None
+MAX_COMMITS = 250   # the pull request commits API lists 250 commits at most
+
+
+def foreign_commits(author, head, expected, listing):
+    """The log lines that say why the commits of a pull request are not each its author's commit, [] when each is (the
+    one function that decides it, REQ-MERGE-02, plan §31 item 5). `listing` is a callable that returns the API's commit
+    objects in order, every page; `expected` is the event's pull_request.commits; `head` is the run's head commit. A
+    commit is the author's only when GitHub shows it as verified (signed) and its committer's login is the author's,
+    compared casefolded. The function returns "cannot tell" in these cases, and "cannot tell" needs an approval too:
+    - the listing fails, or it has 250 entries or more;
+    - its count is not `expected`, or its last commit is not `head`;
+    - the committer of a commit has no login;
+    - the committer is web-flow and the probe of T-MERGE01-10 (d) is not recorded (WEB_FLOW_PROBE)."""
+    try:
+        commits = listing()
+    except (Exception, SystemExit) as e:
+        return [f"cannot tell: the commits of this pull request could not be listed ({type(e).__name__}: {e})"]
+    if not isinstance(commits, list) or not all(isinstance(c, dict) for c in commits):
+        return ["cannot tell: the commit listing is not a list of commits"]
+    if len(commits) >= MAX_COMMITS:
+        return [f"cannot tell: the listing has {len(commits)} commits, and the API lists {MAX_COMMITS} at most"]
+    if not isinstance(expected, int) or isinstance(expected, bool) or len(commits) != expected:
+        return [f"cannot tell: the listing has {len(commits)} commits, but the event's pull_request.commits is {expected!r}"]
+    if not commits or commits[-1].get("sha") != head:
+        last = str(commits[-1].get("sha"))[:8] if commits else "none"
+        return [f"cannot tell: the last listed commit is {last}, not the run's head commit {head[:8]}"]
+    out = []
+    for c in commits:
+        sha = str(c.get("sha"))[:8]
+        verified = ((c.get("commit") or {}).get("verification") or {}).get("verified") is True
+        committer = (c.get("committer") or {}).get("login")
+        if not isinstance(committer, str) or not committer:
+            out.append(f"{sha}: cannot tell: its committer has no login"); continue
+        if committer.casefold() == WEB_FLOW:
+            if WEB_FLOW_PROBE is None:
+                out.append(f"{sha}: cannot tell: its committer is {WEB_FLOW}, and the probe of T-MERGE01-10 (d) is not recorded")
+                continue
+            if WEB_FLOW_PROBE[1] is not False:
+                out.append(f"{sha}: cannot tell: its committer is {WEB_FLOW}, and GitHub signs an API commit that names "
+                           f"another author ({WEB_FLOW_PROBE[0]})")
+                continue
+            login = (c.get("author") or {}).get("login")
+            if not isinstance(login, str) or not login:
+                out.append(f"{sha}: cannot tell: its committer is {WEB_FLOW} and its author has no login")
+            elif login.casefold() != author.casefold():
+                out.append(f"{sha}: another author ({login}), committed by {WEB_FLOW}")
+            elif not verified:
+                out.append(f"{sha}: no signature ({login}, committed by {WEB_FLOW})")
+            continue
+        if committer.casefold() != author.casefold():
+            out.append(f"{sha}: another committer ({committer})")
+        elif not verified:
+            out.append(f"{sha}: no signature ({committer})")
+    return out
+
+
+def commits_exception(author, commits, approvers=()):
+    """The log lines that say why an exempt author's exemption does not cover this pull request because of its commits,
+    [] when each commit is the author's. `commits` is a callable that returns foreign_commits()'s lines; no callable is
+    "cannot tell". When `approvers` lists nobody other than the author, no approval can come, so the last line names
+    the way out instead (merge draft §3.12)."""
+    if commits is None:
+        found = ["cannot tell: no commit check was given"]
+    else:
+        try:
+            found = commits()
+        except (Exception, SystemExit) as e:
+            found = [f"cannot tell: the commit check failed ({type(e).__name__}: {e})"]
+    if not found:
+        return []
+    why = (f"review-evidence: the exemption of {author} covers a pull request only when each commit is {author}'s "
+           "signed commit (REQ-MERGE-02), so it does not apply")
+    if approvers and not [a for a in approvers if a.casefold() != author.casefold()]:
+        return [f"commit not the author's: {line}" for line in found] + [
+            f"{why}. No account in [review] approvers other than {author} can approve it. Commit the work again, signed, "
+            "on a new branch, and open a new pull request"]
+    return [f"commit not the author's: {line}" for line in found] + [
+        f"{why}. This pull request needs an approval on its head commit by an account in [review] approvers other "
+        "than its author"]
+
+
+def decide(reviews, author, head, optional_authors, approvers=(), agent="", dangerous=None, commits=None):
+    """(passed, lines): the check's verdict and the log lines explaining it. `agent` is [roles] agent_account of the
+    base branch; `dangerous` is asked only when the author is that account (agent_exception); `commits` is asked for
+    every exempt author (commits_exception, foreign_commits)."""
     passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
     if author.casefold() in {a.casefold() for a in optional_authors}:
-        return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
+        lost = agent_exception(author, agent, dangerous) + commits_exception(author, commits, approvers)
+        if not lost:
+            return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
+        lines += lost
     if passing:
         return True, lines + ["review-evidence: passed"]
+    if approvers and not [a for a in approvers if a.casefold() != author.casefold()]:   # review round 2, N2
+        return False, lines + [f"review-evidence: failed — no account in [review] approvers other than {author} can "
+                               "approve this pull request"]
     who = f"by one of {', '.join(approvers)}, other than the author" if approvers else "by someone other than the author"
     return False, lines + [f"review-evidence: waiting for an approval on the head commit, {who}"]
 
@@ -89,7 +250,12 @@ class ConfigUnreadable(Exception):
 
 
 def review_config(path=None, root=None):
-    """(exempt authors, approvers), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
+    """(exempt authors, approvers): review_roles() without the agent account."""
+    return review_roles(path, root)[:2]
+
+
+def review_roles(path=None, root=None):
+    """(exempt authors, approvers, agent account), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
     branch): the blob's bytes, decoded strictly, never the checked-out file, so a .gitattributes line (such as a
     working-tree-encoding) cannot change what is read. With no such blob (the pull request that adopts the kit, whose
     own sdd/sdd.toml the workflow writes out with git show) the file in the working tree is read; `path` reads that
@@ -120,8 +286,9 @@ def review_config(path=None, root=None):
         approvers = list(cfg["review"]["approvers"])
         print("config: problems outside [review] — no author is exempt from the approval; approvers kept: "
               + (", ".join(approvers) if approvers else "[] (any non-author approval counts, as configured)"))
-        return [], approvers
-    return list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"])
+        return [], approvers, cfg["roles"].get("agent_account", "")
+    return (list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"]),
+            cfg["roles"].get("agent_account", ""))
 
 
 def _review_checked(raw, where):
@@ -151,9 +318,15 @@ def optional_authors(path=None):
 # --- the kit's off setting (plan §23; REQ-KITOFF-02 to REQ-KITOFF-04) ----------------------------------------------
 CONFIG_REL = "sdd/sdd.toml"
 # what the review rule still covers while the kit is off, beside sdd/sdd.toml (proposal 35, REQ-KITOFF-03): the
-# installer and the three workflow files an installed kit writes under .github/workflows/
-KIT_GUARDED = ("sdd/kit.py", ".github/workflows/sdd-gate.yml", ".github/workflows/review-evidence.yml",
-               ".github/workflows/kit-update.yml")
+# installer and every workflow file under .github/workflows/, not only the three an installed kit writes (revision
+# v0.28, v0.10 proposal 3; kit-off-workflow-gap, T-MERGE01-03). Any of them can report a required check.
+KIT_GUARDED = ("sdd/kit.py",)
+GUARDED_DIR = ".github/workflows/"
+
+
+def kit_guarded(path):
+    """True when the review rule still covers a change of `path` while the kit is off (sdd/sdd.toml aside)."""
+    return path in KIT_GUARDED or path.startswith(GUARDED_DIR)
 OFF_SINCE = re.compile(r"off since ([0-9a-f]{40}|[0-9a-f]{64})")
 
 
@@ -415,7 +588,7 @@ def _guarded_in(root, changed, before_rev, after_rev, base_rev=None):
     next run (review round 5, L1). ConfigUnfetched when git cannot read the object of a regular file it names, or
     cannot list the tree entry of a revision it reads (review round 7, L1); ConfigUnreadable when git cannot read a
     revision. A directory or a submodule at sdd/sdd.toml in `before_rev` or `base_rev` reads as no file there."""
-    out = [p for p in KIT_GUARDED if p in changed]
+    out = sorted(p for p in changed if kit_guarded(p))
     if CONFIG_REL in changed:
         read = lambda rev, entry: _blob(root, rev, CONFIG_REL) if entry is not None and entry[1] == "blob" else None
         base_same = base_rev in (None, before_rev)
@@ -491,11 +664,14 @@ def _guarded_changes(base, head, root):
     return sorted(out)
 
 
-def judge(since, author, head, exempt, approvers, reviews, guarded):
-    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews` and `guarded` are
-    callables, asked only when the answer needs them."""
+def judge(since, author, head, exempt, approvers, reviews, guarded, agent="", dangerous=None, commits=None):
+    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews`, `guarded` and
+    `dangerous` are callables, asked only when the answer needs them. While the kit is off, a pull request of the agent
+    account that changes nothing guarded is still asked for its dangerous changes (REQ-MERGE-01, T-MERGE01-02), and a
+    pull request of any exempt author for its commits (REQ-MERGE-02, T-MERGE01-11: "the same while the kit is off"). An
+    author who is not exempt is asked for neither."""
     if since is None:
-        return decide(reviews(), author, head, exempt, approvers)
+        return decide(reviews(), author, head, exempt, approvers, agent, dangerous, commits)
     try:
         g = guarded()
     except ConfigUnfetched as e:
@@ -525,12 +701,37 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
                        "request, the one that repairs it included; fix sdd/sdd.toml in this pull request (an approval "
                        "does not change this)"]
     if g == []:
+        is_exempt = author.casefold() in {a.casefold() for a in exempt}
+        lost = agent_exception(author, agent, dangerous) + (commits_exception(author, commits, approvers) if is_exempt else [])
+        if lost:
+            passed, lines = decide(reviews(), author, head, [], approvers)
+            who = "the agent account" if is_agent(author, agent) else "an exempt author"
+            return passed, [f"kit off since {since}, but this pull request is by {who}, and the exceptions to its "
+                            "exemption hold while the kit is off (REQ-MERGE-01, REQ-MERGE-02)"] + lost + lines
         return True, [f"kit off since {since}: the kit is off in this repository, and this pull request changes nothing "
                       "the review rule still covers while it is off",
                       f"review-evidence: passed — kit off since {since}"]
     what = "git cannot tell what this pull request changes" if g is None else f"this pull request changes {', '.join(g)}"
     passed, lines = decide(reviews(), author, head, [], approvers)
     return passed, [f"kit off since {since}, but {what}: the project's review rule applies, with no author exempt"] + lines
+
+
+def fetch_commits(repo, pr):
+    """The pull request's commits, every page, as the API lists them (oldest first)."""
+    out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/commits?per_page=100", "--jq", ".[]"],
+                         capture_output=True, text=True, check=True, timeout=120).stdout
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+def event_commits():
+    """pull_request.commits of the event that started the run (GITHUB_EVENT_PATH), or None when it cannot be read. A
+    re-run keeps the event of its first run."""
+    try:
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+            n = json.load(f)["pull_request"]["commits"]
+    except (KeyError, OSError, ValueError, TypeError):
+        return None
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
 def fetch_reviews(repo, pr):
@@ -553,7 +754,7 @@ def main(argv=None):
     since, notes = kit_state("HEAD")   # the workflow checks out the base branch: its configuration and history
     for n in notes: print(n)
     try:
-        exempt, approvers = review_config()
+        exempt, approvers, agent = review_roles()
     except ConfigUnreadable as e:
         print(f"config: {e}")
         print("review-evidence: failed — sdd/sdd.toml on the base branch cannot be read, or its [review] has a "
@@ -561,7 +762,8 @@ def main(argv=None):
               "repair it on the base branch (a merge that bypasses this check is the only way in)")
         return 1
     passed, lines = judge(since, author, head, exempt, approvers, lambda: fetch_reviews(repo, pr),
-                          lambda: guarded_changes("HEAD", head))
+                          lambda: guarded_changes("HEAD", head), agent, lambda: dangerous_changes("HEAD", head),
+                          lambda: foreign_commits(author, head, event_commits(), lambda: fetch_commits(repo, pr)))
     for line in lines: print(line)
     return 0 if passed else 1
 

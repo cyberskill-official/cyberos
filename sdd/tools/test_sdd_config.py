@@ -13,7 +13,9 @@ Python 3.10+, standard library only. Never touches the working repository's file
 
 The same file tests sdd_config.py's keys of constitution v0.11 (T-GOD02-07; AC-87, plan §6 row 87): `[roles] agent_account`,
 empty or a GitHub login that `[review] approval_optional_authors` lists, and `[enforcement] god_risks_from_dec`, 0 (off)
-by default, read with tomllib (where it exists) and with the subset parser.
+by default, read with tomllib (where it exists) and with the subset parser. It also holds the configuration test for
+CyberOS of revision v0.28 (T-MERGE01-05; REQ-MERGE-01): cyberskill-agent is an exempt author only when it is the agent
+account.
 """
 import base64, copy, os, re, shutil, sys, tempfile, unittest
 from pathlib import Path
@@ -113,6 +115,51 @@ PIN = {"package": "ghcr.io/kit-pilot/sdd-kit", "version": "1.2.3", "sha256": "a"
 PIN_TOML = ('[project]\nname = "Pilot"\n\n[kit]\npackage = "{package}"\nversion = "{version}"\nsha256 = "{sha256}"\n'
             'signer = "{signer}"\n').format(**PIN)
 PARSERS = ("0", "1") if tomllib is not None else ("1",)
+
+
+CYBEROS_AGENT = "cyberskill-agent"
+
+
+def agent_pairing(cfg):
+    """The CyberOS rule of REQ-MERGE-01 (T-MERGE01-05): cyberskill-agent is in [review] approval_optional_authors only
+    when [roles] agent_account is cyberskill-agent, so it is never exempt for a dangerous pull request. Logins compare
+    casefolded. Returns a problem, or None."""
+    exempt = CYBEROS_AGENT in {a.casefold() for a in cfg["review"]["approval_optional_authors"]}
+    agent = cfg["roles"]["agent_account"].casefold() == CYBEROS_AGENT
+    if exempt and not agent:
+        return f"{CYBEROS_AGENT} is in review.approval_optional_authors, but roles.agent_account is not {CYBEROS_AGENT}"
+    if agent and not exempt:
+        return f"roles.agent_account is {CYBEROS_AGENT}, but review.approval_optional_authors does not list it"
+    return None
+
+
+class CyberOSAgentAccount(unittest.TestCase):
+    """The configuration test for CyberOS (REQ-MERGE-01; T-MERGE01-05)."""
+
+    def test_this_repository_sets_both_or_neither(self):
+        for fallback in (False, True):
+            with self.subTest(subset_reader=fallback), mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": "1" if fallback else "0"}):
+                cfg, problems = sdd_config.load(REAL)
+                self.assertFalse([p for p in problems if "defaults used" in p], problems)
+                self.assertIsNone(agent_pairing(cfg))
+
+    def test_the_rule_fails_either_one_alone(self):
+        def exempt(*logins):   # the exempt list set whatever the repository sets it to (T-MERGE01-07 changes it)
+            line = "approval_optional_authors = [" + ", ".join(f'"{l}"' for l in logins) + "]"
+            return lambda t: re.sub(r"(?m)^approval_optional_authors = .*$", line, t, count=1)
+        agent = lambda name: lambda t: in_section(t, "roles", f'agent_account = "{name}"')
+        both = lambda f, g: lambda t: g(f(t))
+        cases = {"neither": (exempt("zintaen"), None),
+                 "both": (both(exempt("zintaen", CYBEROS_AGENT), agent(CYBEROS_AGENT)), None),
+                 "both, other case": (both(exempt("zintaen", CYBEROS_AGENT), agent("CyberSkill-Agent")), None),
+                 "exempt only": (exempt("zintaen", CYBEROS_AGENT), "is in review.approval_optional_authors"),
+                 "agent only": (both(exempt("zintaen"), agent(CYBEROS_AGENT)), "does not list it")}
+        for name, (edit, want) in cases.items():
+            with self.subTest(name):
+                cfg, _ = load_with(edit)
+                got = agent_pairing(cfg)
+                if want is None: self.assertIsNone(got)
+                else: self.assertIn(want, got)
 
 
 class KitOffReader(unittest.TestCase):
