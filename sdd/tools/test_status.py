@@ -25,6 +25,55 @@ def run(root, env=None):
     return r.returncode, r.stdout + r.stderr
 
 
+GOD_KEY_LINE = re.compile(rb"(?m)^god_risks_from_dec[ \t]*=.*\n?")
+
+
+def unset_god_key(root):
+    """Remove enforcement.god_risks_from_dec from every commit of the copy at `root` that sets it (T-MERGE01-07).
+
+    The repository sets the key from its v0.12 adoption row (DEC-439). The fixtures were written for a history in which no
+    commit sets it: their "never set" controls and their own adoptions start from that. So the copy rewrites the commits
+    from the first one that sets the key, with that line taken out of each sdd.toml blob, and moves every ref that holds
+    such a commit (HEAD too) to its rewritten commit. The commits before it keep their ids, so the gate subjects, the
+    custody tags and the baselines stay as they are; the old commits stay readable in the copy. A test that needs the key
+    sets it itself. Commit signatures are taken out of the rewritten commits; no status check reads them."""
+    def git(*a, **k):
+        return subprocess.run(["git", *a], cwd=root, capture_output=True, check=True, **k).stdout
+    setters = git("log", "--all", "--reverse", "--format=%H", "-G", r"^god_risks_from_dec[[:space:]]*=", "--",
+                  "sdd/sdd.toml").decode().split()
+    if not setters: return
+    head_ref = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+    tmp = "refs/heads/fx-unset-god-key-head"
+    git("update-ref", tmp, "HEAD")
+    refs = sorted({r for s in setters for r in git("for-each-ref", "--format=%(refname)", "--contains", s).decode().split()})
+    if not refs: git("update-ref", "-d", tmp); return
+    exclude = [f"^{p}" for p in git("rev-list", "--no-walk", "--parents", setters[0]).decode().split()[1:]]
+    export = ["git", "fast-export", "--reference-excluded-parents", "--signed-tags=strip", *refs, *exclude]
+    r = subprocess.run(export[:2] + ["--signed-commits=strip"] + export[2:], cwd=root, capture_output=True)
+    if r.returncode != 0 and b"signed-commits" in r.stderr:   # a git before 2.48 drops commit signatures anyway
+        r = subprocess.run(export, cwd=root, capture_output=True)
+    if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))
+    stream, out, at, kind = r.stdout, [], 0, b""
+    while at < len(stream):
+        nl = stream.find(b"\n", at)
+        line = stream[at:nl if nl >= 0 else len(stream)]
+        at = nl + 1 if nl >= 0 else len(stream)
+        if line.startswith(b"data "):
+            size = int(line[5:]); data = stream[at:at + size]; at += size
+            if kind == b"blob": data = GOD_KEY_LINE.sub(b"", data)
+            out.append(b"data %d\n" % len(data) + data)
+            if stream[at:at + 1] == b"\n": out.append(b"\n"); at += 1
+            continue
+        if line and not line.startswith((b"mark ", b"original-oid ")): kind = line.split(b" ", 1)[0]
+        out.append(line + b"\n")
+    subprocess.run(["git", "fast-import", "--force", "--quiet"], cwd=root, input=b"".join(out), capture_output=True, check=True)
+    new_head = git("rev-parse", tmp).decode().strip()
+    if head_ref: git("symbolic-ref", "HEAD", head_ref)   # the branch was rewritten with the others
+    else: git("update-ref", "--no-deref", "HEAD", new_head)
+    git("update-ref", "-d", tmp)
+    git("reset", "-q")   # the index follows the rewritten HEAD; the working tree is the copy's own
+
+
 class StatusCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -46,6 +95,7 @@ class StatusCheck(unittest.TestCase):
         wk = "refs/remotes/origin/impl/first-wave"
         src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
         if src: subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
+        unset_god_key(cls.root)   # the copy never sets the repository's own key; a test that needs the key sets it
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
@@ -68,9 +118,11 @@ class StatusCheck(unittest.TestCase):
                 f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
                         f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | {nxt} |\n")
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
-        # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml)
+        # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml).
+        # The same holds for enforcement.god_risks_from_dec (T-MERGE01-07): the copy's history has it unset (above), and so
+        # does its working tree
         cfg = cls.root / "sdd/sdd.toml"
-        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
+        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg|god_risks_from_dec)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
