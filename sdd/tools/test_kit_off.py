@@ -171,11 +171,12 @@ INSTALL_STEP = {"gate": "Install the pinned SDD kit (the base branch's pin and i
 NO_NETWORK = {"HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9", "https_proxy": "http://127.0.0.1:9",
               "http_proxy": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9", "NO_PROXY": "", "no_proxy": ""}
 GH_STUB = r"""#!/bin/bash
-# the code host's API as review_evidence.py and the update job call it: reviews of a pull request, nothing else
+# the code host's API as review_evidence.py and the update job call it: reviews and commits of a pull request, nothing else
 printf '%s\n' "$*" >> "$FAKE_GH/calls"
 if [ "$1 $2" = "api --paginate" ]; then
   case "$3" in
     "repos/$FAKE_REPO/pulls/"*/reviews) n=${3#repos/$FAKE_REPO/pulls/}; n=${n%/reviews}; cat "$FAKE_GH/reviews-$n.jsonl"; exit 0 ;;
+    "repos/$FAKE_REPO/pulls/"*/commits\?per_page=100) n=${3#repos/$FAKE_REPO/pulls/}; n=${n%/commits*}; cat "$FAKE_GH/commits-$n.jsonl"; exit 0 ;;
   esac
 fi
 echo "fake gh: not answered: $*" >&2
@@ -363,8 +364,17 @@ class Host:
         ctx["sha"] = ctx["event"]["pull_request"]["base"]["sha"]
         with open(self.gh / f"reviews-{n}.jsonl", "w", encoding="utf-8") as f:
             for rv in self.prs[n]["reviews"]: f.write(json.dumps(rv) + "\n")
+        # the pull request's commits, each the author's own signed commit (REQ-MERGE-02), and the event's count of them
+        author = self.prs[n]["author"]
+        shas = git(self.origin, "rev-list", "--reverse", f"{self.main_sha()}..{self.prs[n]['head']}").split()
+        with open(self.gh / f"commits-{n}.jsonl", "w", encoding="utf-8") as f:
+            for sha in shas:
+                f.write(json.dumps({"sha": sha, "commit": {"verification": {"verified": True}},
+                                    "author": {"login": author}, "committer": {"login": author}}) + "\n")
+        event = self.gh / f"event-{n}.json"
+        event.write_text(json.dumps({"pull_request": {**ctx["event"]["pull_request"], "commits": len(shas)}}), encoding="utf-8")
         co = self.checkout("origin/main", sparse=["/sdd/kit.py", "/sdd/sdd.toml"])   # ref: base.ref, fetch-depth 0
-        return self.run("review-evidence.yml", "review-evidence", ctx, co)
+        return self.run("review-evidence.yml", "review-evidence", ctx, co, extra={"GITHUB_EVENT_PATH": str(event)})
 
     def update_job(self):
         sha = self.main_sha()
@@ -702,7 +712,7 @@ class KitOffSequence(unittest.TestCase):
             self.assertEqual(run.outcomes["job:propose"], "skipped")
         calls = (self.host.gh / "calls").read_text()
         self.assertNotIn("pr ", calls)   # no `gh pr list`, no `gh pr create`, in any run
-        self.assertEqual(sorted({l.split()[2].rsplit("/", 1)[-1] for l in calls.splitlines()}), ["reviews"])
+        self.assertEqual(sorted({l.split()[2].rsplit("/", 1)[-1].split("?")[0] for l in calls.splitlines()}), ["commits", "reviews"])
 
     def test_each_protected_change_still_needs_an_approval_whoever_the_author(self):
         import sdd_config
@@ -737,7 +747,7 @@ class KitOffSequence(unittest.TestCase):
         without, approved = self.agent_row
         self.assertRun(without, False)
         self.assertIn(self.since(), without.text)
-        self.assertIn("exceptions hold while the kit is off", without.text)
+        self.assertIn("exemption hold while the kit is off", without.text)
         self.assertIn("dangerous change (records): sdd/records/decisions.md: + a decision row", without.text)
         self.assertRun(approved, True)
         self.assertRun(self.r["agent ordinary, off"], True)   # the agent's ordinary change, with none

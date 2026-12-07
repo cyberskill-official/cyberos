@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review_evidence.verdict, decide and review_config (DEC-070, DEC-077, DEC-086, DEC-099)."""
-import importlib.util, re, sys, unittest, unittest.mock
+import importlib.util, json, re, sys, unittest, unittest.mock
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contextlib, io
@@ -23,6 +23,7 @@ REPO_TOML = Path(__file__).resolve().parents[1] / "sdd.toml"
 H, OLD = "a" * 40, "b" * 40
 def rv(login, state, body="", commit=H): return {"user": {"login": login}, "state": state, "body": body, "commit_id": commit}
 GOOD = "Checked: compared MANIFEST rows 1-3 with the Actions runs"
+OWN = lambda: []   # foreign_commits() found nothing: each commit is the author's signed commit (REQ-MERGE-02)
 
 
 class Verdict(unittest.TestCase):
@@ -64,7 +65,7 @@ class Verdict(unittest.TestCase):
 
 class Decide(unittest.TestCase):   # DEC-086: approval optional for the configured authors only
     def test_optional_author_passes_without_any_review(self):
-        passed, lines = decide([], "zintaen", H, ["zintaen"]); self.assertTrue(passed); self.assertIn("approval optional", lines[-1])
+        passed, lines = decide([], "zintaen", H, ["zintaen"], commits=OWN); self.assertTrue(passed); self.assertIn("approval optional", lines[-1])
 
     def test_other_author_still_needs_an_approval(self):
         passed, _ = decide([], "dependabot[bot]", H, ["zintaen"]); self.assertFalse(passed)
@@ -254,7 +255,7 @@ class ReviewConfigFromHead(unittest.TestCase):
 
 class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an empty list counts any non-author
     def test_exempt_authors_compare_without_case(self):   # nit 1 of the review on PR #271
-        passed, _ = decide([], "Zintaen", H, ["zintaen"], self.LIST); self.assertTrue(passed)
+        passed, _ = decide([], "Zintaen", H, ["zintaen"], self.LIST, commits=OWN); self.assertTrue(passed)
 
     LIST = ["zintaen", "cyberskill-demo"]
 
@@ -274,7 +275,7 @@ class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an
         passed, _ = decide([rv("cyberskill-demo", "APPROVED")], "cyberskill-demo", H, ["zintaen"], self.LIST); self.assertFalse(passed)
 
     def test_exempt_author_passes_whatever_the_list(self):
-        passed, _ = decide([], "zintaen", H, ["zintaen"], self.LIST); self.assertTrue(passed)
+        passed, _ = decide([], "zintaen", H, ["zintaen"], self.LIST, commits=OWN); self.assertTrue(passed)
 
     def test_repository_list_is_set_after_the_v08_gate(self):   # DEC-099, DEC-149: REV-SDD-008 section 2 step 2
         self.assertEqual(review_config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))
@@ -596,7 +597,7 @@ class KitOff(unittest.TestCase):
                 approve_head = [rv("cyberskill-demo", "APPROVED", commit=head)]
                 self.assertTrue(review_evidence.judge(*args, lambda: approve_head, guarded, "cyberskill-agent", lambda: [])[0])
         # on: the rule as it stands, exemptions included
-        self.assertTrue(review_evidence.judge(None, "zintaen", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
+        self.assertTrue(review_evidence.judge(None, "zintaen", H, ["zintaen"], LIST, lambda: [], lambda: [], commits=OWN)[0])
         self.assertFalse(review_evidence.judge(None, "someone", H, ["zintaen"], LIST, lambda: [], lambda: [])[0])
 
     def test_a_pin_or_off_setting_kit_py_refuses_fails_whatever_the_approvals(self):   # review round 2, M1
@@ -907,7 +908,9 @@ class KitOff(unittest.TestCase):
         for name, want in (("readme", 0), ("installer", 1)):
             with self.subTest(name), unittest.mock.patch.dict(os.environ, {**env, "HEAD": heads[name]}), \
                     unittest.mock.patch.object(review_evidence, "fetch_reviews", return_value=[]), \
-                    unittest.mock.patch.object(review_evidence, "review_config", return_value=(["zintaen"], [])), \
+                    unittest.mock.patch.object(review_evidence, "fetch_commits", return_value=[commit(heads[name], "zintaen")]), \
+                    unittest.mock.patch.object(review_evidence, "event_commits", return_value=1), \
+                    unittest.mock.patch.object(review_evidence, "review_roles", return_value=(["zintaen"], [], "")), \
                     unittest.mock.patch("sdd_config.ROOT", self.root):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out): code = review_evidence.main([])
@@ -1010,9 +1013,9 @@ class AgentAccount(unittest.TestCase):
     """The agent account's exemption does not cover a dangerous pull request; "cannot tell" fails closed; the
     exceptions hold while the kit is off. Each test names the dangerous kind it covers."""
 
-    def judge(self, author, reviews, dangerous, since=None, guarded=lambda: []):
+    def judge(self, author, reviews, dangerous, since=None, guarded=lambda: [], commits=OWN):
         with contextlib.redirect_stdout(io.StringIO()):
-            return review_evidence.judge(since, author, H, EXEMPT, STEPHEN, lambda: reviews, guarded, AGENT, dangerous)
+            return review_evidence.judge(since, author, H, EXEMPT, STEPHEN, lambda: reviews, guarded, AGENT, dangerous, commits)
 
     def test_each_kind_by_the_agent_needs_stephens_approval(self):
         import governed_paths
@@ -1050,7 +1053,7 @@ class AgentAccount(unittest.TestCase):
     def test_no_agent_account_set_asks_nothing(self):
         def never(): raise AssertionError("asked with no agent account")
         with contextlib.redirect_stdout(io.StringIO()):
-            passed, _ = review_evidence.judge(None, AGENT, H, EXEMPT, STEPHEN, lambda: [], lambda: [], "", never)
+            passed, _ = review_evidence.judge(None, AGENT, H, EXEMPT, STEPHEN, lambda: [], lambda: [], "", never, OWN)
         self.assertTrue(passed)
 
     def test_cannot_tell_fails_closed(self):
@@ -1076,7 +1079,7 @@ class AgentAccount(unittest.TestCase):
         since = "c" * 40
         found = lambda: [("records", "sdd/records/decisions.md: + a decision row")]
         passed, lines = self.judge(AGENT, [], found, since)
-        self.assertFalse(passed, lines); self.assertIn("exceptions hold while the kit is off", lines[0])
+        self.assertFalse(passed, lines); self.assertIn("exemption hold while the kit is off", lines[0])
         self.assertTrue(self.judge(AGENT, [rv("zintaen", "APPROVED")], found, since)[0])
         self.assertFalse(self.judge(AGENT, [], lambda: None.x, since)[0])   # cannot tell, while off too
         passed, lines = self.judge(AGENT, [], lambda: [], since)   # an ordinary change while off
@@ -1143,10 +1146,166 @@ class AgentAccountOnGit(unittest.TestCase):
         head = self.head({"app/b.ts": "export {}\n"})
         dangerous = lambda: review_evidence.dangerous_changes("main", head, self.root)
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(review_evidence.judge(None, AGENT, head, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, dangerous)[0])
+            self.assertTrue(review_evidence.judge(None, AGENT, head, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, dangerous, OWN)[0])
             unknown = lambda: review_evidence.dangerous_changes("main", "f" * 40, self.root)   # git cannot read the head
             passed, lines = review_evidence.judge(None, AGENT, "f" * 40, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, unknown)
         self.assertFalse(passed); self.assertTrue(any("cannot tell" in l for l in lines), lines)
+
+
+
+def commit(sha, committer, verified=True, author=None):
+    """One entry of the pull request commits API: the fields foreign_commits() reads."""
+    return {"sha": sha, "commit": {"verification": {"verified": verified}},
+            "committer": None if committer is None else {"login": committer},
+            "author": {"login": author or committer}}
+
+
+class ForeignCommits(unittest.TestCase):
+    """AC-MERGE-02 (REQ-MERGE-02, T-MERGE01-11): an exempt author's exemption covers a pull request only when each
+    commit is that author's signed commit; anything foreign_commits() cannot tell needs an approval too."""
+
+    SHAS = ["1" * 40, "2" * 40, H]   # H, the run's head commit, is the last
+
+    def listing(self, *commits):
+        return lambda: list(commits)
+
+    def found(self, commits, author="zintaen", expected=None, head=H):
+        return review_evidence.foreign_commits(author, head, len(commits) if expected is None else expected,
+                                               self.listing(*commits))
+
+    def judge(self, author, commits, reviews=(), since=None, expected=None, guarded=lambda: []):
+        check = lambda: review_evidence.foreign_commits(author, H, len(commits) if expected is None else expected,
+                                                        self.listing(*commits))
+        with contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.judge(since, author, H, EXEMPT, STEPHEN, lambda: list(reviews), guarded, AGENT,
+                                         lambda: [], check)
+
+    def own(self, author="zintaen"):
+        return [commit(s, author) for s in self.SHAS]
+
+    def test_only_the_authors_signed_commits_pass_with_no_approval(self):
+        for author in ("zintaen", AGENT):   # an exempt person and the agent account alike
+            with self.subTest(author=author):
+                self.assertEqual(self.found(self.own(author), author), [])
+                passed, lines = self.judge(author, self.own(author))
+                self.assertTrue(passed, lines); self.assertIn("approval optional", lines[-1])
+        self.assertEqual(self.found([commit(H, "Zintaen")]), [])   # logins compare casefolded
+
+    def test_a_commit_by_another_login_needs_stephens_approval(self):
+        commits = self.own()[:2] + [commit(H, "someone")]
+        self.assertEqual(self.found(commits), [f"{H[:8]}: another committer (someone)"])
+        passed, lines = self.judge("zintaen", commits)
+        self.assertFalse(passed, lines); self.assertIn("REQ-MERGE-02", lines[-2]); self.assertIn("waiting", lines[-1])
+        self.assertFalse(self.judge("zintaen", commits, [rv("zintaen", "APPROVED")])[0])   # never the author's own
+        passed, lines = self.judge(AGENT, [commit(s, "zintaen") for s in self.SHAS], [rv("zintaen", "APPROVED")])
+        self.assertTrue(passed, lines)   # the agent's pull request with Stephen's commits: Stephen's approval
+        self.assertFalse(self.judge(AGENT, [commit(s, "zintaen") for s in self.SHAS], [rv("zintaen", "APPROVED", commit=OLD)])[0])
+
+    def test_an_unsigned_commit_with_the_authors_login_needs_an_approval(self):
+        commits = self.own(AGENT)[:2] + [commit(H, AGENT, verified=False)]
+        self.assertEqual(self.found(commits, AGENT), [f"{H[:8]}: no signature ({AGENT})"])
+        self.assertFalse(self.judge(AGENT, commits)[0])
+        self.assertTrue(self.judge(AGENT, commits, [rv("zintaen", "APPROVED")])[0])
+        for verification in ({"verified": "true"}, {}, None):   # only the JSON value true is a signature
+            entry = commit(H, AGENT); entry["commit"]["verification"] = verification
+            self.assertEqual(self.found([entry], AGENT), [f"{H[:8]}: no signature ({AGENT})"])
+
+    def test_web_flow_follows_the_probe_record(self):
+        web = commit(H, "web-flow", author="zintaen")
+        with unittest.mock.patch.object(review_evidence, "WEB_FLOW_PROBE", None):   # before the record
+            self.assertIn("the probe of T-MERGE01-10 (d) is not recorded", self.found([web])[0])
+            self.assertFalse(self.judge("zintaen", [web])[0])
+            self.assertFalse(self.judge("zintaen", [web], [rv(AGENT, "APPROVED")])[0])   # not a listed approver
+        with unittest.mock.patch.object(review_evidence, "WEB_FLOW_PROBE", ("PRG-0000", False)):   # an API commit naming another author is not signed
+            self.assertEqual(self.found([web]), [])
+            self.assertTrue(self.judge("zintaen", [web])[0])
+            self.assertEqual(self.found([commit(H, "web-flow", author="someone")]), [f"{H[:8]}: another author (someone), committed by web-flow"])
+            self.assertEqual(self.found([commit(H, "web-flow", verified=False, author="zintaen")]),
+                             [f"{H[:8]}: no signature (zintaen, committed by web-flow)"])
+            nobody = commit(H, "web-flow"); nobody["author"] = None
+            self.assertIn("its author has no login", self.found([nobody])[0])
+        with unittest.mock.patch.object(review_evidence, "WEB_FLOW_PROBE", ("PRG-0000", True)):   # it is signed: cannot tell
+            self.assertIn("GitHub signs an API commit that names another author (PRG-0000)", self.found([web])[0])
+            self.assertFalse(self.judge("zintaen", [web])[0])
+
+    def test_what_cannot_be_told_fails_closed(self):
+        def broken(): raise RuntimeError("gh: HTTP 502")
+        no_login = commit(H, None)
+        cases = {
+            "a commit with no login": (lambda: self.found([no_login]), "its committer has no login"),
+            "an API failure": (lambda: review_evidence.foreign_commits("zintaen", H, 1, broken), "could not be listed"),
+            "an exit of the listing": (lambda: review_evidence.foreign_commits("zintaen", H, 1, lambda: sys.exit(1)), "could not be listed"),
+            "not a list": (lambda: review_evidence.foreign_commits("zintaen", H, 1, lambda: {"sha": H}), "not a list"),
+            "250 commits": (lambda: self.found([commit(f"{i:040x}", "zintaen") for i in range(249)] + [commit(H, "zintaen")]), "250 at most"),
+            "a count that is not pull_request.commits": (lambda: self.found(self.own(), expected=4), "pull_request.commits is 4"),
+            "no count in the event": (lambda: review_evidence.foreign_commits("zintaen", H, None, self.listing(*self.own())), "pull_request.commits is None"),
+            "a last commit that is not the head": (lambda: self.found(self.own(), head="9" * 40), "not the run's head commit 99999999"),
+            "no commit at all": (lambda: review_evidence.foreign_commits("zintaen", H, 0, lambda: []), "last listed commit is none"),
+        }
+        for name, (run, text) in cases.items():
+            with self.subTest(name):
+                lines = run()
+                self.assertTrue(lines and any(text in l for l in lines), lines)
+                self.assertTrue(all("cannot tell" in l for l in lines), lines)
+        # each fails without an approval and passes with Stephen's, through decide()
+        for found in (lambda: ["cannot tell: x"], lambda: None.x, None):
+            with self.subTest(check=found):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    passed, lines = review_evidence.judge(None, "zintaen", H, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, None, found)
+                    self.assertFalse(passed, lines); self.assertTrue(any("cannot tell" in l for l in lines), lines)
+                    passed, _ = review_evidence.judge(None, AGENT, H, EXEMPT, STEPHEN, lambda: [rv("zintaen", "APPROVED")], lambda: [], AGENT, lambda: [], found)
+                    self.assertTrue(passed)
+
+    def test_an_author_who_is_not_exempt_is_never_asked(self):
+        def never(): raise AssertionError("commits asked for an author who is not exempt")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(review_evidence.judge(None, "someone", H, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, never, never)[0])
+            self.assertTrue(review_evidence.judge(None, "someone", H, EXEMPT, STEPHEN, lambda: [rv("zintaen", "APPROVED")], lambda: [], AGENT, never, never)[0])
+            self.assertTrue(review_evidence.judge("c" * 40, "someone", H, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, never, never)[0])
+
+    def test_the_same_while_the_kit_is_off(self):
+        since = "c" * 40
+        for author in ("zintaen", AGENT):
+            with self.subTest(author=author):
+                passed, lines = self.judge(author, self.own(author), since=since)
+                self.assertTrue(passed, lines); self.assertIn(f"kit off since {since}", lines[-1])
+                foreign = self.own(author)[:2] + [commit(H, "someone")]
+                passed, lines = self.judge(author, foreign, since=since)
+                self.assertFalse(passed, lines); self.assertIn("exemption hold while the kit is off", lines[0])
+                self.assertTrue(any("another committer (someone)" in l for l in lines), lines)
+                # Stephen's approval: it counts on the agent's pull request, never on his own (the author's)
+                self.assertEqual(self.judge(author, foreign, [rv("zintaen", "APPROVED")], since=since)[0], author == AGENT)
+                unsigned = self.own(author)[:2] + [commit(H, author, verified=False)]
+                self.assertFalse(self.judge(author, unsigned, since=since)[0])
+                self.assertFalse(self.judge(author, self.own(author), since=since, expected=2)[0])   # cannot tell, while off too
+        # a guarded change while off needs an approval from every author, its commits whatever they are
+        passed, lines = self.judge("zintaen", self.own(), since=since, guarded=lambda: ["sdd/sdd.toml"])
+        self.assertFalse(passed, lines); self.assertIn("no author exempt", lines[0])
+
+    def test_fetch_commits_reads_every_page(self):
+        out = "\n".join(json.dumps(c) for c in self.own()) + "\n"
+        with unittest.mock.patch.object(review_evidence.subprocess, "run",
+                                        return_value=unittest.mock.Mock(stdout=out)) as run:
+            self.assertEqual(review_evidence.fetch_commits("o/r", "7"), self.own())
+        self.assertEqual(run.call_args.args[0],
+                         ["gh", "api", "--paginate", "repos/o/r/pulls/7/commits?per_page=100", "--jq", ".[]"])
+        self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_event_commits_reads_the_event(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "event.json"
+            for body, want in (({"pull_request": {"commits": 3}}, 3), ({"pull_request": {"commits": True}}, None),
+                               ({"pull_request": {"commits": "3"}}, None), ({"pull_request": {}}, None), ([], None)):
+                with self.subTest(body=body):
+                    path.write_text(json.dumps(body), encoding="utf-8")
+                    with unittest.mock.patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(path)}):
+                        self.assertEqual(review_evidence.event_commits(), want)
+            path.write_text("{", encoding="utf-8")
+            with unittest.mock.patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(path)}):
+                self.assertIsNone(review_evidence.event_commits())
+            with unittest.mock.patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(Path(d) / "none.json")}):
+                self.assertIsNone(review_evidence.event_commits())
 
 
 if __name__ == "__main__":
