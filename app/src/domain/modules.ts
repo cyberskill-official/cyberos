@@ -77,6 +77,17 @@ export type EventKind = { kind: string; source: EventSource };
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
+/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only. The route the tool
+ *  calls checks again, as for the browser (REQ-CH-02): a tool listed is never a right of its own. */
+export const TOOL_RIGHTS = ["admitted", "owner"] as const;
+export type ToolRights = (typeof TOOL_RIGHTS)[number];
+/** A tool of a module or of the core (REQ-CH-05; T-CH01-03): its name, unique in the installation; `read` or `write`; the method
+ *  and the route it calls, one of the declaring entry's operations, never an approval route (REQ-CH-06); one sentence for the
+ *  caller; and who sees it. A read tool calls GET, a write tool another method. tests/api/tools.test.ts checks each against the
+ *  route files. */
+export type ToolEntry = { name: string; kind: "read" | "write"; method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; route: string;
+  summary: string; rights: ToolRights };
+
 export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "owner session"; path: string };
 
 export type ModuleEntry = {
@@ -98,6 +109,8 @@ export type ModuleEntry = {
    *  behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails on a route that
    *  calls an approval function and is not marked here. */
   approvals?: readonly string[];
+  /** The tools this entry offers to the CLI and to MCP (REQ-CH-05; T-CH01-03). None while the module is off. */
+  tools?: readonly ToolEntry[];
   jobs: readonly string[];
   recordKinds: readonly string[];
   eventKinds: readonly EventKind[];
@@ -131,6 +144,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
+    "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
   ],
   approvals: [
     "/api/v1/admin/god/grants", "/api/v1/admin/god/revocations",            // grant_god, revoke_god
@@ -141,6 +155,12 @@ const CORE: ModuleEntry = {
     "/api/v1/god/acts/[actId]/approval",                                    // approve_god_act
     "/api/v1/god/direction-tokens", "/api/v1/god/direction-tokens/[tokenId]/revocation",   // create_ and revoke_direction_token
     "/api/v1/god/record/corrections",                                       // correct_god_entry
+  ],
+  tools: [
+    { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
+      summary: "Shows a GOD act and its statement to a party of the act." },
+    { name: "god_act_cancel", kind: "write", method: "POST", route: "/api/v1/god/acts/[actId]/cancellation", rights: "admitted",
+      summary: "Cancels a GOD act that is not applied, for its holder, its approver or the organization owner." },
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
   jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
@@ -193,6 +213,26 @@ const SDD: ModuleEntry = {
     "/api/v1/submissions/*",
   ],
   approvals: ["/api/v1/revisions/[revisionId]/approve", "/api/v1/submissions/[submissionId]/accept"],   // gate1_approve, gate2_accept
+  tools: [
+    { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
+      summary: "Counts the items that wait for you in My work." },
+    { name: "projects_list", kind: "read", method: "GET", route: "/api/v1/projects", rights: "admitted",
+      summary: "Lists the projects you are a member of." },
+    { name: "delivery_view", kind: "read", method: "GET", route: "/api/v1/deliveries/[deliveryId]", rights: "admitted",
+      summary: "Shows a delivery, its versions and its Gate 2 state, to a member of its project." },
+    { name: "revision_trace", kind: "read", method: "GET", route: "/api/v1/revisions/[revisionId]/trace", rights: "admitted",
+      summary: "Shows the trace of a package revision, to a member of its project." },
+    { name: "attestations_list", kind: "read", method: "GET", route: "/api/v1/admin/attestations", rights: "owner",
+      summary: "Lists the device attestations of the organization, for the organization owner." },
+    { name: "revision_ready", kind: "write", method: "POST", route: "/api/v1/revisions/[revisionId]/ready", rights: "admitted",
+      summary: "Marks a package revision ready for Gate 1." },
+    { name: "finding_add", kind: "write", method: "POST", route: "/api/v1/submissions/[submissionId]/findings", rights: "admitted",
+      summary: "Adds a finding to a delivery version." },
+    { name: "finding_resolve", kind: "write", method: "POST", route: "/api/v1/findings/[findingId]/resolutions", rights: "admitted",
+      summary: "Records the resolution of a finding." },
+    { name: "progress_report", kind: "write", method: "POST", route: "/api/v1/packages/[packageId]/progress", rights: "admitted",
+      summary: "Adds a progress report to a package." },
+  ],
   jobs: ["/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"],
   recordKinds: [
     "projects", "project_settings", "memberships", "approver_assignments", "evidence_reviewer_designations", "separation_settings",

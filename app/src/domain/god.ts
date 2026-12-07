@@ -1158,7 +1158,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
-    "is_current_evidence_reviewer", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
+    "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",

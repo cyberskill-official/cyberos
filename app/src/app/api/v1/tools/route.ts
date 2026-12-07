@@ -1,0 +1,33 @@
+// GET /api/v1/tools — the tools the caller may use now (spec REQ-CH-02, REQ-CH-05; ADR-017 point 3; T-CH01-03): each declared tool
+// of the core and of each module that is on, which the caller's rights allow: an `owner` tool for the organization owner only, an
+// `admitted` tool for an admitted person. A caller who is not admitted (an agent or service identity too) sees no tool. The
+// entitlement's filter is T-ENT01-01's. Any sign-in reads it: the browser session, a paired credential or an agent's credential.
+// A tool listed gives no right: its route checks again, as for the browser. Never cached. 200 · 401 · 500 when a read fails.
+import { NextResponse } from "next/server";
+import { transitionClient } from "@/db/server";
+import { MODULES, moduleStates, type ModuleEntry, type ToolEntry } from "@/domain/modules";
+import { actor, handle } from "../../_lib";
+
+export const dynamic = "force-dynamic";
+
+/** One listed tool: the declaration's fields and the module that declares it. */
+export type ListedTool = Omit<ToolEntry, "rights"> & { module: string };
+
+export const GET = (req: Request) => handle(req, async () => {
+  const actorId = await actor();
+  const db = transitionClient();
+  const switchable = MODULES.filter((m) => m.switchable).map((m) => m.id);
+  const [states, admitted, owner] = await Promise.all([
+    moduleStates(db, switchable),
+    db.rpc("is_admitted", { p_user: actorId }),
+    db.rpc("is_org_admin", { p_user: actorId }),
+  ]);
+  // fail closed: a state, the admission or the owner's role not read is a 500, never a list that guesses (DEC-248 clause 2)
+  if (admitted.error || owner.error || typeof admitted.data !== "boolean" || typeof owner.data !== "boolean") throw new Error("the caller's rights could not be read");
+  if (switchable.some((id) => states[id] === null)) throw new Error("a module's state could not be read");
+  const on = (m: ModuleEntry) => !m.switchable || states[m.id] === "on";
+  const allowed = (t: ToolEntry) => admitted.data === true && (t.rights === "admitted" || (t.rights === "owner" && owner.data === true));
+  const tools: ListedTool[] = MODULES.filter(on).flatMap((m) => (m.tools ?? []).filter(allowed)
+    .map(({ name, kind, method, route, summary }) => ({ name, module: m.id, kind, method, route, summary })));
+  return NextResponse.json({ tools }, { headers: { "cache-control": "no-store" } });
+});
