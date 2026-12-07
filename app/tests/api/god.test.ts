@@ -81,7 +81,8 @@ describe("GOD grants/revocations and overrides", () => {
     const a = await res(revocations(req("POST", { userId: U.stephen, requestId: rid() })));
     expect(a.status).toBe(200); expect(a.body.status).toBe("revoked");
     expect((await res(revocations(req("POST", { userId: U.stephen, requestId: rid() })))).body.status).toBe("unchanged");
-    const n = await state.db!.query<{ n: number }>(`select count(*)::int as n from overrides where subject_id = $1`, [revisionId]);
+    // the revoked holder's override survives (the identity's override of DEC-437 on this revision is another holder's)
+    const n = await state.db!.query<{ n: number }>(`select count(*)::int as n from overrides where subject_id = $1 and actor_id = $2`, [revisionId, U.stephen]);
     expect(n.rows[0].n).toBe(1);
   });
   it("T-GOD-02: approve citing an override — 422 review required without it · 422 override for another gate · 404 unknown · 200 names it", async () => {
