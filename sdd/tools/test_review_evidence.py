@@ -1328,5 +1328,45 @@ class ForeignCommits(unittest.TestCase):
                 self.assertIsNone(review_evidence.event_commits())
 
 
+class WorkflowPlainScalars(unittest.TestCase):
+    """GitHub rejects a workflow whose plain-scalar value holds ": " (YAML reads a mapping there), and then the check
+    never reports. The gate parses no YAML, so this test looks for that error in each workflow and workflow template."""
+    ROOT = Path(__file__).resolve().parents[2]
+    KEY = re.compile(r"^(\s*)(?:-\s+)?[A-Za-z0-9_.-]+:(?:\s+(.*))?$")
+
+    def bad_lines(self, text):
+        bad, block = [], None   # block: the indent of the key that opened a block scalar
+        for n, line in enumerate(text.splitlines(), 1):
+            indent = len(line) - len(line.lstrip())
+            if block is not None and (not line.strip() or indent > block):
+                continue
+            block = None
+            if line.lstrip().startswith("#"):
+                continue
+            m = self.KEY.match(line)
+            if not m or not m.group(2):
+                continue
+            v = m.group(2)
+            if v[0] in "|>":
+                block = len(m.group(1)); continue
+            if v[0] in "'\"[{&*!#":
+                continue
+            v = v.split(" #", 1)[0].rstrip()
+            if ": " in v or v.endswith(":"):
+                bad.append(n)
+        return bad
+
+    def test_the_checker_finds_the_error(self):
+        self.assertEqual(self.bad_lines('      - run: git fetch || echo "::warning::no $HEAD: approval"\n'), [1])
+        self.assertEqual(self.bad_lines('      - run: |\n          echo "a: b"\n        env:\n          A: x\n'), [])
+        self.assertEqual(self.bad_lines('      - run: npm run check   # stale: rerun\n'), [])
+
+    def test_no_workflow_has_the_error(self):
+        paths = sorted((self.ROOT / ".github/workflows").glob("*.yml")) + sorted((self.ROOT / "sdd/tools/templates").glob("*.yml"))
+        self.assertTrue(paths)
+        for p in paths:
+            self.assertEqual(self.bad_lines(p.read_text(encoding="utf-8")), [], str(p.relative_to(self.ROOT)))
+
+
 if __name__ == "__main__":
     unittest.main()
