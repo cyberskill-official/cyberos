@@ -63,13 +63,18 @@ sys.path.insert(0, str(_HERE))
 def _import_sdd_config():
     """sdd_config for its path rule, its defaults and its Python 3.10 TOML reader only. It reads <SDD_ROOT>/sdd/sdd.toml
     when imported, so SDD_ROOT points at an empty directory for the import and no checkout's configuration is read
-    (review 6131483403 M1, route B); nothing here uses its CONFIG, ROOT or TOOLS_REL."""
+    (review 6131483403 M1, route B); nothing here uses its CONFIG, ROOT or TOOLS_REL. When this import loads the module,
+    it is taken out of sys.modules again, so that a later `import sdd_config` in the same process (review_evidence.py
+    imports this file, T-MERGE01-02) reads the checkout's configuration and not the empty directory."""
+    if "sdd_config" in sys.modules:
+        return sys.modules["sdd_config"]
     saved = os.environ.get("SDD_ROOT")
     with tempfile.TemporaryDirectory() as empty:
         os.environ["SDD_ROOT"] = empty
         try:
             import sdd_config
         finally:
+            sys.modules.pop("sdd_config", None)
             if saved is None: os.environ.pop("SDD_ROOT", None)
             else: os.environ["SDD_ROOT"] = saved
     return sdd_config
