@@ -231,16 +231,24 @@ def undo(root, force=False, out=print):
     # the form first, before any list is read: a string in place of a list would give its letters as paths
     if not isinstance(rec, dict): raise Undone("bad-record", "the record is not an object; nothing is removed")
     paths, dirs, files = rec.get("paths", []), rec.get("dirs", []), rec.get("files")
+    digests, tree = rec.get("digests", {}), rec.get("tree")
     if not isinstance(paths, list) or not isinstance(dirs, list) or not isinstance(files, (list, type(None))):
         raise Undone("bad-record", "paths, dirs and files are lists; nothing is removed")
+    if not isinstance(digests, dict) or not isinstance(tree, (str, type(None))):
+        raise Undone("bad-record", "digests is an object and tree is a string; nothing is removed")
     paths = [p for p in paths if p != RECORD]
     for p in paths + dirs + (files or []):   # a record names only paths inside the repository, through no link
-        if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
+        if not isinstance(p, str) or not p or "\0" in p or Path(p).is_absolute() or ".." in Path(p).parts:
             raise Undone("bad-record", f"{p!r}; nothing is removed")
-        if path_refusals(root, p): raise Undone("path-through-link", f"{p}; nothing is removed")
+        # never a path in .git or .sdd: casefolded, because a file system can ignore case (.GIT/HEAD is .git/HEAD)
+        # the one exception: ".sdd" itself in dirs, the directory the setup made for its record
+        if Path(p).parts[0].casefold() in OUTSIDE_TREE and not (p == ".sdd" and p in dirs and p not in paths + (files or [])): raise Undone("bad-record", f"{p} is outside the tree; nothing is removed")
+        bad = path_refusals(root, p)
+        if bad: raise Undone(bad[0][0], f"{p}; nothing is removed")
     for p in paths:
         if (root / p).is_dir() and not (root / p).is_symlink(): raise Undone("bad-record", f"{p} is a directory; nothing is removed")
-    changed = [p for p in paths if os.path.lexists(root / p) and rec.get("digests", {}).get(p) not in (None, file_entry(root, p)[1])]
+    # a path with no digest (a setup that stopped before it wrote them) counts as changed: the person may have made it
+    changed = [p for p in paths if os.path.lexists(root / p) and digests.get(p) != file_entry(root, p)[1]]
     if changed and not force: raise Undone("changed-since-setup", ", ".join(changed))
     if rec.get("tree") is not None:   # the result is checked before anything is removed (review M4)
         # The recorded paths of the tree before setup, and every path git shows now. A .gitignore that the setup

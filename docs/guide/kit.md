@@ -109,10 +109,10 @@ undo: python3 .../sdd_init.py undo /home/me/legacy-app
   - `[setup:changed-since-setup]`: you changed a file that the setup wrote. `--force` removes the file all the same.
   - `[setup:tree-differs]`: the tree after the undo would not be the tree before setup, for example because you added a file. Remove the file, then run the undo again.
   - `[setup:tree-differs-after-removal]`: the undo removed the setup's files, but the tree is not the tree before setup. For example, you told git to ignore a file of the old tree after setup. The record stays. Find the difference, for example with `git status --ignored`, and fix it.
-  - `[setup:bad-record]`: the record is not in the form that the setup writes. Or it names a path outside the repository, or a directory where the setup wrote a file.
+  - `[setup:bad-record]`: the record is not in the form that the setup writes. Or it names a path outside the repository, a path in `.git` or `.sdd`, or a directory where the setup wrote a file.
   - `[setup:path-through-link]`: a part of a path in the record, `.sdd` or `.sdd/setup.json` is a symbolic link.
-  - `[setup:path-blocked]`: `.sdd` is a file.
-- If a setup stops before it finishes, its message names the undo command.
+  - `[setup:path-blocked]`: `.sdd` is a file, or a part of a path in the record is a file.
+- If a setup stops before it finishes, its message names the undo command. The setup then records the SHA-256 of each file that it wrote, so the undo removes them. If the setup could not record them (for example, it was killed), the undo refuses with `[setup:changed-since-setup]`, because a file with no SHA-256 can be yours. Look at the listed files, then run the undo with `--force`.
 - `kit.py install` writes only the git-ignored `.sdd/kit/`, so it does not change the tree. It prints its report on stderr. Its result line stays on stdout. When the pinned release is already installed, it prints one line on stderr instead of the report. To remove the installed kit, run `rm -r .sdd/kit`.
 
 Then install the project's own copy, commit, and check:
