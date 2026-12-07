@@ -2780,11 +2780,16 @@ AS $function$
 -- the gate's own subject decides (review of 71a615c0f, H1): p_kind 'revision' is gate1_approve's package_revisions, 'delivery' is
 -- gate2_accept's submissions. An act on the override row is no act on the gate's subject, so it sets nothing aside here. An override
 -- of another project is never set aside (review of 0056662e4, M-1): the gate would then show that project's rationale and actor.
--- The CASE on p_kind below is the one place that maps p_kind to the subject's table. Each code has its own literal call, so the static scans read it.
+-- The CASEs on p_kind below map p_kind to the subject's table. Each code has its own literal call, so the static scans read it.
+-- An override of another project answers as a missing one, a fact that no act sets aside, so the answer does not disclose that
+-- the id exists in a project the actor cannot read (security review of the T-GOD02-08 fix round, M-D).
 declare o record; v_code text;
 begin
   select * into o from overrides where id = p_override;
-  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: override not found' using errcode = 'P0002'; end if;
+  if not found or o.project_id is distinct from (case p_kind when 'revision' then (select r.project_id from package_revisions r where r.id = p_subject)
+                                                            when 'delivery' then (select s.project_id from submissions s where s.id = p_subject) end) then
+    raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: override not found' using errcode = 'P0002';
+  end if;
   foreach v_code in array array['sdd:override_other_subject', 'sdd:subject_changed', 'sdd:override_not_for_gate'] loop
     -- the three checks, in their former order: each refuses only when its former condition is true
     if not coalesce(case v_code when 'sdd:override_other_subject' then o.subject_kind <> p_kind or o.subject_id <> p_subject
@@ -4084,15 +4089,15 @@ begin
   if p_subject_sha256 is distinct from v_sha then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_subject', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_subject', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_subject] The independent review does not name this subject''s current fingerprint.' using errcode = 'P0001'; end if;
   end if;
-  -- the upload is read by its id only, whoever made it. A field left blank and no such upload are facts of the data. No act sets
-  -- them aside (review of 7977ca3a9, M-1). Another person's upload, an upload of another project and an upload that is not bound
-  -- are the rule. A GOD act that sets team:independent_review_incomplete aside covers them (REQ-GOD-05; review of 5205f72f7, M-1)
+  -- the upload is read by its id only, whoever made it. A field left blank, no such upload and an upload of another project are
+  -- facts of the data. No act sets them aside (review of 7977ca3a9, M-1; review of 4b3a36864, M-C). Another person's upload and an
+  -- upload that is not bound are the rule. A GOD act that sets team:independent_review_incomplete aside covers them (REQ-GOD-05)
   select * into u from object_uploads where id = p_upload;
   if coalesce(p_reviewer_kind, '') not in ('agent', 'person') or coalesce(p_identity, '') !~ '[^[:space:]]' or coalesce(p_examined, '') !~ '[^[:space:]]'
-     or u.id is null then
+     or u.id is null or u.project_id is distinct from v_project then
     raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001';
   end if;
-  if u.project_id is distinct from v_project or u.status is distinct from 'bound' or u.created_by is distinct from p_actor
+  if u.status is distinct from 'bound' or u.created_by is distinct from p_actor
      or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
                                      where o.sha256 = u.sha256 and b.project_id = v_project and b.tombstoned_at is null) then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001'; end if;

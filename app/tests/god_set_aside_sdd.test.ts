@@ -501,13 +501,14 @@ describe("an operation that reaches a check of another record: the act's own sub
       { p_submission_sha256: s1.content_sha256, p_override: o, p_generated_scope: JSON.parse(scope) }));
     const all = ["sdd:override_other_subject", "sdd:subject_changed", "sdd:override_not_for_gate"];
     // an override of the other project, on another subject, with another digest, and of a rule this gate does not honour: each
-    // check refuses in turn, also when the act names every code
+    // check refuses in turn, also when the act names every code. Since the review of 4b3a36864 (M-D), an override of another project
+    // answers as a missing one, so the answer does not show that the id exists there
     const onOther = await override("C-12", "delivery", s2.submission_id, s1.content_sha256, other);
-    expect(await accept(onOther, all)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/);
+    expect(await accept(onOther, all)).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/);
     const staleOther = await override("C-12", "delivery", s1.submission_id, "f".repeat(64), other);
-    expect(await accept(staleOther, all)).toMatch(/^ERR_STALE: \[sdd:subject_changed\]/);
+    expect(await accept(staleOther, all)).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/);
     const ruleOther = await override("C-10", "delivery", s1.submission_id, s1.content_sha256, other);
-    expect(await accept(ruleOther, all)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_not_for_gate\]/);
+    expect(await accept(ruleOther, all)).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/);
     // These are the controls. The same act sets aside the same overrides in the gate's project (review of bf7a7daff, M-4).
     const onThis = await override("C-12", "delivery", s2.submission_id, s1.content_sha256);
     expect(await accept(onThis, all)).toMatchObject({ status: "accepted", override_id: onThis });
@@ -524,11 +525,11 @@ describe("an operation that reaches a check of another record: the act's own sub
     const approve = (o: string, codes = all) => outcome(() => runApplying("gate1_approve", codes, "package_revisions", a.revision_id,
       { p_subject_sha256: a.content_sha256, p_override: o }));
     const revOther = await override("C-10", "revision", b.revision_id, a.content_sha256, other);
-    expect(await approve(revOther)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_other_subject\]/);
+    expect(await approve(revOther)).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/);
     const revStaleOther = await override("C-10", "revision", a.revision_id, "f".repeat(64), other);
-    expect(await approve(revStaleOther)).toMatch(/^ERR_STALE: \[sdd:subject_changed\]/);
+    expect(await approve(revStaleOther)).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/);
     const revRuleOther = await override("C-12", "revision", a.revision_id, a.content_sha256, other);
-    expect(await approve(revRuleOther)).toMatch(/^ERR_UNPROCESSABLE: \[sdd:override_not_for_gate\]/);
+    expect(await approve(revRuleOther)).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/);
     // These are the controls. The act sets aside the same overrides in the gate's project. The gate refuses with its next
     // check (no contribution).
     const revThis = await override("C-10", "revision", b.revision_id, a.content_sha256);
@@ -832,6 +833,23 @@ describe("a fact of the data is never set aside: an act that names every code st
     const others = every().filter((c) => c !== "team:independent_review_incomplete");
     await run(async () => { await expect(review("all")).rejects.toThrow(/^ERR_\w+: \[team:independent_review_incomplete\]/); }, [others, "package_revisions", rev.revision_id]);
     await run(async () => { await expect(review("all")).resolves.toBeDefined(); }, [every(), "package_revisions", rev.revision_id]);
+    // an upload of another project is a fact, as a missing one is (review of 4b3a36864, M-C)
+    const far = (await foreignRevision()).project;
+    const foreignUpload = (await one<{ id: string }>(`insert into object_uploads (project_id, sha256, size_bytes, mime, storage_path, status, request_id, created_by, bound_at)
+      values ($1, $2, 1, 'text/plain', 'bound/x', 'bound', $3, $4, now()) returning id`, [far, "d".repeat(64), rid(), U.stephen])).id;
+    await coded("package_revisions", rev.revision_id, () => q(`select record_independent_review('revision', $1, $2, 'agent', 'Bot', 'all', $3, $4, $5)`,
+      [rev.revision_id, rev.content_sha256, foreignUpload, U.stephen, rid()]), /^ERR_\w+: \[team:independent_review_incomplete\]/);
+  });
+  it("gate_override_rule: an override of another project answers as a missing one, also under an act that names every code (review of 4b3a36864, M-D)", async () => {
+    const far = await foreignRevision();
+    const foreign = (await one<{ id: string }>(`insert into overrides (project_id, rule_id, subject_kind, subject_id, subject_sha256, actor_id, rationale, request_id)
+      values ($1, 'C-10', 'revision', $2, $3, $4, 'fixture', $5) returning id`, [far.project, far.revision, "0".repeat(64), U.stephen, rid()])).id;
+    const missing = /^ERR_NOT_FOUND: \[sdd:record_missing\] The record named does not exist: override not found$/;
+    for (const id of [randomUUID(), foreign]) {
+      const call = () => q(`select gate_override_rule($1, 'revision', $2, $3, array['C-10', 'C-11'])`, [id, rev.revision_id, rev.content_sha256]);
+      await run(async () => { await expect(call()).rejects.toThrow(missing); });
+      await coded("package_revisions", rev.revision_id, call, missing);
+    }
   });
   it("submit_delivery: a revision of another package of this project is the rule; a missing one and one of another project get the same 404 under any act (review of d94ec110a, M-A; security review)", async () => {
     const other = (await status(`select create_package($1, 'Other', $2, $3) as r`, [project, U.stephen, rid()])).package_id as string;
