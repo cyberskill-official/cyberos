@@ -23,7 +23,7 @@ GATE_VERDICT = re.compile(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40
 # dots, so a dot at its end ends the id.
 OPEN_ITEM_TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
 
-# The records lines of Stephen's acts (REQ-MERGE-01, T-MERGE01-01). status.py and sdd_docs.py read these forms, and
+# The records lines of the approver's acts (REQ-MERGE-01, T-MERGE01-01). status.py and sdd_docs.py read these forms, and
 # governed_paths.dangerous_changes() finds them in the lines that a pull request adds, changes or removes.
 
 # The old form of a gate verdict row: "GATE <1|2> - APPROVED", "ACCEPTED" or "REJECTED", with an em dash or a hyphen

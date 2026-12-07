@@ -88,16 +88,15 @@ WORKFLOW = ".github/workflows/sdd-gate.yml"
 CONFIG = "sdd/sdd.toml"
 # the enforcement's files, as constants (review 6131483403 M1): each tool that a required check runs (sdd-gate.yml,
 # review-evidence.yml and the kit's templates of both) and each module that such a tool imports, in the kit's own layout
-# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)), and the tools that build and release the kit (merge draft
-# §1.2 (d)). Tests stay ordinary changes (v0.10 proposal 2). test_governed_paths.py reads the workflows and the imports
-# and fails when a file is missing here. A new file in a tools directory is a tool too (tool_path): the tools put their
-# own directory first on sys.path, so a new sdd/tools/json.py would replace the standard library's json in every later
-# run of review-evidence.
+# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)). Tests stay ordinary changes (v0.10 proposal 2).
+# test_governed_paths.py reads the workflows and the imports and fails when a file is missing here. For a dangerous
+# change, every other file in a tools directory is a tool too (tool_path), the tools that build and release the kit
+# included: the tools put their own directory first on sys.path, so a new sdd/tools/json.py would replace the standard
+# library's json in every later run of review-evidence. WATCHED alone decides an enforcement change.
 CHECKER = "sdd/tools/governed_paths.py"
 KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
-              "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py",
-              "sdd_init.py", "kit_release.py", "sdd_release.py", "release_names.py", "release_notes.py")
+              "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
 TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
 WATCHED = (tuple(f"sdd/tools/{n}" for n in GATE_TOOLS) + tuple(f"{KIT_COPY}sdd/tools/{n}" for n in GATE_TOOLS)
@@ -507,7 +506,8 @@ def _grammar():
 
 
 def records_act(kind, line, people):
-    """Why a records line (added, changed or removed) records an act of Stephen's, or None (REQ-MERGE-01 (f))."""
+    """Why a records line (added, changed or removed) records an act of the approver ([roles] approver), or None
+    (REQ-MERGE-01 (f))."""
     records_grammar = _grammar()
     if kind == "decisions":
         return "a decision row" if line.lstrip().startswith("|") else None

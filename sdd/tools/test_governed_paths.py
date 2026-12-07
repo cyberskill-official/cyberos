@@ -1174,7 +1174,7 @@ class DangerousChanges(unittest.TestCase):
                 self.assertEqual(self.kinds({rel: "x = 1\n"}), {"tool", "gate-rule"})
 
     def test_a_new_module_in_a_tools_directory_is_a_tool(self):   # review round 1, H1: it can replace a standard module
-        for rel in ("sdd/tools/json.py", "sdd/tools/tomllib/__init__.py", ".sdd/kit/sdd/tools/json.py",
+        for rel in ("sdd/tools/json.py", "sdd/tools/tomllib/__init__.py", ".sdd/kit/sdd/tools/json.py", "sdd/tools/kit_release.py",
                     "sdd/tools/templates/x.yml", "sdd/tools/test_x/json.py"):
             with self.subTest(rel):
                 self.assertIn("tool", self.kinds({rel: "x = 1\n"}))
