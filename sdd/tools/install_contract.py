@@ -22,7 +22,7 @@ agree.
 
 Standard library only, Python 3.10+.
 """
-import datetime, hashlib, json, os, subprocess
+import datetime, hashlib, json, os, subprocess, tempfile
 from pathlib import Path
 
 CASES = ("greenfield", "brownfield", "bluefield")
@@ -159,11 +159,29 @@ def write_record(root, report, dirs, digests=None, now=None):
     root = Path(root)
     rec = {"tool": report.tool, "case": report.case, "tree": report.tree, "paths": report.writes(), "dirs": dirs,
            "digests": digests or {}, "at": (now or datetime.datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %z")}
-    (root / ".sdd").mkdir(exist_ok=True)
-    tmp = root / (RECORD + ".tmp")
-    tmp.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, root / RECORD)
+    link = record_link(root)
+    if link: raise Undone("path-through-link", link)
+    sdd = root / ".sdd"
+    if not sdd.is_dir(): os.mkdir(sdd)
+    # a new file that no other path can name: a planted .sdd/setup.json.tmp, or any other link, is never followed
+    fd, tmp = tempfile.mkstemp(prefix=".setup-", suffix=".tmp", dir=sdd)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(json.dumps(rec, indent=1, sort_keys=True) + "\n")
+        os.replace(tmp, root / RECORD)   # a rename replaces the name itself, never the target of a link there
+    except BaseException:
+        if os.path.lexists(tmp): os.unlink(tmp)
+        raise
     return rec
+
+
+def record_link(root):
+    """The path of the record that is a symbolic link (.sdd or .sdd/setup.json), or "" when there is none. A setup and
+    an undo refuse such a record: through it they would read or write outside the repository."""
+    root = Path(root)
+    for rel in (".sdd", RECORD):
+        if (root / rel).is_symlink(): return rel
+    if (root / ".sdd").exists() and not (root / ".sdd").is_dir(): return ".sdd"
+    return ""
 
 
 def digests_of(root, paths):
@@ -181,12 +199,14 @@ def undo(root, force=False, out=print):
     """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
     Refuses (Undone) with nothing removed when there is no record, or when a written file changed and force is off."""
     root = Path(root)
+    link = record_link(root)
+    if link: raise Undone("path-through-link", f"{link}; nothing is removed")
     try: rec = json.loads((root / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e: raise Undone("no-record", str(root / RECORD) + (f" ({e})" if not isinstance(e, FileNotFoundError) else "")) from None
     paths = [p for p in rec.get("paths", []) if p != RECORD]
-    for p in paths:
-        if Path(p).is_absolute() or ".." in Path(p).parts or path_refusals(root, p):
-            raise Undone("path-through-link", p)
+    for p in paths + list(rec.get("dirs", [])):   # a record names only paths inside the repository, reached without a link
+        if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts or path_refusals(root, p):
+            raise Undone("path-through-link", f"{p}; nothing is removed")
     changed = [p for p in paths if os.path.lexists(root / p) and rec.get("digests", {}).get(p) not in (None, file_entry(root, p)[1])]
     if changed and not force: raise Undone("changed-since-setup", ", ".join(changed))
     out(f"undo of {rec.get('tool')} (case: {rec.get('case')}, at {rec.get('at')}):")

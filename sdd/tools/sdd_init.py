@@ -448,7 +448,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         report.add(rel, "create")
         for code, detail in install_contract.path_refusals(target, rel): report.refuse(code, detail)
     report.add(record, "change" if os.path.lexists(target / record) else "create", "the setup record, git-ignored")
-    for code, detail in install_contract.path_refusals(target, record): report.refuse(code, detail)
+    if install_contract.record_link(target): report.refuse("path-through-link", install_contract.record_link(target))
     for d, alt in aside.items(): report.add(d, "leave", f"yours is kept; the kit's version is {alt}")
     for s in skipped: report.add(s, "leave", "yours is kept; the kit's version is not written")
     if not targets: report.refuse("no-status-block")

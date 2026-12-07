@@ -169,6 +169,33 @@ class Contract(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(snapshot(root), {})
 
+    def test_a_linked_record_is_refused_and_the_target_outside_stays_unchanged(self):
+        outside = self.tmp / "outside"; outside.mkdir()
+        victim = outside / "setup.json"; victim.write_text("outside\n", encoding="utf-8")
+        cases = {".sdd": lambda r: os.symlink(outside, r / ".sdd"),
+                 ".sdd/setup.json": lambda r: ((r / ".sdd").mkdir(), os.symlink(victim, r / ".sdd/setup.json"))}
+        for i, (link, make) in enumerate(cases.items()):
+            with self.subTest(link=link):
+                root = self.repo(f"linkrec{i}", {"README.md": "# x\n"}); make(root)
+                msg = self.check_refused("adopt", root, ADOPT, "path-through-link")
+                self.assertIn(link, msg)
+                with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+                self.assertEqual(e.exception.code, "path-through-link")
+                self.assertEqual(sorted(p.name for p in outside.iterdir()), ["setup.json"])
+                self.assertEqual(victim.read_text(encoding="utf-8"), "outside\n")
+        # a planted .sdd/setup.json.tmp link is never followed: the record is written through a new temporary file
+        root = self.repo("linktmp", {"README.md": "# x\n"})
+        (root / ".sdd").mkdir(); os.symlink(victim, root / ".sdd/setup.json.tmp")
+        self.check_contract("adopt", root, ADOPT, "brownfield")
+        self.assertEqual(victim.read_text(encoding="utf-8"), "outside\n")
+        self.assertTrue((root / ".sdd/setup.json.tmp").is_symlink())
+        # a record whose paths leave the repository is refused, and nothing is removed
+        root = self.repo("badrec")
+        (root / ".sdd").mkdir()
+        (root / ic.RECORD).write_text('{"paths": ["../outside/setup.json"], "dirs": [], "tree": null}\n', encoding="utf-8")
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "path-through-link"); self.assertTrue(victim.exists())
+
     def test_kit_copy_of_the_form_agrees(self):
         self.assertEqual(kit.SETUP_ACTIONS, ic.ACTIONS)
         for code, text in kit.SETUP_REFUSALS.items(): self.assertEqual(ic.REFUSALS[code], text)
