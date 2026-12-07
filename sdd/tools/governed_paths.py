@@ -394,7 +394,7 @@ DANGER_KINDS = {
     "gate-rule": "an enforcement change of the gate (the set that needs the [gate-change] token)",
     "github": "a path under .github/",
     "config": "sdd/sdd.toml, any part of it",
-    "tool": "a tool that a required check runs, a module that it imports, or the .sdd/kit/ copy of one (WATCHED)",
+    "tool": "a WATCHED tool, or any other file in a tools directory except a test module and fixtures/ (tool_path)",
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
