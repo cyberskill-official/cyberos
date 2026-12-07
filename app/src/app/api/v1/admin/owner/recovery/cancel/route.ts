@@ -1,6 +1,6 @@
 // POST /api/v1/admin/owner/recovery/cancel {decisionId, requestId} — the current S cancels the pending owner recovery the screen
 // showed, named by its decision id (REQ-DIST-15, AC-65; migration 0111), recorded as a decision with the actor and the time. 200
-// cancelled · 403 `god:not_owner`, not the current S (raised, never set aside: T-GOD02-04a review round 1, H3) · 409 nothing pending (none, or lapsed) or another one pending (replaced); a refusal carries its
+// cancelled · 403 `god:not_owner`, not the current S (raised, never set aside: T-GOD02-04a review round 1, H3) · 409 nothing pending (core:record_missing, core:recovery_lapsed) or another one pending (core:recovery_replaced); a refusal carries its
 // state in `reason` and changes nothing. No route starts an owner recovery: only the operator's installer command does.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

@@ -24,7 +24,8 @@ export const dynamic = "force-dynamic";
 const SCREEN: Record<Screen, string> = {
   "sign-in": "Sign in", "my-work": "My work", project: "Project", draft: "Draft", discovery: "Discovery", package: "Package",
   revision: "Revision", submit: "Submit a delivery", delivery: "Delivery", capabilities: "Capabilities and releases", coverage: "Coverage",
-  "my-workstation": "My workstation", "my-ai-keys": "My AI keys", organization: "Organization",
+  "my-workstation": "My workstation", "my-ai-keys": "My AI keys", organization: "Organization", statement: "Statement of the risks",
+  "my-account": "My account",
 };
 const LAYOUT: Record<LayoutScreen, string> = {
   frame: "The frame", project: "Project", draft: "Draft", package: "Package", delivery: "Delivery", organization: "Organization",

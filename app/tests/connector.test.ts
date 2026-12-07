@@ -39,7 +39,7 @@ describe("pairing", () => {
     TOK = h("device-token-1");
     const p = await rpc("pair_device", [c.code, "Demo's MacBook", TOK]); expect(p).toMatchObject({ status: "paired", user_id: U.demo });
     // refused, and returned rather than raised so the failed attempt is counted (0048, REC-AUDIT-004 F-034); the route answers 403
-    expect(await rpc("pair_device", [c.code, "again", h("x")])).toEqual({ status: "refused", reason: "invalid_or_expired" });
+    expect(await rpc("pair_device", [c.code, "again", h("x")])).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
     const c2 = await rpc("create_pairing_code", [U.demo, randomUUID()]); TOK2 = h("device-token-2"); await rpc("pair_device", [c2.code, "second device", TOK2]);
     await expect(rpc("create_pairing_code", [U.pending, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
   });
@@ -103,7 +103,7 @@ describe("§13 paused state", () => {
     // REQ-AI-13, AC-57: the request queued before the pause ended refused in the same change and is never handed out
     expect((await db.query(`select status, refusal_reason from inference_jobs where id = $1`, [before.job_id])).rows[0]).toEqual({ status: "refused", refusal_reason: "paused" });
     expect((await rpc("connector_claim", [TOK])).status).toBe("none");
-    expect(await request()).toMatchObject({ status: "refused", reason: "paused" });
+    expect(await request()).toMatchObject({ status: "refused", reason: "sdd:ai_paused" });
     const cur = (await db.query<{ current_version: number }>(`select current_version from drafts where id = $1`, [draft])).rows[0].current_version;
     expect((await rpc("save_draft", [project, draft, cur, JSON.stringify({ intent: "manual still fine" }), U.demo, randomUUID()])).status).toBe("saved");
     await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]);

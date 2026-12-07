@@ -12,7 +12,7 @@
 // tests/module_events.test.ts is the reader's.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
-import { open, seed, U, withRollback, type Db } from "./db";
+import { AUTH_STAND_IN, open, seed, U, withRollback, type Db } from "./db";
 import { rid } from "./team-fixtures";
 import { GOD_STATEMENT_TEXT } from "@/domain/god";
 import { DomainError, fromPostgres } from "@/domain/errors";
@@ -206,5 +206,157 @@ describe("direction tokens (REQ-GOD-09): made by a signed-in person for one sess
     await expect(make(directed, "s", new Date(Date.now() - 1000).toISOString(), sha("a"), person)).rejects.toThrow(/expiry in the future/);
     await expect(make(directed, "s", later(60_000), "ABC", person)).rejects.toThrow(/64 lowercase hexadecimal/);
     expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
+  });
+});
+
+// T-GOD02-09 (revision v0.26.8, DEC-414; AC-98, AC-99; migration god_state_gaps). The approver of record of an unattended act is the
+// granter in the grant's entry, also after S changed. A direction token has one state of four, from direction_token_state: revoked,
+// expired (at most 90 days after its creation, also for a token made before the change), not_directable (its person no longer
+// admitted or no longer answerable, and not S) or valid. The proposal and the approval refuse a token that is not valid, the detail
+// naming its state. The token's person or S revokes it; anyone else is answered as for a token that does not exist. S cancels a
+// directed act whose token is not valid, and no other act it does not hold or direct.
+describe("AC-98: the approver of record of an unattended act is the granter in the grant's entry", () => {
+  it("after a handover of the organization owner role, the former S who granted the holding is the approver of record", async () => {
+    const heir = randomUUID();
+    await withRollback(db, async () => {
+      await declareProbe();
+      // the heir passes the first owner's checks: a verified Google sign-in for that address (the stand-in of tests/god_grants.test.ts)
+      await db.exec(AUTH_STAND_IN);
+      const email = "heir.synthetic@example.test";
+      await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [heir, email]);
+      await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${heir}`, heir, JSON.stringify({ email, email_verified: true })]);
+      await q(`insert into users (id, email, display_name, admitted_at) values ($1, $2, 'Heir Person', now())`, [heir, email]);
+      expect(await rpc("hand_over_org_admin", [heir, U.stephen, rid()])).toMatchObject({ status: "moved", from_user_id: U.stephen, to_user_id: heir });
+      const before = await head();
+      const r = await propose(unattended);
+      expect(r).toMatchObject({ status: "applied", approved_by: U.stephen });
+      expect(r.statement).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverUnattended}\n`);
+      const [e] = await q<Record<string, unknown>>(`select * from god_record where seq > $1`, [before]);
+      expect(e).toMatchObject({ entry_kind: "act", approver_id: U.stephen, granter_id: U.stephen, holder_id: unattended });
+      expect(e.approver_id).not.toBe(heir);
+      expect(Number(e.cites_seq)).toBe(grantSeq);
+    });
+  });
+});
+
+describe("AC-99: a direction token's state, its revocation, and the acts that carry it", () => {
+  const state = async (t: string) => (await q<{ s: string }>(`select direction_token_state(id) as s from god_direction_tokens where token_sha256 = $1`, [sha(t)]))[0].s;
+  const tokenId = async (t: string) => (await q<{ id: string }>(`select id from god_direction_tokens where token_sha256 = $1`, [sha(t)]))[0].id;
+  const missing = (s: string) => new RegExp(`^ERR_FORBIDDEN: \\[god:direction_missing\\] .*Detail: the direction token is ${s}`);
+  const answer = (m: string) => { const d = fromPostgres({ message: m }) as DomainError; return [d.code, d.reason, d.message, d.status]; };
+
+  it("revoked: the token's person revokes it; the proposal is refused naming the state; a second revocation changes nothing", async () => {
+    const t = await token(directed, "rev-1");
+    await withRollback(db, async () => {
+      await declareProbe();
+      expect(await state(t)).toBe("valid");
+      const r = await rpc("revoke_direction_token", [await tokenId(t), person, rid()]);
+      expect(r).toMatchObject({ status: "revoked", state: "revoked" });
+      expect(await state(t)).toBe("revoked");
+      expect(await rpc("revoke_direction_token", [await tokenId(t), person, rid()])).toMatchObject({ status: "unchanged", state: "revoked" });
+      const n = await acts();
+      expect(await refused(() => propose(directed, { token: t, session: "rev-1" }))).toMatch(missing("revoked"));
+      expect(await acts()).toBe(n);
+      // a token is revoked once and nothing else of it changes; it is never deleted
+      expect(await refused(() => q(`update god_direction_tokens set revoked_at = null, revoked_by = null where token_sha256 = $1`, [sha(t)]))).toMatch(/./);
+      expect(await refused(() => q(`delete from god_direction_tokens where token_sha256 = $1`, [sha(t)]))).toMatch(/./);
+    });
+  });
+
+  it("revoked between the proposal and the approval: the approval is refused; S then cancels the act, whose token is not valid", async () => {
+    const t = await token(directed, "rev-2");
+    await withRollback(db, async () => {
+      await declareProbe();
+      const p = await propose(directed, { token: t, session: "rev-2" });
+      expect(p).toMatchObject({ state: "proposed" });
+      // while the token is valid, S neither approves nor cancels an act it does not hold or direct
+      expect(await refused(() => rpc("cancel_god_act", [p.act_id, U.stephen, rid()]))).toMatch(/^ERR_FORBIDDEN: \[god:not_act_party\]/);
+      expect(await rpc("god_act_view", [p.act_id, person])).toMatchObject({ direction_token_state: "valid", can_approve: true, approval_state: "waits" });
+      expect(await rpc("revoke_direction_token", [await tokenId(t), U.stephen, rid()])).toMatchObject({ status: "revoked" });   // S revokes it
+      const before = await head();
+      expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, person, rid()]))).toMatch(missing("revoked"));
+      expect(await head()).toBe(before);
+      expect(await rpc("god_act_view", [p.act_id, person])).toMatchObject({ direction_token_state: "revoked", can_approve: false, approval_state: "token_not_valid" });
+      expect(await rpc("god_act_view", [p.act_id, U.stephen])).toMatchObject({ can_cancel: true });
+      expect(await rpc("cancel_god_act", [p.act_id, U.stephen, rid()])).toMatchObject({ status: "cancelled" });
+      expect(await head()).toBe(before);
+    });
+  });
+
+  it("anyone but the token's person and S is answered as for a token that does not exist; nothing changes", async () => {
+    const t = await token(directed, "rev-3");
+    await withRollback(db, async () => {
+      const stranger = await refused(async () => rpc("revoke_direction_token", [await tokenId(t), U.demo, rid()]));
+      const unknown = await refused(() => rpc("revoke_direction_token", [randomUUID(), U.demo, rid()]));
+      expect(stranger).toMatch(/^ERR_NOT_FOUND: \[god:not_token_revoker\] Only the direction token's person and the organization owner revoke the token\.$/);
+      expect(answer(stranger)).toEqual(answer(unknown));
+      expect(answer(stranger)).toEqual(["NOT_FOUND", undefined, answer(unknown)[2], 404]);
+      expect(await refused(async () => rpc("revoke_direction_token", [await tokenId(t), directed, rid()]))).toMatch(/\[god:not_token_revoker\]/);   // nor the agent
+      expect(await state(t)).toBe("valid");
+    });
+  });
+
+  it("expired: an expiry more than 90 days ahead is refused; a token made before the change counts at most 90 days from its creation", async () => {
+    const n = Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n);
+    await expect(rpc("create_direction_token", [directed, "far", later(91 * 86_400_000), sha("far"), person, rid()]))
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:direction_expiry_too_far\] A direction token lasts at most 90 days from when it is made\./);
+    expect(Number((await q<{ n: number }>(`select count(*)::int as n from god_direction_tokens`))[0].n)).toBe(n);
+    expect(await rpc("create_direction_token", [directed, "near", later(89 * 86_400_000), sha("near"), person, rid()])).toMatchObject({ status: "created" });
+    await withRollback(db, async () => {
+      await declareProbe();
+      // made 100 days ago with an expiry 10 days ahead, as a token made before the change could be
+      await q(`insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id, created_at)
+               values ($1, $2, $3, 'old-1', now() + interval '10 days', $4, now() - interval '100 days')`, [sha("old"), directed, person, rid()]);
+      expect(await state("old")).toBe("expired");
+      expect(await refused(() => propose(directed, { token: "old", session: "old-1" }))).toMatch(missing("expired"));
+    });
+  });
+
+  it("not directable: a person no longer answerable is refused at the approval; the new answerable person and S direct it", async () => {
+    const t = await token(directed, "ans-1");
+    const heir = randomUUID();
+    await withRollback(db, async () => {
+      await declareProbe();
+      await q(`insert into users (id, email, display_name, admitted_at) values ($1, 'answerable.synthetic@example.test', 'Answerable Person', now())`, [heir]);
+      const p = await propose(directed, { token: t, session: "ans-1" });
+      expect(await rpc("set_answerable_person", [directed, heir, U.stephen, rid()])).toMatchObject({ status: "changed", from_user_id: person, to_user_id: heir });
+      expect(await state(t)).toBe("not_directable");
+      expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, person, rid()]))).toMatch(missing("not_directable"));
+      expect(await rpc("cancel_god_act", [p.act_id, U.stephen, rid()])).toMatchObject({ status: "cancelled" });
+      // the old person makes no new token; the new one and S do
+      expect(await refused(() => rpc("create_direction_token", [directed, "ans-2", later(60_000), sha("ans-old"), person, rid()]))).toMatch(/\[god:not_direction_maker\]/);
+      const mine = await token(directed, "ans-3", heir);
+      expect(await state(mine)).toBe("valid");
+      const s = await token(directed, "ans-4", U.stephen);
+      expect(await state(s)).toBe("valid");
+    });
+  });
+
+  it("not directable: the token of a retired identity, its person and S alike; a revoked token stays revoked (T-GOD02-08, audit L-5)", async () => {
+    const t = await token(directed, "ret-1");
+    const s = await token(directed, "ret-2", U.stephen);
+    const r = await token(directed, "ret-3");
+    await withRollback(db, async () => {
+      await declareProbe();
+      const p = await propose(directed, { token: t, session: "ret-1" });
+      await rpc("revoke_direction_token", [await tokenId(r), person, rid()]);
+      expect(await rpc("retire_service_identity", [directed, U.stephen, rid()])).toMatchObject({ status: "retired" });
+      // no person directs a retired identity: the existing state, in the approved order revoked, expired, not_directable, valid
+      expect([await state(t), await state(s), await state(r)]).toEqual(["not_directable", "not_directable", "revoked"]);
+      expect(await rpc("god_act_view", [p.act_id, U.stephen])).toMatchObject({ direction_token_state: "not_directable", can_cancel: true });
+      expect(await refused(() => rpc("approve_god_act", [p.act_id, p.statement_sha256, person, rid()]))).toMatch(missing("not_directable"));
+    });
+  });
+
+  it("not directable: a token whose person is no longer admitted is refused, the detail naming the state; S may cancel the act", async () => {
+    const t = await token(directed, "adm-1");
+    await withRollback(db, async () => {
+      await declareProbe();
+      const p = await propose(directed, { token: t, session: "adm-1" });
+      await q(`update users set admitted_at = null where id = $1`, [person]);
+      expect(await state(t)).toBe("not_directable");
+      expect(await rpc("god_act_view", [p.act_id, U.stephen])).toMatchObject({ direction_token_state: "not_directable", can_cancel: true });
+      expect(await refused(() => propose(directed, { token: t, session: "adm-1" }))).toMatch(missing("not_directable"));
+    });
   });
 });

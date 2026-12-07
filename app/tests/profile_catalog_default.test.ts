@@ -88,7 +88,7 @@ describe("a request without a profile uses the project's default (AC-06)", () =>
       const draft = (await rpc("create_draft", [project, "D", U.stephen, randomUUID()])).draft_id;
       const conv = (await rpc("start_conversation", [project, draft, "ctx", U.stephen, randomUUID()])).conversation_id;
       const request = () => rpc("create_inference_request", [conv, null, "discovery.propose", "gen-draft-v1", U.stephen, randomUUID()]);
-      expect(await request()).toMatchObject({ status: "refused", reason: "profile_unavailable" });
+      expect(await request()).toMatchObject({ status: "refused", reason: "sdd:profile_unavailable" });
       const a = (await add("eval-h")).profile_id as string; await enable(a); await select(project, a, true, true);
       const r = await request();
       expect(r).toMatchObject({ status: "queued" });
@@ -96,7 +96,7 @@ describe("a request without a profile uses the project's default (AC-06)", () =>
       expect((await db.query<{ request: { profile: Json } }>(`select request from inference_jobs where id = $1`, [r.job_id])).rows[0].request.profile).toMatchObject({ id: a });
       // S disables the default: requests are refused, never moved to another profile; the approver still sees it, marked disabled
       await rpc("set_profile_enabled", [a, false, null, U.stephen, randomUUID()]);
-      expect(await request()).toMatchObject({ status: "refused", reason: "profile_unavailable" });
+      expect(await request()).toMatchObject({ status: "refused", reason: "sdd:profile_unavailable" });
       expect((await rpc("project_profiles_view", [project, U.stephen])).profiles).toEqual([expect.objectContaining({ id: a, enabled: false, is_default: true })]);
     });
   });

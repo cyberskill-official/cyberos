@@ -26,6 +26,8 @@ const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }
   proposal: { row: ["discovery", "member", "no question is open, a proposal waits"], control: /^Discard this proposal$/ },
   blockers: { row: ["revision", "member", "draft, no contribution declared"], control: /^Declare the contribution$/ },
   admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit this person$/ },   // T-DAY01-09 (DEC-314, Q5)
+  // an override act that waits for its approver's approval lands on its statement (revision v0.26.8, T-GOD02-09)
+  god_act: { row: ["statement", "approver of the act", "the act waits for your approval"], control: /^Approve this statement and run the act$/ },
 };
 const rid = () => randomUUID();
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -42,7 +44,8 @@ async function lands(page: Page, harness: Harness, who: Person, kind: YourTurn, 
   const primary = page.locator("[data-primary-action]:visible");
   await expect(primary).toHaveCount(1);
   await expect(primary).toHaveText(control);
-  expect(structureProblems(await pageStructure(page), true, { trail: !href.startsWith("/admin") }), kind).toEqual([]);
+  // the Organization screen and an override act's statement are no project's screens: they have no trail
+  expect(structureProblems(await pageStructure(page), true, { trail: !href.startsWith("/admin") && !href.startsWith("/god/") }), kind).toEqual([]);
   await harness.shot(page, `lands-${kind.replace(/_/g, "-")}`);
 }
 
@@ -143,5 +146,12 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   await harness.people("waiting");
   try { await lands(page, harness, "approver", "admission", "/admin#admission"); }
   finally { await harness.rpc("admit_user", { p_user: harness.id("waiting"), p_email: PEOPLE.waiting.email, p_actor: s, p_request_id: rid() }).catch(() => undefined); }
+  // the organization owner's own proposed override act waits for the owner's approval; cancelled at the end, so it does not wait later
+  const digest = await harness.rpc<{ subject_sha256: string }>("god_subject_digest", { p_kind: "projects", p_id: project, p_actor: s });
+  const act = await harness.rpc<{ act_id: string }>("propose_god_act", { p_operation: "add_member", p_rule_codes: ["core:not_owner"],
+    p_subject_kind: "projects", p_subject_id: project, p_subject_sha256: digest.subject_sha256, p_args: { p_user: harness.id("waiting") },
+    p_direction_token_sha256: null, p_session_id: null, p_actor: s, p_request_id: rid() });
+  try { await lands(page, harness, "approver", "god_act", `/god/acts/${act.act_id}`); }
+  finally { await harness.rpc("cancel_god_act", { p_act: act.act_id, p_actor: s, p_request_id: rid() }).catch(() => undefined); }
   expect(Object.keys(LANDS).sort()).toEqual(Object.entries(QUEUE_KINDS).filter(([, k]) => k.group === "your turn").map(([kind]) => kind).sort());
 });

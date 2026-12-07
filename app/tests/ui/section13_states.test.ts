@@ -129,7 +129,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const rev = await revisionPage(pkg, r.revision_id);
     expect(rev).toMatch(badge);
     expect(rev).toMatch(/<details[^>]*><summary[^>]*>approved — the review by another member overridden by[\s\S]*?<\/summary><div[^>]*>Rationale: no second member available this week<\/div><div[^>]*><small>Rule C-11, recorded under the GOD role<\/small><\/div><\/details>/);
-    expect(await packagePage(pkg)).toContain("<h2>Rule overrides in this package</h2>\n    <p>1 recorded; never changed; process rules only.</p>".replace("\n    ", ""));
+    expect(await packagePage(pkg)).toContain("<h2>Rule overrides in this package</h2>\n    <p>1 recorded; never changed; gate rules only; override acts are in the override record.</p>".replace("\n    ", ""));
   });
 
   it("§13 superseded scope: 'Out of date' label, history intact, the reconciled resubmission path shown", async () => {

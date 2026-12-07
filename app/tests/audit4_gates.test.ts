@@ -69,7 +69,7 @@ describe("F-043 a C-10 override never stands in for attribution at Gate 1", () =
     const r = await godRev("no attribution");
     const o = await c10(r);
     await expect(rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, randomUUID(), o.override_id]))
-      .rejects.toThrow(/attribution is never overridden/);
+      .rejects.toThrow(/the override control does not set attribution aside/);
     await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
     const a = await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, randomUUID(), o.override_id]);
     expect(a).toMatchObject({ status: "approved", override_rule: "C-10" });

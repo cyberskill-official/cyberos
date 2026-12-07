@@ -30,7 +30,7 @@ describe("Gate 1, two people (AC-TEAM-02)", () => {
     const { pkg } = await t.project(A, [B]);
     expect((await t.one<{ c: string }>(`select team_case($1)->>'case' as c`, [pkg])).c).toBe("two");
     const rev = await t.revision(pkg, A);
-    await expect(t.approve(rev, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: review required — the approver contributed to this subject \(C-11\)$/);
+    await expect(t.approve(rev, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )review required — the approver contributed to this subject \(C-11\)$/);
     const next = await t.revision(pkg, A);
     await t.review(next, B);   // a review of another subject does not count
     await expect(t.approve(rev, A)).rejects.toThrow(/review required/);
@@ -164,7 +164,7 @@ describe("Assessments, proofs and Gate 2, two people (AC-TEAM-02)", () => {
   });
   it("removed after reviewing and assessing: their review and assessment still count; the label names them", async () => {
     const { B, project, sub } = await delivered({ approverContributed: true, submitter: "A" });
-    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: review required — the approver contributed to this delivery \(C-11, U-06 A\)$/);
+    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )review required — the approver contributed to this delivery \(C-11, U-06 A\)$/);
     await t.deliveryReview(sub, B);
     await t.assess(sub, B);
     await t.rpc("remove_member_by_owner", [project, B, U.stephen, rid()]);

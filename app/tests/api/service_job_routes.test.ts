@@ -163,13 +163,15 @@ describe("the route codes are what the database and the gate raise (review round
     expect(gate).toContain(`routeRefusalMessage("job:scheduler_only")`);
     expect(routeRefusalMessage("job:scheduler_only")).toBe(`[job:scheduler_only] ${GOD_ROUTE_CODES["job:scheduler_only"].sentence}`);
   });
-  it("the declared route codes are the codes raised, except inference:identity_unattested, which T-GOD02-05's create_inference_request raises", async () => {
+  it("the declared route codes are the codes raised, inference:identity_unattested by create_inference_request (T-GOD02-05)", async () => {
     const inDb = (await raisedInDb()).map((r) => r.code);
     const inSrc = ROUTES.map((r) => r.src).concat(walk(join(APP, "src")).filter((f) => f.endsWith(".ts") && !f.endsWith(join("domain", "god.ts"))).map((f) => readFileSync(f, "utf8")))
       .flatMap((t) => [...t.matchAll(/routeRefusalMessage\("([a-z]+:[a-z_]+)"\)/g)].map((m) => m[1]));
     const raised = [...new Set([...inDb, ...inSrc])].sort();
-    expect(raised).toEqual((Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).filter((c) => c !== "inference:identity_unattested").sort());
-    expect(raised).not.toContain("inference:identity_unattested");
+    expect(raised).toEqual((Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).sort());
+    const unattested = (await raisedInDb()).filter((r) => r.code === "inference:identity_unattested");
+    expect(unattested.map((r) => r.fn)).toEqual(["create_inference_request"]);
+    for (const r of unattested) expect(`[${r.code}] ${r.text}`).toBe(routeRefusalMessage("inference:identity_unattested"));
   });
 });
 

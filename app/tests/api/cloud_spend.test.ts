@@ -71,7 +71,7 @@ describe("count it if charged (DEC-323; REQ-AI-07)", () => {
       expect(await send(r.body.job_id)).toMatchObject({ status: "failed", reason: "invalid_output" });
       expect(await reservations(r.body.job_id)).toEqual([{ status: "settled", amount_usd: "0.0500" }]);
     }
-    expect(await ask(U.demo, p)).toMatchObject({ status: 402, body: { status: "refused", reason: "cap" } });
+    expect(await ask(U.demo, p)).toMatchObject({ status: 402, body: { status: "refused", reason: "sdd:allowance_cap" } });
     await capRoom(1000); stub.text = GOOD;
   });
 
@@ -127,7 +127,7 @@ describe("count it if charged (DEC-323; REQ-AI-07)", () => {
     await lapse(b.body.job_id);
     await capRoom(0);
     stub.requests.length = 0;
-    expect(await send(b.body.job_id)).toEqual({ status: "refused", job_id: b.body.job_id, reason: "cap" });
+    expect(await send(b.body.job_id)).toEqual({ status: "refused", job_id: b.body.job_id, reason: "sdd:allowance_cap" });
     expect(stub.requests).toEqual([]);   // nothing sent
     expect(await q(`select status, refusal_reason from inference_jobs where id = $1`, [b.body.job_id]).then((x) => x.rows)).toEqual([{ status: "refused", refusal_reason: "cap" }]);
     expect(await reservations(b.body.job_id)).toEqual([{ status: "settled", amount_usd: "0.0500" }]);

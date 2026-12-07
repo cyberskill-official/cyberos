@@ -334,7 +334,7 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     const s = await ready("commit R");
     const before = await version();
     await rpc("record_coverage_unit", [project, "app/src/hand", "generated", "now regenerated", "{}", "eligible", U.stephen, randomUUID()]);
-    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"], coverage_version: before }))).rejects.toThrow(/ERR_STALE: the coverage inventory changed since version/);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"], coverage_version: before }))).rejects.toThrow(/ERR_STALE: \[[^\]]+\] .*(?:Detail: |: )the coverage inventory changed since version/);
     await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"], coverage_version: await version() }))).rejects.toThrow(/generated scope applies/);
     await rpc("record_coverage_unit", [project, "app/src/hand", "transitional", "back to hand-maintained", "{}", "eligible", U.stephen, randomUUID()]);
     // concurrent: the decision and the reclassification take the same lock; either the decision commits first (recorded against the

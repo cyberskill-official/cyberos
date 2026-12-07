@@ -19,7 +19,7 @@ export const gateRules = (kind: string | undefined): readonly string[] =>
 
 export function requireRule(v: unknown): OverrideRule {
   if (typeof v !== "string" || !(OVERRIDE_RULES as readonly string[]).includes(v))
-    throw new DomainError("UNPROCESSABLE", `rule must be one of ${OVERRIDE_RULES.join(", ")} (integrity rules are never overridable, C-32)`);
+    throw new DomainError("UNPROCESSABLE", `rule must be one of ${OVERRIDE_RULES.join(", ")}; an override act sets aside any other rule (REQ-J05-04)`);
   return v as OverrideRule;
 }
 
@@ -61,6 +61,17 @@ export type GodHoldingState = (typeof GOD_HOLDING_STATES)[number];
 /** A GOD act's states (REQ-GOD-11; ADR-016 point 3): `applying` only inside the transaction that runs the act. */
 export const GOD_ACT_STATES = ["proposed", "applying", "applied", "cancelled", "stale"] as const;
 export type GodActState = (typeof GOD_ACT_STATES)[number];
+/** An applied act's use state (DEC-248 clause 4; state audit of T-GOD02-08, M-1), in the order the database's god_act_use_state()
+ *  decides them: none (the act is not applied, or no later request uses its operation); used; lapsed (its use window ended);
+ *  holding_changed (its holder's holding is not the one it was approved under); else unused. use_god_act uses only an unused act. */
+export const GOD_ACT_USE_STATES = ["none", "used", "lapsed", "holding_changed", "unused"] as const;
+export type GodActUseState = (typeof GOD_ACT_USE_STATES)[number];
+/** An act's approval state for one actor (DEC-248 clauses 2 and 4; state audit of T-GOD02-08, M-2, and its review round 1, M-1), in
+ *  the order the database's god_act_approval_state() decides them: not_proposed (the act is not proposed, or it runs unattended);
+ *  not_approver (the actor is not its approver, or is not admitted); token_not_valid (its direction token is not valid); holding_changed
+ *  (its holder's holding is not the holding at the proposal); else waits. Only an act in the state waits can be approved. */
+export const GOD_ACT_APPROVAL_STATES = ["not_proposed", "not_approver", "token_not_valid", "holding_changed", "waits"] as const;
+export type GodActApprovalState = (typeof GOD_ACT_APPROVAL_STATES)[number];
 /** The only changes of an act's state, each made by an act function (ADR-016 point 3; review round 2, N6). */
 export const GOD_ACT_TRANSITIONS = {
   proposed: ["applying", "stale", "cancelled"],
@@ -112,7 +123,47 @@ export const GOD_CODES = {
     { sentence: "The first-owner step is closed once an organization owner exists or has existed, also not by a GOD act.",
       clears: "Nobody: the first owner is set once; the organization owner hands the role over on the Organization screen." },
     { sentence: "A person never becomes an agent or service identity, nor an identity a person, also not by a GOD act.",
-      clears: "Nobody: register a new agent or service identity, or admit the person." }] },
+      clears: "Nobody: register a new agent or service identity, or admit the person." },
+    // who is or becomes S in a status-form refusal, answered as `cause` (DEC-403; T-GOD02-04c; GOD_NOT_OWNER_CAUSES)
+    { sentence: "An owner recovery is not started for the current organization owner's address, also not by a GOD act.",
+      clears: "Nobody: the current owner signs in, or names another address." },
+    { sentence: "The organization owner does not hand the role over to themselves, also not by a GOD act.",
+      clears: "The organization owner names another admitted person." },
+    { sentence: "The organization owner's role goes only to an admitted person, also not by a GOD act.",
+      clears: "The organization owner admits the person first." },
+    { sentence: "This person is already the organization owner, also not by a GOD act.",
+      clears: "Nobody: nothing needs to be done." },
+    { sentence: "Only a signed-in person becomes the organization owner, also not by a GOD act.",
+      clears: "The person signs in with their own account." },
+    { sentence: "Only an address the identity provider verified becomes the organization owner's, also not by a GOD act.",
+      clears: "The person signs in with a verified Google identity for that address." },
+    { sentence: "The organization owner's address must be the sign-in address of the person, also not by a GOD act.",
+      clears: "A GOD act sets the person's address to their sign-in address, then the step is tried again." },
+    { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner, also not by a GOD act.",
+      clears: "The person signs in with an account that has only a Google identity." },
+    // the rows no GOD act changes or deletes (DEC-370, DEC-402; T-GOD02-05; GOD_NOT_OWNER_CAUSES)
+    { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission, also not by a GOD act.",
+      clears: "The organization owner, on the People tab or the Organization screen." },
+    { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted, also not by a GOD act.",
+      clears: "Nobody: the organization owner changes them through the owner's own steps." },
+    { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted, also not by a GOD act.",
+      clears: "Nobody: a handover ends when it is used or lapses." },
+    { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address, also not by a GOD act.",
+      clears: "The organization owner, on the People tab or the Organization screen." },
+    { sentence: "A person's id is never changed, also not by a GOD act.",
+      clears: "Nobody: the id names the person for good." },
+    { sentence: "A person's address changes only to that account's own sign-in address, also not by a GOD act.",
+      clears: "Propose the change with the account's present sign-in address." },
+    { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
+      clears: "The person signs in first; then propose the admission with their sign-in address." },
+    { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
+      clears: "Delete the other dependent records first, or leave the record as it is." },
+    // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
+    { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
+      clears: "Nobody: the person's record stays. End the person's admission instead." },
+    // revision v0.26.8 (T-GOD02-09): the changes of an identity's answerable person are kept as written
+    { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
+      clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." }] },
   standing_statement_missing: { sentence: "A grant of GOD to an agent or service identity needs the standing statement of the risks the organization owner approves with it.",
     clears: "The organization owner approves the standing statement with the grant." },
   statement_not_approved: { sentence: "A GOD act runs only once its approver approves the statement of the risks, naming that statement's fingerprint.",
@@ -144,8 +195,9 @@ export const GOD_CODES = {
   // not-found answer (REQ-GOD-11). grant_god answers identity_retired 422 with its code.
   not_act_party: { sentence: "Only a GOD act's holder, its approver and the organization owner see the act.",
     clears: "The act's holder or its approver, signed in.",
-    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act.",
-      clears: "The act's holder or the person directing it, signed in." }] },
+    // revision v0.26.8: the organization owner also cancels a directed act whose direction token is no longer valid
+    also: [{ sentence: "Only a GOD act's holder and the person directing it cancel the act, and the organization owner a directed act whose direction token is no longer valid.",
+      clears: "The act's holder or the person directing it, signed in; the organization owner once the act's direction token is no longer valid." }] },
   act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
     clears: "The holder proposes the act again." },
   subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
@@ -155,13 +207,32 @@ export const GOD_CODES = {
   statement_not_for_person: { sentence: "A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity.",
     clears: "The organization owner grants it to the person without a standing statement." },
   identity_retired: { sentence: "This agent or service identity is retired: it is not granted GOD, and no direction token is made for it.",
-    clears: "Nobody: a retired identity is never used again; register a new one." },
+    clears: "Nobody: a retired identity is never used again; register a new one.",
+    // revision v0.26.8: set_answerable_person refuses a retired identity
+    also: [{ sentence: "This agent or service identity is retired: no other answerable person is given to it.",
+      clears: "Nobody: a retired identity is never used again; register a new one." }] },
   direction_not_admitted: { sentence: "Only an admitted person makes a direction token.",
     clears: "The organization owner admits the person; an agent or service identity never makes one." },
   not_direction_maker: { sentence: "Only the organization owner, or the person who answers for the identity, makes its direction tokens.",
     clears: "The person who answers for the identity, or the organization owner, signed in." },
   identity_unattended: { sentence: "An agent or service identity that runs unattended takes no direction token: no person directs its sessions.",
     clears: "Nobody: its acts apply at once under its standing statement." },
+  // DEC-422 (T-GOD02-05): propose_god_act and queue_inference refuse a queuing act of a person.
+  // A person makes the AI request in the project as a member, with no act.
+  queue_holder_not_identity: { sentence: "Only an agent or service identity queues an AI job by a GOD act.",
+    clears: "A member of the project makes the AI request in the project, with no act." },
+  // revision v0.26.8 (DEC-414; T-GOD02-09, migration god_state_gaps): the refusals that correct_god_entry, set_answerable_person,
+  // revoke_direction_token and create_direction_token raise themselves, each never set aside (GOD_NEVER_SET_ASIDE). The admission of
+  // the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08, audit M-4; DEC-433). not_token_revoker
+  // is answered not found, so the answer does not disclose the token; the code is in the raise's message only.
+  not_corrector: { sentence: "Only the organization owner records a correction of a GOD record entry.",
+    clears: "The organization owner, signed in, on the override record screen." },
+  not_answerable_changer: { sentence: "Only the organization owner gives an agent or service identity another answerable person.",
+    clears: "The organization owner, signed in, on the Organization screen." },
+  not_token_revoker: { sentence: "Only the direction token's person and the organization owner revoke the token.",
+    clears: "The token's person or the organization owner, signed in." },
+  direction_expiry_too_far: { sentence: "A direction token lasts at most 90 days from when it is made.",
+    clears: "The person making the token names an expiry at most 90 days ahead." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -175,20 +246,89 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
  *  its own proposal, approval or use. A refusal an operation returns through god_run_operation stays the operation's, and
  *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
-export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "god_apply_act",
-  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token"] as const;
+export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
+  "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
+  // revision v0.26.8 (T-GOD02-09)
+  "revoke_direction_token", "correct_god_entry"] as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
  *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
  *  act path's functions (GOD_ACT_PATH_FUNCTIONS) raise themselves, wherever else it is raised. Qualified, so team:not_owner and
  *  module:not_owner, which a GOD act may set aside, are not among them. god_set_aside never answers yes for these (T-GOD02-04a;
  *  migration god_core_guards); and credential_expired, which only the credential lookup raises (identities.ts resolveCredential),
- *  outside the declared operations, so no declared operation answers it (REQ-GOD-05, DEC-403; AC-89). */
+ *  outside the declared operations, so no declared operation answers it (REQ-GOD-05, DEC-403; AC-89); and queue_holder_not_identity,
+ *  which propose_god_act and queue_inference raise (DEC-422). */
 export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only",
   "god:standing_statement_missing", "god:statement_stale", "god:not_god_holder", "god:direction_missing", "god:act_not_usable",
   "god:not_act_party", "god:act_not_proposed", "god:subject_stale", "god:holder_not_admitted", "god:statement_not_for_person",
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
-  "god:credential_expired"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:credential_expired", "god:queue_holder_not_identity",
+  // revision v0.26.8 (T-GOD02-09): the refusals of correct_god_entry, set_answerable_person, revoke_direction_token and
+  // create_direction_token. god:session_only is T-CH01-01's to declare (task row part 8). The admission of the answerable person is
+  // core:answerable_not_admitted, which an act sets aside (T-GOD02-08, audit M-4; DEC-433)
+  "god:not_corrector", "god:not_answerable_changer", "god:not_token_revoker",
+  "god:direction_expiry_too_far"] as const satisfies readonly ReturnType<typeof godCode>[];
+
+/** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
+ *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
+ *  requester's lost membership is only recorded by end_admission. Each has its sentence for the answer. god_never_set_aside()
+ *  declares these and GOD_NEVER_SET_ASIDE once in the database (tests/god_declaration.test.ts). */
+export const GOD_STATUS_NEVER_CODES = {
+  "core:handover_used": "This sign-in handover was already used.",
+  "core:handover_expired": "This sign-in handover expired.",
+  "core:handover_verifier": "The sign-in handover's verifier does not match.",
+  "sdd:pairing_invalid": "This pairing code is not valid: it is unknown, used or expired.",
+  "sdd:pairing_locked": "Too many wrong pairing codes were tried. Wait, then try again.",
+  "sdd:requester_not_member": "The person who made the AI request is no longer an admitted member of the project.",
+} as const;
+export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
+/** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
+ *  its sentence and who clears it. They are also in GOD_CODES.not_owner.also. first_owner's `closed` is the first-owner step's
+ *  cause, declared there. */
+export const GOD_NOT_OWNER_CAUSES = {
+  "current-owner": { sentence: "An owner recovery is not started for the current organization owner's address, also not by a GOD act.",
+    clears: "Nobody: the current owner signs in, or names another address." },
+  "self": { sentence: "The organization owner does not hand the role over to themselves, also not by a GOD act.",
+    clears: "The organization owner names another admitted person." },
+  "not-admitted": { sentence: "The organization owner's role goes only to an admitted person, also not by a GOD act.",
+    clears: "The organization owner admits the person first." },
+  "already-owner": { sentence: "This person is already the organization owner, also not by a GOD act.",
+    clears: "Nobody: nothing needs to be done." },
+  "not-a-person": { sentence: "Only a signed-in person becomes the organization owner, also not by a GOD act.",
+    clears: "The person signs in with their own account." },
+  "unverified": { sentence: "Only an address the identity provider verified becomes the organization owner's, also not by a GOD act.",
+    clears: "The person signs in with a verified Google identity for that address." },
+  "other-email": { sentence: "The organization owner's address must be the sign-in address of the person, also not by a GOD act.",
+    clears: "A GOD act sets the person's address to their sign-in address, then the step is tried again." },
+  "other-identity": { sentence: "Only an account whose identities are all Google, with no password, becomes the organization owner, also not by a GOD act.",
+    clears: "The person signs in with an account that has only a Google identity." },
+  // the rows no GOD act changes or deletes, raised at proposal (revision v0.26.3, DEC-370; DEC-402; T-GOD02-05)
+  "holding-record": { sentence: "A holding, the organization owner's record and the agents and credentials they name change only through a grant, a revocation, a retirement or the end of an admission, also not by a GOD act.",
+    clears: "The organization owner, on the People tab or the Organization screen." },
+  "owner-settings": { sentence: "The installation settings hold the first owner's address and the pending owner recovery, and they are not changed or deleted, also not by a GOD act.",
+    clears: "Nobody: the organization owner changes them through the owner's own steps." },
+  "sign-in-handover": { sentence: "A sign-in handover starts a session as the person it names, and it is not changed or deleted, also not by a GOD act.",
+    clears: "Nobody: a handover ends when it is used or lapses." },
+  "owner-row": { sentence: "The record of the organization owner, of a GOD holder or of an agent or service identity is not changed or deleted, except a person's address to their own sign-in address, also not by a GOD act.",
+    clears: "The organization owner, on the People tab or the Organization screen." },
+  "user-id": { sentence: "A person's id is never changed, also not by a GOD act.",
+    clears: "Nobody: the id names the person for good." },
+  "user-email": { sentence: "A person's address changes only to that account's own sign-in address, also not by a GOD act.",
+    clears: "Propose the change with the account's present sign-in address." },
+  "admission-account": { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
+    clears: "The person signs in first; then propose the admission with their sign-in address." },
+  "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
+    clears: "Delete the other dependent records first, or leave the record as it is." },
+  // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted. REQ-GOD-05 does not name
+  // this refusal yet: a deviation in sdd/records/god02-05-deviations-2026-12-06.md. It is spec debt, together with the debt noted
+  // at GOD_KINDS_NEVER_NAMED.
+  "act-party": { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
+    clears: "Nobody: the person's record stays. End the person's admission instead." },
+  // revision v0.26.8 (T-GOD02-09)
+  "answerable-change": { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
+    clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." },
+} as const satisfies Record<string, { sentence: string; clears: string }>;
+export type GodNotOwnerCause = keyof typeof GOD_NOT_OWNER_CAUSES;
 
 /** The raises declared not a rule (REQ-GOD-05; revision v0.26.5, DEC-385 S1 and S3; T-GOD02-04a), each with its own code: a
  *  record that does not exist, an input of the wrong shape and the internal invariants. One code per kind, qualified by the module
@@ -204,6 +344,23 @@ export const GOD_NOT_A_RULE_CODES = {
   "sdd:record_missing": "The record named does not exist.",
   "sdd:input_shape": "An input is not of the shape the operation takes.",
   "sdd:invariant": "This would break an internal invariant of the records, which no act changes.",
+  // T-GOD02-04c (DEC-403): the facts and configurations that status-form refusals answer
+  "core:owner_email_not_configured": "No first owner's address is configured.",
+  "core:owner_email_misconfigured": "The configured first owner's address differs from the stored one.",
+  "core:user_row_missing": "The account has no user record yet.",
+  "core:never_owned": "This installation has never had an organization owner.",
+  "core:recovery_lapsed": "The pending owner recovery lapsed.",
+  "core:handover_unknown": "The sign-in handover code is unknown.",
+  // review of 29e77c747, M3 and L3: a missing key is a fact, and a missing key-encryption key a configuration. No act sets either
+  // aside: with no key, or no key-encryption key, there is nothing to send.
+  "sdd:key_unavailable": "No usable provider key is saved for this profile.",
+  "core:key_unavailable": "The operator has not configured key encryption in this installation.",
+  // T-GOD02-08 (audit M-4; DEC-433): the answerable person of an identity exists and is a person. A fact, so no act sets it aside; whether the
+  // person is admitted is the rule core:answerable_not_admitted
+  "core:answerable_not_person": "The answerable person named is not a person of this installation.",
+  // security review of the T-GOD02-08 fix round: a run of another project is a fact, as a missing run is. No act sets it aside, so
+  // an act never binds a run of another tenant.
+  "sdd:run_not_of_project": "The run named is not a run manifest of this project.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -218,6 +375,88 @@ export const GOD_UNDO_RECORDED = "What the act lets through stays recorded; this
  *  note, which the statement of the risks shows before approval (REQ-GOD-04): the override rules (override_rules(), the closed list,
  *  as the carried entries name them, AC-88), every team-size refusal (team.ts's sentence) and the module core's refusals
  *  (modules.ts's MODULE_REFUSAL_SENTENCES). T-GOD02-04a adds the route codes and core:maintenance, T-GOD02-04b the core's other refusals (GOD_CORE_CODES); T-GOD02-04c adds a code for every other refusal a guard raises, here. */
+/** The SDD module's rule codes (REQ-GOD-05, REQ-GOD-11; T-GOD02-04c, migration god_sdd_guards), each "This is refused because ..."
+ *  and what the person can do (DEC-385 S3). The database raises `[sdd:<code>] <sentence>`, then `Detail:` and the former words, or
+ *  answers `{status: "refused", reason: "sdd:<code>"}`. A GOD act may set each aside; god_rule_texts() holds them (tested equal). */
+export const GOD_SDD_CODES = {
+  not_approver: "This is refused because only the project's designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver.",
+  not_evidence_reviewer: "This is refused because only the project's evidence reviewer records criterion assessments. Ask the evidence reviewer.",
+  separation_of_duties: "This is refused because one person does not hold two roles that check each other on one subject: approver, evidence reviewer, contributor, submitter or run creator. Ask another member to do it.",
+  not_resolver: "This is refused because only the approver or the member who raised a finding resolves it. Ask one of them.",
+  not_requester: "This is refused because only the person who made an AI request cancels it. Ask that person.",
+  not_uploader: "This is refused because only the member who staged an upload binds it. Ask that member, or stage the file again.",
+  not_device_owner: "This is refused because only the person who paired a workstation acts on it and its confirmations. Ask that person.",
+  not_delivery_owner: "This is refused because only the delivery's creator, the submitters of its versions and the people they declared add a version to it. Start a new delivery instead.",
+  person_not_admitted: "This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person.",
+  person_not_member: "This is refused because the person named must be a current member of the project. Add the person to the project first.",
+  subject_changed: "This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again.",
+  revision_not_ready: "This is refused because the revision is not ready. Mark it ready first.",
+  // review of 29e77c747, M4: create_generation_contract with an empty list of deciding checks
+  deciding_checks_missing: "This is refused because a generation contract names at least one approved deciding check. Name the approved deciding checks.",
+  revision_not_approved: "This is refused because only a revision that passed Gate 1 is used here. Use the approved revision.",
+  revision_decided: "This is refused because the revision is already decided and takes no new contribution. Declare it on a new revision.",
+  revision_superseded: "This is refused because a newer approved revision exists. Work from the current approved revision.",
+  version_superseded: "This is refused because a later version of this delivery exists. Use the latest version.",
+  attribution_missing: "This is refused because no accountable contributor is declared. Declare the contribution first.",
+  criterion_not_in_revision: "This is refused because the criterion named is not in the revision this work implements. Name a criterion of that revision.",
+  task_not_in_revision: "This is refused because the task named is not in the approved revision. Name a task of that revision.",
+  not_of_this_package: "This is refused because the record named belongs to another package. Name a record of this package.",
+  run_not_named: "This is refused because the run cited is not one this delivered version names. Cite a run the version names.",
+  run_output_mismatch: "This is refused because the run produced another output than the delivered version. Name the runs that produced this version.",
+  runs_out_of_scope: "This is refused because runs of the delivered output worked on tasks outside the approved revision and are not acknowledged. Acknowledge each such run.",
+  acknowledgement_not_needed: "This is refused because the runs named need no acknowledgement: only uncounted out-of-scope runs of the delivered output are acknowledged. Leave them out.",
+  generated_scope_missing: "This is refused because a Gate 2 decision states its generated scope. State the changed units and the coverage-inventory version checked.",
+  generated_scope_mismatch: "This is refused because the generated scope stated does not match the coverage inventory. State it as the inventory shows.",
+  coverage_changed: "This is refused because the coverage inventory changed after the version that was checked. Check the generated scope against the current version.",
+  not_accepted: "This is refused because the delivered version has not been accepted at Gate 2. Use an accepted delivered version.",
+  nothing_to_reconcile: "This is refused because the capability has no open overlap to reconcile. Reload the capability's state.",
+  contract_mismatch: "This is refused because the run's proof names another generation contract. Record the run against its own contract.",
+  inputs_undeclared: "This is refused because the run used inputs the generation contract does not declare, or changed them. Use only the declared inputs.",
+  checks_mismatch: "This is refused because the results do not report exactly the approved deciding checks. Report each approved check.",
+  evidence_incomplete: "This is refused because evidence that binds an attachment names its performer and observation time, and the version's output digest. Give them.",
+  attachment_not_bound: "This is refused because the attachment named is not bound to this project. Upload and bind it first.",
+  upload_expired: "This is refused because the upload intent expired. Stage the attachment again.",
+  upload_limit: "This is refused because a member has at most 20 open upload intents in a project. Bind some, or let them expire.",
+  attachment_too_large: "This is refused because an attachment is at most 100 MB. Use a smaller file.",
+  attachment_type: "This is refused because this attachment type is not allowed. Use an allowed type.",
+  object_tombstoned: "This is refused because the stored file was tombstoned in this project. Upload a new file.",
+  device_revoked: "This is refused because the workstation was revoked. Pair it again.",
+  statement_not_affirmed: "This is refused because a workstation confirmation affirms each of its statements. Affirm every statement.",
+  attestation_too_long: "This is refused because a workstation confirmation is valid for at most 30 days. Give an earlier expiry.",
+  assurance_below_required: "This is refused because the result's assurance is below what this job needs. Run the job on a workstation that meets it.",
+  attestation_lapsed: "This is refused because the workstation's confirmation lapsed. Confirm the workstation again.",
+  adapter_not_enabled: "This is refused because this toolkit export is not enabled for the project. Ask the approver to enable it.",
+  adapter_incompatible: "This is refused because the toolkit export is not compatible with the declared configuration. Change the configuration or the version.",
+  adapter_pinned: "This is refused because the project is pinned to another toolkit export version; a version changes only through a migration. Dry-run a migration first.",
+  adapter_config_changed: "This is refused because the toolkit export's configuration changed. Save the configuration again and retry.",
+  adapter_not_configured: "This is refused because this toolkit export was never configured for the project. Configure it first.",
+  dry_run_missing: "This is refused because no successful dry-run is recorded for this migration. Dry-run first.",
+  dry_run_stale: "This is refused because the configuration or the dry-run changed after the dry-run was recorded. Dry-run again.",
+  no_migration: "This is refused because there is no applied migration to roll back. Nothing needs to be done.",
+  projection_invalid: "This is refused because the projection failed validation and nothing was published. Correct the projection and record it again.",
+  work_paused: "This is refused because implementation of this package is paused. Ask the approver to resume it.",
+  handoff_continued: "This is refused because a later handoff already continues from this one. Continue from the latest handoff.",
+  approver_removal: "This is refused because the current approver is not removed. Appoint another approver first.",
+  proposal_decided: "This is refused because the proposal is already applied or discarded. Ask for a new proposal.",
+  question_not_current: "This is refused because this is not the conversation's current question. Answer the current question.",
+  manual_source_only: "This is refused because a person records only manual content here; AI output comes only from the connector. Record it as manual.",
+  finding_state: "This is refused because the finding is already in that state, and a resolution is never changed. Reload the finding.",
+  override_other_subject: "This is refused because the override was recorded on another subject. Record an override on this subject.",
+  override_not_for_gate: "This is refused because the override's rule does not apply to this gate. Use a rule this gate honours.",
+  profile_not_enabled: "This is refused because only a profile the organization owner has enabled is selected. Ask the owner to enable it.",
+  job_ended: "This is refused because the AI job already ended. Nothing needs to be done.",
+  request_in_flight: "This is refused because an AI request for this conversation is already waiting or running. Cancel it, or wait for it to finish.",
+  archive_imported: "This is refused because this archive was already imported into this project. Nothing needs to be done.",
+  provenance_missing: "This is refused because the archive's export is not recorded here. State where the archive came from.",
+  record_immutable: "This is refused because these records are kept as written: an entry is never deleted, and what it records is never changed. Record a new entry instead.",
+  range_ended_once: "This is refused because a range of these records is only ever ended, once, and nothing else of it changes. Start a new range instead.",
+  status_forward_only: "This is refused because a revision's status only moves forward. Create a new revision instead.",
+  ai_paused: "This is refused because AI is paused for this project. Ask the approver to resume it.",
+  profile_unavailable: "This is refused because the AI profile is not enabled or not selected for this project. Choose an enabled profile of the project.",
+  key_invalid: "This is refused because the provider refused the stored key. Save a new key.",
+  allowance_cap: "This is refused because the period's AI allowance would be exceeded. Wait for the next period, or ask the owner for a larger allowance.",
+} as const;
+export type GodSddCode = keyof typeof GOD_SDD_CODES;
 const OVERRIDE_RULE_SENTENCES: Record<OverrideRule, string> = {
   "C-10": "Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved.",
   "C-11": "When the approver contributed to the exact subject of a gate, another project member reviews that exact subject first.",
@@ -262,6 +501,15 @@ export const GOD_CORE_CODES = {
   member_keys_cloud_only: "This is refused because members' own keys are allowed only for a cloud profile. Choose a cloud profile.",
   removal_cause_member_only: "This is refused because the cause removed_by_s is only for a member's key; the organization's key is removed by its owner. Remove it with the cause removed_by_owner.",
   run_starter_not_identity: "This is refused because a run is recorded as started by the scheduler or by an agent or service identity, never by a person. Leave started_by out, or name the agent or service identity that started the run.",
+  // T-GOD02-04c (DEC-398, DEC-403): the core's status-form refusals, answered as `{status: "refused", reason: "core:<code>"}`
+  not_key_owner: "This is refused because only the key's owner removes a member's key, and only the organization owner removes the organization's key. Ask that person.",
+  admission_not_current: "This is refused because the person named is not admitted, so there is no admission to end. Nothing needs to be done.",
+  person_is_approver: "This is refused because the person is a project's current approver. Appoint another approver first.",
+  person_is_evidence_reviewer: "This is refused because the person is a project's evidence reviewer. Designate another evidence reviewer first.",
+  member_keys_not_allowed: "This is refused because members' own keys are not allowed for this profile. Ask the organization owner to allow them.",
+  recovery_replaced: "This is refused because the pending owner recovery is not the one shown. Reload the page.",
+  // revision v0.26.8 (T-GOD02-09): end_admission's status-form refusal of an answerable person (REQ-GOD-02)
+  person_is_answerable: "This is refused because the person answers for an agent or service identity that is not retired. Give the identity another answerable person, or retire it, first.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -308,10 +556,40 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...MODULE_CODES.map((c) => [`module:${c}`, { sentence: MODULE_REFUSAL_SENTENCES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).map((c) => [c, GOD_ROUTE_CODES[c]] as const),
+    ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
   ]));
   return ruleCodes;
 }
 export const isGodRuleCode = (c: unknown): c is string => typeof c === "string" && Object.hasOwn(godRuleCodes(), c);
+/** The sentence of a qualified code the declarations hold: a rule code, a not-a-rule code or a status-form code on the never list
+ *  (errors.ts, the routes). null for any other text, so an undeclared code sets no reason (T-GOD02-04c; audit C-3). */
+export function declaredCodeSentence(c: unknown): string | null {
+  if (typeof c !== "string") return null;
+  if (isGodRuleCode(c)) return godRuleCodes()[c].sentence;
+  if (Object.hasOwn(GOD_NOT_A_RULE_CODES, c)) return GOD_NOT_A_RULE_CODES[c as GodNotARuleCode];
+  if (Object.hasOwn(GOD_STATUS_NEVER_CODES, c)) return GOD_STATUS_NEVER_CODES[c as GodStatusNeverCode];
+  return null;
+}
+/** The answer to a status-form refusal (`{status: "refused", reason, cause?}`), as the raised form is answered (_lib.ts,
+ *  errors.ts): its HTTP error, the qualified code as the reason, and `[code] sentence` as the message. god:not_owner takes its
+ *  cause's sentence. A record that does not exist is NOT_FOUND with no reason (DEC-160); an input of the wrong shape is
+ *  UNPROCESSABLE; another fact is CONFLICT. null for a reason no declaration holds. */
+export function statusRefusalAnswer(reason: unknown, cause?: unknown):
+  { error: "FORBIDDEN" | "NOT_FOUND" | "UNPROCESSABLE" | "CONFLICT"; reason?: string; message: string } | null {
+  if (reason === "god:not_owner") {
+    const c = typeof cause === "string" && Object.hasOwn(GOD_NOT_OWNER_CAUSES, cause) ? GOD_NOT_OWNER_CAUSES[cause as GodNotOwnerCause] : null;
+    const sentence = cause === "closed" ? GOD_CODES.not_owner.also.find((a) => a.sentence.startsWith("The first-owner step"))!.sentence
+      : (c?.sentence ?? GOD_CODES.not_owner.sentence);
+    return { error: "FORBIDDEN", reason: "not_owner", message: `[god:not_owner] ${sentence}` };
+  }
+  const sentence = declaredCodeSentence(reason);
+  if (sentence === null || typeof reason !== "string") return null;
+  if (reason.endsWith(":record_missing")) return { error: "NOT_FOUND", message: "NOT_FOUND" };
+  if (Object.hasOwn(GOD_NOT_A_RULE_CODES, reason)) {
+    return { error: reason.endsWith(":input_shape") ? "UNPROCESSABLE" : "CONFLICT", reason, message: `[${reason}] ${sentence}` };
+  }
+  return { error: "FORBIDDEN", reason, message: `[${reason}] ${sentence}` };
+}
 
 // ---------- The GOD act: its operations and the statement of the risks, declared once (T-GOD02-03; spec SPEC v0.18 §26 REQ-GOD-04,
 // REQ-GOD-05, REQ-GOD-09, REQ-GOD-11, AC-GOD-02 statement and states part, AC-GOD-04; ADR-016 point 3; plan §24 clause 1; migration
@@ -348,8 +626,10 @@ type GodOperation = {
  *  secret function (REQ-KEY-08) (revision v0.26.5, DEC-385 S2; T-GOD02-04a; tests/god_declaration.test.ts finds the calls). grant_god and revoke_god left this
  *  list: only the organization owner grants and revokes GOD, also not by a GOD act. A function whose subject kind depends on an
  *  argument is declared once per kind, its `fixed` argument naming the kind (export_review_bundle, record_independent_review).
- *  `god_delete` is declared with its statement (the dependents and what stays) here; its runner, the function god_delete, comes
- *  with T-GOD02-05, and until then an approved delete is refused as not available, changing nothing. */
+ *  `god_change`, `god_delete` and `god_read` run on a record of any declared kind, named by the act's subject (migration
+ *  god_change_delete, T-GOD02-05). `queue_inference` is the identity's queued inference (ADR-016 point 1a; DEC-367): its digest
+ *  is that of its inputs with the conversation, and its operation_input also names each draft_versions row of the job's material
+ *  with its digest (QUEUE_INFERENCE_MATERIAL_READ), so approval computes them again and the statement names them. */
 export const GOD_OPERATIONS = {
   add_catalog_profile: { fn: "add_catalog_profile", subjectKind: "installation", idArg: null, change: "none",
     effect: "Adds an AI profile to the installation's catalog, with the inputs below, not yet enabled.",
@@ -445,9 +725,15 @@ export const GOD_OPERATIONS = {
   gate2_accept: { fn: "gate2_accept", subjectKind: "submissions", idArg: "p_submission", change: "none",
     effect: "Records the delivery acceptance of the delivered version named as the subject.",
     undo: "A recorded verdict is never changed; it is not undone, and only a later act can add to the record." },
+  god_change: { fn: "god_change", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "change",
+    effect: "Changes the fields given in the inputs of the subject record, and nothing else of it.",
+    undo: "The record changes in place: a later act can change it back; the GOD record keeps the fingerprint of what was there before." },
   god_delete: { fn: "god_delete", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "delete",
     effect: "Deletes the subject record and every record listed below that depends on it.",
     undo: "It cannot be undone in the application: the GOD record keeps only fingerprints, so the content comes back only by restoring a backup made before the act." },
+  god_read: { fn: "god_read", subjectKind: null, idArg: "p_id", kindArg: "p_kind", change: "none",
+    effect: "Reads the subject record and returns it only in the answer to the holder and the approver; nothing of it is kept.",
+    undo: "Nothing changes: the record is only read, and the GOD record keeps only its fingerprint." },
   import_project_archive: { fn: "import_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Imports the archive below into the project named as the subject, mapping the people as given.",
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
@@ -457,6 +743,10 @@ export const GOD_OPERATIONS = {
   propose: { fn: "propose", subjectKind: "conversations", idArg: "p_conversation", change: "none",
     effect: "Stores the content below as a proposal in the clarification conversation named as the subject, never applied by this act.",
     undo: "It is not undone by this act: the proposal is discarded, as a new record; this one stays." },
+  queue_inference: { fn: "queue_inference", subjectKind: "conversations", idArg: "p_conversation", change: "none",
+    effect: "Queues an AI job for this agent. The job is for the clarification conversation named as the subject. It runs on the AI profile named in the inputs. For a local job, the agent's own workstation connector receives the content of the draft versions listed below when it claims the job. For a job on a cloud profile, the server sends that content to the profile's provider. The project stores the result of the job as a proposal that names this agent. This act does not apply the proposal. The job lives ten minutes from the application of the act, as each job does.",
+    undo: "It is not undone by this act: the job is cancelled before it runs, as a new record; this one stays.",
+    reads: {p_profile: "profiles"} },
   raise_finding: { fn: "raise_finding", subjectKind: "submissions", idArg: "p_submission", change: "none",
     effect: "Raises the finding below against the delivered version named as the subject.",
     undo: "It is not undone by this act: the finding is resolved, as a new record; this one stays." },
@@ -571,6 +861,12 @@ export const GOD_OPERATIONS = {
   set_ai_pause: { fn: "set_ai_pause", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Pauses or resumes, as given, AI work in the project named as the subject.",
     undo: "It is not undone by this act: it is paused or resumed again, as a new record; this one stays." },
+  // T-GOD02-08 (audit M-4; DEC-433): a declared operation, so that an act of the organization owner can set aside
+  // core:answerable_not_admitted. Not reachable yet: god_kind_named() does not name service_identities (no id column)
+  set_answerable_person: { fn: "set_answerable_person", subjectKind: "service_identities", idArg: "p_identity", change: "change",
+    effect: "Gives the agent identity named as the subject the answerable person named in the inputs.",
+    undo: "The record changes in place. The organization owner gives the identity another answerable person as a new change. The change record and the GOD record keep what was there before.",
+    reads: {p_person: "users"} },
   set_assumption_status: { fn: "set_assumption_status", subjectKind: "assumptions", idArg: "p_assumption", change: "change",
     effect: "Sets the status below on the assumption named as the subject.",
     undo: "The record changes in place: the status is set again; the GOD record keeps the fingerprint of what was there before." },
@@ -606,6 +902,9 @@ export const GOD_OPERATIONS = {
     undo: "It cannot be undone in the application: the record it adds is never changed or deleted, and stays." },
 } as const satisfies Record<string, GodOperation>;
 export type GodOperationName = keyof typeof GOD_OPERATIONS;
+/** The read each draft_versions row of a queuing act's material adds to its operation_input (god_operation_input with the subject,
+ *  migration god_change_delete): its argument name and its kind, so the statement's "What it depends on" names each row. */
+export const QUEUE_INFERENCE_MATERIAL_READ = { arg: "material", kind: "draft_versions" } as const;
 export const isGodOperation = (o: unknown): o is GodOperationName => typeof o === "string" && Object.hasOwn(GOD_OPERATIONS, o);
 
 /** The statement of the risks (REQ-GOD-04): its five parts, in this order, each under its heading, and its fixed sentences. */
@@ -623,9 +922,11 @@ export const GOD_STATEMENT_TEXT = {
   dependents: "Also deleted, each named with its fingerprint:",
   stays: "What stays: copies already outside the database stay as they are, the backups made before, the mirror of stored files and the exports made before.",
   journalStays: "The chained copy of this decision in the decision journal stays.",
+  keptFiles: "Kept, because another record still names it, each file with the records that keep it:",
+  queueUnattested: "The job needs an attested workstation, and no attestation covers an agent: no connector claims it, so it waits unclaimed and expires.",
   approverPerson: "The holder approves it, in their own session.",
   approverDirected: "The person directing this agent's session approves it, in their own signed-in session.",
-  approverUnattended: "No person directs this session: the organization owner approves it through the standing statement approved at the grant, and it applies at once.",
+  approverUnattended: "No person directs this session: the person who granted this agent the override right approves it through the standing statement approved at the grant, and it applies at once.",
 } as const;
 /** Each record kind the statement may name (its fourth part's "Records:" line), in plain words (REQ-GOD-04; review round 6, L4):
  *  every kind a GOD act may name as its subject (a table of schema public with a uuid id) and every kind god_dependents may list
@@ -711,6 +1012,7 @@ export const GOD_RECORD_KIND_NAMES = {
   separation_settings: "separation settings",
   service_credentials: "agent credentials",
   service_identities: "agent identities",
+  service_identity_answerable_changes: "changes of an agent's answerable person",
   shell_handovers: "sign-in handovers",
   submission_declarations: "delivered version declarations",
   submission_reviews: "delivered version reviews",
@@ -729,15 +1031,56 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
   with: "With: ",
 } as const;
 
-/** The record kinds no GOD act changes or deletes (review round 1, M2): the holdings, the owner's record and the people, agents and
- *  credentials they name change only through a grant, a revocation, a retirement or the end of an admission; a change or delete
- *  proposed on one is refused `[god:not_owner]`, its sentence followed by GOD_OWNER_RECORDS_TEXT. Interim and fail-closed, pending
- *  an analyst decision between REQ-GOD-05 (every declared-code refusal may be set aside) and REQ-GOD-01 (only S grants and revokes
- *  GOD). Equal to the database's god_owner_record_kinds() (tests/god_acts.test.ts). */
-export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "users", "service_identities", "service_credentials"] as const;
-export const GOD_OWNER_RECORDS_TEXT = "Holdings and owner records change only through a grant, a revocation, a retirement or the end of an admission.";
+/** The record kinds no GOD act names as its subject, so no GOD change, GOD delete or statement names them (migration 0148; state
+ *  audit of T-GOD02-08, L-4): the GOD record, the acts and the direction tokens. Equal to the list in the database's god_kind_named()
+ *  (tests/god_declaration.test.ts). REQ-GOD-05's list of excepted kinds does not name god_acts or god_direction_tokens: spec debt for
+ *  the next revision. */
+export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_tokens"] as const;
+/** The record kinds no GOD act changes or deletes (review round 1, M2, narrowed by DEC-402): the holdings, the owner's record and
+ *  the credentials. A change or delete proposed on one is refused `[god:not_owner]` with the cause `holding-record`. Equal to the
+ *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
+ *  refused with the cause `owner-row` (GOD_NOT_OWNER_CAUSES). */
+export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_credentials"] as const;
+/** The record kinds `god_change` and `god_delete` also never touch (revision v0.26.3, DEC-370): the agents, the installation
+ *  settings and the sign-in handovers. Equal to the database's god_change_refused_kinds(). */
+export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers",
+  "service_identity_answerable_changes"] as const;   // revision v0.26.8: cause answerable-change
+/** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
+ *  service_credential_state() decides them: retired (its identity is retired); ended (rotated out); expired; else usable. Only a
+ *  usable credential signs in (resolve_service_credential). Each with its plain words for the Organization screen. */
+export const SERVICE_CREDENTIAL_STATES = {
+  retired: "not usable: the identity is retired",
+  ended: "ended",
+  expired: "expired: rotate it to give the agent a new one",
+  usable: "usable",
+} as const;
+export type ServiceCredentialState = keyof typeof SERVICE_CREDENTIAL_STATES;
+export const isServiceCredentialState = (s: unknown): s is ServiceCredentialState => typeof s === "string" && Object.hasOwn(SERVICE_CREDENTIAL_STATES, s);
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
+/** A direction token's states (REQ-GOD-09; revision v0.26.8, DEC-414), in the order the database's direction_token_state() decides
+ *  them: revoked; expired (its expiry counted as at most DIRECTION_TOKEN_MAX_DAYS after it was made); not_directable (its person is
+ *  no longer admitted, or is neither the identity's answerable person nor the organization owner, or the identity is retired: audit
+ *  L-5, T-GOD02-08; DEC-434); else valid. Each with its plain
+ *  words for the screens. Only a valid token lets an act be proposed or approved. */
+export const DIRECTION_TOKEN_STATES = {
+  revoked: "revoked",
+  expired: "expired",
+  not_directable: "no longer valid: its person may no longer direct the agent",
+  valid: "valid",
+} as const;
+export type DirectionTokenState = keyof typeof DIRECTION_TOKEN_STATES;
+export const isDirectionTokenState = (s: unknown): s is DirectionTokenState => typeof s === "string" && Object.hasOwn(DIRECTION_TOKEN_STATES, s);
+/** The one GOD code whose refusal carries the token's state in its fixed detail (propose_god_act, approve_god_act): errors.ts reads
+ *  the state only for this code (review of 7977ca3a9, L-1). */
+export const carriesTokenState = (code: string): boolean => code === "direction_missing";
+/** The longest a direction token lasts, from when it is made (revision v0.26.8): the database's direction_token_expiry(). */
+export const DIRECTION_TOKEN_MAX_DAYS = 90;
+/** The columns a correction of a GOD record entry may carry (REQ-GOD-06; revision v0.26.8): the database's correct_god_entry takes
+ *  only these. A correction cannot clear a column. */
+export const GOD_CORRECTION_FIELDS = ["holder_id", "holder_kind", "granter_id", "operation", "rule_codes", "subject_kind", "subject_id",
+  "subject_sha256", "before_sha256"] as const;
+export type GodCorrectionField = (typeof GOD_CORRECTION_FIELDS)[number];
 
 /** The subject of an operation that creates a record in no other record (create_project, the installation's settings): the kind
  *  `installation`, the one kind in GOD_RECORD_KIND_NAMES that names no table, with this fixed id (revision v0.26.5, DEC-385 S2).
@@ -792,15 +1135,15 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
-  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "create_direction_token"],
+  act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token", "revoke_direction_token"],
   grant: ["grant_god", "revoke_god"],
-  owner: ["hand_over_org_admin"],
+  owner: ["hand_over_org_admin", "correct_god_entry"],
   read: ["adapter_config", "attestation_listing", "bootstrap_load_view", "bootstrap_provenance_of", "canonical_sha256", "capability_view",
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
     "is_current_evidence_reviewer", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
-    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_projects", "my_provider_keys_view",
+    "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
     "project_profiles_view", "project_projection_sources", "project_team_case", "project_team_statement", "project_view",

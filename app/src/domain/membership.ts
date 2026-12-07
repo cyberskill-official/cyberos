@@ -28,10 +28,18 @@ export const admitUser = (db: SupabaseClient, a: { userId: string; email: string
 // First owner without SQL (REQ-DIST-07, AC-DIST-08; ADR-009 Decision 4; migration 0094): called by the sign-in callback as the
 // service role. Admits the configured email's first verified sign-in as S while the installation has none, recording the decision;
 // every other call is refused with a reason and records nothing.
+// A refusal answers its code as `reason` (T-GOD02-04c, DEC-403): who may become S is a cause of god:not_owner, named in `cause`;
+// a missing configuration or user row is a fact, declared not a rule. firstOwnerRefusal reads the screen's key from them.
 export type FirstOwnerRefusal = "closed" | "not-configured" | "misconfigured" | "not-a-person" | "unverified" | "other-identity" | "other-email" | "no-user-row";
 export type FirstOwnerResult =
   | { status: "admitted"; user_id: string; decision_id: string; method: "first-owner"; decided_at: string }
-  | { status: "refused"; reason: FirstOwnerRefusal };
+  | { status: "refused"; reason: "god:not_owner"; cause: "closed" | "not-a-person" | "unverified" | "other-identity" | "other-email" }
+  | { status: "refused"; reason: "core:owner_email_not_configured" | "core:owner_email_misconfigured" | "core:user_row_missing" };
+const FIRST_OWNER_FACTS = { "core:owner_email_not_configured": "not-configured", "core:owner_email_misconfigured": "misconfigured",
+  "core:user_row_missing": "no-user-row" } as const satisfies Record<string, FirstOwnerRefusal>;
+/** The screen's key of a first-owner refusal (Shell.tsx FIRST_OWNER_REFUSALS): the cause of god:not_owner, else the fact's key. */
+export const firstOwnerRefusal = (r: Extract<FirstOwnerResult, { status: "refused" }>): FirstOwnerRefusal =>
+  r.reason === "god:not_owner" ? r.cause : FIRST_OWNER_FACTS[r.reason];
 /** `configuredEmail` is the installation configuration's FIRST_OWNER_EMAIL (config/installation.ts), or null when it is not set. */
 export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: string; configuredEmail: string | null }) =>
   call<FirstOwnerResult>(db, "first_owner", { p_actor: a.userId, p_request_id: a.requestId, p_configured_email: a.configuredEmail });
@@ -54,16 +62,18 @@ export type OwnerRecoveryView = { pending: false }
   | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
 /** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
 export const OWNER_RECOVERY_CANCEL_REFUSALS = {
-  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here
-  none: "No owner recovery is pending",
-  lapsed: "The owner recovery has already lapsed; nothing is pending",
-  replaced: "The operator replaced that owner recovery with a new one, which is still pending; check the one shown now and cancel it if you did not expect it",
+  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here. Nothing pending
+  // and a lapsed recovery are facts; a replaced one is a rule a GOD act may set aside (T-GOD02-04c, DEC-403)
+  "core:record_missing": "No owner recovery is pending",
+  "core:recovery_lapsed": "The owner recovery has already lapsed; nothing is pending",
+  "core:recovery_replaced": "The operator replaced that owner recovery with a new one, which is still pending; check the one shown now and cancel it if you did not expect it",
 } as const;
 export type OwnerRecoveryCancelRefusal = keyof typeof OWNER_RECOVERY_CANCEL_REFUSALS;
 export type OwnerRecoveryCancelResult =
   | { status: "cancelled"; method: "owner-recovery-cancelled"; decision_id: string; decided_at: string }
   | { status: "refused"; reason: OwnerRecoveryCancelRefusal };
-/** Cancels the pending owner recovery the screen showed, named by its decision id: another one pending is refused as `replaced`. */
+/** Cancels the pending owner recovery the screen showed, named by its decision id: another one pending is refused as
+ *  `core:recovery_replaced`. */
 export const cancelOwnerRecovery = (db: SupabaseClient, a: { actorId: string; decisionId: string; requestId: string }) =>
   call<OwnerRecoveryCancelResult>(db, "cancel_owner_recovery", { p_actor: a.actorId, p_decision_id: a.decisionId, p_request_id: a.requestId });
 /** The sign-in callback's recovered sign-in: `nothing` for every sign-in a pending owner recovery does not name, whatever the reason. */
@@ -77,7 +87,8 @@ export const recoverOwner = (db: SupabaseClient, a: { userId: string; requestId:
 // owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`
 // and changes nothing; the sentence for each is here, the screen and the route read it.
 export const HANDOVER_REFUSALS = {
-  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3), so it is no reason here
+  // anyone but S is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3). Each refusal below is a cause of
+  // god:not_owner too (who becomes S; T-GOD02-04c, DEC-403): the answer's reason is god:not_owner and its cause is the key here
   self: "You already hold the organization owner role; choose another person",
   "not-admitted": "That person is not admitted; admit them first",
   "not-a-person": "That account is not a person who signs in (an AI or service identity cannot hold the role)",
@@ -89,7 +100,7 @@ export const HANDOVER_REFUSALS = {
 export type HandoverRefusal = keyof typeof HANDOVER_REFUSALS;
 export type HandoverResult =
   | { status: "moved"; method: "handover"; from_user_id: string; to_user_id: string; decision_id: string; decided_at: string }
-  | { status: "refused"; reason: HandoverRefusal };
+  | { status: "refused"; reason: "god:not_owner"; cause: HandoverRefusal };
 export const handOverOrgAdmin = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
   call<HandoverResult>(db, "hand_over_org_admin", { p_to: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
 
@@ -124,17 +135,20 @@ export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, a
 // refused, and removes their AI keys. A refusal names its state in `reason` and changes nothing; the sentence for each is here.
 export const ADMISSION_END_REFUSALS = {
   "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
-  "not-admitted": "That person is not admitted; nothing to end",
+  // each refusal below is a rule a GOD act may set aside (T-GOD02-04c, DEC-398)
+  "core:admission_not_current": "That person is not admitted; nothing to end",
   // the organization owner's own admission is raised god:not_owner, never set aside (T-GOD02-04a review round 1, H3): no reason here
-  approver: "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
-  "evidence-reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
+  "core:person_is_approver": "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
+  "core:person_is_evidence_reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
+  // revision v0.26.8 (REQ-GOD-02): a core act clears it, so SDD's state does not change the remedy
+  "core:person_is_answerable": "That person answers for an agent or service identity that is not retired; give the identity another answerable person, or retire it, first",
 } as const;
 export type AdmissionEndRefusal = keyof typeof ADMISSION_END_REFUSALS;
 /** The refusals cleared by an act of SDD's (appointing an approver, designating an evidence reviewer), refused while SDD is off
  *  (review round 3, L-D), each with that act as its remedy. */
 export const ADMISSION_END_SDD_ACTS: Partial<Record<AdmissionEndRefusal, string>> = {
-  approver: "appoint a replacement",
-  "evidence-reviewer": "designate a replacement",
+  "core:person_is_approver": "appoint a replacement",
+  "core:person_is_evidence_reviewer": "designate a replacement",
 };
 /** A refusal's sentence, one sentence with one remedy (review round 4, L-1). `sddState` is SDD's state as the server answered it for
  *  this request (module_state; null when it could not be read). Unless SDD is on (the declared fallback, shownState: a state not

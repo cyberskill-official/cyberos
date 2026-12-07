@@ -3,7 +3,8 @@
 // never appear, including via direct requests; using the view changes nothing.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { asRole, open, seed, U, type Db } from "./db";
+import { createHash } from "node:crypto";
+import { asRole, open, seed, U, withRollback, type Db } from "./db";
 
 let db: Db; let project: string; let other: string;
 const rpc = async (fn: string, args: unknown[]) => {
@@ -124,5 +125,46 @@ describe("a discarded proposal drops out of the resume view (AC-58)", () => {
     await rpc("discard_proposal", [p[0].id, U.demo, randomUUID()]);
     expect(kinds(await view(U.demo), project)).not.toContain("proposal");
     expect((await db.query<{ status: string }>(`select status from proposals where id = $1`, [p[0].id])).rows[0].status).toBe("discarded");
+  });
+});
+
+// T-GOD02-09 (revision v0.26.8, DEC-414; REQ-GOD-09, REQ-J01-06): while SDD is on, each GOD act that waits for the person's approval
+// is an item of no project: a directed act for the person directing it, only while its direction token is valid, and a person
+// holder's own proposed act for that holder. An unattended act never waits; nobody else sees the item; while SDD is off, none.
+describe("a GOD act that waits for the person's approval is in their resume view (T-GOD02-09)", () => {
+  const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+  const acts = async (actor: string) => ((await view(actor)).god_acts as Array<{ kind: string; href: string; subject: string; package: null }>);
+  it("a directed act while its token is valid, for its person only; a person holder's own act; none while SDD is off", async () => {
+    await withRollback(db, async () => {
+      // the probe operation of tests/god_agent_acts.test.ts, declared in this transaction only
+      await db.exec(`
+        alter function god_operations() rename to god_operations_declared;
+        create function god_operations() returns table (name text, fn text, subject_kind text, id_arg text, kind_arg text, change text, effect text, undo text)
+        language sql stable set search_path = public as $f$
+          select * from god_operations_declared()
+          union all values ('probe', 'god_probe', 'users', 'p_user', null::text, 'none', 'Probes the dispatcher.', 'Nothing to undo.')
+        $f$;
+        create function god_probe(p_user uuid, p_note text, p_actor uuid, p_request_id uuid) returns jsonb
+        language sql as $f$ select jsonb_build_object('status', 'probed') $f$;`);
+      const agent = (await rpc("register_service_identity", ["Resume agent", U.demo, false, new Date(Date.now() + 864e5).toISOString(), sha(randomUUID()), U.stephen, randomUUID()])).identity_id;
+      await rpc("grant_god", [agent, "Standing statement: the agent sets rules aside only as its person approves.", U.stephen, randomUUID()]);
+      const t = `cyos_dir_${randomUUID()}`;
+      const token = (await rpc("create_direction_token", [agent, "resume-1", new Date(Date.now() + 3_600_000).toISOString(), sha(t), U.demo, randomUUID()])).token_id;
+      const subj = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;
+      const act = (await rpc("propose_god_act", ["probe", JSON.stringify(["C-26"]), "users", U.outsider, subj, JSON.stringify({ p_note: "n" }), sha(t), "resume-1", agent, randomUUID()])).act_id;
+      expect(await acts(U.demo)).toEqual([expect.objectContaining({ kind: "god_act", href: `/god/acts/${act}`, subject: expect.stringMatching(/^probe on /), package: null })]);
+      for (const who of [U.stephen, U.outsider, agent]) expect(await acts(who), who).toEqual([]);
+      // a person holder's own proposed act waits for that holder's approval
+      await rpc("grant_god", [U.outsider, U.stephen, randomUUID()]);
+      const own = (await rpc("propose_god_act", ["probe", JSON.stringify(["C-26"]), "users", U.outsider, subj, JSON.stringify({ p_note: "m" }), null, null, U.outsider, randomUUID()])).act_id;
+      expect((await acts(U.outsider)).map((a) => a.href)).toEqual([`/god/acts/${own}`]);
+      // while SDD is off, no item
+      await rpc("set_module_state", ["sdd", "off", U.stephen, randomUUID()]);
+      expect(await acts(U.demo)).toEqual([]);
+      await rpc("set_module_state", ["sdd", "on", U.stephen, randomUUID()]);
+      // a revoked token: the act no longer waits for anyone
+      await rpc("revoke_direction_token", [token, U.demo, randomUUID()]);
+      expect(await acts(U.demo)).toEqual([]);
+    });
   });
 });

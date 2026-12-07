@@ -64,6 +64,14 @@ export const retireIdentity = (db: SupabaseClient, a: { identityId: string; acto
   call<{ status: "retired" | "unchanged"; identity_id: string; god_revoked?: boolean }>(db, "retire_service_identity",
     { p_identity: a.identityId, p_actor: a.actorId, p_request_id: a.requestId });
 
+/** The organization owner gives an identity that is not retired another admitted answerable person (REQ-GOD-02; revision v0.26.8,
+ *  DEC-414). The database updates the identity and keeps one change record in the same transaction; the same person answers
+ *  `unchanged`. Its refusals carry god: codes no GOD act sets aside. */
+export const setAnswerablePerson = (db: SupabaseClient, a: { identityId: string; personId: string; actorId: string; requestId: string }) =>
+  call<{ status: "changed"; identity_id: string; from_user_id: string; to_user_id: string; change_id: string }
+    | { status: "unchanged"; identity_id: string; answerable_user_id: string }>(db, "set_answerable_person",
+    { p_identity: a.identityId, p_person: a.personId, p_actor: a.actorId, p_request_id: a.requestId });
+
 /** The identity a presented credential names, or why it is refused: unknown (401, no reason), or expired, ended or of a retired
  *  identity (401 `[god:credential_expired]`). Looked up by digest, then compared in constant time. */
 export async function resolveCredential(db: SupabaseClient, credential: string): Promise<string> {

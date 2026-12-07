@@ -49,6 +49,7 @@ describe("POST /api/v1/proposals/:id/discard (AC-58)", () => {
     as(U.demo);
     const applied = await propose(1); expect((await apply(applied)).status).toBe(200);
     const a = await discard(applied); expect(a.status).toBe(422); expect(JSON.stringify(a.body)).toMatch(/proposal already applied/);
+    expect(a.body).toMatchObject({ error: "UNPROCESSABLE", reason: "sdd:proposal_decided" });   // the state as a code (audit DB1-8)
     const once = await propose(2); expect((await discard(once)).status).toBe(200);
     const b = await discard(once); expect(b.status).toBe(422); expect(JSON.stringify(b.body)).toMatch(/proposal already discarded/);
     const open = await propose(2);

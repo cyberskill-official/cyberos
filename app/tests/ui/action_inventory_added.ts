@@ -14,4 +14,7 @@ export const ADDED_SINCE = [
   "POST /api/v1/admin/identities", "POST /api/v1/admin/identities/:param/credentials", "POST /api/v1/admin/identities/:param/retirement",   // T-GOD02-02 (REQ-GOD-02)
   "POST /api/v1/god/acts/:param/approval", "POST /api/v1/god/acts/:param/cancellation",   // T-GOD02-03 (REQ-GOD-04)
   "GET /api/v1/god/record/export",   // T-GOD02-06 (REQ-GOD-07 and REQ-GOD-08, the GOD record export on /god)
+  "POST /api/v1/admin/identities/:param/answerable",   // T-GOD02-09 (REQ-GOD-02, another answerable person; revision v0.26.8)
+  "POST /api/v1/god/direction-tokens/:param/revocation",   // T-GOD02-09 (REQ-GOD-09, the token's person or S revokes a token)
+  "POST /api/v1/god/record/corrections",   // T-GOD02-09 (REQ-GOD-06, S corrects a GOD record entry by a new entry)
 ];

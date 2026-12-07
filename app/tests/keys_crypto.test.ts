@@ -40,16 +40,16 @@ describe("sealing a key (ADR-010 point 2)", () => {
 
 describe("the key-encryption keys are optional server-only configuration (REQ-KEY-07)", () => {
   const b64 = (b: Buffer) => b.toString("base64");
-  it("without CURRENT there are none: a save and a removal by S and a send answer key_unavailable, and no key function runs (sm2 C-8)", async () => {
+  it("without CURRENT there are none: a save and a removal by S and a send answer core:key_unavailable (decryptForSend: key_unavailable), and no key function runs (sm2 C-8)", async () => {
     expect(providerKeyEncryptionKeys({})).toBeNull();
     expect(providerKeyEncryptionKeys({ PROVIDER_KEY_ENCRYPTION_KEY_V1: b64(KEK1) })).toBeNull();
     // the save reads the actor's admission and S first (authority before availability); nothing else is called
     const rpc = vi.fn(async (fn: string) => ({ data: fn === "is_org_admin", error: null }));
     const db = { rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { admitted_at: "2026-01-01T00:00:00Z" }, error: null }) }) }) }) } as never;
     expect(await saveKey(db, { profileId: randomUUID(), ownerKind: "organization", key: KEY, actorId: randomUUID(), requestId: randomUUID() }, null))
-      .toEqual({ status: "refused", reason: "key_unavailable" });
+      .toEqual({ status: "refused", reason: "core:key_unavailable" });
     expect(await removeKey(db, { profileId: randomUUID(), ownerKind: "organization", ownerUser: null, cause: "removed_by_owner", actorId: randomUUID(), requestId: randomUUID() }, null))
-      .toEqual({ status: "refused", reason: "key_unavailable" });
+      .toEqual({ status: "refused", reason: "core:key_unavailable" });
     expect(await decryptForSend(db, randomUUID(), null)).toEqual({ ok: false, code: "key_unavailable" });
     expect(rpc.mock.calls.map((c) => c[0])).toEqual(["is_org_admin", "is_org_admin"]);   // the authority reads only
   });

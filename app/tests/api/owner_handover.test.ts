@@ -85,7 +85,8 @@ describe("AC-64 the handover route", () => {
       expect(r.status, what).toBe(status);
       // anyone but S: god:not_owner, raised, never set aside (DEC-370 B1, B3; T-GOD02-04a review round 1, H3)
       const message = status === 403 ? `[god:not_owner] ${HANDOVER_NOT_OWNER}` : HANDOVER_REFUSALS[reason as keyof typeof HANDOVER_REFUSALS];
-      expect(r.body, what).toEqual({ error: status === 403 ? "FORBIDDEN" : "UNPROCESSABLE", reason, message });
+      // each other refusal is a cause of god:not_owner: who becomes S (T-GOD02-04c, DEC-403)
+      expect(r.body, what).toEqual(status === 403 ? { error: "FORBIDDEN", reason, message } : { error: "UNPROCESSABLE", reason: "god:not_owner", cause: reason, message });
     }
     as(null); expect((await post({ userId: heir, requestId: rid() })).status).toBe(401);
     as(U.stephen); expect((await post({ userId: "nope", requestId: rid() })).status).toBe(422);

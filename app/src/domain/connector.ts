@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { CREDENTIAL_PREFIX } from "./identities";
+import { GOD_STATUS_NEVER_CODES } from "./god";
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);
@@ -32,19 +33,23 @@ export async function deviceTokenValid(db: SupabaseClient, tokenHash: string): P
 }
 export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<{ status: "issued"; code: string; expires_in_seconds: number }>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
 /** A refused exchange (wrong, used or expired code; or, past the ceiling of 0065, a wrong code answered as locked) is returned by the database so
- *  the failure is recorded; it is 403 here, as before. */
+ *  the failure is recorded; it is 403 here, as before. Its code is sdd:pairing_invalid or sdd:pairing_locked, on the never list
+ *  (T-GOD02-04c, DEC-403), and leads the message, so the answer carries it as the reason. */
 export async function pairDevice(db: SupabaseClient, code: string, name: string, tokenHash: string) {
   const r = await call<{ status: "paired"; device_id: string; user_id: string } | { status: "refused"; reason: string; retry_after_seconds?: number }>(
     db, "pair_device", { p_code: code, p_device_name: name, p_token_hash: tokenHash });
   if (r.status !== "paired") {
-    throw new DomainError("FORBIDDEN", r.reason === "locked" ? `too many wrong pairing codes recently; retry in ${r.retry_after_seconds ?? 600} s (a valid code is never refused for this)` : "invalid or expired pairing code");
+    throw new DomainError("FORBIDDEN", r.reason === "sdd:pairing_locked"
+      ? `[sdd:pairing_locked] ${GOD_STATUS_NEVER_CODES["sdd:pairing_locked"]} Detail: retry in ${r.retry_after_seconds ?? 600} s (a valid code is never refused for this)`
+      : `[sdd:pairing_invalid] ${GOD_STATUS_NEVER_CODES["sdd:pairing_invalid"]}`);
   }
   return r;
 }
 export const revokeDevice = (db: SupabaseClient, deviceId: string, actorId: string, requestId: string) => call<{ status: "revoked" }>(db, "revoke_device", { p_device: deviceId, p_actor: actorId, p_request_id: requestId });
-/** A device's claim carries the material; an identity's carries `material_sha256` and no material (the material is read at its
- *  claim by using the queuing act once, T-GOD02-05; until then a job carries none). */
-export const claim = (db: SupabaseClient, who: Claimant) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown; material_sha256?: string | null }>(db, "connector_claim", claimantArgs(who));
+/** A device's claim carries the material; an identity's carries the material's exact JSON text as `material_text` with its
+ *  `material_sha256`, read at the claim by using the queuing act once (ADR-016 point 1a, DEC-368; T-GOD02-05). An identity's job
+ *  whose act cannot be used, whose material changed or that no act queued ends `invalid_request`, and the claim answers `none`. */
+export const claim = (db: SupabaseClient, who: Claimant) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown; material_sha256?: string | null; material_text?: string }>(db, "connector_claim", claimantArgs(who));
 /** Renew, result and fail name the claim they belong to (0030): a result computed under an earlier claim is stale (412). */
 export const renew = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string) => call<{ status: "renewed" }>(db, "connector_renew", { ...claimantArgs(who), p_job: jobId, p_claim: claimId });
 export const result = (db: SupabaseClient, who: Claimant, jobId: string, claimId: string, body: Record<string, unknown>, requestId: string) => call<{ status: "stored"; proposal_id: string; stale_draft: boolean; applied: false }>(db, "connector_result", { ...claimantArgs(who), p_job: jobId, p_claim: claimId, p_result: body, p_request_id: requestId });

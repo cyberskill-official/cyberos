@@ -83,7 +83,7 @@ describe("the source and the cap (REQ-KEY-01, REQ-KEY-05; AC-KEY-02)", () => {
     const p = await cloud(); await allow(p);
     await save(p, ORG, U.stephen, "organization");
     await capRoom(0);
-    expect(await ask(MEMBER2, p)).toMatchObject({ status: 402, body: { status: "refused", reason: "cap" } });   // org key, the cap spent
+    expect(await ask(MEMBER2, p)).toMatchObject({ status: 402, body: { status: "refused", reason: "sdd:allowance_cap" } });   // org key, the cap spent
     await capRoom(0.05);
     const r = await ask(MEMBER2, p);
     expect(r.body).toMatchObject({ status: "queued", key_source: "organization", request: { cost_reservation_usd: 0.05 } });
@@ -92,12 +92,12 @@ describe("the source and the cap (REQ-KEY-01, REQ-KEY-05; AC-KEY-02)", () => {
     expect(await sendNow(r.body.job_id)).toMatchObject({ status: "stored" });
     expect(sentKeys()).toEqual([ORG]);
     expect(await job(r.body.job_id)).toMatchObject({ key_source: "organization", key_owner: null, reported_usage: null });
-    expect(await ask(MEMBER2, p)).toMatchObject({ status: 402, body: { status: "refused", reason: "cap" } });   // the estimate used the room
+    expect(await ask(MEMBER2, p)).toMatchObject({ status: 402, body: { status: "refused", reason: "sdd:allowance_cap" } });   // the estimate used the room
     await capRoom(1000);
   });
   it("neither key: refused key_unavailable at creation, and manual work continues (the draft saves)", async () => {
     const p = await cloud();
-    expect(await ask(U.demo, p)).toMatchObject({ status: 423, body: { status: "refused", reason: "key_unavailable" } });
+    expect(await ask(U.demo, p)).toMatchObject({ status: 423, body: { status: "refused", reason: "sdd:key_unavailable" } });
     const v = (await q<{ current_version: number }>(`select current_version from drafts where id = $1`, [draft])).rows[0].current_version;
     expect((await rpc("save_draft", [state.project, draft, v, JSON.stringify({ title: "Draft", intent: "edited by hand", answered_questions: [] }), U.demo, randomUUID()])).status).toBeTruthy();
   });
@@ -107,7 +107,7 @@ describe("isolation (REQ-KEY-01, REQ-KEY-06; AC-KEY-04)", () => {
   it("member B never uses member A's key: B has none and the organization has none, so B is refused; with the organization's, B uses that", async () => {
     const p = await cloud(); await allow(p);
     await save(p, DEMO, U.demo, "member");
-    expect(await ask(MEMBER2, p)).toMatchObject({ body: { status: "refused", reason: "key_unavailable" } });
+    expect(await ask(MEMBER2, p)).toMatchObject({ body: { status: "refused", reason: "sdd:key_unavailable" } });
     await save(p, ORG, U.stephen, "organization");
     const r = await ask(MEMBER2, p);
     stub.scenario = "success"; stub.requests.length = 0;
@@ -123,10 +123,10 @@ describe("isolation (REQ-KEY-01, REQ-KEY-06; AC-KEY-04)", () => {
     expect(sentKeys()).toEqual([ORG]);
     expect(JSON.parse(stub.requests[0].body).model).toBe("claude-model-for-tests");
     await q(`update profiles set enabled = false where id = $1`, [p]);
-    expect(await ask(U.demo, p)).toMatchObject({ body: { status: "refused", reason: "profile_unavailable" } });
+    expect(await ask(U.demo, p)).toMatchObject({ body: { status: "refused", reason: "sdd:profile_unavailable" } });
     const unselected = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, adapter, endpoint, paid, est_cost_usd) values ($1, 'cloud:anthropic', 'cloud', 'm', true, 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`, [`u-${randomUUID()}`])).rows[0].id;
     await save(unselected, ORG, U.stephen, "organization");
-    expect(await ask(U.demo, unselected)).toMatchObject({ body: { status: "refused", reason: "profile_unavailable" } });
+    expect(await ask(U.demo, unselected)).toMatchObject({ body: { status: "refused", reason: "sdd:profile_unavailable" } });
   });
 });
 
@@ -140,7 +140,7 @@ describe("the provider's refusal and no reroute (REQ-KEY-06; AC-74)", () => {
     expect(sentKeys()).toEqual([DEMO]);   // once, with the member's key: the organization's is never tried (DEC-300)
     expect((await q(`select owner_kind, state from provider_keys where profile_id = $1 order by owner_kind`, [p])).rows)
       .toEqual([{ owner_kind: "member", state: "invalid" }, { owner_kind: "organization", state: "saved" }]);
-    expect(await ask(U.demo, p)).toMatchObject({ body: { status: "refused", reason: "key_invalid" } });
+    expect(await ask(U.demo, p)).toMatchObject({ body: { status: "refused", reason: "sdd:key_invalid" } });
     await save(p, DEMO, U.demo, "member");   // replaced: usable again
     expect((await ask(U.demo, p)).body).toMatchObject({ status: "queued", key_source: "member" });
   });
@@ -169,7 +169,7 @@ describe("audit finding inference/cloud-org-key-request-unpaid-bypasses-cap (DEC
     await capRoom(0.1);   // room for two of the three estimates
     const answers = [await ask(MEMBER2, p), await ask(MEMBER2, p), await ask(MEMBER2, p)];
     expect(answers.map((r) => r.body.status)).toEqual(["queued", "queued", "refused"]);
-    expect(answers[2]).toMatchObject({ status: 402, body: { reason: "cap" } });
+    expect(answers[2]).toMatchObject({ status: 402, body: { reason: "sdd:allowance_cap" } });
     for (const r of answers.slice(0, 2)) expect(await reservations(r.body.job_id)).toEqual([{ status: "reserved", amount_usd: "0.0500" }]);
     expect(await job(answers[2].body.job_id)).toMatchObject({ status: "refused", refusal_reason: "cap", key_source: null });
     await capRoom(1000);

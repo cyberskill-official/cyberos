@@ -1,9 +1,11 @@
 import { frameData, loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
+import { when } from "@/ui/ItemList";
 import { offScreen } from "@/ui/ModuleOff";
 import type { GodActView } from "@/domain/godActs";
-import { ACT_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
+import { ACT_APPROVAL_STATE_TEXT, ACT_STATE_TEXT, ACT_USE_STATE_TEXT, isActState, isNameLine, nameSegments, shownLines, statementSections, valueSegments, type StatementSection } from "../../statement";
 import { StatementActions } from "./StatementActions";
+import { tokenStateText } from "@/ui/DirectionTokens";
 export const dynamic = "force-dynamic";
 
 // The statement of the risks of one GOD act (T-GOD02-03; spec SPEC v0.18 REQ-GOD-04, REQ-GOD-11, §13 "Statement of the risks";
@@ -28,11 +30,19 @@ export default async function GodActPage({ params }: { params: Promise<{ actId: 
       <h1>Statement of the risks</h1>
       <p data-purpose>An override act sets aside the rules named below. Read what it changes, whether it can be undone, who it affects and what the override record keeps; nothing changes until its approver approves this statement.</p>
       <p data-act-state={a.state}><strong>{isActState(a.state) ? ACT_STATE_TEXT[a.state] : `State: ${a.state}`}</strong></p>
+      {/* The server gives the approval state of a proposed act for this reader (review round 1, M-1). */}
+      {ACT_APPROVAL_STATE_TEXT[a.approval_state] && <p data-act-approval-state={a.approval_state}>{ACT_APPROVAL_STATE_TEXT[a.approval_state]}</p>}
+      {/* The server gives the use state of an applied act that a later request uses (state audit of T-GOD02-08, M-1). */}
+      {ACT_USE_STATE_TEXT[a.use_state] && <p data-act-use-state={a.use_state}>{ACT_USE_STATE_TEXT[a.use_state]}{a.used_at ? ` (${when(a.used_at)})` : ""}</p>}
       <Panel title="Who acts">
         <ul>
           {/* each name in the same bounded span as the statement's, so a name cannot pass as the fallback or the agent wording (review round 12, L4) */}
           <li>Holder: <Name text={a.holder} />{a.holder_kind === "service" ? ", an agent" : ""}</li>
-          <li>Approver: {a.approver === null ? "the organization owner, through the standing statement" : <Name text={a.approver} />}</li>
+          {/* an unattended act's approver of record is the person who granted the right (revision v0.26.8, REQ-GOD-09) */}
+          <li>Approver: {a.approver === null ? "the person who granted this agent the override right, through the standing statement" : <Name text={a.approver} />}</li>
+          {/* a directed act's direction token, by its state from the server: only a valid token lets the act be approved (revision v0.26.8) */}
+          {a.direction_token_state !== null && <li data-direction-token-state={a.direction_token_state}>Direction token: {tokenStateText(a.direction_token_state)}
+            {a.direction_token_state !== "valid" && a.state === "proposed" ? ". The act cannot be approved; it can be cancelled." : ""}</li>}
           {a.entry_seq !== null && <li>Override record entry: {a.entry_seq}</li>}
         </ul>
         {headLines.shown.map((l, i) => <p key={i}><Line title={null} text={l} /></p>)}

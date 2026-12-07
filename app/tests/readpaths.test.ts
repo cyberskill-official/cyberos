@@ -24,7 +24,7 @@ describe("AC-02 attachment access is re-checked per retrieval", () => {
     expect(await access(SHA, project, U.demo)).toMatchObject({ allowed: true, storage_path: `evidence/${project}/${SHA}`, expires_in_seconds: 60 });
   });
   it("a non-member is refused and the refusal is logged", async () => {
-    expect(await access(SHA, project, U.outsider)).toEqual({ allowed: false, reason: "forbidden" });
+    expect(await access(SHA, project, U.outsider)).toEqual({ allowed: false, reason: "C-06-membership" });
     const log = await db.query<{ allowed: boolean; reason: string }>(`select allowed, reason from object_access_log where actor_id = $1`, [U.outsider]);
     expect(log.rows).toEqual([{ allowed: false, reason: "not a current member" }]);   // committed despite denial
   });
@@ -36,13 +36,13 @@ describe("AC-02 attachment access is re-checked per retrieval", () => {
     await rpc("add_member", [project, U.demo, U.stephen, randomUUID()]);   // restore for later tests
   });
   it("an object bound to another project is not reachable through this one; tombstoned bindings are gone", async () => {
-    expect(await access("b".repeat(64), project, U.stephen)).toEqual({ allowed: false, reason: "not_found" });
+    expect(await access("b".repeat(64), project, U.stephen)).toEqual({ allowed: false, reason: "sdd:record_missing" });
     const gone = "e".repeat(64);   // its own object: a tombstone is never reversed (0051, 0056)
     await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 1, 'text/plain', $2, $3)`, [gone, `evidence/${project}/${gone}`, U.stephen]);
     await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [gone, project, U.stephen]);
     expect((await access(gone, project, U.stephen)).allowed).toBe(true);
     await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1`, [gone]);
-    expect((await access(gone, project, U.stephen)).reason).toBe("not_found");
+    expect((await access(gone, project, U.stephen)).reason).toBe("sdd:record_missing");
   });
 });
 

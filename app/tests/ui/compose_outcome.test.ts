@@ -13,7 +13,7 @@ import { refusal } from "@/ui/refusal";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const kept = " Your text is still here.";
 
-const captured = { status: "refused", reason: "profile_unavailable", job_id: "j", request: {}, request_sha256: "a".repeat(64),
+const captured = { status: "refused", reason: "sdd:profile_unavailable", job_id: "j", request: {}, request_sha256: "a".repeat(64),
   allowance: { cap_usd: "0", reset_period: "month", period: "2026-10", reserved_usd: "0", settled_usd: "0" } };
 
 describe("composing an AI request never renders an error body as a result (audit4-F056)", () => {

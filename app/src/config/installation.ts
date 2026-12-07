@@ -103,7 +103,7 @@ export function installationConfig(env: Env = process.env): InstallationConfig {
 // Provider key-encryption keys (T-KEYS01-01; ADR-010 point 2; REQ-KEY-08). Optional, server-only: PROVIDER_KEY_ENCRYPTION_KEY_V<n>
 // holds 32 random bytes in base64 for each version still in use, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=<n> names the one new saves
 // use. Never NEXT_PUBLIC_, never in the database. Without CURRENT the application serves as before and every key action answers
-// key_unavailable (app/src/domain/keys.ts). A malformed value is refused by its name only, never echoed.
+// core:key_unavailable (app/src/domain/keys.ts). A malformed value is refused by its name only, never echoed.
 export const PROVIDER_KEK_CURRENT = "PROVIDER_KEY_ENCRYPTION_KEY_CURRENT";
 export const PROVIDER_KEK_VERSION = /^PROVIDER_KEY_ENCRYPTION_KEY_V([1-9][0-9]{0,3})$/;
 export const providerKekName = (version: number) => `PROVIDER_KEY_ENCRYPTION_KEY_V${version}`;

@@ -140,7 +140,7 @@ describe("integrity and completeness refusals (nothing written)", () => {
     }
     for (const at of ["2026-02-30T10:00:00Z", "2026-10-01T25:00:00Z", "2026-10-01T10:00:00+99:00"]) {
       const a = archiveOf(e); a.history[0].at = at;
-      await refuses(a, /ERR_UNPROCESSABLE: a history event's time is not a real time/);
+      await refuses(a, /ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )a history event's time is not a real time/);
     }
   });
   it("a record file that is missing and not declared missing refuses", async () => {
@@ -267,11 +267,21 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       god_subject_sha256: "the subject row's digest",
       god_statement: "the subject row for the act's statement",
       god_run_operation: "the operation's function, by name",
-      // as god_dependents: walks every foreign key to the subject from the catalog and lists each row's kind, key and digest
-      god_dependents: "the subject's dependents, kind, key and digest",
+      // god_delete_files (0157). god_dependents calls it. It follows each foreign key to the subject in the catalog. For each dependent
+      // row it gives the kind, the key and the digest. It also gives the files that a delete removes. It decides no permission.
+      god_delete_files: "the subject's dependents (kind, key and digest) and the files a delete removes",
       // the project an act's subject is in (0149): reads only the subject row's project_id, to show the entry to that project's
       // members; it never reads a claim's content nor decides a permission
       god_subject_project: "the subject row's project_id",
+      // a check of a record that is no operation's subject (0156; review of 8530b79eb, M1): reads the checked row by its declared
+      // table name, only to compare its id, request id and foreign keys with the applying act's subject; it decides nothing alone
+      god_set_aside_record: "the checked row, compared with the act's subject",
+      // T-GOD02-05: the act's subject, named by its kind, inside the applying act only (each checks its act first): the fields a
+      // change names, a delete of the subject and of the rows its statement lists, and the subject row a read answers to the approver
+      god_change: "the subject row's named fields, inside its act",
+      god_delete: "the subject row, inside its act",
+      god_delete_row: "a row the delete's statement lists",
+      god_subject_row: "the subject row for god_read, inside its act",
     };
     const dynamic = (await db.query<{ proname: string }>(`select distinct p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.prosrc ~* '\\mexecute\\M' and p.prosrc ~ '%I' order by 1`)).rows.map((r) => r.proname);
@@ -348,7 +358,7 @@ describe("PR #363 review: no relabelled identities, one spelling per id, archive
     a.manifest.records.push({ ...r0, id: upper, path: `records/${r0.type}s/${upper}.json` });
     a.files[`records/${r0.type}s/${upper}.json`] = a.files[r0.path];
     const before = await footprint();
-    await expect(importArchive(db, { archive: a, origin: "by hand" })).rejects.toThrow(/ERR_UNPROCESSABLE: a manifest record is not/);
+    await expect(importArchive(db, { archive: a, origin: "by hand" })).rejects.toThrow(/ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )a manifest record is not/);
     expect(await footprint()).toEqual(before);
   });
 

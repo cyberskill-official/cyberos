@@ -3,12 +3,13 @@
 // it anyway). The runtime call is bounded by the request timeout and the job expiry. The result is posted with one idempotency
 // key per job, so a retry after a dropped connection can never create a second proposal. A refused job (tool output, invalid
 // request or output, refused endpoint, runtime error) is reported with its reason and nothing is proposed.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { runtimeUrl } from "./endpoint.ts";
 import { adapterFor } from "./adapters.ts";
 import { assess, probeExposure, tierRank, type Attestation, type ExposureProbe } from "./assurance.ts";
 import { JobRefused, isObj, postJson, validateRequest, type ChatOutcome, type Material, type RuntimeConfig } from "./runtime.ts";
 import { DeviceRefused, LeaseLost, ServerError, type Claimed, type ServerClient } from "./server.ts";
+import { refusalWords, resultRefusal } from "./refusal.ts";
 
 export type JobOutcome =
   | { kind: "stored"; jobId: string; proposalId: string; staleDraft: boolean }
@@ -44,6 +45,22 @@ function materialOf(raw: unknown): { material: Material; warnings: string[] } {
   const ctx = Array.isArray(m.selected_context) ? m.selected_context : [];
   const warnings = ctx.filter((c) => c.content == null).map((c) => `selected ${c.ref_type} ${c.ref_id} was not available to the connector and was not sent`);
   return { material: { source_draft: m.source_draft ?? null, selected_context: ctx.filter((c) => c.content != null) }, warnings };
+}
+
+/** The material of a claimed job. A device's claim carries the material as JSON. An agent identity's claim carries the exact JSON
+ *  text of the material and the SHA-256 of the UTF-8 bytes of that text. The worker reads the text only when its digest is the
+ *  digest that the claim names. Else the worker refuses the job invalid_request, and nothing is proposed. A digest with no text
+ *  gets the same refusal (T-GOD02-05; ADR-016 point 1a). */
+export function claimMaterial(job: Pick<Claimed, "material" | "material_text" | "material_sha256">): unknown {
+  if (job.material_text === undefined) {
+    if (typeof job.material_sha256 === "string") throw new JobRefused("invalid_request", "the claim names a material digest and carries no material text");
+    return job.material;
+  }
+  if (typeof job.material_text !== "string" || typeof job.material_sha256 !== "string"
+      || createHash("sha256").update(job.material_text, "utf8").digest("hex") !== job.material_sha256) {
+    throw new JobRefused("invalid_request", "the material text does not match its digest");
+  }
+  try { return JSON.parse(job.material_text); } catch { throw new JobRefused("invalid_request", "the material text is not JSON"); }
 }
 
 export type ExecuteInput = { request: unknown; material: unknown; assurance?: unknown };
@@ -86,16 +103,6 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   return outcome;
 }
 
-/** The failure reason for a 422 that is connector_result's own refusal of the output (0033 raise messages, without their
- *  ERR_UNPROCESSABLE prefix) or check_result_assurance's refusal of its observed assurance (0031, 0034: no assurance, an unknown
- *  tier, a tier below the job's, T0, a lapsed attestation; REC-AUDIT-005 db-discovery-ai-2#6), or null for any other 422. */
-export function resultRefusal(message: string): "invalid_output" | "tool_call_output" | "assurance_unmet" | null {
-  if (message.startsWith("tool-call outputs are rejected")) return "tool_call_output";
-  if (/^(invalid_output: |unknown result field |proposal must be an object$|result must be an object$)/.test(message)) return "invalid_output";
-  if (/^(result carries no observed assurance$|unknown or reserved assurance tier$|assurance |attestation lapsed )/.test(message)) return "assurance_unmet";
-  return null;
-}
-
 /** A refusal of a call about one held job (renew, result, fail) ends that job, not the device: 412 (the lease or the job lapsed)
  *  and 401/403 alike, since connector_held_job refuses a membership that ended with 403 (REC-AUDIT-005 db-discovery-ai-3#4). The
  *  next claim decides whether the device itself is still accepted. */
@@ -112,11 +119,14 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const renewer = setInterval(() => {
     withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = e ?? new Error("lease lost"); lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
+  // the job's material, held in memory for this job only: never written to disk, dropped at its result, failure or lost lease
+  const held: { material: unknown } = { material: null };
   try {
     let outcome;
     try {
       const budgetMs = Math.max(1, Math.min(Number((job.request as { timeout_seconds?: number })?.timeout_seconds) || 600, job.expires_in_seconds)) * 1000;
-      outcome = await execute({ request: job.request, material: job.material, assurance: job.assurance },
+      held.material = claimMaterial(job);
+      outcome = await execute({ request: job.request, material: held.material, assurance: job.assurance },
         { fetchFn: d.fetchFn, runtime: d.runtime, runtimeToken: d.runtimeToken, probe: d.probe, signal: AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]) });
     } catch (e) {
       if (leaseLost) return ended(job.job_id, leaseLost);
@@ -143,7 +153,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       // errors.ts maps it to INTERNAL; another 422 is not one of these refusals): the lease lapses and the job is claimed again.
       const reason = e instanceof ServerError && e.status === 422 ? resultRefusal(e.serverMessage) : null;
       if (!reason) throw e;
-      const detail = (e as ServerError).serverMessage;
+      const detail = refusalWords((e as ServerError).serverMessage);   // the former words: the stored detail is as before 0156
       log(`job ${job.job_id} result refused by the server: ${reason} — ${detail}`);
       try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
       catch (f) { if (endsJob(f)) return ended(job.job_id, f); throw f; }
@@ -151,6 +161,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     }
   } finally {
     clearInterval(renewer);
+    held.material = null; delete job.material; delete job.material_text;
   }
 }
 

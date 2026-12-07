@@ -58,7 +58,7 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
       // the save answers the core code (0147, review round 1, M3): not admitted first, else not S; the removal keeps not_owner
       expect(await orgKey(p, { key: MKEY, requestId: randomUUID() })).toMatchObject({ status: 403,
         body: { status: "refused", error: "FORBIDDEN", reason: who === U.pending ? "core:not_admitted" : "core:not_owner" } });
-      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { status: "refused", reason: who === U.pending ? "core:not_admitted" : "not_owner" } });
+      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { status: "refused", reason: who === U.pending ? "core:not_admitted" : "core:not_key_owner" } });
       expect(await counts()).toEqual(before);
     });
   it("no session is 401; a key in the address is refused before anything is read; a malformed key is refused without echoing it", async () => {
@@ -73,19 +73,19 @@ describe("the organization's key: S only (REQ-KEY-04, AC-74)", () => {
     expect(JSON.stringify(bad.body)).not.toContain("short key");
     expect(await n(`provider_keys where profile_id = $1`, [p])).toBe(0);
   });
-  it("without a key-encryption key S's save and removal answer key_unavailable (503) and store nothing; the rest serves", async () => {
+  it("without a key-encryption key S's save and removal answer core:key_unavailable (503) and store nothing; the rest serves", async () => {
     as(U.stephen); const p = await cloud();
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {
       const before = await counts();
-      expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });
-      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });   // REQ-KEY-07 (review round 3, M-3)
+      expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 503, body: { status: "refused", reason: "core:key_unavailable" } });
+      expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 503, body: { status: "refused", reason: "core:key_unavailable" } });   // REQ-KEY-07 (review round 3, M-3)
       expect(await counts()).toEqual(before);
       // authority before availability (sm2 C-8): a member gets core:not_owner and a person not admitted core:not_admitted, never 503
       as(U.demo); expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 403, body: { reason: "core:not_owner" } });
       as(U.pending); expect(await orgKey(p, { key: KEY, requestId: randomUUID() })).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
-      // the removal too: authority first, then key_unavailable
-      as(U.demo); expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { reason: "not_owner" } });
+      // the removal too: authority first, then core:key_unavailable
+      as(U.demo); expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { reason: "core:not_key_owner" } });
       as(U.pending); expect(await orgKey(p, { requestId: randomUUID() }, "DELETE")).toMatchObject({ status: 403, body: { reason: "core:not_admitted" } });
       as(U.stephen);
       expect((await memberKeys(p, { allowed: true, statementSha256: await statementSha(), requestId: randomUUID() })).status).toBe(200);
@@ -132,7 +132,7 @@ describe("member keys: S allows and withdraws them per profile (REQ-KEY-02, AC-K
     expect(await n(`provider_keys where profile_id = $1`, [other])).toBe(2);
     expect(await n(`provider_key_events where profile_id = $1 and event = 'removed' and cause = 'withdrawn' and actor_id = $2 and request_id = $3`, [p, U.stephen, rq])).toBe(2);
     expect(await q(`select method from installation_decisions where profile_id = $1 order by decided_at desc limit 1`, [p])).toEqual([{ method: "member-keys-withdrawn" }]);
-    expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: U.demo, requestId: randomUUID() })).toEqual({ status: "refused", reason: "member_keys_not_allowed" });
+    expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: U.demo, requestId: randomUUID() })).toEqual({ status: "refused", reason: "core:member_keys_not_allowed" });
   });
   it("a local profile takes no member keys (422)", async () => {
     as(U.stephen);

@@ -1,5 +1,5 @@
 // T-UX01-04 (plan §6 row 66; REQ-J01-06, AC-66; migration 0112): every item of the home view carries its subject, package and
-// detail as separate values beside its unchanged kind, label, href and time, so the screen composes the sentence (each of the 17
+// detail as separate values beside its unchanged kind, label, href and time, so the screen composes the sentence (each of the 18
 // kinds of src/ui/steps.ts QUEUE_KINDS seeded and read here; F-UX-01); a current member
 // sees under in_progress each package whose external work is allowed and whose current approved revision has no delivery yet, and
 // no longer once a delivery on that revision exists or while the package is paused; a non-member sees nothing of the project;
@@ -109,8 +109,18 @@ describe("separate values on every item (AC-66)", () => {
     expect(await one(U.stephen, "paused", "Paused values")).toMatchObject({ subject: "Paused values", detail: null });
     expect(await one(U.demo, "conflict", null)).toMatchObject({ subject: "Conflict values", detail: null });
     expect(await one(U.demo, "proposal", null)).toMatchObject({ subject: "Values draft", detail: "proposed" });
+    // the organization owner's own proposed override act (revision v0.26.8, T-GOD02-09): an item of no project, beside the projects
+    const outsider = "00000000-0000-4000-8000-000000000006";
+    await db.exec(`insert into users (id, email, admitted_at) values ('${outsider}', 'outsider.synthetic@example.test', now())`);
+    const sha = (await rpc("god_subject_digest", ["projects", project, U.stephen])).subject_sha256 as string;
+    const act = (await rpc("propose_god_act", ["add_member", JSON.stringify(["core:not_owner"]), "projects", project, sha,
+      JSON.stringify({ p_user: outsider }), null, null, U.stephen, rid()])).act_id as string;
+    const acts = (await view(U.stephen) as View & { god_acts: Item[] }).god_acts;
+    expect(acts).toHaveLength(1);
+    expect(acts[0]).toMatchObject({ kind: "god_act", href: `/god/acts/${act}`, subject: expect.stringMatching(/^add member on /), package: null, detail: null });
+    expect((await view(U.demo) as View & { god_acts: Item[] }).god_acts).toEqual([]);
     // every kind of src/ui/steps.ts QUEUE_KINDS is now seeded here, deliver below
-    const seen = new Set([...(await here(U.stephen))!.waiting, ...(await here(U.demo))!.waiting, ...(await here(R))!.waiting].map((w) => w.kind));
+    const seen = new Set([...(await here(U.stephen))!.waiting, ...(await here(U.demo))!.waiting, ...(await here(R))!.waiting, ...acts].map((w) => w.kind));
     expect([...seen, "admission", "deliver"].sort()).toEqual(Object.keys(QUEUE_KINDS).sort());
   });
 });

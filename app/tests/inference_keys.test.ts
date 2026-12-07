@@ -10,6 +10,9 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { boot, serverMock, state } from "./api/_harness";
 import { U } from "./db";
+import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
+/** The code a refusal answers for a stored reason (T-GOD02-04c, DEC-403); the stored refusal_reason keeps its value. */
+const code = (r: string) => INFERENCE_REFUSAL_CODES[r as keyof typeof INFERENCE_REFUSAL_CODES];
 
 vi.mock("@/db/server", () => serverMock());
 const { transitionClient } = await import("@/db/server");
@@ -69,7 +72,7 @@ describe("REQ-KEY-06 at the send: a queued request is ended, never claimed, and 
     await change({ p, u, k });
     const read = vi.fn(async () => ({ ok: true as const, key: "never" }));
     const out = await sendCloudJob(db(), r.job_id, { resolveKey: read });
-    expect(out).toEqual({ status: "refused", job_id: r.job_id, reason });
+    expect(out).toEqual({ status: "refused", job_id: r.job_id, reason: code(reason) });
     expect(read).not.toHaveBeenCalled();
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: reason, key_source: "member", key_owner: u, key_id: k, device_id: null });
     expect(await reservation(r.job_id)).toBeUndefined();   // a member key reserved nothing; an organization one is released (below)
@@ -79,7 +82,7 @@ describe("REQ-KEY-06 at the send: a queued request is ended, never claimed, and 
     const r = await request(u, p);
     expect(await reservation(r.job_id)).toBe("reserved");
     await rpc("remove_provider_key", [p, "organization", null, "removed_by_owner", U.stephen, randomUUID()]);
-    expect(await claim(r.job_id)).toEqual({ status: "refused", job_id: r.job_id, reason: "key_unavailable" });
+    expect(await claim(r.job_id)).toEqual({ status: "refused", job_id: r.job_id, reason: "sdd:key_unavailable" });
     expect(await reservation(r.job_id)).toBe("released");
   });
 });
@@ -91,7 +94,7 @@ describe("REQ-KEY-06 at the result: a handed-out request is ended refused and st
     const c = await claim(r.job_id);
     expect(c).toMatchObject({ status: "claimed", key: { source: "member", key_id: k } });
     await change({ p, u, k });
-    expect(await rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify(good), randomUUID()])).toMatchObject({ status: "refused", reason, proposed: false });
+    expect(await rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify(good), randomUUID()])).toMatchObject({ status: "refused", reason: code(reason), proposed: false });
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: reason, result_proposal_id: null });
   });
   it("unchanged, the result is stored and a member key's reported usage kept for reporting", async () => {
@@ -133,7 +136,7 @@ describe("REQ-KEY-06 at a failure: cloud_fail reads the same recheck as cloud_re
     const p = await cloud(); const u = await person(); const k = await key(p, u);
     const r = await request(u, p); const c = await claim(r.job_id);
     await rpc("remove_provider_key", [p, "member", u, "removed_by_owner", u, randomUUID()]);
-    expect(await fail(r.job_id, c.claim_id, "key_invalid", 401)).toMatchObject({ status: "refused", reason: "key_unavailable" });
+    expect(await fail(r.job_id, c.claim_id, "key_invalid", 401)).toMatchObject({ status: "refused", reason: "sdd:key_unavailable" });
     expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", failure: null });
     expect((await q(`select 1 from provider_key_events where event = 'marked_invalid' and profile_id = $1`, [p])).rows).toEqual([]);
     void k;
@@ -142,13 +145,13 @@ describe("REQ-KEY-06 at a failure: cloud_fail reads the same recheck as cloud_re
     const p = await cloud(); const u = await person(); await key(p, u);
     const r = await request(u, p); const c = await claim(r.job_id);
     await q(`update memberships set effective_to = now() where user_id = $1 and effective_to is null`, [u]);
-    expect(await fail(r.job_id, c.claim_id, "provider_unavailable", 500)).toMatchObject({ status: "refused", reason: "requester_not_member" });
+    expect(await fail(r.job_id, c.claim_id, "provider_unavailable", 500)).toMatchObject({ status: "refused", reason: "sdd:requester_not_member" });
   });
   it("a row marked invalid between the claim and the decryption ends the job refused key_invalid, not failed", async () => {
     const p = await cloud(); const u = await person(); const k = await key(p, u);
     const r = await request(u, p); const c = await claim(r.job_id);
     await q(`update provider_keys set state = 'invalid' where id = $1`, [k]);
-    expect(await fail(r.job_id, c.claim_id, "key_invalid", null)).toMatchObject({ status: "refused", reason: "key_invalid" });
+    expect(await fail(r.job_id, c.claim_id, "key_invalid", null)).toMatchObject({ status: "refused", reason: "sdd:key_invalid" });
   });
   it("nothing changed: a 401 fails the job key_invalid and marks the chosen row, once, with no actor", async () => {
     const p = await cloud(); const u = await person(); const k = await key(p, u);

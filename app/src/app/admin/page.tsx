@@ -11,7 +11,9 @@ import type { RecoveryImport as Imported } from "@/domain/recovery";
 import { admissionEnds, type OwnerRecoveryView } from "@/domain/membership";
 import { admissionCount } from "@/ui/steps";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
+import { DirectionTokenList } from "@/ui/DirectionTokens";
+import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
+import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
 import { when } from "@/ui/ItemList";
@@ -19,6 +21,9 @@ import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
 import { TERMS } from "@/ui/terms";
 export const dynamic = "force-dynamic";
+
+/** A credential's state in plain words, as the server decides it (service_credential_state; state audit of T-GOD02-08, L-6). */
+const credentialStateText = (st: string | null | undefined) => (isServiceCredentialState(st) ? SERVICE_CREDENTIAL_STATES[st] : "of a state the server did not give");
 
 const ORGANIZATION = TERMS.find((t) => t.term === "Organization")!;
 /** The purpose line's core-only sentence, while the Projects tab (SDD's) is not offered: the glossary's Organization entry is SDD's
@@ -117,7 +122,7 @@ export default async function AdminPage(props?: AdminProps) {
         </Panel>
       </section>
       <Panel title="Rule override right">
-        <p>Who may record an override of a process rule.</p>
+        <p>Who holds the override right. It sets aside a rule by an override act.</p>
         <details><summary>About this right</summary><small>The GOD role: the organization owner holds it while owner and grants it to a person or, on the owner&apos;s responsibility, an agent or service identity. Once the statement of its risks is approved, a GOD act may set aside any rule, integrity rules included, except three: only the organization owner grants and revokes the right, no act runs without the approval of its statement, and no entry of the GOD record is changed or deleted. Each grant, revocation and act is an entry of that record. An agent or service identity is never the organization owner.</small></details>
         {/* the role list names every holder and marks which are agents (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner, holds it as owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} {!u.is_org_admin && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}
@@ -128,16 +133,25 @@ export default async function AdminPage(props?: AdminProps) {
           <p>An agent or service identity acts through its credential, never by signing in, and is never admitted or the owner. Everything it writes names it.
             Its credential is shown once, when you register the identity or rotate the credential.</p>
           {(v.identities ?? []).length === 0 ? <p>No identity is registered.</p> : (
-            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email};
+            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email}
+              {i.answerable_admitted === false && !i.retired_at && " (not admitted now: give the agent another answerable person)"};
               {i.unattended ? " runs unattended" : " directed by a person"};{" "}
-              {i.retired_at ? `retired ${when(i.retired_at)}` : `credential expires ${i.credential_expires_at ? when(i.credential_expires_at) : "(none)"}`}
-              {i.is_god ? "; may record overrides" : ""}<IdentityControls identity={i} /></li>)}</ul>)}
+              {i.retired_at ? `retired ${when(i.retired_at)}` : i.credential_expires_at
+                ? `credential ${credentialStateText(i.credential_state)} (${i.credential_state === "expired" ? "expired" : "expires"} ${when(i.credential_expires_at)})`
+                : "no credential"}
+              {i.is_god ? "; may record overrides" : ""}<IdentityControls identity={i} />
+              {!i.retired_at && <AnswerableControl identity={i} people={v.users} />}
+              {/* revision v0.26.8 (REQ-GOD-02): each change of the answerable person, kept as written */}
+              {(i.answerable_changes ?? []).length > 0 && <details><summary>Changes of who answers for {i.name}</summary>
+                <ul>{(i.answerable_changes ?? []).map((c) => <li key={c.change_id}>{when(c.changed_at)}: from {c.from_email ?? "a person"} to {c.to_email ?? "a person"}, by {c.changed_by_email ?? "the organization owner"}</li>)}</ul></details>}
+              {/* revision v0.26.8 (REQ-GOD-09): its direction tokens with their states, and the acts that wait on a token that is not valid */}
+              {!i.unattended && <DirectionTokenList tokens={i.tokens ?? []} who="person" cancel />}</li>)}</ul>)}
           <IdentityRegister people={v.users} />
         </Panel>
       </section>
       <section id="admission-end">
         <Panel title="End an admission">
-          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner or a current approver or evidence reviewer.</p>
+          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the person who answers for an agent that is not retired.</p>
           <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
         </Panel>
       </section>

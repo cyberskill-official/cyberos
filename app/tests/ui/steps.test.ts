@@ -102,7 +102,7 @@ describe("work-queue kinds (REQ-J01-06)", () => {
 
 describe("primary actions (REQ-UI-04)", () => {
   it("every screen is declared, and a lookup outside the table throws", () => {
-    const screens: Screen[] = ["sign-in", "my-work", "project", "draft", "package", "revision", "submit", "delivery", "capabilities", "coverage", "my-workstation", "organization"];
+    const screens: Screen[] = ["sign-in", "my-work", "project", "draft", "package", "revision", "submit", "delivery", "capabilities", "coverage", "my-workstation", "organization", "statement", "my-account"];
     expect(screens.filter((s) => !PRIMARY_ACTIONS.some((r) => r.screen === s))).toEqual([]);
     expect(primaryAction("organization", "organization owner", "nobody waits")).toBeNull();
     expect(primaryAction("revision", "project approver", "ready")).toBe("Approve this plan");

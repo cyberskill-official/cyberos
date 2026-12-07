@@ -99,7 +99,9 @@ describe("POST /inference/requests", () => {
     const d = (await res(draftsPost(req("POST", { title: "D2", requestId: rid() }), ctx({ projectId: state.project })))).body.draft_id;
     const c = (await res(conversationsPost(req("POST", { draftId: d, intent: "i", requestId: rid() }), ctx({ projectId: state.project })))).body.conversation_id;
     const r = await res(inferencePost(req("POST", { conversationId: c, requestId: rid() })));
-    expect(r.status).toBe(423); expect(r.body.reason).toBe("profile_unavailable"); expect(r.body.request.schema).toBe("neutral-request/v1");
+    // The answer carries the declared code (tasks.md T-GOD02-04c; DEC-403).
+    // The stored refusal_reason keeps profile_unavailable (INFERENCE_REFUSAL_CODES).
+    expect(r.status).toBe(423); expect(r.body.reason).toBe("sdd:profile_unavailable"); expect(r.body.request.schema).toBe("neutral-request/v1");
     expect((await res(inferencePost(req("POST", { requestId: rid() })))).status).toBe(422);
   });
 });

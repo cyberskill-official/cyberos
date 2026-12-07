@@ -123,6 +123,8 @@ export const QUEUE_KINDS = {
   proposal: { group: "your turn", act: "Apply or discard the proposal" },
   blockers: { group: "your turn", act: "Clear the readiness blockers" },
   admission: { group: "your turn", act: "Admit the person waiting" },
+  // revision v0.26.8 (REQ-GOD-09, REQ-J01-06): an override act that waits for this person's approval; it names no project
+  god_act: { group: "your turn", act: "Approve or cancel the override act" },
   deliver: { group: "in progress", act: "Hand off or deliver the approved work" },
   review_recorded: { group: "for your information", act: "A review was recorded" },
   assessment: { group: "for your information", act: "An assessment was recorded" },
@@ -145,14 +147,17 @@ export function admissionCount(waiting: number, ended: number): string | null {
  *  person again (DB1-9). */
 export const queueAct = (kind: QueueKind, detail?: string | null): string =>
   kind === "admission" && detail === ADMISSION_ENDED ? "Admit the person again" : QUEUE_KINDS[kind].act;
-/** One item as one sentence: the act, its subject (with its detail), the project, and since when (REQ-J01-06). */
-export const queueSentence = (kind: QueueKind, x: { subject: string; project: string; since: string; detail?: string | null }) =>
-  `${queueAct(kind, x.detail)}: ${x.subject}${x.detail ? ` (${x.detail})` : ""} in ${x.project}${x.since ? `, since ${x.since}` : ""}.`;
+/** One item as one sentence: the act, its subject (with its detail), the project, and since when (REQ-J01-06). An override act's
+ *  item names the operation and the subject, and no project (`project` null; revision v0.26.8). */
+export const queueSentence = (kind: QueueKind, x: { subject: string; project: string | null; since: string; detail?: string | null }) =>
+  `${queueAct(kind, x.detail)}: ${x.subject}${x.detail ? ` (${x.detail})` : ""}${x.project === null ? "" : ` in ${x.project}`}${x.since ? `, since ${x.since}` : ""}.`;
 
 /** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
 export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
   team_case?: TeamCase | null };   // 0127: a decide or accept item's case, shown in the label's words (REQ-TEAM-06)
-export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: Array<QueueItem & Partial<Building>> }>; admission: QueueItem[] };
+export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: Array<QueueItem & Partial<Building>> }>; admission: QueueItem[];
+  /** The override acts that wait for this person's approval (resume_view; revision v0.26.8), only while SDD is on. */
+  god_acts?: QueueItem[] };
 export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string; team_case?: TeamCase | null;
   /** The item's subject, for the order of ties (T-DAY01-09); the "deliver" item's being-built sentence (REQ-DAY-03). */
   subject?: string; building?: string };
@@ -160,7 +165,7 @@ export type GroupedItem = { kind: string; href?: string; at?: string | null; act
  *  A kind this file does not declare keeps the view's own label, under "for your information", so nothing the view returns is lost. */
 export function groupQueue(v: QueueView, since: (at?: string | null) => string): Record<QueueGroup, GroupedItem[]> {
   const out: Record<QueueGroup, GroupedItem[]> = { "your turn": [], "in progress": [], "for your information": [] };
-  const add = (w: QueueItem, project: string) => {
+  const add = (w: QueueItem, project: string | null) => {
     const k = QUEUE_KINDS[w.kind as QueueKind];
     if (!k) { out["for your information"].push({ kind: w.kind, href: w.href, at: w.at, act: w.label, sentence: w.label }); return; }
     const b = w as QueueItem & Partial<Building>;
@@ -172,6 +177,7 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
   };
   for (const p of v.projects) for (const w of [...p.waiting, ...(p.in_progress ?? [])]) add(w, p.name);
   for (const w of v.admission) add(w, "the organization");
+  for (const w of v.god_acts ?? []) add(w, null);
   const t = (x: GroupedItem) => (x.at ? Date.parse(x.at) : 0);
   // items waiting since the same time: the declared order of the kinds, then the subject (REQ-DAY-10, AC-83; T-DAY01-09)
   const order = Object.keys(QUEUE_KINDS); const k = (x: GroupedItem) => order.indexOf(x.kind);
@@ -190,8 +196,10 @@ export const titleFor = (n: number | null) => `(${n === null ? "not known" : n})
 export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your turn"].length;
 
 // ---- primary actions (REQ-UI-04) ----
-export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization";
-export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner";
+export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization"
+  | "statement"   // the statement of the risks of an override act (/god/acts/:actId; revision v0.26.8)
+  | "my-account";   // the person's own direction tokens (/account; spec section 13, SPEC v0.27; review of 7977ca3a9, M-2)
+export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner" | "approver of the act";
 /** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
 export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
   { screen: "sign-in", viewer: "anyone", when: "signed out", action: "Sign in" },
@@ -232,6 +240,12 @@ export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: stri
   { screen: "my-ai-keys", viewer: "member", when: "every allowed profile has a key", action: null },
   { screen: "organization", viewer: "organization owner", when: "a person waits for admission", action: "Admit the first person waiting" },
   { screen: "organization", viewer: "organization owner", when: "nobody waits", action: null },
+  // the override act an item of My work links to (REQ-GOD-09; revision v0.26.8): its approver approves the statement shown
+  { screen: "statement", viewer: "approver of the act", when: "the act waits for your approval", action: "Approve this statement and run the act" },
+  { screen: "statement", viewer: "approver of the act", when: "the act is decided, or its direction token is not valid", action: null },
+  // My account (spec section 13, REQ-GOD-09): the revoke control of the person's first valid direction token
+  { screen: "my-account", viewer: "member", when: "one of your direction tokens is valid", action: "Revoke the first valid token" },
+  { screen: "my-account", viewer: "member", when: "none of your direction tokens is valid", action: null },
 ];
 /** The declared act for this screen, viewer and state, or null; throws when the table declares no such row. */
 export function primaryAction(screen: Screen, viewer: Viewer, when: string): string | null {

@@ -74,7 +74,7 @@ describe("S's removal (AC-82)", () => {
   it("S's removal of the current approver is refused with remove_member's wording; nothing changes", async () => {
     as(U.stephen);
     const r = await remove(p, approver);
-    expect([r.status, r.body.message]).toEqual([422, "the current approver cannot be removed; appoint a replacement first"]);
+    expect([r.status, r.body.message]).toEqual([422, "[sdd:approver_removal] This is refused because the current approver is not removed. Appoint another approver first. Detail: the current approver cannot be removed; appoint a replacement first"]);
     expect(await members(p)).toEqual([approver]);
   });
   it("an unknown project is not found; bad identifiers are refused 422", async () => {

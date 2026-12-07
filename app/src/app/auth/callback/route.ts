@@ -66,9 +66,12 @@ export async function GET(req: Request) {
   else try {
     const r = await firstOwner(service, { userId: data.user.id, requestId: crypto.randomUUID(), configuredEmail: configuredFirstOwner() });
     if (r.status === "admitted") landing = "/admin";
-    // every refusal while no S exists, so the operator sees why the owner was not admitted; "closed" (an S exists) is the normal
-    // path and is not logged. The reason is a fixed word from first_owner, never the email (REC-AUDIT-005 db-gates-2#0).
-    else if (r.reason !== "closed") console.error(`auth/callback: first-owner step refused: ${r.reason}`);
+    // every refusal while no S exists, so the operator sees why the owner was not admitted. The cause "closed" (an S exists) is
+    // the normal path and is not logged. The log names the code and its cause, fixed words from first_owner, never the email
+    // (REC-AUDIT-005 db-gates-2#0; T-GOD02-04c).
+    else if (!(r.reason === "god:not_owner" && r.cause === "closed")) {
+      console.error(`auth/callback: first-owner step refused: ${r.reason}${r.reason === "god:not_owner" ? ` (${r.cause})` : ""}`);
+    }
   } catch (e) { console.error("auth/callback: first-owner step failed:", (e as Error).message); }
   if (wellFormed(parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === SHELL_CHALLENGE_COOKIE)?.value)) landing = "/auth/shell/finish";
   await markUsed(binding);

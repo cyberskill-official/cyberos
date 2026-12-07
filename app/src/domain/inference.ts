@@ -31,19 +31,26 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 export const IN_FLIGHT_STATUSES = ["queued", "claimed"] as const satisfies readonly JobStatus[];
 export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable", ...REQUEST_KEY_REFUSALS] as const;   // the key reasons: REQ-KEY-06, 0113
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
+/** The code a refusal answers for each stored reason (T-GOD02-04c, DEC-403; the SQL's inference_refusal_code, tested equal). The
+ *  stored refusal_reason keeps its value; a call that refuses answers the code. sdd:requester_not_member is on the never list. */
+export const INFERENCE_REFUSAL_CODES = { cap: "sdd:allowance_cap", paused: "sdd:ai_paused", profile_unavailable: "sdd:profile_unavailable",
+  key_unavailable: "sdd:key_unavailable", key_invalid: "sdd:key_invalid", requester_not_member: "sdd:requester_not_member" } as const satisfies Record<RefusalReason, string>;
+export type InferenceRefusalCode = (typeof INFERENCE_REFUSAL_CODES)[RefusalReason];
 
 export type InferenceRequestResult = {
-  status: "queued" | "refused"; reason: RefusalReason | null; job_id: string;
+  status: "queued" | "refused"; reason: InferenceRefusalCode | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
   allowance: { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string };
-  /** The pause reason in force when a 'paused' refusal was made, else null (0109); absent from a response logged before 0109. */
+  /** The pause reason in force when a sdd:ai_paused refusal was made, else null (0109); absent from a response logged before 0109. */
   paused_reason?: string | null;
 };
 export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: string; profileId: string | null; operation: string; promptVersion: string; actorId: string; requestId: string }) =>
   call<InferenceRequestResult>(db, "create_inference_request", { p_conversation: a.conversationId, p_profile: a.profileId, p_operation: a.operation, p_prompt_version: a.promptVersion, p_actor: a.actorId, p_request_id: a.requestId });
 
-/** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). */
-export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "cap" ? 402 : 423);
+/** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). The cap is
+ *  `sdd:allowance_cap` since migration 0156, and `cap` in a response stored before it (review of 29e77c747, L2). */
+export const inferenceHttpStatus = (r: InferenceRequestResult) =>
+  (r.status === "queued" ? 202 : r.reason === "sdd:allowance_cap" || (r.reason as string | null) === "cap" ? 402 : 423);
 
 /** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or
  *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. A claim's holder is a
@@ -51,11 +58,16 @@ export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === 
  *  claimed, `waiting_for` names who will take a queued job, and `identity` names the identity a job belongs to or is held by (an
  *  identity's queued local job waits for that identity, never for a workstation). */
 export const JOB_CLAIMANTS = ["workstation", "identity", "server"] as const;
+/** The events of a job's availability log, each written by expire_jobs only: a lapsed lease requeued (`lease_lapsed`), a job that
+ *  expired waiting or running, and a lapsed claim of an identity's job whose queuing act was used at the claim, which ends the job
+ *  expired in place of a requeue (`lease_lapsed_used_act`; ADR-016 point 1a, DEC-368; T-GOD02-05). */
+export const AVAILABILITY_EVENTS = ["lease_lapsed", "lease_lapsed_used_act", "expired_waiting", "expired_running"] as const;
+export type AvailabilityEvent = (typeof AVAILABILITY_EVENTS)[number];
 export type JobClaimant = (typeof JOB_CLAIMANTS)[number];
 export type JobView = {   // reason: the refusal reason for refused, the failure reason for failed, plain text otherwise
   job_id: string; status: JobStatus; state: "waiting" | "unavailable" | "running" | "completed" | "failed" | "expired" | "cancelled" | "refused";
   reason: string | null; failure: { reason: string; detail: string } | null; attempts: number;
-  availability: Array<{ at: string; event: "lease_lapsed" | "expired_waiting" | "expired_running"; device_id?: string | null; identity_id?: string; detail: string }>;
+  availability: Array<{ at: string; event: AvailabilityEvent; device_id?: string | null; identity_id?: string; detail: string }>;
   expires_at: string | null; proposal_id: string | null; stale_draft: boolean | null; assurance_tier: string | null;
   workstation: { paired_devices: number; last_seen_at: string | null; connected: boolean }; manual_work_available: true;
   held_by?: JobClaimant | null; waiting_for?: JobClaimant | null; identity?: { identity_id: string; name: string } | null;
