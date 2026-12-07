@@ -2396,7 +2396,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (421 names, 433 signatures): final definitions after all migrations
+-- Functions (422 names, 434 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2701,7 +2701,9 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('adapter:' || p_project || ':' || p_adapter, 0));
   v_cfg := adapter_config(p_project, p_adapter);
   select * into m from adapter_migrations where project_id = p_project and adapter = p_adapter order by seq desc limit 1;
-  if not found or m.step not in ('dry_run', 'failed') then if not god_set_aside('sdd:dry_run_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: no dry-run recorded for this migration; dry-run first (REQ-ADP-06)' using errcode = 'P0001'; end if; end if;
+  -- no migration record at all is a fact of the data, never set aside; a record in another step is the rule (review of 7977ca3a9, M-1)
+  if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: no dry-run recorded for this migration; dry-run first (REQ-ADP-06)' using errcode = 'P0001'; end if;
+  if m.step not in ('dry_run', 'failed') then if not god_set_aside('sdd:dry_run_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: no dry-run recorded for this migration; dry-run first (REQ-ADP-06)' using errcode = 'P0001'; end if; end if;
   if m.step = 'failed' then if not god_set_aside('sdd:dry_run_missing', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:dry_run_missing] This is refused because no successful dry-run is recorded for this migration. Dry-run first. Detail: the latest dry-run failed; the current configuration stays (REQ-ADP-06)' using errcode = 'P0001'; end if; end if;
   if m.to_version is distinct from p_to or m.report_sha256 is distinct from p_report_sha256 then
     if not god_set_aside('sdd:dry_run_stale', 'projects', p_project) then raise exception 'ERR_STALE: [sdd:dry_run_stale] This is refused because the configuration or the dry-run changed after the dry-run was recorded. Dry-run again. Detail: this is not the latest recorded dry-run (target or report digest differs)' using errcode = 'P0001'; end if;
@@ -4976,7 +4978,9 @@ begin
     if not god_set_aside('core:not_owner', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [core:not_owner] only the organization owner designates the evidence reviewer (DEC-073)' using errcode = 'P0001'; end if;
   end if;
   if not exists (select 1 from projects where id = p_project) then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
-  if p_user is null or not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if; end if;
+  -- no person named, or no such user, is a fact of the data, never set aside; a user not admitted is the rule (review of 7977ca3a9, M-1)
+  if p_user is null or not exists (select 1 from users where id = p_user) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if;
+  if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if; end if;
   perform 1 from projects where id = p_project for update;                       -- serializes designations and approver appointments
   perform 1 from users where id = p_user for share;                            -- waits for an admission end in flight (0135)
   if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if; end if;
@@ -7287,11 +7291,14 @@ begin
     end if;
   end if;
   if p_kind = 'users' and god_is_owner_row(v_id) then return 'owner-row'; end if;
+  -- a person whom an act or a direction token names: those records are never deleted, so the delete would break them (review of
+  -- 7977ca3a9, database L-1)
+  if p_kind = 'users' and p_operation = 'god_delete' and god_user_in_acts(v_id) then return 'act-party'; end if;
   -- a delete whose dependents include a refused row
   if p_operation = 'god_delete' and v_id is not null and god_kind_named(p_kind) then
     for d in select x from jsonb_array_elements(god_dependents(p_kind, v_id)) x loop
       if d->>'kind' = any(god_owner_record_kinds() || god_change_refused_kinds())
-         or (d->>'kind' = 'users' and god_is_owner_row(try_uuid(d->>'key'))) then
+         or (d->>'kind' = 'users' and (god_is_owner_row(try_uuid(d->>'key')) or god_user_in_acts(try_uuid(d->>'key')))) then
         return 'dependent';
       end if;
     end loop;
@@ -7315,6 +7322,7 @@ AS $function$
     when 'user-id' then 'A person''s id is never changed, also not by a GOD act.'
     when 'user-email' then 'A person''s address changes only to that account''s own sign-in address, also not by a GOD act.'
     when 'admission-account' then 'Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.'
+    when 'act-party' then 'An override act or a direction token names this person, and that record is never changed or deleted, so the person''s record is not deleted, also not by a GOD act.'
     when 'answerable-change' then 'A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.'
     when 'dependent' then 'This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.'
   end
@@ -7696,6 +7704,7 @@ begin
   if p_cause = 'user-id' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s id is never changed, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'user-email' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s address changes only to that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'admission-account' then raise exception 'ERR_FORBIDDEN: [god:not_owner] Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
+  if p_cause = 'act-party' then raise exception 'ERR_FORBIDDEN: [god:not_owner] An override act or a direction token names this person, and that record is never changed or deleted, so the person''s record is not deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'answerable-change' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'dependent' then raise exception 'ERR_FORBIDDEN: [god:not_owner] This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.' using errcode = 'P0001'; end if;
   raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';
@@ -8386,6 +8395,18 @@ begin
   return v;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_subject_sha256(p_kind text, p_id uuid)
+
+-- god_user_in_acts
+CREATE OR REPLACE FUNCTION public.god_user_in_acts(p_user uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select p_user is not null and (exists (select 1 from god_acts a where p_user in (a.holder, a.directing_user_id, a.approved_by))
+    or exists (select 1 from god_direction_tokens t where p_user in (t.person, t.revoked_by)))
+$function$;
+-- no EXECUTE beyond the owner: FUNCTION public.god_user_in_acts(p_user uuid)
 
 -- grant_god — 2 overloads
 CREATE OR REPLACE FUNCTION public.grant_god(p_user uuid, p_actor uuid, p_request_id uuid)
@@ -9877,7 +9898,7 @@ begin
                          'credential_expires_at', (select c.expires_at from service_credentials c where c.identity = s.user_id and c.ended_at is null),
                          -- the current credential's state from the function the sign-in reads; null when it has none (audit L-6)
                          'credential_state', (select service_credential_state(c.ended_at, c.expires_at, s.retired_at) from service_credentials c
-                                               where c.identity = s.user_id and c.ended_at is null),
+                                               where c.identity = s.user_id order by c.ended_at is null desc, c.created_at desc, c.id limit 1),
                          'is_god', is_current_god(s.user_id),
                          'standing_statement_sha256', (select g.standing_statement_sha256 from god_holders g where g.user_id = s.user_id and g.effective_to is null),
                          -- revision v0.26.8 (REQ-GOD-02, REQ-GOD-09): the changes of its answerable person, and its direction tokens with
@@ -11316,7 +11337,9 @@ begin
   if coalesce(btrim(p_base_ref), '') = '' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: baseRef (the code base the work starts from) is required' using errcode = 'P0001'; end if;
   if p_previous is not null then
     select * into v_prev from handoffs where id = p_previous;
-    if not found or v_prev.package_id <> r.package_id then if not god_set_aside('sdd:not_of_this_package', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if; end if;
+    -- no such handoff is a fact of the data, never set aside; a handoff of another package is the rule (review of 7977ca3a9, M-1)
+    if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if;
+    if v_prev.package_id <> r.package_id then if not god_set_aside('sdd:not_of_this_package', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if; end if;
     if exists (select 1 from handoffs where previous_id = p_previous) then   -- 0109: a chain never forks (REQ-HND-02)
       if not god_set_aside('sdd:handoff_continued', 'package_revisions', p_revision) then raise exception 'ERR_STALE: [sdd:handoff_continued] This is refused because a later handoff already continues from this one. Continue from the latest handoff. Detail: a later handoff already continues from this one; continue from the latest' using errcode = 'P0001'; end if;
     end if;
@@ -11427,11 +11450,15 @@ begin
   if p_subject_sha256 is distinct from v_sha then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_subject', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_subject', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_subject] The independent review does not name this subject''s current fingerprint.' using errcode = 'P0001'; end if;
   end if;
-  -- the upload is read whoever made it: another person's upload is part of the refused condition below, so a GOD act that sets
+  -- the upload is read whoever made it. A field left blank and no bound upload are facts of the data: no act sets them aside
+  -- (review of 7977ca3a9, M-1). Another person's upload, or a report not bound in this project, is the rule: a GOD act that sets
   -- team:independent_review_incomplete aside covers it (REQ-GOD-05; base-merge review M-1)
   select * into u from object_uploads where id = p_upload and project_id = v_project and status = 'bound';
   if coalesce(p_reviewer_kind, '') not in ('agent', 'person') or coalesce(p_identity, '') !~ '[^[:space:]]' or coalesce(p_examined, '') !~ '[^[:space:]]'
-     or u.id is null or u.created_by is distinct from p_actor or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
+     or u.id is null then
+    raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001';
+  end if;
+  if u.created_by is distinct from p_actor or not exists (select 1 from objects o join object_bindings b on b.sha256 = o.sha256
                                      where o.sha256 = u.sha256 and b.project_id = v_project and b.tombstoned_at is null) then
     if not ((p_kind = 'delivery' and god_set_aside('team:independent_review_incomplete', 'submissions', p_subject)) or (p_kind = 'revision' and god_set_aside('team:independent_review_incomplete', 'package_revisions', p_subject))) then raise exception 'ERR_UNPROCESSABLE: [team:independent_review_incomplete] Every field of an independent review must be filled, with a report you uploaded and verified for this project.' using errcode = 'P0001'; end if;
   end if;
@@ -13262,8 +13289,8 @@ CREATE OR REPLACE FUNCTION public.service_credential_state(p_ended_at timestamp 
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select case when p_ended_at is not null then 'ended'
-              when p_retired_at is not null then 'retired'
+  select case when p_retired_at is not null then 'retired'
+              when p_ended_at is not null then 'ended'
               when p_expires_at is null or p_expires_at <= now() then 'expired'
               else 'usable' end
 $function$;
@@ -13942,7 +13969,7 @@ CREATE OR REPLACE FUNCTION public.submit_delivery(p_package uuid, p_delivery uui
  SET search_path TO 'public'
 AS $function$
 declare v_scope uuid[]; v_matching uuid[]; v_resp jsonb; v_project uuid; v_rev record; v_delivery uuid := p_delivery; v_version integer; v_id uuid; v_sha text;
-        d jsonb; e jsonb; v_human uuid; v_criteria text[]; v_seen text[] := '{}'; rn jsonb; v_run uuid; v_commit text; v_runs uuid[] := '{}';
+        d jsonb; e jsonb; v_human uuid; v_criteria text[]; v_seen text[] := '{}'; rn jsonb; v_run uuid; v_commit text; v_runs uuid[] := '{}'; v_run_project uuid;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'submit_delivery', p_actor); if v_resp is not null then return v_resp; end if;
@@ -13967,7 +13994,8 @@ begin
   if p_declarations is null or jsonb_typeof(p_declarations) <> 'array' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: declarations must be an array' using errcode = 'P0001'; end if;
   for d in select * from jsonb_array_elements(p_declarations) loop
     v_human := try_uuid(d->>'human_id');
-    if v_human is null then if not god_set_aside('sdd:person_not_admitted', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: every declaration names a human (agent identity is not attribution)' using errcode = 'P0001'; end if; end if;
+    -- no human named, or no such user, is a fact of the data, never set aside (review of 7977ca3a9, M-1)
+    if v_human is null or not exists (select 1 from users where id = v_human) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: every declaration names a human (agent identity is not attribution)' using errcode = 'P0001'; end if;
     if not (is_admitted(v_human) and is_current_member(v_project, v_human)) then
       if not god_set_aside('sdd:person_not_member', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_member] This is refused because the person named must be a current member of the project. Add the person to the project first. Detail: declared human % is not an admitted current member of this project', v_human using errcode = 'P0001'; end if;
     end if;
@@ -14003,8 +14031,10 @@ begin
     v_run := case when jsonb_typeof(rn) = 'string' then try_uuid(rn #>> '{}') end;
     if v_run is null then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: every named run is a run manifest id' using errcode = 'P0001'; end if;
     if v_run = any (v_runs) then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: run % is named twice', v_run using errcode = 'P0001'; end if;
-    select output_commit into v_commit from run_manifests where id = v_run and project_id = v_project;
-    if not found then if not god_set_aside('sdd:run_not_of_project', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if; end if;
+    select output_commit, project_id into v_commit, v_run_project from run_manifests where id = v_run;
+    -- no such run is a fact of the data, never set aside; a run of another project is the rule (review of 7977ca3a9, M-1)
+    if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
+    if v_run_project <> v_project then if not god_set_aside('sdd:run_not_of_project', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if; end if;
     if coalesce(norm_commit(v_commit), '') <> norm_commit(p_output_ref) then   -- DEC-135: equal after trimming and lower-casing (0081: any whitespace)
       if not god_set_aside('sdd:run_output_mismatch', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_output_mismatch] This is refused because the run produced another output than the delivered version. Name the runs that produced this version. Detail: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), trim_commit(p_output_ref) using errcode = 'P0001'; end if;
     end if;

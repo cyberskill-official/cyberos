@@ -7,9 +7,10 @@
 --
 -- god_change          changes the named fields of the subject record. It runs only inside the applying act that names that
 --                     subject, and calls maintenance_guard() first (DEC-386). The record's own triggers still ask god_set_aside.
--- god_delete          removes the subject record, the records of declared kinds that depend on it, and the files a removed
---                     attachment names that no row outside the delete still names, as god_dependents lists them for the
---                     statement. It runs only inside the applying act and calls maintenance_guard() first. It answers the
+-- god_delete          removes the subject record and the records of declared kinds that depend on it. It also removes each
+--                     file that a removed attachment names, when no row outside the delete still names that file.
+--                     god_dependents lists these records and files for the statement. It runs only inside the applying act
+--                     and calls maintenance_guard() first. It answers the
 --                     storage paths of the removed files, so the caller can remove them from the store.
 -- god_read            answers the subject record inside the applying act that names it, or inside the use of an applied read
 --                     act in the same transaction (used_txid). Inside the use of an applied queue_inference act it answers a

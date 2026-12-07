@@ -795,3 +795,43 @@ describe("the workstation and the cloud sender read a coded refusal by its forme
       .toEqual(["invalid_output", "assurance_unmet", "invalid_output", null]);
   });
 });
+
+describe("a fact of the data is never set aside: an act that names every code still gets the coded refusal (review of 7977ca3a9, M-1; DEC-385 S1)", () => {
+  const content = JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: { text: "p" },
+    tasks: [{ id: "T-1" }], criteria: [{ id: "AC-1", text: "one", check: "t" }] });
+  let pkg: string; let rev: { revision_id: string; content_sha256: string };
+  beforeAll(async () => {
+    pkg = (await status(`select create_package($1, 'Facts', $2, $3) as r`, [project, U.stephen, rid()])).package_id as string;
+    rev = (await status(`select create_revision($1, null, $2, $3, $4) as r`, [pkg, content, U.demo, rid()])) as unknown as typeof rev;
+    await q(`select declare_contribution($1, $2, 'authored', null, $2, $3)`, [rev.revision_id, U.demo, rid()]);
+    await q(`select mark_ready($1, $2, $3, $4)`, [rev.revision_id, rev.content_sha256, U.demo, rid()]);
+    await q(`select gate1_approve($1, $2, $3, $4, null)`, [rev.revision_id, rev.content_sha256, U.stephen, rid()]);
+  });
+  /** `call` inside an act on (kind, id) that names every code is refused with `answer`, never a raw constraint error. */
+  const coded = (kind: string, id: string, call: () => Promise<unknown>, answer: RegExp) =>
+    run(async () => { await expect(call()).rejects.toThrow(answer); }, [every(), kind, id]);
+  it("record_independent_review: no upload is team:independent_review_incomplete", async () => {
+    await coded("package_revisions", rev.revision_id, () => q(`select record_independent_review('revision', $1, $2, 'agent', 'Bot', 'all', null, $3, $4)`,
+      [rev.revision_id, rev.content_sha256, U.stephen, rid()]), /^ERR_\w+: \[team:independent_review_incomplete\]/);
+  });
+  it("designate_evidence_reviewer: an unknown person and no person are sdd:person_not_admitted", async () => {
+    for (const who of [randomUUID(), null]) {
+      await coded("projects", project, () => q(`select designate_evidence_reviewer($1, $2, $3, $4)`, [project, who, U.stephen, rid()]), /^ERR_\w+: \[sdd:person_not_admitted\]/);
+    }
+  });
+  it("apply_adapter_migration: no migration record is sdd:dry_run_missing", async () => {
+    await coded("projects", project, () => q(`select apply_adapter_migration($1, $2, '0.2.0', $3, '{}', $4, $5)`,
+      [project, `none-${randomUUID().slice(0, 8)}`, "a".repeat(64), U.stephen, rid()]), /^ERR_\w+: \[sdd:dry_run_missing\]/);
+  });
+  it("submit_delivery: an unknown run is sdd:run_not_of_project; an unknown or absent person is sdd:person_not_admitted", async () => {
+    const ev = JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]);
+    const submit = (declared: unknown, runs: unknown[]) => q(`select submit_delivery($1, null, 'Facts', $2, $3, 'commit 1', null, 'Claude Code', $4, $5, null, $6, $7, $8)`,
+      [pkg, rev.revision_id, rev.content_sha256, JSON.stringify([{ human_id: declared, role: "contributor" }]), ev, U.demo, rid(), JSON.stringify(runs)]);
+    await coded("packages", pkg, () => submit(U.demo, [randomUUID()]), /^ERR_\w+: \[sdd:run_not_of_project\]/);
+    for (const who of [randomUUID(), null]) await coded("packages", pkg, () => submit(who, []), /^ERR_\w+: \[sdd:person_not_admitted\]/);
+  });
+  it("record_handoff: an unknown previous handoff is sdd:not_of_this_package", async () => {
+    await coded("package_revisions", rev.revision_id, () => q(`select record_handoff($1, $2, '["T-1"]', 'base', null, 'a', 'b', $3, null, null, $4, $5)`,
+      [rev.revision_id, rev.content_sha256, randomUUID(), U.demo, rid()]), /^ERR_\w+: \[sdd:not_of_this_package\]/);
+  });
+});

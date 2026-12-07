@@ -1,6 +1,6 @@
 -- CyberOS SDD - schema v0, part 158: state gaps of the GOD record and of agent acts (T-GOD02-09; revision v0.26.8, DEC-414; spec
 -- REQ-GOD-02, REQ-GOD-06, REQ-GOD-08, REQ-GOD-09, REQ-J01-06, AC-96 to AC-99; ADR-016 points 1, 3, 4 and 5; plan section 6 rows 89
--- and 96 to 99, section 30). The number is provisional: it is the next free one at merge (tasks section 34). It depends on 0148 to
+-- and 96 to 99, section 30). It depends on 0148 to
 -- 0151, 0156 and 0157. Functions it redefines keep their signatures, attributes and grants. It does not change god_acts_guard.
 --
 -- correction          correct_god_entry: only S records a correction. It adds one entry of kind correction through
@@ -862,6 +862,15 @@ AS $function$
   select array['service_identities', 'installation_settings', 'shell_handovers', 'service_identity_answerable_changes']
 $function$;
 
+-- whether an override act or a direction token names the person: as holder, directing person or approver, or as the token's person
+-- or its revoker (review of 7977ca3a9, database L-1)
+create or replace function god_user_in_acts(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_user is not null and (exists (select 1 from god_acts a where p_user in (a.holder, a.directing_user_id, a.approved_by))
+    or exists (select 1 from god_direction_tokens t where p_user in (t.person, t.revoked_by)))
+$$;
+revoke execute on function god_user_in_acts(uuid) from public, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.god_not_owner_cause(p_operation text, p_kind text, p_id text, p_args jsonb)
  RETURNS text
  LANGUAGE plpgsql
@@ -902,11 +911,14 @@ begin
     end if;
   end if;
   if p_kind = 'users' and god_is_owner_row(v_id) then return 'owner-row'; end if;
+  -- a person whom an act or a direction token names: those records are never deleted, so the delete would break them (review of
+  -- 7977ca3a9, database L-1)
+  if p_kind = 'users' and p_operation = 'god_delete' and god_user_in_acts(v_id) then return 'act-party'; end if;
   -- a delete whose dependents include a refused row
   if p_operation = 'god_delete' and v_id is not null and god_kind_named(p_kind) then
     for d in select x from jsonb_array_elements(god_dependents(p_kind, v_id)) x loop
       if d->>'kind' = any(god_owner_record_kinds() || god_change_refused_kinds())
-         or (d->>'kind' = 'users' and god_is_owner_row(try_uuid(d->>'key'))) then
+         or (d->>'kind' = 'users' and (god_is_owner_row(try_uuid(d->>'key')) or god_user_in_acts(try_uuid(d->>'key')))) then
         return 'dependent';
       end if;
     end loop;
@@ -928,6 +940,7 @@ AS $function$
     when 'user-id' then 'A person''s id is never changed, also not by a GOD act.'
     when 'user-email' then 'A person''s address changes only to that account''s own sign-in address, also not by a GOD act.'
     when 'admission-account' then 'Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.'
+    when 'act-party' then 'An override act or a direction token names this person, and that record is never changed or deleted, so the person''s record is not deleted, also not by a GOD act.'
     when 'answerable-change' then 'A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.'
     when 'dependent' then 'This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.'
   end
@@ -947,6 +960,7 @@ begin
   if p_cause = 'user-id' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s id is never changed, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'user-email' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s address changes only to that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'admission-account' then raise exception 'ERR_FORBIDDEN: [god:not_owner] Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
+  if p_cause = 'act-party' then raise exception 'ERR_FORBIDDEN: [god:not_owner] An override act or a direction token names this person, and that record is never changed or deleted, so the person''s record is not deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'answerable-change' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'dependent' then raise exception 'ERR_FORBIDDEN: [god:not_owner] This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.' using errcode = 'P0001'; end if;
   raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';

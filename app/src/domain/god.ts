@@ -158,6 +158,9 @@ export const GOD_CODES = {
       clears: "The person signs in first; then propose the admission with their sign-in address." },
     { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
       clears: "Delete the other dependent records first, or leave the record as it is." },
+    // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
+    { sentence: "An override act or a direction token names this person, and that record is never changed or deleted, so the person's record is not deleted, also not by a GOD act.",
+      clears: "Nobody: the person's record stays. End the person's admission instead." },
     // revision v0.26.8 (T-GOD02-09): the changes of an identity's answerable person are kept as written
     { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
       clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." }] },
@@ -316,6 +319,9 @@ export const GOD_NOT_OWNER_CAUSES = {
     clears: "The person signs in first; then propose the admission with their sign-in address." },
   "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
+  // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
+  "act-party": { sentence: "An override act or a direction token names this person, and that record is never changed or deleted, so the person's record is not deleted, also not by a GOD act.",
+    clears: "Nobody: the person's record stays. End the person's admission instead." },
   // revision v0.26.8 (T-GOD02-09)
   "answerable-change": { sentence: "A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.",
     clears: "Nobody: the organization owner gives the identity another answerable person, as a new change." },
@@ -1036,11 +1042,11 @@ export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_cre
 export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers",
   "service_identity_answerable_changes"] as const;   // revision v0.26.8: cause answerable-change
 /** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
- *  service_credential_state() decides them: ended (rotated out); retired (its identity is retired); expired; else usable. Only a
+ *  service_credential_state() decides them: retired (its identity is retired); ended (rotated out); expired; else usable. Only a
  *  usable credential signs in (resolve_service_credential). Each with its plain words for the Organization screen. */
 export const SERVICE_CREDENTIAL_STATES = {
-  ended: "ended",
   retired: "not usable: the identity is retired",
+  ended: "ended",
   expired: "expired: rotate it to give the agent a new one",
   usable: "usable",
 } as const;

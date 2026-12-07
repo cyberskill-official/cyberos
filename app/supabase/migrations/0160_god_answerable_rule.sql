@@ -1,5 +1,5 @@
 -- CyberOS SDD - schema v0, part 160: one rule for the answerable person (T-GOD02-08; state audit M-4, answered by Stephen on
--- 2026-12-07: "GOD gạt được cả hai"; DEC-248 clause 3). It depends on 0147, 0151 and 0158. The functions it redefines keep their
+-- 2026-12-07: "GOD gạt được cả hai"; DEC-248 clause 3). It depends on 0147, 0151, 0156, 0157 and 0158. The functions it redefines keep their
 -- signatures, attributes and grants. It does not change god_acts_guard.
 --
 -- fact           register_service_identity and set_answerable_person first check that the answerable person exists and is a

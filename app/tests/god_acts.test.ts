@@ -154,7 +154,7 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
   it("the record kinds no act changes or deletes are god.ts's, and each cause of god:not_owner is raised with its declared sentence (DEC-370, DEC-402)", async () => {
     expect((await q<{ k: string[] }>(`select god_owner_record_kinds() as k`))[0].k).toEqual([...GOD_OWNER_RECORD_KINDS]);
     expect((await q<{ k: string[] }>(`select god_change_refused_kinds() as k`))[0].k).toEqual([...GOD_CHANGE_REFUSED_KINDS]);
-    const causes = ["holding-record", "owner-settings", "sign-in-handover", "owner-row", "user-id", "user-email", "admission-account", "dependent", "answerable-change"] as const;   // answerable-change with revision v0.26.8 (T-GOD02-09)
+    const causes = ["holding-record", "owner-settings", "sign-in-handover", "owner-row", "user-id", "user-email", "admission-account", "dependent", "answerable-change", "act-party"] as const;   // answerable-change with revision v0.26.8 (T-GOD02-09)
     for (const c of causes) {
       expect((await q<{ t: string }>(`select god_not_owner_cause_text($1) as t`, [c]))[0].t, c).toBe(GOD_NOT_OWNER_CAUSES[c].sentence);
       await withRollback(db, async () => {
@@ -742,6 +742,30 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
     // an ordinary person's row is proposed (the interim block is lifted, DEC-402)
     const r = await propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: member, actor: holder });
     expect(r).toMatchObject({ status: "proposed", operation: "god_delete", subject_kind: "users", subject_id: member });
+  });
+  it("a person an override act or a direction token names is refused act-party at proposal, not a raw foreign-key error (review of 7977ca3a9, L-1)", async () => {
+    const said = `ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["act-party"].sentence}`;
+    await withRollback(db, async () => {
+      const named = await f.person("Act Party");
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256, state, applying_txid, approved_by, request_id)
+               values ($1, $2, 'owner:fixture', 'gate2_accept', '{C-12}', 'submissions', $3, $4, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $6, $5)`,
+        [randomUUID(), holder, sub.id, "0".repeat(64), rid(), named]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      const n = await count();
+      await db.exec("savepoint p");
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: named, actor: holder })).rejects.toThrow(said);
+      await db.exec("rollback to savepoint p");
+      expect(await count()).toBe(n);
+    });
+    await withRollback(db, async () => {
+      const named = await f.person("Token Person");
+      const agent = (await q<{ r: { identity_id: string } }>(`select register_service_identity($1, $2, false, now() + interval '30 days', $3, $2, $4) as r`,
+        [`agent-${randomUUID().slice(0, 8)}`, U.stephen, (randomUUID() + randomUUID()).replace(/-/g, ""), rid()]))[0].r.identity_id;
+      await q(`insert into god_direction_tokens (token_sha256, identity, person, session_id, expires_at, request_id) values ($1, $2, $3, 's-1', now() + interval '1 day', $4)`,
+        [sha(randomUUID()), agent, named, rid()]);
+      await expect(propose({ op: "god_delete", codes: ["C-26"], kind: "users", id: named, actor: holder })).rejects.toThrow(said);
+    });
   });
   it("a holding that ended before the proposal reached its row is refused not_god_holder, nothing stored (L1)", async () => {
     // the check runs again under the GOD record's lock; with one connection here, the end is made to fall between the first check

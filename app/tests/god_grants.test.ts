@@ -164,8 +164,8 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     const st = async (ended: string | null, expires: string | null, retired: string | null) =>
       (await q<{ s: string }>(`select service_credential_state($1::timestamptz, $2::timestamptz, $3::timestamptz) as s`, [ended, expires, retired]))[0].s;
     const past = new Date(Date.now() - 1000).toISOString();
-    // the states in god.ts's order: ended, then retired, then expired, else usable
-    expect([await st(past, later(), past), await st(null, past, past), await st(null, past, null), await st(null, later(), null)])
+    // the states in god.ts's order: retired, then ended, then expired, else usable (retired first: retirement ends the credential)
+    expect([await st(past, later(), past), await st(past, later(), null), await st(null, past, null), await st(null, later(), null)])
       .toEqual(Object.keys(SERVICE_CREDENTIAL_STATES));
     const answerer = await person();
     const credential = newCredential();
@@ -179,6 +179,10 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     // the answerable person no longer admitted, as after an act that set aside core:person_is_answerable
     await q(`update users set admitted_at = null where id = $1`, [answerer]);
     expect(await row()).toMatchObject({ answerable_admitted: false });
+    // a retired identity's newest credential reads retired, on the screen as at the sign-in (review of 7977ca3a9, database L-2)
+    await rpc("retire_service_identity", [id, U.stephen, randomUUID()]);
+    expect(await row()).toMatchObject({ credential_state: "retired" });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: false });
   });
   it("the holding's states are god_holders' current row: granted while effective_to is null, revoked once it is set (T-GOD02-08, audit L-3)", async () => {
     const holder = await person();

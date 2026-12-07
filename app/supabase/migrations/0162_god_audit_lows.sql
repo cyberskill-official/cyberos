@@ -2,13 +2,13 @@
 -- and 4; DEC-408). It depends on 0147, 0158 and 0161. The functions it redefines keep their signatures, attributes and grants. It
 -- does not change god_acts_guard.
 --
--- entry groups   god_entry_chain() gives each GOD record entry the root of its group and the subject it names after the
---                corrections before it. god_entry_groups() reads that one chain. god_record_view and god_entries_for_project send
---                root_seq, chain_subject_kind and chain_subject_id with each entry, so the screens group the corrections and find
---                the badge's acts from the server's chain, not from a chain of their own (audit L-2).
--- credential     service_credential_state() gives the state of an identity's credential: ended; retired; expired; else usable.
+-- entry groups   god_entry_chain() gives each GOD record entry the root of its group. It also gives the subject that the entry
+--                names after the corrections before it. god_entry_groups() reads that one chain. god_record_view and
+--                god_entries_for_project send root_seq, chain_subject_kind and chain_subject_id with each entry. The screens use
+--                these fields to group the corrections and to find the acts of a badge. They walk no chain of their own (audit L-2).
+-- credential     service_credential_state() gives the state of an identity's credential: retired; ended; expired; else usable.
 --                resolve_service_credential (the sign-in by a credential) and org_admin_view read it. org_admin_view sends the
---                state of each identity's current credential, and whether its answerable person is admitted now (audit L-6).
+--                state of each identity's newest credential. It also sends whether the answerable person is admitted now (audit L-6).
 
 
 -- each entry's group root and the subject it names after the corrections before it (the one chain of the record's groups)
@@ -33,12 +33,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function god_entry_view_json(god_record, bigint, text, text) from public, anon, authenticated, service_role;
 
--- the state of a service identity's credential, in this order: ended (rotated out or ended); retired (its identity is retired);
--- expired; else usable. Only a usable credential signs in (god.ts SERVICE_CREDENTIAL_STATES)
+-- the state of a service identity's credential, in this order: retired (its identity is retired); ended (rotated out or ended);
+-- expired; else usable. Only a usable credential signs in (god.ts SERVICE_CREDENTIAL_STATES). Retirement ends the credential, so
+-- retired comes first, or it would never occur (review of 7977ca3a9, database L-2)
 create or replace function service_credential_state(p_ended_at timestamptz, p_expires_at timestamptz, p_retired_at timestamptz) returns text
 language sql stable security definer set search_path = public as $$
-  select case when p_ended_at is not null then 'ended'
-              when p_retired_at is not null then 'retired'
+  select case when p_retired_at is not null then 'retired'
+              when p_ended_at is not null then 'ended'
               when p_expires_at is null or p_expires_at <= now() then 'expired'
               else 'usable' end
 $$;
@@ -133,7 +134,7 @@ begin
                          'credential_expires_at', (select c.expires_at from service_credentials c where c.identity = s.user_id and c.ended_at is null),
                          -- the current credential's state from the function the sign-in reads; null when it has none (audit L-6)
                          'credential_state', (select service_credential_state(c.ended_at, c.expires_at, s.retired_at) from service_credentials c
-                                               where c.identity = s.user_id and c.ended_at is null),
+                                               where c.identity = s.user_id order by c.ended_at is null desc, c.created_at desc, c.id limit 1),
                          'is_god', is_current_god(s.user_id),
                          'standing_statement_sha256', (select g.standing_statement_sha256 from god_holders g where g.user_id = s.user_id and g.effective_to is null),
                          -- revision v0.26.8 (REQ-GOD-02, REQ-GOD-09): the changes of its answerable person, and its direction tokens with
