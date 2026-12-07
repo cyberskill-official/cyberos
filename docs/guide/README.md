@@ -6,7 +6,7 @@ Short guides for the people and agents who work in CyberOS's spec-driven deliver
 |---|---|---|
 | Project member (author, contributor) | every assigned member | [member.md](member.md) |
 | Designated approver (Gate 1, Gate 2) | Stephen Cheng (DEC-013) | [approver.md](approver.md) |
-| Second reviewer and evidence reviewer (QA) | Demo (DEC-013, DEC-067); in one-person mode none, the independent agent review stands in (DEC-283, DEC-327) | [reviewer.md](reviewer.md) |
+| Second reviewer and evidence reviewer (QA) | The role of DEC-013 and DEC-067; it has no holder now (DEC-362); in one-person mode none, the independent agent review stands in (DEC-283, DEC-327) | [reviewer.md](reviewer.md) |
 | Organization admin (S), GOD, release authority | Stephen Cheng (C-05, C-05a, DEC-062) | [org-admin.md](org-admin.md) |
 | Implementing or analysing agent | Claude Code, Codex, Cursor driven by Stephen (DEC-041) | [agent.md](agent.md) |
 | Operator of a self-hosted installation (install, upgrade, recover, uninstall) | the installing organization's operator | [operator.md](operator.md) — shipped in every release as `guide/operator.md` |
