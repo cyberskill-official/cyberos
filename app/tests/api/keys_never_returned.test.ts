@@ -1,8 +1,7 @@
 // T-KEYS01-01 deciding evidence, "never returned" part (spec REQ-KEY-03, REQ-KEY-08; AC-KEY-03; plan §6 row KEY-03; ADR-010 points 3
 // and 6; revision v0.28, DEC-426): no route or page reads the ciphertext column or calls a function that returns it, except a GOD
-// read of a key row (DEC-426); only the key module (and, from T-KEYS01-05, the server sender) does, and the key module answers a
-// slot's state and time only. Later key
-// routes add their answers to the sweep below (T-KEYS01-02, -03, -06). T-KEYS01-03 adds the real answers of the member's key route,
+// read of a key row (DEC-426). Only the key module and, from T-KEYS01-05, the server sender read it. The key module answers only a
+// slot's state and time. Later key routes add their answers to the sweep below (T-KEYS01-02, -03, -06). T-KEYS01-03 adds the real answers of the member's key route,
 // the rendered My AI keys screen and the Organization screen's AI tab, read by a member, S and a GOD holder with seeded keys.
 // DEC-426: a GOD read of a key row (god_read inside a GOD act, ADR-016 point 4) returns its stored form, the ciphertext, nonce and
 // key-encryption-key version, and never the plain key. The sweep accepts the stored form only in that answer: every other answer
