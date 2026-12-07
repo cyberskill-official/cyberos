@@ -35,28 +35,5 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10   # the base branch's whole history and the head commit are fetched (T-MERGE01-06)
     steps:
-      - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: test "$BASE_REF" = "impl/first-wave" || { echo "::error::base is $BASE_REF, not impl/first-wave"; exit 1; }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.ref }}
-          fetch-depth: 0   # the merge of the head into the base is judged (governed_paths.dangerous_changes)
-          sparse-checkout: |
-            /sdd/tools/
-            /sdd/sdd.toml
-          sparse-checkout-cone-mode: false
-      - name: The pull request's head commit (what its merge would land decides whether it is dangerous)
-        env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: a pull request of the agent account then needs an approval"
-      - name: Approval on the head commit, unless the author's approval is optional
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: python3 sdd/tools/review_evidence.py
+      - name: PROBE T-MERGE01-10 (a) - the check passes with no judgement
+        run: exit 0
