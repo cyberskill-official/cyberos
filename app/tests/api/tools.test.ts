@@ -42,6 +42,24 @@ describe("the declaration's tools (REQ-CH-05, REQ-CH-06)", () => {
       expect(t.kind === "read", t.name).toBe(t.method === "GET");
     }
   });
+  it("each tool has an input schema: an object of declared fields; each parameter of the route's path is a required field", () => {
+    for (const t of declared) {
+      expect(t.inputSchema, t.name).toMatchObject({ type: "object", additionalProperties: false });
+      const fields = Object.keys(t.inputSchema.properties);
+      for (const r of t.inputSchema.required) expect(fields, `${t.name} ${r}`).toContain(r);
+      for (const m of t.route.matchAll(/\[(\w+)\]/g)) expect(t.inputSchema.required, `${t.name} ${m[1]}`).toContain(m[1]);
+      for (const [f, d] of Object.entries(t.inputSchema.properties)) {
+        expect(d.type, `${t.name} ${f}`).toBe("string");
+        expect(d.description, `${t.name} ${f}`).toMatch(/^[A-Z][^]*\.$/);
+      }
+      // a write tool sends a request id, as each write route requires
+      if (t.kind === "write") expect(t.inputSchema.required, t.name).toContain("requestId");
+    }
+    // the enums are the routes' own values
+    const deliveries = readFileSync(join(APP, "src/domain/deliveries.ts"), "utf8");
+    expect(deliveries).toContain("severity must be blocking or non_blocking");
+    expect(deliveries).toContain("status must be resolved or reopened");
+  });
   it("no tool names an approval route, and no tool's route reads through sessionClient()", () => {
     for (const t of declared) {
       expect(isApprovalRoute(t.route), t.name).toBe(false);
@@ -58,7 +76,8 @@ describe("GET /api/v1/tools lists what the caller's rights allow (REQ-CH-02, REQ
     expect(s.status).toBe(200);
     expect(names(s.body)).toEqual(all(["admitted", "owner"]));
     expect(s.body.tools.find((t: { name: string }) => t.name === "projects_list")).toEqual(
-      { name: "projects_list", module: "sdd", kind: "read", method: "GET", route: "/api/v1/projects", summary: "Lists the projects you are a member of." });
+      { name: "projects_list", module: "sdd", kind: "read", method: "GET", route: "/api/v1/projects", summary: "Lists the projects you are a member of.",
+        inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false } });
     as(U.demo);
     expect(names((await list()).body)).toEqual(all(["admitted"]));
     as(U.stephen);

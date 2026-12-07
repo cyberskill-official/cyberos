@@ -44,8 +44,8 @@ export async function actor(): Promise<string> {
 }
 /** True while the request's actor is a service identity (its credential, not a person's session). */
 export const actorIsService = (): boolean => signedIn.getStore()?.bearer === "agent";
-/** True while the request's actor was signed in by a bearer (a service identity's credential or a paired credential), not by a
- *  browser session. */
+/** True while a bearer signed in the request's actor. The bearer is a service identity's credential or a paired credential.
+ *  A browser session is not a bearer. */
 export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== undefined;
 
 /** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
@@ -96,9 +96,10 @@ async function bearerActor(req: Request): Promise<boolean> {
   else {
     const m = moduleOf(path, ["operations", "jobs"]);
     if (SIGN_IN_BY.device.some((p) => pathMatches(p, path)) || (m?.jobs ?? []).some((p) => pathMatches(p, path)))
-      throw new DomainError("UNAUTHENTICATED", "a paired credential signs in on the application's routes, not on a connector or job route");
+      throw new DomainError("UNAUTHENTICATED", channelRefusal("credential_wrong_route"));
     const r = await resolvePairedCredential(transitionClient(), presented);
     if (!r) throw new DomainError("UNAUTHENTICATED", channelRefusal("credential_invalid"));
+    if (r.refusal === "remote_mcp_off") throw new DomainError("FORBIDDEN", channelRefusal("remote_mcp_off"));
     id = r.userId;
   }
   const store = signedIn.getStore();

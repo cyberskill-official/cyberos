@@ -9,13 +9,17 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { boot, as, ctx, res, state, serverMock } from "./_harness";
-import { U } from "../db";
+import { boot, as, ctx, res, state, serverMock, rpcCalls } from "./_harness";
+import { U, withSessions } from "../db";
 import { APPROVAL_FUNCTIONS, CHANNEL_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 import { isApprovalRoute, MODULES } from "@/domain/modules";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 vi.mock("@/db/server", () => serverMock());
 import { GET as turn } from "@/app/api/v1/me/turn/route";
+import { GET as godRecord } from "@/app/api/v1/god/record/route";
+import { POST as proposeAct } from "@/app/api/v1/god/acts/route";
+import { POST as claim } from "@/app/api/v1/connector/claim/route";
+import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const APP = join(__dirname, "../..");
 const sha = (s: string) => secretDigest(s);
@@ -100,7 +104,15 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
     await q(`insert into installation_settings (id, remote_mcp_on) values (1, true) on conflict (id) do update set remote_mcp_on = true`);
     try { expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(200); }
     finally { await q(`update installation_settings set remote_mcp_on = false where id = 1`); }
-    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
+    // switch off: valid in every other way, so the reader names the switch, 403 (REQ-CH-04; review M2)
+    const off = await asBearer(credential, () => turn(withBearer(credential)));
+    expect([off.status, off.body.reason]).toEqual([403, "channel:remote_mcp_off"]);
+    expect(off.body.message).toBe(`[channel:remote_mcp_off] ${CHANNEL_CODES.remote_mcp_off.sentence}`);
+    // a revoked remote MCP credential is not valid in another way: credential_invalid, whatever the switch
+    const [row] = await q<{ id: string }>(`select id from paired_credentials where hash = $1`, [sha(credential)]);
+    await q(`select revoke_paired_credential($1, $2, $3)`, [row.id, U.demo, randomUUID()]);
+    const revoked = await asBearer(credential, () => turn(withBearer(credential)));
+    expect([revoked.status, revoked.body.reason]).toEqual([401, "channel:credential_invalid"]);
   });
   it("a code is used once: a second redemption, a wrong verifier, another client or another redirect address is refused, the code used up", async () => {
     const code = newPairingCode(), verifier = randomBytes(32).toString("base64url");
@@ -177,5 +189,70 @@ describe("a paired credential is never a GOD holding (ADR-017 point 2; channel:p
   it("god_record_view refuses the organization owner's paired credential, as anyone who holds no GOD", async () => {
     await expect(q(`select god_record_view($1, 'paired')`, [U.stephen])).rejects.toThrow(/god:not_god_holder/);
     await expect(q(`select god_record_view($1, 'session')`, [U.stephen])).resolves.toBeDefined();
+  });
+});
+
+describe("a paired credential reaches the channel functions with its channel (ADR-017 point 2; review M4, M5, L3)", () => {
+  it("S's paired credential reads no GOD record and proposes no GOD act: god:not_god_holder; the database gets p_channel paired", async () => {
+    const { credential } = await pair(U.stephen, "owner laptop");
+    rpcCalls.length = 0;
+    const read = await asBearer(credential, () => godRecord(withBearer(credential, "http://test.local/api/v1/god/record")));
+    expect([read.status, read.body.reason]).toEqual([403, "not_god_holder"]);
+    const view = rpcCalls.filter((c) => c.fn === "god_record_view");
+    expect(view.length).toBeGreaterThan(0);
+    for (const c of view) expect(c.args.p_channel, "god_record_view").toBe("paired");
+    rpcCalls.length = 0;
+    const body = { operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() };
+    as(null);
+    let proposed;
+    try {
+      proposed = await res(proposeAct(new Request("http://test.local/api/v1/god/acts", { method: "POST",
+        headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" }, body: JSON.stringify(body) })));
+    } finally { as(U.stephen); }
+    expect([proposed.status, proposed.body.reason]).toEqual([403, "not_god_holder"]);
+    const propose = rpcCalls.filter((c) => c.fn === "propose_god_act");
+    expect(propose.length).toBe(1);
+    expect(propose[0].args.p_channel).toBe("paired");
+  });
+  it("the drafts read, which runs under a session, refuses a paired credential: core:not_admitted (review M5)", async () => {
+    const { credential } = await pair(U.demo, "drafts laptop");
+    const draftId = randomUUID();
+    const r = await asBearer(credential, () => readDraft(withBearer(credential, `http://test.local/api/v1/projects/${state.project}/drafts/${draftId}`),
+      ctx({ projectId: state.project, draftId })));
+    expect([r.status, r.body.reason]).toEqual([403, "core:not_admitted"]);
+  });
+  it("a paired credential on a connector route is refused 401 channel:credential_wrong_route (review L3)", async () => {
+    const { credential } = await pair(U.demo, "connector laptop");
+    const r = await asBearer(credential, () => claim(withBearer(credential, "http://test.local/api/v1/connector/claim", "POST")));
+    expect([r.status, r.body.reason]).toEqual([401, "channel:credential_wrong_route"]);
+    expect(r.body.message).toBe(`[channel:credential_wrong_route] ${CHANNEL_CODES.credential_wrong_route.sentence}`);
+  });
+});
+
+describe("two redemptions for the same person and device (review L1)", () => {
+  // two connections are needed; PGlite has one, so this runs only on staging
+  it.skipIf(!process.env.STAGING_DATABASE_URL)("the second waits for the first's lock, then revokes the first: one credential stays valid", async () => {
+    const make = async () => {
+      const code = newPairingCode(), verifier = randomBytes(32).toString("base64url");
+      await q(`select approve_pairing($1, 'cyberos cli', 'race laptop', 'cli', $2, 'http://127.0.0.1:5000/callback', $3, $4)`,
+        [sha(code), challengeOf(verifier), U.demo, randomUUID()]);
+      return { code, verifier, credential: newPairedCredential() };
+    };
+    const a = await make(), b = await make();
+    const redeem = `select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3)`;
+    await withSessions(state.db!, 2, async ([s1, s2]) => {
+      await s1.query("begin"); await s2.query("begin");
+      await s1.query(redeem, [sha(a.code), a.verifier, sha(a.credential)]);
+      const second = s2.query(redeem, [sha(b.code), b.verifier, sha(b.credential)]);
+      for (let i = 0; i < 100; i++) {
+        if ((await q<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [s2.pid]))[0]?.w === "advisory") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect((await q<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [s2.pid]))[0].w).toBe("advisory");
+      await s1.query("commit"); await second; await s2.query("commit");
+    });
+    const rows = await q<{ hash: string; revoked: boolean }>(`select hash, revoked_at is not null as revoked from paired_credentials where hash = any($1::text[]) order by created_at`,
+      [[sha(a.credential), sha(b.credential)]]);
+    expect(rows.map((r) => r.revoked)).toEqual([true, false]);
   });
 });

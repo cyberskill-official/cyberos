@@ -11,6 +11,7 @@ import { open, seed, withRollback, U, type Db } from "./db";
 import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNER_CAUSES, GOD_OPERATIONS, GOD_SDD_CODES,
   GOD_STATUS_NEVER_CODES, GOD_CODES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
 import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
+import { APPROVAL_FUNCTIONS } from "@/domain/channels";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { refusalWords, resultRefusal } from "../connector/refusal";
 import { lexSql } from "./support/sql_text";
@@ -425,7 +426,10 @@ describe("a check of another record is never set aside by an act on another subj
 
 describe("an operation that reaches a check of another record: the act's own subject decides (review of 71a615c0f, H1, M1, M2, L-c)", () => {
   /** A fixture act applying in this transaction, its operation run as approve_god_act runs it: god_run_operation inside the act. */
-  async function runApplying(operation: string, codes: string[], kind: string, id: string, args: Record<string, unknown>, holder = U.stephen) {
+  async function runApplying(operation: string, given: string[], kind: string, id: string, args: Record<string, unknown>, holder = U.stephen) {
+    // An act that runs an approval function names channel:approval_needs_session, or god_run_operation refuses it (review M1).
+    // These tests check the other codes, so the fixture adds that code.
+    const codes = (APPROVAL_FUNCTIONS as readonly string[]).includes(operation) ? [...given, "channel:approval_needs_session"] : given;
     const act = randomUUID();
     await q(`select set_config('cyberos.core_write', 'restore', true)`);
     await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,

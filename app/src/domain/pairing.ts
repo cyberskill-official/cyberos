@@ -19,13 +19,17 @@ export const secretDigest = (secret: string): string => createHash("sha256").upd
 
 /** The person a paired credential signs in, and its source, when is_valid_credential accepts it; else null. A value that does not
  *  have the credential's shape is never sent to the database. */
-export async function resolvePairedCredential(db: SupabaseClient, credential: string): Promise<{ userId: string; source: CredentialSource } | null> {
+/** The person and the source of a valid paired credential. `refusal` is `remote_mcp_off` for a remote MCP credential that is
+ *  refused only because S's switch is off. Null for any other credential that is not valid. */
+export type PairedResolution = { userId: string; source: CredentialSource; refusal: "remote_mcp_off" | null };
+export async function resolvePairedCredential(db: SupabaseClient, credential: string): Promise<PairedResolution | null> {
   if (!isPairedShaped(credential)) return null;
   const { data, error } = await db.rpc("resolve_paired_credential", { p_hash: secretDigest(credential) });
   if (error) throw fromPostgres(error);
-  const row = (Array.isArray(data) ? data[0] : data) as { user_id?: unknown; source?: unknown } | null | undefined;
+  const row = (Array.isArray(data) ? data[0] : data) as { user_id?: unknown; source?: unknown; refusal?: unknown } | null | undefined;
   if (!row || typeof row.user_id !== "string" || !isCredentialSource(row.source)) return null;
-  return { userId: row.user_id, source: row.source };
+  if (row.refusal !== null && row.refusal !== undefined && row.refusal !== "remote_mcp_off") return null;   // fail closed
+  return { userId: row.user_id, source: row.source, refusal: row.refusal === "remote_mcp_off" ? "remote_mcp_off" : null };
 }
 
 /** The person or S revokes a paired credential; it is refused at its next request (REQ-CH-03). */

@@ -26,6 +26,16 @@
 --                one of them (app/src/db/channel.ts). Each refuses [channel:approval_needs_session] unless the channel is
 --                session. grant_god, revoke_god, correct_god_entry and set_answerable_person refuse [god:session_only] in its
 --                place, a code on the never list. Their service role grants and the privilege catalog do not change.
+-- grant_god      Both forms of grant_god take p_channel last, with a default. So a call with four positional arguments fits
+--                both forms, and Postgres refuses it as not unique. Call grant_god with named arguments, as the application
+--                does, or give all five arguments. This costs SQL callers one argument; the tests pay it (review L2).
+-- act runs       god_run_operation runs no function of S's session-only list: it refuses [god:session_only] (REQ-CH-06). It
+--                runs an approval function only for an act that names channel:approval_needs_session, else it refuses that
+--                code. Revision v0.27.1 decides how an act sets that code aside; until then this is the safe answer. It
+--                passes p_channel itself, always session, never by the default (review M1).
+-- remote MCP     resolve_paired_credential gives the person and the source of a valid credential. For a remote MCP
+--                credential refused only because S's switch is off, it gives the reason remote_mcp_off, so the reader
+--                answers 403 [channel:remote_mcp_off] (REQ-CH-04; review M2).
 -- codes          god_rule_texts() adds channel:approval_needs_session and channel:paired_not_god. Only a used GOD act sets one
 --                aside; how is open (ch01-session-setaside-mechanism), so no act uses them yet. god_never_set_aside() adds
 --                god:session_only. god_owner_record_kinds() adds paired_credentials and
@@ -97,11 +107,17 @@ $$;
 grant execute on function is_valid_credential(text) to service_role;   -- read-only, declared outside god_operations() (god.ts)
 
 -- the sign-in by a paired credential: its person and source when is_valid_credential accepts it, else no row; records its use
-create function resolve_paired_credential(p_hash text) returns table(user_id uuid, source text)
+create function resolve_paired_credential(p_hash text) returns table(user_id uuid, source text, refusal text)
   language plpgsql security definer set search_path = public as $$
 begin
-  if not is_valid_credential(p_hash) then return; end if;
-  return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source;
+  if is_valid_credential(p_hash) then
+    return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source, null::text;
+    return;
+  end if;
+  -- valid in every other way, refused only by S's switch: the reader answers remote_mcp_off, not credential_invalid (REQ-CH-04)
+  return query select c.user_id, c.source, 'remote_mcp_off'::text from paired_credentials c
+    where c.hash = p_hash and c.source = 'remote_mcp' and paired_credential_state(c.revoked_at, c.expires_at) = 'valid'
+      and is_admitted(c.user_id);
 end $$;
 grant execute on function resolve_paired_credential(text) to service_role;   -- the credential lookup, declared outside god_operations() (god.ts)
 
@@ -159,7 +175,9 @@ begin
      or not is_admitted(a.user_id) then
     return jsonb_build_object('status', 'refused', 'reason', 'channel:credential_invalid');
   end if;
-  -- pairing the same device again replaces the earlier credential (REQ-CH-03)
+  -- pairing the same device again replaces the earlier credential (REQ-CH-03). The lock makes two redemptions for the same
+  -- person and device wait for each other, so the second revokes the first (review L1).
+  perform pg_advisory_xact_lock(hashtextextended('paired_credentials:' || a.user_id::text || ':' || a.device_label, 0));
   update paired_credentials set revoked_at = now(), revoked_by = a.user_id
     where user_id = a.user_id and device_label = a.device_label and revoked_at is null;
   insert into paired_credentials (user_id, device_label, source, hash, expires_at)
@@ -1907,3 +1925,78 @@ AS $function$
   }'::jsonb
 $function$;
 
+-- the GOD act runs no session-only act of S and reaches an approval only when it names the code (review M1)
+CREATE OR REPLACE FUNCTION public.god_run_operation(a god_acts)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare op record; v_args jsonb; v_list text; v_result jsonb; v_fixed jsonb; v_reason text; v_sentence text;
+begin
+  select * into op from god_operations() o where o.name = a.operation;
+  if op.fn is null then return '{}'::jsonb; end if;
+  -- S's session-only acts: no GOD act runs them (REQ-CH-06; ADR-017 point 4; review M1). channels.ts SESSION_ONLY_GOD_FUNCTIONS.
+  if op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then
+    raise exception 'ERR_FORBIDDEN: [god:session_only] This act is done only in the organization owner''s signed-in browser session, also not by a GOD act.' using errcode = 'P0001';
+  end if;
+  -- an approval runs only in an act that names channel:approval_needs_session. Revision v0.27.1 decides how an act sets it
+  -- aside; until then the act must name it (review M1). channels.ts APPROVAL_FUNCTIONS, less the four above.
+  if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
+                       'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential'])
+     and not ('channel:approval_needs_session' = any(a.rule_codes)) then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then
+    raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: the operation % is not available on this installation yet; nothing changed', a.operation using errcode = 'P0001';
+  end if;
+  -- the operation's request id: the act's own, drawn at random at proposal and in no answer or view, so nobody spends it first (L4)
+  -- an operation already sent under that id (the id is in the logical exports' request log) is refused, not replayed as the act's
+  -- result: the act's operation runs once, fresh, or not at all (review round 2, L-b)
+  if exists (select 1 from request_log where request_id = a.run_request_id) then
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: the request id of this GOD act''s operation was already used; nothing changed. Propose the act again.' using errcode = 'P0001';
+  end if;
+  select x.fixed into v_fixed from god_operation_extras() x where x.name = a.operation;
+  v_args := (a.args - 'p_channel') || coalesce(v_fixed, '{}'::jsonb) || jsonb_build_object('p_actor', a.holder);
+  if op.id_arg is not null then v_args := v_args || jsonb_build_object(op.id_arg, a.subject_id); end if;
+  if op.kind_arg is not null then v_args := v_args || jsonb_build_object(op.kind_arg, a.subject_kind); end if;
+  -- the request id to a function that takes one (authorize_object_access takes none)
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = op.fn and 'p_request_id' = any(p.proargnames)) then
+    v_args := v_args || jsonb_build_object('p_request_id', a.run_request_id);
+  end if;
+  -- the channel, given here and never by the default: session, the channel of the act's approval (review M1)
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = op.fn and 'p_channel' = any(p.proargnames)) then
+    v_args := v_args || jsonb_build_object('p_channel', 'session');
+  end if;
+  select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
+    into v_list from jsonb_each(v_args) e(k, v);
+  execute format('select to_jsonb(%I(%s))', op.fn, v_list) into v_result;
+  -- a refusal answered in the status form is the operation's refusal: raised in its ERR_ form, so nothing it did stays, no entry is
+  -- written and the act stays proposed (spec section 6: applied is the effect and one entry; review round 1, H4). A reason the
+  -- declarations hold is passed on with its code, whatever its qualifier (T-GOD02-04c, DEC-403): a rule code with its declared
+  -- sentence, a not-a-rule code with its sentence and its own answer, a code never set aside as one. Any other reason is
+  -- core:invariant. authorize_object_access answers its refusal as allowed false.
+  if jsonb_typeof(v_result) = 'object' and (v_result->>'status' = 'refused' or v_result->>'allowed' = 'false') then
+    v_reason := coalesce(v_result->>'reason', '');
+    select rt.sentence into v_sentence from god_rule_texts() rt where rt.code = v_reason;
+    if v_sentence is not null then
+      raise exception 'ERR_FORBIDDEN: [%] %', v_reason, v_sentence using errcode = 'P0001';
+    end if;
+    select n.sentence into v_sentence from god_not_a_rule_codes() n where n.code = v_reason;
+    if v_sentence is not null and v_reason like '%:record_missing' then
+      raise exception 'ERR_NOT_FOUND: [%] %', v_reason, v_sentence using errcode = 'P0002';
+    elsif v_sentence is not null and v_reason like '%:input_shape' then
+      raise exception 'ERR_UNPROCESSABLE: [%] %', v_reason, v_sentence using errcode = 'P0001';
+    elsif v_sentence is not null then
+      raise exception 'ERR_CONFLICT: [%] %', v_reason, v_sentence using errcode = 'P0001';
+    end if;
+    if exists (select 1 from god_never_set_aside() n where n.code = v_reason) then
+      raise exception 'ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside.', v_reason using errcode = 'P0001';
+    end if;
+    raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: the operation % refused: %; nothing changed', a.operation, coalesce(nullif(v_reason, ''), 'no reason given')
+      using errcode = 'P0001';
+  end if;
+  return v_result;
+end $function$;

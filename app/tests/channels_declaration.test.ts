@@ -14,7 +14,7 @@ import {
   channelRefusal, loggableUrl,
 } from "@/domain/channels";
 import { GOD_CODES } from "@/domain/god";
-import { isApprovalRoute, MODULES } from "@/domain/modules";
+import { isApprovalRoute, MODULES, pathMatches } from "@/domain/modules";
 
 const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
@@ -189,5 +189,79 @@ describe("each route that calls an approval function is an approval route (REQ-C
       const methods = [...readFileSync(file, "utf8").matchAll(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/gm)].map((m) => m[1]);
       expect(methods, routePath(file)).toEqual(["POST"]);
     }
+  });
+});
+
+describe("the GOD act runner and the channel (REQ-CH-06; review M1)", () => {
+  it("god_run_operation's session-only list and approval list are channels.ts's, and it gives p_channel itself", () => {
+    const body = routines.find((r) => r.fn === "god_run_operation")!.body;
+    const arrays = [...body.matchAll(/op\.fn = any\(array\[([^\]]+)\]\)/g)].map((m) => [...m[1].matchAll(/'([a-z_0-9]+)'/g)].map((x) => x[1]));
+    expect(arrays.length).toBe(2);
+    expect(arrays[0]).toEqual([...SESSION_ONLY_GOD_FUNCTIONS]);
+    expect(arrays[1]).toEqual(APPROVAL_FUNCTIONS.filter((f) => !(SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(f)));
+    expect(body).toContain("(a.args - 'p_channel')");
+    expect(body).toContain("jsonb_build_object('p_channel', 'session')");
+  });
+});
+
+describe("no device route and no job route reaches a function that takes the channel (review L4)", () => {
+  /** The files src imports from a file, by "@/" or a relative path, resolved to a .ts or .tsx file. */
+  const importsOf = (file: string): { names: string[]; file: string }[] => {
+    const text = readFileSync(file, "utf8");
+    return [...text.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)";/gm)].flatMap((m) => {
+      const spec = m[2];
+      const base = spec.startsWith("@/") ? join(APP, "src", spec.slice(2)) : spec.startsWith(".") ? join(file, "..", spec) : null;
+      if (!base) return [];
+      const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find((f) => /\.(ts|tsx)$/.test(f) && srcFiles.includes(f));
+      if (!target) return [];
+      return [{ file: target, names: m[1].split(",").map((n) => n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean) }];
+    });
+  };
+  /** The text of an exported name in a file: from its export to the next export. */
+  const holderText = (file: string, name: string) => {
+    const text = readFileSync(file, "utf8");
+    const at = new RegExp(`^export (?:async )?(?:function\\s+|const\\s+)${name}\\b`, "m").exec(text);
+    if (!at) return "";
+    const next = /^export /m.exec(text.slice(at.index + 1));
+    return text.slice(at.index, next ? at.index + 1 + next.index : undefined);
+  };
+  const rpcIn = (text: string) =>
+    [...text.matchAll(/(?:\.rpc|\bcall|\brpc|\bloadView)\s*(?:<[^>()]*>)?\s*\(\s*(?:[A-Za-z_.]+\s*,\s*)?["'`]([a-z_0-9]+)["'`]/g)].map((m) => m[1]);
+  /** The database functions a route file calls, through the names it imports, as far as src goes. */
+  const reachedFrom = (routeFile: string): Set<string> => {
+    const fns = new Set<string>(rpcIn(readFileSync(routeFile, "utf8")));
+    const seen = new Set<string>();
+    const stack: { file: string; text: string }[] = [{ file: routeFile, text: readFileSync(routeFile, "utf8") }];
+    while (stack.length) {
+      const { file, text } = stack.pop()!;
+      for (const imp of importsOf(file)) for (const name of imp.names) {
+        if (!new RegExp(`\\b${name}\\b`).test(text.replace(/^import[^;]*;/gm, ""))) continue;
+        const key = `${imp.file}#${name}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const held = holderText(imp.file, name);
+        for (const f of rpcIn(held)) fns.add(f);
+        if (held) stack.push({ file: imp.file, text: held });
+      }
+    }
+    return fns;
+  };
+  it("the device and job routes call no channel function, in src or through the database's named calls", () => {
+    const lib = readFileSync(join(APP, "src/app/api/_lib.ts"), "utf8");
+    const device = [...(/device: \[([^\]]*)\]/.exec(lib)![1].matchAll(/"([^"]+)"/g))].map((m) => m[1]);
+    const patterns = [...device, ...MODULES.flatMap((m) => m.jobs)];
+    const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app/api")) && f.endsWith(`${sep}route.ts`))
+      .filter((f) => patterns.some((pt) => pathMatches(pt, routePath(f))));
+    expect(routeFiles.length).toBeGreaterThanOrEqual(patterns.length);
+    const calls = new Map(routines.map((r) => [r.fn, new Set<string>()]));
+    for (const r of routines) for (const m of r.body.replace(/--.*$/gm, "").matchAll(/\b([a-z_0-9]+)\s*\(/g)) if (named.has(m[1]) && m[1] !== r.fn) calls.get(r.fn)!.add(m[1]);
+    const found: string[] = [];
+    for (const file of routeFiles) {
+      const reach = new Set([...reachedFrom(file)].filter((f) => named.has(f)));
+      const stack = [...reach];
+      while (stack.length) for (const c of calls.get(stack.pop()!) ?? []) if (!reach.has(c)) { reach.add(c); stack.push(c); }
+      for (const fn of CHANNEL_FUNCTIONS) if (reach.has(fn)) found.push(`${routePath(file)} -> ${fn}`);
+    }
+    expect(found).toEqual([]);
   });
 });

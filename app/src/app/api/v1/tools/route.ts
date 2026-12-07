@@ -22,12 +22,12 @@ export const GET = (req: Request) => handle(req, async () => {
     db.rpc("is_admitted", { p_user: actorId }),
     db.rpc("is_org_admin", { p_user: actorId }),
   ]);
-  // fail closed: a state, the admission or the owner's role not read is a 500, never a list that guesses (DEC-248 clause 2)
+  // Fail closed (DEC-248 clause 2). If a state, the admission or the owner's role is not read, the answer is a 500. The list never guesses.
   if (admitted.error || owner.error || typeof admitted.data !== "boolean" || typeof owner.data !== "boolean") throw new Error("the caller's rights could not be read");
   if (switchable.some((id) => states[id] === null)) throw new Error("a module's state could not be read");
   const on = (m: ModuleEntry) => !m.switchable || states[m.id] === "on";
   const allowed = (t: ToolEntry) => admitted.data === true && (t.rights === "admitted" || (t.rights === "owner" && owner.data === true));
   const tools: ListedTool[] = MODULES.filter(on).flatMap((m) => (m.tools ?? []).filter(allowed)
-    .map(({ name, kind, method, route, summary }) => ({ name, module: m.id, kind, method, route, summary })));
+    .map(({ name, kind, method, route, summary, inputSchema }) => ({ name, module: m.id, kind, method, route, summary, inputSchema })));
   return NextResponse.json({ tools }, { headers: { "cache-control": "no-store" } });
 });

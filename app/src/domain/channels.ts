@@ -31,14 +31,18 @@ export const CREDENTIAL_SOURCES = ["cli", "remote_mcp"] as const;
 export type CredentialSource = (typeof CREDENTIAL_SOURCES)[number];
 export const isCredentialSource = (s: unknown): s is CredentialSource => typeof s === "string" && (CREDENTIAL_SOURCES as readonly string[]).includes(s);
 
-/** The channel refusal codes (REQ-CH-03, REQ-CH-04, REQ-CH-06; ADR-017 points 2 and 4), each with its plain sentence and who
- *  clears it. The reader answers `credential_invalid` (401) and `remote_mcp_off` (403) itself. `approval_needs_session` is
+/** The channel refusal codes (REQ-CH-03, REQ-CH-04, REQ-CH-06; ADR-017 points 2 and 4). Each has its plain sentence and who
+ *  clears it. The reader answers three codes itself: `credential_invalid` (401), `credential_wrong_route` (401) and
+ *  `remote_mcp_off` (403). It answers `remote_mcp_off` when resolve_paired_credential gives that reason: the credential is
+ *  valid in every other way, and S's switch is off. `approval_needs_session` is
  *  answered by the reader on an approval route and raised by the functions behind those routes as `[channel:approval_needs_session]`.
  *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing. The two last codes
  *  are rule codes (v0.8 proposal 12): only a used GOD act sets one aside (god.ts godRuleCodes). */
 export const CHANNEL_CODES = {
   credential_invalid: { sentence: "This credential is not valid: it is unknown, expired or revoked, or its person is no longer admitted.",
     clears: "The person pairs the device again, signed in in the browser." },
+  credential_wrong_route: { sentence: "A paired credential signs in on the application's routes, never on a connector route or a job route.",
+    clears: "Use the paired credential on the application's routes. A workstation connector uses its device token." },
   remote_mcp_off: { sentence: "Remote MCP is off on this installation.",
     clears: "The organization owner turns remote MCP on, on the Organization screen's Maintenance tab." },
   approval_needs_session: { sentence: "An approval is given only in the person's signed-in browser session, never with a credential.",
@@ -53,10 +57,10 @@ export const CHANNEL_RULE_CODES = ["approval_needs_session", "paired_not_god"] a
 /** A channel refusal as the reader and the database write it: `[channel:<code>] <sentence>`. */
 export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODES[c].sentence}`;
 
-/** The functions behind an approval or a session-only act of S (REQ-CH-06; ADR-017 point 4) that take `p_channel` and refuse
- *  every channel but `session`. All refuse `[channel:approval_needs_session]`, except those in SESSION_ONLY_GOD_FUNCTIONS. The
- *  later packages add theirs (the inbox's grant and decline, a runner's caps, the switches of remote MCP, the update check and
- *  the entitlement fetch). */
+/** The functions behind an approval or a session-only act of S (REQ-CH-06; ADR-017 point 4). Each takes `p_channel` and
+ *  refuses every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
+ *  SESSION_ONLY_GOD_FUNCTIONS. Later packages add their functions to this list. Examples are the inbox's grant and decline,
+ *  a runner's caps, the switches of remote MCP, the update check and the entitlement fetch. */
 export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god_act", "create_direction_token", "revoke_direction_token",
   "approve_pairing", "register_service_identity", "retire_service_identity", "rotate_service_credential",
   "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const;
@@ -68,14 +72,20 @@ export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_g
  *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
 export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
   "project_view", "propose_god_act", "revision_view"] as const;
-/** Every database function that takes `p_channel` (ADR-017 point 2). No other function calls one of them by name. god_run_operation
- *  calls the operation of a used GOD act by its declared name without a channel, so that call runs with the channel `session`:
- *  how a GOD act sets aside approval_needs_session is open (pending:ch01-session-setaside-mechanism). The application never
- *  passes `p_channel` itself: the transition client adds the reader's channel to each call of one of these
- *  (app/src/db/channel.ts), so no route passes a channel other than the reader's. tests/channels_declaration.test.ts checks this
- *  list against the schema. A function a route reaches that asks is_current_god about another person (the subject of the act,
- *  the holder of an act, a listed person) passes the channel `session`: the subject's holding is read as it stands. The
- *  connector's identity claim passes `agent`: only an agent or service identity's credential reaches it. */
+/** Every database function that takes `p_channel` (ADR-017 point 2). tests/channels_declaration.test.ts checks this list
+ *  against the schema.
+ *
+ *  The application never passes `p_channel` itself. The transition client adds the reader's channel to each call of one of
+ *  these functions (app/src/db/channel.ts). Thus no route passes a channel other than the reader's.
+ *
+ *  god_run_operation runs the operation of an approved GOD act. It refuses each function in SESSION_ONLY_GOD_FUNCTIONS. It
+ *  refuses an approval function unless the act names `channel:approval_needs_session`. It then passes the channel `session`
+ *  explicitly (review M1). How a GOD act sets aside approval_needs_session is open
+ *  (pending:ch01-session-setaside-mechanism).
+ *
+ *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
+ *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes
+ *  `agent`, because only the credential of an agent or a service identity reaches it. */
 export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
 export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
 

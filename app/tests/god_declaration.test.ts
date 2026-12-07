@@ -450,7 +450,8 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     const problems: string[] = [];
     // the one settable code of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01): channel:approval_needs_session, raised by
     // these three alone, which a used GOD act sets aside (how is open: ch01-session-setaside-mechanism)
-    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "revoke_direction_token"];
+    // god_run_operation refuses an act that runs an approval function and does not name the code (review M1)
+    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "god_run_operation", "revoke_direction_token"];
     const sessionRaisers = new Set<string>();
     for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
       if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;

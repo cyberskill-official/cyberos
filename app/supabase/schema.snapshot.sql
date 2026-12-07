@@ -8130,6 +8130,17 @@ declare op record; v_args jsonb; v_list text; v_result jsonb; v_fixed jsonb; v_r
 begin
   select * into op from god_operations() o where o.name = a.operation;
   if op.fn is null then return '{}'::jsonb; end if;
+  -- S's session-only acts: no GOD act runs them (REQ-CH-06; ADR-017 point 4; review M1). channels.ts SESSION_ONLY_GOD_FUNCTIONS.
+  if op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then
+    raise exception 'ERR_FORBIDDEN: [god:session_only] This act is done only in the organization owner''s signed-in browser session, also not by a GOD act.' using errcode = 'P0001';
+  end if;
+  -- an approval runs only in an act that names channel:approval_needs_session. Revision v0.27.1 decides how an act sets it
+  -- aside; until then the act must name it (review M1). channels.ts APPROVAL_FUNCTIONS, less the four above.
+  if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
+                       'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential'])
+     and not ('channel:approval_needs_session' = any(a.rule_codes)) then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then
     raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: the operation % is not available on this installation yet; nothing changed', a.operation using errcode = 'P0001';
   end if;
@@ -8140,13 +8151,18 @@ begin
     raise exception 'ERR_CONFLICT: [core:invariant] This would break an internal invariant of the records, which no act changes: the request id of this GOD act''s operation was already used; nothing changed. Propose the act again.' using errcode = 'P0001';
   end if;
   select x.fixed into v_fixed from god_operation_extras() x where x.name = a.operation;
-  v_args := a.args || coalesce(v_fixed, '{}'::jsonb) || jsonb_build_object('p_actor', a.holder);
+  v_args := (a.args - 'p_channel') || coalesce(v_fixed, '{}'::jsonb) || jsonb_build_object('p_actor', a.holder);
   if op.id_arg is not null then v_args := v_args || jsonb_build_object(op.id_arg, a.subject_id); end if;
   if op.kind_arg is not null then v_args := v_args || jsonb_build_object(op.kind_arg, a.subject_kind); end if;
   -- the request id to a function that takes one (authorize_object_access takes none)
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname = op.fn and 'p_request_id' = any(p.proargnames)) then
     v_args := v_args || jsonb_build_object('p_request_id', a.run_request_id);
+  end if;
+  -- the channel, given here and never by the default: session, the channel of the act's approval (review M1)
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = op.fn and 'p_channel' = any(p.proargnames)) then
+    v_args := v_args || jsonb_build_object('p_channel', 'session');
   end if;
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
     into v_list from jsonb_each(v_args) e(k, v);
@@ -12144,7 +12160,9 @@ begin
      or not is_admitted(a.user_id) then
     return jsonb_build_object('status', 'refused', 'reason', 'channel:credential_invalid');
   end if;
-  -- pairing the same device again replaces the earlier credential (REQ-CH-03)
+  -- pairing the same device again replaces the earlier credential (REQ-CH-03). The lock makes two redemptions for the same
+  -- person and device wait for each other, so the second revokes the first (review L1).
+  perform pg_advisory_xact_lock(hashtextextended('paired_credentials:' || a.user_id::text || ':' || a.device_label, 0));
   update paired_credentials set revoked_at = now(), revoked_by = a.user_id
     where user_id = a.user_id and device_label = a.device_label and revoked_at is null;
   insert into paired_credentials (user_id, device_label, source, hash, expires_at)
@@ -12468,14 +12486,20 @@ GRANT EXECUTE ON FUNCTION public.resolve_finding(p_finding uuid, p_status text, 
 
 -- resolve_paired_credential
 CREATE OR REPLACE FUNCTION public.resolve_paired_credential(p_hash text)
- RETURNS TABLE(user_id uuid, source text)
+ RETURNS TABLE(user_id uuid, source text, refusal text)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 begin
-  if not is_valid_credential(p_hash) then return; end if;
-  return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source;
+  if is_valid_credential(p_hash) then
+    return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source, null::text;
+    return;
+  end if;
+  -- valid in every other way, refused only by S's switch: the reader answers remote_mcp_off, not credential_invalid (REQ-CH-04)
+  return query select c.user_id, c.source, 'remote_mcp_off'::text from paired_credentials c
+    where c.hash = p_hash and c.source = 'remote_mcp' and paired_credential_state(c.revoked_at, c.expires_at) = 'valid'
+      and is_admitted(c.user_id);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.resolve_paired_credential(p_hash text) TO service_role;
 

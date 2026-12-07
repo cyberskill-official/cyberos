@@ -78,6 +78,9 @@ function fromTable(rls: boolean) {
  *  (src/app/page.tsx), so the home page renders over the real resume_view for the organization owner (DB1-9). */
 export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential", "resolve_paired_credential", "my_projects"]);
 
+/** Each rpc call as the database gets it: after withChannel adds the channel (review M4). A test empties it as it needs. */
+export const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+
 function fakeClient(rls = false) {
   /** A function call runs as PostgREST runs it, never as the database's owner (which the module guard accepts as an owner
    *  session, ADR-014 point 4; review round 8, H1): the session client as the signed-in user (authenticated), the others as
@@ -86,6 +89,7 @@ function fakeClient(rls = false) {
   return {
     from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
+      rpcCalls.push({ fn, args: { ...args } });
       const keys = Object.keys(args);
       const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;
       if (ROW_FUNCTIONS.has(fn)) {   // as PostgREST answers a function returning a table: every row, as an array of objects
