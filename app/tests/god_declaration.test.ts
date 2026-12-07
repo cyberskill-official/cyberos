@@ -30,15 +30,8 @@ const APP = join(__dirname, "..");
 const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
 const errorsSource = readFileSync(join(APP, "src/domain/errors.ts"), "utf8");
 /** The raises allowed a code computed at run time, each keyed on its function and text and found exactly once (review rounds 5, L3,
- *  6, L2, and 7, M1): god_run_operation's status-form refusal, `[%]`, raised only for a reason among god_rule_texts(); and the
- *  raises of functions older than migration 0150 whose message starts with a value (`ERR_UNPROCESSABLE: % ...`), so such a value
- *  can stand where the code would: an adapter's name the caller gives (record_migration_dry_run, set_adapter_config); and in
- *  bootstrap_load the seed bundle's package key (v_where, `<key> rev <n>`) or a source reference from the bundle
- *  (bootstrap_provenance.source_ref, as v_src), reached only by the owner's seed script (app/scripts/bootstrap-load.mjs), never by
- *  a route (review round 8, L1). Listed so no new one is written; T-GOD02-04c sorts their raises. The core's (forbid_change,
- *  forbid_truncate, range_end_guard, bootstrap_at and bootstrap_person) start with their code since T-GOD02-04b. */
-// T-GOD02-04c sorted the older raises listed here before (bootstrap_load, record_migration_dry_run, set_adapter_config): each now
-// starts with its code.
+ *  6, L2, and 7, M1). Each is a raise of god_run_operation. It passes on an operation's refusal with its code (`[%]`; T-GOD02-04c,
+ *  DEC-403). The list stops a new raise of this kind. */
 const RUNTIME_CODE_ALLOWED: readonly { fn: string; code: string; text: string }[] = [
   // T-GOD02-04c (DEC-403): god_run_operation passes on a declared reason with its code, each answer once
   { fn: "god_run_operation", code: "[%]", text: "ERR_FORBIDDEN: [%] %" },
