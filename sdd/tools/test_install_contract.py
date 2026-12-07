@@ -211,6 +211,39 @@ class Contract(unittest.TestCase):
         (root / "extra.txt").unlink()
         self.assertEqual(ic.undo(root, out=lambda *_: None), tree)
 
+    def test_undo_finds_files_that_the_new_gitignore_hides(self):
+        # a brownfield repository with untracked __pycache__ files and no .gitignore (review N2)
+        root = self.repo("pycache", {"README.md": "# x\n", "src/app.py": "print(1)\n"})
+        (root / "src/__pycache__").mkdir(); (root / "src/__pycache__/app.cpython-312.pyc").write_bytes(b"\x00compiled")
+        tree = ic.tree_hash(root)
+        self.assertIn("src/__pycache__/app.cpython-312.pyc", ic.tree_files(root))
+        listed = self.check_contract("adopt", root, ADOPT, "brownfield")
+        self.assertEqual(listed.get(".gitignore"), "create")
+        self.assertEqual(ic.tree_hash(root), tree)
+        # a file of the tree before setup that is now gone, and hidden from git, still gives tree-differs
+        self.setup_run("adopt", root, ADOPT)
+        self.assertNotIn("src/__pycache__/app.cpython-312.pyc", ic.tree_files(root), "the setup's .gitignore hides it")
+        (root / "src/__pycache__/app.cpython-312.pyc").unlink()
+        snap = snapshot(root)
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "tree-differs"); self.assertEqual(snapshot(root), snap)
+
+    def test_undo_keeps_the_record_when_the_tree_after_removal_differs(self):
+        root = self.repo("post", {"README.md": "# x\n"})
+        self.setup_run("adopt", root, ADOPT)
+        real = ic.tree_hash
+        with unittest.mock.patch.object(ic, "tree_hash", lambda r, w=(): real(r, w) + "x"):
+            with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "tree-differs"); self.assertIn("the record stays", str(e.exception))
+        self.assertTrue((root / ic.RECORD).is_file())
+
+    def test_a_sdd_file_is_path_blocked(self):
+        root = self.repo("sddfile", {"README.md": "# x\n"})
+        (root / ".sdd").write_text("a file\n", encoding="utf-8")
+        self.check_refused("adopt", root, ADOPT, "path-blocked")
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "path-blocked")
+
     def test_undo_refuses_a_directory_in_place_of_a_written_file(self):
         root = self.repo("dirrec")
         self.setup_run("init", root, VALUES)

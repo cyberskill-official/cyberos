@@ -92,9 +92,14 @@ def file_entry(root, rel):
 
 
 def tree_hash(root, without=()):
-    """The tree hash; `without`: paths left out, as if they were removed (the undo checks its result first)."""
+    """The tree hash; `without`: paths left out, as if they were removed."""
+    return files_hash(root, tree_files(root), without)
+
+
+def files_hash(root, files, without=()):
+    """The tree hash of the given paths; a path that does not exist is left out."""
     lines = []
-    for rel in tree_files(root):
+    for rel in sorted(set(files)):
         if rel in without: continue
         kind, digest = file_entry(root, rel)
         if kind != "missing": lines.append(f"{rel} {kind} {digest}")
@@ -120,6 +125,7 @@ class Report:
     def __init__(self, tool, root, case, tree=None, undo=""):
         assert case in CASES, case
         self.tool, self.root, self.case, self.tree, self.undo = tool, Path(root), case, tree, undo
+        self.files = None   # the paths of the tree before setup; the record keeps them for the undo (review N2)
         self.entries, self.refusals = [], []
 
     def add(self, path, action, note=""):
@@ -172,8 +178,9 @@ def write_record(root, report, dirs, digests=None, now=None):
     root = Path(root)
     rec = {"tool": report.tool, "case": report.case, "tree": report.tree, "paths": report.writes(), "dirs": dirs,
            "digests": digests or {}, "at": (now or datetime.datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %z")}
-    link = record_link(root)
-    if link: raise Undone("path-through-link", link)
+    if report.files is not None: rec["files"] = report.files
+    bad = record_refusal(root)
+    if bad: raise Undone(*bad)
     sdd = root / ".sdd"
     if not sdd.is_dir(): os.mkdir(sdd)
     # a new file that no other path can name: a planted .sdd/setup.json.tmp, or any other link, is never followed
@@ -187,14 +194,15 @@ def write_record(root, report, dirs, digests=None, now=None):
     return rec
 
 
-def record_link(root):
-    """The path of the record that is a symbolic link (.sdd or .sdd/setup.json), or "" when there is none. A setup and
-    an undo refuse such a record: through it they would read or write outside the repository."""
+def record_refusal(root):
+    """(code, path) that stops a setup or an undo at the record, or None. A symbolic link at .sdd or .sdd/setup.json
+    gives path-through-link: through it they would read or write outside the repository. A .sdd that is a file gives
+    path-blocked."""
     root = Path(root)
     for rel in (".sdd", RECORD):
-        if (root / rel).is_symlink(): return rel
-    if (root / ".sdd").exists() and not (root / ".sdd").is_dir(): return ".sdd"
-    return ""
+        if (root / rel).is_symlink(): return ("path-through-link", rel)
+    if (root / ".sdd").exists() and not (root / ".sdd").is_dir(): return ("path-blocked", ".sdd")
+    return None
 
 
 def digests_of(root, paths):
@@ -210,15 +218,21 @@ class Undone(Exception):
 
 def undo(root, force=False, out=print):
     """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
-    Refuses (Undone) with nothing removed when there is no record, or when a written file changed and force is off."""
+    Refuses (Undone) with nothing removed and the record kept: no-record, bad-record, path-through-link, path-blocked,
+    changed-since-setup (a written file changed and force is off) and tree-differs (the tree after the undo would not
+    be the tree before setup). When the tree after the removal still differs, it refuses with tree-differs and keeps
+    the record."""
     root = Path(root)
-    link = record_link(root)
-    if link: raise Undone("path-through-link", f"{link}; nothing is removed")
+    bad = record_refusal(root)
+    if bad: raise Undone(bad[0], f"{bad[1]}; nothing is removed")
     try: rec = json.loads((root / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e: raise Undone("no-record", str(root / RECORD) + (f" ({e})" if not isinstance(e, FileNotFoundError) else "")) from None
     paths = [p for p in rec.get("paths", []) if p != RECORD]
     dirs = rec.get("dirs", [])
-    if not isinstance(paths, list) or not isinstance(dirs, list): raise Undone("bad-record", "paths and dirs are lists")
+    files = rec.get("files")
+    if not isinstance(paths, list) or not isinstance(dirs, list) or not isinstance(files, (list, type(None))):
+        raise Undone("bad-record", "paths, dirs and files are lists")
+    if files is not None and not all(isinstance(p, str) for p in files): raise Undone("bad-record", "files are paths")
     for p in paths + dirs:   # a record names only paths inside the repository
         if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
             raise Undone("bad-record", f"{p!r}; nothing is removed")
@@ -228,18 +242,21 @@ def undo(root, force=False, out=print):
     changed = [p for p in paths if os.path.lexists(root / p) and rec.get("digests", {}).get(p) not in (None, file_entry(root, p)[1])]
     if changed and not force: raise Undone("changed-since-setup", ", ".join(changed))
     if rec.get("tree") is not None:   # the result is checked before anything is removed (review M4)
-        will = tree_hash(root, set(paths))
+        # The recorded paths of the tree before setup, and every path git shows now. A .gitignore that the setup
+        # wrote can hide a file of the tree before setup, so git alone does not give the old paths (review N2).
+        will = files_hash(root, set(tree_files(root)) | set(files if files is not None else []), set(paths))
         if will != rec["tree"]: raise Undone("tree-differs", f"before setup {rec['tree']}, after the undo {will}")
     out(f"undo of {rec.get('tool')} (case: {rec.get('case')}, at {rec.get('at')}):")
     for p in paths:
         if os.path.lexists(root / p):
             out(f"  remove  {p}"); (root / p).unlink()
-    (root / RECORD).unlink()   # after the check, so a refused undo keeps its record (review L1)
+    now = tree_hash(root) if rec.get("tree") is not None else None
+    if now is not None and now != rec["tree"]:   # the full check after the removal (review P1)
+        raise Undone("tree-differs", f"before setup {rec['tree']}, after the removal {now}; the record stays")
+    (root / RECORD).unlink()   # after the checks, so a refused undo keeps its record (review L1)
     for d in reversed(dirs):   # a directory setup made, once it is empty again
         q = root / d
         if q.is_dir() and not q.is_symlink() and not any(q.iterdir()):
             out(f"  remove  {d}/"); q.rmdir()
-    if rec.get("tree") is None: return None
-    now = tree_hash(root)
-    out(f"tree restored: {now}")
+    if now is not None: out(f"tree restored: {now}")
     return now

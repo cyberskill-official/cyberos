@@ -377,7 +377,8 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     elif mode == "adopt" and not target.is_dir(): report.refuse("not-a-directory", f"{target} does not exist; use `sdd_init.py init` for a new one")
     elif mode == "adopt" and case == "bluefield": report.refuse("set-up-already", str(target / "sdd/sdd.toml"))
     if report.refusals: raise SystemExit(report.render())
-    report.tree = install_contract.tree_hash(target)   # after the refusals that need no hash (review L12)
+    report.files = install_contract.tree_files(target)   # after the refusals that need no hash (review L12)
+    report.tree = install_contract.files_hash(target, report.files)
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
     v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
     if mode == "init": v["legacy_tip"] = ""
@@ -450,7 +451,8 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         report.add(rel, "create")
         for code, detail in install_contract.path_refusals(target, rel): report.refuse(code, detail)
     report.add(record, "change" if os.path.lexists(target / record) else "create", "the setup record of the undo")
-    if install_contract.record_link(target): report.refuse("path-through-link", install_contract.record_link(target))
+    bad = install_contract.record_refusal(target)
+    if bad: report.refuse(*bad)
     for d, alt in aside.items(): report.add(d, "leave", f"yours is kept; the kit's version is {alt}")
     for s in skipped: report.add(s, "leave", "yours is kept; the kit's version is not written")
     if not targets: report.refuse("no-status-block")
