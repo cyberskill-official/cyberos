@@ -65,8 +65,8 @@ describe("independent review digests (AC-70)", () => {
     expect(src).not.toContain("Record a rule override");
     expect(src).not.toContain("You may record overrides");
     // Both screens show the same sentence (AC-70; review of b7b2a3682, L-5).
-    // The override is recorded, and then shown, only after the act's approver approves its statement.
-    const OVERRIDE_SENTENCE = "The application records an override, and then shows it, only after the act's approver approves its statement of the risks, never silently.";
+    // The application records the override, and then shows it, only after the act's approver approves the statement.
+    const OVERRIDE_SENTENCE = "The application records an override, and then shows it, only after the act's approver approves the statement of the risks of the act, never silently.";
     expect(src).toContain(OVERRIDE_SENTENCE);
     expect(delivery).not.toContain("you may record overrides");
     expect(delivery).not.toContain("recorded and displayed, never silent");
