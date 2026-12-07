@@ -269,7 +269,7 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), "organization", "A".repeat(40), "B".repeat(16), 1, U.demo, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const c of ["not_owner", "not_admitted"]) expect(isGodCoreCode(c)).toBe(true);
   });
-  it("an identity is never S and holds no membership or role, whoever writes the row, the service role's direct write included (L8)", async () => {
+  it("an identity is never S and holds no role, and a job identity holds no membership, whoever writes the row, the service role's direct write included (L8)", async () => {
     const { id } = await register();
     const project = (await q<{ id: string }>(`select id from projects order by created_at limit 1`))[0].id;
     const writes: Array<[string, unknown[]]> = [
