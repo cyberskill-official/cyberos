@@ -55,10 +55,24 @@ describe("the declaration's tools (REQ-CH-05, REQ-CH-06)", () => {
       // a write tool sends a request id, as each write route requires
       if (t.kind === "write") expect(t.inputSchema.required, t.name).toContain("requestId");
     }
-    // the enums are the routes' own values
+  });
+  it("the enums and the text limits of the finding tools are the route's own value sets and limits (review L-e)", () => {
     const deliveries = readFileSync(join(APP, "src/domain/deliveries.ts"), "utf8");
-    expect(deliveries).toContain("severity must be blocking or non_blocking");
-    expect(deliveries).toContain("status must be resolved or reopened");
+    const body = (fn: string) => new RegExp(`export const ${fn} = [^]*?\n};?\n`).exec(deliveries)![0];
+    /** The values the route accepts for a field: the literals of its `b.field !== "x" && b.field !== "y"` check. */
+    const accepted = (fn: string, field: string) =>
+      [...new RegExp(`if \\((b\\.${field} !== "[a-z_]+"(?: && )?)+\\)`).exec(body(fn))![0].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    const tool = (name: string) => declared.find((t) => t.name === name)!.inputSchema.properties;
+    expect([...tool("finding_add").severity.enum!]).toEqual(accepted("raiseFinding", "severity"));
+    expect([...tool("finding_resolve").status.enum!]).toEqual(accepted("resolveFinding", "status"));
+    // deliveries.ts `text` refuses empty text and text over its default limit
+    const max = Number(/const text = \(v: unknown, name: string, max = (\d+)\)/.exec(deliveries)![1]);
+    expect(/!v\.trim\(\)/.test(/const text = [^\n]*\n[^\n]*/.exec(deliveries)![0])).toBe(true);
+    for (const [t, f] of [["finding_add", "text"], ["finding_resolve", "rationale"]] as const) {
+      expect(tool(t)[f], `${t} ${f}`).toMatchObject({ minLength: 1, maxLength: max });
+    }
+    expect(body("raiseFinding")).toContain('text(b.text, "text")');
+    expect(body("resolveFinding")).toContain('text(b.rationale, "rationale")');
   });
   it("no tool names an approval route, and no tool's route reads through sessionClient()", () => {
     for (const t of declared) {

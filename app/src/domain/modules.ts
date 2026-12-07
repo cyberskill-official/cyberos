@@ -91,13 +91,15 @@ export type ToolEntry = { name: string; kind: "read" | "write"; method: "GET" | 
 /** A tool's input as JSON Schema (ADR-017 point 3; review M3). It holds each parameter of the route's path, which the caller puts
  *  in the path, and each field of the body. The route checks the input again. */
 export type ToolInputField = { type: "string"; description: string; format?: "uuid"; pattern?: string; enum?: readonly string[];
-  maxLength?: number };
+  minLength?: number; maxLength?: number };
 export type ToolInputSchema = { type: "object"; properties: Readonly<Record<string, ToolInputField>>; required: readonly string[];
   additionalProperties: false };
 const uuidIn = (description: string): ToolInputField => ({ type: "string", format: "uuid", description });
 const shaIn = (description: string): ToolInputField => ({ type: "string", pattern: "^[0-9a-f]{64}$", description });
 const textIn = (description: string, extra: Partial<ToolInputField> = {}): ToolInputField => ({ type: "string", description, ...extra });
 const REQUEST_ID = uuidIn("A new random id for this request. Send it again only to repeat the same request.");
+/** Text that the route requires to be not empty, up to 4000 characters (deliveries.ts `text`; review L-e). */
+const longTextIn = (description: string): ToolInputField => ({ type: "string", description, minLength: 1, maxLength: 4000 });
 const input = (properties: Record<string, ToolInputField>, required: readonly string[] = Object.keys(properties)): ToolInputSchema =>
   ({ type: "object", properties, required, additionalProperties: false });
 
@@ -249,10 +251,10 @@ const SDD: ModuleEntry = {
       inputSchema: input({ revisionId: uuidIn("The package revision."), subjectSha256: shaIn("The SHA-256 of the revision's content, as you read it."), requestId: REQUEST_ID }) },
     { name: "finding_add", kind: "write", method: "POST", route: "/api/v1/submissions/[submissionId]/findings", rights: "admitted",
       summary: "Adds a finding to a delivery version.",
-      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: ["blocking", "non_blocking"] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: textIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
+      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: ["blocking", "non_blocking"] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: longTextIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
     { name: "finding_resolve", kind: "write", method: "POST", route: "/api/v1/findings/[findingId]/resolutions", rights: "admitted",
       summary: "Records the resolution of a finding.",
-      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: ["resolved", "reopened"] }), rationale: textIn("Why."), requestId: REQUEST_ID }) },
+      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: ["resolved", "reopened"] }), rationale: longTextIn("Why."), requestId: REQUEST_ID }) },
     { name: "progress_report", kind: "write", method: "POST", route: "/api/v1/packages/[packageId]/progress", rights: "admitted",
       summary: "Adds a progress report to a package.",
       inputSchema: input({ packageId: uuidIn("The package."), revisionId: uuidIn("The package revision the report is about, if any."), taskRef: textIn("The task the report is about, if any."), status: textIn("The state of the work.", { enum: PROGRESS_STATUSES }), note: textIn("A note, if any."), requestId: REQUEST_ID }, ["packageId", "status", "requestId"]) },
