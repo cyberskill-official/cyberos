@@ -363,7 +363,9 @@ AS $function$
     ('sdd:key_unavailable', 'No usable provider key is saved for this profile.'),
     ('core:key_unavailable', 'The operator has not configured key encryption in this installation.'),
     -- T-GOD02-08 (audit M-4): the answerable person exists and is a person
-    ('core:answerable_not_person', 'The answerable person named is not a person of this installation.')
+    ('core:answerable_not_person', 'The answerable person named is not a person of this installation.'),
+    -- security review of the T-GOD02-08 fix round: a run of another project is a fact, as a missing run is; no act sets it aside
+    ('sdd:run_not_of_project', 'The run named is not a run manifest of this project.')
 $function$;
 
 CREATE OR REPLACE FUNCTION public.register_service_identity(p_name text, p_answerable uuid, p_unattended boolean, p_expires_at timestamp with time zone, p_credential_sha256 text, p_actor uuid, p_request_id uuid)

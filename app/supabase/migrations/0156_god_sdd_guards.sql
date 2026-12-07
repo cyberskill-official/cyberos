@@ -2639,7 +2639,9 @@ begin
   end if;
   if try_uuid(p_generated_scope->>'run_manifest_id') is not null
      and not exists (select 1 from run_manifests r where r.id = try_uuid(p_generated_scope->>'run_manifest_id') and r.project_id = s.project_id) then
-    if not god_set_aside('sdd:run_not_of_project', 'submissions', p_submission) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: the cited run is not a run manifest of this project; a run of another project is never cited (0078)' using errcode = 'P0001'; end if;
+    -- a run of another project is a fact, as a missing run is: one answer, and no act sets it aside, so an act never binds a run
+    -- of another tenant (security review of the fix round, existence across projects)
+    raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] The run named is not a run manifest of this project. Detail: the cited run is not a run manifest of this project; a run of another project is never cited (0078)' using errcode = 'P0001';
   end if;
   if try_uuid(p_generated_scope->>'run_manifest_id') is not null
      and not exists (select 1 from submission_runs sr where sr.submission_id = p_submission and sr.run_manifest_id = try_uuid(p_generated_scope->>'run_manifest_id')) then
@@ -4015,8 +4017,9 @@ begin
   if coalesce(btrim(p_base_ref), '') = '' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: baseRef (the code base the work starts from) is required' using errcode = 'P0001'; end if;
   if p_previous is not null then
     select * into v_prev from handoffs where id = p_previous;
-    -- No such handoff is a fact of the data. No act sets it aside. A handoff of another package is the rule (review of 7977ca3a9, M-1).
-    if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if;
+    -- No such handoff and a handoff of another project are facts of the data, with the same answer. No act sets them aside. A
+    -- handoff of another package of this project is the rule (review of 7977ca3a9, M-1; security review of the fix round).
+    if not found or (select project_id from packages where id = v_prev.package_id) is distinct from r.project_id then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if;
     if v_prev.package_id <> r.package_id then if not god_set_aside('sdd:not_of_this_package', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the previous handoff must belong to this package' using errcode = 'P0001'; end if; end if;
     if exists (select 1 from handoffs where previous_id = p_previous) then   -- 0109: a chain never forks (REQ-HND-02)
       if not god_set_aside('sdd:handoff_continued', 'package_revisions', p_revision) then raise exception 'ERR_STALE: [sdd:handoff_continued] This is refused because a later handoff already continues from this one. Continue from the latest handoff. Detail: a later handoff already continues from this one; continue from the latest' using errcode = 'P0001'; end if;
@@ -5112,10 +5115,11 @@ begin
 
   -- exact references: an approved (or since superseded) revision of this package, at the digest the submitter saw
   select id, package_id, status, content_sha256, content into v_rev from package_revisions where id = p_revision;
-  -- no such revision is a fact of the data. A revision of another package is the rule (REQ-GOD-05; review of 5205f72f7, M-2).
-  if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: revision not in this package' using errcode = 'P0002'; end if;
+  -- One answer for each case, so the answer discloses nothing (DEC-160; review of d94ec110a, M-A). No such revision and a revision
+  -- of another project are facts of the data: no act sets them aside. A revision of another package of this project is the rule.
+  if not found or (select project_id from packages where id = v_rev.package_id) is distinct from v_project then raise exception 'ERR_NOT_FOUND: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: revision not in this package' using errcode = 'P0002'; end if;
   if v_rev.package_id <> p_package then
-    if not god_set_aside('sdd:not_of_this_package', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: the revision is not in this package' using errcode = 'P0001'; end if;
+    if not god_set_aside('sdd:not_of_this_package', 'packages', p_package) then raise exception 'ERR_NOT_FOUND: [sdd:not_of_this_package] This is refused because the record named belongs to another package. Name a record of this package. Detail: revision not in this package' using errcode = 'P0002'; end if;
   end if;
   if v_rev.status not in ('approved', 'superseded') then
     if not god_set_aside('sdd:revision_not_approved', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:revision_not_approved] This is refused because only a revision that passed Gate 1 is used here. Use the approved revision. Detail: revision % has not passed Gate 1; deliveries implement approved revisions only', p_revision using errcode = 'P0001'; end if;
@@ -5169,9 +5173,9 @@ begin
     if v_run is null then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: every named run is a run manifest id' using errcode = 'P0001'; end if;
     if v_run = any (v_runs) then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: run % is named twice', v_run using errcode = 'P0001'; end if;
     select output_commit, project_id into v_commit, v_run_project from run_manifests where id = v_run;
-    -- No such run is a fact of the data. No act sets it aside. A run of another project is the rule (review of 7977ca3a9, M-1).
-    if not found then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
-    if v_run_project <> v_project then if not god_set_aside('sdd:run_not_of_project', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] This is refused because the run named is not a run manifest of this project. Name a run of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if; end if;
+    -- No such run and a run of another project are facts of the data, with one answer. No act sets them aside, so an act never
+    -- binds a run of another tenant (security review of the fix round, existence across projects).
+    if not found or v_run_project <> v_project then raise exception 'ERR_UNPROCESSABLE: [sdd:run_not_of_project] The run named is not a run manifest of this project. Detail: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
     if coalesce(norm_commit(v_commit), '') <> norm_commit(p_output_ref) then   -- DEC-135: equal after trimming and lower-casing (0081: any whitespace)
       if not god_set_aside('sdd:run_output_mismatch', 'packages', p_package) then raise exception 'ERR_UNPROCESSABLE: [sdd:run_output_mismatch] This is refused because the run produced another output than the delivered version. Name the runs that produced this version. Detail: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), trim_commit(p_output_ref) using errcode = 'P0001'; end if;
     end if;

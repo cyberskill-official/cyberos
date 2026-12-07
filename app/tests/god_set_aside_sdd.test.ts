@@ -807,6 +807,14 @@ describe("a fact of the data is never set aside: an act that names every code st
     await q(`select mark_ready($1, $2, $3, $4)`, [rev.revision_id, rev.content_sha256, U.demo, rid()]);
     await q(`select gate1_approve($1, $2, $3, $4, null)`, [rev.revision_id, rev.content_sha256, U.stephen, rid()]);
   });
+  /** A revision of a package in another project, which U.demo is not a member of. */
+  const foreignRevision = async () => {
+    const p = (await one<{ id: string }>(`insert into projects (name, created_by) values ('Elsewhere', $1) returning id`, [U.stephen])).id;
+    await q(`select appoint_approver($1, $2, $2, $3)`, [p, U.stephen, rid()]);
+    const pk = (await status(`select create_package($1, 'Far', $2, $3) as r`, [p, U.stephen, rid()])).package_id as string;
+    const r = (await status(`select create_revision($1, null, $2, $3, $4) as r`, [pk, content, U.stephen, rid()])) as unknown as { revision_id: string };
+    return { project: p, pkg: pk, revision: r.revision_id };
+  };
   /** `call` inside an act on (kind, id) that names every code is refused with `answer`, never a raw constraint error. */
   const coded = (kind: string, id: string, call: () => Promise<unknown>, answer: RegExp) =>
     run(async () => { await expect(call()).rejects.toThrow(answer); }, [every(), kind, id]);
@@ -825,17 +833,35 @@ describe("a fact of the data is never set aside: an act that names every code st
     await run(async () => { await expect(review("all")).rejects.toThrow(/^ERR_\w+: \[team:independent_review_incomplete\]/); }, [others, "package_revisions", rev.revision_id]);
     await run(async () => { await expect(review("all")).resolves.toBeDefined(); }, [every(), "package_revisions", rev.revision_id]);
   });
-  it("submit_delivery: a revision of another package is sdd:not_of_this_package, set aside on the package; an unknown one is sdd:record_missing (review of 5205f72f7, M-2)", async () => {
+  it("submit_delivery: a revision of another package of this project is the rule; a missing one and one of another project get the same 404 under any act (review of d94ec110a, M-A; security review)", async () => {
     const other = (await status(`select create_package($1, 'Other', $2, $3) as r`, [project, U.stephen, rid()])).package_id as string;
     const ev = JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }]);
-    const submit = (revision: string) => q(`select submit_delivery($1, null, 'Facts', $2, $3, 'commit 1', null, 'Claude Code', $4, $5, null, $6, $7)`,
+    const submit = (revision: string) => status(`select submit_delivery($1, null, 'Facts', $2, $3, 'commit 1', null, 'Claude Code', $4, $5, null, $6, $7) as r`,
       [other, revision, rev.content_sha256, JSON.stringify([{ human_id: U.demo, role: "contributor" }]), ev, U.demo, rid()]);
-    await run(async () => { await expect(submit(rev.revision_id)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[sdd:not_of_this_package\]/); });
-    await run(async () => {
-      const said = await submit(rev.revision_id).then(() => "submitted", (e: Error) => e.message);
-      expect(said).not.toMatch(/\[sdd:not_of_this_package\]/);
-    }, [["sdd:not_of_this_package"], "packages", other]);
-    await coded("packages", other, () => submit(randomUUID()), /^ERR_NOT_FOUND: \[sdd:record_missing\]/);
+    const notHere = /^ERR_NOT_FOUND: \[sdd:not_of_this_package\] [^]*Detail: revision not in this package$/;
+    await run(async () => { await expect(submit(rev.revision_id)).rejects.toThrow(notHere); });
+    // the act on the package lets the revision of another package of this project through: the version is submitted
+    await run(async () => { expect(await submit(rev.revision_id)).toMatchObject({ submission_id: expect.any(String) }); }, [["sdd:not_of_this_package"], "packages", other]);
+    // the same answer for a missing revision and a revision of another project, also under an act that names every code
+    const foreign = await foreignRevision();
+    for (const id of [randomUUID(), foreign.revision]) {
+      await run(async () => { await expect(submit(id)).rejects.toThrow(notHere); });
+      await coded("packages", other, () => submit(id), notHere);
+    }
+  });
+  it("record_handoff: a missing previous handoff and one of another project get the same answer under any act (security review)", async () => {
+    const foreign = await foreignRevision();
+    const exp = (await one<{ id: string }>(`insert into exports (project_id, kind, scope, manifest, manifest_sha256, request_id, created_by)
+      values ($1, 'review-bundle', '{}', '{}', $2, $3, $4) returning id`, [foreign.project, "0".repeat(64), rid(), U.stephen])).id;
+    const prev = (await one<{ id: string }>(`insert into handoffs (export_id, project_id, package_id, revision_id, revision_sha256, task_ids, base_ref, checkpoint, files,
+      manifest_sha256, created_by, request_id) values ($1, $2, $3, $4, $5, '{T-1}', 'base', '{}', '[]', $6, $7, $8) returning id`,
+      [exp, foreign.project, foreign.pkg, foreign.revision, "0".repeat(64), "0".repeat(64), U.stephen, rid()])).id;
+    const handoff = (previous: string) => q(`select record_handoff($1, $2, '["T-1"]', 'base', null, 'a', 'b', $3, null, null, $4, $5)`,
+      [rev.revision_id, rev.content_sha256, previous, U.demo, rid()]);
+    for (const id of [randomUUID(), prev]) {
+      await run(async () => { await expect(handoff(id)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[sdd:not_of_this_package\]/); });
+      await coded("package_revisions", rev.revision_id, () => handoff(id), /^ERR_UNPROCESSABLE: \[sdd:not_of_this_package\]/);
+    }
   });
   it("designate_evidence_reviewer: an unknown person and no person are sdd:person_not_admitted", async () => {
     for (const who of [randomUUID(), null]) {

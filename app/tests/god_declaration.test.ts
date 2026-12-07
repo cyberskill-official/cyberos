@@ -782,6 +782,7 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "gate2_accept#5": "submissions",
       "gate2_accept#6": "submissions",
       "gate2_accept#7": "submissions",
+      "gate2_accept#8": "submissions",   // the cited run of another project is a fact since the security review of the fix round; run_manifests, an SDD table too
       "gate_override_rule#1": "overrides",
       "generated_scope_proof#1": "submissions",
       "handoff_files#1": "handoffs",

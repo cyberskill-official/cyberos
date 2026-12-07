@@ -320,7 +320,8 @@ export const GOD_NOT_OWNER_CAUSES = {
   "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
   // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted. REQ-GOD-05 does not name
-  // this refusal yet: a deviation in sdd/records/god02-05-deviations-2026-12-06.md, spec debt with GOD_KINDS_NEVER_NAMED's
+  // this refusal yet: a deviation in sdd/records/god02-05-deviations-2026-12-06.md. It is spec debt, together with the debt noted
+  // at GOD_KINDS_NEVER_NAMED.
   "act-party": { sentence: "A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person's record is not deleted, also not by a GOD act.",
     clears: "Nobody: the person's record stays. End the person's admission instead." },
   // revision v0.26.8 (T-GOD02-09)
@@ -357,6 +358,9 @@ export const GOD_NOT_A_RULE_CODES = {
   // T-GOD02-08 (audit M-4; DEC-433): the answerable person of an identity exists and is a person. A fact, so no act sets it aside; whether the
   // person is admitted is the rule core:answerable_not_admitted
   "core:answerable_not_person": "The answerable person named is not a person of this installation.",
+  // security review of the T-GOD02-08 fix round: a run of another project is a fact, as a missing run is. No act sets it aside, so
+  // an act never binds a run of another tenant.
+  "sdd:run_not_of_project": "The run named is not a run manifest of this project.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -397,7 +401,6 @@ export const GOD_SDD_CODES = {
   criterion_not_in_revision: "This is refused because the criterion named is not in the revision this work implements. Name a criterion of that revision.",
   task_not_in_revision: "This is refused because the task named is not in the approved revision. Name a task of that revision.",
   not_of_this_package: "This is refused because the record named belongs to another package. Name a record of this package.",
-  run_not_of_project: "This is refused because the run named is not a run manifest of this project. Name a run of this project.",
   run_not_named: "This is refused because the run cited is not one this delivered version names. Cite a run the version names.",
   run_output_mismatch: "This is refused because the run produced another output than the delivered version. Name the runs that produced this version.",
   runs_out_of_scope: "This is refused because runs of the delivered output worked on tasks outside the approved revision and are not acknowledged. Acknowledge each such run.",
