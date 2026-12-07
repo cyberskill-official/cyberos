@@ -151,7 +151,7 @@ standing_open_from = "2026-10-13"   # from the register's first change-log row o
 session_row_from_prg = 1035   # one row per session, written at its end with its start time; a .sdd/session.lock marks a live one (DEC-155 b)
 row_chars_from_prg = 1035     # rows over row_chars_warn (400) warn, over row_chars_fail (800) fail (DEC-155 c)
 readback_from_prg = 1463      # a resolves: of an item marked readback:<id> names readback-source:screenshot|api|cli (DEC-191, LSN-023)
-god_risks_from_dec = 439     # from DEC-439 (the constitution v0.12 adoption row) a decision row with override: states its risks and is never edited (C-32 v0.11, AC-87; T-GOD02-07, T-MERGE01-07)
+god_risks_from_dec = 439     # from DEC-439 (the constitution v0.12 adoption row) a decision row with override: states its risks and is never edited (C-32 v0.12, AC-87; T-GOD02-07, T-MERGE01-07)
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
@@ -200,15 +200,16 @@ SDD-PILOT-01 = 1486
 SDD-DIST-01 = 1486
 
 [review]
-# Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human
+# Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval. A human
 # review happens when the author requests one (C-37 v0.7, DEC-086). Every other author, Dependabot included, needs an
-# approval on the head commit by an account under approvers below, other than the author. Read from the base branch by
-# review_evidence.py. An exempt author is exempt only when each commit of the pull request is that author's signed
-# commit (REQ-MERGE-02). The agent account ([roles] agent_account) is exempt only for a pull request that is not
-# dangerous (governed_paths.dangerous_changes(), REQ-MERGE-01); its dangerous pull request needs Stephen's approval on
-# the head commit. Separately, a pull request that changes /.github/ needs a code owner's approval of its current head
-# commit (.github/CODEOWNERS, ruleset, DEC-150), the exempt authors' included; see review-evidence.yml's header for what
-# the ruleset does not yet enforce. cyberskill-agent is listed here and is the agent account (T-MERGE01-07, DEC-391).
+# approval on the head commit. The approval comes from an account under approvers below, other than the author.
+# review_evidence.py reads these lists from the base branch. An exempt author is exempt only when each commit of the
+# pull request is that author's signed commit (REQ-MERGE-02). The agent account ([roles] agent_account) is exempt only
+# for a pull request that is not dangerous (governed_paths.dangerous_changes(), REQ-MERGE-01). Its dangerous pull
+# request needs Stephen's approval on the head commit. Separately, a pull request that changes /.github/ needs a code
+# owner's approval of its current head commit (.github/CODEOWNERS, ruleset, DEC-150). This holds for the exempt authors
+# too. The header of review-evidence.yml says what the ruleset does not enforce yet. cyberskill-agent is listed here,
+# and it is the agent account (T-MERGE01-07, DEC-391).
 approval_optional_authors = ["zintaen", "cyberskill-agent"]
 # Only approvals by these accounts count for review-evidence (C-36 v0.7, DEC-099, DEC-100); [] would count any account
 # other than the author. Set after the revision v0.8 Gate 1 (DEC-149, REV-SDD-008 section 2 step 2). cyberskill-demo is

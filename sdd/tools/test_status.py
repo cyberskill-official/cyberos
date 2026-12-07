@@ -26,23 +26,56 @@ def run(root, env=None):
 
 
 GOD_KEY_LINE = re.compile(rb"(?m)^god_risks_from_dec[ \t]*=.*\n?")
+CONFIG_PATH = b"sdd/sdd.toml"
+
+
+def fast_export_items(stream):
+    """The commands of a `git fast-export` stream, in order: (line, None) for a command line and (b"data", bytes) for
+    the payload of a data command. The payload is never read as commands."""
+    at = 0
+    while at < len(stream):
+        nl = stream.find(b"\n", at)
+        line = stream[at:nl if nl >= 0 else len(stream)]
+        at = nl + 1 if nl >= 0 else len(stream)
+        if line.startswith(b"data "):
+            size = int(line[5:]); yield b"data", stream[at:at + size]; at += size
+            if stream[at:at + 1] == b"\n": at += 1   # the optional line feed after a payload
+        else:
+            yield line, None
 
 
 def unset_god_key(root):
-    """Remove enforcement.god_risks_from_dec from every commit of the copy at `root` that sets it (T-MERGE01-07).
+    """Take enforcement.god_risks_from_dec out of the history of the copy at `root` (T-MERGE01-07).
 
     The repository sets the key from its v0.12 adoption row (DEC-439). The fixtures were written for a history in which no
-    commit sets it: their "never set" controls and their own adoptions start from that. So the copy rewrites the commits
-    from the first one that sets the key, with that line taken out of each sdd.toml blob, and moves every ref that holds
-    such a commit (HEAD too) to its rewritten commit. The commits before it keep their ids, so the gate subjects, the
-    custody tags and the baselines stay as they are; the old commits stay readable in the copy. A test that needs the key
-    sets it itself. Commit signatures are taken out of the rewritten commits; no status check reads them. It returns
-    True when it moved HEAD."""
+    commit sets it: their "never set" controls and their own adoptions start from that. A test that needs the key sets
+    it itself.
+
+    What it does. It finds the commits whose sdd/sdd.toml diff adds or removes a line that starts with
+    `god_risks_from_dec =`. It exports, with git fast-export, the refs that contain one of them (HEAD included), from the
+    first of them on: only that commit's parents are excluded. It takes that line out of each blob that a commit of the
+    stream writes at sdd/sdd.toml, and only there, and imports the stream again. Each such ref, and HEAD, then names the
+    rewritten commit. The commits before the first of them keep their ids, so the gate commits, the custody tags and the
+    baselines do not change. Every rewritten commit, and every ref that holds one, gets a new id; the old commits stay
+    readable in the copy by their old ids. Commit and tag signatures are taken out of the rewritten objects; no status
+    check reads them. It returns True when HEAD names another commit afterwards, else False.
+
+    Known limits. (1) Ancestry: only the parents of the first commit that sets the key are excluded, so a commit that sets
+    it on a line that does not descend from that commit makes the export go back along that line to the excluded
+    history, or to its root. A ref that holds no such commit is not rewritten. (2) Spelling: only the plain form
+    `god_risks_from_dec = <n>` at the start of a line is found and taken out. status.py reads every spelling (quoted,
+    dotted, an inline table), so another spelling stays set in the copy and the tests show it. (3) A blob of the same
+    bytes at another path is the same object, so the line is taken out there too; only sdd/sdd.toml holds the line.
+    (4) A blob that the stream names by its id, not by a mark, is not rewritten: the function fails when such a blob at
+    sdd/sdd.toml holds the line. (5) Cost: the export, the filter and the import run once for each test class in each
+    process, so once in each of the gate's slices. Their time grows with the commits after the first one that sets the
+    key; with a few commits after it, it is about a second."""
     def git(*a, **k):
         return subprocess.run(["git", *a], cwd=root, capture_output=True, check=True, **k).stdout
     setters = git("log", "--all", "--reverse", "--format=%H", "-G", r"^god_risks_from_dec[[:space:]]*=", "--",
                   "sdd/sdd.toml").decode().split()
     if not setters: return False
+    old_head = git("rev-parse", "HEAD").decode().strip()
     head_ref = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
     tmp = "refs/heads/fx-unset-god-key-head"
     git("update-ref", tmp, "HEAD")
@@ -54,18 +87,24 @@ def unset_god_key(root):
     if r.returncode != 0 and b"signed-commits" in r.stderr:   # a git before 2.48 drops commit signatures anyway
         r = subprocess.run(export, cwd=root, capture_output=True)
     if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))
-    stream, out, at, kind = r.stdout, [], 0, b""
-    while at < len(stream):
-        nl = stream.find(b"\n", at)
-        line = stream[at:nl if nl >= 0 else len(stream)]
-        at = nl + 1 if nl >= 0 else len(stream)
-        if line.startswith(b"data "):
-            size = int(line[5:]); data = stream[at:at + size]; at += size
-            if kind == b"blob": data = GOD_KEY_LINE.sub(b"", data)
-            out.append(b"data %d\n" % len(data) + data)
-            if stream[at:at + 1] == b"\n": out.append(b"\n"); at += 1
+    items = list(fast_export_items(r.stdout))
+    # pass 1: the marks of the blobs that a commit writes at sdd/sdd.toml ("M <mode> <dataref> <path>")
+    marks = set()
+    for line, _ in items:
+        m = re.fullmatch(rb"M \d+ (\S+) (.+)", line or b"")
+        if not m or m[2] != CONFIG_PATH: continue
+        if m[1].startswith(b":"): marks.add(m[1])
+        elif GOD_KEY_LINE.search(git("cat-file", "blob", m[1].decode())):
+            raise RuntimeError(f"fast-export names the sdd/sdd.toml blob {m[1].decode()} by its id, and it sets the key")
+    # pass 2: write the stream again, each of those blobs without the key's line
+    out, kind, mark = [], b"", None
+    for line, data in items:
+        if data is not None:
+            if kind == b"blob" and mark in marks: data = GOD_KEY_LINE.sub(b"", data)
+            out.append(b"data %d\n" % len(data) + data + b"\n")
             continue
-        if line and not line.startswith((b"mark ", b"original-oid ")): kind = line.split(b" ", 1)[0]
+        if line.startswith(b"mark "): mark = line[5:]
+        elif line and not line.startswith(b"original-oid "): kind, mark = line.split(b" ", 1)[0], None
         out.append(line + b"\n")
     subprocess.run(["git", "fast-import", "--force", "--quiet"], cwd=root, input=b"".join(out), capture_output=True, check=True)
     new_head = git("rev-parse", tmp).decode().strip()
@@ -73,7 +112,7 @@ def unset_god_key(root):
     else: git("update-ref", "--no-deref", "HEAD", new_head)
     git("update-ref", "-d", tmp)
     git("reset", "-q")   # the index follows the rewritten HEAD; the working tree is the copy's own
-    return True
+    return git("rev-parse", "HEAD").decode().strip() != old_head
 
 
 class StatusCheck(unittest.TestCase):
