@@ -23,6 +23,8 @@ import sdd_config
 from test_kit_off import *  # noqa: E402,F401,F403
 # The same for test_sdd_config.py (T-KITOFF01 review round 3, M3; impl/sdd-god-02 adds this line too, T-GOD02-07 M6).
 from test_sdd_config import *  # noqa: E402,F401,F403
+# The same for test_notes.py (T-NOTE01-02): the gate names its test files one by one, and that list is under .github/.
+from test_notes import Notes  # noqa: E402,F401
 try:
     import tomllib
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser

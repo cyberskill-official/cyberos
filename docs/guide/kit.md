@@ -242,6 +242,24 @@ The log says why: `review-evidence: waiting for an approval on the head commit, 
 - A changed signer is a reviewed edit of `kit.signer`; no update changes it. The maintainers announce a new key, or a key that must no longer be trusted, through the same two channels as the first contact (section 2), with its fingerprint and the releases that stay trusted; until you change `kit.signer`, `update` refuses releases signed with the new key and says why. Do not merge a kit update pull request while such a notice is open.
 - Every workflow the kit writes (`sdd-gate.yml`, `review-evidence.yml`, `review-evidence-rerun.yml`, `kit-update.yml`) starts with a stamp naming the release it was written from: `# sdd-kit-scaffold: X.Y.Z (…)`. An update moves `[kit]` but leaves the workflows as they are, so after an update `sdd_init.py verify` fails and `status.py --check` warns for each workflow whose stamp names another release than the pin (or that carries no stamp), naming the templates to compare it with. Compare the workflow with the new release's template in `.sdd/kit/sdd/tools/templates/` (after `python3 sdd/kit.py install`), apply what changed, and set its first line to the new version; then both checks are quiet again. Check this on the update pull request's branch before you approve it (section 8).
 
+### Module-improvement notes
+
+A module-improvement note tells the module's origin how to improve the module. It is not a finding: it changes no state of the project and no gate. People and agents write notes during work. A note stays in your repository until a person sends it.
+
+```sh
+python3 .sdd/kit/sdd/tools/sdd_note.py write --place sdd/tools/status.py --problem "..." --proposal "..." --evidence "..."
+python3 .sdd/kit/sdd/tools/sdd_note.py send sdd/records/notes/sdd-1.md                  # the preview, then the issue address
+python3 .sdd/kit/sdd/tools/sdd_note.py send sdd/records/notes/sdd-1.md sdd/records/notes/sdd-2.md --export notes.txt
+```
+
+- `write` makes `sdd/records/notes/<module>-<n>.md`, with the next free number for that module. It holds the module id (`--module`, default `sdd`), the version (`--version`, default the installed kit's version), the place (a file or a rule), the problem, the proposal and the evidence. `--by` names the writer. The name and the time stay in the repository and are never sent. You can edit the file by hand. Keep its field lines and its three `## Problem`, `## Proposal` and `## Evidence` headings.
+- `send` shows the preview first: the exact text that is sent. One note, or a batch of notes of one module and one version, makes one text. The preview runs two checks over that text. The secret scan is gitleaks at the version the kit pins (8.30.1), with its built-in rules only: a `.gitleaks.toml`, a `GITLEAKS_*` variable, a `gitleaks:allow` comment or a `.gitleaksignore` file does not change it. The project-content rule flags a line of 20 or more characters (spaces collapsed) that is also a line of a project file, or a cell of a table row in one, and that is not also in the module's own files. Project files are the files that git lists (tracked, or untracked and not ignored), except the module's own files (for `sdd`: `sdd/tools/`, `sdd/kit.py`, `.sdd/kit/` and this guide) and the notes.
+- When a check flags a line, `send` prints each flag with its line number and refuses with `[note:flagged]`. Nothing is sent and no file is written. Edit the note and run `send` again, until nothing is flagged. There is no way to send with a flag.
+- When nothing is flagged, `send` prints the address of a prefilled issue on the module's origin repository. Open it in your own browser and file the issue under the identity you choose. With `--export FILE` it writes the same text to a new file instead. The tool makes no request to the origin or to any other host: only you send the note.
+- Install gitleaks 8.30.1 on `PATH` (or with `sdd/tools/setup_scanners.sh` in the kit's own repository). Without it, `send` refuses with `[note:scan-unavailable]`.
+- Refusal codes (the first word of the line, `[note:<code>]`): `flagged`, `scan-unavailable`, `malformed` (the file is not in the form that `write` makes), `mixed-modules`, `no-origin` (no origin repository is known for the module: use `--export`), `too-long` (the address is longer than 8000 characters: use `--export`), `export-exists`, `bad-value`.
+- The scan and the rule do not find every secret or every copied text. Read the preview before you send.
+
 ### Switching the kit off and on
 
 A project can switch the kit off with one line in `sdd/sdd.toml`, under the `[kit]` header beside the pin:
