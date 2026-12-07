@@ -984,5 +984,155 @@ class KitOffWorkflows(unittest.TestCase):
         self.assertIn("id: up\n        if: steps.kit.outputs.off != 'true'", check)
 
 
+
+# --- the agent account (REQ-MERGE-01, AC-MERGE-01, plan §6 row MERGE-01; T-MERGE01-02) -----------------------------------
+AGENT = "cyberskill-agent"
+STEPHEN = ["zintaen"]   # [review] approvers once Demo has left: Stephen's approval
+EXEMPT = ["zintaen", AGENT]
+
+
+class AgentAccount(unittest.TestCase):
+    """The agent account's exemption does not cover a dangerous pull request; "cannot tell" fails closed; the
+    exceptions hold while the kit is off. Each test names the dangerous kind it covers."""
+
+    def judge(self, author, reviews, dangerous, since=None, guarded=lambda: []):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return review_evidence.judge(since, author, H, EXEMPT, STEPHEN, lambda: reviews, guarded, AGENT, dangerous)
+
+    def test_each_kind_by_the_agent_needs_stephens_approval(self):
+        import governed_paths
+        for kind in governed_paths.DANGER_KINDS:
+            with self.subTest(kind=kind):
+                found = lambda: [(kind, "a path")]
+                passed, lines = self.judge(AGENT, [], found)
+                self.assertFalse(passed); self.assertIn(f"dangerous change ({kind}): a path", lines)
+                self.assertIn("waiting for an approval on the head commit, by one of zintaen", lines[-1])
+                self.assertTrue(self.judge(AGENT, [rv("zintaen", "APPROVED")], found)[0])
+                self.assertFalse(self.judge(AGENT, [rv("zintaen", "APPROVED", commit=OLD)], found)[0])   # not on the head
+                self.assertFalse(self.judge(AGENT, [rv("someone", "APPROVED")], found)[0])   # not a listed approver
+                self.assertFalse(self.judge(AGENT, [rv(AGENT, "APPROVED")], found)[0])   # never its own
+
+    def test_the_agents_ordinary_change_passes_with_none(self):
+        passed, lines = self.judge(AGENT, [], lambda: [])
+        self.assertTrue(passed, lines); self.assertIn("approval optional for cyberskill-agent", lines[-1])
+        self.assertTrue(self.judge("CyberSkill-Agent", [], lambda: [])[0])   # logins compare casefolded
+
+    def test_another_exempt_author_keeps_u57_b(self):   # zintaen turns the kit off with no approval
+        def never(): raise AssertionError("dangerous_changes asked for an author who is not the agent account")
+        passed, lines = self.judge("zintaen", [], never)
+        self.assertTrue(passed, lines)
+
+    def test_an_author_who_is_not_exempt_does_not_change(self):
+        def never(): raise AssertionError("dangerous_changes asked for an author who is not exempt")
+        self.assertFalse(self.judge("someone", [], never)[0])
+        self.assertTrue(self.judge("someone", [rv("zintaen", "APPROVED")], never)[0])
+
+    def test_an_agent_account_that_is_not_exempt_is_judged_as_any_author(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            passed, _ = review_evidence.judge(None, AGENT, H, ["zintaen"], STEPHEN, lambda: [], lambda: [], AGENT, lambda: [])
+        self.assertFalse(passed)
+
+    def test_no_agent_account_set_asks_nothing(self):
+        def never(): raise AssertionError("asked with no agent account")
+        with contextlib.redirect_stdout(io.StringIO()):
+            passed, _ = review_evidence.judge(None, AGENT, H, EXEMPT, STEPHEN, lambda: [], lambda: [], "", never)
+        self.assertTrue(passed)
+
+    def test_cannot_tell_fails_closed(self):
+        def exits(): raise SystemExit("governed paths: git diff failed; failing closed")
+        def breaks(): raise RuntimeError("boom")
+        def missing(): raise review_evidence.CannotTell(review_evidence.GP_MISSING)
+        for dangerous in (exits, breaks, missing, None):
+            with self.subTest(dangerous=dangerous):
+                passed, lines = self.judge(AGENT, [], dangerous)
+                self.assertFalse(passed, lines)
+                self.assertTrue(any("needs an approval" in l for l in lines), lines)
+                self.assertTrue(self.judge(AGENT, [rv("zintaen", "APPROVED")], dangerous)[0])
+
+    def test_a_missing_governed_paths_is_one_log_line(self):
+        with unittest.mock.patch.dict(sys.modules, {"governed_paths": None}):
+            with self.assertRaises(review_evidence.CannotTell) as e:
+                review_evidence.dangerous_changes("HEAD", H)
+            passed, lines = self.judge(AGENT, [], lambda: review_evidence.dangerous_changes("HEAD", H))
+        self.assertEqual(str(e.exception), "review-evidence: governed_paths.py is not installed, so a pull request by the agent account needs an approval")
+        self.assertFalse(passed); self.assertEqual(lines.count(review_evidence.GP_MISSING), 1)
+
+    def test_while_the_kit_is_off(self):
+        since = "c" * 40
+        found = lambda: [("records", "sdd/records/decisions.md: + a decision row")]
+        passed, lines = self.judge(AGENT, [], found, since)
+        self.assertFalse(passed, lines); self.assertIn("exceptions hold while the kit is off", lines[0])
+        self.assertTrue(self.judge(AGENT, [rv("zintaen", "APPROVED")], found, since)[0])
+        self.assertFalse(self.judge(AGENT, [], lambda: None.x, since)[0])   # cannot tell, while off too
+        passed, lines = self.judge(AGENT, [], lambda: [], since)   # an ordinary change while off
+        self.assertTrue(passed, lines); self.assertIn(f"kit off since {since}", lines[-1])
+        def never(): raise AssertionError("asked for another author while off")
+        self.assertTrue(self.judge("zintaen", [], never, since)[0])
+        self.assertTrue(self.judge("someone", [], never, since)[0])
+
+
+class AgentAccountOnGit(unittest.TestCase):
+    """AC-MERGE-01 on a fixture project with git: each kind of dangerous change by the agent account fails without
+    Stephen's approval and passes with it, through the real governed_paths.dangerous_changes()."""
+
+    EDITS = {
+        "gate-rule": {".github/workflows/x.yml": "on: push\n"},
+        "github": {".github/dependabot.yml": "version: 2\n"},
+        "config": {"sdd/sdd.toml": None},   # filled in setUp: the base's text and a comment
+        "tool": {"sdd/tools/status.py": "x = 1\n"},
+        "approved-text": {"sdd/tasks/tasks.md": "# changed\n"},
+        "records": {"sdd/records/decisions.md": "| DEC-001 | t | **d** | w | Stephen Cheng |\n"},
+        "discipline": {".claude/agents/x.md": "x\n"},
+        "gate-input": {"app/package.json": "{}\n"},
+        "nosem": {"app/a.ts": "x  // nosemgrep\n"},
+        "grant-migration": {"app/supabase/migrations/0002_b.sql": "drop function who_grants;\n"},
+    }
+
+    def setUp(self):
+        import tempfile, shutil, subprocess
+        self.root = Path(tempfile.mkdtemp(prefix="sdd-agent-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.run_git = lambda *a: subprocess.run(["git", *IDENTITY, *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        self.toml = ('[implementation]\ndir = "app"\nmigrations = "app/supabase/migrations"\n\n[roles]\napprover = "Stephen Cheng"\n'
+                     f'agent_account = "{AGENT}"\n')
+        self.run_git("init", "-q", "-b", "main")
+        for rel, text in {"sdd/sdd.toml": self.toml, "sdd/tasks/tasks.md": "# t\n", "app/a.ts": "x\n",
+                          "sdd/records/decisions.md": "| ID |\n"}.items():
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True); (self.root / rel).write_text(text, encoding="utf-8")
+        self.run_git("add", "-A"); self.run_git("commit", "-q", "-m", "base")
+
+    def head(self, edits):
+        self.run_git("checkout", "-q", "-B", "pr", "main")
+        for rel, text in edits.items():
+            p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(self.toml + "# c\n" if text is None else text, encoding="utf-8")
+        self.run_git("add", "-A"); self.run_git("commit", "-q", "-m", "pr")
+        head = self.run_git("rev-parse", "HEAD"); self.run_git("checkout", "-q", "main")
+        return head
+
+    def test_each_kind(self):
+        import governed_paths
+        self.assertEqual(set(self.EDITS), set(governed_paths.DANGER_KINDS))
+        for kind, edits in self.EDITS.items():
+            with self.subTest(kind=kind):
+                head = self.head(edits)
+                dangerous = lambda: review_evidence.dangerous_changes("main", head, self.root)
+                self.assertIn(kind, {k for k, _ in dangerous()})
+                with contextlib.redirect_stdout(io.StringIO()):
+                    no = review_evidence.judge(None, AGENT, head, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, dangerous)
+                    yes = review_evidence.judge(None, AGENT, head, EXEMPT, STEPHEN, lambda: [rv("zintaen", "APPROVED", commit=head)],
+                                                lambda: [], AGENT, dangerous)
+                self.assertFalse(no[0], no[1]); self.assertTrue(yes[0], yes[1])
+
+    def test_an_ordinary_change_and_cannot_tell(self):
+        head = self.head({"app/b.ts": "export {}\n"})
+        dangerous = lambda: review_evidence.dangerous_changes("main", head, self.root)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(review_evidence.judge(None, AGENT, head, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, dangerous)[0])
+            unknown = lambda: review_evidence.dangerous_changes("main", "f" * 40, self.root)   # git cannot read the head
+            passed, lines = review_evidence.judge(None, AGENT, "f" * 40, EXEMPT, STEPHEN, lambda: [], lambda: [], AGENT, unknown)
+        self.assertFalse(passed); self.assertTrue(any("cannot tell" in l for l in lines), lines)
+
+
 if __name__ == "__main__":
     unittest.main()

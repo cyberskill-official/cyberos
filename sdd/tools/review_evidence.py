@@ -11,6 +11,13 @@ with a space, such as `<paste my actual output>`) does not count (PRG-239) — a
 .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a pull request cannot change the
 rule that judges it. Standard library only.
 
+The agent account (REQ-MERGE-01, plan §31; T-MERGE01-02). When [roles] agent_account names the author (compared
+casefolded) and the author is exempt, the check asks governed_paths.dangerous_changes(), the one function that decides,
+for the merge of the pull request into the base. A dangerous pull request of the agent account needs the approval of an
+account in [review] approvers other than its author on its head commit, Stephen's approval. When the check cannot tell,
+governed_paths.py missing or a git failure included, the pull request needs that approval too (fail closed). These
+exceptions hold also while the kit is off. For another exempt author U-57 B holds.
+
 While the kit is off on the base branch ([kit] off = true in sdd/sdd.toml; plan §23, REQ-KITOFF-02 to -04) the run
 says "kit off since <commit>" and passes without asking for reviews, unless the pull request changes sdd/sdd.toml in
 anything but the off setting alone, or sdd/kit.py, or one of the three workflow files the kit writes: then the rule
@@ -66,12 +73,69 @@ def verdict(reviews, author, head, approvers=()):
     return passing, problems
 
 
-def decide(reviews, author, head, optional_authors, approvers=()):
-    """(passed, lines): the check's verdict and the log lines explaining it."""
+class CannotTell(Exception):
+    """The check cannot tell whether a pull request of the agent account is dangerous (REQ-MERGE-01): it needs an
+    approval (fail closed). The message is the log line."""
+
+
+GP_MISSING = "review-evidence: governed_paths.py is not installed, so a pull request by the agent account needs an approval"
+
+
+def dangerous_changes(base, head, root=None):
+    """[(kind, detail)]: the dangerous changes of merging `head` into `base`, as governed_paths.dangerous_changes()
+    decides them (the one function, REQ-MERGE-01; this file never copies its list). Raises CannotTell when
+    governed_paths.py is not installed, or when that function cannot tell (it raises SystemExit, a BaseException)."""
+    import sdd_config
+    root = Path(root) if root else sdd_config.ROOT
+    try:
+        import governed_paths
+    except ImportError:
+        raise CannotTell(GP_MISSING) from None
+    try:
+        return governed_paths.dangerous_changes(root, base, head)
+    except SystemExit as e:
+        raise CannotTell(f"review-evidence: cannot tell whether this pull request is dangerous ({e}), so a pull request "
+                         "by the agent account needs an approval") from None
+
+
+def is_agent(author, agent):
+    """True when `agent` ([roles] agent_account of the base branch) is set and names `author`, compared casefolded."""
+    return bool(agent) and author.casefold() == agent.casefold()
+
+
+def agent_exception(author, agent, dangerous):
+    """The log lines that say why the agent account's exemption does not cover this pull request, [] when it does or
+    when the author is not the agent account. `dangerous` is a callable that returns [(kind, detail)]; it is asked only
+    for the agent account. No callable, or any failure of it, is "cannot tell" (fail closed)."""
+    if not is_agent(author, agent):
+        return []
+    try:
+        if dangerous is None:
+            raise CannotTell("review-evidence: no dangerous-change check was given, so a pull request by the agent "
+                             "account needs an approval")
+        found = dangerous()
+    except CannotTell as e:
+        return [str(e)]
+    except (Exception, SystemExit) as e:
+        return [f"review-evidence: cannot tell whether this pull request is dangerous ({type(e).__name__}: {e}), so a "
+                "pull request by the agent account needs an approval"]
+    if not found:
+        return []
+    return [f"dangerous change ({kind}): {detail}" for kind, detail in found] + [
+        f"review-evidence: {author} is the agent account ([roles] agent_account) and this pull request is dangerous "
+        "(REQ-MERGE-01), so its exemption does not apply: it needs Stephen's approval on its head commit"]
+
+
+def decide(reviews, author, head, optional_authors, approvers=(), agent="", dangerous=None):
+    """(passed, lines): the check's verdict and the log lines explaining it. `agent` is [roles] agent_account of the
+    base branch; `dangerous` is asked only when the author is that account (agent_exception)."""
     passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
     if author.casefold() in {a.casefold() for a in optional_authors}:
-        return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
+        lost = agent_exception(author, agent, dangerous)
+        if not lost:
+            return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
+        lines += lost
     if passing:
         return True, lines + ["review-evidence: passed"]
     who = f"by one of {', '.join(approvers)}, other than the author" if approvers else "by someone other than the author"
@@ -89,7 +153,12 @@ class ConfigUnreadable(Exception):
 
 
 def review_config(path=None, root=None):
-    """(exempt authors, approvers), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
+    """(exempt authors, approvers): review_roles() without the agent account."""
+    return review_roles(path, root)[:2]
+
+
+def review_roles(path=None, root=None):
+    """(exempt authors, approvers, agent account), read from sdd/sdd.toml as committed at HEAD (the workflow checks out the base
     branch): the blob's bytes, decoded strictly, never the checked-out file, so a .gitattributes line (such as a
     working-tree-encoding) cannot change what is read. With no such blob (the pull request that adopts the kit, whose
     own sdd/sdd.toml the workflow writes out with git show) the file in the working tree is read; `path` reads that
@@ -120,8 +189,9 @@ def review_config(path=None, root=None):
         approvers = list(cfg["review"]["approvers"])
         print("config: problems outside [review] — no author is exempt from the approval; approvers kept: "
               + (", ".join(approvers) if approvers else "[] (any non-author approval counts, as configured)"))
-        return [], approvers
-    return list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"])
+        return [], approvers, cfg["roles"].get("agent_account", "")
+    return (list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"]),
+            cfg["roles"].get("agent_account", ""))
 
 
 def _review_checked(raw, where):
@@ -491,11 +561,12 @@ def _guarded_changes(base, head, root):
     return sorted(out)
 
 
-def judge(since, author, head, exempt, approvers, reviews, guarded):
-    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews` and `guarded` are
-    callables, asked only when the answer needs them."""
+def judge(since, author, head, exempt, approvers, reviews, guarded, agent="", dangerous=None):
+    """(passed, lines) for a pull request, given the kit's state `since` (None = on). `reviews`, `guarded` and
+    `dangerous` are callables, asked only when the answer needs them. While the kit is off, a pull request of the agent
+    account that changes nothing guarded is still asked for its dangerous changes (REQ-MERGE-01, T-MERGE01-02)."""
     if since is None:
-        return decide(reviews(), author, head, exempt, approvers)
+        return decide(reviews(), author, head, exempt, approvers, agent, dangerous)
     try:
         g = guarded()
     except ConfigUnfetched as e:
@@ -525,6 +596,11 @@ def judge(since, author, head, exempt, approvers, reviews, guarded):
                        "request, the one that repairs it included; fix sdd/sdd.toml in this pull request (an approval "
                        "does not change this)"]
     if g == []:
+        lost = agent_exception(author, agent, dangerous)
+        if lost:
+            passed, lines = decide(reviews(), author, head, [], approvers)
+            return passed, [f"kit off since {since}, but this pull request is by the agent account: its exceptions hold "
+                            "while the kit is off (REQ-MERGE-01)"] + lost + lines
         return True, [f"kit off since {since}: the kit is off in this repository, and this pull request changes nothing "
                       "the review rule still covers while it is off",
                       f"review-evidence: passed — kit off since {since}"]
@@ -553,7 +629,7 @@ def main(argv=None):
     since, notes = kit_state("HEAD")   # the workflow checks out the base branch: its configuration and history
     for n in notes: print(n)
     try:
-        exempt, approvers = review_config()
+        exempt, approvers, agent = review_roles()
     except ConfigUnreadable as e:
         print(f"config: {e}")
         print("review-evidence: failed — sdd/sdd.toml on the base branch cannot be read, or its [review] has a "
@@ -561,7 +637,7 @@ def main(argv=None):
               "repair it on the base branch (a merge that bypasses this check is the only way in)")
         return 1
     passed, lines = judge(since, author, head, exempt, approvers, lambda: fetch_reviews(repo, pr),
-                          lambda: guarded_changes("HEAD", head))
+                          lambda: guarded_changes("HEAD", head), agent, lambda: dangerous_changes("HEAD", head))
     for line in lines: print(line)
     return 0 if passed else 1
 
