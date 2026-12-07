@@ -1102,5 +1102,245 @@ class KitOffRefused(unittest.TestCase):
             self.assertNotIn("proposal 33", p.read_text(encoding="utf-8", errors="replace"), p)
 
 
+
+# --- dangerous changes (REQ-MERGE-01, plan §31, plan §6 row MERGE-01; T-MERGE01-01) --------------------------------------
+sys.path.insert(0, str(HERE))
+import ast, unittest.mock
+import governed_paths as gp
+
+DANGER_TOML = ('[implementation]\ndir = "app"\nmigrations = "app/supabase/migrations"\n\n[repository]\n'
+               'governed = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md", ".claude", ".mcp.json"]\n\n'
+               '[roles]\napprover = "Stephen Cheng"\ngod = ["Stephen Cheng"]\n')
+PROGRESS_ROW = "| PRG-0002 | 2026-12-07 10:00 +07 | {subject} | reported complete | {actor} | none |\n"
+
+
+class DangerousChanges(unittest.TestCase):
+    """dangerous_changes(root, base, head): each kind of REQ-MERGE-01, judged on the merge result, the lists read from
+    the base branch, and "cannot tell" fails closed (SystemExit). Each test names the kind it covers."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="sdd-danger-"))
+        git(self.root, "init", "-q", "-b", "main")
+        self.write("sdd/sdd.toml", DANGER_TOML)
+        self.write("README.md", "# x\n"); self.write("app/a.ts", "export {}\n")
+        self.write("sdd/records/decisions.md", "| ID | Time | Decision | Why | Who |\n|---|---|---|---|---|\n")
+        self.write("sdd/records/progress.md", "| ID | Time | Subject | Status | Actor | Notes |\n|---|---|---|---|---|---|\n")
+        self.write("sdd/records/standing.md", "# Standing\n")
+        self.write("sdd/tasks/tasks.md", "# Tasks\n"); self.write("app/supabase/migrations/0001_a.sql", "select 1;\n")
+        self.commit("base")
+        self.base = git(self.root, "rev-parse", "HEAD")
+
+    def tearDown(self): shutil.rmtree(self.root, ignore_errors=True)
+
+    def write(self, rel, text):
+        p = self.root / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8")
+
+    def commit(self, msg): git(self.root, "add", "-A"); git(self.root, "commit", "-q", "--allow-empty", "-m", msg)
+
+    def branch(self, name, edits, start=None):
+        """A branch from `start` (the base) with one commit: edits {path: text, or None to delete}. Returns its head."""
+        git(self.root, "checkout", "-q", "-B", name, start or self.base)
+        for rel, text in edits.items():
+            if text is None: git(self.root, "rm", "-q", rel)
+            else: self.write(rel, text)
+        self.commit(name)
+        head = git(self.root, "rev-parse", "HEAD")
+        git(self.root, "checkout", "-q", "main")
+        return head
+
+    def kinds(self, edits, base=None):
+        head = self.branch("pr", edits)
+        return {k for k, _ in gp.dangerous_changes(self.root, base or "main", head)}
+
+    def append(self, rel, line):
+        return (self.root / rel).read_text(encoding="utf-8") + line
+
+    def test_an_ordinary_change_has_none(self):   # tests and source stay ordinary changes (v0.10 proposal 2)
+        self.assertEqual(self.kinds({"app/b.ts": "export const b = 1\n", "sdd/tools/test_x.py": "x = 1\n",
+                                     "docs/guide/other.md": "text\n", "sdd/records/progress.md":
+                                     self.append("sdd/records/progress.md", PROGRESS_ROW.format(subject="task:T-X done", actor="Claude (implementer)"))}),
+                         set())
+
+    def test_kind_github_and_gate_rule(self):   # (a), (b)
+        self.assertEqual(self.kinds({".github/dependabot.yml": "version: 2\n"}), {"github"})
+        self.assertEqual(self.kinds({".github/workflows/x.yml": "on: push\n"}), {"github", "gate-rule"})
+
+    def test_kind_config(self):   # (c) any part of sdd/sdd.toml, a comment included
+        self.assertEqual(self.kinds({"sdd/sdd.toml": DANGER_TOML + "# a comment\n"}), {"config"})
+
+    def test_kind_tool(self):   # (d) a tool a required check runs, a module it imports, and the .sdd/kit/ copy
+        for rel in ("sdd/tools/status.py", "sdd/tools/records_grammar.py", ".sdd/kit/sdd/tools/review_evidence.py", "sdd/kit.py"):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: "x = 1\n"}), {"tool", "gate-rule"})
+
+    def test_kind_approved_text_read_from_the_base(self):   # (e) by [approved] paths of the base branch
+        self.assertEqual(self.kinds({"sdd/tasks/tasks.md": "# Tasks, changed\n"}), {"approved-text"})
+        # the pull request's own list does not judge it: it drops sdd/tasks and changes the file, and both count
+        self.assertEqual(self.kinds({"sdd/sdd.toml": DANGER_TOML + '\n[approved]\npaths = ["sdd/specs"]\n',
+                                     "sdd/tasks/tasks.md": "# Tasks, changed\n"}), {"config", "approved-text"})
+        # the base's list decides: a base that names docs/x makes it approved
+        self.write("sdd/sdd.toml", DANGER_TOML + '\n[approved]\npaths = ["docs/x"]\n'); self.commit("approve docs/x")
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"docs/x/a.md": "a\n"}), {"approved-text"})
+        self.assertEqual(self.kinds({"sdd/tasks/tasks.md": "# Tasks, changed\n"}), set())
+
+    def test_kind_records(self):   # (f) the records lines of Stephen's acts
+        dec = "| DEC-001 | 2026-12-07 10:00 +07 | **A decision** | why | Stephen Cheng |\n"
+        cases = [("sdd/records/decisions.md", dec),
+                 ("sdd/records/progress.md", PROGRESS_ROW.format(subject="screenshot", actor="Stephen Cheng (read-back)")),
+                 ("sdd/records/progress.md", PROGRESS_ROW.format(subject="gate:1 verdict:approve subject:abcdef1", actor="Claude")),
+                 ("sdd/records/progress.md", PROGRESS_ROW.format(subject="GATE 2 — ACCEPTED", actor="Claude")),
+                 ("sdd/records/progress.md", PROGRESS_ROW.format(subject="CONSTITUTION v0.12 - ADOPTED", actor="Claude")),
+                 ("sdd/records/progress.md", PROGRESS_ROW.format(subject="Override: C-11", actor="Claude")),
+                 ("sdd/records/progress.md", PROGRESS_ROW.format(subject="pushed main-schema:0088_x", actor="Claude")),
+                 ("sdd/records/standing.md", "authorized-packages: SDD-X-01 — DEC-123\n")]
+        for rel, line in cases:
+            with self.subTest(line):
+                self.assertEqual(self.kinds({rel: self.append(rel, line)}), {"records"})
+        # a removed line counts too: the base has a decision row, the pull request deletes it
+        self.write("sdd/records/decisions.md", self.append("sdd/records/decisions.md", dec)); self.commit("dec")
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"sdd/records/decisions.md": "| ID | Time | Decision | Why | Who |\n|---|---|---|---|---|\n"}), {"records"})
+        # the person's name is read from the base: another word in the actor cell is not an act
+        rel = "sdd/records/progress.md"
+        self.assertEqual(self.kinds({rel: self.append(rel, PROGRESS_ROW.format(subject="x", actor="Stephenson (bot)"))}), set())
+
+    def test_kind_discipline(self):   # (g) the agent discipline files
+        for rel in ("AGENTS.md", "app/AGENTS.md", "docs/Claude.md", ".claude/agents/x.md", ".claude/settings.json",
+                    ".mcp.json", "sdd/tools/cloud_session_start.sh", "docs/guide/agent.md"):
+            with self.subTest(rel):
+                self.assertIn("discipline", self.kinds({rel: "x\n"}))
+
+    def test_kind_gate_input(self):   # (g) the files that decide what the gate job runs
+        for rel in ("app/package.json", "app/package-lock.json", "app/vitest.config.mts", "app/eslint.config.mjs",
+                    "app/tsconfig.json", "app/scripts/schema-snapshot.mjs", "app/sub/.npmrc", "docs/.semgrepignore"):
+            with self.subTest(rel):
+                self.assertEqual(self.kinds({rel: "x\n"}), {"gate-input"})
+
+    def test_kind_nosem_in_any_letter_case(self):   # (g) an added line that contains nosem
+        for text in ("x = 1  # nosemgrep\n", "// NOSEM\n", "/* NoSemGrep: rule */\n"):
+            with self.subTest(text):
+                self.assertEqual(self.kinds({"app/b.ts": text}), {"nosem"})
+        self.write("app/c.ts", "x  // nosem\n"); self.commit("an old nosem line on the base")
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/c.ts": None}), set())   # removing it is not dangerous
+
+    def test_kind_nosem_hidden_as_binary_still_counts(self):   # --text: a .gitattributes line cannot hide it
+        self.write(".gitattributes", "*.ts -diff\n"); self.commit("attributes")
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/b.ts": "x  // nosemgrep\n"}), {"nosem"})
+
+    def test_kind_grant_migration(self):   # (g) an added migration line that names a grant function or its tables
+        for name in gp.GRANT_NAMES:
+            with self.subTest(name):
+                self.assertEqual(self.kinds({"app/supabase/migrations/0002_b.sql": f"create or replace function public.{name.upper()}() ...;\n"}),
+                                 {"grant-migration"})
+        self.assertEqual(self.kinds({"app/supabase/migrations/0002_b.sql": "create table t (id int);\n"}), set())
+
+    def test_every_kind_is_declared(self):
+        self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",
+                                                "discipline", "gate-input", "nosem", "grant-migration"})
+
+    def test_the_merge_result_is_judged(self):
+        # the base branch adds a decision row after the pull request's branch point: the pull request does not land it
+        old = self.base
+        rel = "sdd/records/decisions.md"
+        self.write(rel, self.append(rel, "| DEC-001 | t | **x** | y | Stephen Cheng |\n")); self.commit("dec on main")
+        head = self.branch("pr", {"app/b.ts": "export {}\n"}, start=old)
+        self.assertEqual(gp.dangerous_changes(self.root, "main", head), [])
+        # a deletion counts, and both names of a rename count
+        head = self.branch("pr2", {"AGENTS.md": "x\n"})
+        git(self.root, "checkout", "-q", "main"); git(self.root, "merge", "-q", "--no-ff", "-m", "m", head)
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertIn("discipline", self.kinds({"AGENTS.md": None}))
+        git(self.root, "checkout", "-q", "-B", "mv", self.base); git(self.root, "mv", "AGENTS.md", "moved.md"); git(self.root, "mv", "README.md", "CLAUDE.md"); self.commit("mv")
+        head = git(self.root, "rev-parse", "HEAD"); git(self.root, "checkout", "-q", "main")
+        found = gp.dangerous_changes(self.root, "main", head)
+        self.assertIn(("discipline", "AGENTS.md"), found)   # the old name
+        self.assertIn(("discipline", "CLAUDE.md"), found)   # the new name
+
+    def test_the_old_git_fallback_judges_each_merge_base(self):   # git before 2.38
+        head = self.branch("pr", {"docs/guide/agent.md": "x\n"})
+        real = subprocess.run
+        def old_git(args, *a, **k):
+            if "merge-tree" in args:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: unknown rev --write-tree\n")
+            return real(args, *a, **k)
+        with unittest.mock.patch.object(gp.subprocess, "run", old_git):
+            self.assertEqual({k for k, _ in gp.dangerous_changes(self.root, "main", head)}, {"discipline"})
+
+    def test_cannot_tell_fails_closed(self):
+        head = self.branch("pr", {"app/b.ts": "export {}\n"})
+        with self.assertRaises(SystemExit): gp.dangerous_changes(self.root, "main", "0" * 40)   # an unreadable head
+        with self.assertRaises(SystemExit): gp.dangerous_changes(self.root, "no-such-branch", head)
+        # a conflict: the merge result cannot be judged
+        a = self.branch("a", {"app/a.ts": "export const a = 1\n"})
+        git(self.root, "checkout", "-q", "main"); self.write("app/a.ts", "export const a = 2\n"); self.commit("main side")
+        with self.assertRaises(SystemExit): gp.dangerous_changes(self.root, "main", a)
+        # any other failure of merge-tree
+        real = subprocess.run
+        def broken(args, *x, **k):
+            if "merge-tree" in args: return subprocess.CompletedProcess(args, 128, "", "fatal: something else\n")
+            return real(args, *x, **k)
+        with unittest.mock.patch.object(gp.subprocess, "run", broken), self.assertRaises(SystemExit):
+            gp.dangerous_changes(self.root, "main", head)
+        # a failing git diff
+        with unittest.mock.patch.object(gp, "git", return_value=None), self.assertRaises(SystemExit):
+            gp.dangerous_changes(self.root, "main", head)
+        # records_grammar.py missing while a records file changed
+        head = self.branch("rec", {"sdd/records/standing.md": "# Standing, changed\n"})
+        with unittest.mock.patch.dict(sys.modules, {"records_grammar": None}), self.assertRaises(SystemExit):
+            gp.dangerous_changes(self.root, "main", head)
+
+    def test_text_at_and_enforcement_changes_take_a_tree_id(self):
+        head = self.branch("pr", {"sdd/tools/governed_paths.py": "x = 1\n"})
+        tree = git(self.root, "rev-parse", f"{head}^{{tree}}")
+        self.assertEqual(gp.text_at(self.root, tree, "sdd/tools/governed_paths.py"), "x = 1\n")
+        self.assertIsNone(gp.text_at(self.root, tree, "no/such/file"))
+        self.assertEqual(gp.enforcement_changes(self.root, self.base, tree), ["sdd/tools/governed_paths.py added"])
+        self.assertEqual(gp.enforcement_changes(self.root, self.base, head), gp.enforcement_changes(self.root, self.base, tree))
+        with self.assertRaises(SystemExit): gp.text_at(self.root, "0" * 40, "README.md")
+
+
+TOOL_RUN = re.compile(r"(?:sdd/tools|@@TOOLS@@|\$tools|\.sdd/kit/sdd/tools)/([A-Za-z0-9_]+\.py)")
+
+
+def local_imports(name, seen=None):
+    """`name` and every module of sdd/tools/ that it imports, at any depth and inside functions too."""
+    seen = set() if seen is None else seen
+    if name in seen or not (HERE / name).is_file(): return seen
+    seen.add(name)
+    for node in ast.walk(ast.parse((HERE / name).read_text(encoding="utf-8"))):
+        mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+        for m in mods:
+            if (HERE / f"{m}.py").is_file(): local_imports(f"{m}.py", seen)
+    return seen
+
+
+class Watched(unittest.TestCase):
+    """WATCHED holds each tool that a required check runs, each module that it imports, and the .sdd/kit/ copy of each
+    (T-MERGE01-01, REQ-MERGE-01 (d)). Tests stay ordinary changes (v0.10 proposal 2)."""
+
+    def test_watched_is_complete(self):
+        run = set()
+        for wf in (REPO / ".github/workflows/sdd-gate.yml", REPO / ".github/workflows/review-evidence.yml",
+                   HERE / "templates/sdd-gate.yml", HERE / "templates/review-evidence-installed.yml"):
+            text = wf.read_text(encoding="utf-8")
+            run |= {n for n in TOOL_RUN.findall(text) if not n.startswith("test_")}
+        self.assertTrue({"governed_paths.py", "status.py", "review_evidence.py"} <= run, run)
+        need = set()
+        for n in run: need |= local_imports(n)
+        missing = sorted(p for n in need for p in (f"sdd/tools/{n}", f".sdd/kit/sdd/tools/{n}") if p not in gp.WATCHED)
+        self.assertEqual(missing, [], "add these to governed_paths.GATE_TOOLS")
+        self.assertIn("sdd/kit.py", gp.WATCHED)
+        self.assertFalse([p for p in gp.WATCHED if Path(p).name.startswith("test_")], "tests stay ordinary changes")
+
+    def test_status_and_sdd_docs_import_the_records_forms(self):   # one declaration (DEC-248 clause 1)
+        for tool in ("status.py", "sdd_docs.py"):
+            text = (HERE / tool).read_text(encoding="utf-8")
+            for literal in ("ADOPTED\"", "(APPROVED|ACCEPTED|REJECTED)\"", "main-schema:([0-9]{4}", "^authorized-packages:"):
+                self.assertNotIn(literal, text, f"{tool} declares a records form again; import it from records_grammar.py")
+
+
 if __name__ == "__main__":
     unittest.main()

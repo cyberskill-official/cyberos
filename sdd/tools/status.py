@@ -393,7 +393,7 @@ verdicts = []
 for i, c, line in decs:
     m = records_grammar.GATE_VERDICT.search(line)   # one pattern with sdd_docs.py
     if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16], line)); continue
-    m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)   # em dash or hyphen (CO-01)
+    m = records_grammar.GATE_VERDICT_OLD.search(line)   # em dash or hyphen (CO-01); one pattern with sdd_docs.py
     if m:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))
@@ -432,7 +432,7 @@ else:
     print(f"  registered: {len(log_ids & reg)}/{len(log_ids)} decisions")
     if missing: fail(f"decisions not in the standing register (add them as in force, superseded or historical): {missing}")
     if unknown: warn(f"standing register cites ids the log does not have: {unknown}")
-    for m in re.finditer(r"^authorized-packages:\s*(.+?)\s*—\s*(DEC-\d{3})", st, re.M):
+    for m in records_grammar.AUTHORIZED_PACKAGES.finditer(st):
         for p in sdd_config.package_ids(m.group(1)): authorized.setdefault(p, m.group(2))
     # DEC-155 (d): once the change log is archived (its heading and a pointer line stay), the later of the file's last
     # commit and the archived log's latest row
@@ -642,7 +642,7 @@ h("GOD overrides recorded (override:<rule>)")
 # "override: `C-12`", review round 4), since archived progress rows mention the token in prose (PRG-086, PRG-089,
 # PRG-134, PRG-561: "`override:` token", "record_override: a"). The rule id: after override: and any spaces or quotes,
 # a trailing full stop not part of it.
-OVERRIDE = re.compile(r"override:", re.I)
+OVERRIDE = records_grammar.OVERRIDE
 OVERRIDE_RULE = re.compile(r"[\s`'\"]*([A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9]))*)")
 OVERRIDE_PRG = re.compile(r"override:(?=[A-Za-z0-9]|[\s`'\"]*C-\d)", re.I)
 def overrides(i, line):
@@ -2386,7 +2386,7 @@ ages = sorted((NOW - when(opened[k][1])).days for k in open_items if when(opened
 if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d; oldest {ages[-1]} d")
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
-ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
+ms = [(m.group(1), i) for i, c, l in prg for m in records_grammar.MAIN_SCHEMA.finditer(l)]
 # LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time,
 # whose label begins with "authoriz…" and is not negated ("Stephen Cheng (authorization, push)"); the SHA-256 of each
 # migration since the previous main-schema: row as the file reads in the tree (one SHA-256 for each file the tree does
@@ -2441,7 +2441,7 @@ KNOWN_NAMES = {person(n) for n in [ROLES["approver"], ROLES["evidence_reviewer"]
                *(f["name"] for f in ROLES["former"]), *ROLES["agents"]] if n.strip()}
 prev_ver = None
 for i, c, l in prg:
-    vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
+    vers = [int(m.group(1)[:4]) for m in records_grammar.MAIN_SCHEMA.finditer(l)]
     if not vers: continue
     ver, before = max(vers), prev_ver
     prev_ver = max(ver, prev_ver or 0)

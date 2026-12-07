@@ -41,19 +41,19 @@ def facts():
     decs, prg = _rows("decisions", "DEC"), _rows("progress", "PRG")
     const = None
     for i, line in decs:
-        m = re.search(r"CONSTITUTION v(\d+\.\d+) [—-] ADOPTED", line)   # em dash or hyphen (CO-01, DEC-148)
+        m = records_grammar.CONSTITUTION_ADOPTED.search(line)   # em dash or hyphen (CO-01, DEC-148)
         if m: const = (m.group(1), i)
     gates = []
     for i, line in decs:
         m = records_grammar.GATE_VERDICT.search(line)   # one pattern with status.py
         if m: gates.append((i, m.group(1), m.group(2), m.group(3)[:8], m.group(4) or "")); continue
-        m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)
+        m = records_grammar.GATE_VERDICT_OLD.search(line)   # one pattern with status.py
         if m:
             sha = re.search(r"\b([0-9a-f]{40})\b", line)
             gates.append((i, m.group(1), m.group(2).lower(), sha.group(1)[:8] if sha else "?", ""))
     main = None
     for i, line in prg:
-        for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", line): main = (m.group(1), i)
+        for m in records_grammar.MAIN_SCHEMA.finditer(line): main = (m.group(1), i)
     mig = CFG["implementation"]["migrations"].strip("/")
     migs = sorted(p.name for p in (ROOT / mig).glob("*.sql")) if mig and (ROOT / mig).exists() else []
     wfs = sorted(p.name for p in (ROOT / ".github/workflows").glob("*.yml")) if (ROOT / ".github/workflows").exists() else []

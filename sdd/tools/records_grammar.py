@@ -1,8 +1,11 @@
 """The tokens that the records tools read from the rows of the logs, declared once (REC-AUDIT-005 class 5, "SDD process
-tooling parses state from free text"). status.py, sdd_docs.py, records_archive.py and release_notes.py import them.
+tooling parses state from free text"). status.py, sdd_docs.py, records_archive.py, release_notes.py and
+governed_paths.py import them.
 
-This module is not one of the files that governed_paths.py watches as enforcement (WATCHED), so a change here needs no
-[gate-change] title. Standard library only (Python 3.10+). It reads no file and no configuration.
+status.py and sdd_docs.py import this module, and the gate runs them, so it is one of the files that governed_paths.py
+watches as enforcement (WATCHED, T-MERGE01-01). A change here needs the [gate-change] token, and a pull request of the
+agent account that changes it is dangerous (REQ-MERGE-01). Standard library only (Python 3.10+). It reads no file and
+no configuration.
 """
 import re
 
@@ -19,3 +22,24 @@ GATE_VERDICT = re.compile(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40
 # follows a letter, a digit, "_" or "-" is not a token. An id is words of letters, digits, "_" and "-" joined by single
 # dots, so a dot at its end ends the id.
 OPEN_ITEM_TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+
+# The records lines of Stephen's acts (REQ-MERGE-01, T-MERGE01-01). status.py and sdd_docs.py read these forms, and
+# governed_paths.dangerous_changes() finds them in the lines that a pull request adds, changes or removes.
+
+# The old form of a gate verdict row: "GATE <1|2> - APPROVED", "ACCEPTED" or "REJECTED", with an em dash or a hyphen
+# (CO-01). Group 1 is the gate and group 2 the verdict word.
+GATE_VERDICT_OLD = re.compile(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)")
+
+# The adoption of a constitution version: "CONSTITUTION vX.Y - ADOPTED", with an em dash or a hyphen (CO-01, DEC-148).
+# Group 1 is the version.
+CONSTITUTION_ADOPTED = re.compile(r"CONSTITUTION v(\d+\.\d+) [—-] ADOPTED")
+
+# A push to the main database: "main-schema:<migration>". Group 1 is the migration (four digits, then its name).
+MAIN_SCHEMA = re.compile(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)")
+
+# A line of the standing register that names the work packages a Gate 1 authorizes:
+# "authorized-packages: SDD-XXX-nn, ... — DEC-nnn". Group 1 is the package list and group 2 the decision.
+AUTHORIZED_PACKAGES = re.compile(r"^authorized-packages:\s*(.+?)\s*—\s*(DEC-\d{3})", re.M)
+
+# A GOD override token, in any letter case.
+OVERRIDE = re.compile(r"override:", re.I)
