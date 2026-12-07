@@ -11,7 +11,7 @@
 //
 // Evidence: screenshots go to sdd/records/evidence/e2e/<commit>/<journey>/ with SHA256SUMS and run.json, and a row in
 // sdd/records/evidence/e2e/MANIFEST.md (plan §3.1a, ADR-007); E2E_EVIDENCE=0 keeps them in test-results/ only.
-// Browsers: PLAYWRIGHT_BROWSERS_PATH as installed on the machine (this version uses Chromium build 1194).
+// Browsers: PLAYWRIGHT_BROWSERS_PATH as installed on the machine (this version uses Chromium build 1255).
 import { defineConfig, devices } from "@playwright/test";
 import { E2E } from "./e2e/support/env";
 
