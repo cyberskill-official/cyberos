@@ -50,7 +50,8 @@ jobs:
       - name: The pull request's head commit (what its merge would land decides whether it is dangerous)
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: a pull request of the agent account then needs an approval"
+        run: |
+          git fetch --no-tags -q origin "$HEAD" || echo "::warning::could not fetch $HEAD: a pull request of the agent account then needs an approval"
       - name: Approval on the head commit, unless the author's approval is optional
         env:
           GH_TOKEN: ${{ github.token }}
