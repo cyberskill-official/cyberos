@@ -146,9 +146,11 @@ def foreign_commits(author, head, expected, listing):
     one function that decides it, REQ-MERGE-02, plan §31 item 5). `listing` is a callable that returns the API's commit
     objects in order, every page; `expected` is the event's pull_request.commits; `head` is the run's head commit. A
     commit is the author's only when GitHub shows it as verified (signed) and its committer's login is the author's,
-    compared casefolded. "Cannot tell", which needs an approval too: the listing fails; it has 250 entries or more; its
-    count is not `expected`; its last commit is not `head`; a commit's committer has no login; a web-flow commit before
-    the probe of T-MERGE01-10 (d) is recorded (WEB_FLOW_PROBE)."""
+    compared casefolded. The function returns "cannot tell" in these cases, and "cannot tell" needs an approval too:
+    - the listing fails, or it has 250 entries or more;
+    - its count is not `expected`, or its last commit is not `head`;
+    - the committer of a commit has no login;
+    - the committer is web-flow and the probe of T-MERGE01-10 (d) is not recorded (WEB_FLOW_PROBE)."""
     try:
         commits = listing()
     except (Exception, SystemExit) as e:
@@ -192,10 +194,11 @@ def foreign_commits(author, head, expected, listing):
     return out
 
 
-def commits_exception(author, commits):
+def commits_exception(author, commits, approvers=()):
     """The log lines that say why an exempt author's exemption does not cover this pull request because of its commits,
     [] when each commit is the author's. `commits` is a callable that returns foreign_commits()'s lines; no callable is
-    "cannot tell"."""
+    "cannot tell". When `approvers` lists nobody other than the author, no approval can come, so the last line names
+    the way out instead (merge draft §3.12)."""
     if commits is None:
         found = ["cannot tell: no commit check was given"]
     else:
@@ -205,10 +208,15 @@ def commits_exception(author, commits):
             found = [f"cannot tell: the commit check failed ({type(e).__name__}: {e})"]
     if not found:
         return []
+    why = (f"review-evidence: the exemption of {author} covers a pull request only when each commit is {author}'s "
+           "signed commit (REQ-MERGE-02), so it does not apply")
+    if approvers and not [a for a in approvers if a.casefold() != author.casefold()]:
+        return [f"commit not the author's: {line}" for line in found] + [
+            f"{why}. No account in [review] approvers other than {author} can approve it. Commit the work again, signed, "
+            "on a new branch, and open a new pull request"]
     return [f"commit not the author's: {line}" for line in found] + [
-        f"review-evidence: the exemption of {author} covers a pull request only when each commit is {author}'s signed "
-        "commit (REQ-MERGE-02), so it does not apply: this pull request needs an approval on its head commit by an "
-        "account in [review] approvers other than its author"]
+        f"{why}. This pull request needs an approval on its head commit by an account in [review] approvers other "
+        "than its author"]
 
 
 def decide(reviews, author, head, optional_authors, approvers=(), agent="", dangerous=None, commits=None):
@@ -218,7 +226,7 @@ def decide(reviews, author, head, optional_authors, approvers=(), agent="", dang
     passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
     if author.casefold() in {a.casefold() for a in optional_authors}:
-        lost = agent_exception(author, agent, dangerous) + commits_exception(author, commits)
+        lost = agent_exception(author, agent, dangerous) + commits_exception(author, commits, approvers)
         if not lost:
             return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
         lines += lost
@@ -691,7 +699,7 @@ def judge(since, author, head, exempt, approvers, reviews, guarded, agent="", da
                        "does not change this)"]
     if g == []:
         is_exempt = author.casefold() in {a.casefold() for a in exempt}
-        lost = agent_exception(author, agent, dangerous) + (commits_exception(author, commits) if is_exempt else [])
+        lost = agent_exception(author, agent, dangerous) + (commits_exception(author, commits, approvers) if is_exempt else [])
         if lost:
             passed, lines = decide(reviews(), author, head, [], approvers)
             who = "the agent account" if is_agent(author, agent) else "an exempt author"

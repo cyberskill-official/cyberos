@@ -1195,7 +1195,7 @@ class ForeignCommits(unittest.TestCase):
         commits = self.own()[:2] + [commit(H, "someone")]
         self.assertEqual(self.found(commits), [f"{H[:8]}: another committer (someone)"])
         passed, lines = self.judge("zintaen", commits)
-        self.assertFalse(passed, lines); self.assertIn("REQ-MERGE-02", lines[-2]); self.assertIn("waiting", lines[-1])
+        self.assertFalse(passed, lines); self.assertTrue(any("REQ-MERGE-02" in l for l in lines), lines); self.assertIn("waiting", lines[-1])
         self.assertFalse(self.judge("zintaen", commits, [rv("zintaen", "APPROVED")])[0])   # never the author's own
         passed, lines = self.judge(AGENT, [commit(s, "zintaen") for s in self.SHAS], [rv("zintaen", "APPROVED")])
         self.assertTrue(passed, lines)   # the agent's pull request with Stephen's commits: Stephen's approval
@@ -1281,6 +1281,23 @@ class ForeignCommits(unittest.TestCase):
         # a guarded change while off needs an approval from every author, its commits whatever they are
         passed, lines = self.judge("zintaen", self.own(), since=since, guarded=lambda: ["sdd/sdd.toml"])
         self.assertFalse(passed, lines); self.assertIn("no author exempt", lines[0])
+
+    def test_with_no_other_approver_the_log_names_the_way_out(self):   # review round 1, L4
+        commits = self.own()[:2] + [commit(H, "someone")]
+        with contextlib.redirect_stdout(io.StringIO()):
+            passed, lines = review_evidence.judge(None, "zintaen", H, EXEMPT, ["zintaen"], lambda: [], lambda: [], AGENT,
+                                                  lambda: [], lambda: review_evidence.foreign_commits("zintaen", H, 3, self.listing(*commits)))
+        self.assertFalse(passed)
+        self.assertTrue(any("Commit the work again, signed, on a new branch" in l for l in lines), lines)
+        passed, lines = self.judge("zintaen", commits)   # STEPHEN lists only zintaen too
+        self.assertTrue(any("Commit the work again" in l for l in lines), lines)
+        passed, lines = self.judge(AGENT, [commit(s, "zintaen") for s in self.SHAS])   # the agent: Stephen can approve
+        self.assertTrue(any("needs an approval on its head commit" in l for l in lines), lines)
+        self.assertFalse(any("Commit the work again" in l for l in lines), lines)
+
+    def test_the_workflow_directory_is_declared_alike(self):   # review round 1, L3
+        import governed_paths
+        self.assertEqual(review_evidence.GUARDED_DIR, governed_paths.WORKFLOWS)
 
     def test_fetch_commits_reads_every_page(self):
         out = "\n".join(json.dumps(c) for c in self.own()) + "\n"
