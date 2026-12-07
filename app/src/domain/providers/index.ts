@@ -14,7 +14,8 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildChatBody, containsToolOutput, isObj, JobRefused, parseProposal, PROMPT_SHA256, type DraftRef, type NeutralRequest } from "../../../connector/runtime.ts";
-import { refusalWords, resultRefusal } from "../../../connector/worker.ts";
+import { refusalWords } from "../../../connector/refusal.ts";
+import { resultRefusal } from "../../../connector/worker.ts";
 import { DomainError, fromPostgres } from "../errors";
 import { adapterOf, cloudEndpointIssue, type CloudAdapter } from "./registry";
 import { decryptForSend } from "../keys";

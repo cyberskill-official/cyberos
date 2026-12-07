@@ -16,7 +16,7 @@ import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { jobGate } from "./_jobGate";
-import { refusalWords } from "../../../connector/worker.ts";
+import { refusalWords } from "../../../connector/refusal.ts";
 
 /** How the routes of a switchable module sign their caller in, where it is not the session (the default): the connector's job
  *  routes by the device token (`bearer`) or a service identity's credential (the identity as its own connector; revision v0.26.2,

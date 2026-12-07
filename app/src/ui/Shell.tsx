@@ -133,7 +133,7 @@ export const OverrideBadge = ({ decision, o }: { decision: string; o: Override |
 /** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
 export const OverrideList = ({ overrides, title = "Rule overrides" }: { overrides: Override[]; title?: string }) => (
   <Panel title={title}>
-    <p>{overrides.length} recorded; never changed; process rules only.</p>
+    <p>{overrides.length} recorded; never changed; gate rules only; override acts are in the override record.</p>
     {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
       <strong>{ruleName(o.rule_id)}</strong> overridden by {o.actor_email} at {when(o.at)}
       {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}

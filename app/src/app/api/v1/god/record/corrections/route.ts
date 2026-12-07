@@ -1,11 +1,12 @@
 // POST /api/v1/god/record/corrections {seq, reason, fields?, requestId}: the organization owner (S) records a correction of a GOD
-// record entry (spec REQ-GOD-06; ADR-016 point 5; revision v0.26.8, T-GOD02-09). It is one new entry that cites entry `seq` and
-// carries only the corrected fields, each of holder_id, holder_kind, granter_id, operation, rule_codes, subject_kind, subject_id,
-// subject_sha256 and before_sha256, and S's reason as its statement. The corrected entry does not change. A correction cannot clear
-// a column: say a cleared value in the reason. 201 {status: recorded, entry_seq, cites_seq, fields} · 403 `not_corrector` for anyone
-// but S (never set aside by a GOD act) · 404 for an entry that does not exist · 422 for a field that is not one of these or not of
-// its shape, or a reason that is not 1 to 20000 characters · 503 during a maintenance window. The refusal of a paired credential
-// and of an agent account's credential (god:session_only) is T-CH01-01's (task row part 8).
+// record entry (spec REQ-GOD-06; ADR-016 point 5; revision v0.26.8, T-GOD02-09). The correction is one new entry that cites entry
+// `seq`. It carries only the corrected fields and S's reason as its statement. The fields are holder_id, holder_kind, granter_id,
+// operation, rule_codes, subject_kind, subject_id, subject_sha256 and before_sha256. The corrected entry does not change. A
+// correction cannot clear a column: say a cleared value in the reason.
+// Answers: 201 {status: recorded, entry_seq, cites_seq, fields}. 403 `not_corrector` for anyone but S; no GOD act sets it aside.
+// 404 for an entry that does not exist. 422 for a field that is not one of these, a field not of its shape, or a reason that is not
+// 1 to 20000 characters. 503 during a maintenance window. The refusal of a paired credential and of an agent account's credential
+// (god:session_only) is T-CH01-01's (task row part 8).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

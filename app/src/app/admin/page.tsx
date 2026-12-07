@@ -122,7 +122,7 @@ export default async function AdminPage(props?: AdminProps) {
         </Panel>
       </section>
       <Panel title="Rule override right">
-        <p>Who may record an override of a process rule.</p>
+        <p>Who holds the override right. It sets aside a rule by an override act.</p>
         <details><summary>About this right</summary><small>The GOD role: the organization owner holds it while owner and grants it to a person or, on the owner&apos;s responsibility, an agent or service identity. Once the statement of its risks is approved, a GOD act may set aside any rule, integrity rules included, except three: only the organization owner grants and revokes the right, no act runs without the approval of its statement, and no entry of the GOD record is changed or deleted. Each grant, revocation and act is an entry of that record. An agent or service identity is never the organization owner.</small></details>
         {/* the role list names every holder and marks which are agents (REQ-GOD-01); the owner holds it as owner (SPEC v0.18) */}
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner, holds it as owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} {!u.is_org_admin && <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} />}</li>)}

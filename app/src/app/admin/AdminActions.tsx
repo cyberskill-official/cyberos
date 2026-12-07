@@ -57,10 +57,17 @@ export type AdminIdentity = { user_id: string; name: string; kind: "agent"; answ
   answerable_changes?: Array<{ change_id: string; from_email: string | null; to_email: string | null; changed_by_email: string | null; changed_at: string }>;
   tokens?: DirectionTokenView[] };
 
+/** What a successful register or rotate answer shows: the credential, or `false` when the answer has none. A retry after a lost
+ *  answer gets the stored answer of the same request id, and the database keeps no credential in it (review of 7977ca3a9, M-3). */
+export const credentialShown = (r: { data?: { credential?: unknown } | null }): string | false =>
+  typeof r.data?.credential === "string" && r.data.credential ? r.data.credential : false;
+/** The words for an answer with no credential: the rotate control of the identity's row makes a new one. */
+export const CREDENTIAL_LOST = "The credential was shown once, in an answer that did not arrive. Rotate the credential to get a new one.";
 /** A credential shown once (REQ-GOD-02): the answer of the request that made it is the only place it appears; the page never reads it
- *  again, so it is kept in this component's state until the person leaves the page. */
-function ShownOnce({ credential }: { credential: string | null }) {
-  if (!credential) return null;
+ *  again, so it is kept in this component's state until the person leaves the page. `false`: the answer had no credential. */
+export function ShownOnce({ credential }: { credential: string | false | null }) {
+  if (credential === null) return null;
+  if (credential === false) return <p data-credential-lost>{CREDENTIAL_LOST}</p>;
   return <p data-credential-once>Copy this credential now; it is shown once and cannot be shown again: <code>{credential}</code></p>;
 }
 /** The expiry field's value as the route expects it (ISO 8601), or "" while it is empty. */
@@ -71,7 +78,7 @@ const expiryOf = (local: string) => (local ? new Date(local).toISOString() : "")
 export function IdentityRegister({ people }: { people: AdminUser[] }) {
   const { run, region, busy } = useAdminAction();
   const [name, setName] = useState(""); const [answerable, setAnswerable] = useState(people[0]?.user_id ?? "");
-  const [unattended, setUnattended] = useState(false); const [expires, setExpires] = useState(""); const [shown, setShown] = useState<string | null>(null);
+  const [unattended, setUnattended] = useState(false); const [expires, setExpires] = useState(""); const [shown, setShown] = useState<string | false | null>(null);
   const toId = selectedDraft(answerable, people.map((p) => ({ id: p.user_id })));
   return (
     <div>
@@ -82,7 +89,7 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
         <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
       <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities",
         body: { name, answerableUserId: toId, unattended, expiresAt: expiryOf(expires) } }, `${name} registered.`,
-        { onOk: (r) => { setShown(r.data?.credential ?? null); setName(""); } })}>Register the identity</button>
+        { onOk: (r) => { setShown(credentialShown(r)); setName(""); } })}>Register the identity</button>
       <ShownOnce credential={shown} />
       {region}
     </div>
@@ -110,14 +117,14 @@ export function AnswerableControl({ identity, people }: { identity: AdminIdentit
  *  once), retire it (its credential and any holding end), and grant GOD with the standing statement or revoke it. */
 export function IdentityControls({ identity }: { identity: AdminIdentity }) {
   const { run, region, busy } = useAdminAction();
-  const [expires, setExpires] = useState(""); const [statement, setStatement] = useState(""); const [shown, setShown] = useState<string | null>(null);
+  const [expires, setExpires] = useState(""); const [statement, setStatement] = useState(""); const [shown, setShown] = useState<string | false | null>(null);
   const n = identity.name;
   if (identity.retired_at) return null;
   return (
     <div>
       <p><label>New credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label>{" "}
         <button disabled={busy || !expires} onClick={() => void run({ url: `/api/v1/admin/identities/${identity.user_id}/credentials`, body: { expiresAt: expiryOf(expires) } },
-          `The credential of ${n} rotated; the old one has ended.`, { onOk: (r) => setShown(r.data?.credential ?? null) })}>Rotate the credential of {n}</button>{" "}
+          `The credential of ${n} rotated; the old one has ended.`, { onOk: (r) => setShown(credentialShown(r)) })}>Rotate the credential of {n}</button>{" "}
         <button disabled={busy} onClick={() => void run({ url: `/api/v1/admin/identities/${identity.user_id}/retirement`, body: {} },
           `${n} retired; its credential has ended${identity.is_god ? " and its override right is revoked" : ""}.`)}>Retire {n}</button></p>
       <ShownOnce credential={shown} />

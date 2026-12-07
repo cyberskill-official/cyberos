@@ -5817,7 +5817,7 @@ begin
   if found then                                                                   -- idempotent replay returns the existing decision (409 at the API)
     return log_and_return(p_request_id, 'gate1_approve', p_actor, jsonb_build_object('status', 'already_decided', 'decision_id', v_existing.id, 'verdict', v_existing.verdict, 'actor_id', v_existing.actor_id, 'decided_at', v_existing.decided_at, 'override_id', v_existing.override_id));
   end if;
-  -- Never overridable (REQ-J05-04, C-32): actor identity, subject digest, ordering, immutability of decided revisions.
+  -- Set aside only by a GOD act (REQ-GOD-05), never by an override row (C-32): actor identity, subject digest, ordering, immutability of decided revisions.
   if not is_current_approver(v_project, p_actor) then if not god_set_aside('sdd:not_approver', 'package_revisions', p_revision) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver. Detail: not the current designated approver' using errcode = 'P0001'; end if; end if;
   if p_subject_sha256 <> v_sha then if not god_set_aside('sdd:subject_changed', 'package_revisions', p_revision) then raise exception 'ERR_STALE: [sdd:subject_changed] This is refused because the record changed after it was read: its fingerprint no longer matches. Reload it and try again. Detail: subject digest does not match' using errcode = 'P0001'; end if; end if;
   if v_status in ('approved', 'superseded') then if not god_set_aside('C-10', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [C-10] Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved. Detail: revision is not ready (status %)', v_status using errcode = 'P0001'; end if; end if;
@@ -5827,7 +5827,7 @@ begin
   if v_status <> 'ready' and v_rule is distinct from 'C-10' then
     if not god_set_aside('C-10', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [C-10] Gate 1 approves a revision only when it is ready: its specification, criteria, plan and tasks complete and its blocking items resolved. Detail: revision is not ready (status %)', v_status using errcode = 'P0001'; end if;
   end if;
-  -- Never overridable (C-09, C-32): an accountable human is declared on the revision; a C-10 override above covers readiness
+  -- Set aside only by a GOD act (REQ-GOD-05), never by an override row (C-09, C-32): an accountable human is declared on the revision; a C-10 override above covers readiness
   -- only, never this (F-043). A ready revision always has one (readiness_blockers), so only a cited C-10 reaches it on a draft.
   if not exists (select 1 from contributions where revision_id = p_revision) then
     if not god_set_aside('sdd:attribution_missing', 'package_revisions', p_revision) then raise exception 'ERR_UNPROCESSABLE: [sdd:attribution_missing] This is refused because no accountable contributor is declared. Declare the contribution first. Detail: no contribution declared (U-06, C-09); attribution is never overridden' using errcode = 'P0001'; end if;
@@ -5914,7 +5914,7 @@ begin
   if v_latest <> s.version then
     if not god_set_aside('sdd:version_superseded', 'submissions', p_submission) then raise exception 'ERR_STALE: [sdd:version_superseded] This is refused because a later version of this delivery exists. Use the latest version. Detail: version % of this delivery exists; only the latest version can be accepted (AC-17)', v_latest using errcode = 'P0001'; end if;
   end if;
-  -- Never overridable (REQ-J05-04, C-32): actor, digest, superseded scope (C-14 ordering), latest version (AC-17), attribution (C-09),
+  -- Set aside only by a GOD act (REQ-GOD-05), never by an override row (C-32): actor, digest, superseded scope (C-14 ordering), latest version (AC-17), attribution (C-09),
   -- and work outside the approved revision's tasks (AC-29; scope is no process rule C-32 lets an override bypass; 0076).
   if not exists (select 1 from submission_declarations d where d.submission_id = p_submission and d.role = 'contributor') then
     if not god_set_aside('sdd:attribution_missing', 'submissions', p_submission) then raise exception 'ERR_UNPROCESSABLE: [sdd:attribution_missing] This is refused because no accountable contributor is declared. Declare the contribution first. Detail: no accountable contributor declared (U-06, C-09); attribution is never overridden' using errcode = 'P0001'; end if;
@@ -11649,7 +11649,7 @@ begin
   if not is_current_god(p_actor) then raise exception 'ERR_FORBIDDEN: [god:not_god_holder] Only a current GOD holder proposes a GOD act. Detail: not a current GOD holder' using errcode = 'P0001'; end if;
   if not is_current_member(p_project, p_actor) then if not god_set_aside('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
   if not (p_rule = any (override_rules())) then
-    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: rule % is not an overridable process rule (C-32); integrity rules can never be overridden', p_rule using errcode = 'P0001';
+    raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: rule % is not an overridable process rule (C-32); an override act sets aside any other rule (REQ-J05-04)', p_rule using errcode = 'P0001';
   end if;
   if coalesce(btrim(p_rationale), '') = '' then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: rationale is required' using errcode = 'P0001'; end if;
   if p_subject_kind = 'revision' then

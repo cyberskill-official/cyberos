@@ -18,6 +18,9 @@ const kindName = (k: string) => (GOD_RECORD_KIND_NAMES as Record<string, string>
 export function DirectionTokenList({ tokens, who, cancel = false }: { tokens: DirectionTokenView[]; who: "identity" | "person"; cancel?: boolean }) {
   const { run, region, busy } = useAction({ lead: "Not done: " });
   if (tokens.length === 0) return <p>No direction token.</p>;
+  // My account's primary action is the revoke control of the first valid token; with no valid token there is none (PRIMARY_ACTIONS,
+  // spec section 13). The Organization screen marks none here: its primary action is the admission of a waiting person.
+  const primary = who === "identity" ? tokens.find((t) => t.state === "valid")?.token_id : undefined;
   return (
     <div>
       <ul data-direction-tokens>{tokens.map((t) => {
@@ -28,7 +31,8 @@ export function DirectionTokenList({ tokens, who, cancel = false }: { tokens: Di
             {t.state === "revoked" && t.revoked_at ? ` ${when(t.revoked_at)}` : t.state === "valid" ? `, until ${when(t.expires_at)}` : ""}
             <details><summary>Session</summary><code>{t.session_id}</code></details>
             {t.state !== "revoked" && <>{" "}
-              <button disabled={busy} onClick={() => void run({ url: `/api/v1/god/direction-tokens/${t.token_id}/revocation`, body: {} },
+              <button disabled={busy} {...(t.token_id === primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}
+                onClick={() => void run({ url: `/api/v1/god/direction-tokens/${t.token_id}/revocation`, body: {} },
                 `The direction token ${name} is revoked. An act that carries it is no longer proposed or approved.`)}>Revoke this token</button></>}
             {cancel && (t.waiting_acts ?? []).length > 0 && (
               <ul>{(t.waiting_acts ?? []).map((a) => (

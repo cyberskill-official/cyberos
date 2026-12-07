@@ -145,7 +145,7 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await structure(page, true);   // approved: Export the handoff
     await harness.shot(page, "override-badge-revision");
     await page.goto(`/projects/${project}/packages/${pkg.package_id}?tab=history`);   // the package's overrides are on its History tab (T-UX01-06)
-    await expect(page.getByText("1 recorded; never changed; process rules only.")).toBeVisible();
+    await expect(page.getByText("1 recorded; never changed; gate rules only; override acts are in the override record.")).toBeVisible();
     await page.goto(`/projects/${project}/packages/${pkg.package_id}`);   // the badge on the revision, in the Plan tab
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await structure(page, true);   // stage "work", whose actor is a member: Submit a delivery
@@ -153,7 +153,7 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await page.goto(`/projects/${project}`);   // the badge on the package in the Work tab; the project's overrides under Records (T-UX01-05)
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await page.goto(`/projects/${project}?tab=records`);
-    await expect(page.getByText("1 recorded; never changed; process rules only.")).toBeVisible();
+    await expect(page.getByText("1 recorded; never changed; gate rules only; override acts are in the override record.")).toBeVisible();
     await structure(page, false);   // the Records tab: Start a draft is the Work tab's
     await harness.shot(page, "override-project-home");
   } finally {

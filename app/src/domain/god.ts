@@ -19,7 +19,7 @@ export const gateRules = (kind: string | undefined): readonly string[] =>
 
 export function requireRule(v: unknown): OverrideRule {
   if (typeof v !== "string" || !(OVERRIDE_RULES as readonly string[]).includes(v))
-    throw new DomainError("UNPROCESSABLE", `rule must be one of ${OVERRIDE_RULES.join(", ")} (integrity rules are never overridable, C-32)`);
+    throw new DomainError("UNPROCESSABLE", `rule must be one of ${OVERRIDE_RULES.join(", ")}; an override act sets aside any other rule (REQ-J05-04)`);
   return v as OverrideRule;
 }
 
@@ -223,7 +223,7 @@ export const GOD_CODES = {
     clears: "A member of the project makes the AI request in the project, with no act." },
   // revision v0.26.8 (DEC-414; T-GOD02-09, migration god_state_gaps): the refusals that correct_god_entry, set_answerable_person,
   // revoke_direction_token and create_direction_token raise themselves, each never set aside (GOD_NEVER_SET_ASIDE). The admission of
-  // the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08, audit M-4). not_token_revoker
+  // the new answerable person is core:answerable_not_admitted, a rule an act sets aside (T-GOD02-08, audit M-4; DEC-433). not_token_revoker
   // is answered not found, so the answer does not disclose the token; the code is in the raise's message only.
   not_corrector: { sentence: "Only the organization owner records a correction of a GOD record entry.",
     clears: "The organization owner, signed in, on the override record screen." },
@@ -265,7 +265,7 @@ export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved
   "god:credential_expired", "god:queue_holder_not_identity",
   // revision v0.26.8 (T-GOD02-09): the refusals of correct_god_entry, set_answerable_person, revoke_direction_token and
   // create_direction_token. god:session_only is T-CH01-01's to declare (task row part 8). The admission of the answerable person is
-  // core:answerable_not_admitted, which an act sets aside (T-GOD02-08, audit M-4)
+  // core:answerable_not_admitted, which an act sets aside (T-GOD02-08, audit M-4; DEC-433)
   "god:not_corrector", "god:not_answerable_changer", "god:not_token_revoker",
   "god:direction_expiry_too_far"] as const satisfies readonly ReturnType<typeof godCode>[];
 
@@ -353,7 +353,7 @@ export const GOD_NOT_A_RULE_CODES = {
   // aside: with no key, or no key-encryption key, there is nothing to send.
   "sdd:key_unavailable": "No usable provider key is saved for this profile.",
   "core:key_unavailable": "The operator has not configured key encryption in this installation.",
-  // T-GOD02-08 (audit M-4): the answerable person of an identity exists and is a person. A fact, so no act sets it aside; whether the
+  // T-GOD02-08 (audit M-4; DEC-433): the answerable person of an identity exists and is a person. A fact, so no act sets it aside; whether the
   // person is admitted is the rule core:answerable_not_admitted
   "core:answerable_not_person": "The answerable person named is not a person of this installation.",
 } as const;
@@ -857,7 +857,7 @@ export const GOD_OPERATIONS = {
   set_ai_pause: { fn: "set_ai_pause", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Pauses or resumes, as given, AI work in the project named as the subject.",
     undo: "It is not undone by this act: it is paused or resumed again, as a new record; this one stays." },
-  // T-GOD02-08 (audit M-4): a declared operation, so that an act of the organization owner can set aside
+  // T-GOD02-08 (audit M-4; DEC-433): a declared operation, so that an act of the organization owner can set aside
   // core:answerable_not_admitted. Not reachable yet: god_kind_named() does not name service_identities (no id column)
   set_answerable_person: { fn: "set_answerable_person", subjectKind: "service_identities", idArg: "p_identity", change: "change",
     effect: "Gives the agent identity named as the subject the answerable person named in the inputs.",
@@ -1032,7 +1032,7 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
  *  (tests/god_declaration.test.ts). REQ-GOD-05's list of excepted kinds does not name god_acts or god_direction_tokens: spec debt for
  *  the next revision. */
 export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_tokens"] as const;
-/** The record kinds no GOD act changes or deletes (review round 1, M2, lifted by DEC-402): the holdings, the owner's record and
+/** The record kinds no GOD act changes or deletes (review round 1, M2, narrowed by DEC-402): the holdings, the owner's record and
  *  the credentials. A change or delete proposed on one is refused `[god:not_owner]` with the cause `holding-record`. Equal to the
  *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
  *  refused with the cause `owner-row` (GOD_NOT_OWNER_CAUSES). */
@@ -1057,7 +1057,7 @@ export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 /** A direction token's states (REQ-GOD-09; revision v0.26.8, DEC-414), in the order the database's direction_token_state() decides
  *  them: revoked; expired (its expiry counted as at most DIRECTION_TOKEN_MAX_DAYS after it was made); not_directable (its person is
  *  no longer admitted, or is neither the identity's answerable person nor the organization owner, or the identity is retired: audit
- *  L-5, T-GOD02-08); else valid. Each with its plain
+ *  L-5, T-GOD02-08; DEC-434); else valid. Each with its plain
  *  words for the screens. Only a valid token lets an act be proposed or approved. */
 export const DIRECTION_TOKEN_STATES = {
   revoked: "revoked",
@@ -1067,6 +1067,9 @@ export const DIRECTION_TOKEN_STATES = {
 } as const;
 export type DirectionTokenState = keyof typeof DIRECTION_TOKEN_STATES;
 export const isDirectionTokenState = (s: unknown): s is DirectionTokenState => typeof s === "string" && Object.hasOwn(DIRECTION_TOKEN_STATES, s);
+/** The one GOD code whose refusal carries the token's state in its fixed detail (propose_god_act, approve_god_act): errors.ts reads
+ *  the state only for this code (review of 7977ca3a9, L-1). */
+export const carriesTokenState = (code: string): boolean => code === "direction_missing";
 /** The longest a direction token lasts, from when it is made (revision v0.26.8): the database's direction_token_expiry(). */
 export const DIRECTION_TOKEN_MAX_DAYS = 90;
 /** The columns a correction of a GOD record entry may carry (REQ-GOD-06; revision v0.26.8): the database's correct_god_entry takes

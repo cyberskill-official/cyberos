@@ -1,7 +1,7 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
 // modules.ts and god.ts import this file too; each side uses the other only inside functions, so the cycles are safe at load.
 import { moduleOffIn, moduleOffMessage } from "./modules";
-import { declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
+import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
 export class DomainError extends Error {
   /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), a module refusal's (`[module:<code>]`,
    *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4) or a GOD refusal's (`[god:<code>]`, read against god.ts's GOD_CODES, so an
@@ -30,9 +30,12 @@ export class DomainError extends Error {
     if (off) { this.reason = "module_off"; this.module = off[1]; }
     else if (god) {
       if (isGodCode(god[1])) this.reason = god[1];
-      // the fixed detail only the refusal of a token that is not valid carries (propose_god_act, approve_god_act)
-      const t = / Detail: the direction token is ([a-z_]+)$/.exec(message ?? "")?.[1];
-      if (isDirectionTokenState(t)) this.tokenState = t;
+      // the fixed detail only the refusal of a token that is not valid carries (propose_god_act, approve_god_act); another code's
+      // detail is never read as a token state (review of 7977ca3a9, L-1)
+      if (carriesTokenState(god[1])) {
+        const t = / Detail: the direction token is ([a-z_]+)$/.exec(message ?? "")?.[1];
+        if (isDirectionTokenState(t)) this.tokenState = t;
+      }
     }
     else if (core) { if (declaredCodeSentence(core[1]) !== null) this.reason = core[1]; }
     else if (route) { if (isGodRouteCode(route[1])) this.reason = route[1]; }

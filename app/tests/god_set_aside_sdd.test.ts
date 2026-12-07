@@ -12,7 +12,8 @@ import { GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_NOT_A_RULE_CODES, GOD_NOT_OWNE
   GOD_STATUS_NEVER_CODES, GOD_CODES, declaredCodeSentence, godRuleCodes, statusRefusalAnswer } from "@/domain/god";
 import { INFERENCE_REFUSAL_CODES } from "@/domain/inference";
 import { DomainError, fromPostgres } from "@/domain/errors";
-import { refusalWords, resultRefusal } from "../connector/worker";
+import { refusalWords } from "../connector/refusal";
+import { resultRefusal } from "../connector/worker";
 import { lexSql } from "./support/sql_text";
 
 let db: Db;
@@ -782,7 +783,7 @@ describe("statusRefusalAnswer answers a status-form refusal as the raised form i
   });
 });
 
-describe("the workstation and the cloud sender read a coded refusal by its former words (connector/worker.ts refusalWords)", () => {
+describe("the workstation and the cloud sender read a coded refusal by its former words (connector/refusal.ts refusalWords)", () => {
   it("a rule's words follow Detail:, a fact's the sentence's colon; a message with no code is read as before", () => {
     const shape = "[sdd:input_shape] An input is not of the shape the operation takes: unknown result field extra";
     expect(refusalWords(shape)).toBe("unknown result field extra");

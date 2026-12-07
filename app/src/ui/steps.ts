@@ -197,7 +197,8 @@ export const turnCount = (v: QueueView): number => groupQueue(v, () => "")["your
 
 // ---- primary actions (REQ-UI-04) ----
 export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "my-ai-keys" | "organization"
-  | "statement";   // the statement of the risks of an override act (/god/acts/:actId; revision v0.26.8)
+  | "statement"   // the statement of the risks of an override act (/god/acts/:actId; revision v0.26.8)
+  | "my-account";   // the person's own direction tokens (/account; spec section 13, SPEC v0.27; review of 7977ca3a9, M-2)
 export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner" | "approver of the act";
 /** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
 export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
@@ -242,6 +243,9 @@ export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: stri
   // the override act an item of My work links to (REQ-GOD-09; revision v0.26.8): its approver approves the statement shown
   { screen: "statement", viewer: "approver of the act", when: "the act waits for your approval", action: "Approve this statement and run the act" },
   { screen: "statement", viewer: "approver of the act", when: "the act is decided, or its direction token is not valid", action: null },
+  // My account (spec section 13, REQ-GOD-09): the revoke control of the person's first valid direction token
+  { screen: "my-account", viewer: "member", when: "one of your direction tokens is valid", action: "Revoke the first valid token" },
+  { screen: "my-account", viewer: "member", when: "none of your direction tokens is valid", action: null },
 ];
 /** The declared act for this screen, viewer and state, or null; throws when the table declares no such row. */
 export function primaryAction(screen: Screen, viewer: Viewer, when: string): string | null {

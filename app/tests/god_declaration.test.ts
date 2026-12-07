@@ -277,12 +277,17 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
       expect([e.code, e.reason, e.message], code).toEqual(["FORBIDDEN", code, `[god:${code}] ${GOD_CODES[code].sentence}`]);
     }
   });
+  it("only god:direction_missing reads a token state from its detail; another code's detail sets none (review of 7977ca3a9, L-1)", () => {
+    const read = (code: string) => (fromPostgres({ message: `ERR_FORBIDDEN: [god:${code}] Something. Detail: the direction token is revoked` }) as DomainError).tokenState;
+    expect(read("direction_missing")).toBe("revoked");
+    expect(read("statement_not_approved")).toBeUndefined();
+  });
   it("an undeclared [god:<code>] sets no reason", () => {
     const e = fromPostgres({ message: "ERR_UNPROCESSABLE: [god:no_such_code] Something." }) as DomainError;
     expect([e.code, e.reason]).toEqual(["UNPROCESSABLE", undefined]);
   });
   it("errors.ts declares no GOD code of its own: it imports the check from god.ts", () => {
-    expect(errorsSource).toMatch(/import \{ declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState \} from "\.\/god";/);
+    expect(errorsSource).toMatch(/import \{ carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState \} from "\.\/god";/);
     const code = errorsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments aside
     for (const c of Object.keys(GOD_CODES)) expect(new RegExp(`["'\`]${c}["'\`]`).test(code), c).toBe(false);
   });
