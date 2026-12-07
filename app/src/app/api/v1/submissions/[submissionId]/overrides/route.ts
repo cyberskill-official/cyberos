@@ -3,10 +3,10 @@
 // review rounds 1, H1, and 2, L-a) the override is a GOD act with the statement: this route proposes the act (operation
 // record_override on the project, the rule as its code) and answers 201 proposed, with the statement and its digest, nothing
 // recorded yet; or, for an unattended identity's act, applied at once under the standing statement, 200 applied with the result,
-// as POST /api/v1/god/acts answers (review round 9, L2). An identity holds no membership. So an identity's act names
-// C-06-membership with the chosen rule, and record_override's membership check is set aside (DEC-437; proposeOverride). 403 not a current GOD holder · 412 the project changed since its digest was read · 422 integrity rule or empty
+// as POST /api/v1/god/acts answers (review round 9, L2). A holder that is not a member of the project (an
+// identity, or a person) gets an act that names C-06-membership too, so record_override's membership check is set aside (DEC-437; proposeOverride). 403 not a current GOD holder · 412 the project changed since its digest was read · 422 integrity rule or empty
 // rationale. The override is recorded when the act's approver approves the statement (POST /api/v1/god/acts/:id/approval), which
-// answers 404 for a holder not a member of the project or a subject not in it, 412 for a digest that no longer matches the subject.
+// answers 404 for a subject not in the project, 412 for a digest that no longer matches the subject.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireText, requireUuid } from "@/domain/membership";
