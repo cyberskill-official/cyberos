@@ -18,20 +18,20 @@
     "slice:check": "vitest run --config generation/slice-proof/vitest.config.mts"
   },
   "dependencies": {
-    "@cyberskill/design": "3.3.2",
+    "@cyberskill/design": "3.3.4",
     "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "@vercel/blob": "^2.9.0",
     "next": "^15.5.29",
-    "nodemailer": "10.4.1",
+    "nodemailer": "10.6.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@electric-sql/pglite": "^0.3.0",
+    "@electric-sql/pglite": "^0.6.1",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
