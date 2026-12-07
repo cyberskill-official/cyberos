@@ -41,8 +41,8 @@ alter table god_direction_tokens add column revoked_at timestamptz, add column r
 -- a token is only ever revoked, once, and nothing else of it changes; it is never deleted
 create trigger god_direction_tokens_guard before update or delete on god_direction_tokens
   for each row execute function range_end_guard('revoked_at', 'revoked_by');
--- a truncate fires no row trigger: no client or service role may truncate the table, and a statement trigger refuses the owner too
--- (as every table a BEFORE DELETE row trigger guards since 0064)
+-- A truncate fires no row trigger. So no client role and no service role may truncate the table.
+-- A statement trigger refuses a truncate by the owner too. 0064 does the same for each table that a BEFORE DELETE row trigger guards.
 revoke truncate on god_direction_tokens from anon, authenticated, service_role;
 create trigger god_direction_tokens_no_truncate before truncate on god_direction_tokens for each statement execute function forbid_truncate();
 
