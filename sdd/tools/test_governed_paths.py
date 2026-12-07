@@ -1173,6 +1173,16 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertEqual(self.kinds({rel: "x = 1\n"}), {"tool", "gate-rule"})
 
+    def test_a_new_module_in_a_tools_directory_is_a_tool(self):   # review round 1, H1: it can replace a standard module
+        for rel in ("sdd/tools/json.py", "sdd/tools/tomllib/__init__.py", ".sdd/kit/sdd/tools/json.py",
+                    "sdd/tools/templates/x.yml", "sdd/tools/test_x/json.py"):
+            with self.subTest(rel):
+                self.assertIn("tool", self.kinds({rel: "x = 1\n"}))
+        for rel in ("sdd/tools/test_x.py", "sdd/tools/fixtures/x.json", ".sdd/kit/sdd/tools/test_x.py"):
+            with self.subTest(rel):
+                self.assertFalse(gp.tool_path(rel))
+        self.assertFalse(gp.tool_path("sdd/toolsx/json.py")); self.assertFalse(gp.tool_path("app/sdd/tools/json.py"))
+
     def test_kind_approved_text_read_from_the_base(self):   # (e) by [approved] paths of the base branch
         self.assertEqual(self.kinds({"sdd/tasks/tasks.md": "# Tasks, changed\n"}), {"approved-text"})
         # the pull request's own list does not judge it: it drops sdd/tasks and changes the file, and both count

@@ -2321,9 +2321,10 @@ class StatusCheck(unittest.TestCase):
         def block(a, b):
             i = next(n for n, l in enumerate(src) if l.startswith(a)); j = next(n for n in range(i + 1, len(src)) if src[n].startswith(b))
             return "\n".join(src[i:j])
-        import bisect, collections, time, unicodedata
-        ns = {"re": re, "bisect": bisect, "collections": collections, "datetime": datetime, "unicodedata": unicodedata}
-        for a, b in (("def short(", "def num("), ("OVERRIDE = re.compile", "def overrides("), ("DEC_START = re.compile", "def text_log(")):
+        import bisect, collections, time, unicodedata, records_grammar
+        ns = {"re": re, "bisect": bisect, "collections": collections, "datetime": datetime, "unicodedata": unicodedata,
+              "records_grammar": records_grammar}   # OVERRIDE comes from records_grammar.py (T-MERGE01-01)
+        for a, b in (("def short(", "def num("), ("OVERRIDE = ", "def overrides("), ("DEC_START = re.compile", "def text_log(")):
             exec(block(a, b), ns)
         head = f"| DEC-371 | 2099-01-01 10:00 +07 | override:C-12 subject:{'d' * 40} "
         for name, body, passes in (("subject words", "subject " * 4000, True), ("tokens in one word", "subject*:" * 4000 + "x ", False),

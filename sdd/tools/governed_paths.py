@@ -88,12 +88,17 @@ WORKFLOW = ".github/workflows/sdd-gate.yml"
 CONFIG = "sdd/sdd.toml"
 # the enforcement's files, as constants (review 6131483403 M1): each tool that a required check runs (sdd-gate.yml,
 # review-evidence.yml and the kit's templates of both) and each module that such a tool imports, in the kit's own layout
-# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)). Tests stay ordinary changes (v0.10 proposal 2).
-# test_governed_paths.py reads the workflows and the imports and fails when a file is missing here.
+# and in an installed kit's (T-MERGE01-01, REQ-MERGE-01 (d)), and the tools that build and release the kit (merge draft
+# §1.2 (d)). Tests stay ordinary changes (v0.10 proposal 2). test_governed_paths.py reads the workflows and the imports
+# and fails when a file is missing here. A new file in a tools directory is a tool too (tool_path): the tools put their
+# own directory first on sys.path, so a new sdd/tools/json.py would replace the standard library's json in every later
+# run of review-evidence.
 CHECKER = "sdd/tools/governed_paths.py"
 KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
-              "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
+              "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py",
+              "sdd_init.py", "kit_release.py", "sdd_release.py", "release_names.py", "release_notes.py")
+TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
 WATCHED = (tuple(f"sdd/tools/{n}" for n in GATE_TOOLS) + tuple(f"{KIT_COPY}sdd/tools/{n}" for n in GATE_TOOLS)
            + ("sdd/kit.py",))
@@ -392,7 +397,7 @@ DANGER_KINDS = {
     "config": "sdd/sdd.toml, any part of it",
     "tool": "a tool that a required check runs, a module that it imports, or the .sdd/kit/ copy of one (WATCHED)",
     "approved-text": "an approved text, by [approved] paths of the base branch",
-    "records": "a records line of Stephen's act",
+    "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
     "gate-input": "a file that decides what the gate job runs",
     "nosem": "an added line that contains nosem, in any letter case",
@@ -491,7 +496,7 @@ def _actor_names_person(line, people):
 
 
 def _grammar():
-    """records_grammar, the forms of the records lines of Stephen's acts, declared once. It is imported only here: the
+    """records_grammar, the forms of the records lines of the approver's acts ([roles] approver), declared once. It is imported only here: the
     gate's governed-paths job copies this file and sdd_config.py alone, and its check needs no records forms. When it
     is missing, the check cannot tell (fail closed)."""
     try:
@@ -516,13 +521,26 @@ def records_act(kind, line, people):
     return "an authorized-packages: line" if records_grammar.AUTHORIZED_PACKAGES.search(line) else None
 
 
+def tool_path(path):
+    """True when a change of `path` is a change of the gate's tools: a WATCHED file, or any file in a tools directory
+    (TOOL_DIRS) other than a test module (test_*.py) or a file under fixtures/. Python finds a module in the tools
+    directory before the standard library, so any new module there can change what a tool runs."""
+    if path in WATCHED:
+        return True
+    root = next((d for d in TOOL_DIRS if path.startswith(d + "/")), None)
+    if root is None:
+        return False
+    parts = path[len(root) + 1:].split("/")
+    return not (parts[0] == "fixtures" or (len(parts) == 1 and parts[0].startswith("test_") and parts[0].endswith(".py")))
+
+
 def path_kinds(path, approved):
     """The kinds of dangerous change that a change of `path` is by its name alone."""
     low, parts = path.casefold(), path.casefold().split("/")
     out = []
     if under(path, ".github"): out.append("github")
     if path == CONFIG: out.append("config")
-    if path in WATCHED: out.append("tool")
+    if tool_path(path): out.append("tool")
     if any(under(path, a) for a in approved): out.append("approved-text")
     if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
         out.append("discipline")
@@ -537,7 +555,9 @@ def dangerous_changes(root, base, head):
     approved paths, the records files and the people are read from the base tip (base_lists); WATCHED and the other
     lists are this file's constants, and review-evidence runs the base branch's copy of this file. Raises SystemExit
     when it cannot tell (fail closed): the caller then treats the pull request as dangerous. Each kind is one of
-    DANGER_KINDS."""
+    DANGER_KINDS. A migration line is dangerous when it holds a grant function's or table's name as plain text. A
+    line that writes the name in another form (an escaped identifier, or dynamic SQL that joins its parts) is not found:
+    the database-push grant (REQ-INB-02, DEC-066) is the control for that risk."""
     root = Path(root)
     tip, pairs = merge_pairs(root, base, head)
     approved, records, migrations, people = base_lists(root, tip)
