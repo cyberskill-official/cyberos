@@ -64,10 +64,13 @@ describe("independent review digests (AC-70)", () => {
     expect(src).toContain("<summary>Propose a rule override</summary>");
     expect(src).not.toContain("Record a rule override");
     expect(src).not.toContain("You may record overrides");
-    expect(src).toContain("once its statement of the risks is approved");
+    // Both screens show the same sentence (AC-70; review of b7b2a3682, L-5).
+    // The override is recorded, and then shown, only after the act's approver approves its statement.
+    const OVERRIDE_SENTENCE = "The application records an override, and then shows it, only after the act's approver approves its statement of the risks, never silently.";
+    expect(src).toContain(OVERRIDE_SENTENCE);
     expect(delivery).not.toContain("you may record overrides");
     expect(delivery).not.toContain("recorded and displayed, never silent");
-    expect(delivery).toContain("recorded, and then shown, once that statement is approved");
+    expect(delivery).toContain(OVERRIDE_SENTENCE);
   });
   it("self-test: a digest outside detail is found", () => {
     expect(problems(`<p>report ${REPORT}</p>`)).toHaveLength(1);
