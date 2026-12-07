@@ -85,7 +85,7 @@ step "dependency audit";         python3 -I sdd/tools/audit_exception.py   # PRG
 step "ESLint (warnings fail)";   (cd app && npm run lint)
 step "schema snapshot current";  (cd app && npm run --silent schema:check)   # stale → npm run schema:snapshot
 if [ "$HAVE_SEMGREP" = yes ]; then   # same rules and command as the gate; its version was checked above
-  step "Semgrep";                "$SEMGREP" scan --metrics=off --error --disable-version-check --quiet \
+  step "Semgrep";                "$SEMGREP" scan --metrics=off --error --disable-version-check --disable-nosem --quiet \
     --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
     --config p/python app sdd/tools
 fi

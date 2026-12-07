@@ -561,9 +561,10 @@ jobs:
         env:
           SEMGREP_VERSION: 1.179.0
         # Same command as sdd/tools/precheck.sh. Project rules in .github/semgrep.yml; any finding fails (--error).
+        # --disable-nosem: a nosem comment does not turn a finding off (REQ-MERGE-01, T-MERGE01-06).
         run: |
           python3 -m venv "$RUNNER_TEMP/semgrep" && "$RUNNER_TEMP/semgrep/bin/pip" install --quiet "semgrep==${SEMGREP_VERSION}"
-          "$RUNNER_TEMP/semgrep/bin/semgrep" scan --metrics=off --error --disable-version-check \
+          "$RUNNER_TEMP/semgrep/bin/semgrep" scan --metrics=off --error --disable-version-check --disable-nosem \
             --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
             --config p/python app sdd/tools
 
