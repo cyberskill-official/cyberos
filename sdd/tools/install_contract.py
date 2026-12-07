@@ -41,7 +41,8 @@ REFUSALS = {
     "no-record": "no setup record (.sdd/setup.json); nothing to undo",
     "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
     "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed",
-    "bad-record": "the setup record names a path outside the repository, or a directory where it wrote a file",
+    "tree-differs-after-removal": "the setup's files are removed, but the tree does not match the tree before setup; the record stays",
+    "bad-record": "the setup record is not in the form that setup writes, or names a path outside the repository, or a directory where setup wrote a file",
     "kit-dir-unsafe": ".sdd is a symbolic link or not a directory",
 }
 
@@ -220,22 +221,20 @@ def undo(root, force=False, out=print):
     """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
     Refuses (Undone) with nothing removed and the record kept: no-record, bad-record, path-through-link, path-blocked,
     changed-since-setup (a written file changed and force is off) and tree-differs (the tree after the undo would not
-    be the tree before setup). When the tree after the removal still differs, it refuses with tree-differs and keeps
-    the record."""
+    be the tree before setup). When the tree after the removal still differs, the files are removed already: it refuses
+    with tree-differs-after-removal and keeps the record."""
     root = Path(root)
     bad = record_refusal(root)
     if bad: raise Undone(bad[0], f"{bad[1]}; nothing is removed")
     try: rec = json.loads((root / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e: raise Undone("no-record", str(root / RECORD) + (f" ({e})" if not isinstance(e, FileNotFoundError) else "")) from None
-    paths = [p for p in rec.get("paths", []) if p != RECORD]
-    dirs = rec.get("dirs", [])
-    files = rec.get("files")
+    # the form first, before any list is read: a string in place of a list would give its letters as paths
+    if not isinstance(rec, dict): raise Undone("bad-record", "the record is not an object; nothing is removed")
+    paths, dirs, files = rec.get("paths", []), rec.get("dirs", []), rec.get("files")
     if not isinstance(paths, list) or not isinstance(dirs, list) or not isinstance(files, (list, type(None))):
-        raise Undone("bad-record", "paths, dirs and files are lists")
-    for p in files or []:   # the same rule as for paths and dirs (review R3)
-        if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
-            raise Undone("bad-record", f"{p!r}; nothing is removed")
-    for p in paths + dirs:   # a record names only paths inside the repository
+        raise Undone("bad-record", "paths, dirs and files are lists; nothing is removed")
+    paths = [p for p in paths if p != RECORD]
+    for p in paths + dirs + (files or []):   # a record names only paths inside the repository, through no link
         if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
             raise Undone("bad-record", f"{p!r}; nothing is removed")
         if path_refusals(root, p): raise Undone("path-through-link", f"{p}; nothing is removed")
@@ -254,7 +253,7 @@ def undo(root, force=False, out=print):
             out(f"  remove  {p}"); (root / p).unlink()
     now = tree_hash(root) if rec.get("tree") is not None else None
     if now is not None and now != rec["tree"]:   # the full check after the removal (review P1)
-        raise Undone("tree-differs", f"before setup {rec['tree']}, after the removal {now}; the record stays")
+        raise Undone("tree-differs-after-removal", f"before setup {rec['tree']}, after the removal {now}")
     (root / RECORD).unlink()   # after the checks, so a refused undo keeps its record (review L1)
     for d in reversed(dirs):   # a directory setup made, once it is empty again
         q = root / d

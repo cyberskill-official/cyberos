@@ -237,8 +237,35 @@ class Contract(unittest.TestCase):
         real = ic.tree_hash
         with unittest.mock.patch.object(ic, "tree_hash", lambda r, w=(): real(r, w) + "x"):
             with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
-        self.assertEqual(e.exception.code, "tree-differs"); self.assertIn("the record stays", str(e.exception))
+        self.assertEqual(e.exception.code, "tree-differs-after-removal"); self.assertIn("the record stays", str(e.exception))
         self.assertTrue((root / ic.RECORD).is_file())
+
+    def test_a_file_of_the_old_tree_ignored_after_setup_gives_tree_differs_after_removal(self):
+        root = self.repo("ignored", {"README.md": "# x\n"})
+        (root / "notes.txt").write_text("untracked, part of the old tree\n", encoding="utf-8")
+        self.setup_run("adopt", root, ADOPT)
+        (root / ".git/info/exclude").write_text("notes.txt\n", encoding="utf-8")   # the person ignores it after setup
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "tree-differs-after-removal")
+        self.assertIn("the setup's files are removed", str(e.exception)); self.assertNotIn("nothing is removed", str(e.exception))
+        self.assertFalse((root / "sdd/sdd.toml").exists()); self.assertTrue((root / ic.RECORD).is_file())
+
+    def test_a_record_of_the_wrong_form_is_refused_and_nothing_is_removed(self):
+        root = self.repo("form")
+        for n in "abc": (root / n).write_text(n, encoding="utf-8")
+        (root / ".sdd").mkdir(); os.symlink("/etc", root / "lnk")
+        cases = {"[]": "bad-record", '{"paths": "abc", "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": "x", "tree": null}': "bad-record", '{"paths": [], "dirs": [], "files": "abc", "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": [], "files": ["../x"], "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": [], "files": [""], "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": [], "files": [3], "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": [], "files": ["lnk/hosts"], "tree": "sha256:0"}': "path-through-link"}
+        for text, code in cases.items():
+            with self.subTest(record=text):
+                (root / ic.RECORD).write_text(text + "\n", encoding="utf-8")
+                with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+                self.assertEqual(e.exception.code, code)
+                self.assertEqual([(root / n).exists() for n in "abc"], [True] * 3)
 
     def test_a_sdd_file_is_path_blocked(self):
         root = self.repo("sddfile", {"README.md": "# x\n"})
