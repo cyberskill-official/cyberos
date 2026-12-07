@@ -151,6 +151,7 @@ standing_open_from = "2026-10-13"   # from the register's first change-log row o
 session_row_from_prg = 1035   # one row per session, written at its end with its start time; a .sdd/session.lock marks a live one (DEC-155 b)
 row_chars_from_prg = 1035     # rows over row_chars_warn (400) warn, over row_chars_fail (800) fail (DEC-155 c)
 readback_from_prg = 1463      # a resolves: of an item marked readback:<id> names readback-source:screenshot|api|cli (DEC-191, LSN-023)
+god_risks_from_dec = 439     # from DEC-439 (the constitution v0.12 adoption row) a decision row with override: states its risks and is never edited (C-32 v0.11, AC-87; T-GOD02-07, T-MERGE01-07)
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
