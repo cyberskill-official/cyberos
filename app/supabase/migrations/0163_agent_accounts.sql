@@ -4,10 +4,12 @@
 --
 -- service_identities.purpose  `agent` or `job` (app/src/domain/agents.ts, IDENTITY_PURPOSES). An agent account is an identity of
 --                       purpose `agent`. Every identity registered before this migration is `job`, so none gains a right. The purpose
---                       is set at registration. No function changes it, and no client role and not the service role holds a privilege on the table (0147).
--- register_service_identity  gains an overload that takes the purpose, between the unattended mark and the expiry. It runs the
---                       existing form, which makes every check, and the insert takes the purpose from a setting local to the
---                       transaction (service_identities_purpose_at_insert). The existing form registers a `job` identity, as before.
+--                       is set at registration. No function changes it. No client role and not the service role holds a privilege
+--                       on the table (0147).
+-- register_service_identity  gains an overload that takes the purpose, between the unattended mark and the expiry. It makes the
+--                       existing form's first checks in the same order. Then it checks the purpose and runs the existing form. The
+--                       insert takes the purpose from a setting local to the transaction (service_identities_purpose_at_insert).
+--                       The existing form registers a `job` identity, as before.
 -- agent_account_current the one function that says whether a user is an agent account in the place of admission: an identity of
 --                       purpose `agent`, not retired, with a current credential (not ended, not expired). is_current_member,
 --                       add_member, the memberships trigger and inference_admitted read it.
@@ -19,24 +21,31 @@
 -- role_holder_person_only  the memberships trigger lets a current agent account through. approver_assignments and
 --                       evidence_reviewer_designations still refuse every service identity: appoint_approver and
 --                       designate_evidence_reviewer refuse an agent account `[sdd:person_not_admitted]`, unchanged.
--- end of memberships    retiring an identity ends its current memberships in the same transaction (a trigger on
---                       service_identities.retired_at), ended_by the actor who retired it.
--- team_case_of          the one derivation of the case leaves out every service identity: an agent account is never among a project's people for
---                       §23 (REQ-AGT-01, AC-AGT-01).
--- review_condition_met, own_review_present
+-- end of memberships    retiring an identity ends its current memberships in the same transaction. A trigger on
+--                       service_identities.retired_at does it. The actor who retired it is ended_by. The trigger is a declared core
+--                       writer (module_core_writers), so a retirement works also while the SDD module is off.
+-- team_case_of          the one derivation of the case leaves out every service identity. An agent account is never among a
+--                       project's people for §23 (REQ-AGT-01, AC-AGT-01).
+-- review_condition_met, own_review_present, the gates' team label, resume_view
 --                       a review by a service identity never counts (REQ-AGT-02: it never counts as a reviewer for REQ-TEAM rules).
+--                       The label of gate1_approve and gate2_accept names persons only. My work keeps the item "Review needed"
+--                       until a person reviews.
 -- inference_admitted, inference_member
 --                       ADR-016 point 1a's reading for a user of kind `service` becomes "a current member, or holds GOD" (ADR-019
 --                       point 1): inference_member reads is_current_member or is_current_god; inference_admitted reads
 --                       agent_account_current or is_current_god. A `job` identity is never a member, so for it nothing changes.
--- Privileges: the new functions revoked from PUBLIC, anon and authenticated; agent_account_current granted to service_role (the
--- memberships trigger runs as the writer, and the service role's direct write must reach the declared refusal); the overload granted
--- to service_role as the existing form is. Patched functions keep their grants.
+-- Privileges: no new function has EXECUTE for PUBLIC, anon or authenticated. The two trigger functions have none for service_role.
+-- agent_account_current has EXECUTE for service_role, because the memberships trigger runs as the writer. The service role's direct
+-- write must reach the declared refusal. The overload has EXECUTE for service_role, as the existing form has. Patched functions keep
+-- their grants.
 --
--- What this migration does not do: the refusal of an agent account's credential on the routes of revoke_direction_token,
--- correct_god_entry and set_answerable_person by its declared code is T-CH01-01's `p_channel` (approval_needs_session,
--- god:session_only). Until it merges, those routes refuse an agent account by the actor rules they already have (only S, or the
--- token's person), which tests/api/agent_accounts.test.ts checks.
+-- What this migration does not do:
+-- - T-CH01-01 adds `p_channel` (approval_needs_session, god:session_only). With it, the routes of revoke_direction_token,
+--   correct_god_entry and set_answerable_person refuse an agent account's credential by a declared code. Until it merges, those
+--   routes refuse an agent account by the actor rules they already have (only S, or the token's person).
+--   tests/api/agent_accounts.test.ts checks this.
+-- - connector_identity still needs GOD: an identity is its own connector only while it holds GOD. ADR-019 point 1 may ask for
+--   "a current member, or holds GOD" there too. This is an open question for the analyst (pending agt01-analyst-m3-m5).
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- the purpose
@@ -50,7 +59,7 @@ begin
   if v <> '' then new.purpose := v; end if;
   return new;
 end $$;
-revoke execute on function service_identities_purpose_at_insert() from public, anon, authenticated;
+revoke execute on function service_identities_purpose_at_insert() from public, anon, authenticated, service_role;
 create trigger service_identities_purpose_at_insert before insert on service_identities for each row execute function service_identities_purpose_at_insert();
 
 create or replace function register_service_identity(p_name text, p_answerable uuid, p_unattended boolean, p_purpose text,
@@ -58,6 +67,15 @@ create or replace function register_service_identity(p_name text, p_answerable u
 language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; v_purpose text;
 begin
+  -- the existing form's order: the maintenance guard, the replay, who is S, then the input
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'register_service_identity', p_actor);
+  if v_resp is not null then
+    return v_resp || jsonb_build_object('purpose', (select purpose from service_identities where user_id = (v_resp->>'identity_id')::uuid));
+  end if;
+  if p_actor is null or not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act.' using errcode = 'P0001';
+  end if;
   if p_purpose is null or p_purpose not in ('agent', 'job') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the purpose is agent or job' using errcode = 'P0001';
   end if;
@@ -81,8 +99,8 @@ grant execute on function register_service_identity(text, uuid, boolean, text, t
 create or replace function agent_account_current(p_user uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from service_identities s join service_credentials c on c.identity = s.user_id
-                 where s.user_id = p_user and s.purpose = 'agent' and s.retired_at is null
-                   and c.ended_at is null and c.expires_at > now());
+                 where s.user_id = p_user and s.purpose = 'agent'
+                   and service_credential_state(c.ended_at, c.expires_at, s.retired_at) = 'usable');   -- one state (0162, audit L-6)
 $$;
 revoke execute on function agent_account_current(uuid) from public, anon, authenticated;
 grant execute on function agent_account_current(uuid) to service_role;
@@ -141,22 +159,57 @@ declare
   v_old constant text := $a$if exists (select 1 from users where id = new.user_id and kind = 'service') then$a$;
   v_new constant text := $a$if exists (select 1 from users where id = new.user_id and kind = 'service')
      and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0163: an agent account is a member (ADR-019 point 1)$a$;
+  v_old2 constant text := $a$an agent or service identity holds no membership or project role.$a$;
+  v_new2 constant text := $a$an agent or service identity holds no project role, and only a current agent account holds a membership.$a$;
 begin
   v_def := pg_get_functiondef(v_fn);
-  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1
+     or (length(v_def) - length(replace(v_def, v_old2, ''))) / length(v_old2) <> 1 then
     raise exception '0163: anchor not found exactly once in %', v_fn;
   end if;
-  execute replace(v_def, v_old, v_new);
+  execute replace(replace(v_def, v_old, v_new), v_old2, v_new2);
+end $patch$;
+
+-- the gates' team label and My work count persons only, as review_condition_met and own_review_present do (H2, M1 of the review
+-- of T-AGT01-01). Each anchor is found by the function's name, whatever its arguments, so a later signature change keeps the patch.
+do $patch$
+declare
+  r record; v_def text; v_n integer;
+begin
+  for r in select * from (values
+      ('gate1_approve', $a$from reviews rv where rv.revision_id = p_revision and rv.subject_sha256 = v_sha and rv.reviewer_id <> p_actor order by 1$a$,
+                        $a$from reviews rv join users ru on ru.id = rv.reviewer_id and ru.kind = 'person' where rv.revision_id = p_revision and rv.subject_sha256 = v_sha and rv.reviewer_id <> p_actor order by 1$a$),
+      ('gate2_accept',  $a$select distinct r.reviewer_id from submission_reviews r$a$,
+                        $a$select distinct r.reviewer_id from submission_reviews r join users ru on ru.id = r.reviewer_id and ru.kind = 'person'$a$),
+      ('resume_view',   $a$and not exists (select 1 from reviews rv where rv.revision_id = r.id)$a$,
+                        $a$and not exists (select 1 from reviews rv join users ru on ru.id = rv.reviewer_id and ru.kind = 'person' where rv.revision_id = r.id)$a$)
+    ) as t(fn, old, new) loop
+    v_n := 0;
+    for v_def in select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname = r.fn loop
+      if position(r.old in v_def) > 0 then
+        if (length(v_def) - length(replace(v_def, r.old, ''))) / length(r.old) <> 1 then
+          raise exception '0163: anchor found more than once in %', r.fn;
+        end if;
+        execute replace(v_def, r.old, r.new);
+        v_n := v_n + 1;
+      end if;
+    end loop;
+    if v_n <> 1 then raise exception '0163: anchor of % found in % functions, not one', r.fn, v_n; end if;
+  end loop;
 end $patch$;
 
 -- retiring an identity ends its memberships in the same transaction (ADR-019 point 1)
 create or replace function service_identity_retired_memberships() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- a declared core writer (0144, ADR-014 point 4): a retirement ends memberships also while the SDD module is off
+  perform set_config('cyberos.core_write', 'service_identity_retired_memberships', true);
   update memberships set effective_to = now(), ended_by = new.retired_by where user_id = new.user_id and effective_to is null;
   return new;
 end $$;
-revoke execute on function service_identity_retired_memberships() from public, anon, authenticated;
+revoke execute on function service_identity_retired_memberships() from public, anon, authenticated, service_role;
+insert into module_core_writers (name, does, kind) values ('service_identity_retired_memberships', 'the end of a retired identity''s memberships', 'function');
 create trigger service_identities_retired_memberships after update of retired_at on service_identities for each row
   when (old.retired_at is null and new.retired_at is not null) execute function service_identity_retired_memberships();
 

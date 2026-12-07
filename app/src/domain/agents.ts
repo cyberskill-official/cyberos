@@ -1,7 +1,8 @@
-// The agent account, the approval inbox and the runner, declared once (T-AGT01-01; spec SPEC v0.23 §31 REQ-AGT-01 to 03,
-// REQ-INB-01 to 07, REQ-RUN-01 to 08, AC-AGT-01, AC-91; SPEC v0.28 REQ-INB-02 and REQ-INB-04 for the dangerous merge; ADR-019
-// points 1 to 3 and 6; plan §29; DEC-248). This module carries no authority: the database decides, and the tests compare the
-// database's checks and the screens' labels with these lists (plan §6 row 91).
+// This module declares the lists of the agent account, the approval inbox and the runner once (DEC-248).
+// Sources: T-AGT01-01; spec SPEC v0.23 §31 REQ-AGT-01 to 03, REQ-INB-01 to 07, REQ-RUN-01 to 08, AC-AGT-01, AC-91; SPEC v0.28
+// REQ-INB-02 and REQ-INB-04 for the dangerous merge; ADR-019 points 1 to 3 and 6; plan §29.
+// This module carries no authority. The database decides. The tests compare the database's checks and the screens' labels with
+// these lists (plan §6 row 91).
 //
 // Which part is in the database now:
 // - IDENTITY_PURPOSES: migration agent_accounts (service_identities.purpose), this task.

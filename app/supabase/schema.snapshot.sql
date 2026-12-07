@@ -2638,8 +2638,8 @@ CREATE OR REPLACE FUNCTION public.agent_account_current(p_user uuid)
  SET search_path TO 'public'
 AS $function$
   select exists (select 1 from service_identities s join service_credentials c on c.identity = s.user_id
-                 where s.user_id = p_user and s.purpose = 'agent' and s.retired_at is null
-                   and c.ended_at is null and c.expires_at > now());
+                 where s.user_id = p_user and s.purpose = 'agent'
+                   and service_credential_state(c.ended_at, c.expires_at, s.retired_at) = 'usable');   -- one state (0162, audit L-6)
 $function$;
 GRANT EXECUTE ON FUNCTION public.agent_account_current(p_user uuid) TO service_role;
 
@@ -5891,7 +5891,7 @@ begin
 
   -- The label (REQ-TEAM-06): who reviewed, in the two-person case, are the reviewers of the exact digest the gate counted.
   if v_case->>'case' = 'two' and exists (select 1 from contributions where revision_id = p_revision and human_id = p_actor) then
-    v_reviewed := to_jsonb(array(select distinct rv.reviewer_id from reviews rv where rv.revision_id = p_revision and rv.subject_sha256 = v_sha and rv.reviewer_id <> p_actor order by 1));
+    v_reviewed := to_jsonb(array(select distinct rv.reviewer_id from reviews rv join users ru on ru.id = rv.reviewer_id and ru.kind = 'person' where rv.revision_id = p_revision and rv.subject_sha256 = v_sha and rv.reviewer_id <> p_actor order by 1));
   end if;
   insert into decisions (project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, request_id, override_id, rationale, team_label)
     values (v_project, v_package, p_revision, 1, 'approve', v_sha, p_actor, p_request_id, p_override, nullif(btrim(p_rationale), ''),
@@ -6069,7 +6069,7 @@ begin
       where a.submission_id = p_submission and a.criterion_id = any (revision_criteria(s.revision_id))
         and a.version = (select max(m.version) from assessments m where m.submission_id = p_submission and m.criterion_id = a.criterion_id) order by 1));
     if approver_contributed_to(p_submission) then
-      v_reviewed := to_jsonb(array(select distinct r.reviewer_id from submission_reviews r
+      v_reviewed := to_jsonb(array(select distinct r.reviewer_id from submission_reviews r join users ru on ru.id = r.reviewer_id and ru.kind = 'person'
         where r.submission_id = p_submission and r.subject_sha256 = s.content_sha256 and not is_current_approver(s.project_id, r.reviewer_id) order by 1));
     end if;
   end if;
@@ -12035,6 +12035,15 @@ CREATE OR REPLACE FUNCTION public.register_service_identity(p_name text, p_answe
 AS $function$
 declare v_resp jsonb; v_purpose text;
 begin
+  -- the existing form's order: the maintenance guard, the replay, who is S, then the input
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'register_service_identity', p_actor);
+  if v_resp is not null then
+    return v_resp || jsonb_build_object('purpose', (select purpose from service_identities where user_id = (v_resp->>'identity_id')::uuid));
+  end if;
+  if p_actor is null or not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner registers an agent or service identity, also not by a GOD act.' using errcode = 'P0001';
+  end if;
   if p_purpose is null or p_purpose not in ('agent', 'job') then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the purpose is agent or job' using errcode = 'P0001';
   end if;
@@ -12429,7 +12438,7 @@ begin
          where r.project_id = p.id and r.status = 'ready' and not is_current_approver(p.id, p_actor) and not revision_out_of_date(r.id)   -- 0109
            and exists (select 1 from contributions c join approver_assignments aa on aa.user_id = c.human_id and aa.project_id = p.id and aa.effective_to is null
                         where c.revision_id = r.id)
-           and not exists (select 1 from reviews rv where rv.revision_id = r.id)
+           and not exists (select 1 from reviews rv join users ru on ru.id = rv.reviewer_id and ru.kind = 'person' where rv.revision_id = r.id)
         union all
         -- approver: latest submissions ready for a Gate 2 decision (current revision, no acceptance blocker, review present if required)
         select jsonb_build_object('kind', 'accept', 'label', 'Ready for your Gate 2 decision: ' || dl.title || ' — version ' || s.version,
@@ -12933,7 +12942,7 @@ AS $function$
 begin
   if exists (select 1 from users where id = new.user_id and kind = 'service')
      and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0163: an agent account is a member (ADR-019 point 1)
-    <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('core:not_admitted', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity holds no membership or project role.' using errcode = 'P0001'; end;
+    <<god_aside>> begin if coalesce(current_setting('cyberos.god_act', true), '') <> '' then if god_set_aside('core:not_admitted', tg_table_name::text, (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end ->> 'id')) then exit god_aside; end if; end if; raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an agent or service identity holds no project role, and only a current agent account holds a membership.' using errcode = 'P0001'; end;
   end if;
   return new;
 end $function$;
@@ -13373,7 +13382,7 @@ begin
   if v <> '' then new.purpose := v; end if;
   return new;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.service_identities_purpose_at_insert() TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.service_identities_purpose_at_insert()
 
 -- service_identity_retired_memberships
 CREATE OR REPLACE FUNCTION public.service_identity_retired_memberships()
@@ -13383,10 +13392,12 @@ CREATE OR REPLACE FUNCTION public.service_identity_retired_memberships()
  SET search_path TO 'public'
 AS $function$
 begin
+  -- a declared core writer (0144, ADR-014 point 4): a retirement ends memberships also while the SDD module is off
+  perform set_config('cyberos.core_write', 'service_identity_retired_memberships', true);
   update memberships set effective_to = now(), ended_by = new.retired_by where user_id = new.user_id and effective_to is null;
   return new;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.service_identity_retired_memberships() TO service_role;
+-- no EXECUTE beyond the owner: FUNCTION public.service_identity_retired_memberships()
 
 -- set_adapter_config
 CREATE OR REPLACE FUNCTION public.set_adapter_config(p_project uuid, p_adapter text, p_enabled boolean, p_declared jsonb, p_actor uuid, p_request_id uuid, p_probe jsonb DEFAULT NULL::jsonb, p_adapter_version text DEFAULT NULL::text)

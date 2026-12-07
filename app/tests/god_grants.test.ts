@@ -280,7 +280,7 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
     ];
     // never S (org_admins) and no membership or project role (the other three), each its own message (review round 4, L-d)
     const REFUSED = [/ERR_FORBIDDEN: \[god:not_owner\] An agent or service identity is never the organization owner, also not by a GOD act\./,
-      ...[1, 2, 3].map(() => /ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no membership or project role\./)];
+      ...[1, 2, 3].map(() => /ERR_FORBIDDEN: \[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no project role, and only a current agent account holds a membership\./)];
     for (const [i, [sql, params]] of writes.entries()) await expect(q(sql, params), sql).rejects.toThrow(REFUSED[i]);
     await asRole(db, "service_role", async () => {
       for (const [i, [sql, params]] of writes.entries()) await expect(db.query(sql, params), sql).rejects.toThrow(REFUSED[i]);

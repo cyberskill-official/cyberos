@@ -322,7 +322,7 @@ describe("each kind of wrap sets aside its rule in a fixture act and refuses wit
       const id = randomUUID();
       const insert = () => q(`insert into memberships (id, project_id, user_id, created_by) values ($1, $2, $3, $4)`, [id, project, i, U.stephen]);
       await db.exec("savepoint a");
-      await expect(insert()).rejects.toThrow(/\[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no membership or project role\./);
+      await expect(insert()).rejects.toThrow(/\[core:not_admitted\] Only an admitted person does this: an agent or service identity holds no project role, and only a current agent account holds a membership\./);
       await db.exec("rollback to savepoint a");
       await applyingAct(["core:not_admitted"], "memberships", randomUUID());   // another row
       await db.exec("savepoint b");

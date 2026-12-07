@@ -43,6 +43,9 @@ describe("the purpose (ADR-019 point 1; plan §6 row 91, the account's part)", (
     const def = (await q<{ d: string }>(`select pg_get_constraintdef(c.oid) as d from pg_constraint c join pg_class t on t.oid = c.conrelid
       where t.relname = 'service_identities' and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%purpose%'`))[0].d;
     expect([...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort()).toEqual([...IDENTITY_PURPOSES].sort());
+    const overload = (await q<{ d: string }>(`select pg_get_functiondef('register_service_identity(text, uuid, boolean, text, timestamptz, text, uuid, uuid)'::regprocedure) as d`))[0].d;
+    const list = /p_purpose not in \(([^)]*)\)/.exec(overload)![1];
+    expect([...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...IDENTITY_PURPOSES].sort());
   });
   it("the overload stores the purpose it names and answers it; the form without it registers a job identity, as before", async () => {
     const a = await register("agent"); const j = await register("job"); const old = await register(null);
@@ -59,13 +62,24 @@ describe("the purpose (ADR-019 point 1; plan §6 row 91, the account's part)", (
     expect(again).toMatchObject({ identity_id: first.identity_id, purpose: "agent" });
     expect((await q(`select 1 from service_identities where name = 'replayed agent'`)).length).toBe(1);
   });
-  it("a purpose that is neither agent nor job is refused; the service role cannot change one; the setting does not reach a later registration", async () => {
+  it("a purpose that is neither agent nor job is refused, after the check of who is S", async () => {
     await expect(rpc("register_service_identity", ["x", U.stephen, false, "robot", later(), credentialDigest(newCredential()), U.stephen, rid()]))
       .rejects.toThrow(/\[core:input_shape\].*purpose is agent or job/);
+    await expect(rpc("register_service_identity", ["x", U.stephen, false, "robot", later(), credentialDigest(newCredential()), U.demo, rid()]))
+      .rejects.toThrow(/\[god:not_owner\]/);
+  });
+  it("the service role cannot change a purpose", async () => {
     const a = await register("agent");
     await expect(asRole(db, "service_role", () => q(`update service_identities set purpose = 'job' where user_id = $1`, [a.id]))).rejects.toThrow(/permission denied/);
-    expect((await register(null)).r.identity_id).toBeTruthy();
-    expect((await q<{ purpose: string }>(`select purpose from service_identities order by created_at desc limit 1`))[0].purpose).toBe("job");
+  });
+  it("in one transaction, the purpose of an agent registration does not reach a later registration by the old form", async () => {
+    const rows = await q<{ a: { identity_id: string }; j: { identity_id: string } }>(`select
+      register_service_identity('one tx agent', $1, false, 'agent', now() + interval '1 day', $2, $1, $3) as a,
+      register_service_identity('one tx job', $1, false, now() + interval '1 day', $4, $1, $5) as j`,
+      [U.stephen, credentialDigest(newCredential()), rid(), credentialDigest(newCredential()), rid()]);
+    const purposes = await q<{ user_id: string; purpose: string }>(`select user_id, purpose from service_identities where user_id = any($1)`,
+      [[rows[0].a.identity_id, rows[0].j.identity_id]]);
+    expect(Object.fromEntries(purposes.map((r) => [r.user_id, r.purpose]))).toEqual({ [rows[0].a.identity_id]: "agent", [rows[0].j.identity_id]: "job" });
   });
 });
 
@@ -101,10 +115,11 @@ describe("add_member: S or the approver adds an agent account (REQ-AGT-02)", () 
     await expect(add(project, expired.id, approver)).rejects.toThrow(/\[sdd:person_not_admitted\].*retired or has no current credential/);
     expect(await q(`select 1 from memberships where user_id = any($1)`, [[j.id, retired.id, expired.id]])).toHaveLength(0);
   });
-  it("a direct insert of a job identity's membership is still refused, whoever writes it", async () => {
+  it("a direct insert of a job identity's membership is still refused, by the owner and by the service role", async () => {
     const project = await newProject(); const j = await register("job");
-    await expect(q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, j.id, U.stephen]))
-      .rejects.toThrow(/\[core:not_admitted\]/);
+    const insert = () => q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, j.id, U.stephen]);
+    await expect(insert()).rejects.toThrow(/\[core:not_admitted\]/);
+    await expect(asRole(db, "service_role", insert)).rejects.toThrow(/\[core:not_admitted\]/);
   });
 });
 
@@ -114,8 +129,10 @@ describe("in the place of admission: unretired with a current credential (ADR-01
     await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 day' where identity = $1`, [a.id]);
     expect(await member(project, a.id)).toBe(false);
     expect(await bool(`inference_member($1, $2)`, [project, a.id])).toBe(false);
+    expect(await bool(`inference_admitted($1)`, [a.id])).toBe(false);
     await rpc("rotate_service_credential", [a.id, later(), credentialDigest(newCredential()), U.stephen, rid()]);
     expect(await member(project, a.id)).toBe(true);
+    expect(await bool(`inference_admitted($1)`, [a.id])).toBe(true);
   });
   it("retiring it ends its memberships in the same transaction, ended by S; it is then a member nowhere", async () => {
     const p1 = await newProject(); const p2 = await newProject(); const a = await register();
@@ -126,6 +143,16 @@ describe("in the place of admission: unretired with a current credential (ADR-01
     expect(rows.every((r) => r.effective_to !== null && r.ended_by === U.stephen)).toBe(true);
     expect(await member(p1, a.id)).toBe(false);
     expect(await member(p2, a.id)).toBe(false);
+    expect(await bool(`inference_admitted($1)`, [a.id])).toBe(false);
+  });
+  it("while the SDD module is off, S still retires an agent account with memberships and a job identity", async () => {
+    const project = await newProject(); const a = await register(); const j = await register("job"); await add(project, a.id, U.stephen);
+    await q(`select set_module_state('sdd', 'off', $1, $2)`, [U.stephen, rid()]);
+    try {
+      expect(await rpc("retire_service_identity", [a.id, U.stephen, rid()])).toMatchObject({ status: "retired" });
+      expect(await rpc("retire_service_identity", [j.id, U.stephen, rid()])).toMatchObject({ status: "retired" });
+      expect(await q(`select 1 from memberships where user_id = $1 and effective_to is null`, [a.id])).toHaveLength(0);
+    } finally { await q(`select set_module_state('sdd', 'on', $1, $2)`, [U.stephen, rid()]); }
   });
   it("a person still needs admission", async () => {
     expect(await member((await q<{ id: string }>(`select id from projects where name = 'First project'`))[0].id, U.pending)).toBe(false);
@@ -152,8 +179,30 @@ describe("never an approver or an evidence reviewer; never counted for §23 (REQ
     await f.review(rev, a.id);
     expect(await bool(`review_condition_met('revision', $1, $2, 'two')`, [rev.id, approver])).toBe(false);
     await expect(f.approve(rev, approver)).rejects.toThrow(/\[C-11\]/);
+    // My work keeps "Review needed" for the other person until a person reviews (review M1)
+    const waiting = async () => ((await rpc("resume_view", [other])).projects.find((p: { project_id: string }) => p.project_id === project)?.waiting ?? [])
+      .filter((w: { kind: string }) => w.kind === "review_needed");
+    expect(await waiting()).toHaveLength(1);
     await f.review(rev, other);
+    expect(await waiting()).toHaveLength(0);
     expect(await bool(`review_condition_met('revision', $1, $2, 'two')`, [rev.id, approver])).toBe(true);
+    // the gate's label names the person, never the agent account (review H2)
+    const d = await f.approve(rev, approver);
+    expect((await f.label(d.decision_id))?.reviewed_by).toEqual([other]);
+  });
+  it("its delivery review does not count at Gate 2 in the two-person case, and the label names persons only (review M6, H2)", async () => {
+    const approver = await f.person(); const other = await f.person(); const { project, pkg } = await f.project(approver, [other]);
+    await f.designate(project, other);
+    const a = await register(); await add(project, a.id, approver);
+    const rev = await f.revision(pkg, approver); await f.review(rev, other); await f.approve(rev, approver);
+    const sub = await f.submit(pkg, rev, approver, { declared: [approver] });
+    await f.assess(sub, other);
+    await f.deliveryReview(sub, a.id);
+    expect(await bool(`own_review_present($1)`, [sub.id])).toBe(false);
+    await expect(f.accept(sub, approver)).rejects.toThrow(/\[C-11\]/);
+    await f.deliveryReview(sub, other);
+    const d = await f.accept(sub, approver);
+    expect((await f.label(d.decision_id))?.reviewed_by).toEqual([other]);
   });
 });
 
@@ -162,7 +211,7 @@ describe("its acts are recorded under it; it approves nothing a person must appr
   beforeAll(async () => {
     approver = await f.person(); ({ project, pkg } = await f.project(approver)); a = await register(); await add(project, a.id, approver);
   });
-  it("it creates a package revision on its project, recorded under it, and is refused on another project", async () => {
+  it("it creates a package on its project, recorded under it, and is refused on another project", async () => {
     const r = await rpc("create_package", [project, "Agent package", a.id, rid()]);
     expect((await q<{ created_by: string }>(`select created_by from packages where id = $1`, [r.package_id]))[0].created_by).toBe(a.id);
     await expect(rpc("create_package", [await newProject(), "Elsewhere", a.id, rid()])).rejects.toThrow(/ERR_NOT_FOUND/);
