@@ -75,6 +75,17 @@ describe("channels.ts declares the channels and the credential (ADR-017 points 1
     expect([...sources.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1])).toEqual([...CREDENTIAL_SOURCES]);
     expect(/pairing_authorizations_source_check CHECK \(\(source = ANY \(ARRAY\[([^\]]+)\]/.exec(snapshot)![1]).toBe(sources);
   });
+  it("one function decides a credential's validity: is_valid_credential and resolve_paired_credential only read its reason (review M-c)", () => {
+    const body = (fn: string) => routines.find((r) => r.fn === fn)!.body.replace(/--.*$/gm, "");
+    expect(body("is_valid_credential").replace(/\s+/g, " ").trim()).toBe("select paired_credential_refusal(p_hash) is null");
+    const resolve = body("resolve_paired_credential");
+    expect(resolve).toContain("paired_credential_refusal(p_hash)");
+    for (const predicate of ["paired_credential_state", "is_admitted", "remote_mcp_on", "is_valid_credential"]) {
+      expect(resolve, predicate).not.toContain(predicate);
+    }
+    const refusal = body("paired_credential_refusal");
+    for (const predicate of ["paired_credential_state", "is_admitted", "remote_mcp_on"]) expect(refusal, predicate).toContain(predicate);
+  });
   it("the credential's life and the pairing code's life equal the schema's checks and expiry functions", () => {
     expect(snapshot).toContain(`expires_at <= (created_at + '${PAIRED_CREDENTIAL_MAX_DAYS} days'::interval)`);
     expect(routines.find((r) => r.fn === "paired_credential_expiry")!.body).toContain(`interval '${PAIRED_CREDENTIAL_MAX_DAYS} days'`);
@@ -205,47 +216,134 @@ describe("the GOD act runner and the channel (REQ-CH-06; review M1)", () => {
 });
 
 describe("no device route and no job route reaches a function that takes the channel (review L4)", () => {
-  /** The files src imports from a file, by "@/" or a relative path, resolved to a .ts or .tsx file. */
-  const importsOf = (file: string): { names: string[]; file: string }[] => {
-    const text = readFileSync(file, "utf8");
-    return [...text.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+"([^"]+)";/gm)].flatMap((m) => {
-      const spec = m[2];
-      const base = spec.startsWith("@/") ? join(APP, "src", spec.slice(2)) : spec.startsWith(".") ? join(file, "..", spec) : null;
-      if (!base) return [];
-      const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find((f) => /\.(ts|tsx)$/.test(f) && srcFiles.includes(f));
-      if (!target) return [];
-      return [{ file: target, names: m[1].split(",").map((n) => n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean) }];
-    });
+  // The tracer starts at a route file. It follows each name the reached text uses: a top-level function, class or const of the
+  // same file, and a name the file imports. It reads `import { a, b as c }`, a default import, `import * as ns`, a dynamic
+  // `import("...")`, `export { a } from` and `export * from`. When it cannot find the text of a name, it takes the whole file.
+  // So it can reach too much, never too little, within src (review M-a). Code outside src (a package, app/installer) is not read.
+  type Chunk = { name: string; text: string };
+  type Binding = { local: string; file: string; imported: string };   // imported: a name, "default" or "*"
+  const resolveSpec = (from: string, spec: string): string | null => {
+    const base = spec.startsWith("@/") ? join(APP, "src", spec.slice(2)) : spec.startsWith(".") ? join(from, "..", spec) : null;
+    if (!base) return null;
+    return [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find((f) => srcFiles.includes(f)) ?? null;
   };
-  /** The text of an exported name in a file: from its export to the next export. */
-  const holderText = (file: string, name: string) => {
+  const fileCache = new Map<string, { text: string; chunks: Chunk[]; bindings: Binding[]; reexports: Binding[]; starFrom: string[]; dynamic: string[] }>();
+  const DECL = /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:function\*?\s+|const\s+|let\s+|var\s+|class\s+|enum\s+|type\s+|interface\s+)([A-Za-z_$][\w$]*)/;
+  const parse = (file: string) => {
+    const hit = fileCache.get(file);
+    if (hit) return hit;
     const text = readFileSync(file, "utf8");
-    const at = new RegExp(`^export (?:async )?(?:function\\s+|const\\s+)${name}\\b`, "m").exec(text);
-    if (!at) return "";
-    const next = /^export /m.exec(text.slice(at.index + 1));
-    return text.slice(at.index, next ? at.index + 1 + next.index : undefined);
+    // top-level chunks: a chunk starts at a line that starts with a declaration or an export, and runs to the next such line
+    const lines = text.split("\n");
+    const chunks: Chunk[] = [];
+    let cur: Chunk | null = null;
+    let defaultName = "";
+    for (const line of lines) {
+      const m = DECL.exec(line);
+      const def = /^export\s+default\b/.test(line);
+      if (m || def || /^(?:export|import)\b/.test(line)) {
+        cur = { name: m ? m[1] : def ? "default" : "", text: "" };
+        if (def && m) defaultName = m[1];   // `export default function f`: f is also the default
+        chunks.push(cur);
+      }
+      if (cur) cur.text += line + "\n";
+    }
+    if (defaultName) for (const c of chunks) if (c.name === defaultName) chunks.push({ name: "default", text: c.text });
+    const names = (list: string) => list.split(",").map((n) => n.trim().replace(/^type\s+/, "")).filter(Boolean)
+      .map((n) => { const [a, b] = n.split(/\s+as\s+/); return { imported: a.trim(), local: (b ?? a).trim() }; });
+    const bindings: Binding[] = [];
+    for (const m of text.matchAll(/^import\s+(?:type\s+)?([^"';]*?)\s+from\s+["']([^"']+)["'];?/gm)) {
+      const target = resolveSpec(file, m[2]);
+      if (!target) continue;
+      const clause = m[1].trim();
+      const braces = /\{([^}]*)\}/.exec(clause);
+      if (braces) for (const n of names(braces[1])) bindings.push({ local: n.local, file: target, imported: n.imported });
+      const ns = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(clause);
+      if (ns) bindings.push({ local: ns[1], file: target, imported: "*" });
+      const def = /^([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause);
+      if (def) bindings.push({ local: def[1], file: target, imported: "default" });
+    }
+    const reexports: Binding[] = [];
+    const starFrom: string[] = [];
+    for (const m of text.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']([^"']+)["'];?/gm)) {
+      // a name re-exported from outside src (a package or app/installer) has file "": it holds no call of src
+      const target = resolveSpec(file, m[2]) ?? "";
+      for (const n of names(m[1])) reexports.push({ local: n.local, file: target, imported: n.imported });
+    }
+    for (const m of text.matchAll(/^export\s+\*\s+(?:as\s+([A-Za-z_$][\w$]*)\s+)?from\s+["']([^"']+)["'];?/gm)) {
+      const target = resolveSpec(file, m[2]);
+      if (!target) continue;
+      if (m[1]) reexports.push({ local: m[1], file: target, imported: "*" }); else starFrom.push(target);
+    }
+    // `export { a, b as c };` without from: the local name a is exported as c
+    for (const m of text.matchAll(/^export\s+\{([^}]*)\};?$/gm)) for (const n of names(m[1])) {
+      if (n.local !== n.imported) reexports.push({ local: n.local, file, imported: n.imported });
+    }
+    const dynamic = [...text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => resolveSpec(file, m[1])).filter((f): f is string => !!f);
+    const parsed = { text, chunks, bindings, reexports, starFrom, dynamic };
+    fileCache.set(file, parsed);
+    return parsed;
   };
+  const uses = (text: string, name: string) => new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(text);
   const rpcIn = (text: string) =>
     [...text.matchAll(/(?:\.rpc|\bcall|\brpc|\bloadView)\s*(?:<[^>()]*>)?\s*\(\s*(?:[A-Za-z_.]+\s*,\s*)?["'`]([a-z_0-9]+)["'`]/g)].map((m) => m[1]);
-  /** The database functions a route file calls, through the names it imports, as far as src goes. */
+  /** The texts that hold an exported `name` of `file`: its chunk, through re-exports, else the whole file. */
+  const exported = (file: string, name: string, depth = 0): { file: string; text: string }[] => {
+    const f = parse(file);
+    if (name === "*" || depth > 20) return [{ file, text: f.text }];
+    const own = f.chunks.filter((c) => c.name === name);
+    if (own.length) return own.map((c) => ({ file, text: c.text }));
+    const re = f.reexports.find((r) => r.local === name);
+    if (re) return re.file === "" ? [] : exported(re.file, re.imported, depth + 1);
+    for (const star of f.starFrom) {
+      const found = exported(star, name, depth + 1);
+      if (found.length && !(found.length === 1 && found[0].text === parse(star).text)) return found;
+    }
+    return [{ file, text: f.text }];
+  };
+  /** The database functions a route file calls, through every name its reached text uses, as far as src goes. */
   const reachedFrom = (routeFile: string): Set<string> => {
-    const fns = new Set<string>(rpcIn(readFileSync(routeFile, "utf8")));
+    const fns = new Set<string>();
     const seen = new Set<string>();
-    const stack: { file: string; text: string }[] = [{ file: routeFile, text: readFileSync(routeFile, "utf8") }];
+    const stack: { file: string; text: string }[] = [{ file: routeFile, text: parse(routeFile).text }];
+    const push = (file: string, text: string) => {
+      const key = `${file}#${text.length}#${text.slice(0, 120)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      stack.push({ file, text });
+    };
     while (stack.length) {
       const { file, text } = stack.pop()!;
-      for (const imp of importsOf(file)) for (const name of imp.names) {
-        if (!new RegExp(`\\b${name}\\b`).test(text.replace(/^import[^;]*;/gm, ""))) continue;
-        const key = `${imp.file}#${name}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const held = holderText(imp.file, name);
-        for (const f of rpcIn(held)) fns.add(f);
-        if (held) stack.push({ file: imp.file, text: held });
+      const f = parse(file);
+      const body = text.replace(/^import\b[^;]*;/gm, "").replace(/\/\/.*$/gm, "");
+      for (const fn of rpcIn(body)) fns.add(fn);
+      for (const c of f.chunks) if (c.name && c.text !== text && uses(body, c.name)) push(file, c.text);
+      for (const b of f.bindings) {
+        if (!uses(body, b.local)) continue;
+        if (b.imported === "*") {
+          const members = [...body.matchAll(new RegExp(`(?<![\\w$.])${b.local}\\.([A-Za-z_$][\\w$]*)`, "g"))].map((m) => m[1]);
+          if (members.length) for (const n of members) for (const t of exported(b.file, n)) push(t.file, t.text);
+          else push(b.file, parse(b.file).text);
+        } else for (const t of exported(b.file, b.imported)) push(t.file, t.text);
       }
+      for (const d of f.dynamic) if (body.includes("import(")) push(d, parse(d).text);
     }
     return fns;
   };
+  const sqlCalls = new Map(routines.map((r) => [r.fn, new Set<string>()]));
+  for (const r of routines) for (const m of r.body.replace(/--.*$/gm, "").matchAll(/\b([a-z_0-9]+)\s*\(/g)) if (named.has(m[1]) && m[1] !== r.fn) sqlCalls.get(r.fn)!.add(m[1]);
+  /** The database functions a route reaches: through src, then through the named calls of the schema. */
+  const closure = (routeFile: string) => {
+    const reach = new Set([...reachedFrom(routeFile)].filter((f) => named.has(f)));
+    const stack = [...reach];
+    while (stack.length) for (const c of sqlCalls.get(stack.pop()!) ?? []) if (!reach.has(c)) { reach.add(c); stack.push(c); }
+    return reach;
+  };
+  it("canary: the connector claim route reaches the reader's sign-in and the module switch (review M-a)", () => {
+    const reach = closure(join(APP, "src/app/api/v1/connector/claim/route.ts"));
+    expect(reach.has("resolve_paired_credential"), "resolve_paired_credential").toBe(true);
+    expect(reach.has("module_state"), "module_state").toBe(true);
+  });
   it("the device and job routes call no channel function, in src or through the database's named calls", () => {
     const lib = readFileSync(join(APP, "src/app/api/_lib.ts"), "utf8");
     const device = [...(/device: \[([^\]]*)\]/.exec(lib)![1].matchAll(/"([^"]+)"/g))].map((m) => m[1]);
@@ -253,13 +351,9 @@ describe("no device route and no job route reaches a function that takes the cha
     const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app/api")) && f.endsWith(`${sep}route.ts`))
       .filter((f) => patterns.some((pt) => pathMatches(pt, routePath(f))));
     expect(routeFiles.length).toBeGreaterThanOrEqual(patterns.length);
-    const calls = new Map(routines.map((r) => [r.fn, new Set<string>()]));
-    for (const r of routines) for (const m of r.body.replace(/--.*$/gm, "").matchAll(/\b([a-z_0-9]+)\s*\(/g)) if (named.has(m[1]) && m[1] !== r.fn) calls.get(r.fn)!.add(m[1]);
     const found: string[] = [];
     for (const file of routeFiles) {
-      const reach = new Set([...reachedFrom(file)].filter((f) => named.has(f)));
-      const stack = [...reach];
-      while (stack.length) for (const c of calls.get(stack.pop()!) ?? []) if (!reach.has(c)) { reach.add(c); stack.push(c); }
+      const reach = closure(file);
       for (const fn of CHANNEL_FUNCTIONS) if (reach.has(fn)) found.push(`${routePath(file)} -> ${fn}`);
     }
     expect(found).toEqual([]);

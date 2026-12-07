@@ -448,9 +448,10 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   it("every refusal they raise themselves carries a god: code never set aside, or a code declared not a rule; none a settable rule code", () => {
     const raised = new Set<string>();
     const problems: string[] = [];
-    // the one settable code of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01): channel:approval_needs_session, raised by
-    // these three alone, which a used GOD act sets aside (how is open: ch01-session-setaside-mechanism)
-    // god_run_operation refuses an act that runs an approval function and does not name the code (review M1)
+    // The one settable code of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01) is channel:approval_needs_session. Only
+    // these four raise it. approve_god_act, create_direction_token and revoke_direction_token raise it for a channel that is not
+    // session. god_run_operation raises it for an act that runs an approval function and does not name the code (review M1).
+    // A used GOD act sets it aside; how is open (ch01-session-setaside-mechanism).
     const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "god_run_operation", "revoke_direction_token"];
     const sessionRaisers = new Set<string>();
     for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {

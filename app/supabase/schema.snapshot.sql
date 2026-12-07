@@ -2449,7 +2449,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (430 names, 443 signatures): final definitions after all migrations
+-- Functions (431 names, 444 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -8138,7 +8138,7 @@ begin
   -- aside; until then the act must name it (review M1). channels.ts APPROVAL_FUNCTIONS, less the four above.
   if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
                        'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential'])
-     and not ('channel:approval_needs_session' = any(a.rule_codes)) then
+     and array_position(a.rule_codes, 'channel:approval_needs_session') is null then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then
@@ -9264,12 +9264,7 @@ CREATE OR REPLACE FUNCTION public.is_valid_credential(p_hash text)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select exists (
-    select 1 from paired_credentials c
-    where c.hash = p_hash
-      and paired_credential_state(c.revoked_at, c.expires_at) = 'valid'
-      and is_admitted(c.user_id)
-      and (c.source <> 'remote_mcp' or coalesce((select s.remote_mcp_on from installation_settings s where s.id = 1), false)))
+  select paired_credential_refusal(p_hash) is null
 $function$;
 GRANT EXECUTE ON FUNCTION public.is_valid_credential(p_hash text) TO service_role;
 
@@ -10415,6 +10410,25 @@ CREATE OR REPLACE FUNCTION public.paired_credential_expiry(p_from timestamp with
  SET search_path TO 'public'
 AS $function$ select p_from + interval '90 days' $function$;
 GRANT EXECUTE ON FUNCTION public.paired_credential_expiry(p_from timestamp with time zone) TO service_role;
+
+-- paired_credential_refusal
+CREATE OR REPLACE FUNCTION public.paired_credential_refusal(p_hash text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case when c.id is null
+                or paired_credential_state(c.revoked_at, c.expires_at) <> 'valid'
+                or not is_admitted(c.user_id)
+                then 'credential_invalid'
+              when c.source = 'remote_mcp'
+                and not coalesce((select s.remote_mcp_on from installation_settings s where s.id = 1), false)
+                then 'remote_mcp_off'
+         end
+  from (select p_hash as hash) x left join paired_credentials c on c.hash = x.hash
+$function$;
+GRANT EXECUTE ON FUNCTION public.paired_credential_refusal(p_hash text) TO service_role;
 
 -- paired_credential_state
 CREATE OR REPLACE FUNCTION public.paired_credential_state(p_revoked_at timestamp with time zone, p_expires_at timestamp with time zone)
@@ -12491,15 +12505,14 @@ CREATE OR REPLACE FUNCTION public.resolve_paired_credential(p_hash text)
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+declare
+  v_refusal text := paired_credential_refusal(p_hash);
 begin
-  if is_valid_credential(p_hash) then
+  if v_refusal is null then
     return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source, null::text;
-    return;
+  elsif v_refusal = 'remote_mcp_off' then
+    return query select c.user_id, c.source, v_refusal from paired_credentials c where c.hash = p_hash;
   end if;
-  -- valid in every other way, refused only by S's switch: the reader answers remote_mcp_off, not credential_invalid (REQ-CH-04)
-  return query select c.user_id, c.source, 'remote_mcp_off'::text from paired_credentials c
-    where c.hash = p_hash and c.source = 'remote_mcp' and paired_credential_state(c.revoked_at, c.expires_at) = 'valid'
-      and is_admitted(c.user_id);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.resolve_paired_credential(p_hash text) TO service_role;
 

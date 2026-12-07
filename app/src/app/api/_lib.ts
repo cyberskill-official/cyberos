@@ -65,10 +65,13 @@ function stripCredential(req: Request) {
  *  approval is given only in a browser session (REQ-CH-06).
  *
  *  A paired credential (`cyos_pat_`) signs its person in on every other route of the application, with the channel `paired`.
- *  is_valid_credential decides it (resolve_paired_credential). The route then makes the checks it makes for that person's
- *  session. Refused 401 `[channel:credential_invalid]`: an unknown, expired or revoked credential, a credential of a person who is
- *  no longer admitted, and a remote MCP credential while S's switch is off. Refused 401 too: a paired credential on a connector
- *  device route or a job route. These routes sign in only by a device token, an identity's credential or the scheduler's secret.
+ *  paired_credential_refusal decides it; resolve_paired_credential gives its reason. The route then makes the checks it makes
+ *  for that person's session. The refusals:
+ *  - 401 `[channel:credential_invalid]`: an unknown, expired or revoked credential, or a credential of a person who is no
+ *    longer admitted.
+ *  - 403 `[channel:remote_mcp_off]`: a remote MCP credential that is valid in all other ways, while S's switch is off.
+ *  - 401 `[channel:credential_wrong_route]`: a paired credential on a connector device route or a job route. These routes sign
+ *    in only by a device token, an identity's credential or the scheduler's secret.
  *
  *  The service identity's sign-in (REQ-GOD-02; ADR-016 points 1 and 1a; T-GOD02-02; revision v0.26.2, DEC-366): its credential is
  *  accepted on every route, as a person's session is, and the actor is the identity's users row, passed to the database function,

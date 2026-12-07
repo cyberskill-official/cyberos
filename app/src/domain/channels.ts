@@ -20,7 +20,7 @@ export const PAIRED_CREDENTIAL_MAX_DAYS = 90;
 export const PAIRING_CODE_MINUTES = 10;
 
 /** The states of a paired credential (plan §25). paired_credential_state() decides them in this order, the last the else branch,
- *  and is_valid_credential() is true only for `valid`. */
+ *  and paired_credential_refusal() accepts only `valid`. */
 export const CREDENTIAL_STATES = ["revoked", "expired", "valid"] as const;
 export type CredentialState = (typeof CREDENTIAL_STATES)[number];
 export const isCredentialState = (s: unknown): s is CredentialState => typeof s === "string" && (CREDENTIAL_STATES as readonly string[]).includes(s);

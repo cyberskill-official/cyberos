@@ -453,6 +453,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "a pairing code's expiry, 10 minutes after its approval; called only by database functions" },
   { kind: "function", object: "public.paired_credential_state(timestamp with time zone, timestamp with time zone)", since: "0163",
     reason: "a paired credential's state, in the order channels.ts declares; called only by database functions" },
+  { kind: "function", object: "public.paired_credential_refusal(text)", since: "0163",
+    reason: "the one reason a presented paired credential is refused, or null (review M-c); called only by database functions" },
   { kind: "function", object: "public.is_valid_credential(text)", since: "0163",
     reason: "whether a presented paired credential's digest is accepted (DEC-248 clause 2); the service role's; a client call would probe digests" },
   { kind: "function", object: "public.resolve_paired_credential(text)", since: "0163",

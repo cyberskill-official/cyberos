@@ -1,6 +1,7 @@
 // PUT /api/v1/projects/:projectId/drafts/:draftId  (architecture §3 "Save draft")
 // 200 saved · 409 conflict (returns both versions) · 401 · 404 not a member or unknown draft · 422 bad body
-// GET answers a service identity 403 `core:not_admitted` (it has no session for the read under RLS; T-GOD02-02).
+// GET answers any bearer 403 `core:not_admitted`: a service identity's credential or a paired credential. A bearer has no
+// session for the read under RLS (T-GOD02-02; review M5).
 // Both methods pass the shared route wrapper and its module guard (T-MOD01-03), which answers errors as this route did.
 import { NextResponse } from "next/server";
 import { sessionClient, transitionClient } from "@/db/server";

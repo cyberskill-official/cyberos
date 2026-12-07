@@ -4,9 +4,11 @@
 -- credential     paired_credentials keeps each paired credential of a person and a device: only its SHA-256, its source (cli or
 --                remote_mcp), and when it was made, expires, was revoked and was last used. It lasts at most 90 days
 --                (paired_credential_expiry). paired_credential_state() decides its state: revoked; expired; else valid.
---                is_valid_credential(hash) is the one function that decides whether a presented credential is accepted: valid,
---                its person admitted, and for source remote_mcp S's remote MCP switch on. resolve_paired_credential() signs a
---                request in by it and records its last use. The application keeps channels.ts equal to these.
+--                paired_credential_refusal(hash) is the one function that decides whether a presented credential is accepted.
+--                It gives null when the credential is valid, its person is admitted, and, for source remote_mcp, S's remote
+--                MCP switch is on. It gives remote_mcp_off when only the switch refuses it, else credential_invalid.
+--                is_valid_credential(hash) is true when that reason is null. resolve_paired_credential() signs a request in by
+--                the same reason and records the last use. The application keeps channels.ts equal to these (review M-c).
 -- pairing        Pairing has two steps. approve_pairing (session only) records the approved pairing on a single-use code that
 --                is valid for ten minutes. It stores only the code's SHA-256 and the PKCE challenge, never a secret.
 --                redeem_pairing_code(code, verifier) is the one function that makes a credential. It runs without a session,
@@ -26,15 +28,16 @@
 --                one of them (app/src/db/channel.ts). Each refuses [channel:approval_needs_session] unless the channel is
 --                session. grant_god, revoke_god, correct_god_entry and set_answerable_person refuse [god:session_only] in its
 --                place, a code on the never list. Their service role grants and the privilege catalog do not change.
--- grant_god      Both forms of grant_god take p_channel last, with a default. So a call with four positional arguments fits
---                both forms, and Postgres refuses it as not unique. Call grant_god with named arguments, as the application
---                does, or give all five arguments. This costs SQL callers one argument; the tests pay it (review L2).
+-- grant_god      grant_god has a person form and an identity form. Both take p_channel last, with a default. A call to the
+--                person form with four positional arguments also fits the identity form, and Postgres refuses it as not
+--                unique. So call the person form with five arguments or with named arguments. The application uses named
+--                arguments. SQL callers and tests give the fifth argument (review L2).
 -- act runs       god_run_operation runs no function of S's session-only list: it refuses [god:session_only] (REQ-CH-06). It
 --                runs an approval function only for an act that names channel:approval_needs_session, else it refuses that
---                code. Revision v0.27.1 decides how an act sets that code aside; until then this is the safe answer. It
---                passes p_channel itself, always session, never by the default (review M1).
+--                code. Revision v0.27.1 decides how an act sets that code aside. Until then, the runner refuses. It passes
+--                p_channel itself, always session, never by the default (review M1).
 -- remote MCP     resolve_paired_credential gives the person and the source of a valid credential. For a remote MCP
---                credential refused only because S's switch is off, it gives the reason remote_mcp_off, so the reader
+--                credential refused only because S's switch is off, it gives the reason remote_mcp_off. The reader then
 --                answers 403 [channel:remote_mcp_off] (REQ-CH-04; review M2).
 -- codes          god_rule_texts() adds channel:approval_needs_session and channel:paired_not_god. Only a used GOD act sets one
 --                aside; how is open (ch01-session-setaside-mechanism), so no act uses them yet. god_never_set_aside() adds
@@ -94,30 +97,41 @@ create function paired_credential_state(p_revoked_at timestamptz, p_expires_at t
               else 'valid' end
 $$;
 
--- the one function that decides whether a presented paired credential is accepted (ADR-017 point 2; DEC-248 clause 2)
+-- The one function that decides whether a presented paired credential is accepted (ADR-017 point 2; DEC-248 clause 2).
+-- It gives null for an accepted credential. It gives remote_mcp_off when only S's switch refuses it (REQ-CH-04). It gives
+-- credential_invalid for an unknown digest, a revoked or expired credential, or a person not admitted.
+create function paired_credential_refusal(p_hash text) returns text
+  language sql stable security definer set search_path = public as $$
+  select case when c.id is null
+                or paired_credential_state(c.revoked_at, c.expires_at) <> 'valid'
+                or not is_admitted(c.user_id)
+                then 'credential_invalid'
+              when c.source = 'remote_mcp'
+                and not coalesce((select s.remote_mcp_on from installation_settings s where s.id = 1), false)
+                then 'remote_mcp_off'
+         end
+  from (select p_hash as hash) x left join paired_credentials c on c.hash = x.hash
+$$;
+
+-- true when paired_credential_refusal gives no reason
 create function is_valid_credential(p_hash text) returns boolean
   language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from paired_credentials c
-    where c.hash = p_hash
-      and paired_credential_state(c.revoked_at, c.expires_at) = 'valid'
-      and is_admitted(c.user_id)
-      and (c.source <> 'remote_mcp' or coalesce((select s.remote_mcp_on from installation_settings s where s.id = 1), false)))
+  select paired_credential_refusal(p_hash) is null
 $$;
 grant execute on function is_valid_credential(text) to service_role;   -- read-only, declared outside god_operations() (god.ts)
 
--- the sign-in by a paired credential: its person and source when is_valid_credential accepts it, else no row; records its use
+-- The sign-in by a paired credential. It reads the reason of paired_credential_refusal once. For no reason, it gives the person
+-- and the source and records the use. For remote_mcp_off, it gives the person, the source and that reason. Else no row.
 create function resolve_paired_credential(p_hash text) returns table(user_id uuid, source text, refusal text)
   language plpgsql security definer set search_path = public as $$
+declare
+  v_refusal text := paired_credential_refusal(p_hash);
 begin
-  if is_valid_credential(p_hash) then
+  if v_refusal is null then
     return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source, null::text;
-    return;
+  elsif v_refusal = 'remote_mcp_off' then
+    return query select c.user_id, c.source, v_refusal from paired_credentials c where c.hash = p_hash;
   end if;
-  -- valid in every other way, refused only by S's switch: the reader answers remote_mcp_off, not credential_invalid (REQ-CH-04)
-  return query select c.user_id, c.source, 'remote_mcp_off'::text from paired_credentials c
-    where c.hash = p_hash and c.source = 'remote_mcp' and paired_credential_state(c.revoked_at, c.expires_at) = 'valid'
-      and is_admitted(c.user_id);
 end $$;
 grant execute on function resolve_paired_credential(text) to service_role;   -- the credential lookup, declared outside god_operations() (god.ts)
 
@@ -1944,7 +1958,7 @@ begin
   -- aside; until then the act must name it (review M1). channels.ts APPROVAL_FUNCTIONS, less the four above.
   if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
                        'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential'])
-     and not ('channel:approval_needs_session' = any(a.rule_codes)) then
+     and array_position(a.rule_codes, 'channel:approval_needs_session') is null then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then

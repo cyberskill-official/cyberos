@@ -25,7 +25,12 @@ describe("god_run_operation and the channel (REQ-CH-06; review M1)", () => {
       expect(await message(run(op, ["C-26"])), op).toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
   });
   it("an act that names the code reaches the function with the channel session, also when its arguments name another channel", async () => {
-    const out = await message(run("gate1_approve", ["channel:approval_needs_session"], { p_channel: "paired" }));
-    expect(out).not.toMatch(/approval_needs_session|session_only/);   // the guard passed; the function refuses the made-up revision
+    // gate1_approve refuses each channel but session as its first act. So a refusal of the made-up revision shows that the
+    // runner passed the channel session and dropped the act's p_channel (review L-b).
+    const out = await message(run("gate1_approve", ["channel:approval_needs_session"], { p_subject_sha256: "0".repeat(64), p_channel: "paired" }));
+    expect(out).toBe("ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.");
+    // the same call with the channel paired, made directly, is refused for the channel first
+    expect(await message(db.query(`select gate1_approve($1, $2, $3, $4, null, null, 'paired')`,
+      [randomUUID(), "0".repeat(64), U.stephen, randomUUID()]))).toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
   });
 });

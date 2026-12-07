@@ -1,6 +1,6 @@
 // Paired credentials (T-CH01-01; spec §27 REQ-CH-03, REQ-CH-08; ADR-017 point 2; migration paired_credentials). The application
 // makes the credential and the pairing code, shows each once and gives the database only its SHA-256 (hex). The database decides
-// a credential's validity in one function, is_valid_credential; resolve_paired_credential signs a request in by it.
+// a credential's validity in one function, paired_credential_refusal; is_valid_credential and resolve_paired_credential read it.
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { channelRefusal, isCredentialSource, PAIRED_CREDENTIAL_PREFIX, type CredentialSource } from "./channels";
@@ -17,11 +17,11 @@ export const isPairedShaped = (token: string): boolean => PAIRED_SHAPE.test(toke
 /** The digest the database keeps of a credential or a code: SHA-256 of the whole text, lowercase hex. */
 export const secretDigest = (secret: string): string => createHash("sha256").update(secret, "utf8").digest("hex");
 
-/** The person a paired credential signs in, and its source, when is_valid_credential accepts it; else null. A value that does not
- *  have the credential's shape is never sent to the database. */
 /** The person and the source of a valid paired credential. `refusal` is `remote_mcp_off` for a remote MCP credential that is
- *  refused only because S's switch is off. Null for any other credential that is not valid. */
+ *  refused only because S's switch is off. */
 export type PairedResolution = { userId: string; source: CredentialSource; refusal: "remote_mcp_off" | null };
+/** The resolution of a presented paired credential, or null for any other credential that is not valid. A value that does not
+ *  have the credential's shape is never sent to the database. An unknown refusal gives null (fail closed). */
 export async function resolvePairedCredential(db: SupabaseClient, credential: string): Promise<PairedResolution | null> {
   if (!isPairedShaped(credential)) return null;
   const { data, error } = await db.rpc("resolve_paired_credential", { p_hash: secretDigest(credential) });

@@ -501,10 +501,17 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
 
   it("approved, a refusal the operation raises rolls everything back: the act stays proposed, nothing stored (setting the rule aside: T-GOD02-04a's god_set_aside, the guards' codes T-GOD02-04b and -04c)", async () => {
     const before = await head();
-    const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+    // Without channel:approval_needs_session, the runner refuses the approval function first (review M1). Nothing changes.
+    const bare = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
       args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
-    // the holder is no member of the project: the acceptance's own first check answers not found, as for any non-member (DEC-160)
-    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/ERR_/);
+    await expect(approve(bare.act_id, bare.statement_sha256, holder)).rejects.toThrow(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
+    expect(await actRow(bare.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
+    expect(await head()).toBe(before);
+    // With the code, the runner runs the acceptance. The holder is no member of the project. So the acceptance's own first
+    // check answers not found, as for any non-member (DEC-160; review M-d).
+    const r = await propose({ op: "gate2_accept", codes: ["C-12", "channel:approval_needs_session"], kind: "submissions", id: sub.id, actor: holder,
+      args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
+    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/^ERR_NOT_FOUND/);
     expect(await actRow(r.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
     expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
     expect(await head()).toBe(before);

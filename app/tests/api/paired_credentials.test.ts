@@ -1,7 +1,8 @@
 // T-CH01-01 deciding evidence (plan §6 rows CH-01, the approval-route part, and 90; spec §27 REQ-CH-03, REQ-CH-06; ADR-017 points
 // 1, 2 and 4): a paired credential made in two steps signs its person in on the application's routes; pairing the same device
-// again revokes the earlier credential; a revoked one, one past its expiry, one of a person no longer admitted and a remote MCP one
-// while S's switch is off are refused 401 `channel:credential_invalid` at their next request; every approval route refuses any
+// again revokes the earlier credential; a revoked one, one past its expiry and one of a person no longer admitted are refused 401
+// `channel:credential_invalid` at their next request; a remote MCP one while S's switch is off is refused 403
+// `channel:remote_mcp_off`; one function gives the reason of each refusal; every approval route refuses any
 // bearer 403 `channel:approval_needs_session`, and every approval function refuses every channel but session, at the function too,
 // grant_god, revoke_god, correct_god_entry and set_answerable_person with `god:session_only`; a paired credential is never a GOD
 // holding. Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
@@ -113,6 +114,42 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
     await q(`select revoke_paired_credential($1, $2, $3)`, [row.id, U.demo, randomUUID()]);
     const revoked = await asBearer(credential, () => turn(withBearer(credential)));
     expect([revoked.status, revoked.body.reason]).toEqual([401, "channel:credential_invalid"]);
+  });
+  it("one function gives the reason; is_valid_credential and resolve_paired_credential agree with it in each case (review M-c)", async () => {
+    const reason = async (hash: string) => (await q<{ r: string | null; v: boolean }>(
+      `select paired_credential_refusal($1) as r, is_valid_credential($1) as v`, [hash]))[0];
+    const resolved = async (hash: string) => (await q<{ refusal: string | null }>(`select refusal from resolve_paired_credential($1)`, [hash]));
+    const cases: { name: string; hash: string; expect: string | null; setUp?: () => Promise<void>; tearDown?: () => Promise<void> }[] = [];
+    cases.push({ name: "unknown", hash: sha(newPairedCredential()), expect: "credential_invalid" });
+    const cli = await pair(U.demo, "m-c cli");
+    cases.push({ name: "valid cli", hash: sha(cli.credential), expect: null });
+    const revoked = await pair(U.demo, "m-c revoked");
+    await q(`select revoke_paired_credential($1, $2, $3)`, [revoked.id, U.demo, randomUUID()]);
+    cases.push({ name: "revoked", hash: sha(revoked.credential), expect: "credential_invalid" });
+    const old = await pair(U.demo, "m-c expired");
+    await q(`update paired_credentials set created_at = now() - interval '91 days', expires_at = now() - interval '1 day' where id = $1`, [old.id]);
+    cases.push({ name: "expired", hash: sha(old.credential), expect: "credential_invalid" });
+    const mcp = await pair(U.demo, "m-c mcp", "remote_mcp");
+    cases.push({ name: "remote MCP, switch off", hash: sha(mcp.credential), expect: "remote_mcp_off" });
+    cases.push({ name: "remote MCP, switch on", hash: sha(mcp.credential), expect: null,
+      setUp: async () => { await q(`insert into installation_settings (id, remote_mcp_on) values (1, true) on conflict (id) do update set remote_mcp_on = true`); },
+      tearDown: async () => { await q(`update installation_settings set remote_mcp_on = false where id = 1`); } });
+    const gone = await pair(U.outsider, "m-c not admitted", "remote_mcp");
+    const [before] = await q<{ admitted_at: string; admitted_by: string | null }>(`select admitted_at, admitted_by from users where id = $1`, [U.outsider]);
+    cases.push({ name: "not admitted, remote MCP, switch off", hash: sha(gone.credential), expect: "credential_invalid",
+      setUp: async () => { await q(`update users set admitted_at = null, admitted_by = null where id = $1`, [U.outsider]); },
+      tearDown: async () => { await q(`update users set admitted_at = $2, admitted_by = $3 where id = $1`, [U.outsider, before.admitted_at, before.admitted_by]); } });
+    for (const c of cases) {
+      await c.setUp?.();
+      try {
+        const r = await reason(c.hash);
+        expect(r.r, c.name).toBe(c.expect);
+        expect(r.v, c.name).toBe(c.expect === null);
+        const rows = await resolved(c.hash);
+        // resolve gives a row only for no reason and for remote_mcp_off, with that reason
+        expect(rows.map((x) => x.refusal), c.name).toEqual(c.expect === "credential_invalid" ? [] : [c.expect]);
+      } finally { await c.tearDown?.(); }
+    }
   });
   it("a code is used once: a second redemption, a wrong verifier, another client or another redirect address is refused, the code used up", async () => {
     const code = newPairingCode(), verifier = randomBytes(32).toString("base64url");
