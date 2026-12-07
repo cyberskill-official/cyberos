@@ -9,6 +9,10 @@
   python3 <tools>/sdd_init.py verify [<repo>] [--github OWNER/REPO]
                                                            check the project values; with --github also that each
                                                            GitHub login exists and has access to the repository
+  python3 <tools>/sdd_init.py undo <repo> [--force]         remove what init or adopt wrote, as its setup record
+                                                           (.sdd/setup.json) lists it, and check that the tree matches
+                                                           the tree before setup; a written file that changed since is
+                                                           a refusal unless --force
   <tools> is .sdd/kit/sdd/tools in a project that installs the kit (sdd/kit.py install), and sdd/tools in the kit's
   own repository and in a project with a vendored copy; `--help` shows the path of the copy you run.
   values: --name --owner --approver --evidence-reviewer --god --approvers --exempt-authors --branch --impl-dir
@@ -41,6 +45,9 @@ Written by init and adopt:
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
   .gitignore
+init and adopt follow the install contract (install_contract.py, REQ-INST-01 to -03): before any write they print the
+setup report (the case, the tree hash, every path with its action, the refusals and the undo command); a refusal writes
+nothing; otherwise they write exactly the listed paths, the setup record .sdd/setup.json first.
 It does not run git: commit yourself (an installed project runs `python3 sdd/kit.py install` first), then
 `python3 <tools>/status.py --check` passes. Standard library only.
 """
@@ -51,7 +58,7 @@ HERE = Path(__file__).resolve().parent
 KIT_ROOT = HERE.parents[1]
 TEMPLATES = HERE / "templates"
 TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py",
-         "sdd_view.py", "records_archive.py", "records_grammar.py", "governed_paths.py", "sdd_note.py"]   # records_archive.py: the records diet's archiver (DEC-155); records_grammar.py: the row tokens; governed_paths.py: decides a dangerous pull request of the agent account (REQ-MERGE-01, T-MERGE01-04); sdd_note.py: module-improvement notes (REQ-NOTE-01, T-NOTE01-02)
+         "sdd_view.py", "records_archive.py", "records_grammar.py", "governed_paths.py", "sdd_note.py", "install_contract.py"]   # records_archive.py: the records diet's archiver (DEC-155); records_grammar.py: the row tokens; governed_paths.py: decides a dangerous pull request of the agent account (REQ-MERGE-01, T-MERGE01-04); sdd_note.py: module-improvement notes (REQ-NOTE-01, T-NOTE01-02); install_contract.py: the setup report and the undo (REQ-INST-01, T-INST01-01)
 WORKFLOWS = ["review-evidence.yml", "review-evidence-rerun.yml"]   # copied from the kit repository's .github/workflows
 INSTALLER, SIGNER = "kit.py", "kit-signer.pub"   # committed into an installed project as sdd/kit.py; the release signer key
 # CI step of an installed project: the kit pinned on the base branch, by the base branch's installer, on a pull request
@@ -111,6 +118,7 @@ ADOPT_ASIDE = {"AGENTS.md": "sdd/AGENTS.md", "README.md": "sdd/README.md", "CLAU
 sys.path.insert(0, str(HERE))
 from sdd_docs import BEGIN, END   # the generated-status markers, one definition
 import sdd_config
+import install_contract
 
 # The values asked for. kind: text | names | logins | any_logins | ref | dir | sha | int | path | lines
 # (names/logins are lists; "none" = [], and for any_logins "any" = []). `modes` = the commands that ask for it; the
@@ -344,21 +352,30 @@ def installed_text(text):
     return text.replace("python3 sdd/tools/", "python3 .sdd/kit/sdd/tools/")
 
 
+def undo_command(target):
+    """The undo command a setup report names (install contract, REQ-INST-03)."""
+    return f"python3 {shlex.quote(str(HERE / 'sdd_init.py'))} undo {shlex.quote(str(target))}"
+
+
 def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print, release=False):
-    """init or adopt `target`; returns (target, written, aside). `values` maps field names to answers (strings, as on the
+    """init or adopt `target` through the install contract (install_contract.py, T-INST01-01): detect the case, show the
+    setup report before any write, write nothing on a refusal, record the tree before writing, then write exactly the
+    listed paths. Returns (target, written, aside, skipped). `values` maps field names to answers (strings, as on the
     command line) or to final values (lists for lists). `release` ({package, version, sha256, signer}) pins the kit
     release the project installs (default: the release this copy runs from); None, or a copy running from source,
     writes a vendored copy of the tools instead."""
     release = running_release() if release is False else release
     target = Path(target).resolve()
-    if mode == "init":
-        if target.exists():
-            if not target.is_dir(): raise SystemExit(f"{target} exists and is not a directory")
-            extra = [p.name for p in target.iterdir() if p.name != ".git"]
-            if extra: raise SystemExit(f"{target} is not empty ({', '.join(sorted(extra)[:5])}); use `sdd_init.py adopt` for an existing repository")
-    else:
-        if not target.is_dir(): raise SystemExit(f"{target} is not a directory; use `sdd_init.py init` for a new one")
-        if (target / "sdd/sdd.toml").exists(): raise SystemExit(f"{target} already has sdd/sdd.toml; use `sdd_init.py configure` and `verify`")
+    case = install_contract.detect_case(target)
+    report = install_contract.Report(f"sdd_init.py {mode}", target, case, install_contract.tree_hash(target), undo_command(target))
+    # refusals that need no project value come first, so nobody is asked for values that a refusal then throws away
+    if (target.exists() or target.is_symlink()) and not target.is_dir(): report.refuse("not-a-directory", str(target))
+    elif mode == "init" and case != "greenfield":
+        extra = sorted(p.name for p in target.iterdir() if p.name not in install_contract.OUTSIDE_TREE)
+        report.refuse("not-empty", f"{target} holds {', '.join(extra[:5]) or 'sdd/sdd.toml'}")
+    elif mode == "adopt" and not target.is_dir(): report.refuse("not-a-directory", f"{target} does not exist; use `sdd_init.py init` for a new one")
+    elif mode == "adopt" and case == "bluefield": report.refuse("set-up-already", str(target / "sdd/sdd.toml"))
+    if report.refusals: raise SystemExit(report.render())
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
     v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
     if mode == "init": v["legacy_tip"] = ""
@@ -374,72 +391,87 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
                 if alt and not os.path.lexists(target / alt): dests[src] = alt; aside[d] = alt
                 else: dests[src] = None; skipped.append(d)
     targets = [dests[s] for s in ("README.md", "AGENTS.md") if dests[s]]
-    if not targets: raise SystemExit("adopt: no place for the generated status block (README.md, AGENTS.md and their sdd/ alternatives all exist)")
-    ph = placeholders(v, slug, targets, now, release)
-    # REC-AUDIT-005 tools-ci-2#4: sdd/sdd.toml, the marker adopt refuses on, is written last; a path is listed before its
-    # write, so a run that stops names every path it may have written, the last possibly cut short
-    written, toml = [], None
+    ph = placeholders(v, slug, targets or ["README.md"], now, release)
+    # the plan: every write as (path, text or source file), in order; nothing is written while it is made
+    plan = []
+    def put(rel, text=None, src=None):   # a kit file, never over an existing one
+        if os.path.lexists(target / rel): skipped.append(rel); return
+        plan.append((rel, text, src))
+    toml = None
+    for src, dst in LAYOUT.items():
+        if dests[src] is None: continue
+        rel = render(dests[src], ph)
+        tph = {**ph, **{k: json.dumps(ph[k], ensure_ascii=False)[1:-1] for k in ("@@TITLE@@", "@@OWNER@@")}} if src == "sdd.toml" else ph
+        text = render((TEMPLATES / src).read_text(encoding="utf-8"), tph)   # sdd.toml: names escaped as TOML strings
+        if rel == "sdd/README.md":   # relocated README: links are relative to sdd/
+            text = text.replace("](sdd/", "](").replace("](AGENTS.md)", "](AGENTS.md)" if dests["AGENTS.md"] == "sdd/AGENTS.md" else "](../AGENTS.md)")
+        if src == "CLAUDE.md" and dests["AGENTS.md"] == "sdd/AGENTS.md": text = text.replace("`AGENTS.md`", "`sdd/AGENTS.md`")
+        if release and src == "sdd-gate.yml":   # the kit's own tests ran in its repository before the release was signed
+            text = re.sub(r"      - name: Tool tests[^\n]*\n        run: [^\n]*\n", "", text)
+        if release and src != "sdd-gate.yml":
+            text = installed_text(text)
+            if src == "sdd.toml": text = set_keys(text, {"kit": {k: release[k] for k in ("package", "version", "sha256", "signer")}})
+        if rel.startswith(".github/workflows/"): text = stamped(text, release)
+        if src == "sdd.toml": toml = (rel, text); continue
+        plan.append((rel, text, None))
+    for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
+        if d and not (target / d).exists() and not any(r == f"{d}/.gitkeep" for r, _, _ in plan):
+            plan.append((f"{d}/.gitkeep", "", None))
+    if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
+        put("sdd/kit.py", src=HERE / INSTALLER)
+        put(".github/workflows/kit-update.yml", stamped(render((TEMPLATES / "kit-update.yml").read_text(encoding="utf-8"), ph), release))
+        put(".github/workflows/review-evidence.yml", stamped(render((TEMPLATES / "review-evidence-installed.yml").read_text(encoding="utf-8"), ph), release))
+    else:
+        for t in TOOLS:
+            if t.startswith("test_") and not (HERE / t).is_file(): continue   # a release ships no tests (kit_release.py)
+            if os.path.lexists(target / "sdd/tools" / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
+            plan.append((f"sdd/tools/{t}", None, HERE / t))
+        if not os.path.lexists(target / "sdd/tools/templates"):
+            for dirpath, dirnames, filenames in os.walk(TEMPLATES):
+                dirnames[:] = sorted(x for x in dirnames if x != "__pycache__")
+                for f in sorted(filenames):
+                    p = Path(dirpath, f)
+                    plan.append(("sdd/tools/templates/" + p.relative_to(TEMPLATES).as_posix(), None, p))
+    for w in WORKFLOWS:
+        if release and w == "review-evidence.yml": continue
+        src = KIT_ROOT / ".github/workflows" / w
+        if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
+        text = src.read_text(encoding="utf-8")
+        if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
+            own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
+            text = text.replace(own, v["branch"])
+        put(f".github/workflows/{w}", stamped(text, release))
+    if toml: plan.append((toml[0], toml[1], None))   # REC-AUDIT-005 tools-ci-2#4: sdd/sdd.toml, the marker adopt refuses on, last
+    # the report, before any write
+    record = install_contract.RECORD
+    for rel, _, _ in plan:
+        report.add(rel, "create")
+        for code, detail in install_contract.path_refusals(target, rel): report.refuse(code, detail)
+    report.add(record, "change" if os.path.lexists(target / record) else "create", "the setup record, git-ignored")
+    for code, detail in install_contract.path_refusals(target, record): report.refuse(code, detail)
+    for d, alt in aside.items(): report.add(d, "leave", f"yours is kept; the kit's version is {alt}")
+    for s in skipped: report.add(s, "leave", "yours is kept; the kit's version is not written")
+    if not targets: report.refuse("no-status-block")
+    if report.refusals: raise SystemExit(report.render())
+    out(report.render())
+    dirs = install_contract.new_dirs(target, [record] + [rel for rel, _, _ in plan])
+    written = []
     try:
-        for src, dst in LAYOUT.items():
-            if dests[src] is None: continue
-            rel = render(dests[src], ph)
-            tph = {**ph, **{k: json.dumps(ph[k], ensure_ascii=False)[1:-1] for k in ("@@TITLE@@", "@@OWNER@@")}} if src == "sdd.toml" else ph
-            text = render((TEMPLATES / src).read_text(encoding="utf-8"), tph)   # sdd.toml: names escaped as TOML strings
-            if rel == "sdd/README.md":   # relocated README: links are relative to sdd/
-                text = text.replace("](sdd/", "](").replace("](AGENTS.md)", "](AGENTS.md)" if dests["AGENTS.md"] == "sdd/AGENTS.md" else "](../AGENTS.md)")
-            if src == "CLAUDE.md" and dests["AGENTS.md"] == "sdd/AGENTS.md": text = text.replace("`AGENTS.md`", "`sdd/AGENTS.md`")
-            if release and src == "sdd-gate.yml":   # the kit's own tests ran in its repository before the release was signed
-                text = re.sub(r"      - name: Tool tests[^\n]*\n        run: [^\n]*\n", "", text)
-            if release and src != "sdd-gate.yml":
-                text = installed_text(text)
-                if src == "sdd.toml": text = set_keys(text, {"kit": {k: release[k] for k in ("package", "version", "sha256", "signer")}})
-            if rel.startswith(".github/workflows/"): text = stamped(text, release)
-            if src == "sdd.toml": toml = (rel, text); continue
-            out_p = target / rel
-            out_p.parent.mkdir(parents=True, exist_ok=True)
-            written.append(rel); out_p.write_text(text, encoding="utf-8")
-        for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
-            if d and not (target / d).exists():
-                written.append(f"{d}/.gitkeep"); (target / d).mkdir(parents=True); (target / d / ".gitkeep").write_text("", encoding="utf-8")
-        wf = target / ".github/workflows"
-        def put(src, rel, text=None):   # a kit file, never over an existing one
-            if os.path.lexists(target / rel): skipped.append(rel); return
-            (target / rel).parent.mkdir(parents=True, exist_ok=True)
-            if text is None and rel.startswith(".github/workflows/"): text = src.read_text(encoding="utf-8")
+        target.mkdir(parents=True, exist_ok=True)
+        install_contract.write_record(target, report, dirs, now=now)   # the tree before setup, before the first write
+        for rel, text, src in plan:   # a path is listed before its write, so a run that stops names every path it may have written
+            p = target / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
             written.append(rel)
-            if text is None: shutil.copy2(src, target / rel)
-            else: (target / rel).write_text(stamped(text, release) if rel.startswith(".github/workflows/") else text, encoding="utf-8")
-        if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
-            put(HERE / INSTALLER, "sdd/kit.py")
-            put(None, ".github/workflows/kit-update.yml", render((TEMPLATES / "kit-update.yml").read_text(encoding="utf-8"), ph))
-            put(None, ".github/workflows/review-evidence.yml", render((TEMPLATES / "review-evidence-installed.yml").read_text(encoding="utf-8"), ph))
-        else:
-            tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
-            for t in TOOLS:
-                if t.startswith("test_") and not (HERE / t).is_file(): continue   # a release ships no tests (kit_release.py)
-                if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
-                written.append(f"sdd/tools/{t}"); shutil.copy2(HERE / t, tools / t)
-            if not (tools / "templates").exists():
-                written.append("sdd/tools/templates/"); shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__"))
-        for w in WORKFLOWS:
-            if release and w == "review-evidence.yml": continue
-            src = KIT_ROOT / ".github/workflows" / w
-            if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
-            if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
-                own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
-                put(None, f".github/workflows/{w}", src.read_text(encoding="utf-8").replace(own, v["branch"])); continue
-            put(src, f".github/workflows/{w}")
-        if toml:
-            (target / toml[0]).parent.mkdir(parents=True, exist_ok=True)
-            written.append(toml[0]); (target / toml[0]).write_text(toml[1], encoding="utf-8")
+            if src is not None: shutil.copy2(src, p)
+            else: p.write_text(text, encoding="utf-8")
     except BaseException as e:
-        how = (f"remove everything in {target} but .git, then run init again" if mode == "init"
-               else "delete exactly these paths, then run adopt again")
         raise SystemExit(f"{mode} stopped before it finished ({type(e).__name__}: {e}); written so far, the last possibly cut short:\n  "
-                         + "\n  ".join(written or ["nothing"]) + f"\nto recover: {how}") from e
+                         + "\n  ".join(written or ["nothing"]) + f"\nto recover: {undo_command(target)}, then run {mode} again") from e
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
     r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
                        env={**os.environ, "SDD_ROOT": str(target)})
+    install_contract.write_record(target, report, dirs, install_contract.digests_of(target, written), now=now)
     if r.returncode != 0:
         raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}\nevery other file is written; fix the cause, then the only"
                          f" remaining step is: SDD_ROOT={shlex.quote(str(target))} python3 {shlex.quote(str(HERE / 'sdd_docs.py'))} --write")
@@ -564,7 +596,7 @@ def add_value_flags(ap):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] not in ("init", "adopt", "configure", "verify", "-h", "--help"): argv.insert(0, "init")
+    if argv and argv[0] not in ("init", "adopt", "configure", "verify", "undo", "-h", "--help"): argv.insert(0, "init")
     ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_init.py",
                                  description="Set up the SDD kit, ask for the project values and verify them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -574,8 +606,14 @@ def main(argv=None):
     p.add_argument("target", nargs="?"); add_value_flags(p)
     p = sub.add_parser("verify", help="check the project values")
     p.add_argument("target", nargs="?"); p.add_argument("--github", metavar="OWNER/REPO", help="also check the logins on GitHub (gh api)")
+    p = sub.add_parser("undo", help="remove what init or adopt wrote and check the tree before setup")
+    p.add_argument("target"); p.add_argument("--force", action="store_true", help="remove the written files also when one changed since setup")
     a = ap.parse_args(argv)
     if a.cmd == "verify": return 1 if verify(a.target, a.github) else 0
+    if a.cmd == "undo":
+        try: install_contract.undo(Path(a.target).resolve(), a.force)
+        except install_contract.Undone as e: print(e, file=sys.stderr); return 1
+        return 0
     interactive = sys.stdin.isatty() and not a.no_input
     values = {n: getattr(a, n) for n in FLAGS if getattr(a, n, None) is not None}
     if a.cmd == "configure":

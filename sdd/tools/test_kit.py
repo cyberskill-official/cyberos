@@ -25,6 +25,8 @@ from test_kit_off import *  # noqa: E402,F401,F403
 from test_sdd_config import *  # noqa: E402,F401,F403
 # The same for test_notes.py (T-NOTE01-02): the gate names its test files one by one, and that list is under .github/.
 from test_notes import Notes  # noqa: E402,F401
+# The same for test_install_contract.py (T-INST01-01).
+from test_install_contract import Contract  # noqa: E402,F401
 try:
     import tomllib
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
@@ -288,9 +290,10 @@ class Kit(unittest.TestCase):
             sdd_init.adopt(legacy, values, out=QUIET)
         msg = str(e.exception)
         self.assertFalse((legacy / "sdd/sdd.toml").exists())   # the marker adopt refuses on is written last
-        self.assertIn("OSError: disk full", msg); self.assertIn("\n  AGENTS.md\n", msg); self.assertIn("\n  sdd/tools/status.py\nto recover: delete exactly these paths, then run adopt again", msg)
-        for p in msg.split("\n  ")[1:]:   # the recovery it names works
-            p = legacy / p.split("\n")[0]; shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+        self.assertIn("OSError: disk full", msg); self.assertIn("\n  AGENTS.md\n", msg)
+        self.assertIn(f"\n  sdd/tools/status.py\nto recover: {sdd_init.undo_command(legacy.resolve())}, then run adopt again", msg)
+        code, out = tool("sdd_init.py", None, "undo", str(legacy))   # the recovery it names works (T-INST01-01: the undo)
+        self.assertEqual(code, 0, out); self.assertEqual(sorted(p.name for p in legacy.iterdir()), [])
         _, _, aside, _ = sdd_init.adopt(legacy, values, out=QUIET)
         self.assertEqual(aside, {}); self.assertEqual(sdd_init.verify(legacy, out=QUIET), 0)
 

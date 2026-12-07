@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""The install contract of a module's repository part (T-INST01-01; spec REQ-INST-01 to -03, plan section 28,
+AC-INST-01).
+
+Every setup that writes into a repository follows it: `sdd_init.py init` and `adopt`, and `kit.py install`.
+
+1. It detects the case: greenfield (nothing but .git and the git-ignored .sdd/), brownfield (other files, but no
+   sdd/sdd.toml) or bluefield (an sdd/sdd.toml from an earlier setup).
+2. Before it writes anything, it shows the setup report: the case, the tree hash before setup, every path it will
+   write with its action (create, change or leave), every refusal it found and the undo command.
+3. A run that finds a refusal writes nothing. A run without one writes exactly the listed paths.
+4. The undo (`sdd_init.py undo`) returns the repository to the tree taken before setup.
+
+The tree is what git shows of the work tree: the tracked files and the untracked files that are not ignored, or every
+file when the directory is not a git work tree. The .git directory and the git-ignored .sdd/ directory (the installed
+kit and the setup record) are never part of it. The tree hash is the SHA-256 of the sorted lines
+"<path> <kind> <sha256>", one for each file (kind: file, exec, link or missing).
+
+kit.py is committed into a project as one standard-library file, so it cannot import this module there. It renders its
+report in this form with its own copy of ACTIONS and of the report lines; test_install_contract.py checks that both
+agree.
+
+Standard library only, Python 3.10+.
+"""
+import datetime, hashlib, json, os, subprocess
+from pathlib import Path
+
+CASES = ("greenfield", "brownfield", "bluefield")
+ACTIONS = ("create", "change", "leave")
+RECORD = ".sdd/setup.json"          # the setup record: the tree before setup and what setup wrote (git-ignored)
+OUTSIDE_TREE = (".git", ".sdd")     # top-level names that are never part of the tree
+# Refusal codes, declared once: each refusal of a setup or an undo names one of them.
+REFUSALS = {
+    "not-a-directory": "the target exists and is not a directory",
+    "not-empty": "init needs a new or empty directory (it may hold only .git); use adopt for an existing repository",
+    "set-up-already": "the repository has sdd/sdd.toml; use `sdd_init.py configure` and `verify`",
+    "no-status-block": "README.md, AGENTS.md and their sdd/ alternatives all exist, so the status block has no place",
+    "path-blocked": "a part of the path exists and is not a directory",
+    "path-through-link": "a part of the path is a symbolic link, so the write could leave the repository",
+    "no-record": "no setup record (.sdd/setup.json); nothing to undo",
+    "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
+    "tree-differs": "the tree after the undo does not match the tree before setup",
+    "kit-dir-unsafe": ".sdd is a symbolic link or not a directory",
+}
+
+
+def detect_case(root):
+    """greenfield, brownfield or bluefield for the directory root (which may not exist yet)."""
+    root = Path(root)
+    if os.path.lexists(root / "sdd/sdd.toml"): return "bluefield"
+    if not root.is_dir() or all(p.name in OUTSIDE_TREE for p in root.iterdir()): return "greenfield"
+    return "brownfield"
+
+
+def _git_files(root):
+    r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if r.returncode != 0 or Path(r.stdout.strip()).resolve() != Path(root).resolve(): return None
+    r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-c", "-o", "--exclude-standard"], capture_output=True)
+    if r.returncode != 0: return None
+    return {p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p}
+
+
+def tree_files(root):
+    """The sorted paths of the tree (see the module text)."""
+    root = Path(root)
+    if not root.is_dir(): return []
+    files = _git_files(root)
+    if files is None:
+        files = set()
+        for dirpath, dirnames, filenames in os.walk(root):
+            if Path(dirpath) == root: dirnames[:] = [d for d in dirnames if d not in OUTSIDE_TREE]
+            for name in filenames + [d for d in dirnames if Path(dirpath, d).is_symlink()]:
+                files.add(Path(dirpath, name).relative_to(root).as_posix())
+    return sorted(p for p in files if p.split("/", 1)[0] not in OUTSIDE_TREE)
+
+
+def file_entry(root, rel):
+    """(kind, sha256) of one path of the tree."""
+    p = Path(root) / rel
+    if p.is_symlink(): return "link", hashlib.sha256(os.readlink(p).encode("utf-8", "surrogateescape")).hexdigest()
+    if not p.is_file(): return "missing", ""
+    kind = "exec" if os.access(p, os.X_OK) else "file"
+    return kind, hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def tree_hash(root):
+    lines = [f"{rel} {' '.join(file_entry(root, rel))}".rstrip() for rel in tree_files(root)]
+    return "sha256:" + hashlib.sha256(("\n".join(lines) + "\n").encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def path_refusals(root, rel):
+    """[(code, detail)] that stop a write to root/rel: a part of the path that is a file, or a symbolic link."""
+    root = Path(root)
+    p = root
+    parts = Path(rel).parts
+    for i, part in enumerate(parts):
+        p = p / part
+        last = i == len(parts) - 1
+        if p.is_symlink(): return [("path-through-link", rel)] if not last else []
+        if not last and p.exists() and not p.is_dir(): return [("path-blocked", rel)]
+    return []
+
+
+class Report:
+    """The setup report. entries: [(path, action, note)], in the order of the writes."""
+
+    def __init__(self, tool, root, case, tree=None, undo=""):
+        assert case in CASES, case
+        self.tool, self.root, self.case, self.tree, self.undo = tool, Path(root), case, tree, undo
+        self.entries, self.refusals = [], []
+
+    def add(self, path, action, note=""):
+        assert action in ACTIONS, action
+        self.entries.append((path, action, note))
+
+    def refuse(self, code, detail=""):
+        assert code in REFUSALS, code
+        self.refusals.append((code, detail))
+
+    def writes(self):
+        """The paths this setup writes, in order."""
+        return [p for p, a, _ in self.entries if a != "leave"]
+
+    def render(self):
+        return render(self.tool, self.root, self.case, self.tree, self.entries, self.refusals, self.undo)
+
+
+def render(tool, root, case, tree, entries, refusals, undo):
+    """The report's lines. kit.py renders the same lines (test_install_contract.py checks it)."""
+    out = [f"setup report: {tool} in {root} (case: {case})"]
+    out.append(f"tree before setup: {tree}" if tree else "tree before setup: not changed by this setup")
+    if refusals:
+        out.append("paths: none, because a refusal stops this setup before it writes")
+    else:
+        out.append("paths:")
+        out += [f"  {action:<6}  {path}" + (f" ({note})" if note else "") for path, action, note in entries]
+    out.append("refusals: none" if not refusals else "refusals:")
+    out += [f"  [setup:{code}] {REFUSALS[code]}" + (f": {detail}" if detail else "") for code, detail in refusals]
+    out.append("nothing is written" if refusals else f"undo: {undo}")
+    return "\n".join(out)
+
+
+# --- the setup record and the undo -------------------------------------------------------------------------------
+def new_dirs(root, paths):
+    """The directories that writing `paths` creates, parents first."""
+    root, out = Path(root), []
+    for rel in paths:
+        p = root
+        for part in Path(rel).parts[:-1]:
+            p = p / part
+            r = p.relative_to(root).as_posix()
+            if not os.path.lexists(p) and r not in out: out.append(r)
+    return out
+
+
+def write_record(root, report, dirs, digests=None, now=None):
+    """Write the setup record. Before the writes it holds the tree and the planned paths (so an interrupted run can be
+    undone); after them, also each written file's SHA-256."""
+    root = Path(root)
+    rec = {"tool": report.tool, "case": report.case, "tree": report.tree, "paths": report.writes(), "dirs": dirs,
+           "digests": digests or {}, "at": (now or datetime.datetime.now().astimezone()).strftime("%Y-%m-%d %H:%M %z")}
+    (root / ".sdd").mkdir(exist_ok=True)
+    tmp = root / (RECORD + ".tmp")
+    tmp.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, root / RECORD)
+    return rec
+
+
+def digests_of(root, paths):
+    return {p: file_entry(root, p)[1] for p in paths if p != RECORD}
+
+
+class Undone(Exception):
+    def __init__(self, code, detail=""):
+        assert code in REFUSALS, code
+        self.code = code
+        super().__init__(f"[setup:{code}] {REFUSALS[code]}" + (f": {detail}" if detail else ""))
+
+
+def undo(root, force=False, out=print):
+    """Remove what the recorded setup wrote and check that the tree matches the tree before setup. Returns the tree hash.
+    Refuses (Undone) with nothing removed when there is no record, or when a written file changed and force is off."""
+    root = Path(root)
+    try: rec = json.loads((root / RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e: raise Undone("no-record", str(root / RECORD) + (f" ({e})" if not isinstance(e, FileNotFoundError) else "")) from None
+    paths = [p for p in rec.get("paths", []) if p != RECORD]
+    for p in paths:
+        if Path(p).is_absolute() or ".." in Path(p).parts or path_refusals(root, p):
+            raise Undone("path-through-link", p)
+    changed = [p for p in paths if os.path.lexists(root / p) and rec.get("digests", {}).get(p) not in (None, file_entry(root, p)[1])]
+    if changed and not force: raise Undone("changed-since-setup", ", ".join(changed))
+    out(f"undo of {rec.get('tool')} (case: {rec.get('case')}, at {rec.get('at')}):")
+    for p in paths:
+        if os.path.lexists(root / p):
+            out(f"  remove  {p}"); (root / p).unlink()
+    (root / RECORD).unlink()
+    for d in reversed(rec.get("dirs", [])):   # a directory setup made, once it is empty again
+        q = root / d
+        if q.is_dir() and not q.is_symlink() and not any(q.iterdir()):
+            out(f"  remove  {d}/"); q.rmdir()
+    if rec.get("tree") is None: return None
+    now = tree_hash(root)
+    if now != rec["tree"]: raise Undone("tree-differs", f"before setup {rec['tree']}, now {now}")
+    out(f"tree restored: {now}")
+    return now
