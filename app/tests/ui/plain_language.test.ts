@@ -257,6 +257,8 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       not_answerable_changer: [GOD_CODES.not_answerable_changer.sentence, GOD_CODES.not_answerable_changer.clears],
       not_token_revoker: [GOD_CODES.not_token_revoker.sentence, GOD_CODES.not_token_revoker.clears],
       direction_expiry_too_far: [GOD_CODES.direction_expiry_too_far.sentence, GOD_CODES.direction_expiry_too_far.clears],
+      // revision v0.27 (T-CH01-01): S's session-only acts, never set aside
+      session_only: ["This act is done only in the organization owner's signed-in browser session, also not by an override act.", GOD_CODES.session_only.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

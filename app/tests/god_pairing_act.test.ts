@@ -38,7 +38,7 @@ beforeAll(async () => {
   db = await open(); await seed(db);
   const person = await teamFixtures(() => db).person("Answering Person");
   nightly = (await rpc("register_service_identity", ["Nightly Job", person, true, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
-  await rpc("grant_god", [nightly, "Standing statement: the nightly job may pair its workstation.", U.stephen, rid()]);
+  await rpc("grant_god", [nightly, "Standing statement: the nightly job may pair its workstation.", U.stephen, rid(), "session"]);
 }, 120_000);
 
 describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {

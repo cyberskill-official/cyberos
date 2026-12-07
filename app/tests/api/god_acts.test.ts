@@ -178,7 +178,8 @@ describe("an agent's acts through the routes (AC-GOD-04)", () => {
     expect(p).toMatchObject({ status: 201, body: { status: "proposed", approver_id: U.demo } });
     // the agent reads its act but does not approve it
     expect((await view(p.body.act_id, bearer(directed.credential))).body).toMatchObject({ state: "proposed", can_approve: false });
-    expect(await approve(p.body.act_id, p.body.statement_sha256, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "statement_not_approved" } });
+    // an approval is never given with a credential: the reader refuses it before the function runs (REQ-CH-06; T-CH01-01)
+    expect(await approve(p.body.act_id, p.body.statement_sha256, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "channel:approval_needs_session" } });
     as(U.demo);
     expect((await view(p.body.act_id)).body).toMatchObject({ holder_kind: "service", directed: true, session_id: "route-session", can_approve: true });
     const a = await approve(p.body.act_id, p.body.statement_sha256);
@@ -216,7 +217,8 @@ describe("an agent's acts through the routes (AC-GOD-04)", () => {
   it("direction tokens: 403 for an agent's credential, 404 for no such identity and for a person neither answering for it nor S, 422 for an unattended one or a past expiry", async () => {
     // the reasons are god: codes never set aside (revision v0.26.7, DEC-399): direction_not_admitted in place of core:not_admitted
     as(null);
-    expect(await makeToken({ identityId: directed.id, sessionId: "s" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "direction_not_admitted" } });
+    // a token is made only in a signed-in session: the reader refuses any credential first (REQ-CH-06; T-CH01-01)
+    expect(await makeToken({ identityId: directed.id, sessionId: "s" }, bearer(directed.credential))).toMatchObject({ status: 403, body: { reason: "channel:approval_needs_session" } });
     // an admitted person who neither answers for the identity nor is S gets the unknown identity's answer, nothing disclosed (DEC-370)
     as(U.outsider);
     const notMaker = await makeToken({ identityId: directed.id, sessionId: "s" });

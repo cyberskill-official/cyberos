@@ -74,9 +74,9 @@ beforeAll(async () => {
   directed = await register("Directed Agent", false);
   unattended = await register("Nightly Job", true);
   other = await register("Other Agent", false);
-  await rpc("grant_god", [directed, standing.directed, U.stephen, rid()]);
-  await rpc("grant_god", [other, standing.directed, U.stephen, rid()]);
-  await rpc("grant_god", [unattended, standing.unattended, U.stephen, rid()]);
+  await rpc("grant_god", [directed, standing.directed, U.stephen, rid(), "session"]);
+  await rpc("grant_god", [other, standing.directed, U.stephen, rid(), "session"]);
+  await rpc("grant_god", [unattended, standing.unattended, U.stephen, rid(), "session"]);
   grantSeq = await head();   // the unattended identity's grant entry is the last one
 }, 120_000);
 

@@ -75,9 +75,9 @@ describe("AC-GOD-01: S grants GOD to a person and to a service identity, each on
     expect((await rpc("grant_god", [p, U.stephen, randomUUID()])).status).toBe("granted");
     // without the statement, by either form, the grant to the identity is refused naming the rule, and nothing is written
     await expect(rpc("grant_god", [id, U.stephen, randomUUID()])).rejects.toThrow(/\[god:standing_statement_missing\]/);
-    await expect(rpc("grant_god", [id, "   ", U.stephen, randomUUID()])).rejects.toThrow(/\[god:standing_statement_missing\]/);
+    await expect(rpc("grant_god", [id, "   ", U.stephen, randomUUID(), "session"])).rejects.toThrow(/\[god:standing_statement_missing\]/);
     expect(GOD_CODES.standing_statement_missing.sentence).toMatch(/^A grant of GOD to an agent or service identity needs the standing statement/);
-    const g = await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()]);
+    const g = await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID(), "session"]);
     expect(g).toMatchObject({ status: "granted", standing_statement_sha256: sha(STATEMENT) });
     const e = await entries();
     expect(e.map((x) => [x.entry_kind, x.operation, x.holder_id, x.holder_kind, x.granter_id, x.approver_id])).toEqual([
@@ -89,7 +89,7 @@ describe("AC-GOD-01: S grants GOD to a person and to a service identity, each on
     expect((await q(`select standing_statement, standing_statement_sha256 from god_holders where user_id = $1 and effective_to is null`, [id]))[0])
       .toEqual({ standing_statement: STATEMENT, standing_statement_sha256: sha(STATEMENT) });
     // the statement is for an identity: a person's grant with one is refused
-    await expect(rpc("grant_god", [await person(), STATEMENT, U.stephen, randomUUID()])).rejects.toThrow(/goes with a grant to an agent or service identity/);
+    await expect(rpc("grant_god", [await person(), STATEMENT, U.stephen, randomUUID(), "session"])).rejects.toThrow(/goes with a grant to an agent or service identity/);
     // the role list names both and marks the identity as an agent
     const v = await rpc("org_admin_view", [U.stephen]);
     expect(v.users.find((u: { user_id: string }) => u.user_id === p)).toMatchObject({ is_god: true });
@@ -107,7 +107,7 @@ describe("AC-GOD-01: S grants GOD to a person and to a service identity, each on
     await entries();
     await expect(rpc("grant_god", [await person(), holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
     const { id } = await register();
-    await expect(rpc("grant_god", [id, STATEMENT, holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
+    await expect(rpc("grant_god", [id, STATEMENT, holder, randomUUID(), "session"])).rejects.toThrow(NOT_OWNER);
     await expect(rpc("revoke_god", [other, holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
     await expect(rpc("revoke_god", [U.stephen, holder, randomUUID()])).rejects.toThrow(NOT_OWNER);
     expect(await entries()).toEqual([]);
@@ -126,7 +126,7 @@ describe("AC-GOD-01: S grants GOD to a person and to a service identity, each on
 describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", () => {
   it("rotation ends the old credential at once; for a holder it is a `credential` entry and the holding stays", async () => {
     const { id, credential } = await register({ name: "rotating agent" });
-    await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()]); await entries();
+    await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID(), "session"]); await entries();
     expect(await resolve(credential)).toEqual({ identity: id, usable: true });
     const next = newCredential();
     const r = await rpc("rotate_service_credential", [id, later(60), credentialDigest(next), U.stephen, randomUUID()]);
@@ -148,14 +148,14 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [short.id]);
     expect(await resolve(short.credential)).toEqual({ identity: short.id, usable: false });
     const { id, credential } = await register({ name: "retiring agent" });
-    await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()]); await entries();
+    await rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID(), "session"]); await entries();
     expect(await rpc("retire_service_identity", [id, U.stephen, randomUUID()])).toEqual({ status: "retired", identity_id: id, god_revoked: true });
     expect(await resolve(credential)).toEqual({ identity: id, usable: false });
     expect(await rpc("is_current_god", [id])).toBe(false);
     expect((await entries()).map((x) => [x.entry_kind, x.operation, x.holder_id, x.granter_id, x.approver_id]))
       .toEqual([["revocation", "retire_service_identity", id, U.stephen, U.stephen]]);
     await expect(rpc("rotate_service_credential", [id, later(), credentialDigest(newCredential()), U.stephen, randomUUID()])).rejects.toThrow(/retired/);
-    await expect(rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID()])).rejects.toThrow(/retired/);
+    await expect(rpc("grant_god", [id, STATEMENT, U.stephen, randomUUID(), "session"])).rejects.toThrow(/retired/);
     expect((await rpc("retire_service_identity", [id, U.stephen, randomUUID()])).status).toBe("unchanged");
     // an unknown digest answers nothing
     expect(await resolve(newCredential())).toBeUndefined();
@@ -211,7 +211,7 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     await expect(rpc("retire_service_identity", [id, U.demo, randomUUID()])).rejects.toThrow(new RegExp(`\\[core:not_owner\\] ${GOD_CORE_CODES.not_owner.replace(".", "\\.")}`));
     // retiring one that holds GOD changes a holding: god:not_owner, and the identity stays registered and holding
     const holding = (await register({ name: "holding agent" })).id;
-    await rpc("grant_god", [holding, STATEMENT, U.stephen, randomUUID()]);
+    await rpc("grant_god", [holding, STATEMENT, U.stephen, randomUUID(), "session"]);
     await expect(rpc("retire_service_identity", [holding, U.demo, randomUUID()]))
       .rejects.toThrow(/\[god:not_owner\] Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act\./);
     expect(await rpc("is_current_god", [holding])).toBe(true);

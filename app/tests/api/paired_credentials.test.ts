@@ -1,0 +1,181 @@
+// T-CH01-01 deciding evidence (plan §6 rows CH-01, the approval-route part, and 90; spec §27 REQ-CH-03, REQ-CH-06; ADR-017 points
+// 1, 2 and 4): a paired credential made in two steps signs its person in on the application's routes; pairing the same device
+// again revokes the earlier credential; a revoked one, one past its expiry, one of a person no longer admitted and a remote MCP one
+// while S's switch is off are refused 401 `channel:credential_invalid` at their next request; every approval route refuses any
+// bearer 403 `channel:approval_needs_session`, and every approval function refuses every channel but session, at the function too,
+// grant_god, revoke_god, correct_god_entry and set_answerable_person with `god:session_only`; a paired credential is never a GOD
+// holding. Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { U } from "../db";
+import { APPROVAL_FUNCTIONS, CHANNEL_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
+import { isApprovalRoute, MODULES } from "@/domain/modules";
+import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
+vi.mock("@/db/server", () => serverMock());
+import { GET as turn } from "@/app/api/v1/me/turn/route";
+
+const APP = join(__dirname, "../..");
+const sha = (s: string) => secretDigest(s);
+const challengeOf = (verifier: string) => createHash("sha256").update(verifier, "utf8").digest("base64url");
+const q = <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => state.db!.query<T>(sql, p).then((r) => r.rows);
+
+/** Pairs a device for a person in the two steps of ADR-017 point 2, as the routes of T-CH01-02 will: the approval in the person's
+ *  session, then the redemption with the PKCE verifier. Returns the credential, shown once. */
+async function pair(person: string, device = "laptop", source: "cli" | "remote_mcp" = "cli") {
+  const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();
+  await q(`select approve_pairing($1, 'cyberos cli', $2, $3, $4, 'http://127.0.0.1:5000/callback', $5, $6)`,
+    [sha(code), device, source, challengeOf(verifier), person, randomUUID()]);
+  const [r] = await q<{ r: { status: string; credential_id: string } }>(
+    `select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3) as r`, [sha(code), verifier, sha(credential)]);
+  expect(r.r.status).toBe("paired");
+  return { credential, id: r.r.credential_id, code, verifier };
+}
+const withBearer = (credential: string, url = "http://test.local/api/v1/me/turn", method = "GET") =>
+  new Request(url, { method, headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" }, body: method === "GET" ? undefined : "{}" });
+async function asBearer(credential: string, call: () => Promise<Response>) {
+  as(null);
+  try { return await res(call()); } finally { as(U.stephen); }
+}
+
+beforeAll(async () => { await boot(); });
+
+describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-017 points 1 and 2)", () => {
+  it("a paired credential reads as its person on the application's routes; its use is recorded", async () => {
+    const { credential, id } = await pair(U.demo);
+    const r = await asBearer(credential, () => turn(withBearer(credential)));
+    expect(r.status).toBe(200);
+    expect(typeof r.body.count).toBe("number");
+    const [row] = await q<{ last_used_at: string | null; hash: string }>(`select last_used_at, hash from paired_credentials where id = $1`, [id]);
+    expect(row.last_used_at).not.toBeNull();
+    expect(row.hash).toBe(sha(credential));
+  });
+  it("an unknown credential, and a value of another shape after the prefix, are refused 401 channel:credential_invalid", async () => {
+    for (const c of [newPairedCredential(), "cyos_pat_short"]) {
+      const r = await asBearer(c, () => turn(withBearer(c)));
+      expect([r.status, r.body.reason], c).toEqual([401, "channel:credential_invalid"]);
+      expect(r.body.message).toBe(`[channel:credential_invalid] ${CHANNEL_CODES.credential_invalid.sentence}`);
+    }
+  });
+  it("pairing the same device again revokes the earlier credential in the same transaction; another device keeps its own", async () => {
+    const first = await pair(U.demo, "desk");
+    const other = await pair(U.demo, "phone");
+    const second = await pair(U.demo, "desk");
+    expect((await asBearer(first.credential, () => turn(withBearer(first.credential)))).status).toBe(401);
+    expect((await asBearer(second.credential, () => turn(withBearer(second.credential)))).status).toBe(200);
+    expect((await asBearer(other.credential, () => turn(withBearer(other.credential)))).status).toBe(200);
+    const [r] = await q<{ revoked_by: string }>(`select revoked_by from paired_credentials where id = $1`, [first.id]);
+    expect(r.revoked_by).toBe(U.demo);
+  });
+  it("a revoked credential is refused at its next request; the person or S revokes it, anyone else is answered not found", async () => {
+    const { credential, id } = await pair(U.demo, "tablet");
+    await expect(q(`select revoke_paired_credential($1, $2, $3)`, [id, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(200);
+    const [r] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [id, U.stephen, randomUUID()]);
+    expect(r.r.status).toBe("revoked");
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
+    const [again] = await q<{ r: { status: string } }>(`select revoke_paired_credential($1, $2, $3) as r`, [id, U.demo, randomUUID()]);
+    expect(again.r.status).toBe("unchanged");
+  });
+  it("a credential past its expiry is refused at its next request; none lasts more than 90 days", async () => {
+    const { credential, id } = await pair(U.demo, "old");
+    await q(`update paired_credentials set created_at = now() - interval '91 days', expires_at = now() - interval '1 day' where id = $1`, [id]);
+    expect(await q(`select paired_credential_state(revoked_at, expires_at) as s from paired_credentials where id = $1`, [id])).toEqual([{ s: "expired" }]);
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
+    await expect(q(`update paired_credentials set expires_at = created_at + interval '91 days' where id = $1`, [id])).rejects.toThrow(/paired_credentials_life/);
+  });
+  it("a credential of a person no longer admitted is refused", async () => {
+    const { credential } = await pair(U.outsider, "any");
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(200);
+    const [before] = await q<{ admitted_at: string; admitted_by: string | null }>(`select admitted_at, admitted_by from users where id = $1`, [U.outsider]);
+    await q(`update users set admitted_at = null, admitted_by = null where id = $1`, [U.outsider]);
+    try { expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401); }
+    finally { await q(`update users set admitted_at = $2, admitted_by = $3 where id = $1`, [U.outsider, before.admitted_at, before.admitted_by]); }
+  });
+  it("a remote MCP credential is valid only while S's remote MCP switch is on (ADR-017 point 2)", async () => {
+    const { credential } = await pair(U.demo, "mcp client", "remote_mcp");
+    expect(await q(`select is_valid_credential($1) as v`, [sha(credential)])).toEqual([{ v: false }]);
+    await q(`insert into installation_settings (id, remote_mcp_on) values (1, true) on conflict (id) do update set remote_mcp_on = true`);
+    try { expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(200); }
+    finally { await q(`update installation_settings set remote_mcp_on = false where id = 1`); }
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(401);
+  });
+  it("a code is used once: a second redemption, a wrong verifier, another client or another redirect address is refused, the code used up", async () => {
+    const code = newPairingCode(), verifier = randomBytes(32).toString("base64url");
+    const approve = (c: string) => q(`select approve_pairing($1, 'cyberos cli', 'box', 'cli', $2, 'http://127.0.0.1:5000/callback', $3, $4)`,
+      [sha(c), challengeOf(verifier), U.demo, randomUUID()]);
+    const redeem = (c: string, v: string, client = "cyberos cli", uri = "http://127.0.0.1:5000/callback") =>
+      q<{ r: { status: string; reason?: string } }>(`select redeem_pairing_code($1, $2, $3, $4, $5) as r`, [sha(c), v, client, uri, sha(newPairedCredential())]).then((x) => x[0].r);
+    await approve(code);
+    expect(await redeem(code, randomBytes(32).toString("base64url"))).toEqual({ status: "refused", reason: "channel:credential_invalid" });
+    expect((await redeem(code, verifier)).status).toBe("refused");   // the wrong verifier used the code up
+    for (const [client, uri] of [["other client", "http://127.0.0.1:5000/callback"], ["cyberos cli", "http://127.0.0.1:5001/callback"]]) {
+      const c = newPairingCode(); await approve(c);
+      expect((await redeem(c, verifier, client, uri)).status, `${client} ${uri}`).toBe("refused");
+    }
+    const late = newPairingCode(); await approve(late);
+    await q(`update pairing_authorizations set created_at = now() - interval '11 minutes', expires_at = now() - interval '1 minute' where code_sha256 = $1`, [sha(late)]);
+    expect((await redeem(late, verifier)).status).toBe("refused");
+  });
+});
+
+describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 4)", () => {
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
+  const routes = walk(join(APP, "src/app/api")).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) => {
+    const segs = relative(join(APP, "src/app"), file).split(sep).slice(0, -1);
+    const params: Record<string, string> = {};
+    const path = "/" + segs.map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; }).join("/");
+    return { file, path, params };
+  }).filter((r) => isApprovalRoute(r.path));
+
+  it("the declaration marks each approval route of REQ-CH-06 that exists, and each mark names a route file", () => {
+    const marked = MODULES.flatMap((m) => m.approvals ?? []);
+    expect(marked.length).toBe(12);
+    expect(routes.length).toBe(marked.length);
+  });
+  it("every approval route refuses any bearer 403 channel:approval_needs_session, a paired or service credential or another value, before anything runs", async () => {
+    for (const r of routes) {
+      const mod = (await import(r.file)) as Record<string, (req: Request, c: unknown) => Promise<Response>>;
+      for (const value of [newPairedCredential(), `cyos_svc_${"a".repeat(43)}`, "some-device-token"]) {
+        const out = await asBearer(value, () => mod.POST(withBearer(value, `http://test.local${r.path}`, "POST"), ctx(r.params)));
+        expect([out.status, out.body.reason], `${r.path} ${value.slice(0, 9)}`).toEqual([403, "channel:approval_needs_session"]);
+      }
+    }
+  });
+  it("every approval function refuses each channel but session in the function too: approval_needs_session, or god:session_only for S's four", async () => {
+    const fns = await q<{ sig: string; fn: string; types: string[] }>(`
+      select p.oid::regprocedure::text as sig, p.proname::text as fn,
+             array(select format_type(t, null) from unnest(p.proargtypes) t) as types
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = any($1::text[])`, [[...APPROVAL_FUNCTIONS]]);
+    expect(new Set(fns.map((f) => f.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
+    for (const f of fns) {
+      const args = f.types.map((t, i) => (i === f.types.length - 1 ? "$1" : `null::${t}`)).join(", ");
+      expect(f.types.at(-1), f.sig).toBe("text");
+      const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(f.fn) ? "god:session_only" : "channel:approval_needs_session";
+      for (const channel of ["paired", "agent", "browser", null]) {
+        await expect(q(`select ${f.fn}(${args})`, [channel]), `${f.sig} ${channel}`).rejects.toThrow(`ERR_FORBIDDEN: [${code}]`);
+      }
+      // the channel session passes the check: what fails next is another refusal of the null inputs
+      await expect(q(`select ${f.fn}(${args})`, ["session"]).catch((e: Error) => e.message), f.sig).resolves.not.toMatch(/approval_needs_session|session_only/);
+    }
+  });
+});
+
+describe("a paired credential is never a GOD holding (ADR-017 point 2; channel:paired_not_god)", () => {
+  it("the two-argument is_current_god is false for paired and for a channel not declared, as the one-argument form for session and agent", async () => {
+    const rows = await q<{ c: string | null; v: boolean }>(`select c, is_current_god($1, c) as v from unnest(array['session', 'agent', 'paired', 'other', null]) c`, [U.stephen]);
+    expect(rows.map((r) => [r.c, r.v]), JSON.stringify(rows)).toEqual([["session", true], ["agent", true], ["paired", false], ["other", false], [null, false]]);
+  });
+  it("a view the organization owner reads with a paired credential says no GOD holding; with the session it says yes", async () => {
+    const view = (channel: string) => q<{ v: { is_god: boolean } }>(`select project_view($1, $2, $3) as v`, [state.project, U.stephen, channel]).then((r) => r[0].v.is_god);
+    expect(await view("session")).toBe(true);
+    expect(await view("paired")).toBe(false);
+  });
+  it("god_record_view refuses the organization owner's paired credential, as anyone who holds no GOD", async () => {
+    await expect(q(`select god_record_view($1, 'paired')`, [U.stephen])).rejects.toThrow(/god:not_god_holder/);
+    await expect(q(`select god_record_view($1, 'session')`, [U.stephen])).resolves.toBeDefined();
+  });
+});

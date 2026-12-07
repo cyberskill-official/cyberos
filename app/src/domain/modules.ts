@@ -92,6 +92,12 @@ export type ModuleEntry = {
    *  screen's Projects tab is SDD's); while the module is off they are not offered (ADR-014 point 3). */
   tabs?: readonly string[];
   operations: readonly string[];
+  /** The operations that are approvals (REQ-CH-06; ADR-017 point 4; T-CH01-01): a gate verdict, an acceptance, the approval of a
+   *  GOD act, a direction token, a pairing's approval and S's acts that make or widen authority. Each is a pattern of this
+   *  entry's operations. The request reader refuses any bearer on them `[channel:approval_needs_session]`, and the function
+   *  behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails on a route that
+   *  calls an approval function and is not marked here. */
+  approvals?: readonly string[];
   jobs: readonly string[];
   recordKinds: readonly string[];
   eventKinds: readonly EventKind[];
@@ -126,6 +132,16 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
   ],
+  approvals: [
+    "/api/v1/admin/god/grants", "/api/v1/admin/god/revocations",            // grant_god, revoke_god
+    "/api/v1/admin/identities",                                             // register_service_identity
+    "/api/v1/admin/identities/[identityId]/credentials",                    // rotate_service_credential
+    "/api/v1/admin/identities/[identityId]/retirement",                     // retire_service_identity
+    "/api/v1/admin/identities/[identityId]/answerable",                     // set_answerable_person
+    "/api/v1/god/acts/[actId]/approval",                                    // approve_god_act
+    "/api/v1/god/direction-tokens", "/api/v1/god/direction-tokens/[tokenId]/revocation",   // create_ and revoke_direction_token
+    "/api/v1/god/record/corrections",                                       // correct_god_entry
+  ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
   jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
   recordKinds: [
@@ -142,6 +158,7 @@ const CORE: ModuleEntry = {
     "service_identities", "service_credentials",   // service identities and their credentials (migration 0147; ADR-016 point 1)
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
+    "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
@@ -175,6 +192,7 @@ const SDD: ModuleEntry = {
     "/api/v1/proposals/*", "/api/v1/questions/*", "/api/v1/reviews/*", "/api/v1/revisions/*", "/api/v1/run-manifests/*",
     "/api/v1/submissions/*",
   ],
+  approvals: ["/api/v1/revisions/[revisionId]/approve", "/api/v1/submissions/[submissionId]/accept"],   // gate1_approve, gate2_accept
   jobs: ["/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"],
   recordKinds: [
     "projects", "project_settings", "memberships", "approver_assignments", "evidence_reviewer_designations", "separation_settings",
@@ -241,6 +259,9 @@ export type EntryKind = "screens" | "operations" | "jobs";
 export function entriesOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry[] {
   return modules.filter((m) => kinds.some((k) => m[k].some((p) => pathMatches(p, path))));
 }
+/** Whether a request's path is an approval route (REQ-CH-06; ADR-017 point 4): one of the declared approvals of any entry. */
+export const isApprovalRoute = (path: string, modules: readonly ModuleEntry[] = MODULES): boolean =>
+  modules.some((m) => (m.approvals ?? []).some((p) => pathMatches(p, path)));
 /** The module a path belongs to, or null for a path no entry declares. */
 export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
   return entriesOf(path, kinds, modules)[0] ?? null;

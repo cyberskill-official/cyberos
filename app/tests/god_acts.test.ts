@@ -90,7 +90,7 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
     // god_act_awaits, the approval and the views read the same function
     const awaits = (await q<{ d: string }>(`select pg_get_functiondef('god_act_awaits(god_acts,uuid)'::regprocedure) as d`))[0].d;
     expect(awaits).toContain("god_act_approval_state(a, p_actor) = 'waits'");
-    const approveDef = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid)'::regprocedure) as d`))[0].d;
+    const approveDef = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid,text,uuid,uuid,text)'::regprocedure) as d`))[0].d;
     expect(approveDef).toContain("if god_act_approval_state(a, p_actor) <> 'waits' or v_sha is null");
   });
   it("the rule codes an act names, with their sentence and undo note, are god.ts's godRuleCodes()", async () => {
@@ -543,7 +543,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
   });
 
   it("the approval takes the GOD record's lock before it reads or writes the act, then the subject's row before its digest (ADR-016 point 3; M1)", async () => {
-    const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid)'::regprocedure) as d`))[0].d;
+    const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
     const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
@@ -553,7 +553,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // (the submission, then the package): a deadlock between two transactions. A transaction never conflicts with its own locks
     // (review rounds 2, M-A, and 3, L1). A delete takes FOR UPDATE, so no foreign-key insert naming the subject slips in (round 3, M3).
     // The unattended path of the proposal the same.
-    const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid)'::regprocedure) as d`))[0].d;
+    const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     expect(propose).toContain("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
     expect(def).not.toMatch(/for update', a\.subject_kind/);
     expect(propose).not.toMatch(/for update', p_subject_kind/);

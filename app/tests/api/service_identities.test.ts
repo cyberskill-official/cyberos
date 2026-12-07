@@ -22,6 +22,7 @@ import { POST as register } from "@/app/api/v1/admin/identities/route";
 import { POST as rotate } from "@/app/api/v1/admin/identities/[identityId]/credentials/route";
 import { POST as retire } from "@/app/api/v1/admin/identities/[identityId]/retirement/route";
 import { POST as grants } from "@/app/api/v1/admin/god/grants/route";
+import { POST as propose } from "@/app/api/v1/god/acts/route";
 import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const APP = join(__dirname, "../..");
@@ -91,8 +92,9 @@ describe("S registers, rotates and retires an identity; the credential is shown 
   it("rotation ends the old credential at once and shows the new one once; retirement ends it; each refused one answers 401 credential_expired", async () => {
     const { body } = await registerOne("rotated agent");
     const id = body.identity_id as string; const first = body.credential as string;
-    const read = (c: string) => asIdentity(c, (h) => grants(post({ userId: U.demo, requestId: randomUUID() }, h, "http://test.local/api/v1/admin/god/grants")));
-    expect((await read(first)).status).toBe(403);   // accepted: the function refuses it for not being S, with its code
+    // the grant route is an approval route and refuses any credential (REQ-CH-06); the propose route reads it
+    const read = (c: string) => asIdentity(c, (h) => propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, h, "http://test.local/api/v1/god/acts")));
+    expect((await read(first)).status).toBe(403);   // accepted: the function refuses the proposal, with its code
     const r = await res(rotate(post({ expiresAt: later(), requestId: randomUUID() }, {}, `http://test.local/api/v1/admin/identities/${id}/credentials`), ctx({ identityId: id })));
     expect(r).toMatchObject({ status: 201, body: { status: "rotated", identity_id: id } });
     credentials.push(r.body.credential);
@@ -105,7 +107,7 @@ describe("S registers, rotates and retires an identity; the credential is shown 
   it("an expired credential answers 401 credential_expired; an unknown one 401 with no reason", async () => {
     const { body } = await registerOne();
     await state.db!.query(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [body.identity_id]);
-    const call = (c: string) => asIdentity(c, (h) => grants(post({ userId: U.demo, requestId: randomUUID() }, h, "http://test.local/api/v1/admin/god/grants")));
+    const call = (c: string) => asIdentity(c, (h) => propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, h, "http://test.local/api/v1/god/acts")));
     expect(await call(body.credential)).toMatchObject({ status: 401, body: { reason: "credential_expired" } });
     const unknown = await call(`cyos_svc_${"A".repeat(43)}`);
     expect(unknown.status).toBe(401); expect(unknown.body.reason).toBeUndefined();
@@ -120,9 +122,9 @@ describe("the credential on the routes (ADR-016 point 1)", () => {
   });
   it("with a person's session on the same request it is refused 401: whose request it is would be a guess", async () => {
     as(U.stephen);   // the session
-    const r = await res(grants(post({ userId: U.demo, requestId: randomUUID() }, bearer(credential), "http://test.local/api/v1/admin/god/grants")));
+    const r = await res(propose(post({ operation: "probe", subjectKind: "users", subjectId: U.demo, subjectSha256: "0".repeat(64), ruleCodes: ["C-26"], args: {}, requestId: randomUUID() }, bearer(credential), "http://test.local/api/v1/god/acts")));
     expect(r).toMatchObject({ status: 401, body: { error: "UNAUTHENTICATED" } });
-    expect(r.body.message).toMatch(/either a session or a service credential, not both/);
+    expect(r.body.message).toMatch(/either a session or a credential, not both/);
   });
   it("an identity holding GOD reaches every route: none answers it 401; each job route answers it 403 `[job:scheduler_only]` (revision v0.26.2)", async () => {
     const reached: string[] = []; const refused: string[] = []; const jobs: string[] = [];

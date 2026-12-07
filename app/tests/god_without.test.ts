@@ -186,7 +186,7 @@ describe("an open maintenance window (DEC-386, DEC-387)", () => {
       await declareProbe();
       const person = await f.person("Answering Person");
       const nightly = (await rpc("register_service_identity", ["Nightly Job", person, true, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
-      await rpc("grant_god", [nightly, "Standing statement: the nightly job may run the probe.", U.stephen, rid()]);
+      await rpc("grant_god", [nightly, "Standing statement: the nightly job may run the probe.", U.stephen, rid(), "session"]);
       const s = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [person]))[0].s;
       const propose = (codes: string[]) => rpc("propose_god_act", ["probe", JSON.stringify(codes), "users", person, s, JSON.stringify({ p_target: person }), null, null, nightly, rid()]);
       await openWindow();

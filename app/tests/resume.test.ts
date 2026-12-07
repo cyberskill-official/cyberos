@@ -147,7 +147,7 @@ describe("a GOD act that waits for the person's approval is in their resume view
         create function god_probe(p_user uuid, p_note text, p_actor uuid, p_request_id uuid) returns jsonb
         language sql as $f$ select jsonb_build_object('status', 'probed') $f$;`);
       const agent = (await rpc("register_service_identity", ["Resume agent", U.demo, false, new Date(Date.now() + 864e5).toISOString(), sha(randomUUID()), U.stephen, randomUUID()])).identity_id;
-      await rpc("grant_god", [agent, "Standing statement: the agent sets rules aside only as its person approves.", U.stephen, randomUUID()]);
+      await rpc("grant_god", [agent, "Standing statement: the agent sets rules aside only as its person approves.", U.stephen, randomUUID(), "session"]);
       const t = `cyos_dir_${randomUUID()}`;
       const token = (await rpc("create_direction_token", [agent, "resume-1", new Date(Date.now() + 3_600_000).toISOString(), sha(t), U.demo, randomUUID()])).token_id;
       const subj = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.outsider])).rows[0].s;

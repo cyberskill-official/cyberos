@@ -1,0 +1,193 @@
+// T-CH01-01 deciding evidence, the declaration part (plan §6 row CH-01; spec §27 REQ-CH-03, REQ-CH-06; ADR-017 points 1, 2 and 4;
+// DEC-248 clause 1): channels.ts declares the channels, the credential's states, sources and life, the pairing code's life and the
+// channel codes; the schema snapshot equals it. Each function that takes the channel takes it last, with the default session, and
+// no other function takes it; each approval function refuses each channel but session as its first act; no function a route
+// reaches asks whether the actor holds GOD without the channel; each route that calls an approval function is declared an
+// approval route; and only src/db/channel.ts names p_channel in src, so the reader alone sets the channel.
+// Security-sensitive (sign-in and access rules): reviewed at high effort.
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import {
+  ACTOR_GOD_FUNCTIONS, APPROVAL_FUNCTIONS, CHANNEL_CODES, CHANNEL_FUNCTIONS, CHANNEL_RULE_CODES, CHANNELS, CREDENTIAL_SOURCES,
+  CREDENTIAL_STATES, FLOW_PARAMETERS, PAIRED_CREDENTIAL_MAX_DAYS, PAIRED_CREDENTIAL_PREFIX, PAIRING_CODE_MINUTES, SESSION_ONLY_GOD_FUNCTIONS,
+  channelRefusal, loggableUrl,
+} from "@/domain/channels";
+import { GOD_CODES } from "@/domain/god";
+import { isApprovalRoute, MODULES } from "@/domain/modules";
+
+const APP = join(__dirname, "..");
+const snapshot = readFileSync(join(APP, "supabase/schema.snapshot.sql"), "utf8");
+const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+const srcFiles = walk(join(APP, "src")).filter((f) => /\.(ts|tsx)$/.test(f));
+
+/** Each routine of the snapshot: its name, its signature line and its body after the first $function$. */
+const routines = snapshot.split(/^(?=CREATE OR REPLACE FUNCTION public\.)/m)
+  .filter((t) => t.startsWith("CREATE OR REPLACE FUNCTION public."))
+  .map((t) => {
+    const head = /^CREATE OR REPLACE FUNCTION public\.([a-z_0-9]+)\(([^\n]*)\)\n/.exec(t);
+    if (!head) throw new Error(`a routine whose head is not read: ${t.slice(0, 80)}`);
+    return { fn: head[1], args: head[2], body: t.split("$function$")[1] ?? "" };
+  });
+const named = new Set(routines.map((r) => r.fn));
+
+/** The argument count of each call of `name(` in a text: commas at depth 0 inside the call's parentheses, plus one. */
+function callArities(text: string, name: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(new RegExp(`\\b${name}\\s*\\(`, "g"))) {
+    let depth = 1, commas = 0, quote = false;
+    for (let i = m.index + m[0].length; i < text.length && depth; i++) {
+      const c = text[i];
+      if (c === "'") quote = !quote;
+      else if (!quote && c === "(") depth++;
+      else if (!quote && c === ")") depth--;
+      else if (!quote && c === "," && depth === 1) commas++;
+    }
+    out.push(commas + 1);
+  }
+  return out;
+}
+
+/** The functions src calls by name: the first string literal of `.rpc(`, `call(db, `, `rpc(db, ` and `loadView(`, as
+ *  god_declaration.test.ts reads them. Each with the file and the exported name that holds the call. */
+function srcCalls(): { fn: string; file: string; holder: string | null }[] {
+  const out: { fn: string; file: string; holder: string | null }[] = [];
+  const re = /(?:\.rpc|\bcall|\brpc|\bloadView)\s*(?:<[^>()]*>)?\s*\(\s*(?:[A-Za-z_.]+\s*,\s*)?["'`]([a-z_0-9]+)["'`]/g;
+  for (const file of srcFiles) {
+    const s = readFileSync(file, "utf8");
+    for (const m of s.matchAll(re)) {
+      const before = s.slice(0, m.index);
+      const holders = [...before.matchAll(/^export (?:async )?(?:function\s+|const\s+)([A-Za-z0-9_]+)/gm)];
+      out.push({ fn: m[1], file: relative(APP, file), holder: holders.at(-1)?.[1] ?? null });
+    }
+  }
+  return out;
+}
+const routePath = (file: string) => "/" + relative(join(APP, "src/app"), file).split(sep).slice(0, -1).join("/");
+
+describe("channels.ts declares the channels and the credential (ADR-017 points 1 and 2)", () => {
+  it("the channels, the prefix, the sources and the states, in the order the state function decides them", () => {
+    expect(CHANNELS).toEqual(["session", "paired", "agent"]);
+    expect(PAIRED_CREDENTIAL_PREFIX).toBe("cyos_pat_");
+    const state = routines.find((r) => r.fn === "paired_credential_state")!.body;
+    expect([...state.matchAll(/then '([a-z]+)'|else '([a-z]+)'/g)].map((m) => m[1] ?? m[2])).toEqual([...CREDENTIAL_STATES]);
+    const sources = /paired_credentials_source_check CHECK \(\(source = ANY \(ARRAY\[([^\]]+)\]/.exec(snapshot)![1];
+    expect([...sources.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1])).toEqual([...CREDENTIAL_SOURCES]);
+    expect(/pairing_authorizations_source_check CHECK \(\(source = ANY \(ARRAY\[([^\]]+)\]/.exec(snapshot)![1]).toBe(sources);
+  });
+  it("the credential's life and the pairing code's life equal the schema's checks and expiry functions", () => {
+    expect(snapshot).toContain(`expires_at <= (created_at + '${PAIRED_CREDENTIAL_MAX_DAYS} days'::interval)`);
+    expect(routines.find((r) => r.fn === "paired_credential_expiry")!.body).toContain(`interval '${PAIRED_CREDENTIAL_MAX_DAYS} days'`);
+    const hhmm = `00:${String(PAIRING_CODE_MINUTES).padStart(2, "0")}:00`;
+    expect(snapshot).toContain(`expires_at <= (created_at + '${hhmm}'::interval)`);
+    expect(routines.find((r) => r.fn === "pairing_code_expiry")!.body).toContain(`interval '${PAIRING_CODE_MINUTES} minutes'`);
+  });
+  it("each channel code has a sentence and what clears it; each raise of a channel code in the schema is its declared refusal", () => {
+    for (const [code, c] of Object.entries(CHANNEL_CODES)) {
+      expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
+      expect(c.clears.length, code).toBeGreaterThan(0);
+    }
+    const raised = [...snapshot.matchAll(/\[channel:([a-z_]+)\] ((?:[^'%]|'')*)'/g)];
+    expect(raised.length).toBeGreaterThan(0);
+    for (const m of raised) expect(`[channel:${m[1]}] ${m[2].replaceAll("''", "'")}`, m[0]).toBe(channelRefusal(m[1] as keyof typeof CHANNEL_CODES));
+    for (const code of CHANNEL_RULE_CODES) expect(routines.find((r) => r.fn === "god_rule_texts")!.body).toContain(`'channel:${code}'`);
+  });
+});
+
+describe("no log line holds a flow's parameter (REQ-CH-08)", () => {
+  it("loggableUrl removes the value of each flow parameter and keeps the others", () => {
+    const query = FLOW_PARAMETERS.map((p, i) => `${p}=secret${i}`).join("&");
+    const out = loggableUrl(`http://test.local/connect/cli?${query}&device=laptop`);
+    for (let i = 0; i < FLOW_PARAMETERS.length; i++) expect(out).not.toContain(`secret${i}`);
+    expect(new URL(out).searchParams.get("device")).toBe("laptop");
+    expect(loggableUrl("not an address")).toBe("[unreadable address]");
+  });
+  it("no console call in src logs a request's address but through loggableUrl", () => {
+    const raw = srcFiles.flatMap((f) => readFileSync(f, "utf8").split("\n").map((line, i) => ({ f, i, line })))
+      .filter(({ line }) => /console\.(log|error|warn|info|debug)\(/.test(line) && /\.url\b/.test(line) && !/loggableUrl\([^)]*\.url\)/.test(line))
+      .map(({ f, i }) => `${relative(APP, f)}:${i + 1}`);
+    expect(raw).toEqual([]);
+    expect(readFileSync(join(APP, "src/app/api/_lib.ts"), "utf8")).toMatch(/console\.error\(`internal error: \$\{req\.method\} \$\{loggableUrl\(req\.url\)\}`/);
+  });
+});
+
+describe("only the reader sets the channel (ADR-017 point 4; DEC-248 clause 1)", () => {
+  it("each function that takes the channel takes it last, with the default session; no other function takes it", () => {
+    const takers = routines.filter((r) => /\bp_channel text\b/.test(r.args));
+    const withDefault = takers.filter((r) => r.fn !== "is_current_god");
+    for (const r of withDefault) expect(r.args, r.fn).toMatch(/, p_channel text DEFAULT 'session'::text$/);
+    expect(new Set(withDefault.map((r) => r.fn))).toEqual(new Set(CHANNEL_FUNCTIONS));
+    expect(takers.filter((r) => r.fn === "is_current_god").map((r) => r.args)).toEqual(["p_user uuid, p_channel text"]);
+  });
+  it("each approval function refuses each channel but session before anything else; S's four with god:session_only", () => {
+    for (const fn of APPROVAL_FUNCTIONS) {
+      const forms = routines.filter((r) => r.fn === fn);
+      expect(forms.length, fn).toBeGreaterThan(0);
+      const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
+      for (const r of forms) {
+        const first = /^\s*(?:declare[\s\S]*?)?begin\s+([\s\S]*?end if;)/i.exec(r.body)?.[1] ?? "";
+        expect(first, fn).toMatch(/^if p_channel is distinct from 'session' then\s+raise exception 'ERR_FORBIDDEN: \[([a-z_:]+)\]/);
+        expect(/\[([a-z_:]+)\]/.exec(first)![1], fn).toBe(code);
+      }
+    }
+    expect(GOD_CODES.session_only.sentence).toMatch(/signed-in browser session/);
+  });
+  it("no function calls a function that takes the channel by name, so none passes a channel but the reader's", () => {
+    const callers = routines.flatMap((r) => {
+      const code = r.body.replace(/--.*$/gm, "");
+      return CHANNEL_FUNCTIONS.filter((fn) => fn !== r.fn && new RegExp(`\\b${fn}\\s*\\(`).test(code)).map((fn) => `${r.fn} -> ${fn}`);
+    });
+    expect(callers).toEqual([]);
+  });
+  it("only src/db/channel.ts names p_channel in src, so no caller chooses its channel", () => {
+    const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const naming = srcFiles.filter((f) => code(f).includes("p_channel")).map((f) => relative(APP, f));
+    expect(naming).toEqual([join("src", "db", "channel.ts")]);
+  });
+});
+
+describe("a route never asks about the actor's GOD holding without the channel (ADR-017 point 2; channel:paired_not_god)", () => {
+  it("no function a route reaches calls the one-argument is_current_god; the actor checks pass p_channel", () => {
+    const calls = new Map(routines.map((r) => [r.fn, new Set<string>()]));
+    for (const r of routines) for (const m of r.body.matchAll(/\b([a-z_0-9]+)\s*\(/g)) if (named.has(m[1]) && m[1] !== r.fn) calls.get(r.fn)!.add(m[1]);
+    const roots = new Set(srcCalls().map((c) => c.fn).filter((f) => named.has(f)));
+    const reach = new Set(roots), stack = [...roots];
+    while (stack.length) for (const c of calls.get(stack.pop()!) ?? []) if (!reach.has(c)) { reach.add(c); stack.push(c); }
+    expect(reach.size).toBeGreaterThan(roots.size);
+    const oneArgument = routines.filter((r) => reach.has(r.fn) && r.fn !== "is_current_god" && callArities(r.body, "is_current_god").includes(1)).map((r) => r.fn);
+    expect([...new Set(oneArgument)]).toEqual([]);
+    for (const fn of ACTOR_GOD_FUNCTIONS) {
+      const body = routines.filter((r) => r.fn === fn).map((r) => r.body).join("\n");
+      expect(body, fn).toMatch(/is_current_god\(\s*p_actor\s*,\s*p_channel\s*\)/);
+    }
+  });
+});
+
+describe("each route that calls an approval function is an approval route (REQ-CH-06; ADR-017 point 4)", () => {
+  const routeFiles = srcFiles.filter((f) => f.startsWith(join(APP, "src/app/api")) && f.endsWith(`${sep}route.ts`));
+  it("each approval function is called in src by one exported wrapper or by a route", () => {
+    const calls = srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn));
+    expect(new Set(calls.map((c) => c.fn))).toEqual(new Set(APPROVAL_FUNCTIONS));
+    for (const c of calls) expect(c.holder ?? c.file, `${c.fn} in ${c.file}`).toBeTruthy();
+  });
+  it("each route that names such a wrapper is marked, and each marked route names one", () => {
+    const wrappers = new Set(srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn) && c.holder).map((c) => c.holder!));
+    const callers = new Set<string>();
+    for (const file of routeFiles) {
+      const s = readFileSync(file, "utf8");
+      const usesWrapper = [...wrappers].some((w) => new RegExp(`\\b${w}\\s*\\(`).test(s));
+      const callsDirect = (APPROVAL_FUNCTIONS as readonly string[]).some((fn) => s.includes(`"${fn}"`));
+      if (usesWrapper || callsDirect) callers.add(routePath(file));
+    }
+    for (const path of callers) expect(isApprovalRoute(path), path).toBe(true);
+    const marked = MODULES.flatMap((m) => m.approvals ?? []);
+    expect(new Set(marked)).toEqual(callers);
+  });
+  it("a marked route has only POST, so no read of it is refused for a credential", () => {
+    for (const file of routeFiles) {
+      if (!isApprovalRoute(routePath(file))) continue;
+      const methods = [...readFileSync(file, "utf8").matchAll(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/gm)].map((m) => m[1]);
+      expect(methods, routePath(file)).toEqual(["POST"]);
+    }
+  });
+});

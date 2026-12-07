@@ -1,0 +1,90 @@
+// The access channels, declared once (spec §27 REQ-CH-02, REQ-CH-03, REQ-CH-06, REQ-CH-08; ADR-017 points 1, 2 and 4; plan §25;
+// DEC-248 clause 1; T-CH01-01). The request reader (app/src/app/api/_lib.ts) reads one bearer and tells its kind by its prefix. The
+// database's checks and raised codes are tested equal to this file (tests/channels_declaration.test.ts).
+//
+// A paired credential is `cyos_pat_` and 32 random bytes in base64url. The application makes it, shows it once and gives the
+// database only its SHA-256 (hex). It carries the rights of its person and nothing more, lasts at most 90 days, and never approves.
+
+/** How a request reached the application (ADR-017 point 2). The reader sets it from how the request was signed in: a browser
+ *  session (`session`), a paired credential (`paired`) or an agent or service identity's credential (`agent`). Every database
+ *  function a route reaches takes it as `p_channel`. */
+export const CHANNELS = ["session", "paired", "agent"] as const;
+export type Channel = (typeof CHANNELS)[number];
+export const isChannel = (c: unknown): c is Channel => typeof c === "string" && (CHANNELS as readonly string[]).includes(c);
+
+/** The prefix that tells a paired credential apart from a device token, the scheduler's secret and a service credential. */
+export const PAIRED_CREDENTIAL_PREFIX = "cyos_pat_";
+/** A paired credential's longest life, in days (REQ-CH-03). The SQL's paired_credential_expiry() is tested equal. */
+export const PAIRED_CREDENTIAL_MAX_DAYS = 90;
+/** How long an approved pairing's one-time code stays valid, in minutes (ADR-017 point 2). The SQL's is tested equal. */
+export const PAIRING_CODE_MINUTES = 10;
+
+/** The states of a paired credential (plan §25). paired_credential_state() decides them in this order, the last the else branch,
+ *  and is_valid_credential() is true only for `valid`. */
+export const CREDENTIAL_STATES = ["revoked", "expired", "valid"] as const;
+export type CredentialState = (typeof CREDENTIAL_STATES)[number];
+export const isCredentialState = (s: unknown): s is CredentialState => typeof s === "string" && (CREDENTIAL_STATES as readonly string[]).includes(s);
+
+/** Where a paired credential came from (ADR-017 point 2): the CLI's pairing or the remote MCP flow. A credential of source
+ *  `remote_mcp` is valid only while S's remote MCP switch is on. */
+export const CREDENTIAL_SOURCES = ["cli", "remote_mcp"] as const;
+export type CredentialSource = (typeof CREDENTIAL_SOURCES)[number];
+export const isCredentialSource = (s: unknown): s is CredentialSource => typeof s === "string" && (CREDENTIAL_SOURCES as readonly string[]).includes(s);
+
+/** The channel refusal codes (REQ-CH-03, REQ-CH-04, REQ-CH-06; ADR-017 points 2 and 4), each with its plain sentence and who
+ *  clears it. The reader answers `credential_invalid` (401) and `remote_mcp_off` (403) itself. `approval_needs_session` is
+ *  answered by the reader on an approval route and raised by the functions behind those routes as `[channel:approval_needs_session]`.
+ *  `paired_not_god` is the answer of the two-argument is_current_god for a paired credential: it raises nothing. The two last codes
+ *  are rule codes (v0.8 proposal 12): only a used GOD act sets one aside (god.ts godRuleCodes). */
+export const CHANNEL_CODES = {
+  credential_invalid: { sentence: "This credential is not valid: it is unknown, expired or revoked, or its person is no longer admitted.",
+    clears: "The person pairs the device again, signed in in the browser." },
+  remote_mcp_off: { sentence: "Remote MCP is off on this installation.",
+    clears: "The organization owner turns remote MCP on, on the Organization screen's Maintenance tab." },
+  approval_needs_session: { sentence: "An approval is given only in the person's signed-in browser session, never with a credential.",
+    clears: "The person signs in in the browser and gives the approval there." },
+  paired_not_god: { sentence: "A paired credential is never a GOD holding.",
+    clears: "The GOD holder acts in their signed-in browser session." },
+} as const satisfies Record<string, { sentence: string; clears: string }>;
+export type ChannelCode = keyof typeof CHANNEL_CODES;
+export const isChannelCode = (c: unknown): c is ChannelCode => typeof c === "string" && Object.hasOwn(CHANNEL_CODES, c);
+/** The channel codes that are rule codes, qualified as a GOD act names them (ADR-017 point 4). */
+export const CHANNEL_RULE_CODES = ["approval_needs_session", "paired_not_god"] as const satisfies readonly ChannelCode[];
+/** A channel refusal as the reader and the database write it: `[channel:<code>] <sentence>`. */
+export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODES[c].sentence}`;
+
+/** The functions behind an approval or a session-only act of S (REQ-CH-06; ADR-017 point 4) that take `p_channel` and refuse
+ *  every channel but `session`. All refuse `[channel:approval_needs_session]`, except those in SESSION_ONLY_GOD_FUNCTIONS. The
+ *  later packages add theirs (the inbox's grant and decline, a runner's caps, the switches of remote MCP, the update check and
+ *  the entitlement fetch). */
+export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god_act", "create_direction_token", "revoke_direction_token",
+  "approve_pairing", "register_service_identity", "retire_service_identity", "rotate_service_credential",
+  "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const;
+/** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
+ *  by the specification, and no GOD act runs them (REQ-CH-06, REQ-GOD-05; revision v0.26.8). */
+export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];
+
+/** The functions a route reaches that ask whether the caller holds GOD (ADR-017 point 2): each takes `p_channel` and asks the
+ *  two-argument is_current_god with it, so a paired credential is never a GOD holding (`paired_not_god`). */
+export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", "god_record_view", "god_subject_digest", "package_view",
+  "project_view", "propose_god_act", "revision_view"] as const;
+/** Every database function that takes `p_channel` (ADR-017 point 2). No other function calls one of them by name. god_run_operation
+ *  calls the operation of a used GOD act by its declared name without a channel, so that call runs with the channel `session`:
+ *  how a GOD act sets aside approval_needs_session is open (pending:ch01-session-setaside-mechanism). The application never
+ *  passes `p_channel` itself: the transition client adds the reader's channel to each call of one of these
+ *  (app/src/db/channel.ts), so no route passes a channel other than the reader's. tests/channels_declaration.test.ts checks this
+ *  list against the schema. A function a route reaches that asks is_current_god about another person (the subject of the act,
+ *  the holder of an act, a listed person) passes the channel `session`: the subject's holding is read as it stands. The
+ *  connector's identity claim passes `agent`: only an agent or service identity's credential reaches it. */
+export const CHANNEL_FUNCTIONS = [...APPROVAL_FUNCTIONS, ...ACTOR_GOD_FUNCTIONS] as const;
+export const takesChannel = (fn: string): boolean => (CHANNEL_FUNCTIONS as readonly string[]).includes(fn);
+
+/** The parameters of the pairing flows that are never logged (REQ-CH-08): the reader removes them from what it logs. */
+export const FLOW_PARAMETERS = ["code", "code_verifier", "code_challenge", "state", "access_token", "refresh_token"] as const;
+/** A request's address as it may be logged: the flow's parameters replaced by `[removed]` (REQ-CH-08, AC-CH-04). */
+export function loggableUrl(url: string): string {
+  let u: URL;
+  try { u = new URL(url); } catch { return "[unreadable address]"; }
+  for (const p of FLOW_PARAMETERS) if (u.searchParams.has(p)) u.searchParams.set(p, "[removed]");
+  return u.toString();
+}
