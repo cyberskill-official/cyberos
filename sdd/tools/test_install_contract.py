@@ -195,6 +195,9 @@ class Contract(unittest.TestCase):
         (root / ic.RECORD).write_text('{"paths": ["../outside/setup.json"], "dirs": [], "tree": null}\n', encoding="utf-8")
         with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
         self.assertEqual(e.exception.code, "bad-record"); self.assertTrue(victim.exists())
+        (root / ic.RECORD).write_text('{"paths": [], "dirs": [], "files": ["/etc/hosts"], "tree": "sha256:0"}\n', encoding="utf-8")
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "bad-record")
 
     def test_undo_after_commit_and_a_refused_undo_keeps_its_record(self):
         root = self.repo("staged", {"README.md": "# x\n"})

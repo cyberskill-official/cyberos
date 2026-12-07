@@ -232,7 +232,9 @@ def undo(root, force=False, out=print):
     files = rec.get("files")
     if not isinstance(paths, list) or not isinstance(dirs, list) or not isinstance(files, (list, type(None))):
         raise Undone("bad-record", "paths, dirs and files are lists")
-    if files is not None and not all(isinstance(p, str) for p in files): raise Undone("bad-record", "files are paths")
+    for p in files or []:   # the same rule as for paths and dirs (review R3)
+        if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
+            raise Undone("bad-record", f"{p!r}; nothing is removed")
     for p in paths + dirs:   # a record names only paths inside the repository
         if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
             raise Undone("bad-record", f"{p!r}; nothing is removed")

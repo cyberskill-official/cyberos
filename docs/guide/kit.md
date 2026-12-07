@@ -104,7 +104,7 @@ undo: python3 .../sdd_init.py undo /home/me/legacy-app
   - `[setup:kit-dir-unsafe]`: for `kit.py install`, `.sdd` is a symbolic link or a file.
 - The tree is the set of files that git shows: the tracked files, and the untracked files that git does not ignore. Outside a git repository, it is every file. `.git` and `.sdd/` are not part of it. The setup takes the tree hash before its first write. It keeps the hash and the paths of the tree in the setup record `.sdd/setup.json`.
 - `python3 <tools>/sdd_init.py undo <repo>` removes the files that the setup wrote. It also removes the directories that the setup made, when they are empty. First, it checks that the tree hash after the undo will be the hash before setup. For this check it uses the recorded paths too, because a `.gitignore` that the setup wrote can hide a file of the old tree from git. After the removal, it checks the tree hash again. Only then does it remove the record. The undo works also after you commit the setup.
-- These are the refusal codes of the undo. Each one removes nothing and keeps the record:
+- These are the refusal codes of the undo. Each one keeps the record. Each one, except `tree-differs` after the removal, removes nothing:
   - `[setup:no-record]`: there is no setup record.
   - `[setup:changed-since-setup]`: you changed a file that the setup wrote. `--force` removes the file all the same.
   - `[setup:tree-differs]`: the tree after the undo would not be the tree before setup, for example because you added a file. Remove the file, then run the undo again. If the tree still differs after the removal, the undo keeps the record and says so.
