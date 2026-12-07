@@ -23,7 +23,7 @@ import { AUTH_STAND_IN, asRole, open, seed, U, withRollback, withSessions, type 
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_ACT_APPROVAL_STATES, GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, godRuleCodes, type GodActState,
+  GOD_ACT_APPROVAL_STATES, GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, GOD_KINDS_NEVER_NAMED, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
 import { wordingProblems } from "../e2e/support/wording";
@@ -130,12 +130,12 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
         join pg_attribute ra on ra.attrelid = c.confrelid and ra.attnum = c.confkey[1]
         join pg_class rc on rc.oid = c.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
        where c.contype = 'f' and cardinality(c.conkey) = 1 and n.nspname = 'public' and rn.nspname = 'public' and ra.attname = 'id'
-         and god_kind_named(rc.relname::text) and cl.relname not in ('god_record', 'god_acts', 'god_direction_tokens')
+         and god_kind_named(rc.relname::text) and not (cl.relname::text = any($1::text[]))   -- god.ts GOD_KINDS_NEVER_NAMED (audit L-4)
       union select 'objects'
       union
       select cl.relname::text from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class rc on rc.oid = c.confrelid
         join pg_namespace rn on rn.oid = rc.relnamespace
-       where c.contype = 'f' and rn.nspname = 'public' and rc.relname = 'objects'`);
+       where c.contype = 'f' and rn.nspname = 'public' and rc.relname = 'objects'`, [[...GOD_KINDS_NEVER_NAMED]]);
     // and the installation, the one kind that names no table (revision v0.26.5, DEC-385 S2; T-GOD02-04a)
     expect(Object.keys(GOD_RECORD_KIND_NAMES).sort()).toEqual([...reach.map((r) => r.k), GOD_INSTALLATION_KIND].sort());
     expect(reach.map((r) => r.k)).not.toContain(GOD_INSTALLATION_KIND);
@@ -888,6 +888,41 @@ describe("only the act functions change an act's state (review round 2, N6; roun
     expect(Object.entries(GOD_ACT_TRANSITIONS).flatMap(([a, b]) => b.map((t) => `${a}>${t}`)).sort())
       .toEqual(["applying>applied", "proposed>applying", "proposed>cancelled", "proposed>stale"]);
     expect((await actRow(act)).state).toBe("proposed");
+  });
+  it("the guard walks god.ts's declaration: of every pair of declared states, exactly the declared transitions pass, each for some act function (T-GOD02-08, audit L-3)", async () => {
+    const [base] = await q<Record<string, unknown>>(`select * from god_acts where id = $1`, [act]);
+    const fns = ["approve_god_act", "propose_god_act", "cancel_god_act", "use_god_act", ""];
+    const passed: string[] = [];
+    await withRollback(db, async () => {
+      const txid = (await q<{ t: string }>(`select txid_current()::text as t`))[0].t;
+      const held = (from: GodActState) => ({
+        applying_txid: from === "applying" || from === "applied" ? txid : null,
+        approved_by: from === "applying" || from === "applied" ? holder : null,
+        decided_at: ["applied", "cancelled", "stale"].includes(from) ? new Date().toISOString() : null,
+      });
+      for (const from of GOD_ACT_STATES) for (const to of GOD_ACT_STATES) {
+        if (from === to) continue;
+        // an act in the state `from`, loaded as the restore of a backup loads it (the declared core writer)
+        const id = randomUUID();
+        await q(`select set_config('cyberos.core_write', 'restore', true)`);
+        await q(`insert into god_acts select * from jsonb_populate_record(null::god_acts, $1)`,
+          [JSON.stringify({ ...base, id, request_id: randomUUID(), run_request_id: randomUUID(), state: from, used_at: null, used_txid: null, ...held(from) })]);
+        await q(`select set_config('cyberos.core_write', '', true)`);
+        // the move as its act function makes it: applying with this transaction and an approver, a decision with its time
+        const set = to === "applying" && from === "proposed" ? `, applying_txid = txid_current(), approved_by = '${holder}'` : ["applied", "cancelled", "stale"].includes(to) ? ", decided_at = now()" : "";
+        for (const fn of fns) {
+          await db.exec("savepoint w");
+          try {
+            await q(`select set_config('cyberos.god_act_fn', $1, true)`, [fn]);
+            await q(`update god_acts set state = $2${set} where id = $1`, [id, to]);
+            await db.exec("rollback to savepoint w");
+            passed.push(`${from}>${to}`);
+            break;
+          } catch { await db.exec("rollback to savepoint w"); }
+        }
+      }
+    });
+    expect(passed.sort()).toEqual(Object.entries(GOD_ACT_TRANSITIONS).flatMap(([a, b]) => (b as readonly string[]).map((t) => `${a}>${t}`)).sort());
   });
 });
 

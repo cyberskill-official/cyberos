@@ -123,7 +123,8 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...extra }, { status: e.status });
+      const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
+      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...token, ...extra }, { status: e.status });
     }
     console.error(e);
     return NextResponse.json({ error: "INTERNAL" }, { status: 500 });

@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { GOD_CODES, GOD_CORE_CODES, isGodCoreCode } from "@/domain/god";
+import { GOD_CODES, GOD_CORE_CODES, GOD_HOLDING_STATES, isGodCoreCode, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 let db: Db;
@@ -159,6 +159,36 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     expect((await rpc("retire_service_identity", [id, U.stephen, randomUUID()])).status).toBe("unchanged");
     // an unknown digest answers nothing
     expect(await resolve(newCredential())).toBeUndefined();
+  });
+  it("the credential's state is one function's, read by the sign-in and by the Organization screen, with the answerable person's admission (T-GOD02-08, audit L-6)", async () => {
+    const st = async (ended: string | null, expires: string | null, retired: string | null) =>
+      (await q<{ s: string }>(`select service_credential_state($1::timestamptz, $2::timestamptz, $3::timestamptz) as s`, [ended, expires, retired]))[0].s;
+    const past = new Date(Date.now() - 1000).toISOString();
+    // the states in god.ts's order: ended, then retired, then expired, else usable
+    expect([await st(past, later(), past), await st(null, past, past), await st(null, past, null), await st(null, later(), null)])
+      .toEqual(Object.keys(SERVICE_CREDENTIAL_STATES));
+    const answerer = await person();
+    const credential = newCredential();
+    const id = (await rpc("register_service_identity", [`agent ${randomUUID().slice(0, 8)}`, answerer, false, later(), credentialDigest(credential), U.stephen, randomUUID()])).identity_id as string;
+    const row = async () => ((await rpc("org_admin_view", [U.stephen])).identities as Array<Record<string, unknown>>).find((i) => i.user_id === id)!;
+    expect(await row()).toMatchObject({ credential_state: "usable", answerable_admitted: true });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: true });
+    await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [id]);
+    expect(await row()).toMatchObject({ credential_state: "expired" });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: false });
+    // the answerable person no longer admitted, as after an act that set aside core:person_is_answerable
+    await q(`update users set admitted_at = null where id = $1`, [answerer]);
+    expect(await row()).toMatchObject({ answerable_admitted: false });
+  });
+  it("the holding's states are god_holders' current row: granted while effective_to is null, revoked once it is set (T-GOD02-08, audit L-3)", async () => {
+    const holder = await person();
+    const holding = async () => (await q<{ s: string }>(`select case when exists (select 1 from god_holders where user_id = $1 and effective_to is null)
+      then 'granted' when exists (select 1 from god_holders where user_id = $1) then 'revoked' end as s`, [holder]))[0].s;
+    await rpc("grant_god", [holder, U.stephen, randomUUID()]);
+    expect([await holding(), await rpc("is_current_god", [holder])]).toEqual([GOD_HOLDING_STATES[0], true]);
+    await rpc("revoke_god", [holder, U.stephen, randomUUID()]);
+    expect([await holding(), await rpc("is_current_god", [holder])]).toEqual([GOD_HOLDING_STATES[1], false]);
+    await entries();
   });
   it("the expiry is required and in the future, at registration and at rotation; S alone registers, rotates and retires", async () => {
     const digest = credentialDigest(newCredential());

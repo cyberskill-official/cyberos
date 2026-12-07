@@ -39,6 +39,9 @@ export type GodEntry = {
   granter_id: string | null; granter: string | null; occurred_at: string; subject_kind: string | null; subject_id: string | null;
   subject_sha256: string | null; statement: string | null; statement_sha256: string | null; before_sha256: string | null; content_gone: boolean;
   cites_seq: number | null; carried: unknown; project_id: string | null; prev_sha256: string; entry_sha256: string;
+  /** From the server's one chain (god_entry_chain; state audit of T-GOD02-08, L-2): the entry its group starts at, and the subject
+   *  this entry names after the corrections before it in the group. */
+  root_seq: number; chain_subject_kind: string | null; chain_subject_id: string | null;
 };
 /** `can_correct`: the reader is the organization owner, who alone records a correction (revision v0.26.8, T-GOD02-09). */
 export type GodRecordView = { head: { seq: number; entry_sha256: string }; entries: GodEntry[]; can_correct?: boolean };

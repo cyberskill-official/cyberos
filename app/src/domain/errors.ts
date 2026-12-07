@@ -1,7 +1,7 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
 // modules.ts and god.ts import this file too; each side uses the other only inside functions, so the cycles are safe at load.
 import { moduleOffIn, moduleOffMessage } from "./modules";
-import { declaredCodeSentence, isGodCode, isGodRouteCode } from "./god";
+import { declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
 export class DomainError extends Error {
   /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), a module refusal's (`[module:<code>]`,
    *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4) or a GOD refusal's (`[god:<code>]`, read against god.ts's GOD_CODES, so an
@@ -15,6 +15,10 @@ export class DomainError extends Error {
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */
   readonly module?: string;
+  /** The state of the direction token a GOD refusal of a token that is not valid names (revoked, expired or not_directable;
+   *  REQ-GOD-09), read from the refusal's fixed detail, which the database fills from direction_token_state(), and checked against god.ts's
+   *  DIRECTION_TOKEN_STATES; carried to the answer as `token_state` (state audit of T-GOD02-08, L-1). Unset otherwise. */
+  readonly tokenState?: DirectionTokenState;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
     const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
@@ -23,7 +27,12 @@ export class DomainError extends Error {
     const core = /^\[((?:core|sdd):[a-z_]+|C-[0-9]{2}(?:-[a-z]+)?)\]/.exec(message ?? "");
     const route = /^\[((?:connector|job|inference):[a-z_]+)\]/.exec(message ?? "");
     if (off) { this.reason = "module_off"; this.module = off[1]; }
-    else if (god) { if (isGodCode(god[1])) this.reason = god[1]; }
+    else if (god) {
+      if (isGodCode(god[1])) this.reason = god[1];
+      // the fixed detail only the refusal of a token that is not valid carries (propose_god_act, approve_god_act)
+      const t = / Detail: the direction token is ([a-z_]+)$/.exec(message ?? "")?.[1];
+      if (isDirectionTokenState(t)) this.tokenState = t;
+    }
     else if (core) { if (declaredCodeSentence(core[1]) !== null) this.reason = core[1]; }
     else if (route) { if (isGodRouteCode(route[1])) this.reason = route[1]; }
     else if (tagged) this.reason = tagged[1];

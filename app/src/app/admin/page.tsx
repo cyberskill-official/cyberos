@@ -12,6 +12,7 @@ import { admissionEnds, type OwnerRecoveryView } from "@/domain/membership";
 import { admissionCount } from "@/ui/steps";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { DirectionTokenList } from "@/ui/DirectionTokens";
+import { isServiceCredentialState, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 import { AddProfileForm, AdmissionEnd, AdmissionList, AnswerableControl, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, IdentityControls, IdentityRegister, MaintenanceControl, MemberKeysControl, ModuleSwitch, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminIdentity, type AdminUser } from "./AdminActions";
 import { MODULES, PART_OPERATIONS, moduleLabel, shownState } from "@/domain/modules";
 import { ModuleOffStatement, offScreen } from "@/ui/ModuleOff";
@@ -20,6 +21,9 @@ import type { SeparationView, TeamStatementView } from "@/domain/team";
 import { TeamStatement } from "@/ui/TeamStatement";
 import { TERMS } from "@/ui/terms";
 export const dynamic = "force-dynamic";
+
+/** A credential's state in plain words, as the server decides it (service_credential_state; state audit of T-GOD02-08, L-6). */
+const credentialStateText = (st: string | null | undefined) => (isServiceCredentialState(st) ? SERVICE_CREDENTIAL_STATES[st] : "of a state the server did not give");
 
 const ORGANIZATION = TERMS.find((t) => t.term === "Organization")!;
 /** The purpose line's core-only sentence, while the Projects tab (SDD's) is not offered: the glossary's Organization entry is SDD's
@@ -129,9 +133,12 @@ export default async function AdminPage(props?: AdminProps) {
           <p>An agent or service identity acts through its credential, never by signing in, and is never admitted or the owner. Everything it writes names it.
             Its credential is shown once, when you register the identity or rotate the credential.</p>
           {(v.identities ?? []).length === 0 ? <p>No identity is registered.</p> : (
-            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email};
+            <ul>{(v.identities ?? []).map((i) => <li key={i.user_id} data-identity={i.user_id}>{i.name} (agent) — answered for by {i.answerable_email}
+              {i.answerable_admitted === false && " (not admitted now: give the agent another answerable person)"};
               {i.unattended ? " runs unattended" : " directed by a person"};{" "}
-              {i.retired_at ? `retired ${when(i.retired_at)}` : `credential expires ${i.credential_expires_at ? when(i.credential_expires_at) : "(none)"}`}
+              {i.retired_at ? `retired ${when(i.retired_at)}` : i.credential_expires_at
+                ? `credential ${credentialStateText(i.credential_state)} (${i.credential_state === "expired" ? "expired" : "expires"} ${when(i.credential_expires_at)})`
+                : "no credential"}
               {i.is_god ? "; may record overrides" : ""}<IdentityControls identity={i} />
               {!i.retired_at && <AnswerableControl identity={i} people={v.users} />}
               {/* revision v0.26.8 (REQ-GOD-02): each change of the answerable person, kept as written */}

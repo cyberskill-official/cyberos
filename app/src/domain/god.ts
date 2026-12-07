@@ -1020,6 +1020,11 @@ export const GOD_STATEMENT_LINE_PREFIXES = {
   with: "With: ",
 } as const;
 
+/** The record kinds no GOD act names as its subject, so no GOD change, GOD delete or statement names them (migration 0148; state
+ *  audit of T-GOD02-08, L-4): the GOD record, the acts and the direction tokens. Equal to the list in the database's god_kind_named()
+ *  (tests/god_declaration.test.ts). REQ-GOD-05's list of excepted kinds does not name god_acts or god_direction_tokens: spec debt for
+ *  the next revision. */
+export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_tokens"] as const;
 /** The record kinds no GOD act changes or deletes (review round 1, M2, lifted by DEC-402): the holdings, the owner's record and
  *  the credentials. A change or delete proposed on one is refused `[god:not_owner]` with the cause `holding-record`. Equal to the
  *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
@@ -1029,6 +1034,17 @@ export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_cre
  *  settings and the sign-in handovers. Equal to the database's god_change_refused_kinds(). */
 export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers",
   "service_identity_answerable_changes"] as const;   // revision v0.26.8: cause answerable-change
+/** The state of an agent or service identity's credential (REQ-GOD-02; state audit of T-GOD02-08, L-6), in the order the database's
+ *  service_credential_state() decides them: ended (rotated out); retired (its identity is retired); expired; else usable. Only a
+ *  usable credential signs in (resolve_service_credential). Each with its plain words for the Organization screen. */
+export const SERVICE_CREDENTIAL_STATES = {
+  ended: "ended",
+  retired: "not usable: the identity is retired",
+  expired: "expired: rotate it to give the agent a new one",
+  usable: "usable",
+} as const;
+export type ServiceCredentialState = keyof typeof SERVICE_CREDENTIAL_STATES;
+export const isServiceCredentialState = (s: unknown): s is ServiceCredentialState => typeof s === "string" && Object.hasOwn(SERVICE_CREDENTIAL_STATES, s);
 /** The prefix of a direction token (REQ-GOD-09), made and hashed on the server (domain/godActs.ts). */
 export const DIRECTION_TOKEN_PREFIX = "cyos_dir_";
 /** A direction token's states (REQ-GOD-09; revision v0.26.8, DEC-414), in the order the database's direction_token_state() decides

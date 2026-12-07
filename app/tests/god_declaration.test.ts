@@ -15,6 +15,7 @@ import {
   GOD_CORE_CODES, GOD_NEVER_SET_ASIDE, GOD_SDD_CODES, GOD_STATUS_NEVER_CODES, GOD_TEAM_SENTENCES, GOD_UNDO_RECORDED, OVERRIDE_RULES, godCode, godRuleCodes, isGodCode, isGodCoreCode, isGodRuleCode, type GodCode,
   GOD_ACT_USE_WINDOW_MINUTES, GOD_DECLARED_EXCEPTIONS, GOD_JOB_ROUTES, GOD_NOT_A_RULE_CODES, GOD_OPERATIONS, GOD_OUTSIDE_OPERATIONS, GOD_RECORD_KIND_NAMES,
   GOD_ROUTE_CODES, GOD_JOB_ROUTE_KIND, GOD_ACT_PATH_FUNCTIONS, DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_STATES, GOD_CORRECTION_FIELDS,
+  GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
 import { readdirSync, statSync } from "node:fs";
@@ -229,6 +230,15 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     const list = /k not in \(([^)]*)\)/.exec(fnBody("correct_god_entry"))?.[1] ?? "";
     expect([...list.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1])).toEqual([...GOD_CORRECTION_FIELDS]);
   });
+  it("the kinds no act names and a credential's states are god.ts's, each in its one function (T-GOD02-08, audit L-4 and L-6)", () => {
+    const fnBody = (name: string) => new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`, "m").exec(snapshot)?.[0] ?? "";
+    const named = /p_kind not in \(([^)]*)\)/.exec(fnBody("god_kind_named"))?.[1] ?? "";
+    expect([...named.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])).toEqual([...GOD_KINDS_NEVER_NAMED]);
+    expect([...fnBody("service_credential_state").matchAll(/(?:then|else) '([a-z_]+)'/g)].map((m) => m[1])).toEqual(Object.keys(SERVICE_CREDENTIAL_STATES));
+    // the sign-in and the Organization screen read that one function
+    expect(fnBody("resolve_service_credential")).toContain("service_credential_state(c.ended_at, c.expires_at, s.retired_at) = 'usable'");
+    expect(fnBody("org_admin_view")).toContain("service_credential_state(c.ended_at, c.expires_at, s.retired_at)");
+  });
   it("the holding's states are granted and revoked", () => {
     expect([...GOD_HOLDING_STATES]).toEqual(["granted", "revoked"]);
   });
@@ -272,7 +282,7 @@ describe("errors.ts reads [god:<code>] against the declaration (REQ-GOD-11; DEC-
     expect([e.code, e.reason]).toEqual(["UNPROCESSABLE", undefined]);
   });
   it("errors.ts declares no GOD code of its own: it imports the check from god.ts", () => {
-    expect(errorsSource).toMatch(/import \{ declaredCodeSentence, isGodCode, isGodRouteCode \} from "\.\/god";/);
+    expect(errorsSource).toMatch(/import \{ declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState \} from "\.\/god";/);
     const code = errorsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments aside
     for (const c of Object.keys(GOD_CODES)) expect(new RegExp(`["'\`]${c}["'\`]`).test(code), c).toBe(false);
   });

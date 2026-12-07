@@ -161,8 +161,9 @@ describe("one writer, the GOD record's lock first (DEC-248 clause 3; ADR-015 poi
     // heads, their copies and the restore entries are held against the record in application code, from a plain read (v0.26.4)
     // 0157: god_delete_files names it only to keep it out of the dependents that a delete removes. god_dependents calls god_delete_files
     // god_state_gaps (T-GOD02-09): correct_god_entry reads the entry it corrects; god_entry_groups reads the corrections that cite an entry
+    // god_audit_lows (T-GOD02-08, audit L-2): god_entry_chain is the one chain of the groups, which god_entry_groups and the views read
     expect(naming).toEqual(["append_god_entry", "correct_god_entry", "export_god_record", "exports_god_record", "god_act_view", "god_delete_files", "god_entries_for_project",
-      "god_entry_groups", "god_entry_project", "god_kind_named", "god_record_head", "god_record_view", "propose_god_act", "verify_god_chain"]);
+      "god_entry_chain", "god_entry_groups", "god_entry_project", "god_kind_named", "god_record_head", "god_record_view", "propose_god_act", "verify_god_chain"]);
   });
   it("append_god_entry takes the GOD record's lock as its first statement and publishes after its insert, so the stream's lock follows", () => {
     const body = functionBodies.get("append_god_entry")!.replace(/--.*$/gm, "");

@@ -117,20 +117,14 @@ export function GodEntryItem({ e, corrections = [], canCorrect = false }: { e: G
   );
 }
 
-/** The root an entry's corrections cite, through earlier corrections, among the entries listed; the entry itself when it is no
- *  correction or cites none listed. */
-function rootOf(e: GodEntry, bySeq: Map<number, GodEntry>): number {
-  let x = e;
-  for (let n = 0; x.entry_kind === "correction" && x.cites_seq !== null && bySeq.has(x.cites_seq) && n < 1000; n++) x = bySeq.get(x.cites_seq)!;
-  return x.seq;
-}
 /** The entries with each correction beside the entry it corrects (REQ-GOD-06: whoever reads an entry reads each correction that
- *  cites it; god_entries_for_project gives a project's members both). A correction whose entry is not listed stays in the list. */
+ *  cites it; god_entries_for_project gives a project's members both). Grouped by the root the server sends with each entry
+ *  (root_seq, from god_entry_chain; state audit of T-GOD02-08, L-2), never by a chain walked here. A correction whose root is not
+ *  listed stays out of the list, as before. */
 export function groupCorrections(entries: GodEntry[]): Array<{ entry: GodEntry; corrections: GodEntry[] }> {
-  const bySeq = new Map(entries.map((e) => [e.seq, e]));
   const out = new Map<number, { entry: GodEntry; corrections: GodEntry[] }>();
-  for (const e of entries) { const r = rootOf(e, bySeq); if (r === e.seq) out.set(e.seq, { entry: e, corrections: [] }); }
-  for (const e of entries) { const r = rootOf(e, bySeq); if (r !== e.seq) out.get(r)?.corrections.push(e); }
+  for (const e of entries) if (e.root_seq === e.seq) out.set(e.seq, { entry: e, corrections: [] });
+  for (const e of entries) if (e.root_seq !== e.seq) out.get(e.root_seq)?.corrections.push(e);
   return [...out.values()];
 }
 
@@ -148,10 +142,11 @@ export function GodEntryList({ entries, title, empty, canCorrect = false }: { en
 
 /** The badge where the set-aside rule's evidence appears (AC-GOD-02; D-026, AC-34: never silent): each override act whose subject
  *  is this record, with the rules it set aside, its holder, its approver and its time; the entry one click away. */
-export function GodBadges({ entries, subjectId, decision }: { entries: GodEntry[]; subjectId: string; decision: string }) {
-  // an act whose subject a correction changed to this record shows here too, with its corrections (revision v0.26.8, REQ-GOD-06)
-  const groups = groupCorrections(entries).filter((g) => g.entry.entry_kind === "act"
-    && (g.entry.subject_id === subjectId || g.corrections.some((c) => c.subject_id === subjectId)));
+export function GodBadges({ entries, subjectKind, subjectId, decision }: { entries: GodEntry[]; subjectKind: string; subjectId: string; decision: string }) {
+  // an act whose subject a correction changed to this record shows here too, with its corrections (revision v0.26.8, REQ-GOD-06).
+  // The subject is the kind and the id each entry names after the corrections before it, as the server's chain reads them (L-2)
+  const names = (e: GodEntry) => e.chain_subject_kind === subjectKind && e.chain_subject_id === subjectId;
+  const groups = groupCorrections(entries).filter((g) => g.entry.entry_kind === "act" && (names(g.entry) || g.corrections.some(names)));
   if (groups.length === 0) return null;
   return <>{groups.map(({ entry: e, corrections }) => (
     <details key={e.seq} className="app-inline-block" data-god-badge={e.seq}>

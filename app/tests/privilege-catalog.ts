@@ -433,4 +433,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "whether an act waits for one actor's approval (T-GOD02-08 audit M-2); called only by database functions" },
   { kind: "function", object: "public.god_entry_groups()", since: "0158",
     reason: "each GOD record entry with the root entry it corrects and the projects its corrections name (REQ-GOD-06); called only by god_entries_for_project" },
+  { kind: "function", object: "public.god_entry_chain()", since: "0162",
+    reason: "each GOD record entry's group root and the subject it names after earlier corrections (T-GOD02-08 audit L-2); called only by database functions" },
+  { kind: "function", object: "public.god_entry_view_json(god_record, bigint, text, text)", since: "0162",
+    reason: "an entry as the record views send it, with its group root and its subject after corrections (T-GOD02-08 audit L-2); called only by the views" },
+  { kind: "function", object: "public.service_credential_state(timestamp with time zone, timestamp with time zone, timestamp with time zone)", since: "0162",
+    reason: "a service credential's state: ended, retired, expired or usable (T-GOD02-08 audit L-6); called only by database functions" },
 ];

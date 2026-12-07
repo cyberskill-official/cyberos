@@ -15,6 +15,8 @@ vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRout
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import ProjectPage from "@/app/projects/[projectId]/page";
 import { godRuleCodes } from "@/domain/god";
+import { GodBadges, groupCorrections } from "@/app/god/GodEntries";
+import type { GodEntry } from "@/ops/godRecord";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the test reads its documented fields
@@ -121,5 +123,34 @@ describe("the project's Records tab (AC-GOD-03 readers part)", () => {
     const html = await project();
     expect(html).not.toContain("data-god-entry=");
     expect(html).not.toContain("Override record entries in this project");
+  });
+});
+
+// state audit of T-GOD02-08, L-2: the screens group and find the badge's acts by the server's chain (root_seq and the subject each
+// entry names after the corrections before it), the kind as well as the id, never by a chain walked on the client
+describe("the badge and the grouping read the server's chain (T-GOD02-08, audit L-2)", () => {
+  const X = randomUUID();
+  const entry = (seq: number, kind: string, o: Partial<GodEntry> = {}): GodEntry => ({ seq, id: randomUUID(), entry_kind: kind, act_id: null, operation: null,
+    rule_codes: ["C-26"], approver_id: null, approver: "S", holder_id: null, holder: "H", holder_kind: "person", granter_id: null, granter: null,
+    occurred_at: "2026-12-07T00:00:00Z", subject_kind: null, subject_id: null, subject_sha256: null, statement: null, statement_sha256: null,
+    before_sha256: null, content_gone: false, cites_seq: null, carried: null, project_id: null, prev_sha256: "0", entry_sha256: "0",
+    root_seq: seq, chain_subject_kind: null, chain_subject_id: null, ...o });
+  // an act on the version X; a correction of it that names the decision X; an act on the decision X; a correction whose root is not listed
+  const onX = entry(1, "act", { subject_kind: "submissions", subject_id: X, chain_subject_kind: "submissions", chain_subject_id: X });
+  const fix = entry(2, "correction", { cites_seq: 1, root_seq: 1, subject_kind: "decisions", chain_subject_kind: "decisions", chain_subject_id: X });
+  const onDecisionX = entry(3, "act", { subject_kind: "decisions", subject_id: X, chain_subject_kind: "decisions", chain_subject_id: X });
+  const stray = entry(4, "correction", { cites_seq: 99, root_seq: 99 });
+  const entries = [onX, fix, onDecisionX, stray];
+  const shown = (kind: string) => {
+    const el = GodBadges({ entries, subjectKind: kind, subjectId: X, decision: "d" });
+    return el === null ? [] : [...renderToStaticMarkup(el).matchAll(/data-god-badge="(\d+)"/g)].map((m) => Number(m[1]));
+  };
+  it("groups each correction under the root the server sends", () => {
+    expect(groupCorrections(entries).map((g) => [g.entry.seq, g.corrections.map((c) => c.seq)])).toEqual([[1, [2]], [3, []]]);
+  });
+  it("shows an act where it or a correction of it names the record by kind and id; an act on another kind with the same id stays out", () => {
+    expect(shown("submissions")).toEqual([1]);
+    expect(shown("decisions")).toEqual([1, 3]);
+    expect(shown("evidence_items")).toEqual([]);
   });
 });

@@ -72,6 +72,14 @@ describe("AC-96: S's correction is a new entry; the corrected entry and the chai
       expect((await q<{ v: unknown }>(`select verify_god_chain(null, null) as v`))[0].v).toBeNull();
       expect((await q<{ seq: string; root: string }>(`select seq, root from god_entry_groups() where seq = any($1) order by seq`, [[e, r.entry_seq, again.entry_seq]]))
         .map((x) => Number(x.root))).toEqual([e, e, e]);
+      // the views send the same root with each entry, and the subject each names after the corrections before it (T-GOD02-08,
+      // audit L-2): the screens group by these, never by a chain of their own
+      const sent = async (view: Promise<{ entries: Array<Record<string, unknown>> }>) => (await view).entries
+        .filter((x) => [e, r.entry_seq, again.entry_seq].includes(Number(x.seq)))
+        .map((x) => [Number(x.seq), Number(x.root_seq), x.chain_subject_kind, x.chain_subject_id]);
+      const expected = [[e, e, before.subject_kind, before.subject_id], [r.entry_seq, e, "projects", projectB], [again.entry_seq, e, "projects", projectB]];
+      expect(await sent(rpc("god_record_view", [U.stephen]))).toEqual(expected);
+      expect(await sent(rpc("god_entries_for_project", [projectB, U.stephen]))).toEqual(expected);
     });
   });
 
