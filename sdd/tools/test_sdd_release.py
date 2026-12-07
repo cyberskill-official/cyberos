@@ -588,8 +588,8 @@ class Workflow(unittest.TestCase):
         sign = self.sign
         self.assertIn("permissions: {}", sign)
         for no in ("actions/checkout", "python3", "sdd/tools", "npm", "npx", "node "): self.assertNotIn(no, sign)
-        self.assertEqual(sorted(set(re.findall(r"uses: (\S+)", sign))), ["actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
-                         "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"])
+        self.assertEqual(sorted(set(re.findall(r"uses: (\S+)", sign))), ["actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+                         "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"])
         self.assertIn("/usr/bin/ssh-keygen -Y sign -n sdd-release -f", sign); self.assertIn("needs.build.outputs.sha256", sign)
         self.assertLess(sign.index('rm -f "$a.sig"'), sign.index("ssh-keygen -Y sign"))   # a .sig from the artifact is never kept
         self.assertIn('"$a" </dev/null', sign)
