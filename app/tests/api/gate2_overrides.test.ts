@@ -54,9 +54,10 @@ describe("Gate 2 with a GOD override", () => {
     as(null); expect((await accept()).status).toBe(401); expect((await override()).status).toBe(401);
   });
   it("an unattended identity holding GOD: the act is applied at proposal, so record_override's refusal is the route's answer; nothing recorded (review round 10, L3)", async () => {
-    // an identity holds no membership (REQ-GOD-02; the memberships trigger refuses it with core:not_admitted), and record_override's
-    // membership check is set aside by no act until T-GOD02-04c, so today the act applied at once refuses 404 and records nothing; the
-    // 200 for status "applied" (the route's answer as POST /api/v1/god/acts gives it) is reached once that check can be set aside
+    // An identity holds no membership (REQ-GOD-02; the memberships trigger refuses it with core:not_admitted).
+    // The act names only the rule that the caller chose (here C-12). So no act sets aside record_override's C-06-membership check
+    // for an identity. The act is applied at once, the check refuses it, and the route answers 404. Nothing is recorded.
+    // No test reaches the 200 for status "applied" yet. The open item god02-override-200-applied (PRG-2800, PRG-2939) holds this.
     as(U.stephen);
     const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
       new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
