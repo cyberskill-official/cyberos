@@ -13,8 +13,9 @@ Every setup that writes into a repository follows it: `sdd_init.py init` and `ad
 
 The tree is what git shows of the work tree: the tracked files and the untracked files that are not ignored, or every
 file when the directory is not a git work tree. The .git directory and the git-ignored .sdd/ directory (the installed
-kit and the setup record) are never part of it. The tree hash is the SHA-256 of the sorted lines
-"<path> <kind> <sha256>", one for each file (kind: file, exec, link or missing).
+kit and the setup record) are never part of it, and neither is a path that is only in git's index (a file that setup
+wrote and the person staged, then the undo removed). The tree hash is the SHA-256 of the sorted lines
+"<path> <kind> <sha256>", one for each file (kind: file, exec or link).
 
 kit.py is committed into a project as one standard-library file, so it cannot import this module there. It renders its
 report in this form with its own copy of ACTIONS and of the report lines; test_install_contract.py checks that both
@@ -39,7 +40,8 @@ REFUSALS = {
     "path-through-link": "a part of the path is a symbolic link, so the write could leave the repository",
     "no-record": "no setup record (.sdd/setup.json); nothing to undo",
     "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
-    "tree-differs": "the tree after the undo does not match the tree before setup",
+    "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed",
+    "bad-record": "the setup record names a path outside the repository, or a directory where it wrote a file",
     "kit-dir-unsafe": ".sdd is a symbolic link or not a directory",
 }
 
@@ -53,9 +55,12 @@ def detect_case(root):
 
 
 def _git_files(root):
-    r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    if r.returncode != 0 or Path(r.stdout.strip()).resolve() != Path(root).resolve(): return None
-    r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-c", "-o", "--exclude-standard"], capture_output=True)
+    try:   # without git installed, the tree is every file (review L13)
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        if r.returncode != 0 or Path(r.stdout.strip()).resolve() != Path(root).resolve(): return None
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-c", "-o", "--exclude-standard"], capture_output=True)
+    except OSError:
+        return None
     if r.returncode != 0: return None
     return {p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p}
 
@@ -80,11 +85,19 @@ def file_entry(root, rel):
     if p.is_symlink(): return "link", hashlib.sha256(os.readlink(p).encode("utf-8", "surrogateescape")).hexdigest()
     if not p.is_file(): return "missing", ""
     kind = "exec" if os.access(p, os.X_OK) else "file"
-    return kind, hashlib.sha256(p.read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with open(p, "rb") as f:   # in parts: a large file is never read into memory whole (review L12)
+        for block in iter(lambda: f.read(1 << 20), b""): h.update(block)
+    return kind, h.hexdigest()
 
 
-def tree_hash(root):
-    lines = [f"{rel} {' '.join(file_entry(root, rel))}".rstrip() for rel in tree_files(root)]
+def tree_hash(root, without=()):
+    """The tree hash; `without`: paths left out, as if they were removed (the undo checks its result first)."""
+    lines = []
+    for rel in tree_files(root):
+        if rel in without: continue
+        kind, digest = file_entry(root, rel)
+        if kind != "missing": lines.append(f"{rel} {kind} {digest}")
     return "sha256:" + hashlib.sha256(("\n".join(lines) + "\n").encode("utf-8", "surrogateescape")).hexdigest()
 
 
@@ -128,7 +141,7 @@ class Report:
 def render(tool, root, case, tree, entries, refusals, undo):
     """The report's lines. kit.py renders the same lines (test_install_contract.py checks it)."""
     out = [f"setup report: {tool} in {root} (case: {case})"]
-    out.append(f"tree before setup: {tree}" if tree else "tree before setup: not changed by this setup")
+    out.append(f"tree before setup: {tree}" if tree else "tree before setup: this setup does not change it")
     if refusals:
         out.append("paths: none, because a refusal stops this setup before it writes")
     else:
@@ -204,22 +217,29 @@ def undo(root, force=False, out=print):
     try: rec = json.loads((root / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e: raise Undone("no-record", str(root / RECORD) + (f" ({e})" if not isinstance(e, FileNotFoundError) else "")) from None
     paths = [p for p in rec.get("paths", []) if p != RECORD]
-    for p in paths + list(rec.get("dirs", [])):   # a record names only paths inside the repository, reached without a link
-        if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts or path_refusals(root, p):
-            raise Undone("path-through-link", f"{p}; nothing is removed")
+    dirs = rec.get("dirs", [])
+    if not isinstance(paths, list) or not isinstance(dirs, list): raise Undone("bad-record", "paths and dirs are lists")
+    for p in paths + dirs:   # a record names only paths inside the repository
+        if not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts:
+            raise Undone("bad-record", f"{p!r}; nothing is removed")
+        if path_refusals(root, p): raise Undone("path-through-link", f"{p}; nothing is removed")
+    for p in paths:
+        if (root / p).is_dir() and not (root / p).is_symlink(): raise Undone("bad-record", f"{p} is a directory; nothing is removed")
     changed = [p for p in paths if os.path.lexists(root / p) and rec.get("digests", {}).get(p) not in (None, file_entry(root, p)[1])]
     if changed and not force: raise Undone("changed-since-setup", ", ".join(changed))
+    if rec.get("tree") is not None:   # the result is checked before anything is removed (review M4)
+        will = tree_hash(root, set(paths))
+        if will != rec["tree"]: raise Undone("tree-differs", f"before setup {rec['tree']}, after the undo {will}")
     out(f"undo of {rec.get('tool')} (case: {rec.get('case')}, at {rec.get('at')}):")
     for p in paths:
         if os.path.lexists(root / p):
             out(f"  remove  {p}"); (root / p).unlink()
-    (root / RECORD).unlink()
-    for d in reversed(rec.get("dirs", [])):   # a directory setup made, once it is empty again
+    (root / RECORD).unlink()   # after the check, so a refused undo keeps its record (review L1)
+    for d in reversed(dirs):   # a directory setup made, once it is empty again
         q = root / d
         if q.is_dir() and not q.is_symlink() and not any(q.iterdir()):
             out(f"  remove  {d}/"); q.rmdir()
     if rec.get("tree") is None: return None
     now = tree_hash(root)
-    if now != rec["tree"]: raise Undone("tree-differs", f"before setup {rec['tree']}, now {now}")
     out(f"tree restored: {now}")
     return now

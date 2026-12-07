@@ -960,7 +960,7 @@ def choose_update(current: str, tags: list[str]) -> str | None:
 # agree with install_contract.py.
 SETUP_ACTIONS = ("create", "change", "leave")
 SETUP_REFUSALS = {"kit-dir-unsafe": ".sdd is a symbolic link or not a directory"}
-SETUP_UNDO = "rm -r " + KIT_DIR + " (the tree does not change: .sdd/ is git-ignored)"
+SETUP_UNDO = "rm -r " + KIT_DIR   # a command to paste; the tree line of the report says the tree does not change
 
 
 def setup_case(root: Path) -> str:
@@ -976,7 +976,7 @@ def setup_report(root: Path, action: str, refusals: list) -> str:
     """The setup report of `install`, in the form of install_contract.render. It writes only the git-ignored .sdd/kit,
     so the tree before setup is the tree after it."""
     assert action in SETUP_ACTIONS, action
-    out = [f"setup report: kit.py install in {root} (case: {setup_case(root)})", "tree before setup: not changed by this setup"]
+    out = [f"setup report: kit.py install in {root} (case: {setup_case(root)})", "tree before setup: this setup does not change it"]
     if refusals:
         out.append("paths: none, because a refusal stops this setup before it writes")
     else:
@@ -991,8 +991,8 @@ def install(root: Path, pin: dict, registry: Registry | None = None, report=None
     """Install the pinned release. The setup report goes to `report` (default: stderr) before any write; stdout keeps
     the one result line."""
     report = report or (lambda text: print(text, file=sys.stderr))
-    if installed_matches(root, pin):
-        report(setup_report(root, "leave", []))
+    if installed_matches(root, pin):   # nothing to write: one line, not the whole report (review L4, less noise for agents)
+        report(f"setup: {KIT_DIR}/ already holds the pinned release; nothing is written")
         return f"sdd-kit {pin['version']} already installed in {KIT_DIR}"
     reg = registry or make_registry(pin["package"])
     archive, _, entries = _fetch(reg, pin["version"], pin["signer"], pin["sha256"])

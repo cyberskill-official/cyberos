@@ -4,7 +4,8 @@ part; AC-NOTE-01 with the kit).
 
 Each test makes a fixture repository in a temporary directory. The fake secret is a low-entropy private-key block that
 is built at run time, so this file holds no secret that a scan finds. A network double records every connection that
-the process tries to make while it writes, previews and sends: there must be none. The scan tests need gitleaks at the
+this Python process tries to make while it writes, previews and sends: there must be none. git and gitleaks run as child
+processes, outside the double. The scan tests need gitleaks at the
 version the kit pins (the gate puts it on PATH); without it they are skipped, and the refusal test runs.
 
   python3 -m unittest sdd/tools/test_notes.py
@@ -44,6 +45,7 @@ class Notes(unittest.TestCase):
         git(self.root, "init", "-q", "-b", "main")
         self.put("sdd/records/decisions.md", f"| DEC-001 | 2099-01-01 10:00 +0700 | {RECORD_LINE} | Kit Tester | fixture |\n")
         self.put("sdd/tools/helper.py", f"def f():\n{OWN_LINE}\n")
+        self.put("sdd/tools/sdd_note.py", "# the kit's own tools are here\n")
         self.put("docs/plan.md", "# Plan\n\nA private plan line that the project wrote itself.\n")
         git(self.root, "add", "-A"); git(self.root, "commit", "-q", "-m", "fixture")
         self.calls = []
@@ -102,6 +104,8 @@ class Notes(unittest.TestCase):
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
         self.assertEqual(sdd_note.preview_text(q["title"][0], q["body"][0]), pv2["text"], "the prefilled issue holds exactly the previewed text")
         self.assertNotIn("Kit Tester", pv2["text"], "the writer's name is not sent")
+        self.assertNotIn("A" * 64, out.split("-----")[0] + "".join(self.send(self.note(evidence=FAKE_KEY))[1].split("-----")[1:2]),
+                         "a refused preview hides the lines the secret scan flags")
         self.assertEqual(self.calls, [], "no request leaves the installation while writing, previewing and sending")
 
     @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
@@ -127,6 +131,30 @@ class Notes(unittest.TestCase):
         self.put("docs/draft.md", "An untracked draft line that nobody committed yet.\n")
         path3 = self.note(problem="An untracked draft line that nobody committed yet.")
         self.assertEqual([c for _, c, _ in sdd_note.preview(self.root, [path3])["flags"]], ["project-content"])
+
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    def test_gate_rules_find_what_the_default_rules_miss(self):
+        # .github/gitleaks.toml removes the default allow-list keyed on the variable name (V-L2); the scan uses it
+        path = self.note(evidence="csrf" + "_token = " + '"' + "Hn4Kp9Lw2Qx7Rt5Vz3" + '"')
+        self.assertTrue(any(c.startswith("secret:") for _, c, _ in sdd_note.preview(self.root, [path])["flags"]))
+
+    @unittest.skipUnless(HAVE_GITLEAKS, f"gitleaks {sdd_note.GITLEAKS_VERSION} is not available")
+    def test_ignored_files_and_the_place_are_checked(self):
+        self.put(".gitignore", "local/\n")
+        self.put("local/export.csv", "An ignored export line that holds project content too.\n")
+        a = self.note(problem="An ignored export line that holds project content too.")
+        self.assertEqual([c for _, c, _ in sdd_note.preview(self.root, [a])["flags"]], ["project-content"])
+        b = self.note(place=RECORD_LINE)
+        self.assertIn("project-content", {c for _, c, _ in sdd_note.preview(self.root, [b])["flags"]})
+
+    def test_write_refuses_a_linked_notes_directory(self):
+        outside = self.root.parent / f"{self.root.name}-outside"; outside.mkdir()
+        try:
+            os.symlink(outside, self.root / "sdd/records/notes")
+            with self.assertRaises(sdd_note.Refused) as c: self.note()
+            self.assertEqual(c.exception.code, "path-through-link"); self.assertEqual(list(outside.iterdir()), [])
+        finally:
+            shutil.rmtree(outside)
 
     def test_scan_unavailable_refuses(self):
         path = self.note()
@@ -159,6 +187,8 @@ class Notes(unittest.TestCase):
         bad = self.root / "sdd/records/notes/bad.md"; bad.parent.mkdir(parents=True, exist_ok=True)
         bad.write_text("# Something else\n", encoding="utf-8")
         with unittest.mock.patch.object(sdd_note, "secret_flags", lambda t: []):
+            self.assertEqual(self.send(bad)[2].code, "malformed")
+            bad.write_text(self.note().read_text(encoding="utf-8").replace("version: 0.2.0", "version: 1 0"), encoding="utf-8")
             self.assertEqual(self.send(bad)[2].code, "malformed")
             bad.write_text("# Module-improvement note sdd-9\n\nmodule: sdd\nversion: 1\nplace: x\n\n## Problem\n\np\n", encoding="utf-8")
             self.assertEqual(self.send(bad)[2].code, "malformed")
@@ -216,6 +246,7 @@ class Notes(unittest.TestCase):
         self.assertEqual(sdd_note.ORIGINS["sdd"], kit_release.SOURCE)
         gate = (HERE.parents[1] / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"GITLEAKS_VERSION: *([0-9.]+)", gate)), {sdd_note.GITLEAKS_VERSION})
+        self.assertEqual(sdd_note.RULES, HERE.parents[1] / kit_release.RULES, "the scan reads the rules the release ships")
         self.assertIn("sdd_note.py", __import__("sdd_init").TOOLS, "the release ships sdd_note.py")
 
 

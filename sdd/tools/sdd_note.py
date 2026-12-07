@@ -6,8 +6,8 @@
       write the note as sdd/records/notes/<module>-<n>.md (n: the next free number for that module) and print its path
   python3 <tools>/sdd_note.py send NOTE [NOTE ...] [--export FILE] [--root DIR]
       show the preview of the notes (one note, or one batch of one module): the exact text that is sent. The preview
-      runs the secret scan (gitleaks, at the version the kit pins, with its own rules only) and the project-content
-      rule over that text. When either flags a line, the send is refused and nothing is written. When nothing is
+      runs the secret scan (gitleaks at the version the kit pins, with the gate's rules file that the release ships)
+      and the project-content rule over that text. When either flags a line, the send is refused and nothing is written. When nothing is
       flagged, it prints the address of a prefilled issue on the module's origin repository, or with --export it
       writes that text to FILE
   <tools> is .sdd/kit/sdd/tools in a project that installs the kit, and sdd/tools in the kit's own repository.
@@ -16,11 +16,16 @@ A note stays in the repository where it was written. Only a person sends it: thi
 origin or to any other host. The person opens the address in their own browser, under the identity they choose,
 or sends the export file. A note is not a finding: it changes no state and no gate.
 
-The project-content rule: a line of the sent text is flagged when its normalized form (whitespace collapsed, ends
-stripped) has at least MIN_LINE characters and is a line, or a cell of a Markdown table row, of a project file, and
-is not also one of the module's own files. A project file is a file that git lists in the repository (tracked, or
-untracked and not ignored) outside the module's own files and outside the notes directory. Text that neither the scan nor the rule recognises leaves only if
-the person sends it (R-60).
+The project-content rule compares normalized lines: whitespace is collapsed and the ends are stripped. A line of the
+sent text is flagged when it has at least MIN_LINE characters and a project file holds it. A project file holds a line
+when the line, or a cell of a Markdown table row, is in the file. A line that the module's own files also hold is not
+flagged. The project files are all files under the repository root, ignored files included. The rule leaves out .git,
+node_modules, __pycache__, the notes directory, the module's own files, and files larger than FILE_MAX or not UTF-8.
+The preview says how many files it left out for size or encoding. Text that neither the scan nor the rule recognises
+leaves only if the person sends it (R-60).
+
+The network double of test_notes.py covers this Python process only; git and gitleaks run as child processes, and
+neither makes a request for these commands.
 
 Exit 0: written, or the preview passed. Exit 1: refused; the first line names the refusal code ([note:<code>]).
 Standard library only, Python 3.10+.
@@ -38,14 +43,19 @@ NOTES_DIR = "sdd/records/notes"
 ORIGINS = {"sdd": "https://github.com/cyberskill-official/cyberos",
            "evolve": "https://github.com/cyberskill-official/cyberos",
            "core": "https://github.com/cyberskill-official/cyberos"}
-# The module's own files, by path prefix from the repository root. A line from these files is module content, not
-# project content. A module that is not listed has no own files here, so every repository file is project content.
-OWN_FILES = {"sdd": ("sdd/tools/", "sdd/kit.py", ".sdd/kit/", "docs/guide/kit.md")}
+# The module's own files, by path prefix from the repository root: (prefix, the file that shows the prefix holds the
+# kit). A line from these files is module content, not project content. In an installed project sdd/tools/ and
+# docs/guide/kit.md belong to the project, so they count only where the kit's own files are there (review L6). A module
+# that is not listed has no own files here, so every repository file is project content.
+OWN_FILES = {"sdd": ((".sdd/kit/", None), ("sdd/kit.py", None), ("sdd/tools/", "sdd/tools/sdd_note.py"),
+                     ("docs/guide/kit.md", "sdd/tools/kit_release.py"))}
+SKIP_DIRS = (".git", "node_modules", "__pycache__")
+RULES = HERE.parents[1] / ".github/gitleaks.toml"   # the kit repository's root, or .sdd/kit in an installed project
 MIN_LINE = 20            # shorter lines (blank lines, headings, a closing brace) are too common to show a copy
 FILE_MAX = 2 << 20       # a larger file is not read for the rule (a dump or a binary)
 ADDRESS_MAX = 8000       # a longer prefilled-issue address is cut by browsers and hosts: use --export instead
-# The gitleaks version the kit pins (the gate's GITLEAKS_VERSION; test_notes.py checks that they agree). Its own
-# built-in rules are the rules: no configuration file, no allow comment and no ignore file changes them here.
+# The gitleaks version the kit pins (the gate's GITLEAKS_VERSION; test_notes.py checks that they agree). The rules are
+# RULES: no other configuration file, no allow comment and no ignore file changes them here.
 GITLEAKS_VERSION = "8.30.1"
 FIELDS = ("module", "version", "place", "written_by", "written_at")
 SECTIONS = ("Problem", "Proposal", "Evidence")
@@ -61,6 +71,7 @@ REFUSALS = {
     "too-long": "the prefilled-issue address is too long; send it with --export",
     "export-exists": "the export file exists; name a new file",
     "bad-value": "a value given to `write` is not valid",
+    "path-through-link": "a part of the notes directory is a symbolic link, so the write could leave the repository",
 }
 
 
@@ -109,6 +120,7 @@ def parse_note(text, where="note"):
     for s in SECTIONS:
         note[s.lower()] = "\n".join(note[s.lower()]).strip("\n")
     if not MODULE_RE.fullmatch(note["module"]): raise Refused("malformed", f"{where}: module {note['module']!r} is not a module id")
+    if not VERSION_RE.fullmatch(note["version"]): raise Refused("malformed", f"{where}: version {note['version']!r} is not a version")
     return note
 
 
@@ -127,7 +139,10 @@ def write(root, place, problem, proposal, evidence, module="sdd", version=None, 
     now = now or datetime.datetime.now().astimezone()
     note = {"module": module, "version": version, "place": place.strip(), "written_by": (by or "").strip(),
             "written_at": now.strftime("%Y-%m-%d %H:%M %z"), "problem": problem, "proposal": proposal, "evidence": evidence}
-    d = Path(root) / NOTES_DIR
+    d, p = Path(root) / NOTES_DIR, Path(root)
+    for part in Path(NOTES_DIR).parts:
+        p = p / part
+        if p.is_symlink(): raise Refused("path-through-link", p.relative_to(root).as_posix())
     d.mkdir(parents=True, exist_ok=True)
     taken = [int(m[1]) for p in d.iterdir() if (m := re.fullmatch(rf"{re.escape(module)}-([1-9][0-9]*)\.md", p.name))]
     n = max(taken, default=0) + 1
@@ -179,46 +194,46 @@ def _pieces(line):
 
 
 def _repo_files(root):
-    """Paths git lists in root (tracked, and untracked not ignored), or every file when root is not a git work tree."""
-    r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-c", "-o", "--exclude-standard"], capture_output=True)
-    if r.returncode == 0:
-        return sorted({p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p})
+    """Every file under root, ignored files included, except the directories in SKIP_DIRS. Links are not followed."""
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [x for x in dirnames if x not in (".git", ".sdd")] if Path(dirpath) == Path(root) else [x for x in dirnames if x != ".git"]
+        dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS]
         out += [Path(dirpath, f).relative_to(root).as_posix() for f in filenames]
     return sorted(out)
 
 
 def _line_digests(path):
+    """The digests of the long lines of a file; None when the rule leaves the file out (size, a binary, not UTF-8)."""
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > FILE_MAX: return set()
+        if path.is_symlink() or not path.is_file(): return set()
+        if path.stat().st_size > FILE_MAX: return None
         data = path.read_bytes()
-        if b"\0" in data: return set()
+        if b"\0" in data: return None
         text = data.decode("utf-8")
-    except (OSError, UnicodeDecodeError):
+    except UnicodeDecodeError:
+        return None
+    except OSError:
         return set()
     return {_digest(p) for l in text.splitlines() for p in _pieces(l)}
 
 
-def _own(rel, module):
-    return any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in OWN_FILES.get(module, ()))
+def own_prefixes(root, module):
+    return [p for p, shows in OWN_FILES.get(module, ()) if shows is None or (Path(root) / shows).is_file()]
 
 
 def content_digests(root, module):
-    """(project, own): the digests of the long lines of the project's files and of the module's own files."""
+    """(project, own, skipped): the digests of the long lines of the project files and of the module's own files, and
+    the number of files the rule left out for size or encoding."""
     root = Path(root)
-    project, own = set(), set()
+    prefixes = own_prefixes(root, module)
+    project, own, skipped = set(), set(), 0
     for rel in _repo_files(root):
         if rel.startswith(NOTES_DIR + "/"): continue
-        (own if _own(rel, module) else project).update(_line_digests(root / rel))
-    for prefix in OWN_FILES.get(module, ()):   # git ignores the installed kit, but it is the module's own
-        base = root / prefix.rstrip("/")
-        if prefix.endswith("/") and base.is_dir() and not base.is_symlink():
-            for dirpath, dirnames, filenames in os.walk(base):
-                dirnames[:] = [x for x in dirnames if x != "__pycache__"]
-                for f in filenames: own.update(_line_digests(Path(dirpath, f)))
-    return project, own
+        mine = any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in prefixes)
+        got = _line_digests(root / rel)
+        if got is None: skipped += 0 if mine else 1; continue
+        (own if mine else project).update(got)
+    return project, own, skipped
 
 
 def gitleaks_binary():
@@ -233,21 +248,26 @@ def gitleaks_binary():
 
 
 def secret_flags(text):
-    """[(line, rule id)] that gitleaks finds in text, with its own built-in rules only. Refused when it cannot run."""
+    """[(first line, last line, rule id)] that gitleaks finds in text, with its own built-in rules only. Refused when it cannot run."""
     exe = gitleaks_binary()
     if not exe: raise Refused("scan-unavailable", f"gitleaks {GITLEAKS_VERSION} is not in the setup_scanners.sh cache or on PATH")
+    if RULES.is_symlink() or not RULES.is_file(): raise Refused("scan-unavailable", f"no rules file at {RULES}")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITLEAKS_")}   # no configuration from the environment
     with tempfile.TemporaryDirectory(prefix="sdd-note-scan-") as t:
         src = Path(t, "src"); src.mkdir()
         (src / "note.txt").write_text(text, encoding="utf-8")
         report = Path(t, "report.json")
-        r = subprocess.run([exe, "dir", str(src), "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow",
+        r = subprocess.run([exe, "dir", str(src), "--config", str(RULES), "--no-banner", "--redact", "--exit-code", "0", "--ignore-gitleaks-allow",
                             "--gitleaks-ignore-path", str(src), "--report-format", "json", "--report-path", str(report)],
                            cwd=t, env=env, capture_output=True, text=True, timeout=120)
         try: found = json.loads(report.read_text(encoding="utf-8")) if r.returncode == 0 else None
         except (OSError, ValueError): found = None
         if found is None: raise Refused("scan-unavailable", f"gitleaks exited {r.returncode}: {(r.stderr or r.stdout).strip()[-200:]}")
-    return sorted({(int(f.get("StartLine") or 0), str(f.get("RuleID") or "secret")) for f in found})
+    out = set()
+    for f in found:
+        start = int(f.get("StartLine") or 0)
+        out.add((start, max(start, int(f.get("EndLine") or 0)), str(f.get("RuleID") or "secret")))
+    return sorted(out)
 
 
 def preview(root, paths):
@@ -263,12 +283,16 @@ def preview(root, paths):
     if not notes: raise Refused("malformed", "no note named")
     title, body = sent_text(notes)
     text = preview_text(title, body)
-    flags = [(ln, f"secret:{rule}", "the secret scan") for ln, rule in secret_flags(text)]
-    project, own = content_digests(root, notes[0]["module"])
+    found = secret_flags(text)
+    flags = [(start, f"secret:{rule}", "the secret scan") for start, _, rule in found]
+    hidden = {ln: f"secret:{rule}" for start, end, rule in found for ln in range(start, end + 1)}
+    project, own, skipped = content_digests(root, notes[0]["module"])
+    places = {n["place"] for n in notes if len(normalized(n["place"])) >= MIN_LINE}
     for ln, line in enumerate(text.splitlines(), 1):
-        if any((d := _digest(p)) in project and d not in own for p in _pieces(line)):
+        pieces = _pieces(line) + [p for p in places if p in line]   # the place goes out after a label (review M3)
+        if any((d := _digest(p)) in project and d not in own for p in pieces):
             flags.append((ln, "project-content", "a line of a project file"))
-    return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags)}
+    return {"text": text, "title": title, "body": body, "module": notes[0]["module"], "flags": sorted(flags), "skipped": skipped, "hidden": hidden}
 
 
 def issue_address(module, title, body):
@@ -282,10 +306,14 @@ def issue_address(module, title, body):
 def send(root, paths, export=None, out=print):
     """Show the preview; refuse on a flag; else print the prefilled-issue address, or write the export file."""
     pv = preview(root, paths)
-    out("preview - exactly the text that is sent:")
+    secret = pv["hidden"]   # the lines of each secret the scan finds, also the lines after the first
+    shown = [f"[line {ln} hidden: {secret[ln]}]" if ln in secret else l for ln, l in enumerate(pv["text"].rstrip("\n").split("\n"), 1)]
+    out("preview - exactly the text that is sent" + (" (lines the secret scan flags are hidden here):" if secret else ":"))
     out("-----")
-    out(pv["text"].rstrip("\n"))
+    out("\n".join(shown))
     out("-----")
+    if pv["skipped"]:
+        out(f"  note: the project-content rule left out {pv['skipped']} file(s) larger than {FILE_MAX} bytes or not UTF-8")
     if pv["flags"]:
         for ln, code, what in pv["flags"]:
             out(f"  flag: line {ln}: {code} ({what})")

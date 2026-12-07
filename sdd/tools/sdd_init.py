@@ -45,9 +45,10 @@ Written by init and adopt:
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
   .gitignore
-init and adopt follow the install contract (install_contract.py, REQ-INST-01 to -03): before any write they print the
-setup report (the case, the tree hash, every path with its action, the refusals and the undo command); a refusal writes
-nothing; otherwise they write exactly the listed paths, the setup record .sdd/setup.json first.
+init and adopt follow the install contract (install_contract.py, REQ-INST-01 to -03). Before any write, they print the
+setup report. The report gives the case, the tree hash, every path with its action, the refusals and the undo command.
+A refusal writes nothing. Without a refusal, they write exactly the listed paths. The first is the setup record,
+.sdd/setup.json.
 It does not run git: commit yourself (an installed project runs `python3 sdd/kit.py install` first), then
 `python3 <tools>/status.py --check` passes. Standard library only.
 """
@@ -367,7 +368,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     release = running_release() if release is False else release
     target = Path(target).resolve()
     case = install_contract.detect_case(target)
-    report = install_contract.Report(f"sdd_init.py {mode}", target, case, install_contract.tree_hash(target), undo_command(target))
+    report = install_contract.Report(f"sdd_init.py {mode}", target, case, None, undo_command(target))
     # refusals that need no project value come first, so nobody is asked for values that a refusal then throws away
     if (target.exists() or target.is_symlink()) and not target.is_dir(): report.refuse("not-a-directory", str(target))
     elif mode == "init" and case != "greenfield":
@@ -376,6 +377,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     elif mode == "adopt" and not target.is_dir(): report.refuse("not-a-directory", f"{target} does not exist; use `sdd_init.py init` for a new one")
     elif mode == "adopt" and case == "bluefield": report.refuse("set-up-already", str(target / "sdd/sdd.toml"))
     if report.refusals: raise SystemExit(report.render())
+    report.tree = install_contract.tree_hash(target)   # after the refusals that need no hash (review L12)
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
     v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
     if mode == "init": v["legacy_tip"] = ""
@@ -447,7 +449,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     for rel, _, _ in plan:
         report.add(rel, "create")
         for code, detail in install_contract.path_refusals(target, rel): report.refuse(code, detail)
-    report.add(record, "change" if os.path.lexists(target / record) else "create", "the setup record, git-ignored")
+    report.add(record, "change" if os.path.lexists(target / record) else "create", "the setup record of the undo")
     if install_contract.record_link(target): report.refuse("path-through-link", install_contract.record_link(target))
     for d, alt in aside.items(): report.add(d, "leave", f"yours is kept; the kit's version is {alt}")
     for s in skipped: report.add(s, "leave", "yours is kept; the kit's version is not written")

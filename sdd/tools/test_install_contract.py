@@ -194,7 +194,36 @@ class Contract(unittest.TestCase):
         (root / ".sdd").mkdir()
         (root / ic.RECORD).write_text('{"paths": ["../outside/setup.json"], "dirs": [], "tree": null}\n', encoding="utf-8")
         with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
-        self.assertEqual(e.exception.code, "path-through-link"); self.assertTrue(victim.exists())
+        self.assertEqual(e.exception.code, "bad-record"); self.assertTrue(victim.exists())
+
+    def test_undo_after_commit_and_a_refused_undo_keeps_its_record(self):
+        root = self.repo("staged", {"README.md": "# x\n"})
+        tree = ic.tree_hash(root)
+        self.setup_run("adopt", root, ADOPT)
+        git(root, "add", "-A"); git(root, "commit", "-q", "-m", "sdd: kit")   # the guide's next step
+        self.assertEqual(ic.undo(root, out=lambda *_: None), tree, "the undo works after the person commits")
+        self.setup_run("adopt", root, ADOPT)
+        (root / "extra.txt").write_text("a file the person added after setup\n", encoding="utf-8")
+        snap = snapshot(root)
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "tree-differs")
+        self.assertEqual(snapshot(root), snap, "a refused undo removes nothing and keeps its record")
+        (root / "extra.txt").unlink()
+        self.assertEqual(ic.undo(root, out=lambda *_: None), tree)
+
+    def test_undo_refuses_a_directory_in_place_of_a_written_file(self):
+        root = self.repo("dirrec")
+        self.setup_run("init", root, VALUES)
+        (root / "CLAUDE.md").unlink(); (root / "CLAUDE.md").mkdir()
+        with self.assertRaises(ic.Undone) as e: ic.undo(root, force=True, out=lambda *_: None)
+        self.assertEqual(e.exception.code, "bad-record")
+
+    def test_kit_install_already_installed_prints_one_line(self):
+        root = self.repo("kitleave", {"sdd/sdd.toml": "x\n"})
+        seen = []
+        with unittest.mock.patch.object(kit, "installed_matches", lambda *a: True):
+            kit.install(root, {"package": "p/q", "version": "1.0.0", "sha256": "0" * 64, "signer": "s"}, registry=object(), report=seen.append)
+        self.assertEqual(seen, [f"setup: {kit.KIT_DIR}/ already holds the pinned release; nothing is written"])
 
     def test_kit_copy_of_the_form_agrees(self):
         self.assertEqual(kit.SETUP_ACTIONS, ic.ACTIONS)
