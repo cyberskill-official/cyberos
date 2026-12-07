@@ -184,11 +184,11 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         <details><summary>Rule overrides on this revision ({v.overrides.length})</summary><OverrideList overrides={v.overrides} title="Rule overrides on this revision" /></details>
         {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
         <details><summary>Propose a rule override</summary>
-          <p>You may propose overrides of process rules only, each as a GOD act; it is recorded, and then shown, once its statement of the risks is approved, never silently.</p>
+          <p>This control offers the gate rules: the readiness condition, the review by another member and evidence sufficiency. Set aside another rule by an override act. The application records an override, and then shows it, only after the act's approver approves the statement of the risks of the act, never silently.</p>
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
             <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, (r) => overrideProposed(rule, subject, r.data.act_id), () => setRationale(""))} data-shown-value="subject to override">Propose override on this content {subject.slice(0, 12)}…</button></p>
-          <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
+          <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered here. An override act sets them aside.</small>
           <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
         </details>)}
       </Panel>

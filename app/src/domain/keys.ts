@@ -26,11 +26,15 @@ export const KEY_EVENTS = ["saved", "replaced", "removed", "marked_invalid"] as 
  *  operator's reset when the key-encryption key is lost. */
 export const REMOVAL_CAUSES = ["removed_by_owner", "withdrawn", "admission_ended", "removed_by_s", "restored", "kek_unavailable"] as const;
 export type RemovalCause = (typeof REMOVAL_CAUSES)[number];
-/** The refusal codes of a key action (REQ-KEY-07): each names the state that refused it. `not_owner` is remove_provider_key's for
- *  an admitted person who is not the key's owner; a save or a removal refused for an actor not admitted, the organization's key
- *  saved by anyone but S, and S's member-key permission refused to anyone but S answer the core codes instead (`core:not_admitted`,
- *  `core:not_owner`; migration 0147, review round 1, M3), which keyAnswer answers as the raised form is. */
-export const KEY_REFUSALS = ["member_keys_not_allowed", "key_unavailable", "key_invalid", "not_owner"] as const;
+/** The refusal codes of a key action (REQ-KEY-07). Each code names the state that refused the action. `core:not_key_owner` is
+ *  remove_provider_key's refusal for an admitted person who is not the key's owner. `core:member_keys_not_allowed` is
+ *  save_provider_key's refusal. A GOD act may set each of the two aside (T-GOD02-04c, DEC-398). `core:key_unavailable` means that
+ *  no key-encryption key is configured. It is a configuration, not a rule (review of 29e77c747, L3). REQ-KEY-07 names the code
+ *  key_unavailable, and DEC-403 qualifies it by its owner, so it is not the job's sdd:key_unavailable. This module answers it after
+ *  the authority check (DEC-416), and the key functions do not run. Some refusals answer `core:not_admitted` or `core:not_owner`
+ *  (migration 0147, review round 1, M3): a save or a removal by an actor who is not admitted, a save of the organization's key by
+ *  anyone but S, and S's member-key permission for anyone but S. keyAnswer answers them in the raised form. */
+export const KEY_REFUSALS = ["core:member_keys_not_allowed", "core:key_unavailable", "key_invalid", "core:not_key_owner"] as const;
 export type KeyRefusal = (typeof KEY_REFUSALS)[number];
 /** The reasons a request on a cloud profile is refused for its key or requester (REQ-KEY-06), among inference_jobs' refusal reasons
  *  (inference.ts REFUSAL_REASONS imports them). */
@@ -68,7 +72,7 @@ export function unseal(sealed: Sealed, s: SlotIdentity, kek: Buffer): string | n
 }
 
 /** The configured key-encryption keys, or null: none configured, or a malformed value (reported by its name only, never its value).
- *  Null makes every key action answer key_unavailable while the application serves (REQ-KEY-07). A save and a removal check the
+ *  Null makes every key action answer core:key_unavailable while the application serves (REQ-KEY-07). A save and a removal check the
  *  authority first (sm2 C-8, DEC-416). */
 export function configuredKeks(env: Record<string, string | undefined> = process.env): ProviderKeks | null {
   try { return providerKeyEncryptionKeys(env); }
@@ -98,7 +102,7 @@ export type SaveKeyResult = { status: "saved" | "replaced"; state: "saved"; save
  *  encrypting, bound into the ciphertext. Answers the slot's state and time only. */
 export async function saveKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; key: string; actorId: string; requestId: string },
                               keks: ProviderKeks | null = configuredKeks()): Promise<SaveKeyResult> {
-  if (!keks) return (await saveAuthority(db, a)) ?? { status: "refused", reason: "key_unavailable" };
+  if (!keks) return (await saveAuthority(db, a)) ?? { status: "refused", reason: "core:key_unavailable" };
   const keyId = randomUUID();
   const sealed = seal(a.key, { keyId, profileId: a.profileId, ownerKind: a.ownerKind, ownerUser: a.ownerKind === "member" ? a.actorId : null, kekVersion: keks.current }, keks.keys.get(keks.current)!);
   return call<SaveKeyResult>(db, "save_provider_key", { p_key_id: keyId, p_profile: a.profileId, p_owner_kind: a.ownerKind, p_ciphertext: sealed.ciphertext,
@@ -110,7 +114,7 @@ export async function saveKey(db: SupabaseClient, a: { profileId: string; ownerK
  *  authority learns that keys are unavailable. Nothing is stored.
  *  This check does not apply a GOD set-aside, so it refuses more than the key function, never less (review round 3, L-2).
  *  It does not check member_keys_allowed: the application reads that only inside the key functions. So a member who saves on a
- *  profile that does not allow member keys gets 503 key_unavailable here, not 403 member_keys_not_allowed (review round 3, L-1). */
+ *  profile that does not allow member keys gets 503 core:key_unavailable here, not 403 core:member_keys_not_allowed (review round 3, L-1). */
 async function saveAuthority(db: SupabaseClient, a: { ownerKind: OwnerKind; actorId: string }): Promise<KeyRefused | null> {
   if (!(await admitted(db, a.actorId))) return { status: "refused", reason: "core:not_admitted" };
   if (a.ownerKind === "organization" && !(await call<boolean>(db, "is_org_admin", { p_user: a.actorId }))) return { status: "refused", reason: "core:not_owner" };
@@ -123,21 +127,21 @@ async function admitted(db: SupabaseClient, actorId: string): Promise<boolean> {
 }
 export type RemoveKeyResult = { status: "removed"; state: "removed"; removed_at: string } | { status: "none"; state: "none" } | KeyRefused;
 /** Removes a slot's key: by its owner (removed_by_owner) or, for one member's key, by S (removed_by_s). With no key-encryption key
- *  every key action is unavailable (REQ-KEY-07; ADR-010 point 2), so the removal answers key_unavailable. But the authority comes
+ *  every key action is unavailable (REQ-KEY-07; ADR-010 point 2), so the removal answers core:key_unavailable. But the authority comes
  *  first (DEC-416): the application checks it in the order of remove_provider_key, and a person without the authority gets the 403. */
 export async function removeKey(db: SupabaseClient, a: { profileId: string; ownerKind: OwnerKind; ownerUser: string | null; cause: "removed_by_owner" | "removed_by_s"; actorId: string; requestId: string },
                                 keks: ProviderKeks | null = configuredKeks()): Promise<RemoveKeyResult> {
-  if (!keks) return (await removeAuthority(db, a)) ?? { status: "refused", reason: "key_unavailable" };
+  if (!keks) return (await removeAuthority(db, a)) ?? { status: "refused", reason: "core:key_unavailable" };
   return call<RemoveKeyResult>(db, "remove_provider_key", { p_profile: a.profileId, p_owner_kind: a.ownerKind, p_owner_user: a.ownerUser, p_cause: a.cause,
     p_actor: a.actorId, p_request_id: a.requestId });
 }
 /** The removal's authority with no key-encryption key, as remove_provider_key checks it. Not admitted is core:not_admitted. Then
- *  the organization's key and removed_by_s need S, and removed_by_owner needs the key's owner; else not_owner (uncoded, as the key
- *  function answers it). Like saveAuthority, it applies no GOD set-aside. */
+ *  the organization's key and removed_by_s need S, and removed_by_owner needs the key's owner; else core:not_key_owner, as the key
+ *  function answers it (T-GOD02-04c). Like saveAuthority, it applies no GOD set-aside. */
 async function removeAuthority(db: SupabaseClient, a: { ownerKind: OwnerKind; ownerUser: string | null; cause: "removed_by_owner" | "removed_by_s"; actorId: string }): Promise<KeyRefused | null> {
   if (!(await admitted(db, a.actorId))) return { status: "refused", reason: "core:not_admitted" };
   const ok = a.ownerKind === "member" && a.cause === "removed_by_owner" ? a.ownerUser === a.actorId : await call<boolean>(db, "is_org_admin", { p_user: a.actorId });
-  return ok ? null : { status: "refused", reason: "not_owner" };
+  return ok ? null : { status: "refused", reason: "core:not_key_owner" };
 }
 /** The sender's mark after a provider's authentication failure, on the row it chose. */
 export const markKeyInvalid = (db: SupabaseClient, keyId: string, requestId: string) =>
@@ -166,17 +170,17 @@ export async function decryptForSend(db: SupabaseClient, keyId: string, keks: Pr
 // ---------- the routes' side (T-KEYS01-02, -03) ----------
 
 /** The HTTP status of each refusal code; the body names the code (DEC-248 clause 4). */
-export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { not_owner: 403, member_keys_not_allowed: 403, key_invalid: 409, key_unavailable: 503 };
+export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { "core:not_key_owner": 403, "core:member_keys_not_allowed": 403, key_invalid: 409, "core:key_unavailable": 503 };
 const isKeyRefusal = (v: unknown): v is KeyRefusal => typeof v === "string" && (KEY_REFUSALS as readonly string[]).includes(v);
 /** A key action's answer: the refusal with its code and status, else the state and time with 200. Never a key. A refusal reason
- *  that is not declared (not a core code and not in KEY_REFUSALS) is a fault of the code, not a state of the slot: the answer is
+ *  that is not declared (not in KEY_REFUSALS and not a core code) is a fault of the code, not a state of the slot: the answer is
  *  500 INTERNAL and the server log names the reason (sm2 C-7; DEC-248 clause 4). The log holds the reason code only, never a key. */
 export const keyAnswer = (r: { status: string; reason?: unknown }) => {
   const headers = { "cache-control": "no-store" };
   if (r.status !== "refused") return NextResponse.json(r, { headers });
+  if (isKeyRefusal(r.reason)) return NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason] }, { status: KEY_REFUSAL_STATUS[r.reason], headers });
   const core = coreReasonCode(r.reason);
   if (core) return NextResponse.json({ ...r, ...coreRefusalAnswer(core) }, { status: 403, headers });
-  if (isKeyRefusal(r.reason)) return NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason] }, { status: KEY_REFUSAL_STATUS[r.reason], headers });
   console.error(`key action: undeclared refusal reason ${JSON.stringify(r.reason)}`);
   return NextResponse.json({ error: "INTERNAL" }, { status: 500, headers });
 };
@@ -213,8 +217,8 @@ export const CAUSE_TEXT: Record<RemovalCause, string> = {
 };
 /** Plain words for each refusal code. */
 export const REFUSAL_TEXT: Record<KeyRefusal, string> = {
-  not_owner: "only the key's owner can do this (the organization owner for the organization's key)",
-  member_keys_not_allowed: "the organization owner does not allow members' own keys for this profile",
-  key_unavailable: "AI keys are unavailable in this installation (the operator has not configured key encryption)",
+  "core:not_key_owner": "only the key's owner can do this (the organization owner for the organization's key)",
+  "core:member_keys_not_allowed": "the organization owner does not allow members' own keys for this profile",
+  "core:key_unavailable": "AI keys are unavailable in this installation (the operator has not configured key encryption)",
   key_invalid: "the provider did not accept this key; replace or remove it",
 };

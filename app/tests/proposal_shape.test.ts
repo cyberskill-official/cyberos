@@ -40,7 +40,7 @@ describe("the server refuses a proposal without the draft's shape (DR-1, 0033)",
     const c = await claimJob(); expect(c.status).toBe("claimed");
     const before = await proposals();
     await expect(post(c, { ...NINE, requirements: [{ type: "functional", description: "book a seat", priority: "High" }] }))
-      .rejects.toThrow(/ERR_UNPROCESSABLE: invalid_output: proposal does not match the draft's fields: requirements\[0\] is an object, expected a string/);
+      .rejects.toThrow(/ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )invalid_output: proposal does not match the draft's fields: requirements\[0\] is an object, expected a string/);
     const { non_goals: _dropped, ...fx04 } = { ...NINE, plan_tasks: [{ task: "T1", description: "zones", priority: "High" }] };
     await expect(post(c, fx04)).rejects.toThrow(/invalid_output: proposal does not match the draft's fields: .*missing non_goals/);
     expect(await proposals()).toBe(before);

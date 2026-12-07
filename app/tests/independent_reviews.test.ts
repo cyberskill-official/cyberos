@@ -6,7 +6,7 @@
 // whose only member is the approver, the package created after); tests/db.ts's seed is untouched. Synthetic data only.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { open, seed, U, withRollback, type Db } from "./db";
 
 let db: Db;
 const rid = () => randomUUID();
@@ -121,6 +121,36 @@ describe("the record's checks (AC-TEAM-01)", () => {
     const theirs = await upload(solo.project, other.id);
     await expect(record({ subject: solo.rev.id, sha: solo.rev.sha, upload: theirs, actor: A.id })).rejects.toThrow(/^ERR_UNPROCESSABLE: \[team:independent_review_incomplete\] /);
     await expect(record({ kind: "delivery", subject: solo.sub.id, sha: solo.sub.sha, upload: theirs, actor: A.id })).rejects.toThrow(/\[team:independent_review_incomplete\]/);
+    expect(await count()).toBe(0);
+  });
+  // base-merge review M-1 (REQ-GOD-05): another person's upload is part of the refused condition, so a GOD act on the subject that
+  // sets team:independent_review_incomplete aside lets it through; an act on another subject or naming another code does not
+  it("a GOD act that sets team:independent_review_incomplete aside on the subject covers another person's upload; no other act does", async () => {
+    const other = await person();
+    const theirs = await upload(solo.project, other.id);
+    /** A fixture act applying in this transaction, as tests/god_set_aside_sdd.test.ts makes one. */
+    const applying = async (codes: string[], kind: string, id: string) => {
+      const act = randomUUID();
+      await q(`select set_config('cyberos.core_write', 'restore', true)`);
+      await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
+                 state, applying_txid, approved_by, request_id)
+               values ($1, $2, 'owner:fixture', 'record_independent_review_revision', $3, $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'applying', txid_current(), $2, $7)`,
+        [act, U.stephen, codes, kind, id, "0".repeat(64), rid()]);
+      await q(`select set_config('cyberos.core_write', '', true)`);
+      await q(`select set_config('cyberos.god_act', $1, true)`, [act]);
+    };
+    const incomplete = /^ERR_UNPROCESSABLE: \[team:independent_review_incomplete\] /;
+    for (const [codes, id] of [[["team:independent_review_incomplete"], randomUUID()], [["C-26"], solo.rev.id]] as const)
+      await withRollback(db, async () => {
+        await applying([...codes], "package_revisions", id);
+        await expect(record({ subject: solo.rev.id, sha: solo.rev.sha, upload: theirs, actor: A.id })).rejects.toThrow(incomplete);
+      });
+    await withRollback(db, async () => {
+      await applying(["team:independent_review_incomplete"], "package_revisions", solo.rev.id);
+      const r = await record({ subject: solo.rev.id, sha: solo.rev.sha, upload: theirs, actor: A.id });
+      expect(r).toMatchObject({ status: "recorded" });
+      expect(await one(`select report_upload_id, recorded_by from independent_reviews where id = $1`, [r.independent_review_id])).toEqual({ report_upload_id: theirs, recorded_by: A.id });
+    });
     expect(await count()).toBe(0);
   });
   it("an identity holding the approver's email or account id, or their display name as whole words, in any case, names the actor", async () => {

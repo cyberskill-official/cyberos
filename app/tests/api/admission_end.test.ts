@@ -12,6 +12,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import * as Admission from "@/app/api/v1/admin/users/[userId]/admission/route";
 import * as MemberKey from "@/app/api/v1/admin/profiles/[profileId]/member-keys/[userId]/route";
+import * as Answerable from "@/app/api/v1/admin/identities/[identityId]/answerable/route";
 import { saveKey } from "@/domain/keys";
 import { transitionClient } from "@/db/server";
 
@@ -84,9 +85,9 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(await footprint(U.stephen)).toEqual(before);
   });
   it.each([
-    ["a current approver", "approver", async () => { const u = await person(); await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
+    ["a current approver", "core:person_is_approver", async () => { const u = await person(); await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
       await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, u, U.stephen]); return u; }],
-    ["a current evidence reviewer", "evidence-reviewer", async () => { const u = await person();
+    ["a current evidence reviewer", "core:person_is_evidence_reviewer", async () => { const u = await person();
       await q(`insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values ($1, $2, $3, $4)`, [state.project, u, U.stephen, randomUUID()]); return u; }],
   ])("refused for %s (%s), changing nothing", async (_, reason, make) => {
     as(U.stephen);
@@ -94,19 +95,19 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     expect(await end(u)).toMatchObject({ status: 409, body: { status: "refused", reason } });
     expect(await footprint(u)).toEqual(before);
     // restore the seed's approver for the next case
-    if (reason === "approver") {
+    if (reason === "core:person_is_approver") {
       await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [state.project]);
       await q(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, U.stephen, U.stephen]);
     }
-    if (reason === "evidence-reviewer") await q(`update evidence_reviewer_designations set effective_to = now(), ended_by = $1 where user_id = $2 and effective_to is null`, [U.stephen, u]);
+    if (reason === "core:person_is_evidence_reviewer") await q(`update evidence_reviewer_designations set effective_to = now(), ended_by = $1 where user_id = $2 and effective_to is null`, [U.stephen, u]);
   });
-  it("anyone but S is refused (403 core:not_owner) and nothing changes; a missing reason is 422; an unadmitted person is not-admitted", async () => {
+  it("anyone but S is refused (403 core:not_owner) and nothing changes; a missing reason is 422; an unadmitted person is core:admission_not_current", async () => {
     as(U.stephen); const u = await person(); const before = await footprint(u);
     for (const who of [U.demo, u, U.pending]) { as(who); expect(await end(u)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "core:not_owner", message: "[core:not_owner] Only the organization owner does this." } }); }
     as(U.stephen);
     for (const bad of ["", "  ", null, "x".repeat(1001)]) expect((await end(u, bad)).status).toBe(422);
     expect(await footprint(u)).toEqual(before);
-    expect(await end(U.pending)).toMatchObject({ status: 409, body: { reason: "not-admitted" } });
+    expect(await end(U.pending)).toMatchObject({ status: 409, body: { reason: "core:admission_not_current" } });
   });
 });
 
@@ -117,11 +118,74 @@ describe("S removes one member's key (REQ-KEY-10, AC-74)", () => {
     await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() });
     const del = () => res(MemberKey.DELETE(req("DELETE", { requestId: randomUUID() }), ctx({ profileId: p, userId: u })));
     // an actor not admitted answers core:not_admitted (0147, review round 1, M3); an admitted person not S keeps not_owner
-    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: who === U.pending ? "core:not_admitted" : "not_owner" } }); }
+    for (const who of [U.demo, u, U.pending]) { as(who); expect(await del()).toMatchObject({ status: 403, body: { reason: who === U.pending ? "core:not_admitted" : "core:not_key_owner" } }); }
     expect(await n(`provider_keys where owner_user = $1`, [u])).toBe(1);
     as(U.stephen);
     expect(await del()).toMatchObject({ status: 200, body: { status: "removed", state: "removed" } });
     expect(await n(`provider_key_events where owner_user = $1 and cause = 'removed_by_s' and actor_id = $2`, [u, U.stephen])).toBe(1);
     expect(await del()).toMatchObject({ status: 200, body: { status: "none" } });
+  });
+});
+
+// T-GOD02-09 (revision v0.26.8, DEC-414; AC-97; REQ-GOD-02): the end of an admission refuses the person who answers for an agent or
+// service identity that is not retired, core:person_is_answerable, until S gives the identity another admitted answerable person or
+// retires it. The change of the answerable person keeps one record, which nothing changes or deletes, also not a GOD act.
+describe("AC-97: the person who answers for an identity, and another answerable person", () => {
+  const identity = async (answerable: string) => (await rpc("register_service_identity", [`agent ${randomUUID().slice(0, 8)}`, answerable, false,
+    new Date(Date.now() + 30 * 864e5).toISOString(), randomUUID().replace(/-/g, "").repeat(2), U.stephen, randomUUID()])).identity_id as string;
+  const give = (id: string, personId: unknown) => res(Answerable.POST(req("POST", { personId, requestId: randomUUID() }), ctx({ identityId: id })));
+  const changes = (id: string) => q<Record<string, unknown>>(`select from_user, to_user, changed_by from service_identity_answerable_changes where identity = $1 order by changed_at`, [id]);
+
+  it("the end is refused while the person answers for an identity; after S gives it another person, the end goes through", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    const before = await footprint(u);
+    expect(await end(u)).toMatchObject({ status: 409, body: { status: "refused", reason: "core:person_is_answerable" } });
+    expect(await footprint(u)).toEqual(before);
+    const changed = await give(id, heir);
+    expect(changed).toMatchObject({ status: 200, body: { status: "changed", identity_id: id, from_user_id: u, to_user_id: heir } });
+    expect(await changes(id)).toEqual([{ from_user: u, to_user: heir, changed_by: U.stephen }]);
+    expect(await one(`select answerable_user_id from service_identities where user_id = $1`, [id])).toEqual({ answerable_user_id: heir });
+    expect(await give(id, heir)).toMatchObject({ status: 200, body: { status: "unchanged" } });   // the same person: no second record
+    expect(await changes(id)).toHaveLength(1);
+    expect(await end(u)).toMatchObject({ status: 200, body: { status: "ended" } });
+    // the organization screen shows the identity's answerable person and its changes
+    const view = (await rpc("org_admin_view", [U.stephen])) as { identities: Array<{ user_id: string; answerable_user_id: string; answerable_changes: unknown[] }> };
+    expect(view.identities.find((x) => x.user_id === id)).toMatchObject({ answerable_user_id: heir, answerable_changes: [expect.objectContaining({ change_id: changed.body.change_id, changed_by_email: expect.any(String) })] });
+  });
+  it("a retired identity does not hold its person: the end goes through; it takes no other answerable person (422 god:identity_retired)", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    await rpc("retire_service_identity", [id, U.stephen, randomUUID()]);
+    expect(await give(id, heir)).toMatchObject({ status: 422, body: { error: "UNPROCESSABLE", reason: "identity_retired" } });
+    expect(await changes(id)).toEqual([]);
+    expect(await end(u)).toMatchObject({ status: 200, body: { status: "ended" } });
+  });
+  it("refused, nothing changed: anyone but S (403), a person not admitted, an identity or no user as the new person (422), an unknown identity (404)", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    for (const who of [U.demo, u, heir]) { as(who); expect(await give(id, heir)).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_answerable_changer" } }); }
+    as(U.stephen);
+    // the rule (an act may set it aside) and the fact (no act sets it aside) have their own codes (T-GOD02-08, audit M-4)
+    expect(await give(id, U.pending)).toMatchObject({ status: 422, body: { reason: "core:answerable_not_admitted" } });
+    expect(await give(id, await identity(U.stephen))).toMatchObject({ status: 422, body: { reason: "core:answerable_not_person" } });
+    expect(await give(id, randomUUID())).toMatchObject({ status: 422, body: { reason: "core:answerable_not_person" } });
+    expect(await give(randomUUID(), heir)).toMatchObject({ status: 404 });
+    expect((await give(id, "not-a-uuid")).status).toBe(422);
+    expect(await changes(id)).toEqual([]);
+    expect(await one(`select answerable_user_id from service_identities where user_id = $1`, [id])).toEqual({ answerable_user_id: u });
+  });
+  it("the record of a change is kept as written: no update, delete or truncate, and a GOD act that changes or deletes it is refused god:not_owner", async () => {
+    as(U.stephen);
+    const u = await person(), heir = await person(), id = await identity(u);
+    const change = (await give(id, heir)).body.change_id as string;
+    await expect(q(`update service_identity_answerable_changes set to_user = $1 where id = $2`, [u, change])).rejects.toThrow();
+    await expect(q(`delete from service_identity_answerable_changes where id = $1`, [change])).rejects.toThrow();
+    await expect(q(`truncate service_identity_answerable_changes`)).rejects.toThrow();
+    const sha = (await one<{ s: string }>(`select god_subject_sha256('service_identity_answerable_changes', $1) as s`, [change])).s;
+    for (const op of ["god_change", "god_delete"])
+      await expect(rpc("propose_god_act", [op, JSON.stringify(["C-26"]), "service_identity_answerable_changes", change, sha, JSON.stringify({}), null, null, U.stephen, randomUUID()]))
+        .rejects.toThrow(/^ERR_FORBIDDEN: \[god:not_owner\] A change of the person who answers for an agent or service identity is kept as written/);
+    expect(await changes(id)).toEqual([{ from_user: u, to_user: heir, changed_by: U.stephen }]);
   });
 });

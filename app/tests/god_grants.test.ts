@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { GOD_CODES, GOD_CORE_CODES, isGodCoreCode } from "@/domain/god";
+import { GOD_CODES, GOD_CORE_CODES, GOD_HOLDING_STATES, isGodCoreCode, SERVICE_CREDENTIAL_STATES } from "@/domain/god";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 let db: Db;
@@ -160,6 +160,40 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     // an unknown digest answers nothing
     expect(await resolve(newCredential())).toBeUndefined();
   });
+  it("the credential's state is one function's, read by the sign-in and by the Organization screen, with the answerable person's admission (T-GOD02-08, audit L-6)", async () => {
+    const st = async (ended: string | null, expires: string | null, retired: string | null) =>
+      (await q<{ s: string }>(`select service_credential_state($1::timestamptz, $2::timestamptz, $3::timestamptz) as s`, [ended, expires, retired]))[0].s;
+    const past = new Date(Date.now() - 1000).toISOString();
+    // the states in god.ts's order: retired, then ended, then expired, else usable (retired first: retirement ends the credential)
+    expect([await st(past, later(), past), await st(past, later(), null), await st(null, past, null), await st(null, later(), null)])
+      .toEqual(Object.keys(SERVICE_CREDENTIAL_STATES));
+    const answerer = await person();
+    const credential = newCredential();
+    const id = (await rpc("register_service_identity", [`agent ${randomUUID().slice(0, 8)}`, answerer, false, later(), credentialDigest(credential), U.stephen, randomUUID()])).identity_id as string;
+    const row = async () => ((await rpc("org_admin_view", [U.stephen])).identities as Array<Record<string, unknown>>).find((i) => i.user_id === id)!;
+    expect(await row()).toMatchObject({ credential_state: "usable", answerable_admitted: true });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: true });
+    await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 second' where identity = $1`, [id]);
+    expect(await row()).toMatchObject({ credential_state: "expired" });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: false });
+    // the answerable person no longer admitted, as after an act that set aside core:person_is_answerable
+    await q(`update users set admitted_at = null where id = $1`, [answerer]);
+    expect(await row()).toMatchObject({ answerable_admitted: false });
+    // a retired identity's newest credential reads retired, on the screen as at the sign-in (review of 7977ca3a9, database L-2)
+    await rpc("retire_service_identity", [id, U.stephen, randomUUID()]);
+    expect(await row()).toMatchObject({ credential_state: "retired" });
+    expect(await resolve(credential)).toEqual({ identity: id, usable: false });
+  });
+  it("the holding's states are god_holders' current row: granted while effective_to is null, revoked once it is set (T-GOD02-08, audit L-3)", async () => {
+    const holder = await person();
+    const holding = async () => (await q<{ s: string }>(`select case when exists (select 1 from god_holders where user_id = $1 and effective_to is null)
+      then 'granted' when exists (select 1 from god_holders where user_id = $1) then 'revoked' end as s`, [holder]))[0].s;
+    await rpc("grant_god", [holder, U.stephen, randomUUID()]);
+    expect([await holding(), await rpc("is_current_god", [holder])]).toEqual([GOD_HOLDING_STATES[0], true]);
+    await rpc("revoke_god", [holder, U.stephen, randomUUID()]);
+    expect([await holding(), await rpc("is_current_god", [holder])]).toEqual([GOD_HOLDING_STATES[1], false]);
+    await entries();
+  });
   it("the expiry is required and in the future, at registration and at rotation; S alone registers, rotates and retires", async () => {
     const digest = credentialDigest(newCredential());
     for (const bad of [null, new Date(Date.now() - 1000).toISOString()])
@@ -181,8 +215,8 @@ describe("the identity's credential and retirement (REQ-GOD-01, REQ-GOD-02)", ()
     await expect(rpc("retire_service_identity", [holding, U.demo, randomUUID()]))
       .rejects.toThrow(/\[god:not_owner\] Only the organization owner retires an agent or service identity that holds GOD, also not by a GOD act\./);
     expect(await rpc("is_current_god", [holding])).toBe(true);
-    // the answerable person is an admitted person, never an identity
-    await expect(rpc("register_service_identity", ["x", id, false, later(), digest, U.stephen, randomUUID()])).rejects.toThrow(/admitted person/);
+    // the answerable person is a person, never an identity: a fact of the data, never set aside (T-GOD02-08, audit M-4)
+    await expect(rpc("register_service_identity", ["x", id, false, later(), digest, U.stephen, randomUUID()])).rejects.toThrow(/\[core:answerable_not_person\]/);
     // only the digest is stored: the credential appears in no table
     const { credential } = await register();
     const dump = JSON.stringify(await q(`select (select jsonb_agg(c) from service_credentials c) as c, (select jsonb_agg(r) from request_log r) as r`));
@@ -230,7 +264,7 @@ describe("the identity is an actor, never a person (ADR-016 point 1)", () => {
       expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), kind, "A".repeat(40), "B".repeat(16), 1, id, randomUUID()]), kind).toEqual(NOT_ADMITTED_STATUS);
     // removing a key: an identity is not admitted; an admitted person not the key's owner keeps the uncoded not_owner (T-GOD02-04b or -04c)
     expect(await rpc("remove_provider_key", [randomUUID(), "organization", null, "removed_by_owner", id, randomUUID()])).toEqual(NOT_ADMITTED_STATUS);
-    expect(await rpc("remove_provider_key", [randomUUID(), "member", U.stephen, "removed_by_owner", U.demo, randomUUID()])).toEqual({ status: "refused", reason: "not_owner" });
+    expect(await rpc("remove_provider_key", [randomUUID(), "member", U.stephen, "removed_by_owner", U.demo, randomUUID()])).toEqual({ status: "refused", reason: "core:not_key_owner" });
     // an admitted person not S saving the organization's key is not the owner
     expect(await rpc("save_provider_key", [randomUUID(), randomUUID(), "organization", "A".repeat(40), "B".repeat(16), 1, U.demo, randomUUID()])).toEqual(NOT_OWNER_STATUS);
     for (const c of ["not_owner", "not_admitted"]) expect(isGodCoreCode(c)).toBe(true);

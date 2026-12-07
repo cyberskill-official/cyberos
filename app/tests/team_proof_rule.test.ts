@@ -68,8 +68,8 @@ describe("one rule for who may prove a run now (M-1)", () => {
     expect([await canProve(sub.delivery, byC, B), await canProve(sub.delivery, byC, C), await canProve(sub.delivery, byC, D), await canProve(sub.delivery, byB, B)])
       .toEqual([true, false, false, false]);
     expect([await proofItem(project, byC, B), await proofItem(project, byC, D), await proofItem(project, byB, B)]).toEqual([true, false, false]);
-    await expect(t.prove(byC, C)).rejects.toThrow(/^ERR_FORBIDDEN: the proof must be assessed independently of the run creator$/);
-    await expect(t.prove(byB, B)).rejects.toThrow(/^ERR_FORBIDDEN: the proof must be assessed independently of the run creator$/);
+    await expect(t.prove(byC, C)).rejects.toThrow(/^ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )the proof must be assessed independently of the run creator$/);
+    await expect(t.prove(byB, B)).rejects.toThrow(/^ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )the proof must be assessed independently of the run creator$/);
     expect(await t.count(`proofs where run_manifest_id = any($1)`, [[byC, byB]])).toBe(0);
     const p = await t.prove(byC, B);
     expect([await canProve(sub.delivery, byC, B), await proofItem(project, byC, B)]).toEqual([false, false]);   // its proof counts

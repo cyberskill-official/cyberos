@@ -26,7 +26,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
 
 export type AccessDecision =
   | { allowed: true; storage_path: string; mime: string; size_bytes: number; expires_in_seconds: number }
-  | { allowed: false; reason: "forbidden" | "not_found" };
+  | { allowed: false; reason: "C-06-membership" | "sdd:record_missing" };   // T-GOD02-04c: a rule, then a fact (DEC-403)
 
 export function requireSha256(v: unknown): string {
   if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) throw new DomainError("UNPROCESSABLE", "sha must be 64 lowercase hex chars");

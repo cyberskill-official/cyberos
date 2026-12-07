@@ -11,7 +11,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
-import { pollLoop, resultRefusal, stopOnSignals } from "../connector/worker.ts";
+import { pollLoop, stopOnSignals } from "../connector/worker.ts";
+import { resultRefusal } from "../connector/refusal.ts";
 import { DeviceRefused, ServerError, type Claimed, type ClaimResponse, type ServerClient } from "../connector/server.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, runtimeFetch, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
@@ -248,7 +249,8 @@ describe("one job's error does not stop the poll loop; only a refused claim does
   // A request the connector refuses before any runtime call (validateRequest), so the job is reported with fail(): no runtime needed.
   const claimed: Claimed = { status: "claimed", job_id: "j1", claim_id: "c1", lease_seconds: 60, expires_in_seconds: 600, request: { schema: "not-a-neutral-request" }, request_sha256: "x", material: null };
   const client = (claim: () => Promise<ClaimResponse>, fail: ServerClient["fail"]): ServerClient => ({
-    pair: async () => { throw new Error("not used"); }, renew: async () => {}, result: async () => { throw new Error("not used"); }, claim, fail });
+    pair: async () => { throw new Error("not used"); }, renew: async () => {}, result: async () => { throw new Error("not used"); }, claim, fail,
+    subjectDigest: async () => { throw new Error("not used"); }, proposeAct: async () => { throw new Error("not used"); } });
   const loop = (server: ServerClient, logs: string[]) => pollLoop({ server, runtime: RT, fetchFn: fetch, sleep: async () => {}, renewEveryMs: 60_000, log: (m) => logs.push(m) });
 
   it("a 422 the connector does not classify leaves that job to its lease; the loop goes on and ends when claim refuses the device", async () => {

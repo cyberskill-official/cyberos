@@ -28,7 +28,7 @@ import { GET as callback } from "@/app/auth/callback/route";
 import { GET as start } from "@/app/auth/shell/start/route";
 import { GET as finishPage, POST as confirm } from "@/app/auth/shell/finish/route";
 import { POST as exchange } from "@/app/auth/shell/exchange/route";
-import { SHELL_CHALLENGE_COOKIE, SHELL_EXCHANGE_REFUSALS, SHELL_FINISH_REFUSALS, SHELL_HANDOVER_STATES, challengeOf, codeHash } from "@/domain/shellHandover";
+import { SHELL_CHALLENGE_COOKIE, SHELL_EXCHANGE_REFUSALS, SHELL_FINISH_REFUSALS, SHELL_HANDOVER_STATES, SHELL_REFUSAL_CODES, challengeOf, codeHash } from "@/domain/shellHandover";
 
 const ORIGIN = "https://sdd.example.test";
 const EMAIL: Record<string, string> = { [U.stephen]: "approver.synthetic@example.test", [U.demo]: "reviewer.synthetic@example.test", [U.pending]: "pending.synthetic@example.test" };
@@ -302,11 +302,13 @@ describe("AC-76 the declared states and refusals, and the privileges (ADR-008)",
     const states = await q<{ s: string }>(`select shell_handover_state(u, e) as s from (values (now(), now() + interval '1 minute'), (null, now() - interval '1 second'), (null, now() + interval '1 minute')) v(u, e)`);
     expect(states.map((r) => r.s)).toEqual(["used", "lapsed", "open"]);
     expect([...SHELL_HANDOVER_STATES].sort()).toEqual(["lapsed", "open", "used"]);
-    const words = async (fn: string) => [...(await q<{ d: string }>(`select pg_get_functiondef('${fn}'::regprocedure) as d`))[0].d.matchAll(/'reason', '([a-z-]+)'/g)].map((m) => m[1]);
+    const words = async (fn: string) => [...(await q<{ d: string }>(`select pg_get_functiondef('${fn}'::regprocedure) as d`))[0].d.matchAll(/'reason', '([a-z:_-]+)'/g)].map((m) => m[1]);
     const take = await words("shell_handover_take(text,text)"); const issue = await words("shell_handover_issue(uuid,text,text)");
-    expect(take).toEqual(["unknown", "verifier"]); expect(issue).toEqual(["no-user-row"]);
-    for (const w of [...take, "used", "lapsed"]) expect(Object.keys(SHELL_EXCHANGE_REFUSALS), w).toContain(w);
-    for (const w of issue) expect(Object.keys(SHELL_FINISH_REFUSALS), w).toContain(w);
+    // each refusal answers its code (T-GOD02-04c, DEC-403); SHELL_REFUSAL_CODES gives the screen's word for each
+    expect(take).toEqual(["core:handover_unknown", "core:handover_verifier"]); expect(issue).toEqual(["core:user_row_missing"]);
+    expect(Object.keys(SHELL_REFUSAL_CODES).sort()).toEqual([...take, "core:handover_used", "core:handover_expired"].sort());
+    for (const w of Object.values(SHELL_REFUSAL_CODES)) expect(Object.keys(SHELL_EXCHANGE_REFUSALS), w).toContain(w);
+    expect(Object.keys(SHELL_FINISH_REFUSALS)).toContain("no-user-row");
   });
   it("anon and authenticated reach neither the table nor the functions", async () => {
     for (const role of ["anon", "authenticated"] as const) {

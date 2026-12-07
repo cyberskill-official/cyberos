@@ -59,7 +59,7 @@ describe("AC-05 selected context is limited to authorized current-project refere
 describe("§13 states and AC-07 allowance", () => {
   it("with no profile enabled the request is captured but refused: profile_unavailable, with cap and reset shown", async () => {
     const r = await request(null);
-    expect(r).toMatchObject({ status: "refused", reason: "profile_unavailable" });
+    expect(r).toMatchObject({ status: "refused", reason: "sdd:profile_unavailable" });
     expect(Number(r.allowance.cap_usd)).toBe(0); expect(r.allowance.reset_period).toBe("monthly");
     const j = await db.query<{ status: string }>(`select status from inference_jobs where id = $1`, [r.job_id]); expect(j.rows[0].status).toBe("refused");
   });
@@ -69,13 +69,13 @@ describe("§13 states and AC-07 allowance", () => {
     await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3), ($1, $4, $3)`, [project, paid, U.stephen, local]);
     // the organization's key, so the request reaches the cap (REQ-KEY-05: an organization-key request keeps REQ-AI-07; 0117)
     await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'x', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [paid, U.stephen]);
-    const rp = await request(paid); expect(rp).toMatchObject({ status: "refused", reason: "cap" });
+    const rp = await request(paid); expect(rp).toMatchObject({ status: "refused", reason: "sdd:allowance_cap" });
     const rl = await request(local); expect(rl.status).toBe("queued"); expect(rl.request.cost_reservation_usd).toBe(0);
     const n = await db.query<{ n: number }>(`select count(*)::int as n from allowance_reservations where status = 'reserved' and amount_usd > 0`); expect(n.rows[0].n).toBe(0);
   });
   it("an enabled profile not selected for this project is unavailable here", async () => {
     const p = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('lmstudio-bonsai', 'lmstudio', 'local', 'Ternary-Bonsai-2-27B', true) returning id`)).rows[0].id;
-    expect(await request(p)).toMatchObject({ status: "refused", reason: "profile_unavailable" });
+    expect(await request(p)).toMatchObject({ status: "refused", reason: "sdd:profile_unavailable" });
   });
   it("concurrency and retries cannot exceed a synthetic cap of 1.00: two 0.60 reservations → one refused; retry of the same request does not double-reserve; release frees it", async () => {
     await db.query(`update org_policy set cap_usd = 1.00 where id = 1`);

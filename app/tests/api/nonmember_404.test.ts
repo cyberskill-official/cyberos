@@ -110,4 +110,14 @@ describe("a non-member cannot tell an existing id from a missing one (404, same 
     await sameNotFound((sha) => res(accessPost(req("POST", { projectId: state.project }), ctx({ sha }))), "7".repeat(64), "6".repeat(64));
     as(U.demo); expect((await res(accessPost(req("POST", { projectId: state.project }), ctx({ sha: "7".repeat(64) })))).status).toBe(200);
   });
+  // review of 29e77c747, L1: since migration 0156 the database raises a missing record as [sdd:record_missing] and a non-member as
+  // [C-06-membership], both ERR_NOT_FOUND. The codes differ in the raise, but the answer removes the text, so the bodies are equal.
+  it("deliveries/:id: the raise names sdd:record_missing or C-06-membership, but the 404 bodies are equal and carry no reason", async () => {
+    const db = state.db!;
+    const raw = async (id: string) => { try { await db.query(`select delivery_view($1, $2)`, [id, U.outsider]); return ""; } catch (e) { return (e as Error).message; } };
+    expect(await raw(randomUUID())).toMatch(/^ERR_NOT_FOUND: \[sdd:record_missing\] /);
+    expect(await raw(deliveryId)).toMatch(/^ERR_NOT_FOUND: \[C-06-membership\] /);
+    const a = await sameNotFound((id) => res(deliveryGet(req("GET"), ctx({ deliveryId: id }))), deliveryId);
+    expect(a.body).toEqual({ error: "NOT_FOUND", message: "NOT_FOUND" });
+  });
 });

@@ -112,7 +112,8 @@ const CORE: ModuleEntry = {
   id: "core", name: "Core", switchable: false,
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
-  screens: ["/", "/admin", "/help", "/god/*"],   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
+  screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
+    "/account"],                                // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
   operations: [
     "/auth/*",
     "/api/v1/admin/users/*",            // admission and its end
@@ -140,6 +141,7 @@ const CORE: ModuleEntry = {
     "god_record",                       // the GOD record, append-only and chained (migration 0146; ADR-016 point 5)
     "service_identities", "service_credentials",   // service identities and their credentials (migration 0147; ADR-016 point 1)
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
+    "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },

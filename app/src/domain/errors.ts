@@ -1,28 +1,43 @@
 // Fixed error taxonomy (architecture §3) so direct-request tests assert exact codes.
 // modules.ts and god.ts import this file too; each side uses the other only inside functions, so the cycles are safe at load.
 import { moduleOffIn, moduleOffMessage } from "./modules";
-import { isGodCode, isGodCoreCode, isGodRouteCode } from "./god";
+import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
 export class DomainError extends Error {
   /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), a module refusal's (`[module:<code>]`,
    *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4) or a GOD refusal's (`[god:<code>]`, read against god.ts's GOD_CODES, so an
    *  undeclared GOD code sets none; spec REQ-GOD-11) or a core refusal's (`[core:<code>]`, read against god.ts's GOD_CORE_CODES and
    *  kept qualified, `core:not_owner`, so it is never read as a team or module code; migration 0147) or a route refusal's
    *  (`[connector:<code>]`, `[job:<code>]`, `[inference:<code>]`, read against god.ts's GOD_ROUTE_CODES and kept qualified;
-   *  revision v0.26.2), carried to the API answer; unset otherwise. */
+   *  revision v0.26.2), carried to the API answer; unset otherwise. An `[sdd:<code>]`, a core not-a-rule or never-list code and an
+   *  override rule (`[C-06-membership]`) set their reason too, when the declarations hold the code (god.ts declaredCodeSentence;
+   *  T-GOD02-04c, audit C-3). */
   readonly reason?: string;
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */
   readonly module?: string;
+  /** The state of the direction token that a GOD refusal names when the token is not valid: revoked, expired or not_directable
+   *  (REQ-GOD-09). The database writes it in the refusal's fixed detail from direction_token_state(). This class reads it from
+   *  that detail and checks it against god.ts's DIRECTION_TOKEN_STATES. The route layer sends it as `token_state` (state audit
+   *  of T-GOD02-08, L-1). It is unset otherwise. */
+  readonly tokenState?: DirectionTokenState;
   constructor(public readonly code: "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "STALE" | "UNPROCESSABLE" | "UNAUTHENTICATED" | "UNAVAILABLE", message?: string) {
     super(message ?? code);
     const off = /^\[module:([a-z_]+):off\]/.exec(message ?? "");
     const tagged = /^\[(?:team|module):([a-z_]+)\]/.exec(message ?? "");
     const god = /^\[god:([a-z_]+)\]/.exec(message ?? "");
-    const core = /^\[core:([a-z_]+)\]/.exec(message ?? "");
+    const core = /^\[((?:core|sdd):[a-z_]+|C-[0-9]{2}(?:-[a-z]+)?)\]/.exec(message ?? "");
     const route = /^\[((?:connector|job|inference):[a-z_]+)\]/.exec(message ?? "");
     if (off) { this.reason = "module_off"; this.module = off[1]; }
-    else if (god) { if (isGodCode(god[1])) this.reason = god[1]; }
-    else if (core) { if (isGodCoreCode(core[1])) this.reason = `core:${core[1]}`; }
+    else if (god) {
+      if (isGodCode(god[1])) this.reason = god[1];
+      // the fixed detail only the refusal of a token that is not valid carries (propose_god_act, approve_god_act); another code's
+      // detail is never read as a token state (review of 7977ca3a9, L-1)
+      if (carriesTokenState(god[1])) {
+        const t = / Detail: the direction token is ([a-z_]+)$/.exec(message ?? "")?.[1];
+        if (isDirectionTokenState(t)) this.tokenState = t;
+      }
+    }
+    else if (core) { if (declaredCodeSentence(core[1]) !== null) this.reason = core[1]; }
     else if (route) { if (isGodRouteCode(route[1])) this.reason = route[1]; }
     else if (tagged) this.reason = tagged[1];
   }

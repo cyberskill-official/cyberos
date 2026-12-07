@@ -3,7 +3,8 @@
 // database builds the statement of the risks from the declared texts and answers it with its digest: 201 {status: proposed, act_id,
 // statement, statement_sha256, approver_id} for a person's act (its holder approves it) and for an agent's directed act (the person
 // who made the direction token approves it, in their own session); 200 {status: applied, entry_seq, result} for an agent marked
-// unattended, applied at once under the standing statement with the organization owner as approver of record. 403
+// unattended, applied at once under the standing statement. Its approver of record is the person who granted the agent GOD, as the
+// grant's entry names them (revision v0.26.8), not the current organization owner. 403
 // `not_god_holder` for anyone without GOD; 403 `direction_missing` for an agent not marked unattended without a valid token for its
 // session; 403 with the code itself for a rule no act sets aside (`not_owner`, `statement_not_approved`, `god_record_append_only`);
 // 412 `subject_stale` when the subject digest is not the record's now; 422 `core:input_shape` for any other code no act sets aside;

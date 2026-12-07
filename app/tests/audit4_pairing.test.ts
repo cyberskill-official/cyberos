@@ -25,7 +25,7 @@ describe("F-034 failed pairing attempts are counted", () => {
     const code = (await rpc("create_pairing_code", [U.demo, randomUUID()])).code;
     for (let i = 0; i < TRIES; i++) {
       const r = await rpc("pair_device", [(0xA0000 + i).toString(16).toUpperCase().padStart(20, "F"), "mac", h(`t${i}`)]);
-      expect(r).toMatchObject({ status: "refused", reason: "invalid_or_expired" });
+      expect(r).toMatchObject({ status: "refused", reason: "sdd:pairing_invalid" });
     }
     const n = await db.query<{ n: string }>(`select coalesce(sum(n), 0) as n from pairing_failures`);
     expect(Number(n.rows[0].n)).toBe(TRIES);
@@ -46,7 +46,7 @@ describe("AC-46 a code past its 10 minutes is refused", () => {
     const age = await db.query<{ ok: boolean }>(`select expires_at = created_at + interval '10 minutes' as ok from pairing_codes where code = $1`, [live]);   // exact, no clock window (pr307-lows nit 2)
     expect(age.rows[0].ok).toBe(true);                                                  // issued for 10 minutes
     await db.query(`update pairing_codes set expires_at = now() - interval '1 second' where code = $1`, [stale]);
-    expect(await rpc("pair_device", [stale, "mac", h("stale")])).toEqual({ status: "refused", reason: "invalid_or_expired" });
+    expect(await rpc("pair_device", [stale, "mac", h("stale")])).toEqual({ status: "refused", reason: "sdd:pairing_invalid" });
     expect((await rpc("pair_device", [live, "mac", h("live")])).status).toBe("paired");   // the refusal does not touch a valid code
   });
 });

@@ -58,7 +58,7 @@ describe("review4 M7: wrong codes never stop a valid code", () => {
     for (let i = 0; i < 1000; i++) await pair(hex(20));
     expect(await failures()).toBe(1000);
     const r = await pair(hex(20));
-    expect(r).toMatchObject({ status: "refused", reason: "locked" });
+    expect(r).toMatchObject({ status: "refused", reason: "sdd:pairing_locked" });
     expect(Number(r.retry_after_seconds)).toBeGreaterThan(0);
     expect(await failures()).toBe(1001);                                // a guess past the ceiling is still counted
     expect((await pair(early)).status).toBe("paired");                  // issued before the burst, not expired

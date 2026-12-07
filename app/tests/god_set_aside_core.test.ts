@@ -62,7 +62,10 @@ const identity = async (actor = U.stephen) => (await one<{ r: { identity_id: str
   [`agent-${randomUUID().slice(0, 8)}`, actor, (randomUUID() + randomUUID()).replace(/-/g, ""), randomUUID()])).r.identity_id;   // a fresh credential fingerprint each
 
 describe("the core's new rule codes are declared and asked of god_set_aside (DEC-385 S3; T-GOD02-04b)", () => {
-  const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance"].includes(c));
+  // the status-form codes of T-GOD02-04c (DEC-398): tests/god_set_aside_sdd.test.ts
+  // person_is_answerable joins them with revision v0.26.8 (T-GOD02-09)
+  const statusForm = ["admission_not_current", "member_keys_not_allowed", "not_key_owner", "person_is_answerable", "person_is_approver", "person_is_evidence_reviewer", "recovery_replaced"];
+  const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance", ...statusForm].includes(c));
   it("each is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
     expect(added.sort()).toEqual(["answerable_not_admitted", "catalog_entry_incomplete", "conditions_not_confirmed", "estimate_not_cloud",
       "evaluation_missing", "identity_retired", "member_keys_cloud_only", "not_project_reader", "range_ended_once", "record_immutable",
@@ -139,6 +142,27 @@ describe("each rule code of the core's guards is set aside in a fixture act and 
     const reg = () => q(`select register_service_identity('agent-x', $1, false, now() + interval '30 days', $2, $3, $4)`, [U.pending, "b".repeat(64), U.stephen, randomUUID()]);
     await refusedAlways("core:answerable_not_admitted", "installation", INSTALLATION, reg);
     await run(async () => { await reg(); }, [["core:answerable_not_admitted"], "installation", INSTALLATION]);
+  });
+  it("core:answerable_not_admitted (set_answerable_person): the same rule, unless an act names it on the identity (T-GOD02-08, audit M-4)", async () => {
+    const id = await identity();
+    const give = () => q(`select set_answerable_person($1, $2, $3, $4)`, [id, U.pending, U.stephen, randomUUID()]);
+    await refusedAlways("core:answerable_not_admitted", "service_identities", id, give);
+    await run(async () => {
+      await give();
+      expect((await one<{ a: string }>(`select answerable_user_id::text as a from service_identities where user_id = $1`, [id])).a).toBe(U.pending);
+    }, [["core:answerable_not_admitted"], "service_identities", id]);
+  });
+  it("core:answerable_not_person: a user that does not exist, or is not a person, is a fact that no act sets aside, in both writers (T-GOD02-08, audit M-4)", async () => {
+    const id = await identity(), agent = await identity();
+    for (const who of [agent, randomUUID()]) {
+      const reg = () => q(`select register_service_identity('agent-y', $1, false, now() + interval '30 days', $2, $3, $4)`, [who, "e".repeat(64), U.stephen, randomUUID()]);
+      const give = () => q(`select set_answerable_person($1, $2, $3, $4)`, [id, who, U.stephen, randomUUID()]);
+      await refusedAlways("core:answerable_not_admitted", "installation", INSTALLATION, reg, "core:answerable_not_person");
+      await run(async () => { await expect(reg()).rejects.toThrow("[core:answerable_not_person]"); }, [["core:answerable_not_admitted"], "installation", INSTALLATION]);
+      await refusedAlways("core:answerable_not_admitted", "service_identities", id, give, "core:answerable_not_person");
+      await run(async () => { await expect(give()).rejects.toThrow("[core:answerable_not_person]"); }, [["core:answerable_not_admitted"], "service_identities", id]);
+    }
+    expect((await one<{ c: number }>(`select count(*)::int as c from god_not_a_rule_codes() where code = 'core:answerable_not_person'`)).c).toBe(1);
   });
   it("core:identity_retired (rotate_service_credential)", async () => {
     const id = await identity();
@@ -351,8 +375,8 @@ describe("review round 2: the rule codes of set_member_keys, remove_provider_key
     await run(async () => { expect((await members()).status).not.toBe("refused"); }, [["core:not_owner"], "profiles", p]);
     const remove = () => status(`select remove_provider_key($1, 'organization', null, 'removed_by_owner', $2, $3) as r`, [p, U.pending, randomUUID()]);
     await refusedAlwaysStatus("core:not_admitted", "profiles", p, remove);
-    // not admitted set aside, the owner check still applies (uncoded, T-GOD02-04c)
-    await run(async () => { expect(await remove()).toEqual({ status: "refused", reason: "not_owner" }); }, [["core:not_admitted"], "profiles", p]);
+    // not admitted set aside, the owner check still applies, with its own code (T-GOD02-04c)
+    await run(async () => { expect(await remove()).toEqual({ status: "refused", reason: "core:not_key_owner" }); }, [["core:not_admitted"], "profiles", p]);
   });
   it("every god_set_aside call in an operation's function passes that operation's subject (review round 2, L-a)", () => {
     const snapshot = readFileSync(join(__dirname, "..", "supabase/schema.snapshot.sql"), "utf8");

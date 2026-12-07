@@ -13,7 +13,7 @@ let db: Db;
 const t = teamFixtures(() => db);
 beforeAll(async () => { db = await open(); await seed(db); });
 afterAll(async () => { await t.setting(false); });
-const REVIEW_REQUIRED = /^ERR_UNPROCESSABLE: review required — the approver contributed to this subject \(C-11\)$/;
+const REVIEW_REQUIRED = /^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )review required — the approver contributed to this subject \(C-11\)$/;
 
 describe("Gate 1 with the setting on (AC-TEAM-06)", () => {
   it("one person: today's refusal, even with an independent review recorded before; a C-11 override passes; the label records the setting; an earlier verdict keeps its label", async () => {
@@ -70,11 +70,11 @@ describe("Gate 2 with the setting on (AC-TEAM-06)", () => {
     await t.assess(sub, A);
     await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
     await t.setting(true);
-    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: review required — the approver contributed to this delivery \(C-11, U-06 A\)$/);
+    await expect(t.accept(sub, A)).rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )review required — the approver contributed to this delivery \(C-11, U-06 A\)$/);
     await expect(t.accept(sub, A, { override: await t.deliveryOverride(project, sub, A, "C-11") }))
-      .rejects.toThrow(/^ERR_UNPROCESSABLE: not acceptable: criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it \(REQ-ACC-07\)$/);
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[[^\]]+\] .*(?:Detail: |: )not acceptable: criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it \(REQ-ACC-07\)$/);
     await expect(t.accept(sub, A, { override: await t.deliveryOverride(project, sub, A, "C-12") })).rejects.toThrow(/review required/);
-    await expect(t.assess(sub, A)).rejects.toThrow(/^ERR_FORBIDDEN: no evidence reviewer is designated for this project; no assessment can be recorded \(REQ-ACC-07\)$/);
+    await expect(t.assess(sub, A)).rejects.toThrow(/^ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )no evidence reviewer is designated for this project; no assessment can be recorded \(REQ-ACC-07\)$/);
     expect(await t.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
     await t.setting(false);
   });
@@ -86,7 +86,7 @@ describe("Gate 2 with the setting on (AC-TEAM-06)", () => {
     await t.approve(rev, A);
     const sub = await t.submit(pkg, rev, B);
     await t.setting(true);
-    await expect(t.assess(sub, B)).rejects.toThrow(/^ERR_FORBIDDEN: a declared contributor or the submitter of this delivery does not assess it \(REQ-ACC-07\)$/);
+    await expect(t.assess(sub, B)).rejects.toThrow(/^ERR_FORBIDDEN: \[[^\]]+\] .*(?:Detail: |: )a declared contributor or the submitter of this delivery does not assess it \(REQ-ACC-07\)$/);
     const a = await t.accept(sub, A, { override: await t.deliveryOverride(project, sub, A, "C-12") });
     expect(a).toMatchObject({ status: "accepted", override_rule: "C-12" });
     expect(await t.label(a.decision_id)).toEqual({ case: "full", counted: t.sorted([A, B]), full_separation_required: true, independent_review_id: null, assessed_by: [], reviewed_by: [] });

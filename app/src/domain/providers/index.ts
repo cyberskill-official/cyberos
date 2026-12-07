@@ -14,7 +14,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildChatBody, containsToolOutput, isObj, JobRefused, parseProposal, PROMPT_SHA256, type DraftRef, type NeutralRequest } from "../../../connector/runtime.ts";
-import { resultRefusal } from "../../../connector/worker.ts";
+import { refusalWords, resultRefusal } from "../../../connector/refusal.ts";
 import { DomainError, fromPostgres } from "../errors";
 import { adapterOf, cloudEndpointIssue, type CloudAdapter } from "./registry";
 import { decryptForSend } from "../keys";
@@ -179,7 +179,7 @@ export async function sendCloudJob(db: SupabaseClient, jobId: string, opts: Send
     // the database's own refusal of the output (its shape rule and result checks): the job ends failed with that refusal, as the
     // workstation's does; the same request id is reused, since that refusal rolled back and stored nothing
     const reason = e instanceof DomainError && e.code === "UNPROCESSABLE" ? resultRefusal(e.message) : null;
-    if (reason && isCloudReason(reason)) return end(reason, null, e instanceof Error ? e.message : null);
+    if (reason && isCloudReason(reason)) return end(reason, null, e instanceof Error ? refusalWords(e.message) : null);
     throw e;
   }
 }

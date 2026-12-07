@@ -2,8 +2,9 @@
 // naming its digest, which runs the act in one transaction (spec SPEC v0.18 REQ-GOD-04; ADR-016 point 3; T-GOD02-03): 200 {status:
 // applied, entry_seq, result}. 403 `statement_not_approved` for anyone but the approver (the holder of a person's act, the person
 // directing an agent's), 422 `statement_not_approved` for another digest; 412 `statement_stale` when the holding, the subject or what the
-// statement lists changed after it was stated, the act then stale; 409 `act_not_proposed` for an act no longer proposed; 404 for anyone not concerned. A refusal the
-// operation raises changes nothing: the act stays proposed.
+// statement lists changed after it was stated, the act then stale; 409 `act_not_proposed` for an act no longer proposed; 404 for anyone not concerned.
+// 403 `direction_missing` when an agent's act carries a direction token that is not valid now (revision v0.26.8): the act stays
+// proposed, and the organization owner may cancel it. A refusal that the operation raises changes nothing: the act stays proposed.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

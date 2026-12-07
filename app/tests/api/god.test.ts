@@ -14,6 +14,7 @@ import { POST as contributionsPost } from "@/app/api/v1/revisions/[revisionId]/c
 import { POST as readyPost } from "@/app/api/v1/revisions/[revisionId]/ready/route";
 import { POST as approvePost } from "@/app/api/v1/revisions/[revisionId]/approve/route";
 import { POST as actApproval } from "@/app/api/v1/god/acts/[actId]/approval/route";
+import { POST as registerIdentity } from "@/app/api/v1/admin/identities/route";
 
 const rid = () => randomUUID();
 beforeAll(boot);
@@ -57,6 +58,22 @@ describe("GOD grants/revocations and overrides", () => {
     expect(ok.status).toBe(200);
     expect(ok.body.result).toMatchObject({ status: "recorded", rule_id: "C-11", subject_id: revisionId, actor_id: U.stephen });
   });
+  it("an unattended identity's override on a revision: the act names C-06-membership too and the route answers 200 applied (DEC-437)", async () => {
+    // The revisions route calls the same proposeOverride as the submissions route (tests/api/gate2_overrides.test.ts).
+    as(U.stephen);
+    const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+      new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    const id = await res(registerIdentity(post("/api/v1/admin/identities", { name: "Revision Override Job", answerableUserId: U.demo, unattended: true,
+      expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: rid() })));
+    expect(id.status).toBe(201);
+    expect((await res(grants(post("/api/v1/admin/god/grants", { userId: id.body.identity_id, standingStatement: "Standing statement of Revision Override Job.", requestId: rid() })))).status).toBe(201);
+    as(null);                                                           // the credential alone, no session
+    const r = await res(overrides(post(`/api/v1/revisions/${revisionId}/overrides`, { projectId: state.project, rule: "C-11", subjectSha256: sha,
+      rationale: "applied by the unattended job", requestId: rid() }, { authorization: `Bearer ${id.body.credential}` }), ctx({ revisionId })));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: "applied", rule_codes: ["C-11", "C-06-membership"],
+      result: { status: "recorded", rule_id: "C-11", subject_id: revisionId, actor_id: id.body.identity_id } });
+  });
   it("200 revoke · 200 unchanged · 403 non-S; overrides survive", async () => {
     as(U.demo);
     expect((await res(revocations(req("POST", { userId: U.stephen, requestId: rid() })))).status).toBe(403);
@@ -64,7 +81,8 @@ describe("GOD grants/revocations and overrides", () => {
     const a = await res(revocations(req("POST", { userId: U.stephen, requestId: rid() })));
     expect(a.status).toBe(200); expect(a.body.status).toBe("revoked");
     expect((await res(revocations(req("POST", { userId: U.stephen, requestId: rid() })))).body.status).toBe("unchanged");
-    const n = await state.db!.query<{ n: number }>(`select count(*)::int as n from overrides where subject_id = $1`, [revisionId]);
+    // the revoked holder's override survives (the identity's override of DEC-437 on this revision is another holder's)
+    const n = await state.db!.query<{ n: number }>(`select count(*)::int as n from overrides where subject_id = $1 and actor_id = $2`, [revisionId, U.stephen]);
     expect(n.rows[0].n).toBe(1);
   });
   it("T-GOD-02: approve citing an override — 422 review required without it · 422 override for another gate · 404 unknown · 200 names it", async () => {

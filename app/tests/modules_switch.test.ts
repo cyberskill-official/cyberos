@@ -144,13 +144,15 @@ describe("the history is append-only and the server's alone (ADR-014 point 2)", 
   });
 });
 
-describe("god_dependents reads module_switches only to list a user's dependents (0148; ADR-014 point 2)", () => {
+describe("god_dependents reads module_switches only to list a user's dependents (0148, 0157; ADR-014 point 2)", () => {
   // god_dependents reads module_switches through dynamic SQL, never by name: it walks every foreign key to the subject from the
   // catalog, and module_switches.set_by references users, so a user's dependents include the switch rows that user set. It lists
   // each row's kind, key and digest and never decides a module's state; the textual guard above cannot see this read, so it is
-  // held here.
+  // held here. Since migration 0157 (T-GOD02-05), god_dependents only calls god_delete_files and returns its "removed" list.
+  // god_delete_files does the dynamic read. The statement and god_delete share this one walk. So the test reads its body.
   it("its body never names the table, a module state column or a function that decides a module's state", () => {
-    const body = functionBodies.get("god_dependents")!;
+    expect(functionBodies.get("god_dependents")!).toMatch(/^\s*begin\s*(--[^\n]*\n\s*)?return god_delete_files\(p_kind, p_id\)->'removed';\s*end\s*$/);
+    const body = functionBodies.get("god_delete_files")!;
     expect(body).toMatch(/execute format\('select j, sha from \(select to_jsonb\(t\) as j, module_record_sha256\(t\) as sha from public\.%I t/);
     expect(body).not.toMatch(/\bmodule_switches\b|\bstate\b|\bmodule_state\b|\bmodule_status\b/);
     // what it lists of a row is its kind, its key and its digest

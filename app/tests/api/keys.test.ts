@@ -63,7 +63,7 @@ describe("a person's own key (REQ-KEY-03)", () => {
   it("where member keys are not allowed, saving is refused member_keys_not_allowed (403) and nothing is stored", async () => {
     const p = await cloud(); as(U.demo); const before = await counts();
     expect(await save({ profileId: p, key: KEY, requestId: randomUUID() }))
-      .toMatchObject({ status: 403, body: { status: "refused", reason: "member_keys_not_allowed", message: expect.stringMatching(/does not allow members' own keys/) } });
+      .toMatchObject({ status: 403, body: { status: "refused", reason: "core:member_keys_not_allowed", message: expect.stringMatching(/does not allow members' own keys/) } });
     expect(await counts()).toEqual(before);
   });
 
@@ -95,18 +95,18 @@ describe("a person's own key (REQ-KEY-03)", () => {
     expect(await counts()).toEqual(before);
   });
 
-  it("without a key-encryption key a save and a removal answer key_unavailable (503) and nothing changes (REQ-KEY-07, DEC-416)", async () => {
+  it("without a key-encryption key a save and a removal answer core:key_unavailable (503) and nothing changes (REQ-KEY-07, DEC-416)", async () => {
     const p = await cloud(); await allow(p); as(U.demo);
     await save({ profileId: p, key: KEY, requestId: randomUUID() });
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {
       const before = await counts();
       for (const r of [await save({ profileId: p, key: KEY2, requestId: randomUUID() }), await remove({ profileId: p, requestId: randomUUID() })])
-        expect(r).toMatchObject({ status: 503, body: { status: "refused", reason: "key_unavailable" } });
+        expect(r).toMatchObject({ status: 503, body: { status: "refused", reason: "core:key_unavailable" } });
       expect(await counts()).toEqual(before);
     } finally { Object.assign(process.env, KEK); }
   });
-  it("without a key-encryption key a person not admitted gets 403 core:not_admitted, never 503 key_unavailable (sm2 C-8)", async () => {
+  it("without a key-encryption key a person not admitted gets 403 core:not_admitted, never 503 core:key_unavailable (sm2 C-8)", async () => {
     const p = await cloud(); await allow(p); as(U.pending);
     for (const k of Object.keys(KEK)) delete process.env[k];
     try {

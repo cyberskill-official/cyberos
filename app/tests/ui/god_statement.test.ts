@@ -249,6 +249,9 @@ describe("the statement screen (PGlite)", () => {
     expect(s).not.toMatch(/\bfetch\(/);
     expect(src("app/god/acts/[actId]/page.tsx")).toContain('loadView<GodActView>("god_act_view"');
     expect([412, 409, 403, 422].map((status) => actStateMoved({ status }))).toEqual([true, true, false, false]);
+    // a refused direction token refreshes too: the answer's reason is the bare code, as errors.ts sets it (state audit L-1 round)
+    expect(actStateMoved({ status: 403, data: { reason: "direction_missing", token_state: "revoked" } })).toBe(true);
+    expect(actStateMoved({ status: 403, data: { reason: "not_god_holder" } })).toBe(false);
     expect(approvedText({ data: { state: "applied", entry_seq: 7 } })).toBe("Approved and applied: the act ran, and the override record holds it as entry 7.");
     expect(cancelledText({ data: { state: "cancelled" } })).toBe("Cancelled: nothing changed and no entry was added.");
     expect(approvedText({ data: {} })).toMatch(/did not say/);

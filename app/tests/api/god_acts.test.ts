@@ -183,6 +183,26 @@ describe("an agent's acts through the routes (AC-GOD-04)", () => {
     expect((await view(p.body.act_id)).body).toMatchObject({ holder_kind: "service", directed: true, session_id: "route-session", can_approve: true });
     const a = await approve(p.body.act_id, p.body.statement_sha256);
     expect(a).toMatchObject({ status: 200, body: { status: "applied", approved_by: U.demo, result: { status: "probed", actor: directed.id } } });
+    // a token that is not valid: the answer names its state as a field, beside the code (state audit of T-GOD02-08, L-1); a refusal
+    // with no token has no such field
+    as(U.demo);
+    const r = await res(tokensRoute(post("/api/v1/god/direction-tokens", { identityId: directed.id, sessionId: "revoked-session", requestId: randomUUID() })));
+    await state.db!.query(`select revoke_direction_token(id, $1, $2) from god_direction_tokens where session_id = 'revoked-session'`, [U.demo, randomUUID()]);
+    as(null);
+    const refused = await propose({ ...body, directionToken: r.body.token, sessionId: "revoked-session" }, bearer(directed.credential));
+    expect(refused).toMatchObject({ status: 403, body: { reason: "direction_missing", token_state: "revoked" } });
+    expect((await propose(body, bearer(directed.credential))).body.token_state).toBeUndefined();
+    // the approval route names the state too, when the token is revoked after the proposal; another refusal of the approval has no
+    // such field (review of 7977ca3a9, L-1)
+    as(U.demo);
+    const w = await res(tokensRoute(post("/api/v1/god/direction-tokens", { identityId: directed.id, sessionId: "approval-session", requestId: randomUUID() })));
+    as(null);
+    const waiting = await propose({ ...body, directionToken: w.body.token, sessionId: "approval-session" }, bearer(directed.credential));
+    expect(waiting).toMatchObject({ status: 201, body: { status: "proposed", approver_id: U.demo } });
+    await state.db!.query(`select revoke_direction_token(id, $1, $2) from god_direction_tokens where session_id = 'approval-session'`, [U.demo, randomUUID()]);
+    as(U.demo);
+    expect(await approve(waiting.body.act_id, waiting.body.statement_sha256)).toMatchObject({ status: 403, body: { reason: "direction_missing", token_state: "revoked" } });
+    expect((await approve(waiting.body.act_id, "0".repeat(64))).body.token_state).toBeUndefined();
     as(U.stephen);
   });
   it("unattended: the agent's act applies at proposal, 200, S approver of record", async () => {

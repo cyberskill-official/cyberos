@@ -2,7 +2,8 @@
 // a verifier (32 random bytes) and sends its challenge (base64url of its SHA-256) to /auth/shell/start; the confirmation click on
 // /auth/shell/finish stores the SHA-256 of a random 32-byte code with that challenge (60 seconds, single use) and sends the code to
 // the fixed scheme below; /auth/shell/exchange takes code and verifier and starts the shell's own session. States and refusals are
-// declared here once; the SQL functions return exactly these words (tests/api/shell_handover.test.ts holds them equal).
+// declared here once. The SQL functions answer each refusal's code (T-GOD02-04c, DEC-403); SHELL_REFUSAL_CODES maps each code to
+// the screen's word here (tests/api/shell_handover.test.ts holds them equal).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromPostgres } from "./errors";
 
@@ -23,7 +24,13 @@ export const SHELL_EXCHANGE_REFUSALS = {
   failed: "The session could not be started. Sign in again from the application.",
 } as const;
 export type ShellRefusal = keyof typeof SHELL_EXCHANGE_REFUSALS;
-/** Every refusal of the confirmation page, by code (shown on the page with its code; `no-user-row` is shell_handover_issue's word). */
+/** The code shell_handover_take answers for each refusal, and the screen's word for it. An unknown code is a fact, declared not a
+ *  rule; a used, lapsed or foreign code is on the never list, since no declared operation answers it (DEC-403). */
+export const SHELL_REFUSAL_CODES = { "core:handover_unknown": "unknown", "core:handover_used": "used", "core:handover_expired": "lapsed",
+  "core:handover_verifier": "verifier" } as const satisfies Record<string, ShellRefusal>;
+export type ShellRefusalCode = keyof typeof SHELL_REFUSAL_CODES;
+/** Every refusal of the confirmation page, by code (shown on the page with its code; `no-user-row` is the word for
+ *  shell_handover_issue's core:user_row_missing). */
 export const SHELL_FINISH_REFUSALS = {
   "not-started": { status: 400, title: "Sign-in not started here", text: "This sign-in was not started by the application, or it lapsed after 10 minutes. Start it again from the application." },
   "not-signed-in": { status: 401, title: "Not signed in", text: "Sign-in did not finish in this browser. Start it again from the application." },
@@ -52,9 +59,9 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 export const issueHandover = (db: SupabaseClient, a: { userId: string; challenge: string; codeHash: string }) =>
-  call<{ status: "issued"; expires_at: string } | { status: "refused"; reason: "no-user-row" }>(db, "shell_handover_issue", { p_user: a.userId, p_challenge: a.challenge, p_code_hash: a.codeHash });
+  call<{ status: "issued"; expires_at: string } | { status: "refused"; reason: "core:user_row_missing" }>(db, "shell_handover_issue", { p_user: a.userId, p_challenge: a.challenge, p_code_hash: a.codeHash });
 export const takeHandover = (db: SupabaseClient, a: { codeHash: string; challenge: string | null }) =>
-  call<{ status: "taken"; user_id: string } | { status: "refused"; reason: Exclude<ShellRefusal, "failed"> }>(db, "shell_handover_take", { p_code_hash: a.codeHash, p_challenge: a.challenge });
+  call<{ status: "taken"; user_id: string } | { status: "refused"; reason: ShellRefusalCode }>(db, "shell_handover_take", { p_code_hash: a.codeHash, p_challenge: a.challenge });
 
 /** A post from another site (its Origin or Sec-Fetch-Site say so) is refused. The shell's own load of the exchange (WKWebView
  *  load of a URLRequest) carries `Origin: null` with `Sec-Fetch-Site: none`, which no page can send (a page's post says same-origin,

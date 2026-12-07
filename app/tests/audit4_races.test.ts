@@ -184,12 +184,12 @@ describe.skipIf(!REMOTE)("SDD-KEYS-01 races on real Postgres (staging): a member
     expect(await memberKeys(k)).toBe(0);
   });
 
-  it("a save waiting on a withdrawal of member keys is refused member_keys_not_allowed; nothing is stored", async () => {
+  it("a save waiting on a withdrawal of member keys is refused core:member_keys_not_allowed; nothing is stored", async () => {
     const k = await keys();
     await withSessions(db, 2, async ([a, b]) => {
       const r = await race(a, b, withdraw(k), save(k));
       expect(r.a.status).toBe("withdrawn");
-      expect(ok(r.b)).toMatchObject({ status: "refused", reason: "member_keys_not_allowed" });
+      expect(ok(r.b)).toMatchObject({ status: "refused", reason: "core:member_keys_not_allowed" });
     });
     expect(await memberKeys(k)).toBe(0);
   });

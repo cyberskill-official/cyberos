@@ -16,6 +16,7 @@ import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
 import { moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
 import { jobGate } from "./_jobGate";
+import { refusalWords } from "../../../connector/refusal.ts";
 
 /** How the routes of a switchable module sign their caller in, where it is not the session (the default): the connector's job
  *  routes by the device token (`bearer`) or a service identity's credential (the identity as its own connector; revision v0.26.2,
@@ -122,9 +123,23 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before
       const module = e.module ? { module: e.module, state: "off" } : {};   // an off module's refusal names the module and its state (AC-85)
-      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...extra }, { status: e.status });
+      const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
+      return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...token, ...extra }, { status: e.status });
     }
     console.error(e);
     return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
   });
+}
+
+/** A connector route's refusal in the words a workstation installed before migration 0156 reads (review of 29e77c747, M2): the
+ *  `message` is the refusal's former words, without its code and declared sentence, and `reason` carries the code. A workstation of
+ *  that time classifies the answer as before; a newer one reads the code in `reason`. Other errors pass unchanged. */
+export async function inFormerWords<T>(fn: () => Promise<T>): Promise<T> {
+  try { return await fn(); } catch (e) {
+    const code = e instanceof DomainError ? /^\[([a-zC0-9:_-]+)\] /.exec(e.message)?.[1] : undefined;
+    if (!(e instanceof DomainError) || code === undefined) throw e;
+    const plain = new DomainError(e.code, refusalWords(e.message));
+    Object.defineProperty(plain, "reason", { value: e.reason ?? code, enumerable: true });
+    throw plain;
+  }
 }

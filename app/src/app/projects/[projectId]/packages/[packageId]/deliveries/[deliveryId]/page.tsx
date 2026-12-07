@@ -120,9 +120,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
           {assessFirst && evidenceOf(s)}
 
-          <GodBadges entries={godEntries} subjectId={s.id} decision={`version ${s.version}`} />
+          <GodBadges entries={godEntries} subjectKind="submissions" subjectId={s.id} decision={`version ${s.version}`} />
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
-            <OverrideBadge decision="accepted" o={s.decision.override} /><GodBadges entries={godEntries} subjectId={s.decision.id} decision="accepted" /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
+            <OverrideBadge decision="accepted" o={s.decision.override} /><GodBadges entries={godEntries} subjectKind="decisions" subjectId={s.decision.id} decision="accepted" /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />

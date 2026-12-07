@@ -130,8 +130,8 @@ describe("AC-DIST-08 through the sign-in callback", () => {
       await signIn(await identity("someone.else@first-owner.example.test"));
       await signIn(await identity(await ownerEmail("owNer@first-owner.example.test"), { verified: false }));
       const logged = errors.mock.calls.flat().join("\n");
-      expect(logged).toMatch(/first-owner step refused: other-email/);
-      expect(logged).toMatch(/first-owner step refused: unverified/);
+      expect(logged).toMatch(/first-owner step refused: god:not_owner \(other-email\)/);
+      expect(logged).toMatch(/first-owner step refused: god:not_owner \(unverified\)/);
       expect(logged).not.toMatch(/first-owner\.example\.test/);
     } finally { errors.mockRestore(); await restoreOwner(); }
   });
@@ -248,6 +248,6 @@ describe("AC-65 the recovered sign-in through the callback", () => {
     const after = await recorded();
     expect(await signIn(heir)).toBe(`${ORIGIN}/`);   // a second sign-in: the ordinary answer, nothing changed
     expect(await recorded()).toEqual(after);
-    expect((await db.query<{ r: { status: string; reason: string } }>(`select first_owner($1, $2) as r`, [heir.id, randomUUID()])).rows[0].r).toEqual({ status: "refused", reason: "closed" });
+    expect((await db.query<{ r: { status: string; reason: string } }>(`select first_owner($1, $2) as r`, [heir.id, randomUUID()])).rows[0].r).toEqual({ status: "refused", reason: "god:not_owner", cause: "closed" });
   });
 });

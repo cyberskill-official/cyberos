@@ -168,21 +168,21 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(refusalSentence(r(403, "FORBIDDEN", "only the requester cancels its request")))
       .toBe("Only the requester cancels its request; ask someone whose role allows it if this needs doing.");
     // every end-of-admission refusal, in each SDD state, carries one remedy: its own where it names one, otherwise the code's
-    // (core:not_owner and not-admitted name none), never both (review round 4, L-1); the declared core sentence ends with its period
+    // (core:not_owner and core:admission_not_current name none), never both (review round 4, L-1); the declared core sentence ends with its period
     const generic: Partial<Record<AdmissionEndRefusal, string>> = { "core:not_owner": "; ask someone whose role allows it if this needs doing",
-      "not-admitted": "; reload the page, check what changed and try again" };
+      "core:admission_not_current": "; reload the page, check what changed and try again" };
     for (const reason of Object.keys(ADMISSION_END_REFUSALS) as AdmissionEndRefusal[]) for (const sdd of ["on", "off", null] as const) {
       const msg = admissionEndMessage(reason, sdd);
       expect(refusalSentence(r(reason === "core:not_owner" ? 403 : 409, reason === "core:not_owner" ? "FORBIDDEN" : "CONFLICT", msg)), `${reason} ${sdd}`)
         .toBe(`${msg.replace(/\.$/, "")}${generic[reason] ?? ""}.`);
     }
-    expect(admissionEndMessage("evidence-reviewer", "off"))
+    expect(admissionEndMessage("core:person_is_evidence_reviewer", "off"))
       .toBe("That person is the current evidence reviewer of a project; switch SDD on, on the Organization screen's Modules tab, then designate a replacement");
     // a state not read is not on (shownState; T-MOD01-08 audit, L-3): the SDD act alone could be refused, so the remedy leads with
     // SDD's switch; unread is said as unread, never as off (review round 10, L2); only while on is the act the remedy
-    expect(admissionEndMessage("evidence-reviewer", null))
+    expect(admissionEndMessage("core:person_is_evidence_reviewer", null))
       .toBe("That person is the current evidence reviewer of a project; whether SDD is on could not be read; check the Organization screen's Modules tab, then designate a replacement");
-    for (const reason of ["approver", "evidence-reviewer"] as const) {
+    for (const reason of ["core:person_is_approver", "core:person_is_evidence_reviewer"] as const) {
       expect(admissionEndMessage(reason, null), reason).not.toMatch(/switch SDD on/);
       expect(admissionEndMessage(reason, null), reason).toMatch(/could not be read/);
       expect(admissionEndMessage(reason, "on"), reason).toBe(ADMISSION_END_REFUSALS[reason]);
@@ -251,6 +251,12 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       direction_not_admitted: [GOD_CODES.direction_not_admitted.sentence, GOD_CODES.direction_not_admitted.clears],
       not_direction_maker: [GOD_CODES.not_direction_maker.sentence, GOD_CODES.not_direction_maker.clears],
       identity_unattended: [GOD_CODES.identity_unattended.sentence, GOD_CODES.identity_unattended.clears],
+      queue_holder_not_identity: ["Only an agent or service identity queues an AI job by an override act.", GOD_CODES.queue_holder_not_identity.clears],
+      // revision v0.26.8 (T-GOD02-09): the correction, the answerable person and the direction token's life, never set aside
+      not_corrector: ["Only the organization owner records a correction of an override record entry.", GOD_CODES.not_corrector.clears],
+      not_answerable_changer: [GOD_CODES.not_answerable_changer.sentence, GOD_CODES.not_answerable_changer.clears],
+      not_token_revoker: [GOD_CODES.not_token_revoker.sentence, GOD_CODES.not_token_revoker.clears],
+      direction_expiry_too_far: [GOD_CODES.direction_expiry_too_far.sentence, GOD_CODES.direction_expiry_too_far.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

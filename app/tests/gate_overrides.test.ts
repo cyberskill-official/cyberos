@@ -99,7 +99,7 @@ describe("AC-18: an override never substitutes for actor, digest, ordering or an
     const r = await newRev(cur, { plan: { text: "ac18" } }); await declare(r.revision_id, U.stephen); await ready(r.revision_id, r.content_sha256);
     const o = await override(r.revision_id, r.content_sha256, "C-11");
     await expect(approve(r.revision_id, r.content_sha256, o.override_id, U.demo)).rejects.toThrow(/not the current designated approver/);
-    await expect(approve(r.revision_id, "0".repeat(64), o.override_id)).rejects.toThrow(/ERR_STALE: subject digest/);
+    await expect(approve(r.revision_id, "0".repeat(64), o.override_id)).rejects.toThrow(/ERR_STALE: \[[^\]]+\] .*(?:Detail: |: )subject digest/);
     const other = await newRev(cur, { plan: { text: "other" } }); await declare(other.revision_id, U.stephen); await ready(other.revision_id, other.content_sha256);
     await expect(approve(other.revision_id, other.content_sha256, o.override_id)).rejects.toThrow(/recorded on a different subject/);
     await expect(approve(other.revision_id, other.content_sha256, randomUUID())).rejects.toThrow(/override not found/);

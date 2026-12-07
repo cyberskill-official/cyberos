@@ -376,3 +376,99 @@ describe("the operator guide and the runbook, review round 2 of v0.26.4", () => 
     expect(guide).not.toContain("copy of the record reads but is not a whole verified chain");
   });
 });
+
+// T-GOD02-08's guides (REQ-GOD-01, REQ-GOD-04, REQ-GOD-05, REQ-GOD-07, REQ-GOD-09, REQ-DIST-06, REQ-DIST-13): the organization owner's
+// identities, credentials and grants, the approver's badge, and the operator's maintenance window and R-56, each named as the code has it
+describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
+  const docs = (f: string) => readFileSync(join(APP, "..", "docs", "guide", f), "utf8");
+  const code = (p: string) => readFileSync(join(APP, "src", p), "utf8");
+  const snapshot = readFileSync(join(APP, "supabase", "schema.snapshot.sql"), "utf8");
+  // a paragraph of a guide that starts with its bold title
+  const para = (g: string, title: string) => { const i = g.indexOf(title); expect(i, title).toBeGreaterThanOrEqual(0); return g.slice(i, g.indexOf("\n", i)); };
+  // a control the guide quotes with "..." in place of the name the screen puts in it: each part around the name is in the screen
+  const parts = (quoted: string) => quoted.split("...").map((p) => p.trim()).filter(Boolean);
+
+  it("the organization owner's guide: the identity, credential and grant controls, the marks and the refusals", () => {
+    const g = docs("org-admin.md"), admin = code("app/admin/AdminActions.tsx") + code("app/admin/page.tsx");
+    const ids = para(g, "- **Agents and service identities**"), grants = para(g, "- **Granting the override right**");
+    for (const [p, c] of [[ids, "Credential expires"], [ids, "Runs unattended, as a scheduled job"], [ids, "Register the identity"], [ids, "runs unattended"],
+      [ids, "directed by a person"], [ids, "New credential expires"], [ids, "Rotate the credential of ..."], [ids, "Retire ..."], [grants, "Grant override right"],
+      [grants, "Standing statement of the risks of ... acting where no person directs the session"], [grants, "Approve the statement and grant the override right to ..."],
+      [grants, "Revoke override right"], [grants, "Revoke the override right of ..."]] as const) {
+      expect(p, c).toContain(`"${c}"`);
+      for (const part of parts(c)) expect(admin, part).toContain(part);
+    }
+    expect(ids).toContain("`Authorization: Bearer cyos_svc_...`");
+    expect(code("domain/identities.ts")).toContain(`export const CREDENTIAL_PREFIX = "cyos_svc_";`);
+    expect(code("domain/identities.ts")).toContain("[god:credential_expired]");
+    expect(ids).toContain("`god:credential_expired`");
+    for (const c of ["god:not_owner", "god:standing_statement_missing", "god:identity_retired"]) {
+      expect(ids + grants, c).toContain(`\`${c}\``);
+      expect(snapshot, c).toContain(`[${c}]`);
+    }
+    // only the organization owner registers an identity or rotates a credential (god:not_owner, never set aside)
+    expect(snapshot).toContain("[god:not_owner] Only the organization owner rotates the credential of an agent or service identity, also not by a GOD act.");
+    expect(snapshot).toContain("[god:standing_statement_missing] A grant of GOD to an agent or service identity needs the standing statement");
+  });
+
+  it("the six GOD controls of the Organization screen send one request id for each intent (state audit of T-GOD02-08, M-3)", () => {
+    const admin = code("app/admin/AdminActions.tsx");
+    const fn = (name: string) => { const i = admin.indexOf(`export function ${name}(`); expect(i, name).toBeGreaterThanOrEqual(0); return admin.slice(i, admin.indexOf("\nexport ", i + 1)); };
+    for (const name of ["IdentityRegister", "IdentityControls", "GodToggle"]) {
+      const f = fn(name);
+      expect(f, name).not.toContain("rid()");          // no request id made in the click: useAction's intent sender gives it
+      expect(f, name).not.toMatch(/run\(api\(/);       // a promise skips the intent sender
+      expect(f, name).toMatch(/run\(\{ url: /);
+    }
+  });
+
+  it("the approver's guide: the badge as the delivery screen shows it, and the entry it opens", () => {
+    const g = para(docs("approver.md"), "**The override badge (REQ-GOD-07; AC-GOD-02).**"), entries = code("app/god/GodEntries.tsx");
+    expect(g).toContain("`<decision> — <the rules, in plain words> set aside by an override act of <holder>, approved by <approver> (<time>)`");
+    expect(entries).toContain("{decision} — {e.rule_codes.map(ruleText).join(\"; \")} set aside by an override act of {who(e.holder, e.holder_kind)}, approved by {who(e.approver)} ({when(e.occurred_at)})");
+    expect(g).toContain(`"(an agent)"`); expect(entries).toContain(`" (an agent)"`);
+    expect(g).toContain(`"Statement, codes and fingerprints"`); expect(entries).toContain("Statement, codes and fingerprints");
+    expect(code("app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page.tsx")).toContain("<GodBadges ");
+    expect(code("app/projects/[projectId]/page.tsx")).toContain(`label: "Records"`);
+  });
+
+  it("the operator's guide: an act applied or used in a window names core:maintenance, and what can be lost to the restore (DEC-386, DEC-387)", () => {
+    const title = "**Override acts and direction tokens during a maintenance window (REQ-GOD-05, REQ-GOD-09; DEC-386, DEC-387).**";
+    const w = para(guide, title);
+    for (const s of ["the application refuses every write with `core:maintenance`", "Only an act that names `core:maintenance` is applied or used during a window",
+      "A restore can lose or overwrite the write of an act applied during a window", "A proposal, a cancellation, a direction token and a revocation made during a window can also be lost to the restore"])
+      expect(w, s).toContain(s);
+    // the three places where an act is applied or used refuse it in a window unless it names the maintenance rule: the approval, the
+    // proposal of an identity that runs unattended (applied at once), and the use by a gate. Each function body is checked by name.
+    const body = (name: string) => { const m = new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`).exec(snapshot); expect(m, name).not.toBeNull(); return m![0]; };
+    expect(body("approve_god_act")).toContain("if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;");
+    expect(body("propose_god_act")).toContain("if v_unattended and not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
+    expect(body("use_god_act")).toContain("if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
+    expect(snapshot).toContain("raise exception 'ERR_MAINTENANCE: [core:maintenance]");
+    // section 6's recovery flag and section 7's recovery mode point to it
+    const s6 = guide.slice(guide.indexOf("\n## 6."), guide.indexOf("\n## 7."));
+    expect(s6).toContain(`section 7 ("Override acts and direction tokens during a maintenance window")`);
+    expect(guide).toContain("and end it there. Recovery mode is a maintenance window: the override act and direction token writes above stay open in it.");
+    // the runbook's restore steps say it too, and point to the guide's paragraph
+    const runbook = readFileSync(join(APP, "..", "sdd", "plan", "ops", "runbook.md"), "utf8");
+    const s3 = runbook.slice(runbook.indexOf("## 3."), runbook.indexOf("## 4."));
+    for (const s of ["only an override act that names `core:maintenance` is applied or used", `section 7 ("Override acts and direction tokens during a maintenance window")`]) expect(s3, s).toContain(s);
+  });
+
+  it("the operator's guide: what the GOD record check cannot find (R-56)", () => {
+    const r = para(guide, "**What the GOD record check cannot find (R-56).**");
+    for (const s of ["the entries added after the newest backup", "can forge a confirmed restore", "make the manifest of the GOD record export or of the complete project archive read as intact",
+      "the nightly job, the installer's diagnostics or the 30-minute export's own check"])
+      expect(r, s).toContain(s);
+  });
+
+  it("the new GOD paragraphs are one line each and use plain keyboard characters outside quoted screen text", () => {
+    const paragraphs = [para(docs("org-admin.md"), "- **Agents and service identities**"), para(docs("org-admin.md"), "- **Granting the override right**"),
+      para(guide, "**What the GOD record check cannot find (R-56).**"), para(guide, "**Override acts and direction tokens during a maintenance window"),
+      para(docs("approver.md"), "**The override badge (REQ-GOD-07; AC-GOD-02).**").replace(/`[^`]*`/g, "")];
+    for (const p of paragraphs) {
+      expect(p.trim(), p.slice(0, 40)).toMatch(/[.)]$/);
+      expect(p, p.slice(0, 40)).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u00a0]/);
+    }
+  });
+});

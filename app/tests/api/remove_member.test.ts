@@ -85,7 +85,7 @@ describe("the approver's removal that lowers the case is S's act (REQ-TEAM-08, A
   it("the existing checks come first, with their wording: the current approver, and a non-approver", async () => {
     const { p, people } = await project(1);
     as(approver);
-    expect((await viaRoute(p, approver)).body.message).toBe("the current approver cannot be removed; appoint a replacement first");
+    expect((await viaRoute(p, approver)).body.message).toBe("[sdd:approver_removal] This is refused because the current approver is not removed. Appoint another approver first. Detail: the current approver cannot be removed; appoint a replacement first");
     as(people[0]);
     expect((await viaRoute(p, approver)).status).toBe(403);
   });

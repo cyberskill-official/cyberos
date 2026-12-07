@@ -7,7 +7,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
-import { DIRECTION_TOKEN_PREFIX, GOD_CODES, type GodActState, type OverrideRule } from "./god";
+import { DIRECTION_TOKEN_MAX_DAYS, DIRECTION_TOKEN_PREFIX, GOD_CODES, GOD_CORRECTION_FIELDS, type DirectionTokenState, type GodActState,
+  type GodActApprovalState, type GodActUseState, type GodCorrectionField, type OverrideRule } from "./god";
 
 /** A new direction token: the prefix and 32 random bytes, base64url. */
 export const newDirectionToken = (): string => `${DIRECTION_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -33,6 +34,20 @@ export type GodActView = {
   statement: string; statement_sha256: string; holder_id: string; holder: string; holder_kind: "person" | "service";
   approver_id: string | null; approver: string | null; directed: boolean; session_id: string | null; unattended: boolean; approved_by: string | null;
   created_at: string; decided_at: string | null; entry_seq: number | null; can_approve: boolean; can_cancel: boolean;
+  /** The direction token's state from direction_token_state(), null for an act that carries none (revision v0.26.8). */
+  direction_token_state: DirectionTokenState | null;
+  /** When a later request used the act, and its use state from god_act_use_state() (state audit of T-GOD02-08, M-1). */
+  used_at: string | null; use_state: GodActUseState;
+  /** The act's approval state for the reader, from god_act_approval_state(); can_approve is true only for waits (review round 1, M-1). */
+  approval_state: GodActApprovalState;
+};
+/** One direction token as the screens show it (direction_token_json; revision v0.26.8): never its digest. expires_at is the expiry
+ *  that counts, at most DIRECTION_TOKEN_MAX_DAYS after the token was made. waiting_acts: beside a token that is not valid, the
+ *  proposed acts that carry it (the Organization screen; My account omits them). */
+export type DirectionTokenView = {
+  token_id: string; identity_id: string; identity_name: string | null; person_id: string; person: string | null; session_id: string;
+  created_at: string; expires_at: string; revoked_at: string | null; state: DirectionTokenState;
+  waiting_acts?: Array<{ act_id: string; operation: string; subject_kind: string; created_at: string }>;
 };
 
 export function proposeGodAct(db: SupabaseClient, a: { operation: string; ruleCodes: string[]; subjectKind: string; subjectId: string; subjectSha256: string;
@@ -54,14 +69,25 @@ export async function approveGodAct(db: SupabaseClient, a: { actId: string; stat
 export const cancelGodAct = (db: SupabaseClient, a: { actId: string; actorId: string; requestId: string }) =>
   call<GodActAnswer>(db, "cancel_god_act", { p_act: a.actId, p_actor: a.actorId, p_request_id: a.requestId });
 
+/** A directed agent act's GOD read, delivered at the identity's next request on that act (revision v0.26.3, DEC-370): the database
+ *  uses the act once and reads the subject again inside that use. The record comes back only when its digest is the act's subject
+ *  digest; a digest that differs is answered `act_not_usable` with nothing returned, and the act stays used. */
+export type GodReadAnswer = { status: "read"; act_id: string; kind: string; id: string; record: Record<string, unknown>; sha256: string };
+export async function readGodAct(db: SupabaseClient, a: { actId: string; actorId: string }): Promise<GodReadAnswer> {
+  const r = await call<GodReadAnswer | { status: "refused"; reason: string }>(db, "use_god_read_act", { p_act: a.actId, p_actor: a.actorId });
+  if (r.status !== "read") throw new DomainError("FORBIDDEN", `[god:act_not_usable] ${GOD_CODES.act_not_usable.sentence}`);
+  return r;
+}
+
 export const godActView = (db: SupabaseClient, a: { actId: string; actorId: string }) =>
   call<GodActView>(db, "god_act_view", { p_act: a.actId, p_actor: a.actorId });
 
 /** The digest a holder names when proposing (spec section 6, REQ-GOD-04): a record's by its id; the installation's for the operation
  *  and its arguments, as the act would name them; a job route's for its path (T-GOD02-04d, revision v0.26.6). Without an operation
- *  the call names three arguments, as before. */
+ *  the call names three arguments, as before. For queue_inference the answer also has `needs_attestation`: true when the job needs
+ *  an attested workstation, so the act names inference:identity_unattested too (T-GOD02-05; ADR-016 point 1a). */
 export const godSubjectDigest = (db: SupabaseClient, a: { kind: string; id: string; actorId: string; operation?: string; args?: Record<string, unknown> }) =>
-  call<{ subject_kind: string; subject_id: string; subject_sha256: string }>(db, "god_subject_digest", {
+  call<{ subject_kind: string; subject_id: string; subject_sha256: string; needs_attestation?: boolean }>(db, "god_subject_digest", {
     p_kind: a.kind, p_id: a.id, p_actor: a.actorId,
     ...(a.operation !== undefined ? { p_operation: a.operation } : {}), ...(a.args !== undefined ? { p_args: a.args } : {}) });
 
@@ -76,12 +102,55 @@ export async function createDirectionToken(db: SupabaseClient, a: { identityId: 
   return { ...rest, token: token_sha256 === digest ? token : null };
 }
 
-/** The expiry a person names, or the default; a time in the past is refused by the database. */
+/** The expiry a person names, or the default; a time in the past, or more than DIRECTION_TOKEN_MAX_DAYS ahead, is refused by the
+ *  database (`direction_expiry_too_far`; revision v0.26.8). */
 export function directionExpiry(v: unknown, now = Date.now()): string {
   if (v === undefined || v === null) return new Date(now + DIRECTION_TOKEN_DEFAULT_MS).toISOString();
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   if (!Number.isFinite(t)) throw new DomainError("UNPROCESSABLE", "expiresAt must be a date and time (ISO 8601)");
   return new Date(t).toISOString();
+}
+/** The longest a direction token lasts, in milliseconds, for a control that offers an expiry. */
+export const DIRECTION_TOKEN_MAX_MS = DIRECTION_TOKEN_MAX_DAYS * 24 * 60 * 60 * 1000;
+
+/** The token's person or the organization owner revokes a direction token (REQ-GOD-09; revision v0.26.8). Anyone else is answered
+ *  not found. A token already revoked answers `unchanged`. */
+export const revokeDirectionToken = (db: SupabaseClient, a: { tokenId: string; actorId: string; requestId: string }) =>
+  call<{ status: "revoked" | "unchanged"; token_id: string; state: "revoked"; revoked_at: string }>(db, "revoke_direction_token",
+    { p_token: a.tokenId, p_actor: a.actorId, p_request_id: a.requestId });
+
+/** A person's own direction tokens, for My account (revision v0.26.8). */
+export const myDirectionTokens = (db: SupabaseClient, a: { actorId: string }) =>
+  call<{ tokens: DirectionTokenView[] }>(db, "my_direction_tokens", { p_actor: a.actorId });
+
+/** The organization owner's correction of a GOD record entry (REQ-GOD-06; revision v0.26.8): one new entry that cites the corrected
+ *  entry and carries only the corrected fields and the reason. A field this file does not declare is refused here; the database
+ *  checks each field's shape and refuses a value that would clear a column. */
+export type GodCorrectionFields = Partial<Record<GodCorrectionField, string | string[]>>;
+export function correctionFields(v: unknown): GodCorrectionFields {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "fields must be an object of the corrected columns");
+  const out: GodCorrectionFields = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (!(GOD_CORRECTION_FIELDS as readonly string[]).includes(k)) throw new DomainError("UNPROCESSABLE", `fields may name only ${GOD_CORRECTION_FIELDS.join(", ")}`);
+    if (typeof x === "string" || (Array.isArray(x) && x.every((c) => typeof c === "string"))) out[k as GodCorrectionField] = x as string | string[];
+    else throw new DomainError("UNPROCESSABLE", "each corrected field is text, or the rule codes a list of text; a correction cannot clear a column");
+  }
+  return out;
+}
+export const correctGodEntry = (db: SupabaseClient, a: { seq: number; reason: string; fields: GodCorrectionFields; actorId: string; requestId: string }) =>
+  call<{ status: "recorded"; entry_seq: number; cites_seq: number; fields: GodCorrectionField[] }>(db, "correct_god_entry",
+    { p_seq: a.seq, p_reason: a.reason, p_fields: a.fields, p_actor: a.actorId, p_request_id: a.requestId });
+
+/** The rule codes of an override act (DEC-437). The act always names the chosen rule. record_override's C-06-membership check
+ *  refuses a holder that is not a current member of the project: a service identity is never a member, and a person may not be one.
+ *  So when the holder is not a current member, the act names C-06-membership too, once (also when the chosen rule is
+ *  C-06-membership), and the statement names it. A person's act still waits for its approver. A failed read throws, and then no act
+ *  is proposed. The codes are decided here and not in god_subject_digest: that function only computes a subject's digest, the same
+ *  for every operation, and the codes are the proposal's input, which propose_god_act checks and the statement names. */
+export async function overrideRuleCodes(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; actorId: string }): Promise<string[]> {
+  const member = await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId });
+  return member === true || a.rule === "C-06-membership" ? [a.rule] : [a.rule, "C-06-membership"];
 }
 
 /** An override of a process rule on one exact revision or delivered version, proposed as a GOD act (REQ-J05-04; revision v0.26.5;
@@ -91,7 +160,7 @@ export function directionExpiry(v: unknown, now = Date.now()): string {
 export async function proposeOverride(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; subjectKind: "revision" | "delivery"; subjectId: string;
   subjectSha256: string; rationale: string; actorId: string; requestId: string }) {
   const project = await godSubjectDigest(db, { kind: "projects", id: a.projectId, actorId: a.actorId });
-  return proposeGodAct(db, { operation: "record_override", ruleCodes: [a.rule], subjectKind: "projects", subjectId: a.projectId,
+  return proposeGodAct(db, { operation: "record_override", ruleCodes: await overrideRuleCodes(db, a), subjectKind: "projects", subjectId: a.projectId,
     subjectSha256: project.subject_sha256, actorId: a.actorId, requestId: a.requestId,
     args: { p_rule: a.rule, p_subject_kind: a.subjectKind, p_subject_id: a.subjectId, p_subject_sha256: a.subjectSha256, p_rationale: a.rationale } });
 }

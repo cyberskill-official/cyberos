@@ -217,7 +217,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const o = await overrideByAct(rpc, [project, "C-12", "delivery", outOfScope.submission_id, outOfScope.content_sha256, "test: C-12 on an out-of-scope delivery", U.stephen, randomUUID()]);
     await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), o.override_id,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
-      .rejects.toThrow(/outside the approved revision's tasks.*scope is never overridden/);
+      .rejects.toThrow(/outside the approved revision's tasks.*the override control does not set scope aside/);
     const d = await db.query(`select 1 from decisions where submission_id = $1`, [outOfScope.submission_id]);
     expect(d.rows).toEqual([]);
   });
@@ -285,7 +285,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b)
       .toEqual([`run ${hidden.run_manifest_id} worked on task T-ELSEWHERE-03, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
     await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable(hidden.run_manifest_id)]))
-      .rejects.toThrow(/T-ELSEWHERE-03, outside the approved revision's tasks.*scope is never overridden/);
+      .rejects.toThrow(/T-ELSEWHERE-03, outside the approved revision's tasks.*the override control does not set scope aside/);
     const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
     expect(v.runs).toEqual([hidden.run_manifest_id]);
     expect(v.scope_blockers).toEqual(v.acceptance_blockers);

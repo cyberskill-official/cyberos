@@ -25,7 +25,7 @@ describe("review4 M2: a member cannot read the evidence bucket directly", () => 
     const u = await rpc("stage_attachment", [project, UNBOUND, 4, "text/plain", U.stephen, randomUUID()]);
     const l = await rpc("stage_attachment", [project, LIVE, 4, "text/plain", U.demo, randomUUID()]);
     await rpc("bind_attachment", [l.upload_id, 4, LIVE, U.demo, randomUUID()]);
-    expect(await rpc("authorize_object_access", [TOMB, project, U.demo])).toMatchObject({ allowed: false, reason: "not_found" });
+    expect(await rpc("authorize_object_access", [TOMB, project, U.demo])).toMatchObject({ allowed: false, reason: "sdd:record_missing" });
     // the objects in a rolled-back transaction: the staging reset never empties storage (PRG-801)
     await withRollback(db, async () => {
       await db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1), ('evidence', $2), ('evidence', $3)`,
