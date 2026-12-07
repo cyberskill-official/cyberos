@@ -1211,5 +1211,30 @@ class KitOff(unittest.TestCase):
         self.assertEqual(kit.state(self.root, self.toml), f"off since {first}")
 
 
+
+class ReleaseShipsGovernedPaths(unittest.TestCase):
+    """The kit ships governed_paths.py (REQ-MERGE-01: an installed project decides "dangerous change"; T-MERGE01-04), and
+    each module of sdd/tools that it and review_evidence.py import, so the release can run the check."""
+
+    def test_the_release_holds_governed_paths_and_its_imports(self):
+        import ast, kit_release
+        self.assertIn("governed_paths.py", sdd_init.TOOLS)
+        signer = (HERE / sdd_init.SIGNER).read_text(encoding="utf-8").strip()
+        names = {m[0] for m in kit_release.members(signer, "9.9.9")}
+        self.assertIn("sdd/tools/governed_paths.py", names)
+        for tool in ("governed_paths.py", "review_evidence.py"):
+            tree = ast.parse((HERE / tool).read_text(encoding="utf-8"))
+            mods = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+            for m in sorted(m for m in mods if (HERE / f"{m}.py").is_file()):
+                with self.subTest(tool=tool, imports=m):
+                    shipped = f"sdd/tools/{m}.py" in names or (m == "kit" and f"sdd/tools/{sdd_init.INSTALLER}" in names)
+                    self.assertTrue(shipped, f"{tool} imports {m}, which the release does not ship")
+
+    def test_the_kit_documents_set_the_agent_account_and_the_exempt_authors_together(self):
+        guide = (HERE.parents[1] / "docs/guide/kit.md").read_text(encoding="utf-8")
+        self.assertIn("Set this key and `review.approval_optional_authors` together, in one pull request", guide)
+        self.assertIn("Set `roles.agent_account` and `review.approval_optional_authors` together (section 6)", guide)
+
+
 if __name__ == "__main__":
     unittest.main()

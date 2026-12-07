@@ -556,6 +556,8 @@ class KitOffSequence(unittest.TestCase):
         without = h.review_evidence(n)
         h.review(n, APPROVER)
         cls.agent_row = (without, h.review_evidence(n))
+        h.branch("agent-ordinary", {"docs/agent-note.md": "an ordinary change\n"})   # needs no approval (T-MERGE01-04)
+        r["agent ordinary, off"] = h.review_evidence(h.open_pr(AGENT, "agent-ordinary"))
 
         # 3. each protected change, by a non-exempt and an exempt author, without and with an approval
         cls.protected = {}
@@ -663,7 +665,7 @@ class KitOffSequence(unittest.TestCase):
 
     def test_turning_off_by_the_agent_account_needs_stephens_approval(self):   # T-MERGE01-03, REQ-KITOFF-05
         self.assertRun(self.r["off agent, no approval"], False)
-        self.assertNotIn("approval optional", self.r["off agent, no approval"].text)
+        self.assertIn("dangerous change (config): sdd/sdd.toml", self.r["off agent, no approval"].text)   # the release ships governed_paths.py (T-MERGE01-04)
         self.assertNotIn("kit off since", self.r["off agent, no approval"].text)
         self.assertRun(self.r["off agent, approved"], True)
 
@@ -736,7 +738,10 @@ class KitOffSequence(unittest.TestCase):
         self.assertRun(without, False)
         self.assertIn(self.since(), without.text)
         self.assertIn("exceptions hold while the kit is off", without.text)
+        self.assertIn("dangerous change (records): sdd/records/decisions.md: + a decision row", without.text)
         self.assertRun(approved, True)
+        self.assertRun(self.r["agent ordinary, off"], True)   # the agent's ordinary change, with none
+        self.assertIn(self.since(), self.r["agent ordinary, off"].text)
 
     # --- 4. and 5. turning it on again, and the first push after it
     def test_turning_on_changes_only_the_off_setting_and_passes_with_the_kit_off(self):

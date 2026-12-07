@@ -51,7 +51,7 @@ HERE = Path(__file__).resolve().parent
 KIT_ROOT = HERE.parents[1]
 TEMPLATES = HERE / "templates"
 TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py",
-         "sdd_view.py", "records_archive.py", "records_grammar.py"]   # records_archive.py: the records diet's archiver (DEC-155); records_grammar.py: the row tokens
+         "sdd_view.py", "records_archive.py", "records_grammar.py", "governed_paths.py"]   # records_archive.py: the records diet's archiver (DEC-155); records_grammar.py: the row tokens; governed_paths.py: decides a dangerous pull request of the agent account (REQ-MERGE-01, T-MERGE01-04)
 WORKFLOWS = ["review-evidence.yml", "review-evidence-rerun.yml"]   # copied from the kit repository's .github/workflows
 INSTALLER, SIGNER = "kit.py", "kit-signer.pub"   # committed into an installed project as sdd/kit.py; the release signer key
 # CI step of an installed project: the kit pinned on the base branch, by the base branch's installer, on a pull request
