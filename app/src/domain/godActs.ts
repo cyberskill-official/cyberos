@@ -142,16 +142,15 @@ export const correctGodEntry = (db: SupabaseClient, a: { seq: number; reason: st
   call<{ status: "recorded"; entry_seq: number; cites_seq: number; fields: GodCorrectionField[] }>(db, "correct_god_entry",
     { p_seq: a.seq, p_reason: a.reason, p_fields: a.fields, p_actor: a.actorId, p_request_id: a.requestId });
 
-/** The rule codes of an override act (DEC-437). The chosen rule is always one. A service identity is never a member of a project, so
- *  record_override's C-06-membership check refuses it. So when the holder is a service identity and not a current member of the
- *  project, the act names C-06-membership too, and the statement names it. A person's act names only the chosen rule, as before.
- *  A failed read throws, and then no act is proposed. */
+/** The rule codes of an override act (DEC-437). The act always names the chosen rule. record_override's C-06-membership check
+ *  refuses a holder that is not a current member of the project: a service identity is never a member, and a person may not be one.
+ *  So when the holder is not a current member, the act names C-06-membership too, once (also when the chosen rule is
+ *  C-06-membership), and the statement names it. A person's act still waits for its approver. A failed read throws, and then no act
+ *  is proposed. The codes are decided here and not in god_subject_digest: that function only computes a subject's digest, the same
+ *  for every operation, and the codes are the proposal's input, which propose_god_act checks and the statement names. */
 export async function overrideRuleCodes(db: SupabaseClient, a: { projectId: string; rule: OverrideRule; actorId: string }): Promise<string[]> {
-  const { data: holder, error } = await db.from("users").select("kind").eq("id", a.actorId).maybeSingle();
-  if (error) throw fromPostgres(error);
-  if ((holder as { kind?: string } | null)?.kind !== "service") return [a.rule];
   const member = await call<boolean>(db, "is_current_member", { p_project: a.projectId, p_user: a.actorId });
-  return member === true ? [a.rule] : [a.rule, "C-06-membership"];
+  return member === true || a.rule === "C-06-membership" ? [a.rule] : [a.rule, "C-06-membership"];
 }
 
 /** An override of a process rule on one exact revision or delivered version, proposed as a GOD act (REQ-J05-04; revision v0.26.5;

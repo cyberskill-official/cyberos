@@ -9,6 +9,7 @@ import { POST as overridePost } from "@/app/api/v1/submissions/[submissionId]/ov
 import { POST as actApproval } from "@/app/api/v1/god/acts/[actId]/approval/route";
 import { POST as registerIdentity } from "@/app/api/v1/admin/identities/route";
 import { POST as grantGod } from "@/app/api/v1/admin/god/grants/route";
+import { proposeOverride } from "@/domain/godActs";
 
 const rid = () => randomUUID();
 let sub: { submission_id: string; content_sha256: string };
@@ -78,14 +79,55 @@ describe("Gate 2 with a GOD override", () => {
     const act = (await state.db!.query<{ rule_codes: string[]; state: string }>(`select rule_codes, state from god_acts where holder = $1`, [id.body.identity_id])).rows[0];
     expect(act).toEqual({ rule_codes: ["C-12", "C-06-membership"], state: "applied" });
   });
-  it("a person holding GOD who is not a member: the act names only the chosen rule, and the approval still answers 404 (DEC-437 keeps a person's act)", async () => {
+  it("a person holding GOD who is not a member: the act names C-06-membership too, waits for its approver, and then answers 200 with one override recorded (DEC-437)", async () => {
     await q("grant_god", [U.outsider, U.stephen, rid()]);
     as(U.outsider);
     const p = await res(overridePost(req("POST", { projectId: state.project, rule: "C-12", subjectSha256: sub.content_sha256,
       rationale: "an outsider's override", requestId: rid() }), ctx({ submissionId: sub.submission_id })));
-    expect(p.status).toBe(201); expect(p.body.rule_codes).toEqual(["C-12"]);
-    const a = await res(actApproval(req("POST", { statementSha256: p.body.statement_sha256, requestId: rid() }), ctx({ actId: p.body.act_id })));
-    expect(a.status).toBe(404);
+    expect(p.status).toBe(201); expect(p.body.rule_codes).toEqual(["C-12", "C-06-membership"]);
     expect(Number((await state.db!.query<{ n: number }>(`select count(*)::int as n from overrides where actor_id = $1`, [U.outsider])).rows[0].n)).toBe(0);
+    const a = await res(actApproval(req("POST", { statementSha256: p.body.statement_sha256, requestId: rid() }), ctx({ actId: p.body.act_id })));
+    expect(a.status).toBe(200); expect(a.body.result).toMatchObject({ status: "recorded", rule_id: "C-12", actor_id: U.outsider });
+    expect(Number((await state.db!.query<{ n: number }>(`select count(*)::int as n from overrides where actor_id = $1`, [U.outsider])).rows[0].n)).toBe(1);
+  });
+  // An unattended identity that holds GOD, and the route's answer to its override (the credential alone, no session).
+  const identityOverride = async (name: string, body: Record<string, unknown>) => {
+    as(U.stephen);
+    const post = (url: string, b: unknown, headers: Record<string, string> = {}) =>
+      new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(b) });
+    const id = await res(registerIdentity(post("/api/v1/admin/identities", { name, answerableUserId: U.demo, unattended: true,
+      expiresAt: new Date(Date.now() + 864e5).toISOString(), requestId: rid() })));
+    expect(id.status).toBe(201);
+    expect((await res(grantGod(post("/api/v1/admin/god/grants", { userId: id.body.identity_id, standingStatement: `Standing statement of ${name}.`, requestId: rid() })))).status).toBe(201);
+    as(null);
+    const r = await res(overridePost(post(`/api/v1/submissions/${sub.submission_id}/overrides`, { projectId: state.project, subjectSha256: sub.content_sha256,
+      rationale: "applied by the unattended job", requestId: rid(), ...body }, { authorization: `Bearer ${id.body.credential}` }), ctx({ submissionId: sub.submission_id })));
+    const n = (await state.db!.query<{ o: number; a: number }>(`select (select count(*)::int from overrides where actor_id = $1) as o,
+      (select count(*)::int from god_acts where holder = $1) as a`, [id.body.identity_id])).rows[0];
+    return { r, overrides: Number(n.o), acts: Number(n.a) };
+  };
+  it("an identity's override of C-06-membership itself: the act names the code once, and the route answers 200 (review round 4, H1)", async () => {
+    const { r, overrides, acts } = await identityOverride("Membership Override Job", { rule: "C-06-membership" });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: "applied", rule_codes: ["C-06-membership"], result: { status: "recorded", rule_id: "C-06-membership" } });
+    expect({ overrides, acts }).toEqual({ overrides: 1, acts: 1 });
+  });
+  it("an identity names a project that does not hold the submission: 404, and no override and no act stay (review round 4, L4 a)", async () => {
+    const other = (await q("create_project", ["Other project", U.stephen, U.stephen, rid()])).project_id as string;
+    const { r, overrides, acts } = await identityOverride("Other Project Job", { projectId: other, rule: "C-12" });
+    expect(r.status).toBe(404);
+    expect({ overrides, acts }).toEqual({ overrides: 0, acts: 0 });
+  });
+  it("a failed membership read: proposeOverride throws, and no act is proposed (review round 4, L4 b)", async () => {
+    const calls: string[] = [];
+    const stub = { rpc: async (fn: string) => {
+      calls.push(fn);
+      if (fn === "god_subject_digest") return { data: { subject_sha256: "a".repeat(64) }, error: null };
+      if (fn === "is_current_member") return { data: null, error: { message: "connection lost", code: "08006", details: "", hint: "" } };
+      return { data: { status: "proposed" }, error: null };
+    } } as unknown as Parameters<typeof proposeOverride>[0];
+    await expect(proposeOverride(stub, { projectId: state.project, rule: "C-12", subjectKind: "delivery", subjectId: sub.submission_id,
+      subjectSha256: sub.content_sha256, rationale: "r", actorId: U.outsider, requestId: rid() })).rejects.toThrow();
+    expect(calls).toEqual(["god_subject_digest", "is_current_member"]);
   });
 });
