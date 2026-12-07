@@ -1,0 +1,62 @@
+// The agent account, the approval inbox and the runner, declared once (T-AGT01-01; spec SPEC v0.23 §31 REQ-AGT-01 to 03,
+// REQ-INB-01 to 07, REQ-RUN-01 to 08, AC-AGT-01, AC-91; SPEC v0.28 REQ-INB-02 and REQ-INB-04 for the dangerous merge; ADR-019
+// points 1 to 3 and 6; plan §29; DEC-248). This module carries no authority: the database decides, and the tests compare the
+// database's checks and the screens' labels with these lists (plan §6 row 91).
+//
+// Which part is in the database now:
+// - IDENTITY_PURPOSES: migration agent_accounts (service_identities.purpose), this task.
+// - REQUEST_KINDS, REQUEST_STATES, GRANT_DECISIONS: migration approval_inbox (T-AGT01-02).
+// - WORK_ITEM_STATES, RUNNER_STATES: migration runners (SDD-RUN-01).
+// - AGENT_CODES: raised by approval_inbox and runners. `approval_needs_session` (ADR-019 point 6) is declared in channels.ts by
+//   T-CH01-01, which owns it; this module does not declare it a second time.
+
+/** service_identities.purpose (ADR-019 point 1). An agent account is an identity of purpose `agent`; `job` is every other identity,
+ *  the identities registered before this migration included. The purpose is set at registration and never changes. */
+export const IDENTITY_PURPOSES = ["agent", "job"] as const;
+export type IdentityPurpose = (typeof IDENTITY_PURPOSES)[number];
+export const isIdentityPurpose = (v: unknown): v is IdentityPurpose =>
+  typeof v === "string" && (IDENTITY_PURPOSES as readonly string[]).includes(v);
+
+/** The kinds of an approval request (ADR-019 point 2; REQ-INB-02). The first four have an act of their own; the inbox links to that
+ *  act's screen. The others get a grant record. `dangerous_merge` is the kind of revision v0.28 (REQ-INB-02, REQ-MERGE-01). */
+export const REQUEST_KINDS = ["gate1", "gate2", "acceptance", "god_act", "spending", "db_push", "tag_release",
+  "approved_text_change", "open_choice", "refused_action", "dangerous_merge"] as const;
+export type RequestKind = (typeof REQUEST_KINDS)[number];
+/** The kinds whose grant is the act's own record (ADR-019 point 3): a gate verdict, an acceptance or a GOD act. */
+export const ACT_REQUEST_KINDS = ["gate1", "gate2", "acceptance", "god_act"] as const satisfies readonly RequestKind[];
+/** The kinds that grant_request and decline_request record in request_grants (ADR-019 point 3). */
+export const GRANT_RECORD_KINDS = REQUEST_KINDS.filter((k): k is Exclude<RequestKind, (typeof ACT_REQUEST_KINDS)[number]> =>
+  !(ACT_REQUEST_KINDS as readonly string[]).includes(k));
+
+/** The states of a request (ADR-019 point 2; REQ-INB-03). Only `pending` is open. A request whose subject digest no longer matches
+ *  is `stale` and cannot be granted. */
+export const REQUEST_STATES = ["pending", "granted", "declined", "withdrawn", "stale"] as const;
+export type RequestState = (typeof REQUEST_STATES)[number];
+export const REQUEST_OPEN_STATES = ["pending"] as const satisfies readonly RequestState[];
+
+/** request_grants.decision (ADR-019 point 3; REQ-INB-02): a grant and a decline are recorded the same way. */
+export const GRANT_DECISIONS = ["granted", "declined"] as const;
+export type GrantDecision = (typeof GRANT_DECISIONS)[number];
+
+/** The states of a work item (REQ-RUN-07). */
+export const WORK_ITEM_STATES = ["queued", "claimed", "working", "waiting_on_request", "done", "stopped"] as const;
+export type WorkItemState = (typeof WORK_ITEM_STATES)[number];
+
+/** The states of a runner as CyberOS shows them (REQ-RUN-05). A runner not heard from for RUNNER_SILENT_MINUTES is `not_heard_from`. */
+export const RUNNER_STATES = ["working", "paused_at_cap", "stopped", "not_heard_from"] as const;
+export type RunnerState = (typeof RUNNER_STATES)[number];
+export const RUNNER_SILENT_MINUTES = 15;
+/** The work item's lease (REQ-RUN-07): renewed every minute, it expires after 15. */
+export const WORK_ITEM_LEASE_MINUTES = 15;
+export const WORK_ITEM_HEARTBEAT_SECONDS = 60;
+
+/** The refusal codes of the request, the grant and the runner (ADR-019 point 6), each with its sentence. They are ordinary rule codes:
+ *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). */
+export const AGENT_CODES = {
+  not_request_granter: "This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.",
+  request_stale: "This is refused because the subject of the request changed after it was raised. The agent raises a new request.",
+  runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
+  runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
+} as const;
+export type AgentCode = keyof typeof AGENT_CODES;
+export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);

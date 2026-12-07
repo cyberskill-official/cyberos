@@ -1,0 +1,217 @@
+-- CyberOS SDD — schema v0, part 163: the agent account (T-AGT01-01; spec SPEC v0.23 §31 REQ-AGT-01 to REQ-AGT-03, AC-AGT-01; ADR-019
+-- point 1; plan §29 and §6 rows AGT-01 and 91, the account's part; DEC-248). The number is provisional: it is taken as the next free
+-- one at merge (tasks §36). Security-sensitive (access rules): reviewed at high effort.
+--
+-- service_identities.purpose  `agent` or `job` (app/src/domain/agents.ts, IDENTITY_PURPOSES). An agent account is an identity of
+--                       purpose `agent`. Every identity registered before this migration is `job`, so none gains a right. The purpose
+--                       is set at registration. No function changes it, and no client role and not the service role holds a privilege on the table (0147).
+-- register_service_identity  gains an overload that takes the purpose, between the unattended mark and the expiry. It runs the
+--                       existing form, which makes every check, and the insert takes the purpose from a setting local to the
+--                       transaction (service_identities_purpose_at_insert). The existing form registers a `job` identity, as before.
+-- agent_account_current the one function that says whether a user is an agent account in the place of admission: an identity of
+--                       purpose `agent`, not retired, with a current credential (not ended, not expired). is_current_member,
+--                       add_member, the memberships trigger and inference_admitted read it.
+-- is_current_member     0001's definition, with an unretired agent account with a current credential accepted in the place of
+--                       admission (ADR-019 point 1). A person still needs admission.
+-- add_member            an agent account is added by S or by the project's approver (REQ-AGT-02). S needs no membership of the
+--                       project for it. A person is added as before, by the approver only. An agent account that is retired or has
+--                       no current credential is refused `[sdd:person_not_admitted]`, as a user not admitted is.
+-- role_holder_person_only  the memberships trigger lets a current agent account through. approver_assignments and
+--                       evidence_reviewer_designations still refuse every service identity: appoint_approver and
+--                       designate_evidence_reviewer refuse an agent account `[sdd:person_not_admitted]`, unchanged.
+-- end of memberships    retiring an identity ends its current memberships in the same transaction (a trigger on
+--                       service_identities.retired_at), ended_by the actor who retired it.
+-- team_case_of          the one derivation of the case leaves out every service identity: an agent account is never among a project's people for
+--                       §23 (REQ-AGT-01, AC-AGT-01).
+-- review_condition_met, own_review_present
+--                       a review by a service identity never counts (REQ-AGT-02: it never counts as a reviewer for REQ-TEAM rules).
+-- inference_admitted, inference_member
+--                       ADR-016 point 1a's reading for a user of kind `service` becomes "a current member, or holds GOD" (ADR-019
+--                       point 1): inference_member reads is_current_member or is_current_god; inference_admitted reads
+--                       agent_account_current or is_current_god. A `job` identity is never a member, so for it nothing changes.
+-- Privileges: the new functions revoked from PUBLIC, anon and authenticated; agent_account_current granted to service_role (the
+-- memberships trigger runs as the writer, and the service role's direct write must reach the declared refusal); the overload granted
+-- to service_role as the existing form is. Patched functions keep their grants.
+--
+-- What this migration does not do: the refusal of an agent account's credential on the routes of revoke_direction_token,
+-- correct_god_entry and set_answerable_person by its declared code is T-CH01-01's `p_channel` (approval_needs_session,
+-- god:session_only). Until it merges, those routes refuse an agent account by the actor rules they already have (only S, or the
+-- token's person), which tests/api/agent_accounts.test.ts checks.
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the purpose
+alter table service_identities add column purpose text not null default 'job' check (purpose in ('agent', 'job'));
+
+-- the purpose the registration names, read from a setting local to the transaction; with none set, the column's default (`job`)
+create or replace function service_identities_purpose_at_insert() returns trigger
+language plpgsql set search_path = public as $$
+declare v text := coalesce(current_setting('cyberos.identity_purpose', true), '');
+begin
+  if v <> '' then new.purpose := v; end if;
+  return new;
+end $$;
+revoke execute on function service_identities_purpose_at_insert() from public, anon, authenticated;
+create trigger service_identities_purpose_at_insert before insert on service_identities for each row execute function service_identities_purpose_at_insert();
+
+create or replace function register_service_identity(p_name text, p_answerable uuid, p_unattended boolean, p_purpose text,
+  p_expires_at timestamptz, p_credential_sha256 text, p_actor uuid, p_request_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb; v_purpose text;
+begin
+  if p_purpose is null or p_purpose not in ('agent', 'job') then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the purpose is agent or job' using errcode = 'P0001';
+  end if;
+  perform set_config('cyberos.identity_purpose', p_purpose, true);
+  begin
+    v_resp := register_service_identity(p_name, p_answerable, p_unattended, p_expires_at, p_credential_sha256, p_actor, p_request_id);
+  exception when others then
+    perform set_config('cyberos.identity_purpose', '', true);
+    raise;
+  end;
+  perform set_config('cyberos.identity_purpose', '', true);
+  -- a replay answers the logged answer: the purpose is read back from the identity it names
+  select purpose into v_purpose from service_identities where user_id = (v_resp->>'identity_id')::uuid;
+  return v_resp || jsonb_build_object('purpose', v_purpose);
+end $$;
+revoke execute on function register_service_identity(text, uuid, boolean, text, timestamptz, text, uuid, uuid) from public, anon, authenticated;
+grant execute on function register_service_identity(text, uuid, boolean, text, timestamptz, text, uuid, uuid) to service_role;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- the agent account in the place of admission (ADR-019 point 1)
+create or replace function agent_account_current(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from service_identities s join service_credentials c on c.identity = s.user_id
+                 where s.user_id = p_user and s.purpose = 'agent' and s.retired_at is null
+                   and c.ended_at is null and c.expires_at > now());
+$$;
+revoke execute on function agent_account_current(uuid) from public, anon, authenticated;
+grant execute on function agent_account_current(uuid) to service_role;
+
+create or replace function is_current_member(p_project uuid, p_user uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from memberships m
+    join users u on u.id = m.user_id
+    where m.project_id = p_project and m.user_id = p_user
+      and m.effective_to is null and (u.admitted_at is not null or agent_account_current(p_user))
+  );
+$$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- add_member: an agent account by S or the approver; a person by the approver, as before (REQ-AGT-02)
+CREATE OR REPLACE FUNCTION public.add_member(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_agent boolean;
+begin
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'add_member', p_actor); if v_resp is not null then return v_resp; end if;
+  v_agent := exists (select 1 from service_identities where user_id = p_user and purpose = 'agent');
+  if not (v_agent and p_actor is not null and is_org_admin(p_actor)) then
+    if not is_current_member(p_project, p_actor) then if not god_set_aside('C-06-membership', 'projects', p_project) then raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002'; end if; end if;
+    perform 1 from projects where id = p_project for update;                     -- serializes membership changes on this project (F-099)
+    if not is_current_approver(p_project, p_actor) then if not god_set_aside('sdd:not_approver', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [sdd:not_approver] This is refused because only the project''s designated approver does this. Ask the approver, or ask the organization owner to appoint a new approver.' using errcode = 'P0001'; end if; end if;   -- under the lock (review4)
+  else
+    -- S adds an agent account to any project, a member of it or not (ADR-019 point 1)
+    perform 1 from projects where id = p_project for update;                     -- serializes membership changes on this project (F-099)
+    if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  end if;
+  perform 1 from users where id = p_user for share;                              -- waits for an admission end in flight (0135)
+  if v_agent then
+    perform 1 from service_identities where user_id = p_user for share;           -- waits for a retirement in flight
+    if not agent_account_current(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the agent account is retired or has no current credential' using errcode = 'P0001'; end if; end if;
+  elsif not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: user is not admitted' using errcode = 'P0001'; end if; end if;
+  if is_current_member(p_project, p_user) then
+    v_resp := jsonb_build_object('status', 'unchanged', 'project_id', p_project, 'user_id', p_user);
+  else
+    insert into memberships (project_id, user_id, created_by) values (p_project, p_user, p_actor);
+    v_resp := jsonb_build_object('status', 'added', 'project_id', p_project, 'user_id', p_user);
+  end if;
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'add_member', p_actor, v_resp);
+  return v_resp;
+end $function$;
+
+-- the memberships trigger lets a current agent account through; the two role tables still refuse every service identity
+do $patch$
+declare
+  v_fn constant regprocedure := 'role_holder_person_only()'::regprocedure; v_def text;
+  v_old constant text := $a$if exists (select 1 from users where id = new.user_id and kind = 'service') then$a$;
+  v_new constant text := $a$if exists (select 1 from users where id = new.user_id and kind = 'service')
+     and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0163: an agent account is a member (ADR-019 point 1)$a$;
+begin
+  v_def := pg_get_functiondef(v_fn);
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception '0163: anchor not found exactly once in %', v_fn;
+  end if;
+  execute replace(v_def, v_old, v_new);
+end $patch$;
+
+-- retiring an identity ends its memberships in the same transaction (ADR-019 point 1)
+create or replace function service_identity_retired_memberships() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update memberships set effective_to = now(), ended_by = new.retired_by where user_id = new.user_id and effective_to is null;
+  return new;
+end $$;
+revoke execute on function service_identity_retired_memberships() from public, anon, authenticated;
+create trigger service_identities_retired_memberships after update of retired_at on service_identities for each row
+  when (old.retired_at is null and new.retired_at is not null) execute function service_identity_retired_memberships();
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- §23: persons only in the count and in the reviews that count (REQ-AGT-01, REQ-AGT-02)
+create or replace function team_case_of(p_counted uuid[]) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with s as (select coalesce((select required from separation_settings order by effective_from desc limit 1), false) as required),
+       p as (select array(select x from unnest(coalesce(p_counted, '{}'::uuid[])) x
+                          where not exists (select 1 from users u where u.id = x and u.kind = 'service')
+                          order by x) as counted)   -- 0163: an agent account is never among the people
+  select jsonb_build_object(
+    'case', case when s.required or cardinality(p.counted) >= 3 then 'full'
+                 when cardinality(p.counted) = 2 then 'two' else 'one' end,
+    'counted', to_jsonb(p.counted),
+    'full_separation_required', s.required)
+  from s, p;
+$$;
+
+create or replace function review_condition_met(p_kind text, p_subject uuid, p_actor uuid, p_case text) returns boolean
+ language plpgsql stable security definer set search_path = public as $$
+declare v_sha text;
+begin
+  if p_kind = 'revision' then
+    select content_sha256 into v_sha from package_revisions where id = p_subject;
+    if not found then return false; end if;
+    if p_case = 'one' then return independent_review_ok('revision', p_subject, v_sha) is not null; end if;
+    return not (exists (select 1 from contributions where revision_id = p_subject and human_id = p_actor)
+                and not exists (select 1 from reviews rv join users u on u.id = rv.reviewer_id and u.kind = 'person'   -- 0163: persons only
+                                where rv.revision_id = p_subject and rv.subject_sha256 = v_sha and rv.reviewer_id <> p_actor));
+  elsif p_kind = 'delivery' then
+    select content_sha256 into v_sha from submissions where id = p_subject;
+    if not found then return false; end if;
+    if p_case = 'one' then return independent_review_ok('delivery', p_subject, v_sha) is not null; end if;
+    return not (approver_contributed_to(p_subject) and not own_review_present(p_subject));   -- 0109: the current approver's
+  end if;
+  return false;
+end $$;
+
+create or replace function own_review_present(p_submission uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from submissions s join submission_reviews r on r.submission_id = s.id and r.subject_sha256 = s.content_sha256
+                 join users u on u.id = r.reviewer_id and u.kind = 'person'   -- 0163: persons only
+                 where s.id = p_submission and not is_current_approver(s.project_id, r.reviewer_id));
+$$;
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
+-- ADR-016 point 1a's reading for a service user: a current member, or holds GOD (ADR-019 point 1)
+create or replace function inference_admitted(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when is_service_user(p_user) then agent_account_current(p_user) or is_current_god(p_user) else is_admitted(p_user) end;
+$$;
+
+create or replace function inference_member(p_project uuid, p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when is_service_user(p_user) then is_current_member(p_project, p_user) or is_current_god(p_user)
+              else is_current_member(p_project, p_user) end;
+$$;
