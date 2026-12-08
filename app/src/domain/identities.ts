@@ -5,6 +5,7 @@
 // route that made it, and never stored: the database keeps only its SHA-256 (hex). _lib.ts accepts it as `Authorization: Bearer`,
 // finds the stored digest by the presented one's and compares the two in constant time (credentialMatches) before it trusts it.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { IdentityPurpose } from "./agents";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 
@@ -45,11 +46,15 @@ function showOnce<T extends Issued>(r: T, credential: string, digest: string): O
   return { ...rest, credential: credential_sha256 === digest ? credential : null };
 }
 
-export async function registerIdentity(db: SupabaseClient, a: { name: string; answerableUserId: string; unattended: boolean; expiresAt: string; actorId: string; requestId: string }) {
+/** S registers an identity (REQ-GOD-02). With `purpose`, the call names p_purpose, so it reaches the overload with the purpose
+ *  (migration agent_accounts; ADR-019 point 1; T-AGT01-03): `agent` registers an agent account. Without it, the call reaches the
+ *  form without the purpose, which registers a `job` identity. Each call is by name: the transition client adds p_channel. */
+export async function registerIdentity(db: SupabaseClient, a: { name: string; answerableUserId: string; unattended: boolean; expiresAt: string;
+  purpose?: IdentityPurpose; actorId: string; requestId: string }) {
   const credential = newCredential(), digest = credentialDigest(credential);
   const r = await call<Issued & { status: "registered"; identity_id: string; name: string; unattended: boolean }>(db, "register_service_identity", {
-    p_name: a.name, p_answerable: a.answerableUserId, p_unattended: a.unattended, p_expires_at: a.expiresAt,
-    p_credential_sha256: digest, p_actor: a.actorId, p_request_id: a.requestId });
+    p_name: a.name, p_answerable: a.answerableUserId, p_unattended: a.unattended, ...(a.purpose ? { p_purpose: a.purpose } : {}),
+    p_expires_at: a.expiresAt, p_credential_sha256: digest, p_actor: a.actorId, p_request_id: a.requestId });
   return showOnce(r, credential, digest);
 }
 

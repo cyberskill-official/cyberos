@@ -17,4 +17,5 @@ export const ADDED_SINCE = [
   "POST /api/v1/admin/identities/:param/answerable",   // T-GOD02-09 (REQ-GOD-02, another answerable person; revision v0.26.8)
   "POST /api/v1/god/direction-tokens/:param/revocation",   // T-GOD02-09 (REQ-GOD-09, the token's person or S revokes a token)
   "POST /api/v1/god/record/corrections",   // T-GOD02-09 (REQ-GOD-06, S corrects a GOD record entry by a new entry)
+  "POST /api/v1/requests/:param/grant", "POST /api/v1/requests/:param/decline", "POST /api/v1/requests/:param/withdrawal",   // T-AGT01-03 (REQ-INB-01, REQ-INB-03)
 ];

@@ -143,7 +143,8 @@ export const correctGodEntry = (db: SupabaseClient, a: { seq: number; reason: st
     { p_seq: a.seq, p_reason: a.reason, p_fields: a.fields, p_actor: a.actorId, p_request_id: a.requestId });
 
 /** The rule codes of an override act (DEC-437). The act always names the chosen rule. record_override's C-06-membership check
- *  refuses a holder that is not a current member of the project: a service identity is never a member, and a person may not be one.
+ *  refuses a holder that is not a current member of the project. A service identity is a member only when it is a current agent
+ *  account (0165), and a person may not be one.
  *  So when the holder is not a current member, the act names C-06-membership too, once (also when the chosen rule is
  *  C-06-membership), and the statement names it. A person's act still waits for its approver. A failed read throws, and then no act
  *  is proposed. The codes are decided here and not in god_subject_digest: that function only computes a subject's digest, the same

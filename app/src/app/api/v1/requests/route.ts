@@ -1,0 +1,36 @@
+// The requests of the approval inbox (spec REQ-INB-01, REQ-INB-04; ADR-019 point 2; T-AGT01-02).
+// GET /api/v1/requests: 200 {inbox, raised}. The inbox holds each request who_grants names the actor for. `raised` holds the
+// requests the actor raised. Each request has its subject, both outcomes and its derived state. Anyone else's request is in
+// neither list.
+// POST /api/v1/requests {kind, projectId?, subject, reason, ifGranted, ifDeclined, requestId}: an admitted person or a current
+// agent account raises a request. 200 {status: raised, request, made_stale}.
+// - A request that names a project needs a current member of it. Else 404.
+// - For a gate, acceptance or GOD act request, the project is the subject's. Only a party to a GOD act raises a request on it.
+// - A new dangerous_merge request makes each earlier pending one for the same repository and pull request stale (DEC-456 Q2;
+//   ADR-019 point 2, revision v0.27.3). `made_stale` counts them.
+// - 422 `core:input_shape` for a kind or a subject of the wrong shape. 404 when the subject's record does not exist.
+import { NextResponse } from "next/server";
+import { transitionClient } from "@/db/server";
+import { DomainError } from "@/domain/errors";
+import { requireUuid } from "@/domain/membership";
+import { actor, handle, json } from "../../_lib";
+import { raiseRequest, requestsView } from "./_inbox";
+
+const text = (v: unknown, name: string): string => {
+  if (typeof v !== "string") throw new DomainError("UNPROCESSABLE", `${name} must be text`);
+  return v;
+};
+
+export const GET = (req: Request) => handle(req, async () => {
+  const actorId = await actor();
+  return NextResponse.json(await requestsView(transitionClient(), { actorId }), { headers: { "cache-control": "no-store" } });
+});
+
+export const POST = (req: Request) => handle(req, async () => {
+  const actorId = await actor(); const b = await json(req);
+  return NextResponse.json(await raiseRequest(transitionClient(), {
+    kind: text(b.kind, "kind"), projectId: b.projectId == null ? null : requireUuid(b.projectId, "projectId"), subject: b.subject,
+    reason: text(b.reason, "reason"), ifGranted: text(b.ifGranted, "ifGranted"), ifDeclined: text(b.ifDeclined, "ifDeclined"),
+    actorId, requestId: requireUuid(b.requestId, "requestId"),
+  }));
+});
