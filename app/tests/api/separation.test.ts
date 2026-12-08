@@ -80,7 +80,7 @@ describe("Require full separation (REQ-TEAM-07, AC-TEAM-06)", () => {
   it("no client role holds a privilege on the table or the new functions; row-level security is on with no policy", async () => {
     for (const role of ["anon", "authenticated"]) {
       expect((await q<{ ok: boolean }>(`select has_table_privilege($1, 'public.separation_settings', 'select') as ok`, [role]))[0].ok).toBe(false);
-      for (const fn of ["team_case(uuid)", "project_team_case(uuid)", "team_case_of(uuid[])", "set_full_separation(boolean, uuid, uuid)", "separation_view(uuid)"])
+      for (const fn of ["team_case(uuid)", "project_team_case(uuid)", "team_case_of(uuid[])", "set_full_separation(boolean, uuid, uuid, text)", "separation_view(uuid)"])
         expect((await q<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, `public.${fn}`]))[0].ok, `${role} ${fn}`).toBe(false);
     }
     expect((await q<{ rls: boolean }>(`select relrowsecurity as rls from pg_class where oid = 'public.separation_settings'::regclass`))[0].rls).toBe(true);

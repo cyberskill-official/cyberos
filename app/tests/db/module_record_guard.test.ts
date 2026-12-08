@@ -330,8 +330,9 @@ describe("only the declared writers set the mark, and only the acceptance and th
     // reads the checked row by its declared table name, to compare it with the act's subject;
     // god_change, god_delete and god_delete_row (T-GOD02-05) change or delete a row of the act's subject kind by name, and
     // god_subject_row reads it for god_read; god_delete_files (0157), which god_dependents calls, walks the subject's dependents)
-    const dynamic = ["approve_god_act", "export_snapshot", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_run_operation", "god_set_aside_record",
-      "god_statement", "god_subject_project", "god_subject_row", "god_subject_sha256", "propose_god_act"];
+    // god_act_subject_lock (T-CH01-01, 0163) locks the act's subject by its declared table name for approve_god_act and propose_god_act
+    const dynamic = ["export_snapshot", "god_act_subject_lock", "god_change", "god_delete", "god_delete_files", "god_delete_row", "god_run_operation", "god_set_aside_record",
+      "god_statement", "god_subject_project", "god_subject_row", "god_subject_sha256"];
     expect(functionDefs.filter((d) => /\bexecute\b/i.test(sql(d.body))).map((d) => d.name).sort()).toEqual(dynamic);
     for (const n of dynamic) for (const d of functionDefs.filter((x) => x.name === n)) expect(d.header, n).toMatch(/\bSECURITY DEFINER\b/);   // why none can change the role
     // the scan is not blind

@@ -2,6 +2,7 @@
 // modules.ts and god.ts import this file too; each side uses the other only inside functions, so the cycles are safe at load.
 import { moduleOffIn, moduleOffMessage } from "./modules";
 import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
+import { isChannelCode } from "./channels";
 export class DomainError extends Error {
   /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), a module refusal's (`[module:<code>]`,
    *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4) or a GOD refusal's (`[god:<code>]`, read against god.ts's GOD_CODES, so an
@@ -27,7 +28,10 @@ export class DomainError extends Error {
     const god = /^\[god:([a-z_]+)\]/.exec(message ?? "");
     const core = /^\[((?:core|sdd):[a-z_]+|C-[0-9]{2}(?:-[a-z]+)?)\]/.exec(message ?? "");
     const route = /^\[((?:connector|job|inference):[a-z_]+)\]/.exec(message ?? "");
-    if (off) { this.reason = "module_off"; this.module = off[1]; }
+    // a channel refusal (`[channel:<code>]`, read against channels.ts and kept qualified; ADR-017; T-CH01-01)
+    const channel = /^\[channel:([a-z_]+)\]/.exec(message ?? "");
+    if (channel) { if (isChannelCode(channel[1])) this.reason = `channel:${channel[1]}`; }
+    else if (off) { this.reason = "module_off"; this.module = off[1]; }
     else if (god) {
       if (isGodCode(god[1])) this.reason = god[1];
       // the fixed detail only the refusal of a token that is not valid carries (propose_god_act, approve_god_act); another code's

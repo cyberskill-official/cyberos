@@ -18,6 +18,7 @@ import {
   GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
+import { APPROVAL_FUNCTIONS, CHANNEL_RULE_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 import { readdirSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { MODULES } from "@/domain/modules";
@@ -125,7 +126,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(Object.keys(GOD_CODES).sort()).toEqual(["act_not_proposed", "act_not_usable", "credential_expired", "direction_expiry_too_far", "direction_missing",
       "direction_not_admitted", "god_record_append_only", "holder_not_admitted", "identity_retired", "identity_unattended",
       "not_act_party", "not_answerable_changer", "not_corrector", "not_direction_maker", "not_god_holder", "not_owner", "not_token_revoker",
-      "queue_holder_not_identity", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
+      "queue_holder_not_identity", "session_only", "standing_statement_missing", "statement_not_approved", "statement_not_for_person", "statement_stale", "subject_stale"]);
     for (const [code, c] of Object.entries(GOD_CODES)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.clears, code).toMatch(/^[A-Z].*\.$/);
@@ -204,7 +205,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(keys).toEqual(expect.arrayContaining(["team:not_owner", "module:not_owner"]));
     for (const k of keys) expect((GOD_NEVER_SET_ASIDE as readonly string[]).includes(k), k).toBe(false);
     // every rule code is qualified by its declaration, except the override rules, kept as recorded; none is a bare code name
-    for (const k of keys) expect(/^(team|module|core|sdd|connector|job|inference):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
+    for (const k of keys) expect(/^(team|module|core|sdd|connector|job|inference|channel):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
     expect(keys.filter((k) => k === "not_owner")).toEqual([]);
   });
   it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
@@ -239,7 +240,8 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     const codes = godRuleCodes();
     const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
     expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
-      ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`)].sort());
+      ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`),
+      ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.undo, code).toBe(GOD_UNDO_RECORDED);
@@ -379,6 +381,30 @@ describe("every function a route calls is declared, as an operation or outside (
     expect(identityClaim).toMatch(/use_god_act\(/);
     for (const [fn, b] of [["connector_claim", identityClaim], ["use_god_read_act", functionSource("use_god_read_act")]]) expect(b.replace(/--.*$/gm, ""), fn).not.toMatch(/god_set_aside/);
   });
+  it("the channel guard of an act's operation is listed by its code and by channels.ts's lists; hand_over_org_admin's by function (revision v0.27.1)", async () => {
+    // ADR-017 point 4: the guard does not call god_set_aside. god_run_operation sets it aside by the channel it gives: session only
+    // when the act names channel:approval_needs_session. The functions of SESSION_ONLY_GOD_FUNCTIONS get agent and refuse
+    // god:session_only, which is on the never list.
+    const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
+    const guarded = APPROVAL_FUNCTIONS.filter((f) => ops.has(f));
+    expect(guarded.length).toBeGreaterThan(0);
+    for (const fn of [...guarded, "hand_over_org_admin"]) {
+      const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
+      // each form of the function, up to its own end (functionSource reads up to a line that starts with the end mark)
+      const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]);
+      expect(forms.length, fn).toBeGreaterThan(0);
+      for (const b of forms) {
+        const guard = /\$function\$\s*(?:declare[\s\S]*?)?begin\s+(if p_channel is distinct from 'session' then[\s\S]*?end if;)/i.exec(b)?.[1];
+        expect(guard, fn).toBeDefined();
+        expect(guard, fn).toContain(`[${code}]`);
+        expect(guard, fn).not.toMatch(/god_set_aside/);
+      }
+    }
+    // hand_over_org_admin: no GOD act runs it, so nothing sets its refusal aside (REQ-GOD-05, DEC-393)
+    expect(ops.has("hand_over_org_admin")).toBe(false);
+    expect(GOD_OUTSIDE_OPERATIONS.owner).toContain("hand_over_org_admin");
+    expect(GOD_NEVER_SET_ASIDE).toContain("god:session_only");
+  });
   it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
     const use = pair.indexOf("use_god_act("), lock = pair.search(/\bfor update\b/);
@@ -434,8 +460,8 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_NOT_FOUND: [%] %", "ERR_UNPROCESSABLE: [%] %", "ERR_CONFLICT: [%] %",
     "ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside."];
   it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
-    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_view",
-      "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
+    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_subject_lock",
+      "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
       "use_god_act", "use_god_read_act"]);
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);
@@ -446,14 +472,22 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   it("every refusal they raise themselves carries a god: code never set aside, or a code declared not a rule; none a settable rule code", () => {
     const raised = new Set<string>();
     const problems: string[] = [];
+    // The one settable code of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01) is channel:approval_needs_session. Only
+    // these three raise it, for a channel that is not session. god_run_operation raises no channel code: it gives the operation
+    // its channel, and the function refuses (revision v0.27.1). A used GOD act sets it aside; how is open
+    // (ch01-session-setaside-mechanism).
+    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "revoke_direction_token"];
+    const sessionRaisers = new Set<string>();
     for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
       if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;
       const code = /^ERR_[A-Z_]+: \[([a-z]+:[a-z_]+)\] /.exec(r)?.[1];
       if (code === undefined) { problems.push(`${fn}: no code: ${r.slice(0, 80)}`); continue; }
+      if (code === "channel:approval_needs_session") { sessionRaisers.add(fn); if (SESSION_CODE_RAISERS.includes(fn)) continue; }
       raised.add(code);
       if (!(GOD_NEVER_SET_ASIDE as readonly string[]).includes(code) && !Object.hasOwn(GOD_NOT_A_RULE_CODES, code)) problems.push(`${fn}: ${code}`);
     }
     expect(problems).toEqual([]);
+    expect([...sessionRaisers].sort()).toEqual(SESSION_CODE_RAISERS);
     // each code of the never list is raised by one of them, but statement_stale, which the approval answers in its status form and
     // godActs.ts raises (approveGodAct), credential_expired, which only the credential lookup raises (identities.ts), and
     // not_answerable_changer, which set_answerable_person raises: that function is a declared operation now, off the act path (audit M-4)
@@ -581,6 +615,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "correct_god_entry#11": "god_record",
       "correct_god_entry#12": "god_record",   // the entry named does not exist
       "revoke_direction_token#1": "god_direction_tokens",
+      // the paired credential (T-CH01-01): the shape of a pairing and of a new credential, and a credential that is not there
+      "approve_pairing#1": "pairing_authorizations",
+      "redeem_pairing_code#1": "paired_credentials",
+      "revoke_paired_credential#1": "paired_credentials",
       "set_answerable_person#1": "service_identities",
       "set_answerable_person#2": "users",   // the same fact (T-GOD02-08, audit M-4)
       "set_first_owner_email#1": "installation_settings",
@@ -657,6 +695,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#13": "god_acts",
       "propose_god_act#14": "god_acts",
       "propose_god_act#15": "god_acts",
+      "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
+      "propose_god_act#17": "god_acts",
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
       "god_act_view#1": "god_acts",                       // and from who may see it

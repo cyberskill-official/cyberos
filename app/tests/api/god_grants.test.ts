@@ -46,8 +46,9 @@ describe("AC-GOD-01 through the routes", () => {
     expect(await grant({ userId: U.outsider })).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "not_owner" } });
     expect(await revoke(U.stephen)).toMatchObject({ status: 403, body: { reason: "not_owner" } });
     as(null);
-    expect(await grant({ userId: U.outsider }, { authorization: `Bearer ${credential}` })).toMatchObject({ status: 403, body: { reason: "not_owner" } });
-    expect(await revoke(U.demo, { authorization: `Bearer ${credential}` })).toMatchObject({ status: 403, body: { reason: "not_owner" } });
+    // with a credential, the reader refuses before the function runs: grants and revocations are S's, in a session (REQ-CH-06)
+    expect(await grant({ userId: U.outsider }, { authorization: `Bearer ${credential}` })).toMatchObject({ status: 403, body: { reason: "channel:approval_needs_session" } });
+    expect(await revoke(U.demo, { authorization: `Bearer ${credential}` })).toMatchObject({ status: 403, body: { reason: "channel:approval_needs_session" } });
     as(U.stephen);
   });
   it("S revokes the identity: one revocation entry, and at its next request it holds nothing", async () => {
