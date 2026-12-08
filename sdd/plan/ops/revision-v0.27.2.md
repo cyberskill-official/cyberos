@@ -2,7 +2,7 @@
 id: REV-SDD-027-2
 title: Revision v0.27.2 - change manifest (the revocation of a paired credential during a maintenance window; the decision numbers of revision v0.27.1; the integration branch renamed main; the agent merge path in practice)
 date: 2026-12-08
-status: package candidate 2 (review round 1 answered), for review rounds and Gate 1; not approved
+status: package candidate 3 (review rounds 1 and 2 answered), for review rounds and Gate 1; not approved
 derives_from: DEC-452 (Stephen: allow the revocation during a maintenance window, as the coordinator reported it, PRG-3072); DEC-453 (Stephen: rename impl/first-wave to main, approved 2026-12-08 18:42 +07, as the coordinator relayed it); PRG-3059 (the number map of PR #668); DEC-448 to DEC-451 (revision v0.27.1); DEC-424, DEC-425, DEC-428 to DEC-432, DEC-439, DEC-440 (the agent merge path); DEC-126 and DEC-386 (the maintenance window); sdd/records/ch01-deviations-2026-12-08.md (review M2 of T-CH01-01)
 owner: Stephen Cheng (Gate 1, and the adoption of constitution v0.13); Claude (analyst, draft)
 branch: analyst/revision-v0.27.2-2026-12-08
@@ -27,12 +27,12 @@ Every new sentence follows ASD-STE100 (DEC-410).
 |---|---|---|
 | `sdd/constitution.md` | version 0.13, for Stephen's adoption (C-31). C-37 only: "work reaches the integration branch `main`"; "The agent never pushes `main`"; the new paragraph "The integration branch (v0.13; DEC-453)" with the rule for the period of the rename; DEC-453 in the clause's sources and in the C-37 row of the traceability table. Header: status, adoption | DEC-453 |
 | `sdd/specs/sdd-first-gui/spec.md` | version 0.30. REQ-CH-03: one (P) passage (a revocation works during a maintenance window; a restore can undo it; the operator's guide says so). REQ-DIST-06, the maintenance window: one sentence. Section 13, row "Recovery in progress": one clause. Section 16: the line "Decided for SPEC v0.30". Section 17: one row. Section 16, section 17 and REQ-CH-06: DEC-444 and DEC-445 become DEC-448 and DEC-449 | DEC-452; PRG-3059 |
-| `sdd/plan/plan.md` | version 0.35 (derives from spec v0.30); the header's constitution line names v0.13. Section 1: one order bullet for revision v0.27.2; the bullet of revision v0.27.1 cites DEC-448 and DEC-449. Section 1 sequence line, the section 2 row of delivery controls, the section 19 order (SDD-DAY-01) and the section 24 order (SDD-GOD-02): `main` for `impl/first-wave`; the section 1 line keeps the old name in a note. Row MAIN: the old name stays, with "renamed `main` by DEC-453". Section 22, What exists: `revoke_paired_credential` is an exception to the maintenance check. Row CH-01: the revocation during an open window, and the sweep exemption. Section 25: DEC-448, DEC-449, and DEC-451 beside question Q8. Section 31: the paragraph "The integration branch name" | DEC-452; DEC-453; PRG-3059 |
-| `sdd/tasks/tasks.md` | version 0.35 (derives from spec v0.30 and plan v0.35). Section 1: the row "v0.27.2 package"; the v0.27.1 row cites DEC-448 and DEC-449. T-BOOT-06: the old name stays, with "renamed `main` by DEC-453". Section 17, the delivery bullet: `main`. T-CH01-01: the later migration of `revoke_paired_credential`, the sweep exemption, a test and the operator's guide sentence; DEC-449; DEC-451 beside question Q8; two more files. T-MERGE01-07: "(now named `main`, DEC-453)". New T-MERGE01-12 (both names), T-MERGE01-13 (the rename on GitHub, with its read-back) and T-MERGE01-14 (the cleanup). The phase close of SDD-MERGE-01 names T-MERGE01-01 to -14 | DEC-452; DEC-453; PRG-3059 |
-| `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | status and derives_from name revision v0.27.2. Context: "the ruleset on `impl/first-wave` (now named `main`, DEC-453)". Points 1, 2, 4 and the Consequences: `main`. New point 9: the four steps of the rename and the rule for the period between them | DEC-453 |
-| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | status: point 3 qualified by revision v0.27.2. Point 3: "so writes refuse (except the writes that REQ-DIST-06's window sentence names)" | DEC-452 |
+| `sdd/plan/plan.md` | version 0.35 (derives from spec v0.30); the header's constitution line names v0.13. Section 1: one order bullet for revision v0.27.2; the bullet of revision v0.27.1 cites DEC-448 and DEC-449. Section 1 sequence line, the section 2 row of delivery controls, the section 19 order (SDD-DAY-01) and the section 24 order (SDD-GOD-02): `main` for `impl/first-wave`; the section 1 line keeps the old name in a note. Row MAIN: the old name stays, with "which DEC-453 renames `main`". Section 25 (v0.27.1 round-13 low L4) and row CH-01 (the lock test, L5) as said below the table. Section 22, What exists: `revoke_paired_credential` is an exception to the maintenance check. Row CH-01: the revocation during an open window, and the sweep exemption. Section 25: DEC-448, DEC-449, and DEC-451 beside question Q8. Section 31: the paragraph "The integration branch name" | DEC-452; DEC-453; PRG-3059 |
+| `sdd/tasks/tasks.md` | version 0.35 (derives from spec v0.30 and plan v0.35). Section 1: the row "v0.27.2 package"; the v0.27.1 row cites DEC-448 and DEC-449. T-BOOT-06: the old name stays, with "which DEC-453 renames `main`". Section 17, the delivery bullet: `main`. T-CH01-01: the later migration of `revoke_paired_credential`, the sweep exemption, a test and the operator's guide sentence; DEC-449; DEC-451 beside question Q8; two more files. T-MERGE01-07: "(which DEC-453 renames `main`)". New T-MERGE01-12 (both names), T-MERGE01-13 (the rename on GitHub, with its read-back) and T-MERGE01-14 (the cleanup). The phase close of SDD-MERGE-01 names T-MERGE01-01 to -14 | DEC-452; DEC-453; PRG-3059 |
+| `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | status and derives_from name revision v0.27.2. Context: "the ruleset on `impl/first-wave` (DEC-453 renames the branch `main`)". Points 1, 2, 4 and the Consequences: `main`. New point 9: the four steps of the rename and the rule for the period between them | DEC-453 |
+| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | status: point 3 qualified by revision v0.27.2; derives_from: DEC-452. Point 3: "so writes refuse (except the writes that REQ-DIST-06's window sentence names)" | DEC-452 |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | derives_from and point 1 cite DEC-451 beside DEC-421 and question Q8 | DEC-451 |
-| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | status: the Context is qualified by revision v0.27.2. Context: the app snapshot names the new branch name; one sentence names `revoke_paired_credential` as a later exception to the maintenance check | DEC-452; DEC-453 |
+| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | status: the Context is qualified by revision v0.27.2; derives_from: DEC-452, DEC-453. Context: the app snapshot names the new branch name; one sentence names `revoke_paired_credential` as a later exception to the maintenance check | DEC-452; DEC-453 |
 | `sdd/plan/adr/ADR-016-god-record.md` | derives_from: DEC-448, DEC-449 | PRG-3059 |
 | `sdd/plan/adr/ADR-017-access-channels.md` | status: point 2 qualified by revision v0.27.2; derives_from: DEC-448, DEC-449 and DEC-452. Point 2: `revoke_paired_credential` makes no maintenance check, writes its request log through the logging helper that makes none (ADR-016 point 4) and is among the sweep's exemptions; a restore can undo the revocation. Point 4: DEC-448, DEC-449 | DEC-452; PRG-3059 |
 
@@ -129,7 +129,7 @@ So no approved text stops DEC-424. Three steps let it take effect:
 
 1. Stephen does T-MERGE01-09: a decision row names the setting, he turns on "Allow auto-merge", and a read-back row follows.
 2. The agent runs part 2 of T-MERGE01-10: (e) a dangerous agent pull request fails `review-evidence` with no approval; (f) an ordinary agent pull request merges by auto-merge after its checks pass.
-3. From then on, the agent merges its own pull request that is not dangerous, by auto-merge, when the conditions of C-37 hold. Until step 1 is read back, it merges such a pull request with `gh pr merge --merge` (AGENTS.md, the agent merge path). Stephen approves only the dangerous ones.
+3. From then on, the agent merges its own pull request that is not dangerous, by auto-merge, when the conditions of C-37 hold. Until the setting "Allow auto-merge" is read back, it merges such a pull request with `gh pr merge --merge` (AGENTS.md, the agent merge path). Stephen approves only the dangerous ones.
 
 Options:
 
@@ -139,11 +139,20 @@ Options:
 
 Recommendation: A. The text allows it now; the missing parts are a setting and the practice. B is a separate decision for later, after some weeks with A.
 
+### Q6. Work on T-MERGE01-12 before the verdict
+
+T-MERGE01-12 is a new task of this revision. C-10 says that Gate 1 approves the bounded tasks before implementation. An implementer lane has started the tools change of the rename in parallel.
+
+- A. The lane stops. It starts T-MERGE01-12 after the verdict. Trade-off: the rename waits for Gate 1, then for the build.
+- B. The lane keeps its work on a local branch and pushes, opens and merges nothing before the verdict; after the verdict it checks the work against the approved T-MERGE01-12 and its review rounds run. Trade-off: faster, but code is written before its task is approved, which departs from C-10 for this task.
+
+Recommendation: B, if Stephen says so with the verdict; the text does not settle it, so the manifest carries neither.
+
 ## 4. Where it lands, and the in-flight effect
 
 SDD-CH-01: T-CH01-01 is reported complete and merged (PR #671). The change of DEC-452 goes in a later pull request and a later migration under the same task. Until then, `revoke_paired_credential` refuses during a window (`pending:ch01-revoke-during-maintenance`).
 
-SDD-MERGE-01: T-MERGE01-12 to -14. Gate 1 approves this revision first (C-10). After it, an implementer lane builds step 2 (T-MERGE01-12) in its own pull request; Stephen commits the workflow part (DEC-440). A lane may prepare that change on a local branch before the verdict, but it merges nothing before it. Step 3 is Stephen's own act on GitHub, after step 2 merges and after the adoption of constitution v0.13 (Q3). Step 4 follows step 3.
+SDD-MERGE-01: T-MERGE01-12 to -14. Gate 1 approves this revision first (C-10). After it, an implementer lane builds step 2 (T-MERGE01-12) in its own pull request; Stephen commits the workflow part (DEC-440). Q6 asks whether a lane may write it on a local branch before the verdict. Step 3 is Stephen's own act on GitHub, after step 2 merges and after the adoption of constitution v0.13 (Q3). Step 4 follows step 3.
 
 Gate 1 scope: SDD-CH-01 (T-CH01-01 as changed) and SDD-MERGE-01 (T-MERGE01-07 as changed, T-MERGE01-12 to -14 new). The adoption of constitution v0.13 goes with the verdict (Q3).
 
@@ -152,7 +161,7 @@ Gate 1 scope: SDD-CH-01 (T-CH01-01 as changed) and SDD-MERGE-01 (T-MERGE01-07 as
 - No second person reads the package. An error that the agent review rounds miss reaches the build.
 - Q1 A: after a restore, a credential that was revoked during the window is valid again until S revokes it again.
 - A revocation during a window writes while the rest of the application is read-only. The window protects the upgrade's consistency. One row of `paired_credentials` and its request log do not touch the tables that an upgrade migrates, unless a release migrates `paired_credentials` itself; then the restore risk of Q1 applies.
-- The rename: a clone, a script or an installed project that fetches `impl/first-wave` by name fails after step 3. GitHub moves open pull requests, the default branch and branch protection to the new name, but a ruleset whose condition names the old ref must be read back (T-MERGE01-13). Step 1 lowers this risk for the checks of this repository only.
+- The rename: a clone, a script or an installed project that fetches `impl/first-wave` by name fails after step 3. GitHub moves open pull requests, the default branch and branch protection to the new name, but a ruleset whose condition names the old ref must be read back (T-MERGE01-13). Step 2 lowers this risk for the checks of this repository only.
 - The bare word main also names the main Supabase project in the plan and the tasks (for example "pilot and main"). Plan section 31 gives a reading rule: `main` in code format names the branch; main without code format names the database. A later STE revision can write each database use in full.
 - Q5 A: until "Allow auto-merge" is on and read back, the agent merges by `gh pr merge --merge`, and Stephen's habit of approving each pull request can continue. That is a practice, not a rule.
 
@@ -174,4 +183,5 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 
 ## 7. Review history
 
+- Round 2 (independent agent review, candidate 2 at 46fbbb1e9): 0 high, 1 medium, 4 low, answered in candidate 3. M1: the manifest no longer lets a lane write T-MERGE01-12 before the verdict; Q6 asks it. L1: section 1 quotes the current words and names the ADR-014 derives_from entry, plan section 25 and row CH-01. L2: the spec's constitution line. L3: ADR-009 derives_from. L4: step numbers in section 5 and Q5.
 - Round 1 (independent agent review, candidate 1 at 6108ff177): 1 high, 8 medium, 8 low, answered in candidate 2. H1: the revision and its Gate 1 are step 1, the tools change is step 2 and merges after Gate 1 (C-10). M1: C-37 says when each rule of the period applies. M2: "which DEC-453 renames `main`" before the rename. M3: ADR-014 says that 0163's function still calls the guard. M4: T-CH01-01's files name the new migration, the schema snapshot, the operator's guide and its test. M5: T-MERGE01-12 names the workflow triggers and `dependabot.yml`. M6: T-MERGE01-14 names README.md and the e2e smoke specs. M7: a reading rule for `main` in plan section 31, and the risk corrected. M8: Q6 removed; L2 to L5 of v0.27.1 round 13 fixed (DEC-408). L1: plan section 22 says "to come". L2: full paths. L3: the constitution lines of the spec and the plan. L4: ADR-014 derives_from. L5: the tasks section 1 row names every place. L6: ADR-009 point 3. L7: the read-back row PRG-3079. L8: STE splits and active voice.

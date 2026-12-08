@@ -2,7 +2,7 @@
 id: ADR-009
 title: Self-hosted distribution — release package, installer, upgrade and first owner
 status: proposed (revision v0.12; point 5 qualified by revision v0.27; point 3 qualified by revision v0.27.2, DEC-452)
-derives_from: baseline v0.3 D-027 to D-035, §3 to §10, §12 AC-DIST-01 to 09, U-07 to U-19 (DEC-157, DEC-162, DEC-165, DEC-166); spec §18 REQ-DIST-01…13 (v0.8); ADR-007; ADR-008; DEC-066, DEC-103, DEC-105, DEC-107, DEC-108, DEC-112, DEC-123, DEC-126; OPS-PILOT-0083-0085-20261019; plan §12
+derives_from: baseline v0.3 D-027 to D-035, §3 to §10, §12 AC-DIST-01 to 09, U-07 to U-19 (DEC-157, DEC-162, DEC-165, DEC-166); spec §18 REQ-DIST-01…13 (v0.8); ADR-007; ADR-008; DEC-066, DEC-103, DEC-105, DEC-107, DEC-108, DEC-112, DEC-123, DEC-126; OPS-PILOT-0083-0085-20261019; plan §12; DEC-452 (revision v0.27.2)
 ---
 
 # ADR-009 — Self-hosted distribution
