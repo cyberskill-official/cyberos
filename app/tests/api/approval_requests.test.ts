@@ -226,6 +226,32 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
     expect(await stateOf(id)).toBe("pending");
     expect(await grants(id)).toEqual([]);
   });
+  it("a missing record is a fact and a caller who is not a party is a rule: two codes, one 404 with no reason (REQ-GOD-05, DEC-385; review of a1022cc16, H1)", async () => {
+    const code = async (sql: string, args: unknown[]) => {
+      try { await q(sql, args); return "no refusal"; } catch (e) { return /^ERR_NOT_FOUND: \[([A-Za-z_0-9:-]+)\]/.exec((e as Error).message)?.[1]; }
+    };
+    const r = await raiseAs(memberB, "db_push", { migration: "0167" }, projectB);
+    const id = r.body.request.id;
+    for (const fn of ["grant_request", "decline_request"]) {
+      expect([fn, await code(`select ${fn}($1, $2, $3)`, [randomUUID(), approverB, randomUUID()])]).toEqual([fn, "core:record_missing"]);
+      expect([fn, await code(`select ${fn}($1, $2, $3)`, [id, approverB, randomUUID()])]).toEqual([fn, "agent:not_request_party"]);
+    }
+    expect(await code(`select withdraw_request($1, $2, $3)`, [randomUUID(), memberB, randomUUID()])).toBe("core:record_missing");
+    expect(await code(`select withdraw_request($1, $2, $3)`, [id, approverB, randomUUID()])).toBe("agent:not_request_party");
+    // the act: no such act is the fact, a person who is not a party the act's own rule
+    const raiseAct = (act: string) => code(`select raise_request('god_act', null, $1::jsonb, 'r', 'g', 'd', $2, $3)`, [JSON.stringify({ act }), memberB, randomUUID()]);
+    expect(await raiseAct(randomUUID())).toBe("core:record_missing");
+    const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+    const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: false }), null, null, holder, rid()]);
+    expect(await raiseAct(act.act_id)).toBe("god:not_act_party");
+    // the routes give no reason for either: the caller cannot tell a missing request from another person's
+    for (const target of [randomUUID(), id]) for (const route of [grant, decline]) {
+      const x = await decide(route, target, approverB);
+      expect([x.status, x.body.reason]).toEqual([404, undefined]);
+    }
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    expect((await q<{ code: string }>(`select code from god_rule_texts() where code = 'agent:not_request_party'`)).map((x) => x.code)).toEqual(["agent:not_request_party"]);
+  });
   it("the agent account's credential and a paired credential are refused on both routes by the reader, 403 approval_needs_session", async () => {
     const r = await raiseAs("agent", "open_choice", { question: "Go on?" }, projectB);
     const id = r.body.request.id;

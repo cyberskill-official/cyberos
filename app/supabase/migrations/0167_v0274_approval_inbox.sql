@@ -26,8 +26,14 @@
 --                    the rule names the raiser after the raise.
 --                    These guards do not call god_set_aside: no GOD act runs the inbox's functions (REQ-GOD-05, AC-89;
 --                    revision v0.27.4 Q10) until a revision settles the open item agt01-inbox-setaside.
--- codes              god_rule_texts() adds agent:agent_unattended (agents.ts AGENT_CODES; ADR-019 point 6) and
---                    agent:request_own_grant. Both are settable rule codes, not on the never list (Q1 A).
+-- not found          (review of a1022cc16, H1; REQ-GOD-05, DEC-385) raise_request's god_act branch, withdraw_request and
+--                    request_decide answer a missing record and a caller who is not a party with two raises: first the
+--                    fact core:record_missing, then the rule (god:not_act_party for the act, agent:not_request_party for the
+--                    request). Both answer 404, and the 404 gives the caller no reason (DEC-160). Stephen 01:31 answers on
+--                    H1 name agent:not_request_party and its sentence. This closes the open item agt01-inbox-notfound-split.
+-- codes              god_rule_texts() adds agent:agent_unattended (agents.ts AGENT_CODES; ADR-019 point 6),
+--                    agent:request_own_grant and agent:not_request_party. Each is a settable rule code, not on the never
+--                    list (Q1 A).
 
 do $patch$
 declare v_def text;
@@ -83,7 +89,39 @@ declare v_def text;
   v_old6 constant text := $a$     ('agent:agent_unattended', 'This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.', 'What the act lets through stays recorded; this act does not undo it.')$a$;
   v_new6 constant text := $a$     ('agent:agent_unattended', 'This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (revision v0.27.4, DEC-459 (2) and Q6)
-     ('agent:request_own_grant', 'This is refused because a person never grants or declines a request that the same person raised.', 'What the act lets through stays recorded; this act does not undo it.')$a$;
+     ('agent:request_own_grant', 'This is refused because a person never grants or declines a request that the same person raised.', 'What the act lets through stays recorded; this act does not undo it.'),
+     -- review of a1022cc16, H1 (Stephen 01:31 answers on H1)
+     ('agent:not_request_party', 'This is refused because only the person who raised the request and the person the rule names see it.', 'What the act lets through stays recorded; this act does not undo it.')$a$;
+  -- review of a1022cc16, H1: one raise for a fact and one for a rule (REQ-GOD-05, DEC-385; Stephen 01:31 answers on H1)
+  v_old7 constant text := $a$    if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
+      raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+    end if;$a$;
+  v_new7 constant text := $a$    if not found then   -- a fact: no such act (REQ-GOD-05, DEC-385)
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such GOD act' using errcode = 'P0002';
+    end if;
+    if not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
+      raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
+    end if;$a$;
+  v_old8 constant text := $a$  if not found or p_actor is null or r.raised_by <> p_actor then
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request of yours' using errcode = 'P0002';
+  end if;$a$;
+  v_new8 constant text := $a$  if not found then   -- a fact: no such request (REQ-GOD-05, DEC-385)
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
+  end if;
+  -- a rule: only the person who asked withdraws it; anyone else is told only that no such request exists (DEC-160)
+  if p_actor is null or r.raised_by <> p_actor then
+    raise exception 'ERR_NOT_FOUND: [agent:not_request_party] This is refused because only the person who raised the request and the person the rule names see it.' using errcode = 'P0002';
+  end if;$a$;
+  v_old9 constant text := $a$  if not found or p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
+  end if;$a$;
+  v_new9 constant text := $a$  if not found then   -- a fact: no such request (REQ-GOD-05, DEC-385)
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
+  end if;
+  -- a rule: a person who is not a party is told only that no such request exists, as request_view tells them (DEC-160)
+  if p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
+    raise exception 'ERR_NOT_FOUND: [agent:not_request_party] This is refused because only the person who raised the request and the person the rule names see it.' using errcode = 'P0002';
+  end if;$a$;
 begin
   v_def := pg_get_functiondef('register_service_identity(text, uuid, boolean, text, timestamptz, text, uuid, uuid, text)'::regprocedure);
   if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0167: anchor not found exactly once in register_service_identity'; end if;
@@ -102,4 +140,13 @@ begin
   v_def := pg_get_functiondef('god_rule_texts()'::regprocedure);
   if (length(v_def) - length(replace(v_def, v_old6, ''))) / length(v_old6) <> 1 then raise exception '0167: anchor 6 not found exactly once in god_rule_texts'; end if;
   execute replace(v_def, v_old6, v_new6);
+  v_def := pg_get_functiondef('raise_request(text, uuid, jsonb, text, text, text, uuid, uuid)'::regprocedure);
+  if (length(v_def) - length(replace(v_def, v_old7, ''))) / length(v_old7) <> 1 then raise exception '0167: anchor 7 not found exactly once in raise_request'; end if;
+  execute replace(v_def, v_old7, v_new7);
+  v_def := pg_get_functiondef('withdraw_request(uuid, uuid, uuid)'::regprocedure);
+  if (length(v_def) - length(replace(v_def, v_old8, ''))) / length(v_old8) <> 1 then raise exception '0167: anchor not found exactly once in withdraw_request'; end if;
+  execute replace(v_def, v_old8, v_new8);
+  v_def := pg_get_functiondef('request_decide(uuid, text, uuid, uuid, text)'::regprocedure);
+  if (length(v_def) - length(replace(v_def, v_old9, ''))) / length(v_old9) <> 1 then raise exception '0167: anchor 9 not found exactly once in request_decide'; end if;
+  execute replace(v_def, v_old9, v_new9);
 end $patch$;

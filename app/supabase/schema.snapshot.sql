@@ -8364,7 +8364,9 @@ AS $function$
      -- T-AGT01-01 (revision v0.27.4, DEC-459 (4))
      ('agent:agent_unattended', 'This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (revision v0.27.4, DEC-459 (2) and Q6)
-     ('agent:request_own_grant', 'This is refused because a person never grants or declines a request that the same person raised.', 'What the act lets through stays recorded; this act does not undo it.')
+     ('agent:request_own_grant', 'This is refused because a person never grants or declines a request that the same person raised.', 'What the act lets through stays recorded; this act does not undo it.'),
+     -- review of a1022cc16, H1 (Stephen 01:31 answers on H1)
+     ('agent:not_request_party', 'This is refused because only the person who raised the request and the person the rule names see it.', 'What the act lets through stays recorded; this act does not undo it.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_rule_texts()
 
@@ -11537,7 +11539,10 @@ begin
     v_subject := jsonb_build_object('act', (p_subject->>'act')::uuid::text);
     select * into a from god_acts where id = (p_subject->>'act')::uuid for share;   -- after a change of the act's state, or before it
     -- only a party to the act raises a request on it: its holder, the person directing it, or S; anyone else is told only that (DEC-160)
-    if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
+    if not found then   -- a fact: no such act (REQ-GOD-05, DEC-385)
+      raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such GOD act' using errcode = 'P0002';
+    end if;
+    if not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
       raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
     end if;
     v_project := a.subject_project;
@@ -12862,8 +12867,12 @@ begin
   v_resp := replay(p_request_id, p_op, p_actor); if v_resp is not null then return v_resp; end if;
   select * into r from approval_requests where id = p_request for update;
   -- a person who is not a party is told only that no such request exists, as request_view tells them (DEC-160)
-  if not found or p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
+  if not found then   -- a fact: no such request (REQ-GOD-05, DEC-385)
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
+  end if;
+  -- a rule: a person who is not a party is told only that no such request exists, as request_view tells them (DEC-160)
+  if p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
+    raise exception 'ERR_NOT_FOUND: [agent:not_request_party] This is refused because only the person who raised the request and the person the rule names see it.' using errcode = 'P0002';
   end if;
   -- first the person the rule names, a person (revision v0.27.4 Q6)
   if who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
@@ -15555,8 +15564,12 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'withdraw_request', p_actor); if v_resp is not null then return v_resp; end if;
   select * into r from approval_requests where id = p_request for update;
-  if not found or p_actor is null or r.raised_by <> p_actor then
-    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request of yours' using errcode = 'P0002';
+  if not found then   -- a fact: no such request (REQ-GOD-05, DEC-385)
+    raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
+  end if;
+  -- a rule: only the person who asked withdraws it; anyone else is told only that no such request exists (DEC-160)
+  if p_actor is null or r.raised_by <> p_actor then
+    raise exception 'ERR_NOT_FOUND: [agent:not_request_party] This is refused because only the person who raised the request and the person the rule names see it.' using errcode = 'P0002';
   end if;
   if request_state(r) <> 'pending' then   -- the derived state (DEC-248 clause 2): a stale request is recorded stale, not withdrawn
     if r.state = 'pending' then update approval_requests set state = 'stale', closed_at = now() where id = p_request returning * into r; end if;
