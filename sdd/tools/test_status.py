@@ -25,10 +25,117 @@ def run(root, env=None):
     return r.returncode, r.stdout + r.stderr
 
 
+GOD_KEY_LINE = re.compile(rb"(?m)^god_risks_from_dec[ \t]*=.*\n?")
+CONFIG_PATH = b"sdd/sdd.toml"
+
+
+def fast_export_items(stream):
+    """The commands of a `git fast-export` stream, in order: (line, None) for a command line and (b"data", bytes) for
+    the payload of a data command. The payload is never read as commands."""
+    at = 0
+    while at < len(stream):
+        nl = stream.find(b"\n", at)
+        line = stream[at:nl if nl >= 0 else len(stream)]
+        at = nl + 1 if nl >= 0 else len(stream)
+        if line.startswith(b"data "):
+            size = int(line[5:]); yield b"data", stream[at:at + size]; at += size
+            if stream[at:at + 1] == b"\n": at += 1   # the optional line feed after a payload
+        else:
+            yield line, None
+
+
+def working_ref(root):
+    """The copy's ref of origin's working branch, refs/remotes/origin/<implementation.branch>, as the copy's
+    sdd/sdd.toml names it (status.py reads the base from it)."""
+    sys.path.insert(0, str(REPO / "sdd/tools"))
+    import sdd_config
+    return "refs/remotes/origin/" + sdd_config.load(Path(root) / "sdd/sdd.toml")[0]["implementation"]["branch"]
+
+
+def unset_god_key(root):
+    """Take enforcement.god_risks_from_dec out of the history of the copy at `root` (T-MERGE01-07).
+
+    The repository sets the key from its v0.12 adoption row (DEC-439). The fixtures were written for a history in which no
+    commit sets it: their "never set" controls and their own adoptions start from that. A test that needs the key sets
+    it itself.
+
+    What it does. It finds the commits whose sdd/sdd.toml diff adds or removes a line that starts with
+    `god_risks_from_dec =`. It exports, with git fast-export, the refs that contain one of them (HEAD included), from the
+    first of them on: only that commit's parents are excluded. The same stream also exports the copy's ref of origin's
+    working branch (working_ref), when it exists, even if it holds no such commit. The export takes the signatures out
+    of every commit after the excluded ones, so a commit of that ref after them gets a new id too. With the ref in the
+    same stream, it names the same rewritten commit that HEAD holds. So the merge-base of the two stays where it was.
+    It takes that line out of each blob that a commit of the stream writes at sdd/sdd.toml, and only there. Then it
+    imports the stream again. Each such ref, and HEAD, then names the rewritten commit. The commits before the first
+    of them keep their ids, so the gate commits, the custody tags and the baselines do not change. Every rewritten
+    commit, and every ref that holds one, gets a new id. The old commits stay readable in the copy by their old ids.
+    Commit and tag signatures are taken out of the rewritten objects. No status check reads them.
+    It returns True when HEAD names another commit afterwards, else False.
+
+    Known limits. (1) Ancestry: only the parents of the first commit that sets the key are excluded. A commit can set the
+    key on a line that does not descend from that commit. Then the export goes back along that line to the excluded
+    history, or to its root. A ref that holds no such commit is not rewritten, except the working branch's ref. (2) Spelling: only the plain form
+    `god_risks_from_dec = <n>` at the start of a line is found and taken out. status.py reads every spelling (quoted,
+    dotted, an inline table), so another spelling stays set in the copy and the tests show it. (3) A blob of the same
+    bytes at another path is the same object, so the line is taken out there too; only sdd/sdd.toml holds the line.
+    (4) A blob that the stream names by its id, not by a mark, is not rewritten: the function fails when such a blob at
+    sdd/sdd.toml holds the line. (5) Cost: the export, the filter and the import run once for each test class in each
+    process, so once in each of the gate's slices. Their time grows with the commits after the first one that sets the
+    key; with a few commits after it, it is about a second."""
+    def git(*a, **k):
+        return subprocess.run(["git", *a], cwd=root, capture_output=True, check=True, **k).stdout
+    setters = git("log", "--all", "--reverse", "--format=%H", "-G", r"^god_risks_from_dec[[:space:]]*=", "--",
+                  "sdd/sdd.toml").decode().split()
+    if not setters: return False
+    old_head = git("rev-parse", "HEAD").decode().strip()
+    head_ref = subprocess.run(["git", "symbolic-ref", "-q", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
+    tmp = "refs/heads/fx-unset-god-key-head"
+    git("update-ref", tmp, "HEAD")
+    refs = sorted({r for s in setters for r in git("for-each-ref", "--format=%(refname)", "--contains", s).decode().split()})
+    if not refs: git("update-ref", "-d", tmp); return False
+    wk = working_ref(root)   # rewritten in the same stream, so the merge-base with HEAD does not go back (PR 2 review H4)
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=root, capture_output=True).returncode == 0:
+        refs = sorted(set(refs) | {wk})
+    exclude = [f"^{p}" for p in git("rev-list", "--no-walk", "--parents", setters[0]).decode().split()[1:]]
+    export = ["git", "fast-export", "--reference-excluded-parents", "--signed-tags=strip", *refs, *exclude]
+    r = subprocess.run(export[:2] + ["--signed-commits=strip"] + export[2:], cwd=root, capture_output=True)
+    if r.returncode != 0 and b"signed-commits" in r.stderr:   # a git before 2.48 drops commit signatures anyway
+        r = subprocess.run(export, cwd=root, capture_output=True)
+    if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))
+    items = list(fast_export_items(r.stdout))
+    # pass 1: the marks of the blobs that a commit writes at sdd/sdd.toml ("M <mode> <dataref> <path>")
+    marks = set()
+    for line, _ in items:
+        m = re.fullmatch(rb"M \d+ (\S+) (.+)", line or b"")
+        if not m or m[2] != CONFIG_PATH: continue
+        if m[1].startswith(b":"): marks.add(m[1])
+        elif GOD_KEY_LINE.search(git("cat-file", "blob", m[1].decode())):
+            raise RuntimeError(f"fast-export names the sdd/sdd.toml blob {m[1].decode()} by its id, and it sets the key")
+    # pass 2: write the stream again, each of those blobs without the key's line
+    out, kind, mark = [], b"", None
+    for line, data in items:
+        if data is not None:
+            if kind == b"blob" and mark in marks: data = GOD_KEY_LINE.sub(b"", data)
+            out.append(b"data %d\n" % len(data) + data + b"\n")
+            continue
+        if line.startswith(b"mark "): mark = line[5:]
+        elif line and not line.startswith(b"original-oid "): kind, mark = line.split(b" ", 1)[0], None
+        out.append(line + b"\n")
+    r = subprocess.run(["git", "fast-import", "--force", "--quiet"], cwd=root, input=b"".join(out), capture_output=True)
+    if r.returncode != 0: raise RuntimeError(r.stderr.decode("utf-8", "replace"))   # git's own message (PR 2 review M3)
+    new_head = git("rev-parse", tmp).decode().strip()
+    if head_ref: git("symbolic-ref", "HEAD", head_ref)   # the branch was rewritten with the others
+    else: git("update-ref", "--no-deref", "HEAD", new_head)
+    git("update-ref", "-d", tmp)
+    git("reset", "-q")   # the index follows the rewritten HEAD; the working tree is the copy's own
+    return git("rev-parse", "HEAD").decode().strip() != old_head
+
+
 class StatusCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix="sdd-status-"))
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)   # also when setUpClass fails after this line (PR 2 review M3)
         cls.root = cls.tmp / "repo"
         subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "-q", str(REPO), str(cls.root)], check=True)   # nit 3, review 6053628761: no advice in the log
         for rel in COPY:   # the working tree, so uncommitted edits are tested too
@@ -43,9 +150,29 @@ class StatusCheck(unittest.TestCase):
         # A person's clone mirrors it too: the copy's origin/* refs are the repository's local branches, and a stale local
         # branch would give the copy an older base than status.py reads in the repository itself, which judges every
         # record line added since as added (review round 13, L-4)
-        wk = "refs/remotes/origin/impl/first-wave"
+        wk = working_ref(cls.root)
         src = subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=REPO, capture_output=True, text=True).stdout.strip()
         if src: subprocess.run(["git", "fetch", "-q", str(REPO), f"+{wk}:{wk}"], cwd=cls.root, check=True)
+        if unset_god_key(cls.root):   # the copy never sets the repository's own key; a test that needs the key sets it
+            cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+        # A decision row with override: that HEAD adds and the base does not hold is history for the fixtures. Their own
+        # cut-over comes after it, and an added override line before the cut-over fails 8c. So the copy's base moves to
+        # HEAD. The rows stay in the repository and the gate judges them there (PR 2 review H1, DEC-441).
+        # The move is one merge commit: its first parent is the old base and its second parent is HEAD, with HEAD's tree.
+        # The base's first-parent line then shows each row of the branch once, in its last form. A row that the branch
+        # corrected before its merge (DEC-178, as DEC-446 corrects DEC-441) is then no edit of a row the base holds. The
+        # branch and the base both name the merge, so HEAD stays on the base's first-parent line.
+        def committed(rev):
+            r = subprocess.run(["git", "show", f"{rev}:sdd/records/decisions.md"], cwd=cls.root, capture_output=True, text=True)
+            return set(r.stdout.splitlines()) if r.returncode == 0 else set()
+        if subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=cls.root, capture_output=True).returncode == 0:
+            if any(re.search(r"override:", l, re.I) for l in committed("HEAD") - committed(wk)):
+                git_ = lambda *a: subprocess.run(["git", *a], cwd=cls.root, capture_output=True, text=True, check=True).stdout.strip()
+                merge = git_("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit-tree", "--no-gpg-sign",
+                             "HEAD^{tree}", "-p", wk, "-p", "HEAD", "-m", "fixture: the base takes the branch")
+                git_("update-ref", wk, merge)
+                git_("update-ref", "HEAD", merge)   # through the branch's ref when HEAD names one
+                cls.head = merge
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
@@ -68,9 +195,11 @@ class StatusCheck(unittest.TestCase):
                 f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
                         f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | {nxt} |\n")
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
-        # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml)
+        # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml).
+        # The same holds for enforcement.god_risks_from_dec (T-MERGE01-07): the copy's history has it unset (above), and so
+        # does its working tree
         cfg = cls.root / "sdd/sdd.toml"
-        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
+        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg|god_risks_from_dec)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
