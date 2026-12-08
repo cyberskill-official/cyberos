@@ -231,6 +231,10 @@ class WorkingBranchNames(unittest.TestCase):   # the rename of impl/first-wave t
         for given in (["impl/first-wave"], names):   # one name: as before the aliases, a plain replacement
             self.assertEqual(sdd_init.own_branch(one, given, "develop"), one.replace("impl/first-wave", "develop"))
         self.assertEqual(sdd_init.own_branch(one, [], "develop"), one)
+        # only whole names (review 6074616562, L1): main inside maintainer, main-fixture or /main stays
+        text = 'branches: [main]\n# the maintainer; main-fixture; docs/main; refs/remotes/origin/main\n'
+        self.assertEqual(sdd_init.own_branch(text, ["main"], "develop"),
+                         'branches: [develop]\n# the maintainer; main-fixture; docs/main; refs/remotes/origin/develop\n')
         real = (sdd_config.ROOT / ".github/workflows/review-evidence.yml").read_text(encoding="utf-8")
         out = sdd_init.own_branch(real, sdd_config.working_branches(sdd_config.load(REAL)[0]["implementation"]), "develop")
         self.assertNotIn("impl/first-wave", out); self.assertNotRegex(out, r"(?<![\w-])main(?![\w-])")

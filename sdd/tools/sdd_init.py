@@ -362,11 +362,13 @@ def own_branch(text, names, branch):
     """`text` of the kit repository's review-evidence.yml, with the project's working branch `branch` in place of the
     kit repository's names `names` (sdd_config.working_branches). First, each list of all the names becomes `branch`.
     The separator of a list is ", ", "|" or " or ". Then each other instance of the first name becomes `branch`. So an
-    alias of the kit repository (DEC-453, step 2) does not go into the project's copy."""
+    alias of the kit repository (DEC-453, step 2) does not go into the project's copy. Only a whole name is replaced:
+    a name inside a longer name (main in maintainer or main-fixture) stays (review 6074616562, L1)."""
     if not names: return text
+    whole = lambda t: rf"(?:(?<=origin/)|(?<![\w/-])){re.escape(t)}(?![\w/-])"   # a ref origin/<name> too
     for sep in (", ", "|", " or "):
-        text = text.replace(sep.join(names), branch)
-    return text.replace(names[0], branch)
+        text = re.sub(whole(sep.join(names)), lambda m: branch, text)
+    return re.sub(whole(names[0]), lambda m: branch, text)
 
 
 def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print, release=False):

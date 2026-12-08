@@ -3394,6 +3394,9 @@ class StatusCheck(unittest.TestCase):
         renamed = {self.WK_REF: None, "refs/heads/impl/first-wave": None}
         with self.fixture_branch() as g:
             try:
+                # the alias is main-fixture, not main: the fixture is a copy of this repository, and a clone of it can
+                # hold refs/remotes/origin/main after the rename, so the literal name would let this repository's own
+                # refs decide the test
                 self.set_aliases("main-fixture")
                 self.commit(g, "the base lists an alias", "sdd/sdd.toml"); tip = g("rev-parse", "HEAD")
                 g("checkout", "-q", "-b", "side-fixture", tip); self.own_commit(g)
@@ -3404,6 +3407,11 @@ class StatusCheck(unittest.TestCase):
                         code, out = run(self.root, self.gate(base_ref=to, default=to))
                         self.assertEqual(code, 0, out[-3000:])
                     self.assertFailsIn(into.format(to="other-fixture", names="impl/first-wave"), self.gate(base_ref="other-fixture"))
+                    code, out = run(self.root)   # a local run: both refs resolve, so it warns (review 6074616562, M2)
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertIn("WARNING: the refs of more than one name of the working branch resolve here (refs/remotes/origin/impl/first-wave,"
+                                  " refs/remotes/origin/main-fixture). This run uses refs/remotes/origin/impl/first-wave. If GitHub has"
+                                  " renamed the branch, run git fetch --prune origin", out)
                 with self.subTest("a pull request into the name that is not the default branch"), self.refs_at(g, {
                         self.WK_REF: tip, "refs/remotes/origin/main-fixture": tip}):
                     for to, default in (("main-fixture", "impl/first-wave"), ("impl/first-wave", "main-fixture")):
@@ -3412,8 +3420,18 @@ class StatusCheck(unittest.TestCase):
                         self.assertFailsIn(r"FAIL — a pull_request run, and the working branch has the names impl/first-wave and"
                                            rf" main-fixture \(.*repository\.default_branch as {default or '[(]none[)]'}\.",
                                            self.gate(default=default))
-                    self.assertFailsIn(r"FAIL — a push run to refs/heads/main-fixture, but the default branch is impl/first-wave",
+                    self.assertFailsIn(r"FAIL — a push run to refs/heads/main-fixture, but the working branch is impl/first-wave \(",
                                        self.gate("push", before=tip, ref="refs/heads/main-fixture"))
+                    # review 6074616562 (M2): the run refuses the base before it reads the kit state, so a stale branch
+                    # of the other name with the kit off does not make the check pass without checking
+                    cur = g("rev-parse", "HEAD"); cfg = self.root / "sdd/sdd.toml"
+                    g("checkout", "-q", "--detach", tip); cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "the kit off on the stale name", "sdd/sdd.toml"); off = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-f", "--detach", cur)
+                    with self.refs_at(g, {"refs/remotes/origin/main-fixture": off}):
+                        self.assertFailsIn(r"FAIL — a pull-request run into main-fixture, but the default branch in GITHUB_EVENT_PATH is"
+                                           r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.",
+                                           self.gate(base_ref="main-fixture"))
                 with self.subTest("after the rename: only the alias has a ref"), self.refs_at(g, {**renamed, "refs/remotes/origin/main-fixture": tip}):
                     for env in (self.gate(base_ref="main-fixture", default="main-fixture"),
                                 self.gate("push", before=tip, ref="refs/heads/main-fixture", default="main-fixture"), None):
@@ -3454,6 +3472,9 @@ class StatusCheck(unittest.TestCase):
                         self.assertFailsIn(into.format(to="main-fixture", names="impl/first-wave"), self.gate(base_ref="main-fixture"))
                         code, out = run(self.root, self.gate())
                         self.assertEqual(code, 0, out[-3000:])
+                        # review 6074616562 (M3): with one name too, a push run to another branch fails
+                        self.assertFailsIn(r"FAIL — a push run to refs/heads/main-fixture, but the working branch is impl/first-wave \(",
+                                           self.gate("push", before=bare, ref="refs/heads/main-fixture"))
             finally:
                 self.leave_merge_ref(g)
 
