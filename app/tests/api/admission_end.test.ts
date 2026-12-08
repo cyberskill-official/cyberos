@@ -1,9 +1,10 @@
 // T-KEYS01-06 deciding evidence (spec REQ-KEY-09, REQ-KEY-10; AC-KEY-03 admission part, AC-03, AC-74 S's removal; plan §6 rows
-// KEY-03, 03 and 74; DEC-300; migration 0116): S ends a person's admission in one transaction — the decision recorded with actor,
-// person, time and reason; out of the admitted state (listed as waiting again, admitted again only by S's admit act); memberships
-// ended, a GOD holding revoked as S's revocation, paired devices revoked, queued and handed-out requests ended refused
-// requester_not_member with their reservations released, key slots deleted with the cause admission_ended — and attribution is
-// untouched. From migration 0164, the end also revokes the person's paired credentials. The answer counts them. Refused, one case each and changing nothing, for the owner, a current approver, a current evidence reviewer, the only
+// KEY-03, 03 and 74; DEC-300; migration 0116): S ends a person's admission in one transaction. The decision is recorded with actor,
+// person, time and reason. The person leaves the admitted state: they are listed as waiting again, and only S's admit act admits
+// them again. Their memberships end. Their GOD holding is revoked as S's revocation. Their paired devices are revoked. Their queued
+// and handed-out requests end refused requester_not_member, and their reservations are released. Their key slots are deleted with
+// the cause admission_ended. Their attribution does not change. From migration 0164, the end also revokes the person's paired credentials. The answer gives their count.
+// Refused, one case each and changing nothing, for the owner, a current approver, a current evidence reviewer, the only
 // GOD holder, and anyone but S. S removes one member's key with the cause removed_by_s; nobody else can. Real routes on PGlite.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";

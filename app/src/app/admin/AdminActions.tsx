@@ -534,10 +534,10 @@ export function AdmissionEnd({ userId, email }: { userId: string; email: string 
   const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [confirmed, setConfirmed] = useState(false);
   return (
     <details><summary>End admission of {email}</summary>
-      <p>Ending the admission takes {email} out of the organization at once. Their memberships end. If they have an override right, it is revoked.
-        Their paired workstations are revoked. Their paired CLI and MCP credentials are revoked. Their waiting AI requests end. Their own
-        AI keys are removed. Their past actions stay as they are.
-        They see the waiting statement at their next sign-in and are admitted again only by you.</p>
+      <p>Ending the admission takes {email} out of the organization at once. The end stops their memberships. It revokes their override
+        right, if they have one. It revokes their paired workstations. It revokes their paired CLI and MCP credentials. It stops their
+        waiting AI requests. It removes their own AI keys. Their past actions stay as they are. They see the waiting statement at their
+        next sign-in. Only you can admit them again.</p>
       <label>Reason <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>{" "}
       <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand what ends with it</label>{" "}
       <button disabled={busy || !confirmed || !reason.trim()} onClick={() => void run(api(`/api/v1/admin/users/${userId}/admission`, { reason, requestId: rid() }, "DELETE"),

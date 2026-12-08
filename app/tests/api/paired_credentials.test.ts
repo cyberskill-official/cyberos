@@ -366,6 +366,7 @@ describe("two redemptions for the same person and device (review L1)", () => {
       await s1.query("begin"); await s2.query("begin");
       await s1.query(redeem, [sha(a.code), a.verifier, sha(a.credential)]);
       const second = s2.query(redeem, [sha(b.code), b.verifier, sha(b.credential)]);
+      second.catch(() => {});   // a handler now; the await below still fails the test on a rejection
       for (let i = 0; i < 100; i++) {
         if ((await q<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [s2.pid]))[0]?.w === "advisory") break;
         await new Promise((r) => setTimeout(r, 50));
@@ -407,12 +408,14 @@ describe("a redemption and the end of the admission at the same time (migration 
       await s1.query("begin"); await s2.query("begin");
       expect((await s1.query<{ r: { status: string } }>(redeem, [sha(p.code), p.verifier, sha(p.credential)])).rows[0].r.status).toBe("paired");
       const second = s2.query<{ r: Record<string, unknown> }>(end, [p.id, U.stephen, randomUUID()]);
+      second.catch(() => {});   // a handler now; the await below still fails the test on a rejection
       await blockedOn(s2, s1);
       await s1.query("commit");
       ended = (await second).rows[0].r; await s2.query("commit");
     });
     expect(ended).toMatchObject({ status: "ended", credentials_revoked: 1 });
     expect(await q(`select paired_credential_refusal($1) as r`, [sha(p.credential)])).toEqual([{ r: "credential_invalid" }]);
+    expect(await q(`select revoked_by from paired_credentials where hash = $1`, [sha(p.credential)])).toEqual([{ revoked_by: U.stephen }]);
   });
   it.skipIf(!process.env.STAGING_DATABASE_URL)("the end first: the redemption waits for it, then is refused and makes no credential", async () => {
     const p = await approved("race first end");
@@ -421,6 +424,7 @@ describe("a redemption and the end of the admission at the same time (migration 
       await s1.query("begin"); await s2.query("begin");
       expect((await s1.query<{ r: { status: string } }>(end, [p.id, U.stephen, randomUUID()])).rows[0].r.status).toBe("ended");
       const second = s2.query<{ r: Record<string, unknown> }>(redeem, [sha(p.code), p.verifier, sha(p.credential)]);
+      second.catch(() => {});   // a handler now; the await below still fails the test on a rejection
       await blockedOn(s2, s1);
       await s1.query("commit");
       redeemed = (await second).rows[0].r; await s2.query("commit");

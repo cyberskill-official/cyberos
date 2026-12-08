@@ -15,7 +15,7 @@
 --                an approved pairing after the end, and it must not deadlock with the end. So redeem_pairing_code,
 --                approve_pairing and revoke_paired_credential now lock the person's users row FOR KEY SHARE before they read
 --                whether the person is admitted and before they lock a pairing row. FOR KEY SHARE and FOR UPDATE conflict.
---                The second waits until the first commits. Each function has the same order: the users row, then the pairing
+--                The second waits until the first transaction ends. Each function has the same order: the users row, then the pairing
 --                rows.
 
 CREATE OR REPLACE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
