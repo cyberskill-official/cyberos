@@ -723,10 +723,13 @@ describe("god_run_operation passes on every declared reason an operation returns
   /** A proposed act of `operation` on the subject, run as god_run_operation runs it: the operation's refusal is raised. */
   async function runAct(operation: string, kind: string, id: string, args: Record<string, unknown>, holder = U.stephen) {
     const act = randomUUID();
+    // an act of an approval function names channel:approval_needs_session, so its operation gets the channel session
+    // (ADR-017 point 4; revision v0.27.1)
+    const codes = (APPROVAL_FUNCTIONS as readonly string[]).includes(operation) ? ["C-26", "channel:approval_needs_session"] : ["C-26"];
     await q(`select set_config('cyberos.core_write', 'restore', true)`);
     await q(`insert into god_acts (id, holder, holder_ref, operation, rule_codes, subject_kind, subject_id, subject_sha256, statement, statement_sha256,
-               state, args, request_id) values ($1, $2, 'owner:fixture', $3, '{C-26}', $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'proposed', $7, $8)`,
-      [act, holder, operation, kind, id, "0".repeat(64), JSON.stringify(args), rid()]);
+               state, args, request_id) values ($1, $2, 'owner:fixture', $3, $9, $4, $5, $6, 's', encode(sha256('s'::bytea), 'hex'), 'proposed', $7, $8)`,
+      [act, holder, operation, kind, id, "0".repeat(64), JSON.stringify(args), rid(), codes]);
     await q(`select set_config('cyberos.core_write', '', true)`);
     return q(`select god_run_operation(a) as r from god_acts a where a.id = $1`, [act]);
   }

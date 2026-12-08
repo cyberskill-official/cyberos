@@ -355,9 +355,12 @@ describe("a lapsed claim of a job whose act was used ends expired; only a claime
 });
 
 describe("pairing is a person's: the identity is its own connector", () => {
-  it("create_pairing_code refuses it `[connector:pair_person_only]`", async () => {
+  it("create_pairing_code refuses it `[connector:pair_person_only]`; its route, an approval route, refuses its credential first", async () => {
+    // the route is an approval route (REQ-CH-06; revision v0.27.1, DEC-444): any bearer is refused before anything runs
     const r = await call(credential, codes, { requestId: rid() });
-    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "connector:pair_person_only" } });
+    expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "channel:approval_needs_session" } });
+    // the function itself, in a session, refuses the identity: only a person pairs a workstation
+    await expect(q(`select create_pairing_code($1, $2)`, [identity, rid()])).rejects.toThrow(/^ERR_FORBIDDEN: \[connector:pair_person_only\]/);
     expect((await q(`select count(*)::int as n from pairing_codes where user_id = $1`, [identity])).rows[0]).toEqual({ n: 0 });
   });
   it("pair_device refuses a code owned by an identity `[connector:pair_person_only]` (a code inserted by fixture)", async () => {

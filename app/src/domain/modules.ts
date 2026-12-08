@@ -119,11 +119,13 @@ export type ModuleEntry = {
   tabs?: readonly string[];
   operations: readonly string[];
   /** The operations that are approvals (REQ-CH-06; ADR-017 point 4; T-CH01-01): a gate verdict, an acceptance, the approval of a
-   *  GOD act, a direction token, a pairing's approval and S's acts that make or widen authority. Each is a pattern of this
-   *  entry's operations. The request reader refuses any bearer on them `[channel:approval_needs_session]`, and the function
-   *  behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails on a route that
-   *  calls an approval function and is not marked here. */
-  approvals?: readonly string[];
+   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority and the ten session-only acts of
+   *  revision v0.27.1. Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
+   *  also has a read (`GET /api/v1/projects`, the read of the evidence reviewer) stays open to a credential for that read
+   *  (AC-CH-01). The request reader refuses any bearer on a marked method and path `[channel:approval_needs_session]`, and
+   *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails
+   *  on a route that calls an approval function and is not marked here. */
+  approvals?: readonly `${"POST" | "PUT" | "PATCH" | "DELETE"} /${string}`[];
   /** The tools this entry offers to the CLI and to MCP (REQ-CH-05; T-CH01-03). None while the module is off. */
   tools?: readonly ToolEntry[];
   jobs: readonly string[];
@@ -162,14 +164,20 @@ const CORE: ModuleEntry = {
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
   ],
   approvals: [
-    "/api/v1/admin/god/grants", "/api/v1/admin/god/revocations",            // grant_god, revoke_god
-    "/api/v1/admin/identities",                                             // register_service_identity
-    "/api/v1/admin/identities/[identityId]/credentials",                    // rotate_service_credential
-    "/api/v1/admin/identities/[identityId]/retirement",                     // retire_service_identity
-    "/api/v1/admin/identities/[identityId]/answerable",                     // set_answerable_person
-    "/api/v1/god/acts/[actId]/approval",                                    // approve_god_act
-    "/api/v1/god/direction-tokens", "/api/v1/god/direction-tokens/[tokenId]/revocation",   // create_ and revoke_direction_token
-    "/api/v1/god/record/corrections",                                       // correct_god_entry
+    "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
+    "POST /api/v1/admin/identities",                                        // register_service_identity
+    "POST /api/v1/admin/identities/[identityId]/credentials",               // rotate_service_credential
+    "POST /api/v1/admin/identities/[identityId]/retirement",                // retire_service_identity
+    "POST /api/v1/admin/identities/[identityId]/answerable",                // set_answerable_person
+    "POST /api/v1/god/acts/[actId]/approval",                               // approve_god_act
+    "POST /api/v1/god/direction-tokens", "POST /api/v1/god/direction-tokens/[tokenId]/revocation",   // create_ and revoke_direction_token
+    "POST /api/v1/god/record/corrections",                                  // correct_god_entry
+    // the session-only acts of revision v0.27.1 (DEC-444, DEC-445)
+    "POST /api/v1/admin/owner/handover",                                    // hand_over_org_admin
+    "POST /api/v1/admin/owner/recovery/cancel",                             // cancel_owner_recovery
+    "POST /api/v1/admin/users",                                             // admit_user
+    "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
+    "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
@@ -229,7 +237,15 @@ const SDD: ModuleEntry = {
     "/api/v1/proposals/*", "/api/v1/questions/*", "/api/v1/reviews/*", "/api/v1/revisions/*", "/api/v1/run-manifests/*",
     "/api/v1/submissions/*",
   ],
-  approvals: ["/api/v1/revisions/[revisionId]/approve", "/api/v1/submissions/[submissionId]/accept"],   // gate1_approve, gate2_accept
+  approvals: [
+    "POST /api/v1/revisions/[revisionId]/approve", "POST /api/v1/submissions/[submissionId]/accept",   // gate1_approve, gate2_accept
+    // the session-only acts of revision v0.27.1 (DEC-444, DEC-445); the two shared paths keep their GET open (AC-CH-01)
+    "POST /api/v1/devices/pairing-codes",                                   // create_pairing_code
+    "POST /api/v1/projects",                                                // create_project; GET is projects_list
+    "POST /api/v1/projects/[projectId]/approver",                           // appoint_approver
+    "POST /api/v1/projects/[projectId]/evidence-reviewer",                  // designate_evidence_reviewer; GET reads the reviewer
+    "PUT /api/v1/admin/separation",                                         // set_full_separation
+  ],
   tools: [
     { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
       summary: "Counts the items that wait for you in My work.",
@@ -325,9 +341,18 @@ export type EntryKind = "screens" | "operations" | "jobs";
 export function entriesOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry[] {
   return modules.filter((m) => kinds.some((k) => m[k].some((p) => pathMatches(p, path))));
 }
-/** Whether a request's path is an approval route (REQ-CH-06; ADR-017 point 4): one of the declared approvals of any entry. */
-export const isApprovalRoute = (path: string, modules: readonly ModuleEntry[] = MODULES): boolean =>
-  modules.some((m) => (m.approvals ?? []).some((p) => pathMatches(p, path)));
+/** A declared approval read as its method and its path pattern. */
+export const approvalMark = (mark: string): { method: string; pattern: string } => {
+  const [method, pattern] = mark.split(" ");
+  return { method, pattern };
+};
+/** Whether a request is an approval (REQ-CH-06; ADR-017 point 4): its method and its path are one of the declared approvals of
+ *  any entry. The method decides on a path that also has a read. */
+export const isApprovalRoute = (method: string, path: string, modules: readonly ModuleEntry[] = MODULES): boolean =>
+  modules.some((m) => (m.approvals ?? []).some((a) => {
+    const mark = approvalMark(a);
+    return mark.method === method.toUpperCase() && pathMatches(mark.pattern, path);
+  }));
 /** The module a path belongs to, or null for a path no entry declares. */
 export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
   return entriesOf(path, kinds, modules)[0] ?? null;

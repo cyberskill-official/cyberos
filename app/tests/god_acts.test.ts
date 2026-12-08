@@ -39,6 +39,8 @@ const head = async () => Number((await q<{ s: string }>(`select coalesce(max(seq
 const actRow = async (id: string) => (await q<{ state: GodActState; applying_txid: string | null; approved_by: string | null; decided_at: string | null }>(
   `select state, applying_txid, approved_by, decided_at from god_acts where id = $1`, [id]))[0];
 type Propose = { op: keyof typeof GOD_OPERATIONS | string; codes: string[]; kind: string; id: string; sha?: string; args?: Record<string, unknown>; actor: string; token?: string | null; session?: string | null };
+/** The code an act of an approval function names, so its operation gets the channel session (ADR-017 point 4; revision v0.27.1). */
+const SESSION = "channel:approval_needs_session";
 const propose = async (p: Propose) => rpc("propose_god_act", [p.op, JSON.stringify(p.codes), p.kind, p.id, p.sha ?? await digest(p.kind, p.id),
   JSON.stringify(p.args ?? {}), p.token ?? null, p.session ?? null, p.actor, rid()]);
 const approve = (act: string, statementSha: string, actor: string) => rpc("approve_god_act", [act, statementSha, actor, rid()]);
@@ -167,9 +169,10 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
 describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04, REQ-GOD-05)", () => {
   it("accepting a delivery with a required criterion unsatisfied: the five parts, from the declared texts", async () => {
     const before = await head();
-    const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+    // an act of an approval function names channel:approval_needs_session (ADR-017 point 4; revision v0.27.1)
+    const r = await propose({ op: "gate2_accept", codes: ["C-12", SESSION], kind: "submissions", id: sub.id, actor: holder,
       args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
-    expect(r).toMatchObject({ status: "proposed", state: "proposed", operation: "gate2_accept", rule_codes: ["C-12"], subject_kind: "submissions",
+    expect(r).toMatchObject({ status: "proposed", state: "proposed", operation: "gate2_accept", rule_codes: ["C-12", SESSION], subject_kind: "submissions",
       subject_id: sub.id, approver_id: holder });
     const s: string = r.statement;
     expect(r.statement_sha256).toBe(sha(s));
@@ -179,10 +182,10 @@ describe("AC-GOD-02's three acts: the statement before anything runs (REQ-GOD-04
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(s).toContain(`proposed by "Holder Person".`);
     expect(s).toContain(`Approver: ${GOD_STATEMENT_TEXT.approverPerson}`);
-    expect(part(s, 0)).toEqual([`- C-12: ${godRuleCodes()["C-12"].sentence}`]);
+    expect(part(s, 0)).toEqual([`- C-12: ${godRuleCodes()["C-12"].sentence}`, `- ${SESSION}: ${godRuleCodes()[SESSION].sentence}`]);
     expect(part(s, 1)).toContain(GOD_OPERATIONS.gate2_accept.effect);
     expect(part(s, 1)).toContain(`Subject: submissions ${sub.id}, fingerprint ${await digest("submissions", sub.id)}.`);
-    expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`]);
+    expect(part(s, 2)).toEqual([GOD_OPERATIONS.gate2_accept.undo, `- C-12: ${godRuleCodes()["C-12"].undo}`, `- ${SESSION}: ${godRuleCodes()[SESSION].undo}`]);
     expect(part(s, 3)[0]).toBe("Records: delivered versions.");
     expect(part(s, 3)[1]).toMatch(/^People: the current members of the project "Team": "Approver Person", "Member Person"\.$/);
     expect(part(s, 4)).toEqual([GOD_STATEMENT_TEXT.keeps]);
@@ -489,7 +492,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
 
   it("an approval naming another digest, or by anyone but its approver, runs nothing; a stranger is told nothing", async () => {
     const before = await head();
-    const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+    const r = await propose({ op: "gate2_accept", codes: ["C-12", SESSION], kind: "submissions", id: sub.id, actor: holder,
       args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
     await expect(approve(r.act_id, "0".repeat(64), holder)).rejects.toThrow(/ERR_UNPROCESSABLE: \[god:statement_not_approved\] A GOD act runs only once its approver approves/);
     await expect(approve(r.act_id, r.statement_sha256, U.stephen)).rejects.toThrow(/ERR_FORBIDDEN: \[god:statement_not_approved\]/);   // S reads it, but is not its approver
@@ -501,15 +504,17 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
 
   it("approved, a refusal the operation raises rolls everything back: the act stays proposed, nothing stored (setting the rule aside: T-GOD02-04a's god_set_aside, the guards' codes T-GOD02-04b and -04c)", async () => {
     const before = await head();
-    // Without channel:approval_needs_session, the runner refuses the approval function first (review M1). Nothing changes.
-    const bare = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
-      args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
-    await expect(approve(bare.act_id, bare.statement_sha256, holder)).rejects.toThrow(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
-    expect(await actRow(bare.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
+    // Without channel:approval_needs_session, propose_god_act refuses the act of an approval function at the proposal, with
+    // core:input_shape and the cause (ADR-017 point 4; revision v0.27.1). No act is written and nothing changes.
+    const acts = await f.count(`god_acts where operation = 'gate2_accept'`);
+    await expect(propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+      args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } }))
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*the operation gate2_accept is an approval \(channel:approval_needs_session\)/);
+    expect(await f.count(`god_acts where operation = 'gate2_accept'`)).toBe(acts);
     expect(await head()).toBe(before);
     // With the code, the runner runs the acceptance. The holder is no member of the project. So the acceptance's own first
     // check answers not found, as for any non-member (DEC-160; review M-d).
-    const r = await propose({ op: "gate2_accept", codes: ["C-12", "channel:approval_needs_session"], kind: "submissions", id: sub.id, actor: holder,
+    const r = await propose({ op: "gate2_accept", codes: ["C-12", SESSION], kind: "submissions", id: sub.id, actor: holder,
       args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
     await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/^ERR_NOT_FOUND: \[C-06-membership\]/);
     expect(await actRow(r.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
@@ -681,7 +686,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
       await withRollback(db, async () => {
         const extra = await f.person("Extra Person");
         await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, extra, U.stephen]);
-        const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder,
+        const r = await propose({ op: "gate2_accept", codes: ["C-12", SESSION], kind: "submissions", id: sub.id, actor: holder,
           args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
         expect(part(r.statement, 3)[1]).toContain("Extra Person");
         await q(`select set_config('test.extra', $1, true)`, [extra]);
@@ -985,7 +990,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
   it("the statement's With line writes the act's arguments in the canonical form, and the statement built again at approval is equal", async () => {
     await withRollback(db, async () => {
       const args = { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } };
-      const r = await propose({ op: "gate2_accept", codes: ["C-12"], kind: "submissions", id: sub.id, actor: holder, args });
+      const r = await propose({ op: "gate2_accept", codes: ["C-12", SESSION], kind: "submissions", id: sub.id, actor: holder, args });
       expect(r.statement).toContain(`\nWith: ${await canonical(args)}\n`);
       expect(r.statement).toContain(`With: {"p_generated_scope":{"applies":false},"p_submission_sha256":"${sub.sha}"}`);
       const again = (await q<{ s: string }>(`select god_statement(holder, operation, rule_codes, subject_kind, subject_id, subject_sha256, args,
@@ -1047,8 +1052,8 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       expect(await f.count(`god_acts where used_at is not null and id = any($1)`, [[queued, job, old, uncoded, proposed, notGod]])).toBe(0);
       // the pairing act: no rule-code condition, its codes returned for the redemption to set aside
       const owner = randomUUID();
-      const pairing = await applied({ operation: "create_pairing_code", codes: ["connector:pair_person_only", "core:not_admitted"], kind: "users", subject: owner });
-      expect(await use(pairing, "create_pairing_code", "users", owner)).toEqual(["connector:pair_person_only", "core:not_admitted"]);
+      const pairing = await applied({ operation: "create_pairing_code", codes: ["connector:pair_person_only", "core:not_admitted", "channel:approval_needs_session"], kind: "users", subject: owner });
+      expect(await use(pairing, "create_pairing_code", "users", owner)).toEqual(["connector:pair_person_only", "core:not_admitted", "channel:approval_needs_session"]);
     });
   });
   it("an act approved under one holding is not usable after GOD is handed over and back: revoked and granted again (security review)", async () => {
@@ -1159,7 +1164,7 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
       const queuedOnRoute = await applied({ operation: "queue_inference", codes: ["C-06-membership"], kind: "job_route", subject: route });
       await refusedUse(queuedOnRoute, "queue_inference", "job_route", route);
       const conversation = randomUUID();
-      const pairingOnConversation = await applied({ operation: "create_pairing_code", codes: ["core:not_admitted"], kind: "conversations", subject: conversation });
+      const pairingOnConversation = await applied({ operation: "create_pairing_code", codes: ["core:not_admitted", "channel:approval_needs_session"], kind: "conversations", subject: conversation });
       await refusedUse(pairingOnConversation, "create_pairing_code", "conversations", conversation);
       expect(await f.count(`god_acts where used_at is not null and id = any($1)`, [[jobOnUser, queuedOnRoute, pairingOnConversation]])).toBe(0);
     });

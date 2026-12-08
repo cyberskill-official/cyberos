@@ -5,8 +5,9 @@
 //
 // Write function (the definition this file and migration 0060 share): a function in schema public, not a trigger, that
 // service_role may execute and whose body contains a data-changing statement (INSERT INTO, UPDATE ... SET, DELETE FROM).
-// Seven are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set),
-// authorize_object_access (it records a read in object_access_log; reads keep working) and the act functions propose_god_act,
+// Nine are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set),
+// authorize_object_access (it records a read in object_access_log; reads keep working), resolve_paired_credential (the sign-in
+// by a paired credential, on reads too; it records only the time of last use; T-CH01-01) and the act functions propose_god_act,
 // approve_god_act, cancel_god_act and use_god_act with create_direction_token (revision v0.26.5, DEC-387; T-GOD02-04a): none calls
 // maintenance_guard on entry, their request log is written through god_log_and_return, which calls none; approval, an unattended
 // proposal and use call maintenance_guard after their own checks, unless the act names core:maintenance, and proposing an act not
@@ -23,13 +24,13 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
   return (await db.query<{ r: T }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
 };
 const rid = () => randomUUID();
-const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "propose_god_act", "revoke_direction_token", "set_maintenance", "use_god_act"];
+const EXEMPT = ["approve_god_act", "authorize_object_access", "cancel_god_act", "create_direction_token", "propose_god_act", "resolve_paired_credential", "revoke_direction_token", "set_maintenance", "use_god_act"];
 /** Carries the guard after its act is used, not first (DEC-386): left out of the guard-first check only. */
 const GUARD_AFTER_ACT = ["pair_device"];
 /** The write functions that carry the guard (god_change and god_delete since 0157; migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
  *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
- *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin since 0110, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too; start_owner_recovery, cancel_owner_recovery and recover_owner since 0111; save, remove, mark-invalid and rotate of the provider keys since 0113 (reset_provider_keys writes only through drop_provider_keys); set_member_keys since 0115; end_admission since 0116; since 0114 the shared cores store_job_result, fail_held_job and job_renew and the server's cloud_claim, while connector_result and connector_fail write only through those cores; cloud_result and cloud_fail write themselves since 0117 (the key rechecks); since 0119 the cores of 0114 are no longer the service role's to call (review L1), so the sweep reads them through their callers); shell_handover_issue and shell_handover_take since 0120; set_full_separation since 0122; record_independent_review since 0123; remove_member_by_owner since 0124; export_review_bundle since 0128; set_module_state since 0143; register_service_identity, rotate_service_credential, retire_service_identity and grant_god's overload for an identity since 0147; propose_god_act, approve_god_act, cancel_god_act and create_direction_token from 0148 to 0150 (revision v0.26.5, DEC-387: exempt since); connector_claim's overload for an identity since 0147, revision v0.26.2, whose renew, result and fail overloads write only through the cores; export_project_archive no longer since 0149, review round 1 L4: its three-argument form, which carries the guard first, is no role's to call, and the four-argument form the service role calls writes only through it; save_draft no longer since 0156, review of 71a615c0f H1: it writes only through save_draft_write, which is no role's to call, and it still carries the guard first, checked below); queue_inference since migration god_change_delete, T-GOD02-05; set_answerable_person since migration god_state_gaps, T-GOD02-09 (correct_god_entry writes only through append_god_entry and log_and_return, so the sweep does not select it; it carries the guard first, checked below; revoke_direction_token is exempt, as create_direction_token). */
-const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question
+ *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin since 0110, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too; start_owner_recovery, cancel_owner_recovery and recover_owner since 0111; save, remove, mark-invalid and rotate of the provider keys since 0113 (reset_provider_keys writes only through drop_provider_keys); set_member_keys since 0115; end_admission since 0116; since 0114 the shared cores store_job_result, fail_held_job and job_renew and the server's cloud_claim, while connector_result and connector_fail write only through those cores; cloud_result and cloud_fail write themselves since 0117 (the key rechecks); since 0119 the cores of 0114 are no longer the service role's to call (review L1), so the sweep reads them through their callers); shell_handover_issue and shell_handover_take since 0120; set_full_separation since 0122; record_independent_review since 0123; remove_member_by_owner since 0124; export_review_bundle since 0128; set_module_state since 0143; register_service_identity, rotate_service_credential, retire_service_identity and grant_god's overload for an identity since 0147; propose_god_act, approve_god_act, cancel_god_act and create_direction_token from 0148 to 0150 (revision v0.26.5, DEC-387: exempt since); connector_claim's overload for an identity since 0147, revision v0.26.2, whose renew, result and fail overloads write only through the cores; export_project_archive no longer since 0149, review round 1 L4: its three-argument form, which carries the guard first, is no role's to call, and the four-argument form the service role calls writes only through it; save_draft no longer since 0156, review of 71a615c0f H1: it writes only through save_draft_write, which is no role's to call, and it still carries the guard first, checked below); queue_inference since migration god_change_delete, T-GOD02-05; set_answerable_person since migration god_state_gaps, T-GOD02-09; approve_pairing, redeem_pairing_code and revoke_paired_credential since migration paired_credentials, T-CH01-01 (correct_god_entry writes only through append_god_entry and log_and_return, so the sweep does not select it; it carries the guard first, checked below; revoke_direction_token is exempt, as create_direction_token). */
+const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver approve_pairing ask_question
   bind_attachment bootstrap_load bootstrap_prov cancel_inference_job cancel_owner_recovery cloud_claim cloud_fail cloud_result connector_claim connector_claim
   connector_renew create_draft create_generation_contract create_inference_request create_package create_pairing_code create_project
   create_revision declare_contribution deselect_context designate_evidence_reviewer discard_proposal end_admission expire_jobs
@@ -37,8 +38,8 @@ const GUARDED = `add_catalog_profile add_member admit_user answer_question apply
   log_and_return mark_provider_key_invalid mark_ready move_org_admin pair_device propose queue_inference raise_finding reconcile_capability record_assessment
   record_assumption record_attestation record_coverage_unit record_export_run record_handoff record_independent_review record_lesson record_mail_state record_mail_verification record_migration_dry_run
   record_mirror_parity record_notice_reach record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
-  record_submission_review recover_owner register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress reserve_allowance resolve_finding
-  resolve_review_finding retire_service_identity revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key rotate_service_credential
+  record_submission_review recover_owner redeem_pairing_code register_service_identity remove_member remove_member_by_owner remove_provider_key report_progress reserve_allowance resolve_finding
+  resolve_review_finding retire_service_identity revoke_attestation revoke_device revoke_god revoke_paired_credential rollback_adapter_migration rotate_provider_key rotate_service_credential
   save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_answerable_person set_assumption_status set_authorization
   set_first_owner_email set_full_separation set_member_keys set_module_state set_notice_setting set_profile_enabled settle_job_reservation settle_reservation shell_handover_issue shell_handover_take stage_attachment start_conversation
   start_owner_recovery submit_delivery`.split(/\s+/);
@@ -48,17 +49,22 @@ const WRITES = String.raw`(insert\s+into|update\s+(only\s+)?[a-z_."]+(\s+(as\s+)
 /** The write functions by the definition above (exemptions included, so the test sees them). */
 const writeFunctions = async () => (await db.query<{ proname: string; sig: string; call: string; src: string }>(`
   select p.proname, p.oid::regprocedure::text as sig, p.prosrc as src,
-         format('select %s(%s)', p.oid::regproc, coalesce((select string_agg(format('null::%s', format_type(t, null)), ', ' order by o)
+         format('select %s(%s)', p.oid::regproc, coalesce((select string_agg(case when p.proargnames[o] = 'p_channel' then quote_literal('session') || '::text'
+                                                                    else format('null::%s', format_type(t, null)) end, ', ' order by o)
                                                              from unnest(p.proargtypes) with ordinality as a(t, o)), '')) as call
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prokind = 'f' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)   -- not callable: row and event triggers (the platform's rls_auto_enable on staging)
     and has_function_privilege('service_role', p.oid, 'EXECUTE')
     and p.prosrc ~* $1
   order by 1, 2`, [WRITES])).rows;
-/** The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. */
+/** The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. A
+ *  function that takes the channel checks the channel first, as its only statement before the guard: it refuses a credential
+ *  before anything else, and writes nothing (REQ-CH-06, ADR-017 point 4; T-CH01-01). The sweep calls it with the channel
+ *  session, so the guard still refuses each call. */
+const CHANNEL_CHECK = String.raw`if p_channel is distinct from 'session' then\s+raise exception '[^']*(?:''[^']*)*' using errcode = 'P0001';\s+end if;\s+`;
 const guardFirst = (src: string) => {
   const i = src.search(/\bbegin\b/i);
-  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && /^begin\s+perform maintenance_guard\(\);/i.test(src.slice(i));
+  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && new RegExp(`^begin\\s+(${CHANNEL_CHECK})?perform maintenance_guard\\(\\);`, "i").test(src.slice(i));
 };
 
 beforeAll(async () => {
@@ -145,7 +151,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     expect((await rpc<Record<string, unknown>>("maintenance_view", [U.demo])).history).toBeUndefined();   // history is S's
   });
 
-  it("every write function carries the guard as its first statement, pair_device after its act; the exemptions are exactly the eight named", async () => {
+  it("every write function carries the guard as its first statement, pair_device after its act; the exemptions are exactly the nine named", async () => {
     const fns = await writeFunctions();
     const names = fns.map((f) => f.proname);
     expect(names.filter((n) => EXEMPT.includes(n)).sort()).toEqual(EXEMPT);

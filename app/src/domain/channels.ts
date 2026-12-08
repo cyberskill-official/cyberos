@@ -57,13 +57,18 @@ export const CHANNEL_RULE_CODES = ["approval_needs_session", "paired_not_god"] a
 /** A channel refusal as the reader and the database write it: `[channel:<code>] <sentence>`. */
 export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODES[c].sentence}`;
 
-/** The functions behind an approval or a session-only act of S (REQ-CH-06; ADR-017 point 4). Each takes `p_channel` and
- *  refuses every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
- *  SESSION_ONLY_GOD_FUNCTIONS. Later packages add their functions to this list. Examples are the inbox's grant and decline,
- *  a runner's caps, the switches of remote MCP, the update check and the entitlement fetch. */
+/** The functions behind an approval or a session-only act (REQ-CH-06; ADR-017 point 4). Each takes `p_channel` and refuses
+ *  every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
+ *  SESSION_ONLY_GOD_FUNCTIONS. The last ten are the session-only acts of revision v0.27.1 (DEC-444, DEC-445): a workstation
+ *  pairing code, the owner's handover, an admission and its end, an approver, a module switch, the cancel of an owner
+ *  recovery, a new project, an evidence reviewer and full separation. Later packages add their functions to this list.
+ *  Examples are the inbox's grant and decline, a runner's caps, the switches of remote MCP, the update check and the
+ *  entitlement fetch. */
 export const APPROVAL_FUNCTIONS = ["gate1_approve", "gate2_accept", "approve_god_act", "create_direction_token", "revoke_direction_token",
   "approve_pairing", "register_service_identity", "retire_service_identity", "rotate_service_credential",
-  "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const;
+  "grant_god", "revoke_god", "correct_god_entry", "set_answerable_person",
+  "create_pairing_code", "hand_over_org_admin", "admit_user", "end_admission", "appoint_approver", "set_module_state",
+  "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation"] as const;
 /** The functions that refuse with the `god:` code `session_only` in place of approval_needs_session: these acts are session-only
  *  by the specification, and no GOD act runs them (REQ-CH-06, REQ-GOD-05; revision v0.26.8). */
 export const SESSION_ONLY_GOD_FUNCTIONS = ["grant_god", "revoke_god", "correct_god_entry", "set_answerable_person"] as const satisfies readonly (typeof APPROVAL_FUNCTIONS)[number][];
@@ -78,10 +83,13 @@ export const ACTOR_GOD_FUNCTIONS = ["delivery_view", "god_entries_for_project", 
  *  The application never passes `p_channel` itself. The transition client adds the reader's channel to each call of one of
  *  these functions (app/src/db/channel.ts). Thus no route passes a channel other than the reader's.
  *
- *  god_run_operation runs the operation of an approved GOD act. It refuses each function in SESSION_ONLY_GOD_FUNCTIONS. It
- *  refuses an approval function unless the act names `channel:approval_needs_session`. It then passes the channel `session`
- *  explicitly (review M1). How a GOD act sets aside approval_needs_session is open
- *  (pending:ch01-session-setaside-mechanism).
+ *  god_run_operation runs the operation of an approved GOD act and gives the channel itself, never by the default (ADR-017
+ *  point 4; revision v0.27.1). It gives `agent` to a function in SESSION_ONLY_GOD_FUNCTIONS. It gives `session` when the act
+ *  names `channel:approval_needs_session`, else `agent`. The function raises its own refusal. propose_god_act refuses at the
+ *  proposal, with `core:input_shape`, an act whose operation would refuse its channel. tests/channels_declaration.test.ts
+ *  keeps the SQL lists of both equal to these lists. How a used GOD act sets aside approval_needs_session of approve_god_act,
+ *  create_direction_token and revoke_direction_token, and paired_not_god, is open (pending:ch01-session-setaside-mechanism).
+ *  Nothing sets aside approval_needs_session of hand_over_org_admin: no GOD act runs it (REQ-GOD-05, DEC-393).
  *
  *  Some functions ask is_current_god about another person: the subject of an act, the holder of an act, or a listed person.
  *  They pass the channel `session`, because they read that person's holding as it is. The connector's identity claim passes

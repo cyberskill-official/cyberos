@@ -1,0 +1,121 @@
+// T-CH01-01 (DEC-421; ADR-013 point 1; revision v0.27.1 question Q8, DEC-447): end_admission locks the GOD record, then the
+// org_admins rows, then each project where the person has a current membership in id order, then the users row and its refusal
+// checks. appoint_approver, add_member and designate_evidence_reviewer lock the project and then the users row. So the two orders
+// agree, and the calls cannot deadlock.
+//
+// Two parts. The first reads the order of the locks in the function bodies of the schema snapshot; it runs everywhere. The second
+// runs the calls at the same time on real Postgres (staging only: PGlite is one connection, so nothing interleaves there). A
+// third session holds the person's users row, so each call stops in the middle of its locks: the end after its project locks,
+// the other call after its project lock. Then the third session lets go. With the order users row then projects, the two calls
+// would each hold what the other waits for, and Postgres would end one of them with "deadlock detected" (40P01).
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { open, seed, U, withSessions, type Db, type Session } from "./db";
+
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+const snapshot = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8");
+/** The body of the one form of a function in the snapshot, its comments left out. */
+const body = (fn: string) => {
+  const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$;`, "gm"))];
+  expect(forms.length, fn).toBe(1);
+  return forms[0][1].replace(/--.*$/gm, "");
+};
+/** The place of each pattern in the text, in the order given; each must be found. */
+const places = (text: string, patterns: RegExp[]) => patterns.map((p) => { const i = text.search(p); expect(i, String(p)).toBeGreaterThan(-1); return i; });
+const increasing = (xs: number[]) => xs.every((x, i) => i === 0 || xs[i - 1] < x);
+
+const GOD_RECORD = /pg_advisory_xact_lock\(hashtextextended\('god:record', 0\)\)/;
+const OWNER_ROWS = /from org_admins where effective_to is null for update/;
+const PROJECTS = /from projects p where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = p_user and ms\.effective_to is null\)\s+order by p\.id for update/;
+const USERS_ROW = /from users where id = p_user for update/;
+
+describe("the lock order of end_admission and of the calls it meets (DEC-421, DEC-447)", () => {
+  it("end_admission: the GOD record, the org_admins rows, the person's projects in id order, then the users row and its checks", () => {
+    const b = body("end_admission");
+    const at = places(b, [GOD_RECORD, OWNER_ROWS, PROJECTS, USERS_ROW, /v_refusal := case/]);
+    expect(increasing(at), JSON.stringify(at)).toBe(true);
+    // no other lock of a projects row or a users row comes before the users row's
+    expect(b.slice(0, at[3]).match(/\bfor (update|share)\b/g)?.length).toBe(2);
+  });
+  it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {
+    const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);
+    expect(increasing(at), fn).toBe(true);
+  });
+});
+
+let db: Db;
+beforeAll(async () => { db = await open(); await seed(db); });
+afterAll(async () => { await db.close?.(); });
+
+const call = (fn: string, args: unknown[]) => `select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Settled = { ok: true; r: Record<string, unknown> } | { ok: false; e: Error & { code?: string } };
+const settle = (p: Promise<{ rows: { r: Record<string, unknown> }[] }>): Promise<Settled> =>
+  p.then((x) => ({ ok: true as const, r: x.rows[0].r }), (e) => ({ ok: false as const, e }));
+/** Waits until session `waiter` waits for session `holder`. */
+async function blockedOn(waiter: Session, holder: Session, what: string) {
+  for (let t = 0; ; t += 50) {
+    const w = await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [holder.pid, waiter.pid]);
+    if (w.rows[0].w) return;
+    if (t > 15000) throw new Error(`timed out: ${what}`);
+    await sleep(50);
+  }
+}
+
+describe.skipIf(!REMOTE)("end_admission at the same time as appoint_approver, add_member and designate_evidence_reviewer (staging)", () => {
+  /** A project of its own with S as approver; a new admitted person who is a current member of it. */
+  async function fixture(): Promise<{ p: string; x: string }> {
+    const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('locks', $1) returning id`, [U.stephen])).rows[0].id;
+    const x = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `locks-${x.slice(0, 8)}@example.test`]);
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2), ($1, $3, $2)`, [p, U.stephen, x]);
+    await db.query(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $2)`, [p, U.stephen]);
+    return { p, x };
+  }
+  const rivals = (p: string, x: string): [string, unknown[]][] => [
+    ["appoint_approver", [p, x, U.stephen, randomUUID()]],
+    ["add_member", [p, x, U.stephen, randomUUID()]],
+    ["designate_evidence_reviewer", [p, x, U.stephen, randomUUID()]],
+  ];
+  /** Holds the person's users row in session c, starts `first` in a and waits until it waits for c, starts `second` in b and
+   *  waits until it waits too, then lets go of the row. Returns how each call ended. */
+  async function interleave([a, b, c]: Session[], x: string, first: [string, unknown[]], second: [string, unknown[]]) {
+    await c.query("begin");
+    await c.query(`select 1 from users where id = $1 for update`, [x]);
+    const pa = settle(a.query(call(...first), first[1]));
+    await blockedOn(a, c, `${first[0]} to wait for the held users row`);
+    const pb = settle(b.query(call(...second), second[1]));
+    await blockedOn(b, a, `${second[0]} to wait for ${first[0]}`).catch(() => blockedOn(b, c, `${second[0]} to wait`));
+    await c.query("commit");
+    return { a: await pa, b: await pb };
+  }
+  const noDeadlock = (s: Settled, what: string) => {
+    if (!s.ok) expect(s.e.code === "40P01" || /deadlock/i.test(s.e.message), `${what}: ${s.e.message}`).toBe(false);
+  };
+
+  for (const order of ["the end first", "the other call first"] as const) {
+    it(`${order}: each of the three calls and the end both finish, no deadlock; no role outlives the admission`, async () => {
+      for (const i of [0, 1, 2]) {
+        const { p, x } = await fixture();
+        const end: [string, unknown[]] = ["end_admission", [x, "locks", U.stephen, randomUUID()]];
+        const rival = rivals(p, x)[i];
+        await withSessions(db, 3, async (s) => {
+          const r = order === "the end first" ? await interleave(s, x, end, rival) : await interleave(s, x, rival, end);
+          const [e, o] = order === "the end first" ? [r.a, r.b] : [r.b, r.a];
+          noDeadlock(e, `end_admission against ${rival[0]}`); noDeadlock(o, rival[0]);
+          if (!e.ok) throw e.e;
+          // the end ended the admission, or refused it because the rival made the person the approver first
+          expect(["ended", "refused"], rival[0]).toContain(e.r.status);
+          if (e.r.status === "ended") {
+            const left = await db.query(`select 1 from memberships where user_id = $1 and effective_to is null
+              union all select 1 from approver_assignments where user_id = $1 and effective_to is null
+              union all select 1 from evidence_reviewer_designations where user_id = $1 and effective_to is null`, [x]);
+            expect(left.rows.length, `${rival[0]}: a role outlives the end`).toBe(0);
+          }
+        });
+      }
+    }, 120_000);
+  }
+});

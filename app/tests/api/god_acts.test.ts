@@ -96,9 +96,9 @@ describe("a person's act through the routes (AC-GOD-02, the statement and states
     // the digest is the exact input's: another approver's digest names another act, refused 412 for these arguments
     const other = await inst(`?operation=create_project&args=${encodeURIComponent(JSON.stringify({ ...args, p_name: "Another" }))}`);
     expect(other.body.subject_sha256).not.toBe(d.body.subject_sha256);
-    expect(await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: other.body.subject_sha256, args }))
+    expect(await propose({ operation: "create_project", ruleCodes: ["core:not_owner", "channel:approval_needs_session"], subjectKind: "installation", subjectId: zero, subjectSha256: other.body.subject_sha256, args }))
       .toMatchObject({ status: 412, body: { reason: "subject_stale" } });   // a god: code never set aside (revision v0.26.7)
-    const pi = await propose({ operation: "create_project", ruleCodes: ["core:not_owner"], subjectKind: "installation", subjectId: zero, subjectSha256: d.body.subject_sha256, args });
+    const pi = await propose({ operation: "create_project", ruleCodes: ["core:not_owner", "channel:approval_needs_session"], subjectKind: "installation", subjectId: zero, subjectSha256: d.body.subject_sha256, args });
     expect(pi).toMatchObject({ status: 201, body: { status: "proposed", subject_kind: "installation" } });
     expect(pi.body.statement).toContain("the installation");
     expect(await cancel(pi.body.act_id)).toMatchObject({ status: 200 });

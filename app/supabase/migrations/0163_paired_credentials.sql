@@ -28,14 +28,21 @@
 --                one of them (app/src/db/channel.ts). Each refuses [channel:approval_needs_session] unless the channel is
 --                session. grant_god, revoke_god, correct_god_entry and set_answerable_person refuse [god:session_only] in its
 --                place, a code on the never list. Their service role grants and the privilege catalog do not change.
+-- ten acts       Revision v0.27.1 (DEC-444, DEC-445) adds ten session-only acts: create_pairing_code, hand_over_org_admin,
+--                admit_user, end_admission, appoint_approver, set_module_state, cancel_owner_recovery, create_project,
+--                designate_evidence_reviewer and set_full_separation. Each takes p_channel in the same way and refuses
+--                [channel:approval_needs_session] unless the channel is session. No GOD act runs hand_over_org_admin, so
+--                nothing sets its refusal aside (REQ-GOD-05, DEC-393).
+-- lock order     end_admission locks god:record, then the org_admins rows, then each project where the person has a current
+--                membership in id order, then the users row (DEC-421; revision v0.27.1, DEC-447).
 -- grant_god      grant_god has a person form and an identity form. Both take p_channel last, with a default. A call to the
 --                person form with four positional arguments also fits the identity form, and Postgres refuses it as not
 --                unique. So call the person form with five arguments or with named arguments. The application uses named
 --                arguments. SQL callers and tests give the fifth argument (review L2).
--- act runs       god_run_operation runs no function of S's session-only list: it refuses [god:session_only] (REQ-CH-06). It
---                runs an approval function only for an act that names channel:approval_needs_session, else it refuses that
---                code. Revision v0.27.1 decides how an act sets that code aside. Until then, the runner refuses. It passes
---                p_channel itself, always session, never by the default (review M1).
+-- act runs       god_run_operation gives the operation its channel itself, never by the default (ADR-017 point 4; revision
+--                v0.27.1): agent for a function of S's session-only list; session when the act names
+--                channel:approval_needs_session; else agent. The function raises its own refusal, so the runner raises no
+--                channel code. propose_god_act refuses with [core:input_shape] an act whose operation would refuse its channel.
 -- remote MCP     resolve_paired_credential gives the person and the source of a valid credential. For a remote MCP
 --                credential refused only because S's switch is off, it gives the reason remote_mcp_off. The reader then
 --                answers 403 [channel:remote_mcp_off] (REQ-CH-04; review M2).
@@ -122,6 +129,8 @@ grant execute on function is_valid_credential(text) to service_role;   -- read-o
 
 -- The sign-in by a paired credential. It reads the reason of paired_credential_refusal once. For no reason, it gives the person
 -- and the source and records the use. For remote_mcp_off, it gives the person, the source and that reason. Else no row.
+-- It has no maintenance guard: each request with a credential calls it, reads too, and reads keep working while a maintenance
+-- window is open (DEC-126). The time of last use is the one thing it writes, as authorize_object_access records a read.
 create function resolve_paired_credential(p_hash text) returns table(user_id uuid, source text, refusal text)
   language plpgsql security definer set search_path = public as $$
 declare
@@ -152,6 +161,7 @@ begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
+  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)
   v_resp := replay(p_request_id, 'approve_pairing', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) then
     raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this.' using errcode = 'P0001';
@@ -175,6 +185,7 @@ create function redeem_pairing_code(p_code_sha256 text, p_code_verifier text, p_
   returns jsonb language plpgsql security definer set search_path = public as $$
 declare a pairing_authorizations; v_id uuid; v_expires timestamptz := paired_credential_expiry(now());
 begin
+  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)
   if p_credential_sha256 is null or p_credential_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the new credential''s SHA-256 is 64 hexadecimal characters' using errcode = 'P0001';
   end if;
@@ -206,6 +217,7 @@ create function revoke_paired_credential(p_credential uuid, p_actor uuid, p_requ
   language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; c paired_credentials;
 begin
+  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)
   v_resp := replay(p_request_id, 'revoke_paired_credential', p_actor); if v_resp is not null then return v_resp; end if;
   select * into c from paired_credentials
     where id = p_credential and p_actor is not null and is_admitted(p_actor) and (user_id = p_actor or is_org_admin(p_actor)) for update;
@@ -242,6 +254,16 @@ drop function public.package_view(p_package uuid, p_actor uuid);
 drop function public.project_view(p_project uuid, p_actor uuid);
 drop function public.propose_god_act(p_operation text, p_rule_codes jsonb, p_subject_kind text, p_subject_id text, p_subject_sha256 text, p_args jsonb, p_direction_token_sha256 text, p_session_id text, p_actor uuid, p_request_id uuid);
 drop function public.revision_view(p_revision uuid, p_actor uuid);
+drop function public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid);
+drop function public.create_pairing_code(p_actor uuid, p_request_id uuid);
+drop function public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid);
+drop function public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid);
+drop function public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid);
+drop function public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid);
+drop function public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid);
+drop function public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid);
+drop function public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid);
+drop function public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid);
 
 CREATE OR REPLACE FUNCTION public.connector_identity(p_actor uuid)
  RETURNS void
@@ -255,7 +277,7 @@ begin
   end if;
 end $function$;
 
-CREATE OR REPLACE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid)
+CREATE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -264,6 +286,9 @@ AS $function$
 declare v_resp jsonb; v_email text; v_admitted timestamptz; v_refusal text; v_decision uuid;
         v_members integer; v_god integer := 0; v_devices integer; v_jobs integer; v_keys integer; h god_holders;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   perform set_config('cyberos.core_write', 'end_admission', true);   -- a declared core writer (0144, ADR-014 point 4)
   v_resp := replay(p_request_id, 'end_admission', p_actor); if v_resp is not null then return v_resp; end if;
@@ -280,6 +305,11 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));   -- before the first lock of a row and the first write (0147)
   perform 1 from org_admins where effective_to is null for update;   -- serializes with the owner moves (0110)
+  -- each project where the person has a current membership, in id order, before the users row (DEC-421; ADR-013 point 1;
+  -- revision v0.27.1, DEC-447). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
+  -- users row, so the two orders agree and no call waits for another in a cycle. No approver is appointed while this runs.
+  perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = p_user and ms.effective_to is null)
+   order by p.id for update;
   select email, admitted_at into v_email, v_admitted from users where id = p_user for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such person' using errcode = 'P0001'; end if;
   -- S holds GOD while S (REQ-GOD-01), so no other holder is ever the only one: that refusal no longer arises (SPEC v0.18)
@@ -326,6 +356,7 @@ begin
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'end_admission', p_actor, v_resp);
   return v_resp;
 end $function$;
+GRANT EXECUTE ON FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.god_act_use_state(a god_acts)
  RETURNS text
@@ -1202,6 +1233,295 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.set_answerable_person(p_identity uuid, p_person uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
+CREATE FUNCTION public.create_pairing_code(p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_code text; v_act uuid;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'create_pairing_code', p_actor); if v_resp is not null then return v_resp; end if;
+  if is_service_user(p_actor) and not god_set_aside('connector:pair_person_only', 'users', p_actor) then
+    raise exception 'ERR_FORBIDDEN: [connector:pair_person_only] Only a person pairs a workstation; an agent or service identity is its own connector.' using errcode = 'P0001';
+  end if;
+  if not is_admitted(p_actor) and not god_set_aside('core:not_admitted', 'users', p_actor) then
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this.' using errcode = 'P0001';
+  end if;
+  -- inside an act on it: the act applying in this transaction, a pairing act on the actor's own record
+  select a.id into v_act from god_acts a
+   where a.id = try_uuid(nullif(current_setting('cyberos.god_act', true), '')) and a.state = 'applying' and a.applying_txid = txid_current()
+     and a.operation = 'create_pairing_code' and a.subject_kind = 'users' and a.subject_id = p_actor::text;
+  v_code := upper(substr(encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), 1, 20));
+  insert into pairing_codes (code, user_id, expires_at, god_act_id) values (v_code, p_actor, now() + interval '10 minutes', v_act);
+  return log_and_return(p_request_id, 'create_pairing_code', p_actor, jsonb_build_object('status', 'issued', 'code', v_code, 'expires_in_seconds', 600));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.create_pairing_code(p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  perform set_config('cyberos.core_write', 'hand_over_org_admin', true);   -- a declared core writer (0144, ADR-014 point 4)
+  -- the owner lock before any state is read: of two handovers by the same S at once, the second waits here, then finds it is no
+  -- longer S and is refused
+  lock table installation_settings in exclusive mode;
+  -- the GOD record's lock next, before the rows locked below: end_admission takes it before the same rows (0147)
+  perform pg_advisory_xact_lock(hashtextextended('god:record', 0));
+  v_resp := replay(p_request_id, 'hand_over_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner hands over the organization owner''s role, also not by a GOD act.' using errcode = 'P0001';
+  end if;
+  if p_to = p_actor then return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', 'self'); end if;
+  perform 1 from org_admins where effective_to is null for update;           -- end_admission's first row lock: waits for an end in flight (0135)
+  if not is_admitted(p_to) then return jsonb_build_object('status', 'refused', 'reason', 'god:not_owner', 'cause', 'not-admitted'); end if;
+  v_resp := move_org_admin(p_to, 'handover', p_actor, p_request_id);
+  if v_resp->>'status' <> 'moved' then return v_resp; end if;
+  return log_and_return(p_request_id, 'hand_over_org_admin', p_actor, v_resp);
+end $function$;
+GRANT EXECUTE ON FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'admit_user', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'users', p_user) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if; end if;
+  -- a service identity is never admitted: to admission it is no person at all (DEC-160: not found, uncoded)
+  if exists (select 1 from users where id = p_user and kind = 'service') then raise exception 'ERR_NOT_FOUND: [core:invariant] This would break an internal invariant of the records, which no act changes.' using errcode = 'P0002'; end if;
+  insert into users (id, email, admitted_at, admitted_by) values (p_user, p_email, now(), p_actor)
+    on conflict (id) do update set admitted_at = coalesce(users.admitted_at, now()), admitted_by = coalesce(users.admitted_by, excluded.admitted_by);
+  v_resp := jsonb_build_object('status', 'admitted', 'user_id', p_user);
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'admit_user', p_actor, v_resp);
+  return v_resp;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_prev uuid;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'appoint_approver', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if; end if;
+  if not exists (select 1 from projects where id = p_project) then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: approver must be an admitted user' using errcode = 'P0001'; end if; end if;
+  perform 1 from projects where id = p_project for update;
+  perform 1 from users where id = p_user for share;                            -- waits for an admission end in flight (0135)
+  if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: approver must be an admitted user' using errcode = 'P0001'; end if; end if;
+  if exists (select 1 from evidence_reviewer_designations where project_id = p_project and user_id = p_user and effective_to is null) then
+    if not god_set_aside('sdd:separation_of_duties', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:separation_of_duties] This is refused because one person does not hold two roles that check each other on one subject: approver, evidence reviewer, contributor, submitter or run creator. Ask another member to do it. Detail: the evidence reviewer cannot be the approver (REQ-ACC-07, DEC-073); designate another evidence reviewer first' using errcode = 'P0001'; end if;
+  end if;
+  select user_id into v_prev from approver_assignments where project_id = p_project and effective_to is null;
+  if v_prev = p_user then
+    v_resp := jsonb_build_object('status', 'unchanged', 'project_id', p_project, 'approver_id', p_user);
+  else
+    update approver_assignments set effective_to = now() where project_id = p_project and effective_to is null;
+    if not is_current_member(p_project, p_user) then
+      insert into memberships (project_id, user_id, created_by) values (p_project, p_user, p_actor);
+    end if;
+    insert into approver_assignments (project_id, user_id, created_by) values (p_project, p_user, p_actor);
+    v_resp := jsonb_build_object('status', 'appointed', 'project_id', p_project, 'approver_id', p_user, 'previous_approver_id', v_prev);
+  end if;
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'appoint_approver', p_actor, v_resp);
+  return v_resp;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_current text; s module_switches;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'set_module_state', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
+    if not god_set_aside('module:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [module:not_owner] Only the organization owner switches a module on or off.' using errcode = 'P0001'; end if;
+  end if;
+  if p_state is null or p_state not in ('on', 'off') then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: state must be on or off' using errcode = 'P0001';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('module:switch', 0));
+  v_current := module_state(p_module);   -- under the lock; ERR_NOT_FOUND for a module that is not switchable
+  if v_current = p_state then
+    return jsonb_build_object('status', 'unchanged', 'module', p_module, 'state', p_state);   -- writes nothing
+  end if;
+  insert into module_switches (module, state, set_by, request_id) values (p_module, p_state, p_actor, p_request_id) returning * into s;
+  perform publish_event('core', 'module_switched', p_actor, s.id, module_record_sha256(s));   -- the core's event (0145, ADR-015 point 2)
+  return log_and_return(p_request_id, 'set_module_state', p_actor,
+    jsonb_build_object('status', 'set', 'module', s.module, 'state', s.state, 'set_at', s.set_at));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_email text; v_pending uuid; v_id uuid; v_at timestamptz;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  lock table installation_settings in exclusive mode;
+  v_resp := replay(p_request_id, 'cancel_owner_recovery', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) then   -- who is S, never set aside (DEC-370 B1)
+    raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner cancels an owner recovery, also not by a GOD act.' using errcode = 'P0001';
+  end if;
+  select email, decision_id into v_email, v_pending from owner_recovery_pending();
+  if v_email is null then
+    return jsonb_build_object('status', 'refused', 'reason',
+      case when exists (select 1 from installation_settings where owner_recovery_email is not null) then 'core:recovery_lapsed' else 'core:record_missing' end);
+  end if;
+  -- the one the screen showed, or none: a cancel never ends an owner recovery its sender has not seen
+  if v_pending is distinct from p_decision_id and not god_set_aside('core:recovery_replaced', 'installation', god_installation_id()) then
+    return jsonb_build_object('status', 'refused', 'reason', 'core:recovery_replaced');
+  end if;
+  insert into installation_decisions (method, actor_id, email, request_id) values ('owner-recovery-cancelled', p_actor, v_email, p_request_id)
+    returning id, decided_at into v_id, v_at;
+  update installation_settings set owner_recovery_email = null, owner_recovery_started_at = null, owner_recovery_decision_id = null, updated_at = now() where id = 1;
+  return log_and_return(p_request_id, 'cancel_owner_recovery', p_actor, jsonb_build_object('status', 'cancelled',
+    'method', 'owner-recovery-cancelled', 'decision_id', v_id, 'decided_at', v_at));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_id uuid;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'create_project', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) and not god_set_aside('core:not_owner', 'installation', god_installation_id()) then
+    raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001';
+  end if;
+  perform 1 from users where id = p_approver for share;                        -- waits for an admission end in flight (0135)
+  -- a missing user is not a rule; a user not admitted is the admission rule, set aside like the owner guard (DEC-385 S1, S3; review
+  -- round 1, M2), both keeping the answer 422
+  if not found then
+    raise exception 'ERR_UNPROCESSABLE: [core:record_missing] The record named does not exist.' using errcode = 'P0001';
+  end if;
+  if not is_admitted(p_approver) and not god_set_aside('core:not_admitted', 'installation', god_installation_id()) then
+    raise exception 'ERR_UNPROCESSABLE: [core:not_admitted] Only an admitted person does this: the approver named is not admitted.' using errcode = 'P0001';
+  end if;
+  insert into projects (name, created_by) values (p_name, p_actor) returning id into v_id;
+  insert into memberships (project_id, user_id, created_by) values (v_id, p_approver, p_actor);
+  insert into approver_assignments (project_id, user_id, created_by) values (v_id, p_approver, p_actor);
+  v_resp := jsonb_build_object('status', 'created', 'project_id', v_id, 'approver_id', p_approver);
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'create_project', p_actor, v_resp);
+  return v_resp;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_prev uuid;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'designate_evidence_reviewer', p_actor); if v_resp is not null then return v_resp; end if;
+  if not is_org_admin(p_actor) then
+    if not god_set_aside('core:not_owner', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [core:not_owner] only the organization owner designates the evidence reviewer (DEC-073)' using errcode = 'P0001'; end if;
+  end if;
+  if not exists (select 1 from projects where id = p_project) then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
+  -- No person named, or no such user, is a fact of the data. No act sets it aside. A user not admitted is the rule (review of 7977ca3a9, M-1).
+  if p_user is null or not exists (select 1 from users where id = p_user) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if;
+  if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if; end if;
+  perform 1 from projects where id = p_project for update;                       -- serializes designations and approver appointments
+  perform 1 from users where id = p_user for share;                            -- waits for an admission end in flight (0135)
+  if not is_admitted(p_user) then if not god_set_aside('sdd:person_not_admitted', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_admitted] This is refused because the person named must be an admitted person, not an agent or service identity. Name an admitted person. Detail: the evidence reviewer must be an admitted user' using errcode = 'P0001'; end if; end if;
+  if not is_current_member(p_project, p_user) then
+    if not god_set_aside('sdd:person_not_member', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:person_not_member] This is refused because the person named must be a current member of the project. Add the person to the project first. Detail: the evidence reviewer must be a current member of the project' using errcode = 'P0001'; end if;
+  end if;
+  if is_current_approver(p_project, p_user) then
+    if not god_set_aside('sdd:separation_of_duties', 'projects', p_project) then raise exception 'ERR_UNPROCESSABLE: [sdd:separation_of_duties] This is refused because one person does not hold two roles that check each other on one subject: approver, evidence reviewer, contributor, submitter or run creator. Ask another member to do it. Detail: the approver cannot be the evidence reviewer (REQ-ACC-07, DEC-073)' using errcode = 'P0001'; end if;
+  end if;
+  select user_id into v_prev from evidence_reviewer_designations where project_id = p_project and effective_to is null;
+  if v_prev = p_user then
+    return log_and_return(p_request_id, 'designate_evidence_reviewer', p_actor, jsonb_build_object('status', 'unchanged', 'project_id', p_project, 'evidence_reviewer_id', p_user));
+  end if;
+  update evidence_reviewer_designations set effective_to = now(), ended_by = p_actor where project_id = p_project and effective_to is null;
+  insert into evidence_reviewer_designations (project_id, user_id, designated_by, request_id) values (p_project, p_user, p_actor, p_request_id);
+  return log_and_return(p_request_id, 'designate_evidence_reviewer', p_actor,
+    jsonb_build_object('status', 'designated', 'project_id', p_project, 'evidence_reviewer_id', p_user, 'previous_evidence_reviewer_id', v_prev));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
+CREATE FUNCTION public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_resp jsonb; v_current boolean; s separation_settings;
+begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
+  perform maintenance_guard();
+  v_resp := replay(p_request_id, 'set_full_separation', p_actor); if v_resp is not null then return v_resp; end if;
+  if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
+    if not god_set_aside('team:not_owner', 'installation', god_installation_id()) then raise exception 'ERR_FORBIDDEN: [team:not_owner] Only the organization owner may do this: turn "Require full separation" on or off, or remove a member from the Organization screen.' using errcode = 'P0001'; end if;
+  end if;
+  if p_required is null then raise exception 'ERR_UNPROCESSABLE: [sdd:input_shape] An input is not of the shape the operation takes: required must be true or false' using errcode = 'P0001'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('team:separation', 0));   -- exclusive; the gates take it shared (ADR-013 point 1)
+  v_current := coalesce((select required from separation_settings order by effective_from desc limit 1), false);
+  if v_current = p_required then
+    return jsonb_build_object('status', 'unchanged', 'required', p_required);   -- writes nothing (ADR-013 point 8)
+  end if;
+  insert into separation_settings (required, set_by, request_id) values (p_required, p_actor, p_request_id) returning * into s;
+  return log_and_return(p_request_id, 'set_full_separation', p_actor,
+    jsonb_build_object('status', 'set', 'required', s.required, 'effective_from', s.effective_from));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
+
 CREATE FUNCTION public.delivery_view(p_delivery uuid, p_actor uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1489,6 +1809,21 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code % is not declared', c using errcode = 'P0001';
     end if;
   end loop;
+  -- the channel of the operation (ADR-017 point 4; revision v0.27.1): god_run_operation gives agent to a function that refuses
+  -- with god:session_only (channels.ts SESSION_ONLY_GOD_FUNCTIONS), and to an approval function (APPROVAL_FUNCTIONS) when
+  -- the act does not name channel:approval_needs_session. The function would refuse, so the act is refused here: nobody
+  -- approves an act that cannot apply.
+  if op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % is done only in the organization owner''s signed-in browser session (god:session_only), so no GOD act runs it', p_operation using errcode = 'P0001';
+  end if;
+  if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
+                     'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential',
+                     'create_pairing_code', 'hand_over_org_admin', 'admit_user', 'end_admission', 'appoint_approver',
+                     'set_module_state', 'cancel_owner_recovery', 'create_project', 'designate_evidence_reviewer',
+                     'set_full_separation'])
+     and array_position(v_codes, 'channel:approval_needs_session') is null then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % is an approval (channel:approval_needs_session); a GOD act runs it only when the act names that code', p_operation using errcode = 'P0001';
+  end if;
   -- only an agent or service identity queues its job by a GOD act (DEC-422). propose_god_act refuses the act of a person here.
   -- No act stays proposed.
   if p_operation = 'queue_inference' and not is_service_user(p_actor) then
@@ -1950,17 +2285,6 @@ declare op record; v_args jsonb; v_list text; v_result jsonb; v_fixed jsonb; v_r
 begin
   select * into op from god_operations() o where o.name = a.operation;
   if op.fn is null then return '{}'::jsonb; end if;
-  -- S's session-only acts: no GOD act runs them (REQ-CH-06; ADR-017 point 4; review M1). channels.ts SESSION_ONLY_GOD_FUNCTIONS.
-  if op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then
-    raise exception 'ERR_FORBIDDEN: [god:session_only] This act is done only in the organization owner''s signed-in browser session, also not by a GOD act.' using errcode = 'P0001';
-  end if;
-  -- an approval runs only in an act that names channel:approval_needs_session. Revision v0.27.1 decides how an act sets it
-  -- aside; until then the act must name it (review M1). channels.ts APPROVAL_FUNCTIONS, less the four above.
-  if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
-                       'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential'])
-     and array_position(a.rule_codes, 'channel:approval_needs_session') is null then
-    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
-  end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then
     raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: the operation % is not available on this installation yet; nothing changed', a.operation using errcode = 'P0001';
   end if;
@@ -1979,10 +2303,15 @@ begin
               where n.nspname = 'public' and p.proname = op.fn and 'p_request_id' = any(p.proargnames)) then
     v_args := v_args || jsonb_build_object('p_request_id', a.run_request_id);
   end if;
-  -- the channel, given here and never by the default: session, the channel of the act's approval (review M1)
+  -- the channel of the act's operation, given here and never by the default (ADR-017 point 4; revision v0.27.1). agent for a
+  -- function that refuses with god:session_only (channels.ts SESSION_ONLY_GOD_FUNCTIONS): no GOD act runs it. session when the
+  -- act names channel:approval_needs_session, else agent. The function raises its own refusal; this runner raises no channel code.
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname = op.fn and 'p_channel' = any(p.proargnames)) then
-    v_args := v_args || jsonb_build_object('p_channel', 'session');
+    v_args := v_args || jsonb_build_object('p_channel', case
+      when op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then 'agent'
+      when array_position(a.rule_codes, 'channel:approval_needs_session') is not null then 'session'
+      else 'agent' end);
   end if;
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
     into v_list from jsonb_each(v_args) e(k, v);

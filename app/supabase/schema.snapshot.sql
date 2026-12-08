@@ -2647,7 +2647,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.add_member(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- admit_user
-CREATE OR REPLACE FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2655,6 +2655,9 @@ CREATE OR REPLACE FUNCTION public.admit_user(p_user uuid, p_email text, p_actor 
 AS $function$
 declare v_resp jsonb;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'admit_user', p_actor); if v_resp is not null then return v_resp; end if;
   if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'users', p_user) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if; end if;
@@ -2666,7 +2669,7 @@ begin
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'admit_user', p_actor, v_resp);
   return v_resp;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admit_user(p_user uuid, p_email text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- allowance_status
 CREATE OR REPLACE FUNCTION public.allowance_status()
@@ -2810,7 +2813,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.apply_proposal(p_proposal uuid, p_content jsonb, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- appoint_approver
-CREATE OR REPLACE FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2818,6 +2821,9 @@ CREATE OR REPLACE FUNCTION public.appoint_approver(p_project uuid, p_user uuid, 
 AS $function$
 declare v_resp jsonb; v_prev uuid;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'appoint_approver', p_actor); if v_resp is not null then return v_resp; end if;
   if not is_org_admin(p_actor) then if not god_set_aside('core:not_owner', 'projects', p_project) then raise exception 'ERR_FORBIDDEN: [core:not_owner] Only the organization owner does this.' using errcode = 'P0001'; end if; end if;
@@ -2843,7 +2849,7 @@ begin
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'appoint_approver', p_actor, v_resp);
   return v_resp;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- approve_god_act
 CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
@@ -2928,6 +2934,7 @@ begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
+  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)
   v_resp := replay(p_request_id, 'approve_pairing', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) then
     raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this.' using errcode = 'P0001';
@@ -3622,7 +3629,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.cancel_inference_job(p_job uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- cancel_owner_recovery
-CREATE OR REPLACE FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -3630,6 +3637,9 @@ CREATE OR REPLACE FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision
 AS $function$
 declare v_resp jsonb; v_email text; v_pending uuid; v_id uuid; v_at timestamptz;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   lock table installation_settings in exclusive mode;
   v_resp := replay(p_request_id, 'cancel_owner_recovery', p_actor); if v_resp is not null then return v_resp; end if;
@@ -3651,7 +3661,7 @@ begin
   return log_and_return(p_request_id, 'cancel_owner_recovery', p_actor, jsonb_build_object('status', 'cancelled',
     'method', 'owner-recovery-cancelled', 'decision_id', v_id, 'decided_at', v_at));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- canonical_sha256
 CREATE OR REPLACE FUNCTION public.canonical_sha256(p jsonb)
@@ -4686,7 +4696,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.create_package(p_project uuid, p_title text, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- create_pairing_code
-CREATE OR REPLACE FUNCTION public.create_pairing_code(p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.create_pairing_code(p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -4694,6 +4704,9 @@ CREATE OR REPLACE FUNCTION public.create_pairing_code(p_actor uuid, p_request_id
 AS $function$
 declare v_resp jsonb; v_code text; v_act uuid;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'create_pairing_code', p_actor); if v_resp is not null then return v_resp; end if;
   if is_service_user(p_actor) and not god_set_aside('connector:pair_person_only', 'users', p_actor) then
@@ -4710,10 +4723,10 @@ begin
   insert into pairing_codes (code, user_id, expires_at, god_act_id) values (v_code, p_actor, now() + interval '10 minutes', v_act);
   return log_and_return(p_request_id, 'create_pairing_code', p_actor, jsonb_build_object('status', 'issued', 'code', v_code, 'expires_in_seconds', 600));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.create_pairing_code(p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.create_pairing_code(p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- create_project
-CREATE OR REPLACE FUNCTION public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -4721,6 +4734,9 @@ CREATE OR REPLACE FUNCTION public.create_project(p_name text, p_approver uuid, p
 AS $function$
 declare v_resp jsonb; v_id uuid;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'create_project', p_actor); if v_resp is not null then return v_resp; end if;
   if not is_org_admin(p_actor) and not god_set_aside('core:not_owner', 'installation', god_installation_id()) then
@@ -4742,7 +4758,7 @@ begin
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'create_project', p_actor, v_resp);
   return v_resp;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.create_project(p_name text, p_approver uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- create_revision
 CREATE OR REPLACE FUNCTION public.create_revision(p_package uuid, p_predecessor uuid, p_content jsonb, p_actor uuid, p_request_id uuid)
@@ -5055,7 +5071,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.deselect_context(p_selection uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- designate_evidence_reviewer
-CREATE OR REPLACE FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -5063,6 +5079,9 @@ CREATE OR REPLACE FUNCTION public.designate_evidence_reviewer(p_project uuid, p_
 AS $function$
 declare v_resp jsonb; v_prev uuid;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'designate_evidence_reviewer', p_actor); if v_resp is not null then return v_resp; end if;
   if not is_org_admin(p_actor) then
@@ -5090,7 +5109,7 @@ begin
   return log_and_return(p_request_id, 'designate_evidence_reviewer', p_actor,
     jsonb_build_object('status', 'designated', 'project_id', p_project, 'evidence_reviewer_id', p_user, 'previous_evidence_reviewer_id', v_prev));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.designate_evidence_reviewer(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- device_token_valid
 CREATE OR REPLACE FUNCTION public.device_token_valid(p_token_hash text)
@@ -5191,7 +5210,7 @@ end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.drop_provider_keys(p_ids uuid[], p_cause text, p_actor uuid, p_request_id uuid)
 
 -- end_admission
-CREATE OR REPLACE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -5200,6 +5219,9 @@ AS $function$
 declare v_resp jsonb; v_email text; v_admitted timestamptz; v_refusal text; v_decision uuid;
         v_members integer; v_god integer := 0; v_devices integer; v_jobs integer; v_keys integer; h god_holders;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   perform set_config('cyberos.core_write', 'end_admission', true);   -- a declared core writer (0144, ADR-014 point 4)
   v_resp := replay(p_request_id, 'end_admission', p_actor); if v_resp is not null then return v_resp; end if;
@@ -5216,6 +5238,11 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));   -- before the first lock of a row and the first write (0147)
   perform 1 from org_admins where effective_to is null for update;   -- serializes with the owner moves (0110)
+  -- each project where the person has a current membership, in id order, before the users row (DEC-421; ADR-013 point 1;
+  -- revision v0.27.1, DEC-447). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
+  -- users row, so the two orders agree and no call waits for another in a cycle. No approver is appointed while this runs.
+  perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = p_user and ms.effective_to is null)
+   order by p.id for update;
   select email, admitted_at into v_email, v_admitted from users where id = p_user for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such person' using errcode = 'P0001'; end if;
   -- S holds GOD while S (REQ-GOD-01), so no other holder is ever the only one: that refusal no longer arises (SPEC v0.18)
@@ -5262,7 +5289,7 @@ begin
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'end_admission', p_actor, v_resp);
   return v_resp;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.end_admission(p_user uuid, p_reason text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- end_cloud_job_refused
 CREATE OR REPLACE FUNCTION public.end_cloud_job_refused(p_job uuid, p_reason text)
@@ -8130,17 +8157,6 @@ declare op record; v_args jsonb; v_list text; v_result jsonb; v_fixed jsonb; v_r
 begin
   select * into op from god_operations() o where o.name = a.operation;
   if op.fn is null then return '{}'::jsonb; end if;
-  -- S's session-only acts: no GOD act runs them (REQ-CH-06; ADR-017 point 4; review M1). channels.ts SESSION_ONLY_GOD_FUNCTIONS.
-  if op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then
-    raise exception 'ERR_FORBIDDEN: [god:session_only] This act is done only in the organization owner''s signed-in browser session, also not by a GOD act.' using errcode = 'P0001';
-  end if;
-  -- an approval runs only in an act that names channel:approval_needs_session. Revision v0.27.1 decides how an act sets it
-  -- aside; until then the act must name it (review M1). channels.ts APPROVAL_FUNCTIONS, less the four above.
-  if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
-                       'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential'])
-     and array_position(a.rule_codes, 'channel:approval_needs_session') is null then
-    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
-  end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = op.fn) then
     raise exception 'ERR_UNPROCESSABLE: [core:invariant] This would break an internal invariant of the records, which no act changes: the operation % is not available on this installation yet; nothing changed', a.operation using errcode = 'P0001';
   end if;
@@ -8159,10 +8175,15 @@ begin
               where n.nspname = 'public' and p.proname = op.fn and 'p_request_id' = any(p.proargnames)) then
     v_args := v_args || jsonb_build_object('p_request_id', a.run_request_id);
   end if;
-  -- the channel, given here and never by the default: session, the channel of the act's approval (review M1)
+  -- the channel of the act's operation, given here and never by the default (ADR-017 point 4; revision v0.27.1). agent for a
+  -- function that refuses with god:session_only (channels.ts SESSION_ONLY_GOD_FUNCTIONS): no GOD act runs it. session when the
+  -- act names channel:approval_needs_session, else agent. The function raises its own refusal; this runner raises no channel code.
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname = op.fn and 'p_channel' = any(p.proargnames)) then
-    v_args := v_args || jsonb_build_object('p_channel', 'session');
+    v_args := v_args || jsonb_build_object('p_channel', case
+      when op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then 'agent'
+      when array_position(a.rule_codes, 'channel:approval_needs_session') is not null then 'session'
+      else 'agent' end);
   end if;
   select string_agg(format('%I => %L', k, case jsonb_typeof(v) when 'null' then null when 'string' then v #>> '{}' else v::text end), ', ' order by k)
     into v_list from jsonb_each(v_args) e(k, v);
@@ -8621,7 +8642,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.grant_god(p_user uuid, p_standing_statement text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- hand_over_org_admin
-CREATE OR REPLACE FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -8629,6 +8650,9 @@ CREATE OR REPLACE FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p
 AS $function$
 declare v_resp jsonb;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   perform set_config('cyberos.core_write', 'hand_over_org_admin', true);   -- a declared core writer (0144, ADR-014 point 4)
   -- the owner lock before any state is read: of two handovers by the same S at once, the second waits here, then finds it is no
@@ -8647,7 +8671,7 @@ begin
   if v_resp->>'status' <> 'moved' then return v_resp; end if;
   return log_and_return(p_request_id, 'hand_over_org_admin', p_actor, v_resp);
 end $function$;
-GRANT EXECUTE ON FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.hand_over_org_admin(p_to uuid, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- handoff_files
 CREATE OR REPLACE FUNCTION public.handoff_files(p_handoff uuid, p_actor uuid)
@@ -10920,6 +10944,21 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code % is not declared', c using errcode = 'P0001';
     end if;
   end loop;
+  -- the channel of the operation (ADR-017 point 4; revision v0.27.1): god_run_operation gives agent to a function that refuses
+  -- with god:session_only (channels.ts SESSION_ONLY_GOD_FUNCTIONS), and to an approval function (APPROVAL_FUNCTIONS) when
+  -- the act does not name channel:approval_needs_session. The function would refuse, so the act is refused here: nobody
+  -- approves an act that cannot apply.
+  if op.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person']) then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % is done only in the organization owner''s signed-in browser session (god:session_only), so no GOD act runs it', p_operation using errcode = 'P0001';
+  end if;
+  if op.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
+                     'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential',
+                     'create_pairing_code', 'hand_over_org_admin', 'admit_user', 'end_admission', 'appoint_approver',
+                     'set_module_state', 'cancel_owner_recovery', 'create_project', 'designate_evidence_reviewer',
+                     'set_full_separation'])
+     and array_position(v_codes, 'channel:approval_needs_session') is null then
+    raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % is an approval (channel:approval_needs_session); a GOD act runs it only when the act names that code', p_operation using errcode = 'P0001';
+  end if;
   -- only an agent or service identity queues its job by a GOD act (DEC-422). propose_god_act refuses the act of a person here.
   -- No act stays proposed.
   if p_operation = 'queue_inference' and not is_service_user(p_actor) then
@@ -12160,6 +12199,7 @@ CREATE OR REPLACE FUNCTION public.redeem_pairing_code(p_code_sha256 text, p_code
 AS $function$
 declare a pairing_authorizations; v_id uuid; v_expires timestamptz := paired_credential_expiry(now());
 begin
+  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)
   if p_credential_sha256 is null or p_credential_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the new credential''s SHA-256 is 64 hexadecimal characters' using errcode = 'P0001';
   end if;
@@ -13139,6 +13179,7 @@ CREATE OR REPLACE FUNCTION public.revoke_paired_credential(p_credential uuid, p_
 AS $function$
 declare v_resp jsonb; c paired_credentials;
 begin
+  perform maintenance_guard();   -- a write refuses while a maintenance window is open (DEC-126)
   v_resp := replay(p_request_id, 'revoke_paired_credential', p_actor); if v_resp is not null then return v_resp; end if;
   select * into c from paired_credentials
     where id = p_credential and p_actor is not null and is_admitted(p_actor) and (user_id = p_actor or is_org_admin(p_actor)) for update;
@@ -13768,7 +13809,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.set_first_owner_email(p_email text) TO service_role;
 
 -- set_full_separation
-CREATE OR REPLACE FUNCTION public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -13776,6 +13817,9 @@ CREATE OR REPLACE FUNCTION public.set_full_separation(p_required boolean, p_acto
 AS $function$
 declare v_resp jsonb; v_current boolean; s separation_settings;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_full_separation', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
@@ -13791,7 +13835,7 @@ begin
   return log_and_return(p_request_id, 'set_full_separation', p_actor,
     jsonb_build_object('status', 'set', 'required', s.required, 'effective_from', s.effective_from));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.set_full_separation(p_required boolean, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- set_maintenance
 CREATE OR REPLACE FUNCTION public.set_maintenance(p_active boolean, p_reason text, p_actor uuid, p_request_id uuid)
@@ -13871,7 +13915,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.set_member_keys(p_profile uuid, p_allowed boolean, p_statement_sha256 text, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- set_module_state
-CREATE OR REPLACE FUNCTION public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -13879,6 +13923,9 @@ CREATE OR REPLACE FUNCTION public.set_module_state(p_module text, p_state text, 
 AS $function$
 declare v_resp jsonb; v_current text; s module_switches;
 begin
+  if p_channel is distinct from 'session' then
+    raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
+  end if;
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_module_state', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not is_admitted(p_actor) or not is_org_admin(p_actor) then
@@ -13897,7 +13944,7 @@ begin
   return log_and_return(p_request_id, 'set_module_state', p_actor,
     jsonb_build_object('status', 'set', 'module', s.module, 'state', s.state, 'set_at', s.set_at));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.set_module_state(p_module text, p_state text, p_actor uuid, p_request_id uuid, p_channel text) TO service_role;
 
 -- set_notice_setting
 CREATE OR REPLACE FUNCTION public.set_notice_setting(p_on boolean, p_actor uuid, p_request_id uuid)

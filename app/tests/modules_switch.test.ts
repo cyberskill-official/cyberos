@@ -126,7 +126,7 @@ describe("the history is append-only and the server's alone (ADR-014 point 2)", 
     for (const role of ["anon", "authenticated", "service_role"])
       for (const priv of ["select", "insert", "update", "delete", "truncate"])
         expect((await q<{ ok: boolean }>(`select has_table_privilege($1, 'public.module_switches', $2) as ok`, [role, priv]))[0].ok, `${role} ${priv}`).toBe(false);
-    for (const fn of ["module_status(text)", "module_state(text)","set_module_state(text, text, uuid, uuid)"]) {
+    for (const fn of ["module_status(text)", "module_state(text)","set_module_state(text, text, uuid, uuid, text)"]) {
       for (const role of ["anon", "authenticated"])
         expect((await q<{ ok: boolean }>(`select has_function_privilege($1, $2, 'execute') as ok`, [role, `public.${fn}`]))[0].ok, `${role} ${fn}`).toBe(false);
       expect((await q<{ ok: boolean }>(`select has_function_privilege('service_role', $1, 'execute') as ok`, [`public.${fn}`]))[0].ok, fn).toBe(true);

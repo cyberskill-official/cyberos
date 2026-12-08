@@ -61,8 +61,9 @@ function stripCredential(req: Request) {
 }
 
 /** The sign-in by a bearer (ADR-016 points 1 and 1a; ADR-017 points 1, 2 and 4; T-GOD02-02, T-CH01-01). An approval route
- *  (modules.ts approvals) refuses any bearer first, 403 `[channel:approval_needs_session]`, whatever the bearer holds: an
- *  approval is given only in a browser session (REQ-CH-06).
+ *  (modules.ts approvals: the method and the path) refuses any bearer first, 403 `[channel:approval_needs_session]`, whatever the
+ *  bearer holds: an approval is given only in a browser session (REQ-CH-06). The read of a path that also has an approval, for
+ *  example `GET /api/v1/projects`, is not refused (AC-CH-01).
  *
  *  A paired credential (`cyos_pat_`) signs its person in on every other route of the application, with the channel `paired`.
  *  paired_credential_refusal decides it; resolve_paired_credential gives its reason. The route then makes the checks it makes
@@ -86,7 +87,7 @@ async function bearerActor(req: Request): Promise<boolean> {
   const path = servedPath(req.url);
   if (SIGN_IN_BY.none.some((p) => pathMatches(p, path))) { stripCredential(req); return false; }   // pairing: no bearer plays a part
   const presented = presentedBearer(req);
-  if (presented !== null && isApprovalRoute(path)) {
+  if (presented !== null && isApprovalRoute(req.method, path)) {
     stripCredential(req);
     throw new DomainError("FORBIDDEN", channelRefusal("approval_needs_session"));
   }

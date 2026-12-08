@@ -252,10 +252,11 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
  *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
  *  its own proposal, approval or use. One code is the exception: `channel:approval_needs_session`. approve_god_act,
  *  create_direction_token and revoke_direction_token raise it for a channel that is not a browser session (REQ-CH-06, ADR-017
- *  point 4; T-CH01-01). god_run_operation raises it for an act that runs an approval function and does not name the code (review
- *  M1). It is the one settable code of the act path: only a used GOD act sets it aside. How the act is used is open
- *  (ch01-session-setaside-mechanism), so no act sets it aside yet. A refusal an operation returns through god_run_operation stays the operation's, and
- *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
+ *  point 4; T-CH01-01). It is the one settable code of the act path: only a used GOD act sets it aside. How the act is used is
+ *  open (ch01-session-setaside-mechanism), so no act sets it aside yet. god_run_operation raises no channel code: it gives the
+ *  operation its channel, and the operation's function raises its own refusal (ADR-017 point 4; revision v0.27.1). A refusal an
+ *  operation returns through god_run_operation stays the operation's, and maintenance_guard's stays its own (DEC-386,
+ *  DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
 export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
   "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
   // revision v0.26.8 (T-GOD02-09)

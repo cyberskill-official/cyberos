@@ -13,7 +13,7 @@ import { join, relative, sep } from "node:path";
 import { boot, as, ctx, res, state, serverMock, rpcCalls } from "./_harness";
 import { U, withSessions } from "../db";
 import { APPROVAL_FUNCTIONS, CHANNEL_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
-import { isApprovalRoute, MODULES } from "@/domain/modules";
+import { approvalMark, isApprovalRoute, MODULES } from "@/domain/modules";
 import { newPairedCredential, newPairingCode, secretDigest } from "@/domain/pairing";
 vi.mock("@/db/server", () => serverMock());
 import { GET as turn } from "@/app/api/v1/me/turn/route";
@@ -21,6 +21,8 @@ import { GET as godRecord } from "@/app/api/v1/god/record/route";
 import { POST as proposeAct } from "@/app/api/v1/god/acts/route";
 import { POST as claim } from "@/app/api/v1/connector/claim/route";
 import { GET as readDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
+import { GET as listProjects, POST as createProject } from "@/app/api/v1/projects/route";
+import { GET as readReviewer } from "@/app/api/v1/projects/[projectId]/evidence-reviewer/route";
 
 const APP = join(__dirname, "../..");
 const sha = (s: string) => secretDigest(s);
@@ -172,26 +174,39 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
 
 describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 4)", () => {
   const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]);
-  const routes = walk(join(APP, "src/app/api")).filter((f) => f.endsWith(`${sep}route.ts`)).map((file) => {
-    const segs = relative(join(APP, "src/app"), file).split(sep).slice(0, -1);
+  const files = walk(join(APP, "src/app/api")).filter((f) => f.endsWith(`${sep}route.ts`));
+  /** Each marked approval (`<METHOD> <pattern>`) with its route file and a path that fills each parameter with a new id. */
+  const routes = MODULES.flatMap((m) => m.approvals ?? []).map(approvalMark).map(({ method, pattern }) => {
+    const file = files.find((f) => "/" + relative(join(APP, "src/app"), f).split(sep).slice(0, -1).join("/") === pattern);
     const params: Record<string, string> = {};
-    const path = "/" + segs.map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; }).join("/");
-    return { file, path, params };
-  }).filter((r) => isApprovalRoute(r.path));
+    const path = pattern.split("/").map((s) => { const m = /^\[(\w+)\]$/.exec(s); if (!m) return s; params[m[1]] = randomUUID(); return params[m[1]]; }).join("/");
+    return { file, method, path, params };
+  });
 
-  it("the declaration marks each approval route of REQ-CH-06 that exists, and each mark names a route file", () => {
-    const marked = MODULES.flatMap((m) => m.approvals ?? []);
-    expect(marked.length).toBe(12);
-    expect(routes.length).toBe(marked.length);
+  it("the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file", () => {
+    expect(routes.length).toBe(22);   // 12, and the ten session-only acts of revision v0.27.1 (DEC-444, DEC-445)
+    for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
+    for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });
   it("every approval route refuses any bearer 403 channel:approval_needs_session, a paired or service credential or another value, before anything runs", async () => {
     for (const r of routes) {
-      const mod = (await import(r.file)) as Record<string, (req: Request, c: unknown) => Promise<Response>>;
+      const mod = (await import(r.file!)) as Record<string, (req: Request, c: unknown) => Promise<Response>>;
       for (const value of [newPairedCredential(), `cyos_svc_${"a".repeat(43)}`, "some-device-token"]) {
-        const out = await asBearer(value, () => mod.POST(withBearer(value, `http://test.local${r.path}`, "POST"), ctx(r.params)));
-        expect([out.status, out.body.reason], `${r.path} ${value.slice(0, 9)}`).toEqual([403, "channel:approval_needs_session"]);
+        const out = await asBearer(value, () => mod[r.method](withBearer(value, `http://test.local${r.path}`, r.method), ctx(r.params)));
+        expect([out.status, out.body.reason], `${r.method} ${r.path} ${value.slice(0, 9)}`).toEqual([403, "channel:approval_needs_session"]);
       }
     }
+  });
+  it("a paired credential still reads the project list and a project's evidence reviewer: only the write of these paths is marked (AC-CH-01; DEC-445)", async () => {
+    const { credential } = await pair(U.demo, "reader");
+    const list = await asBearer(credential, () => listProjects(withBearer(credential, "http://test.local/api/v1/projects")));
+    expect(list.status).toBe(200);
+    const reviewer = await asBearer(credential, () =>
+      readReviewer(withBearer(credential, `http://test.local/api/v1/projects/${state.project}/evidence-reviewer`), ctx({ projectId: state.project })));
+    expect(reviewer.status).toBe(200);
+    // the write of the same paths, with the same credential, is refused before anything runs
+    const write = await asBearer(credential, () => createProject(withBearer(credential, "http://test.local/api/v1/projects", "POST")));
+    expect([write.status, write.body.reason]).toEqual([403, "channel:approval_needs_session"]);
   });
   it("every approval function refuses each channel but session in the function too: approval_needs_session, or god:session_only for S's four", async () => {
     const fns = await q<{ sig: string; fn: string; types: string[] }>(`
@@ -207,8 +222,10 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
       for (const channel of ["paired", "agent", "browser", null]) {
         await expect(q(`select ${f.fn}(${args})`, [channel]), `${f.sig} ${channel}`).rejects.toThrow(`ERR_FORBIDDEN: [${code}]`);
       }
-      // the channel session passes the check: what fails next is another refusal of the null inputs
-      await expect(q(`select ${f.fn}(${args})`, ["session"]).catch((e: Error) => e.message), f.sig).resolves.not.toMatch(/approval_needs_session|session_only/);
+      // the channel session passes the check: what answers next is another refusal of the null inputs, raised or returned
+      // (end_admission returns {status: refused, reason: core:not_owner})
+      const out = await q(`select ${f.fn}(${args}) as r`, ["session"]).then((r) => JSON.stringify(r), (e: Error) => e.message);
+      expect(out, f.sig).not.toMatch(/approval_needs_session|session_only/);
     }
   });
 });

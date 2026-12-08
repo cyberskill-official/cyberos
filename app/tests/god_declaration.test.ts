@@ -18,7 +18,7 @@ import {
   GOD_KINDS_NEVER_NAMED, SERVICE_CREDENTIAL_STATES,
 } from "@/domain/god";
 import { KEY_FUNCTIONS_WITHOUT_ACTOR } from "@/domain/keys";
-import { CHANNEL_RULE_CODES } from "@/domain/channels";
+import { APPROVAL_FUNCTIONS, CHANNEL_RULE_CODES, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 import { readdirSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { MODULES } from "@/domain/modules";
@@ -381,6 +381,30 @@ describe("every function a route calls is declared, as an operation or outside (
     expect(identityClaim).toMatch(/use_god_act\(/);
     for (const [fn, b] of [["connector_claim", identityClaim], ["use_god_read_act", functionSource("use_god_read_act")]]) expect(b.replace(/--.*$/gm, ""), fn).not.toMatch(/god_set_aside/);
   });
+  it("the channel guard of an act's operation is listed by its code and by channels.ts's lists; hand_over_org_admin's by function (revision v0.27.1)", async () => {
+    // ADR-017 point 4: the guard does not call god_set_aside. god_run_operation sets it aside by the channel it gives: session only
+    // when the act names channel:approval_needs_session. The functions of SESSION_ONLY_GOD_FUNCTIONS get agent and refuse
+    // god:session_only, which is on the never list.
+    const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
+    const guarded = APPROVAL_FUNCTIONS.filter((f) => ops.has(f));
+    expect(guarded.length).toBeGreaterThan(0);
+    for (const fn of [...guarded, "hand_over_org_admin"]) {
+      const code = (SESSION_ONLY_GOD_FUNCTIONS as readonly string[]).includes(fn) ? "god:session_only" : "channel:approval_needs_session";
+      // each form of the function, up to its own end (functionSource reads up to a line that starts with the end mark)
+      const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?\\$function\\$;`, "gm"))].map((m) => m[0]);
+      expect(forms.length, fn).toBeGreaterThan(0);
+      for (const b of forms) {
+        const guard = /\$function\$\s*(?:declare[\s\S]*?)?begin\s+(if p_channel is distinct from 'session' then[\s\S]*?end if;)/i.exec(b)?.[1];
+        expect(guard, fn).toBeDefined();
+        expect(guard, fn).toContain(`[${code}]`);
+        expect(guard, fn).not.toMatch(/god_set_aside/);
+      }
+    }
+    // hand_over_org_admin: no GOD act runs it, so nothing sets its refusal aside (REQ-GOD-05, DEC-393)
+    expect(ops.has("hand_over_org_admin")).toBe(false);
+    expect(GOD_OUTSIDE_OPERATIONS.owner).toContain("hand_over_org_admin");
+    expect(GOD_NEVER_SET_ASIDE).toContain("god:session_only");
+  });
   it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
     const use = pair.indexOf("use_god_act("), lock = pair.search(/\bfor update\b/);
@@ -449,10 +473,10 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
     const raised = new Set<string>();
     const problems: string[] = [];
     // The one settable code of the act path (REQ-CH-06, ADR-017 point 4; T-CH01-01) is channel:approval_needs_session. Only
-    // these four raise it. approve_god_act, create_direction_token and revoke_direction_token raise it for a channel that is not
-    // session. god_run_operation raises it for an act that runs an approval function and does not name the code (review M1).
-    // A used GOD act sets it aside; how is open (ch01-session-setaside-mechanism).
-    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "god_run_operation", "revoke_direction_token"];
+    // these three raise it, for a channel that is not session. god_run_operation raises no channel code: it gives the operation
+    // its channel, and the function refuses (revision v0.27.1). A used GOD act sets it aside; how is open
+    // (ch01-session-setaside-mechanism).
+    const SESSION_CODE_RAISERS = ["approve_god_act", "create_direction_token", "revoke_direction_token"];
     const sessionRaisers = new Set<string>();
     for (const fn of GOD_ACT_PATH_FUNCTIONS) for (const b of bodies(fn)) for (const r of raiseTexts(b)) {
       if (fn === "god_run_operation" && PASSED_ON.includes(r)) continue;
@@ -671,6 +695,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "propose_god_act#13": "god_acts",
       "propose_god_act#14": "god_acts",
       "propose_god_act#15": "god_acts",
+      "propose_god_act#16": "god_acts",   // the channel of the operation (revision v0.27.1)
+      "propose_god_act#17": "god_acts",
       "approve_god_act#1": "god_acts",
       "cancel_god_act#1": "god_acts",                     // revision v0.26.7: the act does not exist, split from who may cancel it
       "god_act_view#1": "god_acts",                       // and from who may see it

@@ -76,7 +76,7 @@ describe("the declaration's tools (REQ-CH-05, REQ-CH-06)", () => {
   });
   it("no tool names an approval route, and no tool's route reads through sessionClient()", () => {
     for (const t of declared) {
-      expect(isApprovalRoute(t.route), t.name).toBe(false);
+      expect(isApprovalRoute(t.method, t.route), `${t.method} ${t.route}`).toBe(false);   // the route and the method (revision v0.27.1)
       expect(readFileSync(routeFile(t.route), "utf8"), t.name).not.toMatch(/\bsessionClient\b/);
     }
   });
