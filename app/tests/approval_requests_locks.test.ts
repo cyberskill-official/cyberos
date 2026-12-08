@@ -69,23 +69,27 @@ describe.skipIf(!REMOTE)("a raise held open and the approval of its GOD act (sta
     const h = randomUUID();
     await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [h, `holder-${h}@example.test`]);
     await db.query(`select grant_god($1, $2, $3) as r`, [h, U.stephen, randomUUID()]);
-    const d = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [h])).rows[0].s;
-    const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
-      `select propose_god_act('set_notice_setting', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $2, $5) as r`,
-      [JSON.stringify(["C-26"]), h, d, JSON.stringify({ p_on: false }), randomUUID()])).rows[0].r;
-    await withSessions(db, 2, async ([a, b]) => {
-      await a.query("begin");
-      const raised = await a.query<{ r: { request: { id: string; state: string } } }>(
-        `select raise_request('god_act', null, $1::jsonb, 'r', 'g', 'd', $2, $3) as r`,
-        [JSON.stringify({ act: act.act_id }), U.stephen, randomUUID()]);
-      const id = raised.rows[0].r.request.id;
-      const approval = b.query(`select approve_god_act($1, $2, $3, $4) as r`, [act.act_id, act.statement_sha256, h, randomUUID()]);
-      await blockedOn(b, a, "approve_god_act waits for the raise's share lock");
-      await a.query("commit");
-      await approval;
-      const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
-      expect(s).toBe("granted");
-    }).finally(() => db.query(`select revoke_god($1, $2, $3)`, [h, U.stephen, randomUUID()]));   // the holder holds GOD no more
+    try {   // each step after the grant: the holder holds GOD no more at the end, also when a step fails
+      const d = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [h])).rows[0].s;
+      const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
+        `select propose_god_act('set_notice_setting', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $2, $5) as r`,
+        [JSON.stringify(["C-26"]), h, d, JSON.stringify({ p_on: false }), randomUUID()])).rows[0].r;
+      await withSessions(db, 2, async ([a, b]) => {
+        await a.query("begin");
+        const raised = await a.query<{ r: { request: { id: string; state: string } } }>(
+          `select raise_request('god_act', null, $1::jsonb, 'r', 'g', 'd', $2, $3) as r`,
+          [JSON.stringify({ act: act.act_id }), U.stephen, randomUUID()]);
+        const id = raised.rows[0].r.request.id;
+        const approval = b.query(`select approve_god_act($1, $2, $3, $4) as r`, [act.act_id, act.statement_sha256, h, randomUUID()]);
+        await blockedOn(b, a, "approve_god_act waits for the raise's share lock");
+        await a.query("commit");
+        await approval;
+        const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
+        expect(s).toBe("granted");
+      });
+    } finally {
+      await db.query(`select revoke_god($1, $2, $3)`, [h, U.stephen, randomUUID()]);
+    }
   });
   it("an end of the raiser's admission waits for a raise held open; after the raise commits, the end marks the request stale (review round 3, L-3)", async () => {
     const x = randomUUID();

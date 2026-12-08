@@ -414,7 +414,7 @@ describe("every function a route calls is declared, as an operation or outside (
     const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
     const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
     const guards: Record<string, string[]> = {
-      raise_request: ["agent:request_own_grant", "core:not_admitted"],
+      raise_request: ["C-06-membership", "agent:request_own_grant", "core:not_admitted"],
       withdraw_request: [],
       grant_request: ["channel:approval_needs_session"],
       decline_request: ["channel:approval_needs_session"],
@@ -424,7 +424,7 @@ describe("every function a route calls is declared, as an operation or outside (
       const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
       expect(forms.length, fn).toBe(1);
       expect(forms[0], fn).not.toMatch(/god_set_aside/);
-      const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([a-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
+      const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
       expect([fn, raised]).toEqual([fn, codes]);
       for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
       expect(ops.has(fn), fn).toBe(false);
