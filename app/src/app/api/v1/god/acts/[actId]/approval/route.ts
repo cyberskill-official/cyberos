@@ -5,6 +5,8 @@
 // statement lists changed after it was stated, the act then stale; 409 `act_not_proposed` for an act no longer proposed; 404 for anyone not concerned.
 // 403 `direction_missing` when an agent's act carries a direction token that is not valid now (revision v0.26.8): the act stays
 // proposed, and the organization owner may cancel it. A refusal that the operation raises changes nothing: the act stays proposed.
+// 412 `subject_stale` for an act of end_admission when a membership of the person started while the act ran (revision v0.27.1):
+// nothing changes, the act stays proposed, and the approver approves it again.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

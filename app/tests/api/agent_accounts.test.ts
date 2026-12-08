@@ -2,8 +2,9 @@
 // point 1): S adds an agent account to a project through the members route. The agent account then works there by its credential,
 // `Authorization: Bearer cyos_svc_...`, and every act it makes is recorded under it. It is refused on another project. With its
 // credential, the routes of correct_god_entry, set_answerable_person and revoke_direction_token refuse it and change nothing (AC-96,
-// AC-97, AC-99, the agent account's part). Their refusal by the declared code of a bearer on a session-only act is T-CH01-01's
-// `p_channel`; until it merges, the actor rules these functions already have refuse it, and this file checks only that it is refused.
+// AC-97, AC-99, the agent account's part). The request reader of T-CH01-01 refuses the bearer on these approval routes by the
+// declared code, 403 `channel:approval_needs_session`. The functions refuse the channel agent too: approval_needs_session, or
+// god:session_only for S's acts.
 // Security-sensitive (key handling, sign-in and access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
@@ -38,7 +39,7 @@ let other: string;
 beforeAll(async () => {
   await boot();
   const credential = newCredential();
-  const r = await rpc("register_service_identity", ["Synthetic agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, randomUUID()]);
+  const r = await rpc("register_service_identity", ["Synthetic agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, randomUUID(), "session"]);
   agent = { id: r.identity_id, credential };
   other = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Other', $1) returning id`, [U.stephen]))[0].id;
 });
@@ -77,7 +78,7 @@ describe("the session-only acts of S refuse the agent account's credential (AC-9
   it("set_answerable_person: refused, the answerable person unchanged (AC-97)", async () => {
     const url = `/api/v1/admin/identities/${agent.id}/answerable`;
     const r = await asAgent(() => res(setAnswerable(post(url, { personId: U.demo, requestId: randomUUID() }, bearer(agent.credential)), ctx({ identityId: agent.id }))));
-    expect(r.status).toBe(403);
+    expect([r.status, r.body.reason]).toEqual([403, "channel:approval_needs_session"]);
     expect((await q<{ a: string }>(`select answerable_user_id as a from service_identities where user_id = $1`, [agent.id]))[0].a).toBe(U.stephen);
   });
   it("revoke_direction_token: refused, the token not revoked (AC-99)", async () => {
@@ -85,13 +86,23 @@ describe("the session-only acts of S refuse the agent account's credential (AC-9
     const token = await rpc("create_direction_token", [agent.id, "session-agt", new Date(Date.now() + 60_000).toISOString(), sha(t), U.stephen, randomUUID()]);
     const url = `/api/v1/god/direction-tokens/${token.token_id}/revocation`;
     const r = await asAgent(() => res(revokeToken(post(url, { requestId: randomUUID() }, bearer(agent.credential)), ctx({ tokenId: token.token_id }))));
-    expect(r.status).toBe(404);
+    expect([r.status, r.body.reason]).toEqual([403, "channel:approval_needs_session"]);
     expect((await q<{ revoked_at: string | null }>(`select revoked_at from god_direction_tokens where id = $1`, [token.token_id]))[0].revoked_at).toBeNull();
   });
   it("correct_god_entry: refused, no entry appended (AC-96)", async () => {
     const before = (await q<{ n: number }>(`select count(*)::int as n from god_record`))[0].n;
     const r = await asAgent(() => res(correct(post("/api/v1/god/record/corrections", { seq: 1, reason: "agent correction", requestId: randomUUID() }, bearer(agent.credential)))));
-    expect(r.status).toBe(403);
+    expect([r.status, r.body.reason]).toEqual([403, "channel:approval_needs_session"]);
     expect((await q<{ n: number }>(`select count(*)::int as n from god_record`))[0].n).toBe(before);
+  });
+  it("the functions refuse the channel agent by the declared code, also without the route", async () => {
+    const tok = await rpc("create_direction_token", [agent.id, "session-agt2", new Date(Date.now() + 60_000).toISOString(), sha(`cyos_dir_${randomUUID()}`), U.stephen, randomUUID()]);
+    const refused = async (sql: string, args: unknown[]) => {
+      try { await q(sql, args); return "no refusal"; } catch (e) { return /\[([a-z_]+:[a-z_]+)\]/.exec((e as Error).message)?.[1]; }
+    };
+    expect(await refused(`select revoke_direction_token($1, $2, $3, 'agent')`, [tok.token_id, agent.id, randomUUID()])).toBe("channel:approval_needs_session");
+    expect(await refused(`select set_answerable_person($1, $2, $3, $4, 'agent')`, [agent.id, U.demo, agent.id, randomUUID()])).toBe("god:session_only");
+    expect(await refused(`select register_service_identity('Second agent', $1, false, 'agent', $2, $3, $1, $4, 'agent')`,
+      [U.stephen, later(), sha("second-agent"), randomUUID()])).toBe("channel:approval_needs_session");
   });
 });

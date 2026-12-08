@@ -243,7 +243,7 @@ describe("(b) the core's write transitions, with the arguments their routes pass
   });
   it("the declared core writers are run while off: end_admission and hand_over_org_admin in tests/db/module_record_guard.test.ts, the retirement's trigger in tests/agent_membership.test.ts", () => {
     expect([...DECLARED_WRITERS].sort()).toEqual(["end_admission", "hand_over_org_admin", "service_identity_retired_memberships"]);
-    // the retirement's trigger (0163) is run while off in tests/agent_membership.test.ts
+    // the retirement's trigger (0164) is run while off in tests/agent_membership.test.ts
     expect(readFileSync(join(__dirname, "../agent_membership.test.ts"), "utf8")).toMatch(/set_module_state\('sdd', 'off'[\s\S]*retire_service_identity/);
     expect(readFileSync(join(__dirname, "module_record_guard.test.ts"), "utf8")).toMatch(/end_admission\(\$1, 'left the organization'[\s\S]*hand_over_org_admin\(\$1, \$2, \$3\)/);
   });

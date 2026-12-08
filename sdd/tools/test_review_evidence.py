@@ -18,6 +18,14 @@ def with_approvers(toml_text, value):   # the fixtures set the list whatever the
     if len(lines) != 1:   # agent review 6199187322 AR-03: refuse a missing or duplicated line, and not by assert (-O)
         raise ValueError(f"sdd.toml has {len(lines)} approvers lines, expected 1")
     return re.sub(r"^approvers = .*$", f"approvers = {value}", toml_text, flags=re.M)
+def with_exempt(toml_text, value):
+    """The fixtures set the exempt list whatever the repository's own value is (T-MERGE01-07). They also remove
+    [roles] agent_account, because the exempt list must hold a set agent account (sdd_config.check_values)."""
+    lines = re.findall(r"^approval_optional_authors = .*$", toml_text, flags=re.M)
+    if len(lines) != 1:
+        raise ValueError(f"sdd.toml has {len(lines)} approval_optional_authors lines, expected 1")
+    toml_text = re.sub(r"^agent_account = .*\n", "", toml_text, flags=re.M)
+    return re.sub(r"^approval_optional_authors = .*$", f"approval_optional_authors = {value}", toml_text, flags=re.M)
 REPO_TOML = Path(__file__).resolve().parents[1] / "sdd.toml"
 
 H, OLD = "a" * 40, "b" * 40
@@ -78,8 +86,8 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
         passed, lines = decide([rv("demo", "APPROVED", GOOD)], "zintaen", H, ["zintaen"])
         self.assertTrue(passed); self.assertTrue(any(l.startswith("ok: demo") for l in lines))
 
-    def test_repository_configuration_lists_stephen(self):
-        self.assertEqual(optional_authors(), ["zintaen"])
+    def test_repository_configuration_lists_stephen(self):   # and the agent account (T-MERGE01-07)
+        self.assertEqual(optional_authors(), ["zintaen", "cyberskill-agent"])
 
     def test_configuration_fails_closed(self):   # RV6-F3
         import tempfile
@@ -93,7 +101,7 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
             p.write_bytes(b"[review]\napproval_optional_authors = [\"zintaen\"] # \xff\n")
             with self.assertRaisesRegex(review_evidence.ConfigUnreadable, "utf-8"):   # not UTF-8
                 optional_authors(p)
-            full = REPO_TOML.read_text(encoding="utf-8")
+            full = with_exempt(REPO_TOML.read_text(encoding="utf-8"), '["zintaen"]')
             # a problem in [review] fails the check too (round 3, coordinator ruling): no list is dropped
             for name, text, problem in (
                     ("wrong type", "[review]\napproval_optional_authors = \"zintaen\"\n", "must be a list of strings"),
@@ -112,7 +120,7 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
 
     def test_a_problem_outside_review_keeps_the_approvers(self):   # REC-AUDIT-004 F-137: fail closed, never wider
         import tempfile
-        full = with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]')
+        full = with_exempt(with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]'), '["zintaen"]')
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sdd.toml"
             for edit in (('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'),   # a bad value elsewhere
@@ -156,7 +164,7 @@ class ReviewConfigFromHead(unittest.TestCase):
         import tempfile, shutil
         self.root = Path(tempfile.mkdtemp(prefix="sdd-review-config-"))
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.full = with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]')
+        self.full = with_exempt(with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]'), '["zintaen"]')
         self.git("init", "-q", "-b", "main")
         (self.root / "sdd").mkdir()
         (self.root / "sdd/sdd.toml").write_text(self.full, encoding="utf-8")
@@ -278,7 +286,8 @@ class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an
         passed, _ = decide([], "zintaen", H, ["zintaen"], self.LIST, commits=OWN); self.assertTrue(passed)
 
     def test_repository_list_is_set_after_the_v08_gate(self):   # DEC-099, DEC-149: REV-SDD-008 section 2 step 2
-        self.assertEqual(review_config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))
+        # T-MERGE01-07: cyberskill-agent is exempt and is the agent account; cyberskill-demo is no approver (DEC-362)
+        self.assertEqual(review_config(), (["zintaen", "cyberskill-agent"], ["zintaen"]))
 
 
 class Bots(unittest.TestCase):   # H-1, review 6086357463
@@ -362,7 +371,8 @@ class KitOff(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / "p"
         (self.root / "sdd").mkdir(parents=True)
-        self.base_toml = REPO_TOML.read_text(encoding="utf-8") + '\n[kit]\npackage = ""\n'   # no pin, as in the kit's repository
+        base = with_exempt(with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]'), '["zintaen"]')
+        self.base_toml = base + '\n[kit]\npackage = ""\n'   # no pin, as in the kit's repository
         self.git("init", "-q", "-b", "main")
         self.write("sdd/sdd.toml", self.base_toml)
         self.write("sdd/kit.py", "# installer\n")

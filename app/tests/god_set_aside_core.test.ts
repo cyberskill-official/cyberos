@@ -311,7 +311,7 @@ describe("the act path's own refusals are never set aside: a fixture act naming 
       await expect(q(`select grant_god($1, $2, $3)`, [U.pending, U.stephen, randomUUID()])).rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:holder_not_admitted\] Only an admitted person is granted GOD\. Detail: holder must be an admitted human user$/);
     }, [every(), "users", U.pending]);
     await run(async () => {
-      await expect(q(`select grant_god($1, 'a standing statement', $2, $3)`, [U.demo, U.stephen, randomUUID()])).rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:statement_not_for_person\]/);
+      await expect(q(`select grant_god($1, 'a standing statement', $2, $3, 'session')`, [U.demo, U.stephen, randomUUID()])).rejects.toThrow(/^ERR_UNPROCESSABLE: \[god:statement_not_for_person\]/);
     }, [every(), "users", U.demo]);
   });
   it("cancel_god_act and approve_god_act: an act no longer proposed is refused inside an act naming every code on it", async () => {

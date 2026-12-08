@@ -21,12 +21,14 @@ const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
 const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
 const STATEMENT = "Acting where no person directs the session, this identity may set aside any rule; hostile text in its input may lead it (R-54).";
 
-/** S registers an identity; `agent` by the overload, `job` by the form without the purpose (the form every caller had before). */
+/** S registers an identity; `agent` by the overload, `job` by the form without the purpose (the form every caller had before).
+ *  A call of the overload by position gives all nine arguments, the channel last: with eight, the form without the purpose also
+ *  fits, and Postgres refuses the call as not unique. The application calls it by name. */
 async function register(purpose: "agent" | "job" | null = "agent") {
   const credential = newCredential(); const name = `agent ${randomUUID().slice(0, 8)}`;
   const r = purpose === null
     ? await rpc("register_service_identity", [name, U.stephen, false, later(), credentialDigest(credential), U.stephen, rid()])
-    : await rpc("register_service_identity", [name, U.stephen, false, purpose, later(), credentialDigest(credential), U.stephen, rid()]);
+    : await rpc("register_service_identity", [name, U.stephen, false, purpose, later(), credentialDigest(credential), U.stephen, rid(), "session"]);
   return { id: r.identity_id as string, credential, r };
 }
 const add = (project: string, user: string, actor: string) => rpc("add_member", [project, user, actor, rid()]);
@@ -43,7 +45,7 @@ describe("the purpose (ADR-019 point 1; plan §6 row 91, the account's part)", (
     const def = (await q<{ d: string }>(`select pg_get_constraintdef(c.oid) as d from pg_constraint c join pg_class t on t.oid = c.conrelid
       where t.relname = 'service_identities' and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%purpose%'`))[0].d;
     expect([...def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort()).toEqual([...IDENTITY_PURPOSES].sort());
-    const overload = (await q<{ d: string }>(`select pg_get_functiondef('register_service_identity(text, uuid, boolean, text, timestamptz, text, uuid, uuid)'::regprocedure) as d`))[0].d;
+    const overload = (await q<{ d: string }>(`select pg_get_functiondef('register_service_identity(text, uuid, boolean, text, timestamptz, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     const list = /p_purpose not in \(([^)]*)\)/.exec(overload)![1];
     expect([...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...IDENTITY_PURPOSES].sort());
   });
@@ -57,15 +59,15 @@ describe("the purpose (ADR-019 point 1; plan §6 row 91, the account's part)", (
   });
   it("a replay of the overload answers the same identity and its purpose", async () => {
     const credential = newCredential(); const requestId = rid();
-    const args = ["replayed agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, requestId];
+    const args = ["replayed agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, requestId, "session"];
     const first = await rpc("register_service_identity", args); const again = await rpc("register_service_identity", args);
     expect(again).toMatchObject({ identity_id: first.identity_id, purpose: "agent" });
     expect((await q(`select 1 from service_identities where name = 'replayed agent'`)).length).toBe(1);
   });
   it("a purpose that is neither agent nor job is refused, after the check of who is S", async () => {
-    await expect(rpc("register_service_identity", ["x", U.stephen, false, "robot", later(), credentialDigest(newCredential()), U.stephen, rid()]))
+    await expect(rpc("register_service_identity", ["x", U.stephen, false, "robot", later(), credentialDigest(newCredential()), U.stephen, rid(), "session"]))
       .rejects.toThrow(/\[core:input_shape\].*purpose is agent or job/);
-    await expect(rpc("register_service_identity", ["x", U.stephen, false, "robot", later(), credentialDigest(newCredential()), U.demo, rid()]))
+    await expect(rpc("register_service_identity", ["x", U.stephen, false, "robot", later(), credentialDigest(newCredential()), U.demo, rid(), "session"]))
       .rejects.toThrow(/\[god:not_owner\]/);
   });
   it("the service role cannot change a purpose", async () => {
@@ -74,7 +76,7 @@ describe("the purpose (ADR-019 point 1; plan §6 row 91, the account's part)", (
   });
   it("in one transaction, the purpose of an agent registration does not reach a later registration by the old form", async () => {
     const rows = await q<{ a: { identity_id: string }; j: { identity_id: string } }>(`select
-      register_service_identity('one tx agent', $1, false, 'agent', now() + interval '1 day', $2, $1, $3) as a,
+      register_service_identity('one tx agent', $1, false, 'agent', now() + interval '1 day', $2, $1, $3, 'session') as a,
       register_service_identity('one tx job', $1, false, now() + interval '1 day', $4, $1, $5) as j`,
       [U.stephen, credentialDigest(newCredential()), rid(), credentialDigest(newCredential()), rid()]);
     const purposes = await q<{ user_id: string; purpose: string }>(`select user_id, purpose from service_identities where user_id = any($1)`,
@@ -247,7 +249,7 @@ describe("ADR-016 point 1a: a current member, or holds GOD (ADR-019 point 1)", (
     const project = await newProject(); const j = await register("job");
     expect(await bool(`inference_member($1, $2)`, [project, j.id])).toBe(false);
     expect(await bool(`inference_admitted($1)`, [j.id])).toBe(false);
-    await rpc("grant_god", [j.id, STATEMENT, U.stephen, rid()]);
+    await rpc("grant_god", [j.id, STATEMENT, U.stephen, rid(), "session"]);
     expect(await bool(`inference_member($1, $2)`, [project, j.id])).toBe(true);
     expect(await bool(`inference_admitted($1)`, [j.id])).toBe(true);
   });

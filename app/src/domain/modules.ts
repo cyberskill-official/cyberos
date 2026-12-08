@@ -15,6 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { TERMS, type Term } from "@/ui/terms";
+import { PROGRESS_STATUSES } from "@/domain/packages";
 
 /** A module's state (REQ-MOD-03). No stored switch means the default, which only the database's `module_state` knows (ADR-014 point 2). */
 export const MODULE_STATES = ["on", "off"] as const;
@@ -77,6 +78,31 @@ export type EventKind = { kind: string; source: EventSource };
  *  `cyberos.core_write = <name>` and is accepted by that name. An `owner session` (the operator's restore and the upgrade's
  *  migration apply, each the installer script at `path`) is accepted when the session's role (the `role` setting, else the login
  *  role) is a member of the role that owns the guarded table, never by a name alone; no request can take that role. */
+/** Who may see a tool (REQ-CH-05): `admitted` any admitted person, `owner` the organization owner (S) only. The route the tool
+ *  calls checks again, as for the browser (REQ-CH-02): a tool listed is never a right of its own. */
+export const TOOL_RIGHTS = ["admitted", "owner"] as const;
+export type ToolRights = (typeof TOOL_RIGHTS)[number];
+/** A tool of a module or of the core (REQ-CH-05; T-CH01-03): its name, unique in the installation; `read` or `write`; the method
+ *  and the route it calls, one of the declaring entry's operations, never an approval route (REQ-CH-06); one sentence for the
+ *  caller; and who sees it. A read tool calls GET, a write tool another method. tests/api/tools.test.ts checks each against the
+ *  route files. */
+export type ToolEntry = { name: string; kind: "read" | "write"; method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; route: string;
+  summary: string; rights: ToolRights; inputSchema: ToolInputSchema };
+/** A tool's input as JSON Schema (ADR-017 point 3; review M3). It holds each parameter of the route's path, which the caller puts
+ *  in the path, and each field of the body. The route checks the input again. */
+export type ToolInputField = { type: "string"; description: string; format?: "uuid"; pattern?: string; enum?: readonly string[];
+  minLength?: number; maxLength?: number };
+export type ToolInputSchema = { type: "object"; properties: Readonly<Record<string, ToolInputField>>; required: readonly string[];
+  additionalProperties: false };
+const uuidIn = (description: string): ToolInputField => ({ type: "string", format: "uuid", description });
+const shaIn = (description: string): ToolInputField => ({ type: "string", pattern: "^[0-9a-f]{64}$", description });
+const textIn = (description: string, extra: Partial<ToolInputField> = {}): ToolInputField => ({ type: "string", description, ...extra });
+const REQUEST_ID = uuidIn("A new random id for this request. Send it again only to repeat the same request.");
+/** Text that the route requires to be not empty, up to 4000 characters (deliveries.ts `text`; review L-e). */
+const longTextIn = (description: string): ToolInputField => ({ type: "string", description, minLength: 1, maxLength: 4000 });
+const input = (properties: Record<string, ToolInputField>, required: readonly string[] = Object.keys(properties)): ToolInputSchema =>
+  ({ type: "object", properties, required, additionalProperties: false });
+
 export type CoreWriter = { name: string; does: string; by: "function" } | { name: string; does: string; by: "owner session"; path: string };
 
 export type ModuleEntry = {
@@ -92,6 +118,16 @@ export type ModuleEntry = {
    *  screen's Projects tab is SDD's); while the module is off they are not offered (ADR-014 point 3). */
   tabs?: readonly string[];
   operations: readonly string[];
+  /** The operations that are approvals (REQ-CH-06; ADR-017 point 4; T-CH01-01): a gate verdict, an acceptance, the approval of a
+   *  GOD act, a direction token, a pairing's approval, S's acts that make or widen authority and the ten session-only acts of
+   *  revision v0.27.1. Each is `<METHOD> <pattern>`: the writing method and a pattern of this entry's operations. A path that
+   *  also has a read (`GET /api/v1/projects`, the read of the evidence reviewer) stays open to a credential for that read
+   *  (AC-CH-01). The request reader refuses any bearer on a marked method and path `[channel:approval_needs_session]`, and
+   *  the function behind each refuses again every channel but a browser session. tests/channels_declaration.test.ts fails
+   *  on a route that calls an approval function and is not marked here. */
+  approvals?: readonly `${"POST" | "PUT" | "PATCH" | "DELETE"} /${string}`[];
+  /** The tools this entry offers to the CLI and to MCP (REQ-CH-05; T-CH01-03). None while the module is off. */
+  tools?: readonly ToolEntry[];
   jobs: readonly string[];
   recordKinds: readonly string[];
   eventKinds: readonly EventKind[];
@@ -125,6 +161,31 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/modules/*",          // the module switch (the Modules tab)
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
+    "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
+  ],
+  approvals: [
+    "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
+    "POST /api/v1/admin/identities",                                        // register_service_identity
+    "POST /api/v1/admin/identities/[identityId]/credentials",               // rotate_service_credential
+    "POST /api/v1/admin/identities/[identityId]/retirement",                // retire_service_identity
+    "POST /api/v1/admin/identities/[identityId]/answerable",                // set_answerable_person
+    "POST /api/v1/god/acts/[actId]/approval",                               // approve_god_act
+    "POST /api/v1/god/direction-tokens", "POST /api/v1/god/direction-tokens/[tokenId]/revocation",   // create_ and revoke_direction_token
+    "POST /api/v1/god/record/corrections",                                  // correct_god_entry
+    // the session-only acts of revision v0.27.1 (DEC-448, DEC-449)
+    "POST /api/v1/admin/owner/handover",                                    // hand_over_org_admin
+    "POST /api/v1/admin/owner/recovery/cancel",                             // cancel_owner_recovery
+    "POST /api/v1/admin/users",                                             // admit_user
+    "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
+    "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
+  ],
+  tools: [
+    { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
+      summary: "Shows a GOD act and its statement to a party of the act.",
+      inputSchema: input({ actId: uuidIn("The GOD act.") }) },
+    { name: "god_act_cancel", kind: "write", method: "POST", route: "/api/v1/god/acts/[actId]/cancellation", rights: "admitted",
+      summary: "Cancels a GOD act that is not applied, for its holder, its approver or the organization owner.",
+      inputSchema: input({ actId: uuidIn("The GOD act."), requestId: REQUEST_ID }) },
   ],
   // the backup (D-025), the health check and the nightly GOD record check (REQ-GOD-07; T-GOD02-06)
   jobs: ["/api/v1/cron/export", "/api/v1/cron/mirror", "/api/v1/ops/health-check", "/api/v1/ops/god-check"],
@@ -142,6 +203,7 @@ const CORE: ModuleEntry = {
     "service_identities", "service_credentials",   // service identities and their credentials (migration 0147; ADR-016 point 1)
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
+    "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
@@ -154,7 +216,7 @@ const CORE: ModuleEntry = {
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
-    // the trigger of 0163 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
+    // the trigger of 0164 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
     { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
     // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
@@ -176,6 +238,44 @@ const SDD: ModuleEntry = {
     "/api/v1/keys", "/api/v1/me/*", "/api/v1/objects/*", "/api/v1/packages/*", "/api/v1/projections/*", "/api/v1/projects/*",
     "/api/v1/proposals/*", "/api/v1/questions/*", "/api/v1/reviews/*", "/api/v1/revisions/*", "/api/v1/run-manifests/*",
     "/api/v1/submissions/*",
+  ],
+  approvals: [
+    "POST /api/v1/revisions/[revisionId]/approve", "POST /api/v1/submissions/[submissionId]/accept",   // gate1_approve, gate2_accept
+    // the session-only acts of revision v0.27.1 (DEC-448, DEC-449); the two shared paths keep their GET open (AC-CH-01)
+    "POST /api/v1/devices/pairing-codes",                                   // create_pairing_code
+    "POST /api/v1/projects",                                                // create_project; GET is projects_list
+    "POST /api/v1/projects/[projectId]/approver",                           // appoint_approver
+    "POST /api/v1/projects/[projectId]/evidence-reviewer",                  // designate_evidence_reviewer; GET reads the reviewer
+    "PUT /api/v1/admin/separation",                                         // set_full_separation
+  ],
+  tools: [
+    { name: "my_turn", kind: "read", method: "GET", route: "/api/v1/me/turn", rights: "admitted",
+      summary: "Counts the items that wait for you in My work.",
+      inputSchema: input({}) },
+    { name: "projects_list", kind: "read", method: "GET", route: "/api/v1/projects", rights: "admitted",
+      summary: "Lists the projects you are a member of.",
+      inputSchema: input({}) },
+    { name: "delivery_view", kind: "read", method: "GET", route: "/api/v1/deliveries/[deliveryId]", rights: "admitted",
+      summary: "Shows a delivery, its versions and its Gate 2 state, to a member of its project.",
+      inputSchema: input({ deliveryId: uuidIn("The delivery.") }) },
+    { name: "revision_trace", kind: "read", method: "GET", route: "/api/v1/revisions/[revisionId]/trace", rights: "admitted",
+      summary: "Shows the trace of a package revision, to a member of its project.",
+      inputSchema: input({ revisionId: uuidIn("The package revision.") }) },
+    { name: "attestations_list", kind: "read", method: "GET", route: "/api/v1/admin/attestations", rights: "owner",
+      summary: "Lists the device attestations of the organization, for the organization owner.",
+      inputSchema: input({}) },
+    { name: "revision_ready", kind: "write", method: "POST", route: "/api/v1/revisions/[revisionId]/ready", rights: "admitted",
+      summary: "Marks a package revision ready for Gate 1.",
+      inputSchema: input({ revisionId: uuidIn("The package revision."), subjectSha256: shaIn("The SHA-256 of the revision's content, as you read it."), requestId: REQUEST_ID }) },
+    { name: "finding_add", kind: "write", method: "POST", route: "/api/v1/submissions/[submissionId]/findings", rights: "admitted",
+      summary: "Adds a finding to a delivery version.",
+      inputSchema: input({ submissionId: uuidIn("The delivery version."), submissionSha256: shaIn("The SHA-256 of the delivery version, as you read it."), severity: textIn("How the finding blocks Gate 2.", { enum: ["blocking", "non_blocking"] }), criterionId: textIn("The acceptance criterion the finding is about, if any.", { maxLength: 50 }), text: longTextIn("What you found."), requestId: REQUEST_ID }, ["submissionId", "submissionSha256", "severity", "text", "requestId"]) },
+    { name: "finding_resolve", kind: "write", method: "POST", route: "/api/v1/findings/[findingId]/resolutions", rights: "admitted",
+      summary: "Records the resolution of a finding.",
+      inputSchema: input({ findingId: uuidIn("The finding."), status: textIn("The new state of the finding.", { enum: ["resolved", "reopened"] }), rationale: longTextIn("Why."), requestId: REQUEST_ID }) },
+    { name: "progress_report", kind: "write", method: "POST", route: "/api/v1/packages/[packageId]/progress", rights: "admitted",
+      summary: "Adds a progress report to a package.",
+      inputSchema: input({ packageId: uuidIn("The package."), revisionId: uuidIn("The package revision the report is about, if any."), taskRef: textIn("The task the report is about, if any."), status: textIn("The state of the work.", { enum: PROGRESS_STATUSES }), note: textIn("A note, if any."), requestId: REQUEST_ID }, ["packageId", "status", "requestId"]) },
   ],
   jobs: ["/api/v1/cron/inference", "/api/v1/cron/notices", "/api/v1/ops/journal-check"],
   recordKinds: [
@@ -208,7 +308,7 @@ const SDD: ModuleEntry = {
     { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true }, actor: "actor_id", digest: "content_sha256" } },
     { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true }, actor: "created_by" } },
     // ended_by (0145) is set with effective_to by its four writers: remove_member, remove_member_by_owner, end_admission and the
-    // retirement of an identity (0163)
+    // retirement of an identity (0164)
     { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: "ended_by" } },
     // an approver change is a new assignment: appoint_approver, the only writer that ends one, assigns the next in the same
     // transaction, so approver_assigned is the change; T-MOD01-01's approver_ended, whose row names no actor either, is not declared
@@ -244,6 +344,18 @@ export type EntryKind = "screens" | "operations" | "jobs";
 export function entriesOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry[] {
   return modules.filter((m) => kinds.some((k) => m[k].some((p) => pathMatches(p, path))));
 }
+/** A declared approval read as its method and its path pattern. */
+export const approvalMark = (mark: string): { method: string; pattern: string } => {
+  const [method, pattern] = mark.split(" ");
+  return { method, pattern };
+};
+/** Whether a request is an approval (REQ-CH-06; ADR-017 point 4): its method and its path are one of the declared approvals of
+ *  any entry. The method decides on a path that also has a read. */
+export const isApprovalRoute = (method: string, path: string, modules: readonly ModuleEntry[] = MODULES): boolean =>
+  modules.some((m) => (m.approvals ?? []).some((a) => {
+    const mark = approvalMark(a);
+    return mark.method === method.toUpperCase() && pathMatches(mark.pattern, path);
+  }));
 /** The module a path belongs to, or null for a path no entry declares. */
 export function moduleOf(path: string, kinds: readonly EntryKind[], modules: readonly ModuleEntry[] = MODULES): ModuleEntry | null {
   return entriesOf(path, kinds, modules)[0] ?? null;

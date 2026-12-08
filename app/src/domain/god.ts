@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "./modules";
 import { TEAM_CODES, type TeamCode } from "./team";
+import { CHANNEL_CODES, CHANNEL_RULE_CODES } from "./channels";
 
 /** Closed list of overridable PROCESS rules (C-32). Mirrors override_rules() in the database, which is the authority. */
 export const OVERRIDE_RULES = ["C-10", "C-11", "C-12", "C-26", "C-06-membership"] as const;
@@ -201,7 +202,10 @@ export const GOD_CODES = {
   act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
     clears: "The holder proposes the act again." },
   subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
-    clears: "The holder reads the record again and proposes the act with its fingerprint as it is now." },
+    clears: "The holder reads the record again and proposes the act with its fingerprint as it is now.",
+    // revision v0.27.1 (T-CH01-01): an act of end_admission and a membership that starts while it runs (DEC-451)
+    also: [{ sentence: "A membership of the person started while the act ran.",
+      clears: "The approver approves the act again. For an act applied at once, the holder proposes it again." }] },
   holder_not_admitted: { sentence: "Only an admitted person is granted GOD.",
     clears: "The organization owner admits the person first." },
   statement_not_for_person: { sentence: "A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity.",
@@ -233,6 +237,11 @@ export const GOD_CODES = {
     clears: "The token's person or the organization owner, signed in." },
   direction_expiry_too_far: { sentence: "A direction token lasts at most 90 days from when it is made.",
     clears: "The person making the token names an expiry at most 90 days ahead." },
+  // revision v0.27 (T-CH01-01; REQ-CH-06, ADR-017 point 4, revision v0.26.8): grant_god, revoke_god, correct_god_entry and
+  // set_answerable_person refuse every channel but a browser session. These acts are session-only by the specification, and no
+  // GOD act runs them, so the code is never set aside (GOD_NEVER_SET_ASIDE).
+  session_only: { sentence: "This act is done only in the organization owner's signed-in browser session, also not by a GOD act.",
+    clears: "The organization owner, signed in, in the browser." },
 } as const satisfies Record<string, { sentence: string; clears: string; also?: readonly { sentence: string; clears: string }[] }>;
 export type GodCode = keyof typeof GOD_CODES;
 export const isGodCode = (c: unknown): c is GodCode => typeof c === "string" && Object.hasOwn(GOD_CODES, c);
@@ -244,12 +253,19 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
 
 /** The functions of the act path (REQ-GOD-05, REQ-GOD-11, AC-89; revision v0.26.7, DEC-399): they call god_set_aside not at all,
  *  and each refusal they raise themselves carries a god: code of GOD_NEVER_SET_ASIDE, since an act that set one aside would decide
- *  its own proposal, approval or use. A refusal an operation returns through god_run_operation stays the operation's, and
- *  maintenance_guard's stays its own (DEC-386, DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
+ *  its own proposal, approval or use. One code is the exception: `channel:approval_needs_session`. approve_god_act,
+ *  create_direction_token and revoke_direction_token raise it for a channel that is not a browser session (REQ-CH-06, ADR-017
+ *  point 4; T-CH01-01). It is the one settable code of the act path: only a used GOD act sets it aside. How the act is used is
+ *  open (ch01-session-setaside-mechanism), so no act sets it aside yet. god_run_operation raises no channel code: it gives the
+ *  operation its channel, and the operation's function raises its own refusal (ADR-017 point 4; revision v0.27.1). A refusal an
+ *  operation returns through god_run_operation stays the operation's, and maintenance_guard's stays its own (DEC-386,
+ *  DEC-387). tests/god_declaration.test.ts reads their bodies against this list. */
 export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
   "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
   // revision v0.26.8 (T-GOD02-09)
-  "revoke_direction_token", "correct_god_entry"] as const;
+  "revoke_direction_token", "correct_god_entry",
+  // revision v0.27.1 (T-CH01-01): the subject lock of approve_god_act and propose_god_act, once (review of 736ca8df8, L-c)
+  "god_act_subject_lock"] as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
  *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the
@@ -264,10 +280,12 @@ export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved
   "god:identity_retired", "god:direction_not_admitted", "god:not_direction_maker", "god:identity_unattended",
   "god:credential_expired", "god:queue_holder_not_identity",
   // revision v0.26.8 (T-GOD02-09): the refusals of correct_god_entry, set_answerable_person, revoke_direction_token and
-  // create_direction_token. god:session_only is T-CH01-01's to declare (task row part 8). The admission of the answerable person is
+  // create_direction_token. The admission of the answerable person is
   // core:answerable_not_admitted, which an act sets aside (T-GOD02-08, audit M-4; DEC-433)
   "god:not_corrector", "god:not_answerable_changer", "god:not_token_revoker",
-  "god:direction_expiry_too_far"] as const satisfies readonly ReturnType<typeof godCode>[];
+  "god:direction_expiry_too_far",
+  // revision v0.27 (T-CH01-01): S's session-only acts (REQ-CH-06)
+  "god:session_only"] as const satisfies readonly ReturnType<typeof godCode>[];
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
@@ -557,6 +575,8 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(GOD_CORE_CODES) as GodCoreCode[]).map((c) => [`core:${c}`, { sentence: GOD_CORE_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     ...(Object.keys(GOD_ROUTE_CODES) as GodRouteCode[]).map((c) => [c, GOD_ROUTE_CODES[c]] as const),
     ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
+    // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
+    ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
   ]));
   return ruleCodes;
 }
@@ -1011,6 +1031,8 @@ export const GOD_RECORD_KIND_NAMES = {
   sent_notices: "sent notices",
   separation_settings: "separation settings",
   service_credentials: "agent credentials",
+  paired_credentials: "paired credentials",
+  pairing_authorizations: "approved pairings",
   service_identities: "agent identities",
   service_identity_answerable_changes: "changes of an agent's answerable person",
   shell_handovers: "sign-in handovers",
@@ -1040,7 +1062,8 @@ export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_t
  *  the credentials. A change or delete proposed on one is refused `[god:not_owner]` with the cause `holding-record`. Equal to the
  *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
  *  refused with the cause `owner-row` (GOD_NOT_OWNER_CAUSES). */
-export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_credentials"] as const;
+export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_credentials",
+  "paired_credentials", "pairing_authorizations"] as const;   // T-CH01-01: a paired credential changes only by pairing and revocation
 /** The record kinds `god_change` and `god_delete` also never touch (revision v0.26.3, DEC-370): the agents, the installation
  *  settings and the sign-in handovers. Equal to the database's god_change_refused_kinds(). */
 export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers",
@@ -1132,7 +1155,7 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result and record_object_mirror, which take none
  *  either; the key module's two are declared beside it, as KEY_FUNCTIONS_WITHOUT_ACTOR in keys.ts, so that no module but the key
  *  module and the sender names its secret function, REQ-KEY-08), the connector functions (the device-token and the p_actor
- *  overloads alike), the credential lookup, and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
+ *  overloads alike), the credential lookups and the pairing functions (T-CH01-01), and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token", "revoke_direction_token"],
@@ -1142,7 +1165,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
     "cloud_queued_jobs", "coverage_inventory", "current_attestation", "current_question", "delivery_view", "device_token_valid",
     "evidence_reviewer_history", "export_god_record", "export_snapshot", "god_act_view", "god_entries_for_project", "god_record_check",
     "god_record_view", "god_subject_digest", "handoff_files", "handoff_source", "inference_job_view", "is_current_approver",
-    "is_current_evidence_reviewer", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
+    "is_current_evidence_reviewer", "is_admitted", "is_current_god", "is_current_member", "is_org_admin", "maintenance_guard", "maintenance_view",
     "member_keys_offered", "mirror_objects", "mirror_parity_last", "module_state", "module_status", "my_direction_tokens", "my_projects", "my_provider_keys_view",
     "notice_mail_settings", "notice_setting_view", "ops_freshness", "org_admin_view", "owner_recovery_view", "package_deliveries",
     "package_handoffs", "package_view", "profile_catalog_view", "project_adapters", "project_admin_view", "project_drafts",
@@ -1153,7 +1176,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
   signIn: ["first_owner", "recover_owner", "shell_handover_issue", "shell_handover_take"],
   noActor: ["pair_device", "cloud_claim", "cloud_fail", "cloud_result", "record_object_mirror"],
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
-  credential: ["resolve_service_credential"],
+  credential: ["resolve_service_credential", "resolve_paired_credential", "approve_pairing", "redeem_pairing_code", "revoke_paired_credential"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
 } as const satisfies Record<string, readonly string[]>;
 

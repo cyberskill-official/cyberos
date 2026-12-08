@@ -6,7 +6,7 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 - Answer each review question naming the section you checked.
 - Record every finding with an id, severity (blocking or not) and what would resolve it; if a section has none, say "no findings in §…".
 - Check that each acceptance criterion is testable as written (DEC-067).
-- Write the review yourself from your own account (GitHub `cyberskill-demo` or the app); nobody else edits it. Verify the hashes yourself with the command in the request; do not rely on values printed in the request.
+- Write the review yourself from your own account (your GitHub login under `[review] approvers` in `sdd/sdd.toml`, after a change adds your login there, or the app); nobody else edits it. Verify the hashes yourself with the command in the request; do not rely on values printed in the request.
 - Run the hash command in your own clone and paste its terminal output; output someone else supplied is not your verification (RV4, PRG-236). Compare full digests, not prefixes.
 - AI assistance is allowed, but the review must say in your own words that you personally examined the subject and stand behind the conclusion (C-08, C-36). A draft that says attestation is still pending does not count (PRG-240).
 - Never post a template with unfilled slots such as `<paste output>`; the `review-evidence` check refuses an approval that still contains one (PRG-239).

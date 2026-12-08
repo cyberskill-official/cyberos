@@ -56,7 +56,7 @@ describe("Gate 2 with a GOD override", () => {
     as(null); expect((await accept()).status).toBe(401); expect((await override()).status).toBe(401);
   });
   it("an unattended identity holding GOD: the act names C-06-membership too, is applied at proposal, and the route answers 200 with the override recorded (DEC-437)", async () => {
-    // This identity holds no membership: only a current agent account does (0163). The memberships trigger refuses it with core:not_admitted.
+    // This identity holds no membership: only a current agent account does (0164). The memberships trigger refuses it with core:not_admitted.
     // So its override act names C-06-membership with the chosen rule (DEC-437), and record_override's membership check is set aside.
     // The act is applied at once under the standing statement. The route answers 200 with record_override's answer in `result`.
     // This closes the open item god02-override-200-applied (PRG-2800, PRG-2939).

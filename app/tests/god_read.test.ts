@@ -250,10 +250,10 @@ describe("admit_user as an act admits only a signed-in account, under its own ad
     await withRollback(db, async () => {
       const p = randomUUID();
       await q(`insert into users (id, email) values ($1, 'new.person@example.test')`, [p]);
-      await refused(() => propose("admit_user", ["core:not_owner"], "users", p, { p_email: "new.person@example.test" }), notOwner("admission-account"));
+      await refused(() => propose("admit_user", ["core:not_owner", "channel:approval_needs_session"], "users", p, { p_email: "new.person@example.test" }), notOwner("admission-account"));
       await signIn(p, "New.Person@Example.test");
-      await refused(() => propose("admit_user", ["core:not_owner"], "users", p, { p_email: "else@example.test" }), notOwner("admission-account"));
-      const a = await propose("admit_user", ["core:not_owner"], "users", p, { p_email: "new.person@example.test" });
+      await refused(() => propose("admit_user", ["core:not_owner", "channel:approval_needs_session"], "users", p, { p_email: "else@example.test" }), notOwner("admission-account"));
+      const a = await propose("admit_user", ["core:not_owner", "channel:approval_needs_session"], "users", p, { p_email: "new.person@example.test" });
       expect(await approve(a)).toMatchObject({ status: "applied", result: { status: "admitted", user_id: p } });
     });
   });

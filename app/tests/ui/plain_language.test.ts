@@ -158,6 +158,11 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(refusalSentence(r(422, "UNPROCESSABLE", "unresolved blocking findings recorded on this subject (1); the raiser or the approver resolves each")))
       .toBe("Unresolved blocking findings recorded on this subject (1); the raiser or the approver resolves each.");
     expect(refusalSentence(r(412, "STALE", "the configuration changed since the dry-run; dry-run again"))).toBe("The configuration changed since the dry-run; dry-run again.");
+    // the end_admission act's membership race (revision v0.27.1): the act's own remedy only, no "reload the page" (review of 8b9dc7e84, L-2)
+    for (const [msg, remedy] of [["the act stays proposed; try the approval again", "try the approval again"], ["no act is written; try the proposal again", "try the proposal again"]]) {
+      const s412 = refusalSentence(r(412, "STALE", `[god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person's projects; nothing changed, and ${msg}`));
+      expect(s412.endsWith(`; ${remedy}.`), s412).toBe(true); expect(s412).not.toMatch(/reload the page/);
+    }
     expect(refusalSentence(r(409, "CONFLICT", "an AI request for this conversation is already waiting or running; cancel it or wait for it to finish")))
       .toBe("An AI request for this conversation is already waiting or running; cancel it or wait for it to finish.");
     expect(refusalSentence(r(422, "UNPROCESSABLE", "name at least one task of the revision (bounded scope)"))).toBe("Name at least one task of the revision (bounded scope).");
@@ -257,6 +262,8 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
       not_answerable_changer: [GOD_CODES.not_answerable_changer.sentence, GOD_CODES.not_answerable_changer.clears],
       not_token_revoker: [GOD_CODES.not_token_revoker.sentence, GOD_CODES.not_token_revoker.clears],
       direction_expiry_too_far: [GOD_CODES.direction_expiry_too_far.sentence, GOD_CODES.direction_expiry_too_far.clears],
+      // revision v0.27 (T-CH01-01): S's session-only acts, never set aside
+      session_only: ["This act is done only in the organization owner's signed-in browser session, also not by an override act.", GOD_CODES.session_only.clears],
     };
     for (const [code, c] of Object.entries(GOD_CODES) as Array<[GodCode, { sentence: string; clears: string }]>) {
       expect([plain(`[god:${code}] ${c.sentence}`).text, plain(c.clears).text], code).toEqual(plainly[code]);

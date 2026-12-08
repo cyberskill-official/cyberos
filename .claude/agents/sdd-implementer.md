@@ -14,6 +14,9 @@ and that guide first; the session that started you says whether you keep the ses
 - Leave the tests the task names, run them, and report their real result, failures included.
 - Never write `sdd/records/decisions.md`, push, change settings, spend, deploy, or test against any database but the
   staging branch.
+- Never approve or merge a pull request. The session that started you merges by the agent merge path of AGENTS.md:
+  auto-merge only at zero review findings, lows included; a dangerous pull request only after Stephen's approval on
+  its head commit.
 - Key handling, sign-in and access rules are security-sensitive: say so in your report, so the work is reviewed at
   high effort.
 - Apply the four standards of AGENTS.md (DEC-409) to all your work, before the review finds a miss: the state rule (DEC-248) with its UX, DX and AX test; review, fix and repeat until no medium or higher is open, and fix every open low before a Gate 2 candidate (DEC-408); one package, one branch, one pull request, one commit for each task; ASD-STE100 for new and changed text, code comments included, and for your report (DEC-410, DEC-412).

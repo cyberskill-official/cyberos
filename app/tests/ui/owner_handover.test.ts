@@ -100,7 +100,7 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen (
     // an identity holding the right is named among the holders on the page as well (review round 1, M2)
     const agent = (await state.db!.query<{ r: { identity_id: string } }>(`select register_service_identity('handover agent', $1, true, now() + interval '30 days', $2, $1, $3) as r`,
       [U.stephen, "c".repeat(64), randomUUID()])).rows[0].r.identity_id;
-    await state.db!.query(`select grant_god($1, 'The risks of acting unattended (R-54).', $2, $3)`, [agent, U.stephen, randomUUID()]);
+    await state.db!.query(`select grant_god($1, 'The risks of acting unattended (R-54).', $2, $3, 'session')`, [agent, U.stephen, randomUUID()]);
     const before = await admin();
     expect(before).toContain('<section id="owner-handover">');
     expect(onScreen(before)).toContain("People who may record rule overrides now: approver.synthetic@example.test, handover agent (agent).");
