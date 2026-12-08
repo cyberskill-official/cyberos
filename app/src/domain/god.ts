@@ -159,8 +159,8 @@ export const GOD_CODES = {
     { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
       clears: "The person signs in first; then propose the admission with their sign-in address." },
     // revision v0.27.3 (DEC-457; T-CH01-01): a GOD change never alters a person's admitted_at or admitted_by
-    { sentence: "A person's admission starts only when the organization owner admits the person, and ends only when the organization owner ends it, also not by a GOD act.",
-      clears: "The organization owner admits the person or ends the admission on the Organization screen. A GOD act can run either of these two acts." },
+    { sentence: "A change of a person's record never changes their admission, also not by a GOD act.",
+      clears: "The organization owner admits the person, or ends the admission, on the People tab. A GOD act can also run admit_user or end_admission." },
     { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
       clears: "Delete the other dependent records first, or leave the record as it is." },
     // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
@@ -343,8 +343,8 @@ export const GOD_NOT_OWNER_CAUSES = {
   "admission-account": { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
     clears: "The person signs in first; then propose the admission with their sign-in address." },
   // revision v0.27.3 (DEC-457; T-CH01-01): a GOD change never alters a person's admitted_at or admitted_by
-  "user-admission": { sentence: "A person's admission starts only when the organization owner admits the person, and ends only when the organization owner ends it, also not by a GOD act.",
-    clears: "The organization owner admits the person or ends the admission on the Organization screen. A GOD act can run either of these two acts." },
+  "user-admission": { sentence: "A change of a person's record never changes their admission, also not by a GOD act.",
+    clears: "The organization owner admits the person, or ends the admission, on the People tab. A GOD act can also run admit_user or end_admission." },
   "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
   // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted. REQ-GOD-05 does not name

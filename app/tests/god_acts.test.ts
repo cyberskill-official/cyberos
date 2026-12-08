@@ -1256,6 +1256,11 @@ describe("the end of an admission and a GOD change of an admission (revision v0.
         [JSON.stringify(["C-26"]), x, subject, args, U.stephen, rid()]);
       const change = (await proposeChange()).rows[0].r;
       const end = await proposeEnd(old, y);
+      // a control: a change of another field of the same row stays valid after the migration
+      const renameArgs = JSON.stringify({ p_fields: { display_name: "Renamed" } });
+      const renameSubject = (await old.query<{ d: string }>(`select god_act_subject_sha256('god_change', 'users', $1, god_operation_input('god_change', $2::jsonb, $1)) as d`, [x, renameArgs])).rows[0].d;
+      const rename = (await old.query<{ r: { act_id: string; statement_sha256: string } }>(`select propose_god_act('god_change', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+        [JSON.stringify(["C-26"]), x, renameSubject, renameArgs, U.stephen, rid()])).rows[0].r;
       await old.exec(readFileSync(join(__dirname, "../supabase/migrations/0168_god_change_admission.sql"), "utf8"));
       const approveOld = async (a: { act_id: string; statement_sha256: string }) =>
         (await old.query<{ r: Record<string, unknown> }>(`select approve_god_act($1, $2, $3, $4) as r`, [a.act_id, a.statement_sha256, U.stephen, rid()])).rows[0].r;
@@ -1264,6 +1269,7 @@ describe("the end of an admission and a GOD change of an admission (revision v0.
       expect(await approveOld(end)).toMatchObject({ status: "stale" });
       const admitted = (await old.query<{ n: string }>(`select count(*) as n from users where id = any($1::uuid[]) and admitted_at is not null`, [[x, y]])).rows[0].n;
       expect(Number(admitted)).toBe(2);
+      expect(await approveOld(rename)).toMatchObject({ status: "applied" });
       // the same change, proposed again, is refused at proposal
       await expect(proposeChange()).rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["user-admission"].sentence}`);
     } finally { await old.close(); }

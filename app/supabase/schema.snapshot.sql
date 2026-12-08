@@ -7641,8 +7641,8 @@ begin
     end if;
   end if;
   if p_kind = 'users' and god_is_owner_row(v_id) then return 'owner-row'; end if;
-  -- an admission starts only by admit_user and ends only by end_admission, each run directly or as a GOD act (revision v0.27.3,
-  -- DEC-457): end_admission also revokes the person's paired credentials (REQ-KEY-09)
+  -- An admission starts only by admit_user and ends only by end_admission, each run directly or as a GOD act (revision v0.27.3,
+  -- DEC-457). end_admission also revokes the person's paired credentials (REQ-KEY-09).
   if p_kind = 'users' and p_operation = 'god_change' and v_fields ?| array['admitted_at', 'admitted_by'] then
     return 'user-admission';
   end if;
@@ -7679,7 +7679,7 @@ AS $function$
     when 'admission-account' then 'Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.'
     when 'act-party' then 'A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person''s record is not deleted, also not by a GOD act.'
     when 'answerable-change' then 'A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.'
-    when 'user-admission' then 'A person''s admission starts only when the organization owner admits the person, and ends only when the organization owner ends it, also not by a GOD act.'
+    when 'user-admission' then 'A change of a person''s record never changes their admission, also not by a GOD act.'
     when 'dependent' then 'This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.'
   end
 $function$;
@@ -8063,7 +8063,7 @@ begin
   if p_cause = 'admission-account' then raise exception 'ERR_FORBIDDEN: [god:not_owner] Only a signed-in account is admitted, under that account''s own sign-in address, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'act-party' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A GOD act or a direction token names this person. Nobody changes or deletes those records, so this person''s record is not deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'answerable-change' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A change of the person who answers for an agent or service identity is kept as written, and it is not changed or deleted, also not by a GOD act.' using errcode = 'P0001'; end if;
-  if p_cause = 'user-admission' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A person''s admission starts only when the organization owner admits the person, and ends only when the organization owner ends it, also not by a GOD act.' using errcode = 'P0001'; end if;
+  if p_cause = 'user-admission' then raise exception 'ERR_FORBIDDEN: [god:not_owner] A change of a person''s record never changes their admission, also not by a GOD act.' using errcode = 'P0001'; end if;
   if p_cause = 'dependent' then raise exception 'ERR_FORBIDDEN: [god:not_owner] This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.' using errcode = 'P0001'; end if;
   raise exception 'ERR_FORBIDDEN: [god:not_owner] Only the organization owner grants or revokes GOD, also not by a GOD act.' using errcode = 'P0001';
 end $function$;
