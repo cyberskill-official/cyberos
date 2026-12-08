@@ -234,25 +234,67 @@ if REPLAY_UNIT: NOW = CHECK_NOW   # review round 28, L1: a replayed push reads n
 # gate sets it. Next comes the remote base branch of a pull-request run.
 # Next, a run in CI reads HEAD, because a push run checks what it pushed. A local run is a run where GITHUB_ACTIONS is
 # not "true". It reads origin/<implementation.branch> when that ref resolves, as the gate does. Thus an off line that
-# is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). When the ref does not resolve,
-# a local run reads HEAD. A local run prints the ref that it read on one line.
+# is committed only on the branch does not pass the local check (REC-AUDIT-006 TOOL-2). The names of
+# implementation.branch_aliases come after implementation.branch, in their order: the first ref that resolves is read.
+# When no ref resolves, a local run reads HEAD. A local run prints the ref that it read on one line.
 # review_evidence.kit_state makes the decision for every check. When there is any doubt, the kit is on. While the kit
 # is off, --check says "kit off since <commit>" and passes without checking. A run without --check still reports
 # everything, because a person starts it.
+# The gate's own run (review round 4, H-1): GitHub Actions on the checkout the workflow made, at GITHUB_WORKSPACE or in a
+# directory inside it (actions/checkout with path:, review round 6, L-3), so a fixture repository a test builds under CI
+# (another directory) is judged as a local run, and says so
+_ws = os.environ.get("GITHUB_WORKSPACE", "")
+_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+IN_CI = _actions and bool(_ws) and ROOT.resolve().is_relative_to(Path(_ws).resolve())
+CI_EVENT = os.environ.get("GITHUB_EVENT_NAME", "") if IN_CI else ""
+def event_default_branch():
+    """repository.default_branch from the JSON at GITHUB_EVENT_PATH, else None (review 6074616562, H2)."""
+    try:
+        with open(os.environ.get("GITHUB_EVENT_PATH", ""), encoding="utf-8") as f: ev = json.load(f)
+    except Exception:
+        return None
+    r = ev.get("repository") if isinstance(ev, dict) else None
+    v = r.get("default_branch") if isinstance(r, dict) else None
+    return v if isinstance(v, str) and v else None
+def names_at(ref):
+    """The names of the working branch in the sdd.toml committed at `ref` ([] when it holds none that parses)."""
+    rel = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
+    blob = git("cat-file", "blob", f"{ref}:{rel}", raw=True) if rel else None
+    try: impl = sdd_config._toml_reader()[0](blob.decode("utf-8")).get("implementation") if blob is not None else None
+    except Exception: impl = None
+    return sdd_config.working_branches(impl) if isinstance(impl, dict) else []
+# A pull-request run into a name of the working branch that is not the default branch is refused here, before the kit
+# state is read (review 6074616562, M2). Otherwise a stale branch of the old name, with the kit off, makes the check
+# pass without checking. The rule applies when more than one name is given: by the change, by the base branch, or by
+# the default branch, which is the trusted one (review 6074616562, L-new-1). A refused run does not read the kit state
+BASE_REFUSED = False
+if CI_EVENT == "pull_request" and not REPLAY_UNIT:
+    to_, default_ = os.environ.get("GITHUB_BASE_REF", ""), event_default_branch()
+    listed_ = list(dict.fromkeys([*sdd_config.working_branches(CFG["implementation"]),
+                                  *(names_at(f"refs/remotes/origin/{to_}") if to_ else []),
+                                  *(names_at(f"refs/remotes/origin/{default_}") if default_ else [])]))
+    if len(listed_) > 1 and to_ != default_:
+        BASE_REFUSED = True
+        fail(f"a pull-request run into {to_ or '(GITHUB_BASE_REF unset)'}, but the default branch in GITHUB_EVENT_PATH is"
+             f" {default_ or '(none)'}. The working branch has the names {' and '.join(listed_)}. A pull request goes only"
+             " into the default branch. The kit state is not read (C-32 v0.11)")
 import review_evidence
 def kit_ref():
     if REPLAY_UNIT: return "HEAD", None   # a replayed push reads the kit state of the commit it replays, as a push run does
     if os.environ.get("SDD_KIT_REF"): return os.environ["SDD_KIT_REF"], None
     if os.environ.get("GITHUB_BASE_REF"): return f"origin/{os.environ['GITHUB_BASE_REF']}", None
-    branch = CFG["implementation"]["branch"]
+    names = sdd_config.working_branches(CFG["implementation"])
     if os.environ.get("GITHUB_ACTIONS") == "true": return "HEAD", None   # a push run checks what it pushed
-    if not branch: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
-    remote = f"refs/remotes/origin/{branch}"
-    if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
-    return "HEAD", f"kit state read at HEAD: {remote} does not resolve here (run git fetch origin {branch} to read the base branch as the gate does)"
-KIT_REF, kit_ref_note = kit_ref()
+    if not names: return "HEAD", "kit state read at HEAD: implementation.branch is not set"
+    for name in names:
+        remote = f"refs/remotes/origin/{name}"
+        if git("rev-parse", "--verify", "-q", remote + "^{commit}"): return remote, f"kit state read at {remote}"
+    return "HEAD", (f"kit state read at HEAD: {' and '.join(f'refs/remotes/origin/{n}' for n in names)} do"
+                    f"{'es' if len(names) == 1 else ''} not resolve here. The gate reads the base branch. To read it here,"
+                    f" run {' or '.join(f'git fetch origin {n}' for n in names)}, for the name that origin holds")
+KIT_REF, kit_ref_note = kit_ref() if not BASE_REFUSED else ("HEAD", None)
 if kit_ref_note: print(kit_ref_note)
-KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
+KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT) if not BASE_REFUSED else (None, [])
 for n_ in kit_notes: print(n_)
 if KIT_OFF_SINCE:
     print(f"kit off since {KIT_OFF_SINCE} ([kit] off = true in sdd/sdd.toml on {KIT_REF})" + (": the check passes without checking" if CHECK else ""))
@@ -763,18 +805,19 @@ for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {
 # short name never stands in:
 # - in the gate's pull-request run (GITHUB_ACTIONS on its own checkout, at GITHUB_WORKSPACE or inside it, GITHUB_EVENT_NAME
 #   pull_request) the first parent of the merge ref HEAD, which must be refs/remotes/origin/$GITHUB_BASE_REF or on its
-#   first-parent line, and GITHUB_BASE_REF must be the working branch the base's sdd.toml names, an unknown working
-#   branch failing too;
+#   first-parent line, and GITHUB_BASE_REF must be a name of the working branch that the base's sdd.toml gives
+#   (implementation.branch or one of implementation.branch_aliases), an unknown working branch failing too;
 # - in the gate's push run, github.event.before from the JSON at GITHUB_EVENT_PATH, which must be HEAD or on HEAD's
 #   first-parent line: a missing value, one that is not a full lower-case object id, or one off that line (a force
 #   push), fails (review round 13, M-1). An all-zero value is the branch's creation (review round 14): when the key is 0
 #   in HEAD's sdd.toml and no commit of HEAD's first-parent line, nor one reachable from refs/tags/* or refs/remotes/*
 #   (review round 15, M-C), set it above 0 the run warns and judges nothing, otherwise it fails; it never falls back to
 #   the merge-base. A tag's push (GITHUB_REF under refs/tags/) adds no line, and its base is HEAD;
-# - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>, where
-#   the working branch is implementation.branch (else origin's default) as the base commit's own sdd.toml names it: a
-#   change whose sdd.toml names another branch fails (it is merged by an owner bypass and recorded by a decision row in an
-#   analyst session), and the base is found again from the base's value;
+# - otherwise (a local run) the merge-base of HEAD with refs/remotes/origin/<working>, else refs/heads/<working>. The
+#   working branch has the names implementation.branch and its aliases, as the base commit's own sdd.toml gives them
+#   (else origin's default). The run uses the first name whose ref resolves. A change whose implementation.branch is
+#   not one of these names fails. An owner bypass merges such a change, and a decision row in an analyst session
+#   records it. The run then finds the base again from the base's names;
 # - when the base holds no readable sdd.toml, the working branch and the key are the change's own; a gate run fails when
 #   any commit base..HEAD sets god_risks_from_dec above 0 (adopt with 0 and set the key in a later pull request);
 #   otherwise it warns, so the adopting pull request (key 0 by default) passes; a local run warns;
@@ -1119,15 +1162,22 @@ def risks_text_problem(text, at="HEAD"):
                 " five words of three or more letters other than placeholder and filler words")
     return None
 CONFIG_REL = sdd_config.CONFIG_FILE.relative_to(ROOT).as_posix() if sdd_config.CONFIG_FILE.is_relative_to(ROOT) else None
-def working_name(v): return v or (default.split("/", 1)[1] if default and "/" in default else "")   # implementation.branch, else origin's default
-WK = working_name(CFG["implementation"]["branch"])
-# The gate's own run (review round 4, H-1): GitHub Actions on the checkout the workflow made, at GITHUB_WORKSPACE or in a
-# directory inside it (actions/checkout with path:, review round 6, L-3), so a fixture repository a test builds under CI
-# (another directory) is judged as a local run, and says so
-_ws = os.environ.get("GITHUB_WORKSPACE", "")
-_actions = os.environ.get("GITHUB_ACTIONS") == "true"
-IN_CI = _actions and bool(_ws) and ROOT.resolve().is_relative_to(Path(_ws).resolve())
-CI_EVENT = os.environ.get("GITHUB_EVENT_NAME", "") if IN_CI else ""
+def working_names(names):
+    """The names of the working branch: implementation.branch and its aliases (sdd_config.working_branches), else
+    origin's default, else none."""
+    return list(names) or ([default.split("/", 1)[1]] if default and "/" in default else [])
+WKS = working_names(sdd_config.working_branches(CFG["implementation"]))   # this change's own names; the base's govern (8c)
+WK = WKS[0] if WKS else ""
+def working_refs(names):
+    """The refs of the working branch, for a message: one name as "refs/remotes/origin/<b> nor refs/heads/<b>"."""
+    return " nor ".join(f"refs/remotes/origin/{n} nor refs/heads/{n}" for n in names)
+def resolved(names):
+    """The name of `names` whose remote-tracking ref resolves first, else whose local branch resolves first, else the
+    first name ("" for none). Fully qualified refs, so a tag of the same name never stands in (review round 4, H-2)."""
+    for ref in ("refs/remotes/origin/", "refs/heads/"):
+        for n in names:
+            if git("rev-parse", "--verify", "-q", f"{ref}{n}^{{commit}}"): return n
+    return names[0] if names else ""
 if _actions and not IN_CI:
     warn(f"GITHUB_ACTIONS is true, but this repository ({ROOT}) is not at or inside GITHUB_WORKSPACE ({_ws or 'unset'}): it is"
          " judged as a local run, not as the gate's, so GOD rows and enforcement.god_risks_from_dec are judged against the"
@@ -1141,14 +1191,14 @@ def on_first_parent(commit, ref):
         _first_parent[ref] = set(line.split()) if line is not None else None
     return None if _first_parent[ref] is None else commit in _first_parent[ref]
 def branch_at(commit):
-    """implementation.branch as committed at `commit` ("" when unset), None when that commit holds no readable sdd.toml."""
+    """The names of the working branch as committed at `commit` (implementation.branch, then its aliases; [] when unset),
+    None when that commit holds no readable sdd.toml."""
     blob = git("cat-file", "blob", f"{commit}:{CONFIG_REL}", raw=True) if CONFIG_REL and commit else None
     if blob is None: return None
     try: data = sdd_config._toml_reader()[0](blob.decode("utf-8"))
     except Exception: return None
     impl = data.get("implementation") if isinstance(data.get("implementation"), dict) else {}
-    v = impl.get("branch", "")
-    return v if isinstance(v, str) else ""
+    return sdd_config.working_branches(impl)
 def first_key_set(*revs):
     """(value, commit, paths.decisions) of the earliest commit git log lists for `revs` whose sdd.toml sets
     enforcement.god_risks_from_dec above 0, or None. Every version of the file is parsed, so no spelling of the key
@@ -1201,10 +1251,11 @@ def first_key_set(*revs):
 def wk_source(v, where):
     """Where the working branch came from, for a message (review round 6, L-1)."""
     return f"implementation.branch {where}" if v else f"origin's default, as implementation.branch {where} is unset"
-def merge_base_of(wk):
-    """The merge-base of HEAD with refs/remotes/origin/<wk>, else refs/heads/<wk> (fully qualified, so a tag or another
-    ref of that short name never stands in, review round 4, H-2); None when neither resolves."""
-    for ref in ((f"refs/remotes/origin/{wk}", f"refs/heads/{wk}") if wk else ()):
+def merge_base_of(names):
+    """The merge-base of HEAD with refs/remotes/origin/<name>, else refs/heads/<name>, for the first name of `names`
+    that gives one, the remote-tracking refs first (fully qualified, so a tag or another ref of that short name never
+    stands in, review round 4, H-2); None when none resolves."""
+    for ref in [f"refs/remotes/origin/{n}" for n in names] + [f"refs/heads/{n}" for n in names]:
         b = git("merge-base", ref, "HEAD")
         if b: return b
     return None
@@ -1339,7 +1390,7 @@ def god_base():
     kit was off are then replayed as pushes (review rounds 23 and 24)."""
     global GOD_CREATION
     head = git("rev-parse", "--verify", "-q", "HEAD^{commit}")
-    if not head: return None, False, WK, None
+    if not head: return None, False, resolved(WKS), None
     shallow_ = git("rev-parse", "--is-shallow-repository") == "true"
     def kit_back(b):
         # review rounds 20 and 24, M-1: whatever run kind computed the base, a base with the kit off already holds lines
@@ -1402,7 +1453,7 @@ def god_base():
                         f" set to {kept[0]} by commit {kept[1][:12]}, reachable from a tag or a remote-tracking ref (a working"
                         " branch deleted and recreated)" if kept else " not 0 at HEAD")
                      + ": a push that creates the branch has no previous tip, so the lines it adds cannot be judged (C-32 v0.11)")
-            return head, False, WK, None
+            return head, False, resolved(WKS), None
         if not before:
             fail(f"a push run whose event names no previous tip (github.event.before is {bad} in GITHUB_EVENT_PATH"
                  f" {os.environ.get('GITHUB_EVENT_PATH') or '(unset)'}): the lines the push adds cannot be judged (C-32 v0.11)")
@@ -1412,14 +1463,14 @@ def god_base():
         else:
             base, found = before, True
     if base is None:   # a local run (and any other CI event): the merge-base with the working branch
-        base = merge_base_of(WK)
+        base = merge_base_of(WKS)
         found = bool(base)
     # no base: HEAD's committed sdd.toml, never the working tree's alone; the base is never moved, so a project that adopted
     # the kit while it was off reads its working branch there (review round 22, L-3)
-    wk, probe = WK, base or head
+    wks, probe = WKS, base or head
     where = f"{'the base ' if base else 'HEAD '}{probe[:12]}"
     raw = branch_at(probe)
-    at_base = working_name(raw) if raw is not None else None
+    at_base = working_names(raw) if raw is not None else None
     source = (wk_source(raw, f"as committed at {where}") if raw is not None else
               wk_source(CFG["implementation"]["branch"], "in this change's own sdd/sdd.toml"))
     if raw is None and CONFIG_REL:
@@ -1438,26 +1489,57 @@ def god_base():
             warn(f"{where} holds no readable {CONFIG_REL}: the working branch {WK or '(none)'} is taken from this change's own"
                  f" configuration ({source}), and no commit since the base sets enforcement.god_risks_from_dec above 0 (the"
                  " kit's adoption: the key is off by default, C-32 v0.11)")
-    if at_base is not None and at_base != WK:   # the working branch is read from the base, never from the change itself
-        fail(f"configuration: implementation.branch names {WK or '(none)'} here but {at_base or '(none)'} as committed at"
-             f" {where}: the working branch, whose history GOD rows and"
+    # the working branch is read from the base, never from the change itself (review round 4, H-1). Its names are
+    # implementation.branch and implementation.branch_aliases. The change's implementation.branch must be one of the
+    # base's names. So the rename of the working branch adds the new name as an alias first (DEC-453, step 2). Only
+    # after the rename on GitHub (step 3) does a later change make it implementation.branch (step 4). An alias that the
+    # change adds counts only from the commit that merges it
+    if at_base is not None and (WK or at_base) and WK not in at_base:
+        fail(f"configuration: implementation.branch names {WK or '(none)'} here but {' or '.join(at_base) or '(none)'} as"
+             f" committed at {where}: the working branch, whose history GOD rows and"
              " enforcement.god_risks_from_dec are judged against, is read from that commit's sdd/sdd.toml, never from the"
-             " change's own (review round 4, H-1). A change of implementation.branch cannot pass its own check: it is"
+             " change's own (review round 4, H-1). A change of implementation.branch to a name that the base does not list"
+             " in implementation.branch or implementation.branch_aliases cannot pass its own check: it is"
              " merged by an owner bypass and recorded by a decision row in an analyst session (review round 5, M-1)")
-        wk = at_base
+    if at_base is not None and at_base != wks:
+        wks = at_base
         if CI_EVENT not in ("pull_request", "push"):
-            base = merge_base_of(wk); found = bool(base)
-    if CI_EVENT == "pull_request" and base and (not wk or os.environ.get("GITHUB_BASE_REF", "") != wk):
+            base = merge_base_of(wks); found = bool(base)
+    to = os.environ.get("GITHUB_BASE_REF", "")
+    if CI_EVENT in ("pull_request", "push") and len(wks) > 1:
+        # review 6074616562 (H2): the working branch has more than one name. A gate run accepts only the name that the
+        # event gives as repository.default_branch. A stale branch of the other name is then never the base
+        default = event_default_branch()
+        if default not in wks:
+            fail(f"a {CI_EVENT} run, and the working branch has the names {' and '.join(wks)} ({source}). The event in"
+                 f" GITHUB_EVENT_PATH gives repository.default_branch as {default or '(none)'}. The run accepts only the"
+                 " default branch, and it must be one of these names (C-32 v0.11)")
+        wks = [default] if default in wks else []
+    ref = os.environ.get("GITHUB_REF", "")
+    if CI_EVENT == "push" and not REPLAY_UNIT and ref.startswith("refs/heads/") and wks and ref[len("refs/heads/"):] not in wks:
+        # review 6074616562 (M3): a push run judges only a push to the working branch, with one name too. A replayed
+        # push is not checked: the replay sets GITHUB_REF itself, from the working branch of the run (M-new-2)
+        fail(f"a push run to {ref}, but the working branch is {' or '.join(wks)} ({source}). GOD rows and"
+             " enforcement.god_risks_from_dec are judged only on a push to the working branch (C-32 v0.11)")
+    wk = to if CI_EVENT == "pull_request" and to and to in wks else resolved(wks)
+    held = [n for n in wks if git("rev-parse", "--verify", "-q", f"refs/remotes/origin/{n}^{{commit}}")]
+    if CI_EVENT not in ("pull_request", "push") and len(held) > 1:
+        # review 6074616562 (M2): after the rename on GitHub, a clone can keep the ref of the old name. This run uses the
+        # first name that resolves, and that ref can be stale
+        warn(f"the refs of more than one name of the working branch resolve here ({', '.join(f'refs/remotes/origin/{n}' for n in held)})."
+             f" This run uses refs/remotes/origin/{wk}. If GitHub has renamed the branch, run git fetch --prune origin to"
+             " remove the stale ref (C-32 v0.11)")
+    if CI_EVENT == "pull_request" and base and (not wks or to not in wks):
         # an older commit of the working branch's line, under another name, would be an older base: an older key floor and
         # fewer rows held (review round 5, H-1); an unknown working branch fails too (review round 6, H-1); the gate does
         # not re-run on a retarget in a workflow without the edited trigger, as this repository's today, so a new push
         # re-runs it (review round 9, M-2)
         fail(f"a pull-request run into {os.environ.get('GITHUB_BASE_REF', '') or '(GITHUB_BASE_REF unset)'}, but the working"
-             f" branch is {wk or '(none)'} ({source}): GOD rows and enforcement.god_risks_from_dec are judged only on a pull"
+             f" branch is {' or '.join(wks) or '(none)'} ({source}): GOD rows and enforcement.god_risks_from_dec are judged only on a pull"
              " request into the working branch (C-32 v0.11)")
     if not base:
-        if wk:
-            (fail if IN_CI else warn)(f"neither refs/remotes/origin/{wk} nor refs/heads/{wk} shares a commit with HEAD: there is"
+        if wks:
+            (fail if IN_CI else warn)(f"neither {working_refs(wks)} shares a commit with HEAD: there is"
                                       " no base, so the whole decision log from the cut-over line and the progress rows dated"
                                       " at or after the cut-over row's time are judged as added, and the floor of"
                                       " enforcement.god_risks_from_dec is read from HEAD's history (fetch the working branch;"
@@ -1794,7 +1876,8 @@ if GOD_RISKS and not GOD_CREATION:
                         now_x = min(CHECK_NOW, ct[x]); by_commit = ct[x] < CHECK_NOW
                         if now_x.second or now_x.microsecond:   # a time cell holds minutes: round up, never earlier than the run
                             now_x = now_x.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
-                        ev.write_text(json.dumps({"before": parent or "0" * 40, "sdd_replay_nonce": nonce}), encoding="utf-8")
+                        ev.write_text(json.dumps({"before": parent or "0" * 40, "sdd_replay_nonce": nonce,
+                                         "repository": {"default_branch": GOD_WK or ""}}), encoding="utf-8")
                         fails_at.unlink(missing_ok=True)
                         env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k not in ("SDD_KIT_REF", "SDD_CHECK_NOW", "SDD_ROOT", "SDD_REPLAY_FAILS")}
                         env.update(SDD_ROOT=str(wt), SDD_REPLAY_UNIT=nonce, SDD_REPLAY_FAILS=str(fails_at), SDD_CHECK_NOW=now_x.strftime("%Y-%m-%d %H:%M +0000"),
@@ -1868,7 +1951,8 @@ nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in p
 print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
 # hand-over (DEC-167): a session that ends on another branch than the working one names that branch or its pull request
 # in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it.
-# The working branch is implementation.branch, else origin's default (a kit project may leave it unset); neither: no check
+# The working branch is implementation.branch or one of its aliases, else origin's default (a kit project may leave it
+# unset); none: no check
 # Without a remote nothing reaches another machine, so a repository with none (a fresh kit project) is skipped. Only a
 # session row this branch added counts (the progress log against where the branch left the working branch, working tree
 # included): a row inherited from the base was written for other work (#325 review L-1, #327 review M-1); no clock is read.
@@ -1877,10 +1961,14 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 # base, so a row from another feature branch this one started from or merged, or from a working branch newer than a stale
 # origin/<working>, counts as added; the warning says so. Colour and textconv are off so a user's git config cannot hide the
 # row (N-1), and the id cell may carry padding (N-3).
-working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
-if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote"):
+# The names of the working branch are this change's own names and the names in the sdd.toml at that merge-base (review
+# 6074616562, L2). So a change that drops an alias from its own sdd.toml is still checked by the base's names. A kit
+# project that leaves implementation.branch unset keeps origin's default as a name.
+hand_base = merge_base_of(WKS) if last_end >= 0 and branch and branch != "HEAD" and WKS and git("remote") else None
+hand_names = list(dict.fromkeys([*WKS, *((branch_at(hand_base) or []) if hand_base else [])]))
+if last_end >= 0 and branch and hand_names and branch not in ("HEAD", *hand_names) and git("remote"):
     end_id, _, end_line = prg[last_end]
-    base = git("merge-base", f"refs/remotes/origin/{working}", "HEAD") or git("merge-base", f"refs/heads/{working}", "HEAD")
+    base = hand_base
     added = git("diff", "--no-ext-diff", "--no-color", "--no-textconv", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
     mine = added is None or re.search(rf"(?m)^\+\|\s*{re.escape(end_id)}\s*\|", added) is not None   # base unknown: checked
     nxt = re.search(r"next:(.*)$", end_line)

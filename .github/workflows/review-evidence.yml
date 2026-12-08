@@ -22,7 +22,7 @@
 name: review evidence
 on:
   pull_request:
-    branches: [impl/first-wave]
+    branches: [impl/first-wave, main]
     types: [opened, synchronize, reopened, ready_for_review, edited]   # edited: a changed base re-runs the check
 permissions:
   contents: read
@@ -38,7 +38,10 @@ jobs:
       - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: test "$BASE_REF" = "impl/first-wave" || { echo "::error::base is $BASE_REF, not impl/first-wave"; exit 1; }
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          case "$BASE_REF" in impl/first-wave|main) ;; *) echo "::error::base is $BASE_REF, not impl/first-wave or main"; exit 1 ;; esac
+          test "$BASE_REF" = "$DEFAULT_BRANCH" || { echo "::error::base is $BASE_REF, not the default branch ${DEFAULT_BRANCH:-(none)}"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}

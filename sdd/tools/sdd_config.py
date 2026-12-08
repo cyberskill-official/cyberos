@@ -11,6 +11,7 @@ initializes or adopts a repository, fills the ones an existing file lacks (`conf
 
   python3 <tools>/sdd_config.py                    print the effective configuration (kit defaults merged with the file)
   python3 <tools>/sdd_config.py get <section.key>  print one value (for shell scripts, e.g. precheck.sh)
+  python3 <tools>/sdd_config.py branches           print the names of the working branch, one for each line
   (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository: TOOLS_REL)
 
 Standard library only, Python 3.10+. The file is read with tomllib where it exists (3.11+); otherwise with the small
@@ -90,6 +91,9 @@ KIT_DEFAULTS = {
     # which runs the tools from source. Set together or not at all (DEC-105, DEC-107, DEC-108). off: beside the pin and
     # never one of its keys; only `off = true` is accepted, a missing key is on; read it with kit_off() (REQ-KITOFF-01)
     "kit": {"package": "", "version": "", "sha256": "", "signer": "", "off": False},
+    # branch_aliases: the other names of the working branch (implementation.branch). During the rename (DEC-453), the
+    # tools accept each name as the working branch. [] is no other name. Read the names only with working_branches()
+    "implementation": {"branch_aliases": []},
 }
 
 # Project values: every repository sets these in sdd/sdd.toml (sdd_init.py asks for them). A missing key is a
@@ -379,6 +383,26 @@ def repo_path(entry):
     return all(x and x not in (".", "..") and x.casefold() != ".git" and not x.endswith((".", " ")) for x in parts)
 
 
+def branch_name(name):
+    """True when `name` is a branch name that the tools accept for the working branch."""
+    return (isinstance(name, str) and bool(re.fullmatch(r"[A-Za-z0-9._/-]+", name)) and ".." not in name
+            and not name.startswith(("-", "/")) and not name.endswith(("/", ".lock")))
+
+
+def working_branches(impl):
+    """The names of the working branch, from an [implementation] table. implementation.branch is first. Each name of
+    implementation.branch_aliases follows it. The function leaves out a name that is empty, that is not a string or that
+    is a repeat. The list is empty when implementation.branch is empty. Only this function reads the two keys together
+    (DEC-453, step 2)."""
+    branch = impl.get("branch", "") if isinstance(impl, dict) else ""
+    if not isinstance(branch, str) or not branch: return []
+    aliases = impl.get("branch_aliases", [])
+    names = [branch]
+    for a in aliases if isinstance(aliases, list) else []:
+        if isinstance(a, str) and a and a not in names: names.append(a)
+    return names
+
+
 def check_values(cfg, missing=()):
     """(problems, notes) about the project values themselves: empty names, malformed GitHub logins and ids, and the
     approval rules that could never be met. `missing` lists "section.key" already reported missing by load()."""
@@ -440,8 +464,14 @@ def check_values(cfg, missing=()):
         if not repo_path(g):
             problems.append(f"repository.governed: {g!r} is not a path inside the repository")
     br = cfg["implementation"]["branch"]
-    if br and (not re.fullmatch(r"[A-Za-z0-9._/-]+", br) or ".." in br or br.startswith(("-", "/")) or br.endswith(("/", ".lock"))):
+    if br and not branch_name(br):
         problems.append(f"implementation.branch {br!r} is not a valid branch name")
+    aliases = cfg["implementation"]["branch_aliases"]
+    for a in aliases:
+        if not branch_name(a): problems.append(f"implementation.branch_aliases: {a!r} is not a valid branch name")
+    if aliases and not br: problems.append("implementation.branch_aliases is set but implementation.branch is empty: name the branch first")
+    if br in aliases: problems.append(f"implementation.branch_aliases names implementation.branch {br!r} again")
+    if len(set(aliases)) != len(aliases): problems.append("implementation.branch_aliases names a branch twice")
     if cfg["implementation"]["migrations"] and not cfg["implementation"]["dir"]:
         notes.append("implementation.migrations is set but implementation.dir is empty")
     for a in r.get("agents", []):   # one word each: an agent name is never prose (nit 1, review 6083604295)
@@ -673,7 +703,12 @@ def package_ids(text, prefix=None):
 
 if __name__ == "__main__":
     for p in PROBLEMS: print("config problem:", p, file=sys.stderr)
-    if len(sys.argv) == 3 and sys.argv[1] == "get":
+    if sys.argv[1:] == ["branches"]:   # the working branch's names, one for each line (precheck.sh)
+        bad = [p for p in check_values(CONFIG, missing_keys(PROBLEMS))[0] if p.startswith("implementation.branch")]
+        for p in bad: print("config problem:", p, file=sys.stderr)
+        if bad: sys.exit(1)
+        print("\n".join(working_branches(CONFIG["implementation"])))
+    elif len(sys.argv) == 3 and sys.argv[1] == "get":
         sec, _, key = sys.argv[2].partition(".")
         v = CONFIG.get(sec, {}).get(key)
         if v is None: sys.exit(f"no such key: {sys.argv[2]}")

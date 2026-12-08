@@ -162,6 +162,100 @@ class CyberOSAgentAccount(unittest.TestCase):
                 else: self.assertIn(want, got)
 
 
+def without_aliases(text):
+    return re.sub(r"(?m)^branch_aliases\s*=.*\n", "", text)
+
+
+def branch_problems(cfg):
+    return [p for p in sdd_config.check_values(cfg)[0] if p.startswith("implementation.branch")]
+
+
+class WorkingBranchNames(unittest.TestCase):   # the rename of impl/first-wave to main, step 2
+    """implementation.branch_aliases: other names of the working branch. working_branches() reads the two keys together,
+    implementation.branch first; both readers read the key the same way."""
+
+    def test_the_default_is_no_alias(self):
+        self.assertEqual(sdd_config.KIT_DEFAULTS["implementation"]["branch_aliases"], [])
+        for fallback in (False, True):
+            cfg, problems = load_with(without_aliases, fallback)
+            self.assertEqual(problems, [])
+            self.assertEqual(sdd_config.working_branches(cfg["implementation"]), ["impl/first-wave"])
+
+    def test_the_names_are_the_branch_then_each_alias(self):
+        for fallback in (False, True):
+            cfg, problems = load_with(lambda t: in_section(without_aliases(t), "implementation", 'branch_aliases = ["main", "trunk"]'), fallback)
+            self.assertEqual(problems, [])
+            self.assertEqual(sdd_config.working_branches(cfg["implementation"]), ["impl/first-wave", "main", "trunk"])
+            self.assertEqual(branch_problems(cfg), [])
+        w = sdd_config.working_branches
+        self.assertEqual(w({"branch": "", "branch_aliases": ["main"]}), [])
+        self.assertEqual(w({"branch": "a", "branch_aliases": ["a", "", "b", "b", 3]}), ["a", "b"])
+        self.assertEqual(w({"branch": "a"}), ["a"])
+        self.assertEqual(w({"branch": "a", "branch_aliases": "main"}), ["a"])
+        self.assertEqual(w(None), [])
+
+    def test_this_repository_accepts_both_names_while_it_renames(self):
+        cfg, problems = sdd_config.load(REAL)
+        names = sdd_config.working_branches(cfg["implementation"])
+        self.assertEqual(names[0], cfg["implementation"]["branch"])
+        self.assertTrue(set(names) <= {"impl/first-wave", "main"}, names)
+        self.assertIn("main", names)
+
+    def test_bad_aliases_are_problems(self):
+        for line, needle in (('branch_aliases = "main"', "implementation.branch_aliases must be a list of strings"),):
+            cfg, problems = load_with(lambda t: in_section(without_aliases(t), "implementation", line))
+            self.assertTrue(any(needle in p for p in problems), problems)
+        base = copy.deepcopy(sdd_config.load(REAL)[0])
+        for aliases, branch, needle in (
+                (["bad name"], "impl/first-wave", "implementation.branch_aliases: 'bad name' is not a valid branch name"),
+                (["a..b"], "impl/first-wave", "is not a valid branch name"),
+                (["x.lock"], "impl/first-wave", "is not a valid branch name"),
+                (["main"], "", "implementation.branch_aliases is set but implementation.branch is empty"),
+                (["impl/first-wave"], "impl/first-wave", "names implementation.branch 'impl/first-wave' again"),
+                (["main", "main"], "impl/first-wave", "implementation.branch_aliases names a branch twice")):
+            with self.subTest(aliases=aliases, branch=branch):
+                cfg = copy.deepcopy(base); cfg["implementation"].update(branch=branch, branch_aliases=aliases)
+                self.assertTrue(any(needle in p for p in branch_problems(cfg)), branch_problems(cfg))
+
+    def test_a_project_s_review_evidence_names_only_its_own_branch(self):   # sdd_init.own_branch
+        import sdd_init
+        names = ["impl/first-wave", "main"]
+        both = ('    branches: [impl/first-wave, main]\n'
+                '        run: case "$BASE_REF" in impl/first-wave|main) ;; *) echo "::error::base is $BASE_REF, not impl/first-wave or main"; exit 1 ;; esac\n'
+                '# protect-impl-first-wave; refs/remotes/origin/impl/first-wave; the domain remains\n')
+        self.assertEqual(sdd_init.own_branch(both, names, "develop"),
+                         '    branches: [develop]\n'
+                         '        run: case "$BASE_REF" in develop) ;; *) echo "::error::base is $BASE_REF, not develop"; exit 1 ;; esac\n'
+                         '# protect-impl-first-wave; refs/remotes/origin/develop; the domain remains\n')
+        one = 'branches: [impl/first-wave]\nrun: test "$BASE_REF" = "impl/first-wave"\n'
+        for given in (["impl/first-wave"], names):   # one name: as before the aliases, a plain replacement
+            self.assertEqual(sdd_init.own_branch(one, given, "develop"), one.replace("impl/first-wave", "develop"))
+        self.assertEqual(sdd_init.own_branch(one, [], "develop"), one)
+        # only whole names (review 6074616562, L1): main inside maintainer, main-fixture or /main stays
+        text = 'branches: [main]\n# the maintainer; main-fixture; docs/main; refs/remotes/origin/main\n'
+        self.assertEqual(sdd_init.own_branch(text, ["main"], "develop"),
+                         'branches: [develop]\n# the maintainer; main-fixture; docs/main; refs/remotes/origin/develop\n')
+        real = (sdd_config.ROOT / ".github/workflows/review-evidence.yml").read_text(encoding="utf-8")
+        out = sdd_init.own_branch(real, sdd_config.working_branches(sdd_config.load(REAL)[0]["implementation"]), "develop")
+        self.assertNotIn("impl/first-wave", out); self.assertNotRegex(out, r"(?<![\w-])main(?![\w-])")
+        self.assertIn("develop", out)
+        self.assertNotIn("DEFAULT_BRANCH", out)   # review M-new-1: the project's copy checks only its own branch
+        # the lines of the default-branch check go out of the copy, and the check by name stays (review M-new-1)
+        rev = ('        env:\n          BASE_REF: ${{ github.base_ref }}\n          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}\n'
+               '        run: |\n          case "$BASE_REF" in impl/first-wave|main) ;; *) echo "::error::base is $BASE_REF"; exit 1 ;; esac\n'
+               '          test "$BASE_REF" = "$DEFAULT_BRANCH" || { echo "::error::not the default branch"; exit 1; }\n')
+        self.assertEqual(sdd_init.own_branch(rev, names, "develop"),
+                         '        env:\n          BASE_REF: ${{ github.base_ref }}\n'
+                         '        run: |\n          case "$BASE_REF" in develop) ;; *) echo "::error::base is $BASE_REF"; exit 1 ;; esac\n')
+
+    def test_the_command_prints_the_names_one_for_each_line(self):
+        import subprocess
+        r = subprocess.run([sys.executable, str(Path(sdd_config.__file__)), "branches"], capture_output=True, text=True,
+                           env={**os.environ, "SDD_ROOT": str(sdd_config.ROOT)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.split(), sdd_config.working_branches(sdd_config.load(REAL)[0]["implementation"]))
+
+
 class KitOffReader(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sdd-config-"))

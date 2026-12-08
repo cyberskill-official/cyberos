@@ -1201,10 +1201,47 @@ class StatusCheck(unittest.TestCase):
             g("checkout", "-q", *before)
             g("update-ref", "refs/remotes/origin/impl/first-wave", was) if was else g("update-ref", "-d", "refs/remotes/origin/impl/first-wave")
 
+    def test_the_hand_over_check_takes_each_name_of_the_working_branch(self):   # review 6074616562, M3 and L2
+        """After the rename on GitHub only origin/main resolves. A session on main is on the working branch, and a session
+        on another branch still names its branch. The names come from the sdd.toml at the merge-base, so a change that
+        drops an alias from its own sdd.toml is still checked by the base's names."""
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        cfg = self.root / "sdd/sdd.toml"
+        self.assertRegex(cfg.read_text(encoding="utf-8"), r'(?m)^branch_aliases = \["main"\]')
+        g, before = self.git_checkout_saved()
+        start = g("rev-parse", "HEAD")
+        refs = ("refs/remotes/origin/impl/first-wave", "refs/remotes/origin/main")
+        was = {r: subprocess.run(["git", "rev-parse", "-q", "--verify", r], cwd=self.root, capture_output=True, text=True).stdout.strip() for r in refs}
+        commit = lambda *paths: g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "fixture", "--only", *paths)
+        try:
+            g("checkout", "-q", "-B", "main"); commit("sdd/sdd.toml", "sdd/records/progress.md")
+            subprocess.run(["git", "update-ref", "-d", refs[0]], cwd=self.root, capture_output=True)
+            g("update-ref", refs[1], "HEAD")
+            row = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-2000:])
+            self.assertNotIn(f"{row} ends a session on branch", out)   # main is a name of the working branch
+            g("checkout", "-q", "-B", "feat/main-fixture"); self.own_commit(g)
+            code, out = run(self.root)
+            self.assertIn(f"WARNING: {row} ends a session on branch feat/main-fixture", out)
+            # L2: the change's own sdd.toml drops the alias, and the base still lists it
+            g("checkout", "-q", "-B", "main")
+            cfg.write_text(re.sub(r"(?m)^branch_aliases\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
+            g("update-ref", refs[0], "HEAD")   # the change's own name resolves, so the merge-base is found
+            code, out = run(self.root)
+            self.assertNotIn(f"{row} ends a session on branch", out)
+        finally:
+            g("reset", "-q", start)   # the fixture's own commits go; the working tree stays for tearDown to restore
+            g("checkout", "-q", *before)
+            for r, v in was.items():
+                g("update-ref", r, v) if v else subprocess.run(["git", "update-ref", "-d", r], cwd=self.root, capture_output=True)
+            subprocess.run(["git", "branch", "-q", "-D", "main", "feat/main-fixture"], cwd=self.root, capture_output=True)
+
     def test_without_a_configured_working_branch_the_hand_over_check_uses_origins_default(self):   # DEC-167, kit projects
         self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
         cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
         self.assertEqual(text.count('\nbranch = "impl/first-wave"'), 1)
+        text = re.sub(r"(?m)^branch_aliases\s*=.*\n", "", text)   # no aliases without implementation.branch
         cfg.write_text(text.replace('\nbranch = "impl/first-wave"', '\nbranch = ""'), encoding="utf-8")
         g, before = self.git_checkout_saved()
         head = subprocess.run(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()   # CI's checkout has none
@@ -3136,20 +3173,25 @@ class StatusCheck(unittest.TestCase):
     # git is given fully qualified refs (H-2); a missing working branch is never a silent fallback to HEAD (M-1); a cited
     # file is read at the row's first commit (M-2); a cited path is normalised (L-1, in the risks table above).
     WK_REF = "refs/remotes/origin/impl/first-wave"
+    ALIASES = "(?: or main)?"   # implementation.branch_aliases while the working branch is renamed to main
     KEY0 = r"FAIL — configuration: enforcement\.god_risks_from_dec = 0, but commit [0-9a-f]{12} set it to"
 
-    def gate(self, event="pull_request", base_ref="impl/first-wave", before=None, ref="refs/heads/impl/first-wave"):
-        """The variables of the gate's run on this fixture: GitHub Actions on its own checkout. A push run's event file
-        holds github.event.before when `before` is given (a commit, or a literal value), and no before key otherwise
-        (review round 13, M-1)."""
+    def gate(self, event="pull_request", base_ref="impl/first-wave", before=None, ref="refs/heads/impl/first-wave",
+             default="impl/first-wave"):
+        """The variables of the gate's run on this fixture: GitHub Actions on its own checkout. The event file holds
+        repository.default_branch when `default` is given (review 6074616562, H2). A push run's event file holds
+        github.event.before when `before` is given (a commit, or a literal value), and no before key otherwise (review
+        round 13, M-1)."""
         env = {"GITHUB_ACTIONS": "true", "GITHUB_WORKSPACE": str(self.root), "GITHUB_EVENT_NAME": event, "GITHUB_BASE_REF": base_ref,
                "GITHUB_REF": ref}
-        if event == "push":
-            ev = self.tmp / f"event-{len(list(self.tmp.glob('event-*.json')))}.json"
-            if before is not None and not re.fullmatch(r"[0-9a-f]{40}|0+", before):
+        ev = self.tmp / f"event-{len(list(self.tmp.glob('event-*.json')))}.json"
+        data = {} if default is None else {"repository": {"default_branch": default}}
+        if event == "push" and before is not None:
+            if not re.fullmatch(r"[0-9a-f]{40}|0+", before):
                 before = subprocess.run(["git", "rev-parse", before], cwd=self.root, capture_output=True, text=True).stdout.strip()
-            ev.write_text(json.dumps({} if before is None else {"before": before}), encoding="utf-8")
-            env["GITHUB_EVENT_PATH"] = str(ev)
+            data["before"] = before
+        ev.write_text(json.dumps(data), encoding="utf-8")
+        env["GITHUB_EVENT_PATH"] = str(ev)
         return env
 
     def set_branch(self, name):
@@ -3223,7 +3265,7 @@ class StatusCheck(unittest.TestCase):
                             code, out = run(self.root, env)
                             self.assertEqual(code, 1, out[-3000:])
                             self.assertRegex(out, self.EDITED.format(row=row) + " in commit")
-                            changed = (rf"FAIL — configuration: implementation\.branch names {re.escape(named or '')} here but impl/first-wave as committed at"
+                            changed = (rf"FAIL — configuration: implementation\.branch names {re.escape(named or '')} here but impl/first-wave{self.ALIASES} as committed at"
                                        r" .* merged by an owner bypass and recorded by a decision row in an analyst session")   # round 8: this path keeps its advice
                             (self.assertRegex if named else self.assertNotRegex)(out, changed)
                         self.set_enforcement(god_risks_from_dec=0)   # the change switches the key off: the base's floor holds
@@ -3278,7 +3320,8 @@ class StatusCheck(unittest.TestCase):
                         self.assertRegex(out, hiding)
                         for p_ in (late, undated, past): self.assertRegex(out, carried.format(p_))
                         self.assertNotIn("shares a commit with HEAD", out)
-                gone = r"neither refs/remotes/origin/impl/first-wave nor refs/heads/impl/first-wave shares a commit with HEAD: there is no base"
+                gone = (r"neither refs/remotes/origin/impl/first-wave nor refs/heads/impl/first-wave"
+                        r"(?: nor refs/remotes/origin/main nor refs/heads/main)? shares a commit with HEAD: there is no base")
                 with self.refs_at(g, {self.WK_REF: None, "refs/heads/impl/first-wave": None}):
                     code, out = run(self.root)
                     self.assertRegex(out, "WARNING: " + gone)
@@ -3323,6 +3366,147 @@ class StatusCheck(unittest.TestCase):
                     code, out = run(self.root, self.gate())
                     self.assertEqual(code, 0, out[-3000:])
                     self.assertFailsIn(r"FAIL — a pull-request run: refs/remotes/origin/no-such-fixture names no commit", self.gate(base_ref="no-such-fixture"))
+            finally:
+                self.leave_merge_ref(g)
+
+    def set_aliases(self, *names):
+        """implementation.branch_aliases in the working tree's sdd.toml: `names`, or no key when none is given."""
+        cfg = self.root / "sdd/sdd.toml"; t = re.sub(r"(?m)^branch_aliases\s*=.*\n", "", cfg.read_text(encoding="utf-8"))
+        line = f"branch_aliases = [{', '.join(json.dumps(n) for n in names)}]\n" if names else ""
+        t2 = re.sub(r'(?m)^(branch = "[^"\n]*".*\n)', lambda m: m[1] + line, t, count=1)
+        self.assertRegex(t2, r'(?m)^branch = "'); cfg.write_text(t2, encoding="utf-8")
+
+    def name_branch(self, name):
+        """implementation.branch in the working tree's sdd.toml, whatever it names now."""
+        cfg = self.root / "sdd/sdd.toml"; t = cfg.read_text(encoding="utf-8")
+        t2 = re.sub(r'(?m)^branch = "[^"\n]*"', f'branch = "{name}"', t, count=1)
+        self.assertNotEqual(t2, t); cfg.write_text(t2, encoding="utf-8")
+
+    def test_a_name_in_branch_aliases_is_the_working_branch(self):   # the rename of impl/first-wave to main, step 2
+        """The working branch has the names of implementation.branch and implementation.branch_aliases, as the base's
+        sdd.toml gives them. A gate run accepts only the name that its event gives as repository.default_branch (review
+        6074616562, H2). A pull request into that name passes, also when only the alias's ref exists (after the rename on
+        GitHub), and so do a push, a tag push and a local run. A pull request or a push into the other name fails, and so
+        does a run whose event gives no default branch. A pull request into a name that the base does not list fails, and
+        an alias that only the change adds does not count for its own run. A change may make an alias of the base its
+        implementation.branch (the rename's last step); a name that the base does not list still fails."""
+        into = r"FAIL — a pull-request run into {to}, but the working branch is {names} \(implementation\.branch as committed at the base"
+        renamed = {self.WK_REF: None, "refs/heads/impl/first-wave": None}
+        with self.fixture_branch() as g:
+            try:
+                # the alias is main-fixture, not main: the fixture is a copy of this repository, and a clone of it can
+                # hold refs/remotes/origin/main after the rename, so the literal name would let this repository's own
+                # refs decide the test
+                self.set_aliases("main-fixture")
+                self.commit(g, "the base lists an alias", "sdd/sdd.toml"); tip = g("rev-parse", "HEAD")
+                g("checkout", "-q", "-b", "side-fixture", tip); self.own_commit(g)
+                self.merge_onto(g, tip, "side-fixture")
+                with self.subTest("before the rename: both names have a ref"), self.refs_at(g, {
+                        self.WK_REF: tip, "refs/remotes/origin/main-fixture": tip, "refs/remotes/origin/other-fixture": tip}):
+                    for to in ("impl/first-wave", "main-fixture"):
+                        code, out = run(self.root, self.gate(base_ref=to, default=to))
+                        self.assertEqual(code, 0, out[-3000:])
+                    self.assertFailsIn(into.format(to="other-fixture", names="impl/first-wave"), self.gate(base_ref="other-fixture"))
+                    code, out = run(self.root)   # a local run: both refs resolve, so it warns (review 6074616562, M2)
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertIn("WARNING: the refs of more than one name of the working branch resolve here (refs/remotes/origin/impl/first-wave,"
+                                  " refs/remotes/origin/main-fixture). This run uses refs/remotes/origin/impl/first-wave. If GitHub has"
+                                  " renamed the branch, run git fetch --prune origin", out)
+                with self.subTest("a pull request into the name that is not the default branch"), self.refs_at(g, {
+                        self.WK_REF: tip, "refs/remotes/origin/main-fixture": tip}):
+                    for to, default in (("main-fixture", "impl/first-wave"), ("impl/first-wave", "main-fixture")):
+                        self.assertFailsIn(into.format(to=to, names=default), self.gate(base_ref=to, default=default))
+                    for default in (None, "other-fixture"):
+                        self.assertFailsIn(r"FAIL — a pull_request run, and the working branch has the names impl/first-wave and"
+                                           rf" main-fixture \(.*repository\.default_branch as {default or '[(]none[)]'}\.",
+                                           self.gate(default=default))
+                    self.assertFailsIn(r"FAIL — a push run to refs/heads/main-fixture, but the working branch is impl/first-wave \(",
+                                       self.gate("push", before=tip, ref="refs/heads/main-fixture"))
+                    # review 6074616562 (M2): the run refuses the base before it reads the kit state, so a stale branch
+                    # of the other name with the kit off does not make the check pass without checking
+                    cur = g("rev-parse", "HEAD"); cfg = self.root / "sdd/sdd.toml"
+                    g("checkout", "-q", "--detach", tip); cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "the kit off on the stale name", "sdd/sdd.toml"); off = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-f", "--detach", cur)
+                    with self.refs_at(g, {"refs/remotes/origin/main-fixture": off}):
+                        code, out = run(self.root, self.gate(base_ref="main-fixture"))
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, r"FAIL — a pull-request run into main-fixture, but the default branch in GITHUB_EVENT_PATH is"
+                                              r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.")
+                        for line in ("kit state read at", "kit off since"):   # review L-new-2: a refused run reads no kit state
+                            self.assertNotIn(line, out)
+                with self.subTest("the default branch's names count, when the change and the other name list one name (review L-r3-1)"):
+                    # the change removes the alias from its own sdd.toml, and origin/main-fixture names a commit with one
+                    # name and the kit off: only origin/impl/first-wave, the default branch, lists both names (L-new-1)
+                    cur = g("rev-parse", "HEAD"); cfg = self.root / "sdd/sdd.toml"
+                    g("checkout", "-q", "--detach", tip); self.set_aliases()
+                    cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "one name and the kit off on the other name", "sdd/sdd.toml"); off1 = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-f", "--detach", cur); self.set_aliases()
+                    self.commit(g, "the change lists one name", "sdd/sdd.toml")
+                    try:
+                        with self.refs_at(g, {self.WK_REF: tip, "refs/remotes/origin/main-fixture": off1}):
+                            code, out = run(self.root, self.gate(base_ref="main-fixture"))
+                            self.assertEqual(code, 1, out[-3000:])
+                            self.assertRegex(out, r"FAIL — a pull-request run into main-fixture, but the default branch in GITHUB_EVENT_PATH is"
+                                                  r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.")
+                            self.assertNotIn("kit off since", out)
+                    finally:
+                        g("checkout", "-q", "-f", "--detach", cur)
+                with self.subTest("after the rename: only the alias has a ref"), self.refs_at(g, {**renamed, "refs/remotes/origin/main-fixture": tip}):
+                    for env in (self.gate(base_ref="main-fixture", default="main-fixture"),
+                                self.gate("push", before=tip, ref="refs/heads/main-fixture", default="main-fixture"), None):
+                        code, out = run(self.root, env)
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertNotIn("shares a commit with HEAD", out)
+                    self.assertIn("kit state read at refs/remotes/origin/main-fixture", out)   # the local run, last
+                with self.subTest("a tag push when only the alias has a ref"), self.refs_at(g, {   # review 6074616562, M3
+                        **renamed, "refs/remotes/origin/main-fixture": "HEAD"}):
+                    code, out = run(self.root, self.gate("push", ref="refs/tags/v0.0.0-fixture", default="main-fixture"))
+                    self.assertEqual(code, 0, out[-3000:])
+                    self.assertNotIn("shares a commit with HEAD", out)
+                    self.assertFailsIn(r"FAIL — a push run, and the working branch has the names impl/first-wave and main-fixture",
+                                       self.gate("push", ref="refs/tags/v0.0.0-fixture", default=None))
+                g("checkout", "-q", "-f", "feat/god-row-fixture")
+                with self.subTest("the change makes the alias its implementation.branch"):
+                    self.name_branch("main-fixture"); self.set_aliases()
+                    self.commit(g, "the rename's last step", "sdd/sdd.toml")
+                    self.merge_onto(g, tip, "feat/god-row-fixture")
+                    with self.refs_at(g, {**renamed, "refs/remotes/origin/main-fixture": tip}):
+                        code, out = run(self.root, self.gate(base_ref="main-fixture", default="main-fixture"))
+                        self.assertEqual(code, 0, out[-3000:])
+                        self.assertNotIn("implementation.branch names", out)
+                g("checkout", "-q", "-f", "feat/god-row-fixture")
+                with self.subTest("the change names a branch that the base does not list"):
+                    self.name_branch("other-fixture")
+                    self.commit(g, "another name", "sdd/sdd.toml")
+                    self.merge_onto(g, tip, "feat/god-row-fixture")
+                    with self.refs_at(g, {self.WK_REF: tip, "refs/remotes/origin/other-fixture": tip}):
+                        self.assertFailsIn(r"FAIL — configuration: implementation\.branch names other-fixture here but impl/first-wave or main-fixture"
+                                           r" as committed at the base [0-9a-f]{12}", self.gate(base_ref="other-fixture"))
+                g("checkout", "-q", "-f", "-B", "feat/god-row-fixture", tip)
+                with self.subTest("an alias that only the change adds does not count for its own run"):
+                    self.set_aliases(); self.commit(g, "the base lists no alias", "sdd/sdd.toml"); bare = g("rev-parse", "HEAD")
+                    self.set_aliases("main-fixture"); self.commit(g, "the change adds an alias", "sdd/sdd.toml")
+                    self.merge_onto(g, bare, "feat/god-row-fixture")
+                    with self.refs_at(g, {self.WK_REF: bare, "refs/remotes/origin/main-fixture": bare}):
+                        self.assertFailsIn(into.format(to="main-fixture", names="impl/first-wave"), self.gate(base_ref="main-fixture"))
+                        code, out = run(self.root, self.gate())
+                        self.assertEqual(code, 0, out[-3000:])
+                        # review 6074616562 (M3): with one name too, a push run to another branch fails
+                        self.assertFailsIn(r"FAIL — a push run to refs/heads/main-fixture, but the working branch is impl/first-wave \(",
+                                           self.gate("push", before=bare, ref="refs/heads/main-fixture"))
+                with self.subTest("a replayed push to the alias, the base lists one name (review M-new-2)"), self.refs_at(g, {
+                        self.WK_REF: bare, "refs/remotes/origin/main-fixture": bare}):
+                    # the replay sets GITHUB_REF to the name it reads (GOD_WK), so the push-ref check does not apply to it
+                    env = self.gate("push", before=bare, ref="refs/heads/main-fixture", default="main-fixture")
+                    nonce = "f" * 40; ev = Path(env["GITHUB_EVENT_PATH"])
+                    ev.write_text(json.dumps({**json.loads(ev.read_text(encoding="utf-8")), "sdd_replay_nonce": nonce}), encoding="utf-8")
+                    env.update(SDD_REPLAY_UNIT=nonce)
+                    code, out = run(self.root, env)
+                    self.assertIn("SDD_REPLAY_UNIT is set: this run is one replayed push", out)
+                    self.assertNotIn("a push run to refs/heads/main-fixture", out)
+                    self.assertEqual(code, 0, out[-3000:])
             finally:
                 self.leave_merge_ref(g)
 
@@ -4055,7 +4239,7 @@ class StatusCheck(unittest.TestCase):
         fails unless GITHUB_BASE_REF is the working branch the base names; into the working branch the key and the edit
         fail as usual."""
         dec = self.root / "sdd/records/decisions.md"
-        retarget = (r"FAIL — a pull-request run into old-fixture, but the working branch is impl/first-wave \(implementation\.branch as"
+        retarget = (rf"FAIL — a pull-request run into old-fixture, but the working branch is impl/first-wave{self.ALIASES} \(implementation\.branch as"
                     r" committed at the base [0-9a-f]{12}\)")
         with self.fixture_branch() as g:
             try:
@@ -4385,9 +4569,9 @@ class Precheck(unittest.TestCase):
         self.assertIn("STEP app: typecheck + tests (PGlite)", out); self.assertIn("precheck passed — the sdd gate should pass on GitHub too.", out)
         # governed paths (review round 1 L-11): run precheck.sh's own lines with no merge base. git finds none, and an
         # echo stub stands in for python3. The notice comes first, then governed_paths runs with the empty base.
-        lines = pre[pre.index('working="$('):pre.index('python3 sdd/tools/governed_paths.py --base "$base"')]
+        lines = pre[pre.index('names="$('):pre.index('python3 sdd/tools/governed_paths.py --base "$base"')]
         lines += 'python3 sdd/tools/governed_paths.py --base "$base"\n'
-        stubs = ('python3() { if [ "$2" = get ]; then echo work-branch; else echo "RAN python3 $*"; fi; }\n'
+        stubs = ('python3() { if [ "$2" = branches ]; then echo work-branch; else echo "RAN python3 $*"; fi; }\n'
                  'git() { return 1; }\n')
         out = subprocess.run(["bash", "-c", stubs + lines], capture_output=True, text=True, timeout=60).stdout
         notice = ("notice: no merge base with origin/work-branch: checking every file of HEAD "
@@ -4397,6 +4581,18 @@ class Precheck(unittest.TestCase):
         stubs = stubs.replace("git() { return 1; }", "git() { echo abc123; }")   # the control: a merge base, no notice
         out = subprocess.run(["bash", "-c", stubs + lines], capture_output=True, text=True, timeout=60).stdout
         self.assertNotIn("notice:", out); self.assertIn("RAN python3 sdd/tools/governed_paths.py --base abc123", out)
+        # two names (review 6074616562, H1 and M3): only the second name's ref resolves, as after the rename of
+        # impl/first-wave to main on GitHub. The base is the merge-base with that ref, and no warning shows
+        two = ('python3() { if [ "$2" = branches ]; then printf "work-branch\\nmain\\n"; else echo "RAN python3 $*"; fi; }\n'
+               'git() { case "$*" in *refs/remotes/origin/main*) echo "base-of-$*" | tr " " _ ;; *) return 1 ;; esac; }\n')
+        out = subprocess.run(["bash", "-c", two + lines], capture_output=True, text=True, timeout=60).stdout
+        self.assertNotIn("notice:", out); self.assertNotIn("warning:", out)
+        self.assertIn("RAN python3 sdd/tools/governed_paths.py --base base-of-merge-base_HEAD_refs/remotes/origin/main\n", out)
+        # both refs resolve (a stale ref of the old name): the first name is used, and a warning names git fetch --prune
+        both = two.replace("*refs/remotes/origin/main*)", "*refs/remotes/origin/*)")
+        out = subprocess.run(["bash", "-c", both + lines], capture_output=True, text=True, timeout=60).stdout
+        self.assertIn("This step uses origin/work-branch. If GitHub has renamed the branch, run git fetch --prune origin", out)
+        self.assertIn("RAN python3 sdd/tools/governed_paths.py --base base-of-merge-base_HEAD_refs/remotes/origin/work-branch\n", out)
 
     def pins(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")

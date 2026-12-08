@@ -302,8 +302,73 @@ class Release(unittest.TestCase):
         self.assertIn("    environment: kit-release", rel)   # review 6066329394 H1: never a repository secret
         self.assertIn('tags: ["kit-v*"]', rel)
         rev = (wf / "review-evidence.yml").read_text()   # M1, mirrored in the kit's own approval check
-        self.assertIn("branches: [impl/first-wave]", rev); self.assertIn("edited]", rev)
-        self.assertIn('test "$BASE_REF" = "impl/first-wave"', rev)
+        self.assertIn("branches: [impl/first-wave, main]", rev); self.assertIn("edited]", rev)
+        self.assertIn('case "$BASE_REF" in impl/first-wave|main) ;;', rev); self.assertIn('test "$BASE_REF" = "$DEFAULT_BRANCH"', rev)
+
+    def test_the_working_branch_checks_run_with_each_name(self):   # DEC-453, step 2: T-MERGE01-12 (review 6074616562, M3)
+        """The review-evidence base check and the release ancestor checks of kit-release.yml and sdd-release.yml run from
+        their run: blocks in a fixture repository. Each name of the working branch passes as the default branch, also
+        when only its own ref exists. The release checks run no code of the repository: they read the names as data from
+        the sdd.toml of the tagged commit, after the ancestor check (review H-new-1). Another default branch,
+        no default branch, a base that is not the default branch, no ref of the default branch, a commit that is not on
+        that branch, or a tagged commit whose sdd.toml does not list the default branch fails."""
+        wf = HERE.parents[1] / ".github/workflows"
+        def block(path, name):
+            lines = (wf / path).read_text(encoding="utf-8").splitlines()
+            at = lines.index(f"      - name: {name}")
+            run = next(i for i in range(at, len(lines)) if lines[i].strip().startswith("run:"))
+            first = lines[run].split("run:", 1)[1].strip()
+            if first != "|": return first + "\n"
+            ind = len(lines[run]) - len(lines[run].lstrip()); body = []
+            for line in lines[run + 1:]:
+                if line.strip() and len(line) - len(line.lstrip()) <= ind: break
+                body.append(line)
+            pad = min(len(x) - len(x.lstrip()) for x in body if x.strip())
+            return "\n".join(x[pad:] for x in body) + "\n"
+        base = block("review-evidence.yml", "The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)")
+        for ref, default, code in (("impl/first-wave", "impl/first-wave", 0), ("main", "main", 0), ("main", "impl/first-wave", 1),
+                                   ("impl/first-wave", "main", 1), ("other", "other", 1), ("main", "", 1), ("", "", 1)):
+            r = subprocess.run(["bash", "-c", base], env={"PATH": os.environ["PATH"], "BASE_REF": ref, "DEFAULT_BRANCH": default},
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, code, (ref, default, r.stdout, r.stderr))
+        with tempfile.TemporaryDirectory() as d:
+            g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True, env=GIT_ENV).stdout.strip()
+            (Path(d) / "sdd").mkdir()
+            toml = (HERE.parent / "sdd.toml").read_text(encoding="utf-8")
+            self.assertRegex(toml, r'(?m)^branch = "impl/first-wave"'); self.assertRegex(toml, r'(?m)^branch_aliases = \["main"\]')
+            one = re.sub(r"(?m)^branch_aliases\s*=.*\n", "", toml)
+            (Path(d) / "sdd/sdd.toml").write_text(toml, encoding="utf-8")
+            g("init", "-q"); g("add", "-A"); g("commit", "-q", "-m", "one"); first = g("rev-parse", "HEAD")
+            g("tag", "kit-v0.0.1", first); g("tag", "sdd-v0.0.1", first)
+            g("commit", "-q", "--allow-empty", "-m", "two"); two = g("rev-parse", "HEAD")
+            (Path(d) / "sdd/sdd.toml").write_text(one, encoding="utf-8")   # the tagged commit lists one name only
+            g("commit", "-q", "-am", "narrow"); narrow = g("rev-parse", "HEAD")
+            g("checkout", "-q", "-b", "side", first); g("commit", "-q", "--allow-empty", "-m", "off"); off = g("rev-parse", "HEAD")
+            names = ("impl/first-wave", "main", "other")
+            for path, tag in (("kit-release.yml", "kit-v0.0.2"), ("sdd-release.yml", "sdd-v0.0.2")):
+                script = block(path, "The tag names a version and a commit of the working branch")
+                # no code of the repository runs in the step, and the names are read only after the ancestor check
+                self.assertNotIn("sdd/tools/", script)
+                self.assertLess(script.index("merge-base --is-ancestor"), script.index('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c'))
+                end = script.index("\n", script.index("fi\n", script.index("grep -Fqx -- \"$DEFAULT_BRANCH\"")))
+                script = script[:end + 1] + "echo CHECKED\n"
+                for default, refs, sha, ok in (
+                        ("impl/first-wave", ("impl/first-wave",), two, True), ("main", ("main",), two, True),
+                        ("main", ("impl/first-wave", "main"), two, True), ("impl/first-wave", ("main",), two, False),
+                        ("other", ("other",), two, False), ("", ("impl/first-wave", "main"), two, False),
+                        ("main", ("main",), off, False), ("main", ("main",), narrow, False),
+                        ("impl/first-wave", ("impl/first-wave",), narrow, True)):
+                    with self.subTest(path, default=default, refs=refs, commit={two: "two", off: "off", narrow: "narrow"}[sha]):
+                        g("checkout", "-q", "-f", "--detach", sha)   # the release workflow's checkout of the tagged commit
+                        # the working tree lists both names: only the committed sdd.toml counts
+                        (Path(d) / "sdd/sdd.toml").write_text(toml, encoding="utf-8")
+                        for n in names:
+                            if n in refs: g("update-ref", f"refs/remotes/origin/{n}", narrow)
+                            else: subprocess.run(["git", "-C", d, "update-ref", "-d", f"refs/remotes/origin/{n}"], capture_output=True)
+                        env = {"PATH": os.environ["PATH"], "HOME": d, "GITHUB_REF_NAME": tag, "GITHUB_SHA": sha,
+                               "DEFAULT_BRANCH": default, "GITHUB_OUTPUT": str(Path(d) / "out")}
+                        r = subprocess.run(["bash", "-c", script], cwd=d, env=env, capture_output=True, text=True)
+                        self.assertEqual((r.returncode, "CHECKED" in r.stdout), (0, True) if ok else (1, False), (r.stdout, r.stderr))
 
     def test_the_job_holding_the_signing_key_runs_no_repository_code(self):   # H-1, review 6086357463
         rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
@@ -322,8 +387,11 @@ class Release(unittest.TestCase):
         self.assertIn("permissions: {}\nconcurrency:", rel)   # nothing by default; each job names its own
         build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  sign:\n")]
         self.assertNotIn("git fetch", build); self.assertIn("fetch-depth: 0", build)   # run 37976777960: no credentials to fetch
-        # the full ref, so a tag named origin/impl/first-wave cannot shadow the branch (review 6087815755, M-1)
-        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave', build)
+        # the full ref, so a tag named origin/<branch> cannot shadow the branch (review 6087815755, M-1); the branch is
+        # the repository's default branch, and the tagged commit's sdd.toml lists it (DEC-453)
+        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', build)
+        self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", build)
+        self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', build)
 
     def test_the_kit_workflow_checks_name_and_tag_message_before_building_and_passes_them_on(self):   # T-VER01-02, -03
         rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
@@ -449,8 +517,9 @@ class Release(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((b / "sdd/tools/status.py").exists())
         rev = (b / ".github/workflows/review-evidence.yml").read_text()
-        self.assertIn("branches: [main]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
-        self.assertNotIn("impl/first-wave", rev)
+        self.assertIn("branches: [main]", rev); self.assertIn('case "$BASE_REF" in main) ;;', rev)
+        self.assertNotIn("impl/first-wave", rev); self.assertNotIn("main|", rev); self.assertNotIn(", main]", rev)
+        self.assertNotIn("DEFAULT_BRANCH", rev)   # a project's copy checks only its own branch (review M-new-1)
         gate = (b / ".github/workflows/sdd-gate.yml").read_text()
         self.assertIn("branches: [main]", gate)
         self.assertIn("vendored copy of the SDD kit", gate); self.assertIn("It reads no secret", gate)
