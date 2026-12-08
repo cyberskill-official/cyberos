@@ -77,6 +77,44 @@ __pycache__/
 *.pyc
 ```
 
+### The setup report and the undo
+
+`init`, `adopt` and `kit.py install` follow one install contract. First, each one finds the case of the repository: greenfield (nothing but `.git`), brownfield (other files, but no `sdd/sdd.toml`) or bluefield (an `sdd/sdd.toml` from an earlier setup). Then, before it writes anything, it shows the setup report:
+
+```
+setup report: sdd_init.py adopt in /home/me/legacy-app (case: brownfield)
+tree before setup: sha256:...
+paths:
+  create  sdd/constitution.md
+  ...
+  create  .sdd/setup.json (the setup record of the undo)
+  leave   README.md (yours is kept; the kit's version is sdd/README.md)
+refusals: none
+undo: python3 .../sdd_init.py undo /home/me/legacy-app
+```
+
+- Each path has its action: `create`, `change` or `leave`. The run writes the paths marked `create` or `change`. It writes no other path.
+- A refusal stops the run before it writes. The report then says `nothing is written`. These are the refusal codes of a setup:
+  - `[setup:not-a-directory]`: the target is not a directory.
+  - `[setup:not-empty]`: `init` in a directory that is not empty. Use `adopt`.
+  - `[setup:set-up-already]`: `adopt` in a bluefield repository. Use `configure` and `verify`.
+  - `[setup:no-status-block]`: `README.md`, `AGENTS.md` and their `sdd/` alternatives all exist.
+  - `[setup:path-blocked]`: a part of a path is a file.
+  - `[setup:path-through-link]`: a part of a path, `.sdd` or `.sdd/setup.json` is a symbolic link.
+  - `[setup:kit-dir-unsafe]`: for `kit.py install`, `.sdd` is a symbolic link or a file.
+- The tree is the set of files that git shows: the tracked files, and the untracked files that git does not ignore. Outside a git repository, it is every file. `.git` and `.sdd/` are not part of it. The setup takes the tree hash before its first write. It keeps the hash and the paths of the tree in the setup record `.sdd/setup.json`.
+- `python3 <tools>/sdd_init.py undo <repo>` removes the files that the setup wrote. It also removes the directories that the setup made, when they are empty. First, it checks that the tree hash after the undo will be the hash before setup. For this check it uses the recorded paths too, because a `.gitignore` that the setup wrote can hide a file of the old tree from git. After the removal, it checks the tree hash again. Only then does it remove the record. The undo works also after you commit the setup.
+- These are the refusal codes of the undo. Each one keeps the record. Each one, except `tree-differs-after-removal`, removes nothing:
+  - `[setup:no-record]`: there is no setup record.
+  - `[setup:changed-since-setup]`: you changed a file that the setup wrote. `--force` removes the file all the same.
+  - `[setup:tree-differs]`: the tree after the undo would not be the tree before setup, for example because you added a file. Remove the file, then run the undo again.
+  - `[setup:tree-differs-after-removal]`: the undo removed the setup's files, but the tree is not the tree before setup. For example, you told git to ignore a file of the old tree after setup. The record stays. Find the difference, for example with `git status --ignored`, and fix it.
+  - `[setup:bad-record]`: the record is not in the form that the setup writes. Or it names a path outside the repository, a path in `.git` or `.sdd`, or a directory where the setup wrote a file.
+  - `[setup:path-through-link]`: a part of a path in the record, `.sdd` or `.sdd/setup.json` is a symbolic link.
+  - `[setup:path-blocked]`: `.sdd` is a file, or a part of a path in the record is a file.
+- If a setup stops before it finishes, its message names the undo command. The setup then records the SHA-256 of each file that it wrote, so the undo removes them. If the setup could not record them (for example, it was killed), the undo refuses with `[setup:changed-since-setup]`, because a file with no SHA-256 can be yours. Look at the listed files, then run the undo with `--force`.
+- `kit.py install` writes only the git-ignored `.sdd/kit/`, so it does not change the tree. It prints its report on stderr. Its result line stays on stdout. When the pinned release is already installed, it prints one line on stderr instead of the report. To remove the installed kit, run `rm -r .sdd/kit`.
+
 Then install the project's own copy, commit, and check:
 
 ```sh
@@ -241,6 +279,27 @@ The log says why: `review-evidence: waiting for an approval on the head commit, 
 - The token: `SDD_KIT_TOKEN`, else `GITHUB_TOKEN` when the package is on `ghcr.io`. The installer sends it only to the registry's own host, follows redirects without it, and uses https only.
 - A changed signer is a reviewed edit of `kit.signer`; no update changes it. The maintainers announce a new key, or a key that must no longer be trusted, through the same two channels as the first contact (section 2), with its fingerprint and the releases that stay trusted; until you change `kit.signer`, `update` refuses releases signed with the new key and says why. Do not merge a kit update pull request while such a notice is open.
 - Every workflow the kit writes (`sdd-gate.yml`, `review-evidence.yml`, `review-evidence-rerun.yml`, `kit-update.yml`) starts with a stamp naming the release it was written from: `# sdd-kit-scaffold: X.Y.Z (…)`. An update moves `[kit]` but leaves the workflows as they are, so after an update `sdd_init.py verify` fails and `status.py --check` warns for each workflow whose stamp names another release than the pin (or that carries no stamp), naming the templates to compare it with. Compare the workflow with the new release's template in `.sdd/kit/sdd/tools/templates/` (after `python3 sdd/kit.py install`), apply what changed, and set its first line to the new version; then both checks are quiet again. Check this on the update pull request's branch before you approve it (section 8).
+
+### Module-improvement notes
+
+A module-improvement note tells the module's origin how to improve the module. It is not a finding: it changes no state of the project and no gate. People and agents write notes during work. A note stays in your repository until a person sends it.
+
+```sh
+python3 .sdd/kit/sdd/tools/sdd_note.py write --place sdd/tools/status.py --problem "..." --proposal "..." --evidence "..."
+python3 .sdd/kit/sdd/tools/sdd_note.py send sdd/records/notes/sdd-1.md                  # the preview, then the issue address
+python3 .sdd/kit/sdd/tools/sdd_note.py send sdd/records/notes/sdd-1.md sdd/records/notes/sdd-2.md --export ~/notes.txt
+```
+
+- `write` makes `sdd/records/notes/<module>-<n>.md`. The number is the next free number for that module. The note holds the module id (`--module`, default `sdd`), the version (`--version`, default the installed kit's version), the place (a file or a rule), the problem, the proposal and the evidence. `--by` names the writer. The name and the time stay in the repository. They are never sent. You can edit the file by hand. Keep its field lines and its three headings `## Problem`, `## Proposal` and `## Evidence`.
+- `send` shows the preview first: the exact text that is sent. One note makes one text. A batch of notes of one module and one version also makes one text.
+- The preview runs two checks over that text. The first check is the secret scan: gitleaks 8.30.1 with the rules file that the release ships (`.sdd/kit/.github/gitleaks.toml`, the rules of CyberOS's own gate). The scan uses the file only when its SHA-256 is the one the kit pins. A `.gitleaks.toml` file, a `GITLEAKS_*` variable, a `gitleaks:allow` comment or a `.gitleaksignore` file does not change it.
+- The second check is the project-content rule. It compares lines with spaces collapsed. It flags a line of 20 or more characters that a project file holds. A project file holds the line when the line, or a cell of a table row, is in the file. The rule also checks the place on its own. It does not flag a line that the module's own files also hold.
+- The project files are all files under the repository root, ignored files included. The rule leaves out `.git`, `node_modules`, `__pycache__`, every directory that holds its own `.git` (a worktree or a nested repository), every `sdd/records/notes` directory and the module's own files. Write an export file outside the repository. Inside the repository, the export file is a project file. A later `send` of the same note then flags each line of 20 or more characters. For `sdd`, the module's own files are `.sdd/kit/` and `sdd/kit.py`. In the kit's own repository they are also `sdd/tools/` and this guide. The rule also leaves out binary files, files larger than 2 MiB and files that are not UTF-8 text. The preview says how many text files it left out.
+- When a check flags a line, `send` prints each flag with its line number and refuses with `[note:flagged]`. The preview then hides the lines that the secret scan flags. Nothing is sent and no file is written. Edit the note and run `send` again, until nothing is flagged. There is no way to send with a flag.
+- When nothing is flagged, `send` prints the address of a prefilled issue on the module's origin repository. Open it in your own browser. File the issue under the identity you choose. With `--export FILE`, it writes the same text to a new file instead. The tool makes no request to the origin or to any other host. Only you send the note.
+- Install gitleaks 8.30.1 on `PATH`. In the kit's own repository, you can also use `sdd/tools/setup_scanners.sh`. `send` then finds gitleaks at `~/.cache/sdd/gitleaks-8.30.1/gitleaks`, the default cache. `send` does not read `SDD_TOOLS_CACHE`. `send` checks only the gitleaks version. Without gitleaks, or without the rules file, `send` refuses with `[note:scan-unavailable]`. In a vendored copy (the kit in `sdd/tools/`), `send` reads the rules file at the project's `.github/gitleaks.toml`. Copy that file from the kit's repository to this path. If your project has its own `.github/gitleaks.toml`, the copy replaces it. The scan uses the file only when its SHA-256 is the pinned one.
+- Refusal codes (the first word of the line, `[note:<code>]`): `flagged`, `scan-unavailable`, `malformed` (the file is not in the form that `write` makes), `mixed-modules`, `no-origin` (no origin repository is known for the module: use `--export`), `too-long` (the address is longer than 8000 characters: use `--export`), `export-exists`, `bad-value`, `path-through-link` (a part of `sdd/records/notes` is a symbolic link).
+- The scan and the rule do not find every secret or every copied text. Read the preview before you send.
 
 ### Switching the kit off and on
 
