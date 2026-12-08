@@ -12,6 +12,7 @@ import { vi } from "vitest";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { credentialDigest, newCredential } from "@/domain/identities";
+import { AGENT_CODES } from "@/domain/agents";
 vi.mock("@/db/server", () => serverMock());
 import { POST as addMember } from "@/app/api/v1/projects/[projectId]/members/route";
 import { POST as createDraft } from "@/app/api/v1/projects/[projectId]/drafts/route";
@@ -71,6 +72,19 @@ describe("S adds the agent account; it works on its project under its own name (
     const r = await asAgent(() => res(addMember(post(url, { userId: U.outsider, requestId: randomUUID() }, bearer(agent.credential)), ctx({ projectId: state.project }))));
     expect(r.status).toBe(403);
     expect(await q(`select 1 from memberships where project_id = $1 and user_id = $2 and effective_to is null`, [state.project, U.outsider])).toHaveLength(0);
+  });
+});
+
+describe("S cannot register an agent account that runs unattended (revision v0.27.4, DEC-459 (4); AC-AGT-01)", () => {
+  it("purpose agent with unattended true: 403 agent:agent_unattended, no identity written; purpose job unattended and agent attended pass", async () => {
+    const before = (await q<{ n: number }>(`select count(*)::int as n from service_identities`))[0].n;
+    await expect(rpc("register_service_identity", ["Unattended agent", U.stephen, true, "agent", later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"]))
+      .rejects.toThrow(`[agent:agent_unattended] ${AGENT_CODES.agent_unattended}`);
+    expect((await q<{ n: number }>(`select count(*)::int as n from service_identities`))[0].n).toBe(before);
+    const job = await rpc("register_service_identity", ["Unattended job", U.stephen, true, "job", later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"]);
+    expect(job).toMatchObject({ purpose: "job" });
+    const [row] = await q<{ unattended: boolean }>(`select unattended from service_identities where user_id = $1`, [job.identity_id]);
+    expect(row.unattended).toBe(true);
   });
 });
 

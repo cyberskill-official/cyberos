@@ -59,6 +59,8 @@ export const AGENT_CODES = {
   request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The raiser raises a new request.",
   runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
+  /** T-AGT01-01 (revision v0.27.4, DEC-459 (4)): register_service_identity's refusal of an unattended agent account. */
+  agent_unattended: "This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);
