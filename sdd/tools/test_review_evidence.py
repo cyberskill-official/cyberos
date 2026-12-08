@@ -372,6 +372,9 @@ class KitOff(unittest.TestCase):
         self.root = self.tmp / "p"
         (self.root / "sdd").mkdir(parents=True)
         base = with_exempt(with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]'), '["zintaen"]')
+        # one name of the working branch: this fixture's own branch "main" is the pull requests' base, not an alias
+        # (implementation.branch_aliases of the repository, DEC-453 step 2)
+        base = re.sub(r"(?m)^branch_aliases\s*=.*\n", "", base)
         self.base_toml = base + '\n[kit]\npackage = ""\n'   # no pin, as in the kit's repository
         self.git("init", "-q", "-b", "main")
         self.write("sdd/sdd.toml", self.base_toml)
@@ -966,6 +969,13 @@ class KitOff(unittest.TestCase):
         r = check()
         self.assertEqual(r.returncode, 0, r.stdout[-2000:])
         self.assertIn(f"kit state read at HEAD: {remote} does not resolve here", r.stdout)
+        # two names (DEC-453 step 2): the message names each ref and a fetch of each name
+        cfg = self.root / "sdd/sdd.toml"; kept = cfg.read_text(encoding="utf-8")
+        cfg.write_text(re.sub(r'(?m)^(branch = "[^"\n]*".*\n)', r'\1branch_aliases = ["main-fixture"]\n', kept, count=1), encoding="utf-8")
+        r = check()
+        cfg.write_text(kept, encoding="utf-8")
+        self.assertIn(f"kit state read at HEAD: {remote} and refs/remotes/origin/main-fixture do not resolve here", r.stdout)
+        self.assertIn(f"run git fetch origin {working} or git fetch origin main-fixture, for the name that origin holds", r.stdout)
         # the remote working branch is still on: the local check reads it and checks everything (the fixture fails)
         self.git("update-ref", remote, on_main)
         r = check()

@@ -25,7 +25,7 @@ Setup once: a running Docker daemon (Docker Desktop or OrbStack) and `brew insta
 The governed-paths job fails closed without a readable base commit, and act's default event has none, so give it an event file with the real base and head (do not loosen the check for the emulator). For a pull request, from the branch's head:
 
 ```sh
-base="$(git merge-base origin/impl/first-wave HEAD)"
+base="$(git merge-base refs/remotes/origin/impl/first-wave HEAD 2>/dev/null || git merge-base refs/remotes/origin/main HEAD)"   # the working branch, before or after its rename to main (DEC-453); after the rename, run git fetch --prune origin first
 printf '{"pull_request":{"number":1,"title":"<the pull request title, with [gate-change] if the change needs it>","base":{"sha":"%s"},"head":{"sha":"%s"}}}\n' \
   "$base" "$(git rev-parse HEAD)" > /tmp/act-pr.json
 act pull_request -W .github/workflows/sdd-gate.yml -e /tmp/act-pr.json --env-file /dev/null --secret-file /dev/null --artifact-server-path=/tmp/act-artifacts

@@ -599,8 +599,12 @@ class Workflow(unittest.TestCase):
     def test_the_build_is_from_a_full_clone_of_a_commit_of_impl_first_wave(self):
         b = self.build
         self.assertIn("fetch-depth: 0", b); self.assertIn("persist-credentials: false", b); self.assertNotIn("git fetch", b)
-        # the full ref, so a tag named origin/impl/first-wave cannot shadow the branch
-        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave', b)
+        # the full ref, so a tag named origin/<branch> cannot shadow the branch; the branch is the repository's default
+        # branch, and the tagged commit's sdd.toml lists it (DEC-453)
+        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"', b)
+        self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", b)
+        self.assertIn('git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c', b)
+        self.assertNotIn("sdd/tools/sdd_config.py", b)
         self.assertIn("python3 sdd/tools/sdd_release.py build --version", b); self.assertIn("--app-build app/.vercel/output", b)
         self.assertIn("vercel@58.5.1 build", b)   # the version the installer's preflight pins (app/installer/preflight.mjs)
         self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout

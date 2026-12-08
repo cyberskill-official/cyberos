@@ -66,8 +66,19 @@ if [ -d _incoming ]; then        # LSN-016, LSN-020: a hand-over is checked by i
   echo "compare each SHA-256 with the one the sending session recorded, and review each diff before moving a file (LSN-016, LSN-020)"
 fi
 step "governed paths";           # DEC-116: against the working branch, as the gate compares a pull request with its base
-working="$(python3 sdd/tools/sdd_config.py get implementation.branch)"
-base="$(git merge-base HEAD "origin/$working" 2>/dev/null || true)"
+# The working branch has the names implementation.branch and implementation.branch_aliases. This step uses the first
+# name whose origin/<name> resolves, else the first name. More than one resolved ref can be a stale ref of the old name
+# after the rename on GitHub, so the step warns (review 6074616562, M2)
+names="$(python3 sdd/tools/sdd_config.py branches)"
+working="$(printf '%s\n' "$names" | head -n 1)"; found=""; held=0
+while IFS= read -r name; do
+  if [ -n "$name" ] && git rev-parse -q --verify "refs/remotes/origin/$name^{commit}" >/dev/null; then
+    held=$((held + 1)); if [ -z "$found" ]; then found="$name"; fi
+  fi
+done <<< "$names"
+if [ -n "$found" ]; then working="$found"; fi
+if [ "$held" -gt 1 ]; then echo "warning: origin/<name> resolves for more than one name of the working branch. This step uses origin/$working. If GitHub has renamed the branch, run git fetch --prune origin to remove the stale ref"; fi
+base="$(git merge-base HEAD "refs/remotes/origin/$working" 2>/dev/null || true)"
 # no base (no origin/<branch> here): governed_paths checks every file of HEAD against HEAD's list (REC-AUDIT-005 class 5)
 if [ -z "$base" ]; then echo "notice: no merge base with origin/$working: checking every file of HEAD (run git fetch origin $working to compare as the gate does)"; fi
 python3 sdd/tools/governed_paths.py --base "$base"

@@ -121,6 +121,9 @@ bytes = 437610
 dir = "app"                              # "" when the repository has no implementation yet
 migrations = "app/supabase/migrations"   # *.sql files counted in the status and the generated block; "" for none
 branch = "impl/first-wave"               # working (default) branch; the CI template's push trigger (DEC-041, DEC-053)
+# the other names of the working branch during its rename to main (DEC-453, step 2: T-MERGE01-12). Step 4
+# (T-MERGE01-14) removes this key and sets branch = "main"
+branch_aliases = ["main"]
 schema_snapshot = "app/supabase/schema.snapshot.sql"   # schema dump compared between releases (release_notes.py)
 
 [repository]
