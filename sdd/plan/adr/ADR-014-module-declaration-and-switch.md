@@ -1,15 +1,15 @@
 ---
 id: ADR-014
 title: The module declaration and the module switch - one declaration, one state function, the guard at every entry
-status: proposed (revision v0.26; points 1, 2, 4 and 6 restated by revision v0.26.1; points 1 and 4 qualified by revision v0.26.8)
-derives_from: baseline v0.6 D-046, D-047, U-41 A, U-50 A, proposals 1, 2, 5 and 30, AC-MOD-01 to 04, R-40 (DEC-341); baseline v0.7 D-065 (a GOD act may set the switch's refusal aside; DEC-358); DEC-342 answer 1; spec §24 REQ-MOD-01 to 06, 09, 10, AC-85 (v0.18); ADR-008; DEC-248; plan §22; DEC-361 and SPEC v0.19 REQ-MOD-09 (revision v0.26.1); DEC-414 and SPEC v0.27 REQ-MOD-02, REQ-MOD-09 (revision v0.26.8)
+status: proposed (revision v0.26; points 1, 2, 4 and 6 restated by revision v0.26.1; points 1 and 4 qualified by revision v0.26.8; the Context qualified by revision v0.27.2)
+derives_from: baseline v0.6 D-046, D-047, U-41 A, U-50 A, proposals 1, 2, 5 and 30, AC-MOD-01 to 04, R-40 (DEC-341); baseline v0.7 D-065 (a GOD act may set the switch's refusal aside; DEC-358); DEC-342 answer 1; spec §24 REQ-MOD-01 to 06, 09, 10, AC-85 (v0.18); ADR-008; DEC-248; plan §22; DEC-361 and SPEC v0.19 REQ-MOD-09 (revision v0.26.1); DEC-414 and SPEC v0.27 REQ-MOD-02, REQ-MOD-09 (revision v0.26.8); DEC-452, DEC-453 (revision v0.27.2)
 ---
 
 # ADR-014 - The module declaration and the module switch
 
-**Context.** Today (schema snapshot at migration 0142, app at `impl/first-wave`):
+**Context.** Today (schema snapshot at migration 0142, app at `impl/first-wave`, which DEC-453 renames `main`):
 - The application is SDD alone: no record says which module a screen, route or job belongs to. Pages live under `app/src/app`, routes under `app/src/app/api/v1`, and six scheduled jobs are declared in `app/vercel.json` (export, mirror, inference, notices, health check, journal check).
-- Every write function calls `maintenance_guard()` first and is granted to service_role only, so every request reaches the database through the application server (`app/src/app/api/_lib.ts` for routes, `loadView` for pages).
+- Every write function calls `maintenance_guard()` first and is granted to service_role only, so every request reaches the database through the application server (`app/src/app/api/_lib.ts` for routes, `loadView` for pages). (Revision v0.27.2, DEC-452) A later function becomes an exception: `revoke_paired_credential` (made by migration 0163) calls `maintenance_guard()` first today, and a later migration removes that check (T-CH01-01, ADR-017 point 2).
 - `end_admission` (and the handover and restore paths) write rows of tables that SDD's record kinds include: `memberships`, `devices`, `inference_jobs`, `allowance_reservations`, `provider_keys`.
 - Organization-level settings that S changes keep an append-only history (`separation_settings`, 0122 onwards), read by one function and set by one function that refuses anyone but S with `[team:not_owner]`.
 - Refusals reach the client as `ERR_*` prefixes with a bracketed code (`app/src/domain/errors.ts`).
