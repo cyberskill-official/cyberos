@@ -3,14 +3,19 @@
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urlsplit
+import json
 import os
 import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[5]
-# The PR #679 merge on impl/first-wave (SDD-AGT-01, revision v0.27.4). Stephen's per-push word, 2026-12-09 02:21 +07,
-# names staging and the migrations 0163 to 0167 only (DEC-066).
+# The PR #679 merge on impl/first-wave (SDD-AGT-01, revision v0.27.4). Stephen's per-push word (DEC-066), 2026-12-09
+# 02:29 +07: the migrations 0146 to 0167, to staging only. It replaces his word of 02:21 +07 (0163 to 0167), because
+# the read-only list of this guard showed staging at 0145 with 0146 to 0167 pending.
+# The hold pending:god02-push-waits-04a (PRG-2778: no push past 0145 until T-GOD02-04a merges) is met: T-GOD02-04a is
+# merged, bound to 0f11e7cdf6b8da9ca1700ab1cee7cd9be1f9e9a4 (PRG-2961, PRG-2962). Check made on 2026-12-09:
+# `git merge-base --is-ancestor 0f11e7cdf a0cfaec1f` exits 0, so 0f11e7cdf is an ancestor of EXPECTED_HEAD.
 EXPECTED_HEAD = 'a0cfaec1fb191792272fac6ac3b88d071997db12'
 EXPECTED_TREE = '5e61acdabfc20be8697dad20ad99cc8b7c56ab23'
 EXPECTED_BRANCH = 'impl/staging-0163-0167-2026-12-09-run'   # a worktree branch at that merge, no commit of its own while the guard runs
@@ -18,6 +23,23 @@ STAGING_REF = 'aizqfuyuyghzzwgyiffm'
 HOST = 'aws-0-ap-southeast-1.pooler.supabase.com'
 # the reviewed migrations and their SHA-256 at that merge, in order (two lists, so the secret scan reads no file name as a key)
 NAMES = [
+    '0146_god_record.sql',
+    '0147_service_identities.sql',
+    '0148_god_acts.sql',
+    '0149_god_record_read.sql',
+    '0150_god_set_aside.sql',
+    '0151_god_core_guards.sql',
+    '0152_attestation_paired_devices.sql',
+    '0153_cloud_sweep_lapsed_sends.sql',
+    '0154_job_and_decision_order_lows.sql',
+    '0155_independent_review_own_upload.sql',
+    '0156_god_sdd_guards.sql',
+    '0157_god_change_delete.sql',
+    '0158_god_state_gaps.sql',
+    '0159_god_audit_fixes.sql',
+    '0160_god_answerable_rule.sql',
+    '0161_god_retired_not_directable.sql',
+    '0162_god_audit_lows.sql',
     '0163_paired_credentials.sql',
     '0164_admission_end_credentials.sql',
     '0165_agent_accounts.sql',
@@ -25,6 +47,23 @@ NAMES = [
     '0167_v0274_approval_inbox.sql',
 ]
 PINS = [
+    '7952bd75e87d40b63bea36fe14fe5ec9b5965c4211d2efa67f4e5ab97b5cc7d8',
+    'afc87af4f268d15350ef008fa3b9e35090ea7499ebcb904a8291958b2041e9c6',
+    '1b115059a7b82b7cae2ac01e878fd7ccf1e374894f853e362fe1732ed6ec68c4',
+    '1a354686c655ac05bb9326fee1e9b5e4fa435085495e32f53c04e6884535e87f',
+    'e0999770f7da559b49105c084bd953d366ffdbd392cc6bec6070dcbd2f3aae05',
+    'd67cbd98d63ab77422f1831e266c326950642ad1d61e12319a2031767521f191',
+    '0fbccc4a536a64671a2a7dfa4188e33570cd6fa020d2b00c158eb5c4c54f7c13',
+    '181674e0a3b32fda593e6d994b3fd03100caf494abbad2693de755c0e9a26109',
+    'f5c510e3462ce30f7c28457058a5dbe5b4bd0d7c4b7e311ec82acadaee3b90d8',
+    '0deeda22be97911c4a21c9a684a103ce6be7020bf06eeca2fa7889e3c0288ca0',
+    '1461fd394ef76ce15de594f516a6c4ecea2c55374093b88ac01fe00ed5cfe51d',
+    '0d139ba86c52c04de7ebf68e2975c869b6c11fd8b800ed505e13e02acfb14eb8',
+    '13e0a88c4bb89c7d3f88bf16ef65224e14c6bc0e40fb647a7a98718f45c19fc3',
+    '1ab71b09f2a30a5b6ac89ffe16d8131ed01731c852cc54e3a79d0c95b0c97efb',
+    'd966f361c5f5d91f20686ab3b55596b42a88cdbdc9d82862ee01f2d358d0e653',
+    'eed135182ad85a08aaaefa4a18af18a8ea3c1dc19cd0061db85cf65b1da7fce5',
+    'f84280bd8451efdbdc3900e18599b215bac749ea87834b14db34771b692d5095',
     '5b17496d15044f2852b55b2f3e16f497138bdfe6cea97098f2ae4f099bab1830',
     'f6c9191dfbffd4a6d625d5f086cb2b4d1e249a2593722617cc6d8e5301f9bc1b',
     '4e8b5fb4b8e4902a48df376c913494425b303c2b3f227118489c5be2b8defe46',
@@ -32,7 +71,7 @@ PINS = [
     '0a19a01c23be02ffde728b1b2220bb0e61d2106eb56d61ed107f9ab5eb8dd48f',
 ]
 FILES = dict(zip(NAMES, PINS))
-BEFORE = 162   # staging must hold 0001 to 0162 before the push; any other state is refused (no other migration is authorized)
+BEFORE = 145   # staging must hold 0001 to 0145 before the push; any other state is refused (no other migration is authorized)
 AFTER = 167    # and 0001 to 0167 after it
 # The worktree has no env file of its own: the one STAGING_DATABASE_URL line is read from the main checkout's, never sourced.
 # No other line of the file is parsed, kept or printed.
@@ -122,16 +161,32 @@ def validate(root=ROOT, ambient=None):
     except ValueError:
         valid = False
     require(valid, 'staging URL is not the exact allowed session pooler')
-    password = unquote(u.password)
+    segment = u.password   # the password as written in the URL (percent-encoded or not)
+    password = unquote(segment)
     require(not any(c in password for c in '\r\n\x00'), 'invalid password encoding')
+    # Every form of the secret that output or a report can hold. The match is case-insensitive (secret_pattern).
+    secrets = {password, segment, quote(password, safe=''), quote(password), json.dumps(password)[1:-1],
+               json.dumps(password, ensure_ascii=False)[1:-1], raw}
+    secrets.discard('')
     env = {k: ambient[k] for k in ('PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL') if k in ambient}
     env.update(PGPASSWORD=password, PGSSLMODE='verify-full', PGSSLROOTCERT=str(ca),
                SUPABASE_TELEMETRY_DISABLED='1', DO_NOT_TRACK='1', SUPABASE_NO_UPDATE_NOTIFIER='1')
-    # The password goes to the CLI only through PGPASSWORD, never on its command line.
-    cli_url = ('postgresql://' + quote('postgres.' + STAGING_REF, safe='') + '@' + HOST +
-               ':5432/postgres?' + urlencode({'sslmode': 'verify-full', 'sslrootcert': str(ca)}))
-    return {'root': root, 'app': app, 'ca': ca, 'env': env, 'url': raw,
-            'password': password, 'cli_url': cli_url}
+    # No child gets the URL from the env file. Each child gets the password only through PGPASSWORD, and a connection
+    # string without a password: the CLI with verify-full and the pinned CA in it; the node children (scripts/pg-connect.mjs,
+    # node-postgres reads PGPASSWORD) without TLS parameters, because pg-connect sets verify-full with the pinned CA itself.
+    base = 'postgresql://' + quote('postgres.' + STAGING_REF, safe='') + '@' + HOST + ':5432/postgres'
+    cli_url = base + '?' + urlencode({'sslmode': 'verify-full', 'sslrootcert': str(ca)})
+    return {'root': root, 'app': app, 'ca': ca, 'env': env, 'node_url': base, 'password': password,
+            'secrets': secret_pattern(secrets), 'cli_url': cli_url}
+
+
+def secret_pattern(secrets):
+    # longest first, so that a form which holds a shorter form is replaced whole
+    return re.compile('|'.join(re.escape(s) for s in sorted(secrets, key=len, reverse=True)), re.IGNORECASE)
+
+
+def redact(ctx, text):
+    return ctx['secrets'].sub('[REDACTED]', text)
 
 
 def run(ctx, args, *, env=None):
@@ -139,8 +194,7 @@ def run(ctx, args, *, env=None):
                                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = []
     for line in process.stdout:
-        for secret in (ctx['password'], quote(ctx['password'], safe=''), ctx['url']):
-            line = line.replace(secret, '[REDACTED]')
+        line = redact(ctx, line)
         lines.append(line)
         print(line, end='', flush=True)
     code = process.wait()
@@ -161,8 +215,8 @@ def listed(ctx):
 
 def at_before(ctx):
     want = [(f'{i:04d}', f'{i:04d}') for i in range(1, BEFORE + 1)] + [(n[:4], '') for n in FILES]
-    require(listed(ctx) == want, 'staging is not at 0162 with only 0163 to 0167 pending')
-    print('AT 0162: 0001 to 0162 local = remote, only 0163, 0164, 0165, 0166, 0167 pending', flush=True)
+    require(listed(ctx) == want, 'staging is not at 0145 with only 0146 to 0167 pending')
+    print(f'AT 0145: 0001 to 0145 local = remote, only the {len(FILES)} files 0146 to 0167 pending', flush=True)
 
 
 def at_after(ctx):
@@ -190,7 +244,7 @@ def main():
     if mode == 'validate':
         return
     env = {k: v for k, v in ctx['env'].items() if not k.startswith('PG')}
-    env.update(STAGING_DATABASE_URL=ctx['url'], SUPABASE_CA_FILE=str(ctx['ca']))
+    env.update(STAGING_DATABASE_URL=ctx['node_url'], PGPASSWORD=ctx['password'], SUPABASE_CA_FILE=str(ctx['ca']))
     if mode == 'list':
         cli(ctx, 'migration', 'list')
     elif mode in ('dry-run', 'push'):
@@ -205,9 +259,13 @@ def main():
         at_after(ctx)   # read only, before anything is written: the suite runs only on staging at 0167
         report = ctx['app'] / 'tests/reports/vitest.json'
         if report.exists():
+            # The earlier report goes into the evidence folder only after the redaction, and only when no form of the
+            # secret is left in it. The name keeps the SHA-256 of the file as it was in tests/reports.
+            text = redact(ctx, report.read_bytes().decode('utf-8', errors='surrogateescape'))
+            require(not ctx['secrets'].search(text), 'the earlier vitest report still holds a secret after redaction')
             saved = Path(__file__).parent / ('previous-vitest-' + digest(report) + '.json')
             if not saved.exists():
-                saved.write_bytes(report.read_bytes())
+                saved.write_bytes(text.encode('utf-8', errors='surrogateescape'))
         run(ctx, ['npm', 'test', '--', '--no-file-parallelism'], env=env)
     elif mode == 'readonly':
         run(ctx, ['node', 'scripts/readonly-checks.mjs', 'STAGING_DATABASE_URL'], env=env)
