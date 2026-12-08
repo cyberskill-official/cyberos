@@ -169,14 +169,14 @@ declare
   v_fn constant regprocedure := 'role_holder_person_only()'::regprocedure; v_def text;
   v_old constant text := $a$if exists (select 1 from users where id = new.user_id and kind = 'service') then$a$;
   v_new constant text := $a$if exists (select 1 from users where id = new.user_id and kind = 'service')
-     and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0164: an agent account is a member (ADR-019 point 1)$a$;
+     and not (tg_table_name = 'memberships' and agent_account_current(new.user_id)) then   -- 0165: an agent account is a member (ADR-019 point 1)$a$;
   v_old2 constant text := $a$an agent or service identity holds no membership or project role.$a$;
   v_new2 constant text := $a$an agent or service identity holds no project role, and only a current agent account holds a membership.$a$;
 begin
   v_def := pg_get_functiondef(v_fn);
   if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1
      or (length(v_def) - length(replace(v_def, v_old2, ''))) / length(v_old2) <> 1 then
-    raise exception '0164: anchor not found exactly once in %', v_fn;
+    raise exception '0165: anchor not found exactly once in %', v_fn;
   end if;
   execute replace(replace(v_def, v_old, v_new), v_old2, v_new2);
 end $patch$;
@@ -200,13 +200,13 @@ begin
                   where n.nspname = 'public' and p.proname = r.fn loop
       if position(r.old in v_def) > 0 then
         if (length(v_def) - length(replace(v_def, r.old, ''))) / length(r.old) <> 1 then
-          raise exception '0164: anchor found more than once in %', r.fn;
+          raise exception '0165: anchor found more than once in %', r.fn;
         end if;
         execute replace(v_def, r.old, r.new);
         v_n := v_n + 1;
       end if;
     end loop;
-    if v_n <> 1 then raise exception '0164: anchor of % found in % functions, not one', r.fn, v_n; end if;
+    if v_n <> 1 then raise exception '0165: anchor of % found in % functions, not one', r.fn, v_n; end if;
   end loop;
 end $patch$;
 
@@ -231,7 +231,7 @@ language sql stable security definer set search_path = public as $$
   with s as (select coalesce((select required from separation_settings order by effective_from desc limit 1), false) as required),
        p as (select array(select x from unnest(coalesce(p_counted, '{}'::uuid[])) x
                           where not exists (select 1 from users u where u.id = x and u.kind = 'service')
-                          order by x) as counted)   -- 0164: an agent account is never among the people
+                          order by x) as counted)   -- 0165: an agent account is never among the people
   select jsonb_build_object(
     'case', case when s.required or cardinality(p.counted) >= 3 then 'full'
                  when cardinality(p.counted) = 2 then 'two' else 'one' end,
@@ -249,7 +249,7 @@ begin
     if not found then return false; end if;
     if p_case = 'one' then return independent_review_ok('revision', p_subject, v_sha) is not null; end if;
     return not (exists (select 1 from contributions where revision_id = p_subject and human_id = p_actor)
-                and not exists (select 1 from reviews rv join users u on u.id = rv.reviewer_id and u.kind = 'person'   -- 0164: persons only
+                and not exists (select 1 from reviews rv join users u on u.id = rv.reviewer_id and u.kind = 'person'   -- 0165: persons only
                                 where rv.revision_id = p_subject and rv.subject_sha256 = v_sha and rv.reviewer_id <> p_actor));
   elsif p_kind = 'delivery' then
     select content_sha256 into v_sha from submissions where id = p_subject;
@@ -263,7 +263,7 @@ end $$;
 create or replace function own_review_present(p_submission uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from submissions s join submission_reviews r on r.submission_id = s.id and r.subject_sha256 = s.content_sha256
-                 join users u on u.id = r.reviewer_id and u.kind = 'person'   -- 0164: persons only
+                 join users u on u.id = r.reviewer_id and u.kind = 'person'   -- 0165: persons only
                  where s.id = p_submission and not is_current_approver(s.project_id, r.reviewer_id));
 $$;
 

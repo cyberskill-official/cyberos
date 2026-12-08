@@ -1250,13 +1250,13 @@ class DangerousChanges(unittest.TestCase):
     def test_kind_grant_file(self):   # (h) a file of who_grants or grant_request: changed, added, deleted or renamed
         self.assertEqual(self.kinds({"app/src/app/api/v1/requests/[requestId]/grant/route.ts": "export {}\n"}), {"grant-file"})
         self.assertEqual(self.kinds({"app/src/app/api/v1/requests/route.ts": "export {}\n"}), {"grant-file"})
-        self.assertEqual(self.kinds({"app/supabase/migrations/0165_approval_inbox.sql": "select 1;\n"}), {"grant-file"})
+        self.assertEqual(self.kinds({"app/supabase/migrations/0166_approval_inbox.sql": "select 1;\n"}), {"grant-file"})
         # not the same name in another folder, and not a folder whose name only starts the same
         self.assertEqual(self.kinds({"app/src/app/api/v1/requests-x/route.ts": "export {}\n"}), set())
         self.assertEqual(self.kinds({"app/tests/x_approval_inbox.sql": "select 1;\n"}), set())
-        self.assertEqual(gp.path_kinds("app/supabase/migrations/0165_approval_inbox.sql", []), ["grant-file"])
+        self.assertEqual(gp.path_kinds("app/supabase/migrations/0166_approval_inbox.sql", []), ["grant-file"])
         self.assertEqual(gp.path_kinds("app/src/app/api/v1/requests", []), ["grant-file"])
-        self.assertEqual(gp.path_kinds("app/supabase/migrations/0165_approval_inbox.sql.bak", []), [])
+        self.assertEqual(gp.path_kinds("app/supabase/migrations/0166_approval_inbox.sql.bak", []), [])
 
     def test_every_kind_is_declared(self):
         self.assertEqual(set(gp.DANGER_KINDS), {"gate-rule", "github", "config", "tool", "approved-text", "records",

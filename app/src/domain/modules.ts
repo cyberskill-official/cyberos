@@ -221,7 +221,7 @@ const CORE: ModuleEntry = {
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
-    // the trigger of 0164 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
+    // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
     { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
     { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
     // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
@@ -313,7 +313,7 @@ const SDD: ModuleEntry = {
     { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true }, actor: "actor_id", digest: "content_sha256" } },
     { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true }, actor: "created_by" } },
     // ended_by (0145) is set with effective_to by its four writers: remove_member, remove_member_by_owner, end_admission and the
-    // retirement of an identity (0164)
+    // retirement of an identity (0165)
     { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: "ended_by" } },
     // an approver change is a new assignment: appoint_approver, the only writer that ends one, assigns the next in the same
     // transaction, so approver_assigned is the change; T-MOD01-01's approver_ended, whose row names no actor either, is not declared

@@ -583,7 +583,7 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
-    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0165. request_stale is
+    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0166. request_stale is
     // never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
     ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale")
       .map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),

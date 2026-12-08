@@ -597,8 +597,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "register_service_identity#3": "service_identities",
       "register_service_identity#4": "service_identities",
       "register_service_identity#5": "users",   // the answerable person named is not a person: a fact of the data (T-GOD02-08, audit M-4)
-      "register_service_identity#6": "service_identities",   // the purpose is agent or job: the overload of 0164 (T-AGT01-01)
-      "add_member#1": "projects",   // S adds an agent account to a project that does not exist (0164, T-AGT01-01)
+      "register_service_identity#6": "service_identities",   // the purpose is agent or job: the overload of 0165 (T-AGT01-01)
+      "add_member#1": "projects",   // S adds an agent account to a project that does not exist (0165, T-AGT01-01)
       "retire_service_identity#1": "service_identities",
       "rotate_service_credential#1": "service_credentials",
       "rotate_service_credential#2": "service_credentials",

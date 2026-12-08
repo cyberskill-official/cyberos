@@ -19,7 +19,8 @@
 The version a release may carry is declared in sdd/tools/kit-version (as committed): build and push refuse any other, so
 the tag kit-vX.Y.Z and the tree agree. Bump that file in the pull request that prepares the next release.
 
-The archive holds the tools, their templates, the approval workflows, the signer's public key and docs/guide/kit.md;
+The archive holds the tools, their templates, the approval workflows, the signer's public key, docs/guide/kit.md and
+the gate's secret-scan rules .github/gitleaks.toml (sdd_note.py scans notes with them);
 never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
 manifest format come from kit.py, so release and install cannot disagree.
 """
@@ -36,6 +37,9 @@ from datetime import datetime, timezone
 
 PACKAGE = "ghcr.io/cyberskill-official/sdd-kit"
 SOURCE = "https://github.com/cyberskill-official/cyberos"
+# the secret-scan rules of the gate, shipped at the same path so that sdd_note.py in a project scans a note with them
+# (plan section 26: the rules exported once into the release; T-NOTE01-02 review M1)
+RULES = ".github/gitleaks.toml"
 
 
 def tracked(paths, rev="HEAD"):
@@ -78,7 +82,7 @@ def members(signer, version, notes=None):
     signature covers it: a registry cannot serve an older signed archive under a newer tag (kit.py checks it)."""
     # the kit's tests run in its own repository before a release is signed; inside a project they would fail (they
     # scaffold from and compare against the kit's repository), so a release ships none (a vendored scaffold keeps them)
-    want = [f"sdd/tools/{t}" for t in TOOLS + [INSTALLER] if not is_test(t)] + [f".github/workflows/{w}" for w in WORKFLOWS] + ["docs/guide/kit.md"]
+    want = [f"sdd/tools/{t}" for t in TOOLS + [INSTALLER] if not is_test(t)] + [f".github/workflows/{w}" for w in WORKFLOWS] + ["docs/guide/kit.md", RULES]
     files = tracked(want + ["sdd/tools/templates"])
     missing = [w for w in want if w not in files]
     if missing: raise SystemExit(f"not committed: {', '.join(missing)}")

@@ -509,17 +509,17 @@ declare v_def text;
     ('agent:request_stale')$a$;
 begin
   v_def := pg_get_functiondef('god_rule_texts()'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0165: anchor not found exactly once in god_rule_texts'; end if;
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0166: anchor not found exactly once in god_rule_texts'; end if;
   execute replace(v_def, v_old, v_new);
   v_def := pg_get_functiondef('god_kind_names()'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old2, ''))) / length(v_old2) <> 1 then raise exception '0165: anchor not found exactly once in god_kind_names'; end if;
+  if (length(v_def) - length(replace(v_def, v_old2, ''))) / length(v_old2) <> 1 then raise exception '0166: anchor not found exactly once in god_kind_names'; end if;
   execute replace(v_def, v_old2, v_new2);
   -- grant_request and decline_request are approvals (channels.ts APPROVAL_FUNCTIONS): propose_god_act's list names them
   v_def := pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old3, ''))) / length(v_old3) <> 1 then raise exception '0165: anchor not found exactly once in propose_god_act'; end if;
+  if (length(v_def) - length(replace(v_def, v_old3, ''))) / length(v_old3) <> 1 then raise exception '0166: anchor not found exactly once in propose_god_act'; end if;
   execute replace(v_def, v_old3, v_new3);
   v_def := pg_get_functiondef('god_never_set_aside()'::regprocedure);
-  if (length(v_def) - length(replace(v_def, v_old4, ''))) / length(v_old4) <> 1 then raise exception '0165: anchor not found exactly once in god_never_set_aside'; end if;
+  if (length(v_def) - length(replace(v_def, v_old4, ''))) / length(v_old4) <> 1 then raise exception '0166: anchor not found exactly once in god_never_set_aside'; end if;
   execute replace(v_def, v_old4, v_new4);
 end $patch$;
 

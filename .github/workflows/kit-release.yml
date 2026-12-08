@@ -17,7 +17,7 @@
 # 6075231955 finding 2). Whoever may create such a tag also decides which commit the key signs and which workflow files
 # run beside it: GitHub runs the tagged commit's own .github/workflows/, so a merged change there can reach the key
 # whatever this file's jobs say, and the key signs whatever the tagged commit's tools build. Before tagging, Stephen reads
-# `git diff --stat <last reviewed commit> <commit to tag> -- .github/workflows/ sdd/tools/ docs/guide/kit.md` and every
+# `git diff --stat <last reviewed commit> <commit to tag> -- .github/workflows/ .github/gitleaks.toml sdd/tools/ docs/guide/kit.md` and every
 # change it lists (reviews 6086357463 H-1, 6087007709 M-1; audit4-F067). Repository and organization admins can still change the ruleset and the environment (three
 # admins on 2026-10-09, Stephen included), so the control holds only as far as the admins do.
 name: sdd kit release
