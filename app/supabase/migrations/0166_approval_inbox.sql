@@ -57,15 +57,17 @@
 --                    current member of it. A god_act request needs a party to the act: its holder, the person directing
 --                    it, or S. For an act on a project the party must also be a member (ADR-019 point 2).
 --                    A request whose act is already recorded is closed at once, as its trigger closes it.
---                    Lock order: the raiser's users row FOR KEY SHARE before the admission check, then the act's record
---                    (below), then the project's row FOR KEY SHARE before the membership check. end_admission locks the
---                    users row FOR UPDATE, and remove_member and remove_member_by_owner lock the project FOR UPDATE, so an
---                    end of the admission or of the membership comes fully before the raise or after it. Its trigger then
---                    marks the new request stale. end_admission locks the projects FOR NO KEY UPDATE before the users row,
---                    and FOR NO KEY UPDATE does not conflict with FOR KEY SHARE, so the two orders do not deadlock.
---                    First the raise holds a share lock on the act's record. For gate1, gate2 and acceptance it is the
---                    package: each gate act locks it for update. For god_act it is the god_acts row. So an act and a
---                    raise on the same subject run one after the other. The second sees the first.
+--                    The raise takes its locks in this order:
+--                    1. the raiser's users row FOR KEY SHARE, before the admission check;
+--                    2. a share lock on the act's record: for gate1, gate2 and acceptance the package, which each gate act
+--                       locks for update; for god_act the god_acts row. So an act and a raise on the same subject run one
+--                       after the other, and the second sees the first;
+--                    3. the project's row FOR KEY SHARE, before the membership check.
+--                    end_admission locks the users row FOR UPDATE. remove_member and remove_member_by_owner lock the
+--                    project FOR UPDATE. So an end of the admission or of the membership comes fully before the raise or
+--                    after it, and after it its trigger marks the new request stale.
+--                    end_admission locks its projects FOR NO KEY UPDATE before the users row. FOR NO KEY UPDATE does not
+--                    conflict with FOR KEY SHARE. So the two orders do not deadlock.
 --                    Only a current agent account raises a dangerous_merge request (REQ-INB-02: its runner). A person
 --                    gets 403 [core:merge_request_not_agent] before the subject's shape is read. The code is a fact,
 --                    declared not a rule (god_not_a_rule_codes()): no GOD act sets it aside.
@@ -528,8 +530,7 @@ begin
     -- at the commit (a deferred trigger): a rotation adds the new credential first. An ended credential that had expired
     -- was the account's one credential that had not ended, so the account was not current from its expiry.
     update approval_requests set state = 'stale', closed_at = now()
-     where raised_by = new.identity and state = 'pending' and not is_admitted(new.identity)
-       and (old.expires_at <= now() or not agent_account_current(new.identity));
+     where raised_by = new.identity and state = 'pending' and (old.expires_at <= now() or not agent_account_current(new.identity));
   end if;
   return null;
 end $$;

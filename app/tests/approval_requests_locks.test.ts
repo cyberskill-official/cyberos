@@ -6,6 +6,8 @@
 // What the staging part leaves: the act, its GOD record entries, the request and the request_log rows are append-only. They
 // stay until the next reset of the staging tables (db.ts open, cyberos.staging_reset), as the rows of the other staging lock
 // tests do (admission_end_locks, audit4_races). The act turns S's email notices off; the test turns them on again at its end.
+// A second staging case holds a raise open while end_admission of the raiser waits for the users row (review round 3, L-3). It
+// leaves a synthetic person whose admission ended, until the same reset.
 // Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
@@ -78,5 +80,22 @@ describe.skipIf(!REMOTE)("a raise held open and the approval of its GOD act (sta
       const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
       expect(s).toBe("granted");
     }).finally(() => db.query(`select set_notice_setting(true, $1, $2)`, [U.stephen, randomUUID()]));   // S's setting as before
+  });
+  it("an end of the raiser's admission waits for a raise held open; after the raise commits, the end marks the request stale (review round 3, L-3)", async () => {
+    const x = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `raiser-${x}@example.test`]);
+    await withSessions(db, 2, async ([a, b]) => {
+      await a.query("begin");
+      const raised = await a.query<{ r: { request: { id: string } } }>(
+        `select raise_request('open_choice', null, $1::jsonb, 'r', 'g', 'd', $2, $3) as r`,
+        [JSON.stringify({ question: "Held open?" }), x, randomUUID()]);
+      const id = raised.rows[0].r.request.id;
+      const end = b.query(`select end_admission($1, 'locks', $2, $3) as r`, [x, U.stephen, randomUUID()]);
+      await blockedOn(b, a, "end_admission waits for the raise's lock on the users row");
+      await a.query("commit");
+      await end;
+      const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
+      expect(s).toBe("stale");
+    });
   });
 });

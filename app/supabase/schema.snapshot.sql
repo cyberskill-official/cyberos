@@ -2294,7 +2294,6 @@ CREATE TABLE public.service_credentials (
   CONSTRAINT service_credentials_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id),
   CONSTRAINT service_credentials_identity_fkey FOREIGN KEY (identity) REFERENCES service_identities(user_id),
   CONSTRAINT service_credentials_pkey PRIMARY KEY (id),
-  CONSTRAINT service_credentials_stale_requests TRIGGER DEFERRABLE INITIALLY DEFERRED,
   CONSTRAINT service_credentials_credential_sha256_key UNIQUE (credential_sha256)
 );
 ALTER TABLE public.service_credentials ENABLE ROW LEVEL SECURITY;
@@ -2989,8 +2988,7 @@ begin
     -- at the commit (a deferred trigger): a rotation adds the new credential first. An ended credential that had expired
     -- was the account's one credential that had not ended, so the account was not current from its expiry.
     update approval_requests set state = 'stale', closed_at = now()
-     where raised_by = new.identity and state = 'pending' and not is_admitted(new.identity)
-       and (old.expires_at <= now() or not agent_account_current(new.identity));
+     where raised_by = new.identity and state = 'pending' and (old.expires_at <= now() or not agent_account_current(new.identity));
   end if;
   return null;
 end $function$;
