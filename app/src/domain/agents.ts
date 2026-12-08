@@ -66,7 +66,7 @@ export const AGENT_CODES = {
   request_own_grant: "This is refused because a person never grants or declines a request that the same person raised.",
   /** Review of a1022cc16, H1 (REQ-GOD-05, DEC-385): withdraw_request and request_decide when the caller is not a party to the
    *  request. It answers 404 with no reason, as for a request that does not exist (DEC-160). Stephen's answer of 2026-12-09
-   *  01:31 +07 names the code and its sentence (progress row PRG-3183); no approved text names it yet
+   *  01:31 +07 names the code and its sentence (progress row PRG-3186); no approved text names it yet
    *  (pending:agt01-not-request-party-text: ADR-019 point 6 and AC-89). */
   not_request_party: "This is refused because only the person who raised the request and the person the rule names see it.",
 } as const;
