@@ -167,19 +167,20 @@ Gate 1 scope: SDD-CH-01 (T-CH01-01 as changed) and SDD-MERGE-01 (T-MERGE01-07 as
 
 ## 6. Package candidate hashes
 
-SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here; the progress row of the candidate gives its hash. The table is filled at the final candidate.
+SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here; the progress row of the candidate gives its hash. Package commit: candidate 3 at 09df70539.
 
 | File | SHA-256 |
 |---|---|
-| `sdd/constitution.md` | (final candidate) |
-| `sdd/specs/sdd-first-gui/spec.md` | (final candidate) |
-| `sdd/plan/plan.md` | (final candidate) |
-| `sdd/tasks/tasks.md` | (final candidate) |
-| `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | (final candidate) |
-| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | (final candidate) |
-| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | (final candidate) |
-| `sdd/plan/adr/ADR-016-god-record.md` | (final candidate) |
-| `sdd/plan/adr/ADR-017-access-channels.md` | (final candidate) |
+| `sdd/constitution.md` | d1f2c25ba2ca79bafa4244c388bc9958297e95eb7f7bad68c9887e4f57c19a64 |
+| `sdd/specs/sdd-first-gui/spec.md` | 66b4ce3953f0d04b985bc829675dca9dc1a3b6ca0f81093422db3765981f4692 |
+| `sdd/plan/plan.md` | e2e1aad0369c9e5cdf0ffba9095ffdffe3cad4c10e14b060024b3e7037967e10 |
+| `sdd/tasks/tasks.md` | 60273ef007d4462c4dcb7b0f01e6dcad7e4b69bd534a4684cf09129f0271adf7 |
+| `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | 411bc92ccfff016aba8b831225d9e0c6f70417540d6130c9b3572763317eca9a |
+| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | 995aa66265f5117e5376472bbc25f70c15277430add674511eabad164a21106a |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | c9d8c98773507764510c586bad8529358665b9da1a1cda0266fad81fa43ef33d |
+| `sdd/plan/adr/ADR-014-module-declaration-and-switch.md` | c2d51399d23fa05ce7177b747e55f8e91956b91d56877ec6ff8e7b7870df4c76 |
+| `sdd/plan/adr/ADR-016-god-record.md` | c3e4c602ed8a1bcf20e081f566fa9834829c568475a4904363820f67c37abf5f |
+| `sdd/plan/adr/ADR-017-access-channels.md` | a84f4e42ff3efc2424466d03ef52dc31ab2eb145cfab691ee280c6af1e608f7d |
 
 ## 7. Review history
 
