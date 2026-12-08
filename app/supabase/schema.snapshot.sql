@@ -2894,6 +2894,14 @@ begin
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
   if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;
   select * into op from god_operations() o where o.name = a.operation;
+  -- an act of end_admission locks as end_admission does, before its subject, the person's users row: the org_admins rows, then
+  -- each project where the person has a current membership, in id order (DEC-421, DEC-447). Else the act would hold the users
+  -- row while end_admission waits for a project that appoint_approver holds (review of 23dbfb00c, H1).
+  if op.fn = 'end_admission' then
+    perform 1 from org_admins where effective_to is null for update;
+    perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null)
+     order by p.id for no key update;
+  end if;
   -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete, FOR NO KEY UPDATE
   -- for any other operation (review rounds 2, M-A, and 3, L1 and M3); the installation and a job route are no row
   if a.subject_kind not in ('installation', 'job_route') then
@@ -5240,9 +5248,11 @@ begin
   perform 1 from org_admins where effective_to is null for update;   -- serializes with the owner moves (0110)
   -- each project where the person has a current membership, in id order, before the users row (DEC-421; ADR-013 point 1;
   -- revision v0.27.1, DEC-447). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
-  -- users row, so the two orders agree and no call waits for another in a cycle. No approver is appointed while this runs.
+  -- users row, so the two orders agree. An act of end_admission takes the same locks in the same order before its subject row
+  -- (approve_god_act, propose_god_act). No approver is appointed while this runs. FOR NO KEY UPDATE conflicts with their FOR
+  -- UPDATE, and lets an insert with a foreign key to the project go on (review of 23dbfb00c, L1).
   perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = p_user and ms.effective_to is null)
-   order by p.id for update;
+   order by p.id for no key update;
   select email, admitted_at into v_email, v_admitted from users where id = p_user for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such person' using errcode = 'P0001'; end if;
   -- S holds GOD while S (REQ-GOD-01), so no other holder is ever the only one: that refusal no longer arises (SPEC v0.18)
@@ -11042,6 +11052,13 @@ begin
   if v_unattended then
     -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1).
     -- FOR NO KEY UPDATE for any operation but a delete, FOR UPDATE for a delete (review rounds 2, M-A, and 3, L1 and M3)
+    -- An act of end_admission first locks as end_admission does: the org_admins rows, then the person's projects in id order
+    -- (DEC-421, DEC-447; review of 23dbfb00c, H1).
+    if op.fn = 'end_admission' then
+      perform 1 from org_admins where effective_to is null for update;
+      perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null)
+       order by p.id for no key update;
+    end if;
     if v_table then
       execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
                      p_subject_kind) using try_uuid(p_subject_id);
@@ -12548,7 +12565,9 @@ AS $function$
 declare
   v_refusal text := paired_credential_refusal(p_hash);
 begin
-  if v_refusal is null then
+  if v_refusal is null and exists (select 1 from maintenance_windows w where w.ended_at is null) then
+    return query select c.user_id, c.source, null::text from paired_credentials c where c.hash = p_hash;
+  elsif v_refusal is null then
     return query update paired_credentials c set last_used_at = now() where c.hash = p_hash returning c.user_id, c.source, null::text;
   elsif v_refusal = 'remote_mcp_off' then
     return query select c.user_id, c.source, v_refusal from paired_credentials c where c.hash = p_hash;

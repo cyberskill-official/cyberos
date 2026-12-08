@@ -1,7 +1,8 @@
 // T-CH01-01 (DEC-421; ADR-013 point 1; revision v0.27.1 question Q8, DEC-447): end_admission locks the GOD record, then the
 // org_admins rows, then each project where the person has a current membership in id order, then the users row and its refusal
 // checks. appoint_approver, add_member and designate_evidence_reviewer lock the project and then the users row. So the two orders
-// agree, and the calls cannot deadlock.
+// agree. An act of end_admission (approve_god_act, and propose_god_act for an act applied at once) takes the org_admins rows and
+// the projects in the same order before it locks its subject, the users row. So the act path agrees too (review of 23dbfb00c, H1).
 //
 // Two parts. The first reads the order of the locks in the function bodies of the schema snapshot; it runs everywhere. The second
 // runs the calls at the same time on real Postgres (staging only: PGlite is one connection, so nothing interleaves there). A
@@ -28,7 +29,7 @@ const increasing = (xs: number[]) => xs.every((x, i) => i === 0 || xs[i - 1] < x
 
 const GOD_RECORD = /pg_advisory_xact_lock\(hashtextextended\('god:record', 0\)\)/;
 const OWNER_ROWS = /from org_admins where effective_to is null for update/;
-const PROJECTS = /from projects p where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = p_user and ms\.effective_to is null\)\s+order by p\.id for update/;
+const PROJECTS = /from projects p where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = p_user and ms\.effective_to is null\)\s+order by p\.id for no key update/;
 const USERS_ROW = /from users where id = p_user for update/;
 
 describe("the lock order of end_admission and of the calls it meets (DEC-421, DEC-447)", () => {
@@ -37,7 +38,14 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     const at = places(b, [GOD_RECORD, OWNER_ROWS, PROJECTS, USERS_ROW, /v_refusal := case/]);
     expect(increasing(at), JSON.stringify(at)).toBe(true);
     // no other lock of a projects row or a users row comes before the users row's
-    expect(b.slice(0, at[3]).match(/\bfor (update|share)\b/g)?.length).toBe(2);
+    expect(b.slice(0, at[3]).match(/\bfor (no key update|update|key share|share)\b/g)?.length).toBe(2);
+  });
+  it.each(["approve_god_act", "propose_god_act"])("%s: an act of end_admission locks the org_admins rows and the projects before its subject row", (fn) => {
+    const b = body(fn);
+    const at = places(b, [GOD_RECORD, /if op\.fn = 'end_admission' then\s+perform 1 from org_admins where effective_to is null for update;/,
+      /from projects p where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = \S+ and ms\.effective_to is null\)\s+order by p\.id for no key update/,
+      /execute format\('select 1 from public\.%I where id = \$1 for '/]);
+    expect(increasing(at), JSON.stringify(at)).toBe(true);
   });
   it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {
     const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);
@@ -79,8 +87,8 @@ describe.skipIf(!REMOTE)("end_admission at the same time as appoint_approver, ad
     ["add_member", [p, x, U.stephen, randomUUID()]],
     ["designate_evidence_reviewer", [p, x, U.stephen, randomUUID()]],
   ];
-  /** Holds the person's users row in session c, starts `first` in a and waits until it waits for c, starts `second` in b and
-   *  waits until it waits too, then lets go of the row. Returns how each call ended. */
+  /** Session c holds the person's users row. Session a starts `first` and waits for c. Session b starts `second` and waits too.
+   *  Then c lets go of the row. The result tells how each call ended. */
   async function interleave([a, b, c]: Session[], x: string, first: [string, unknown[]], second: [string, unknown[]]) {
     await c.query("begin");
     await c.query(`select 1 from users where id = $1 for update`, [x]);

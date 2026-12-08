@@ -59,6 +59,22 @@ describe("pairing makes a credential that signs its person in (REQ-CH-03; ADR-01
     expect(row.last_used_at).not.toBeNull();
     expect(row.hash).toBe(sha(credential));
   });
+  it("while a maintenance window is open, a credential still reads, and its use writes nothing (DEC-126; review of 23dbfb00c, M1)", async () => {
+    const { credential, id } = await pair(U.demo, "window laptop");
+    const used = async () => (await q<{ t: string | null }>(`select last_used_at::text as t from paired_credentials where id = $1`, [id]))[0].t;
+    const before = await used();
+    await q(`select set_maintenance(true, 'pairing drill', $1, $2)`, [U.stephen, randomUUID()]);
+    try {
+      expect(await q(`select user_id, source, refusal from resolve_paired_credential($1)`, [sha(credential)])).toEqual([{ user_id: U.demo, source: "cli", refusal: null }]);
+      const r = await asBearer(credential, () => turn(withBearer(credential)));
+      expect(r.status).toBe(200);
+      expect(await used()).toBe(before);
+    } finally {
+      await q(`select set_maintenance(false, 'pairing drill over', $1, $2)`, [U.stephen, randomUUID()]);
+    }
+    await q(`select resolve_paired_credential($1)`, [sha(credential)]);
+    expect(await used()).not.toBe(before);
+  });
   it("an unknown credential, and a value of another shape after the prefix, are refused 401 channel:credential_invalid", async () => {
     for (const c of [newPairedCredential(), "cyos_pat_short"]) {
       const r = await asBearer(c, () => turn(withBearer(c)));
