@@ -2,7 +2,7 @@
 id: REV-SDD-027-2
 title: Revision v0.27.2 - change manifest (the revocation of a paired credential during a maintenance window; the decision numbers of revision v0.27.1; the integration branch renamed main; the agent merge path in practice)
 date: 2026-12-08
-status: package candidate 3 (review rounds 1 and 2 answered), for review rounds and Gate 1; not approved
+status: package candidate 3 (review rounds 1 to 3 answered; round 3 found nothing in an approved file), for review rounds and Gate 1; not approved
 derives_from: DEC-452 (Stephen: allow the revocation during a maintenance window, as the coordinator reported it, PRG-3072); DEC-453 (Stephen: rename impl/first-wave to main, approved 2026-12-08 18:42 +07, as the coordinator relayed it); PRG-3059 (the number map of PR #668); DEC-448 to DEC-451 (revision v0.27.1); DEC-424, DEC-425, DEC-428 to DEC-432, DEC-439, DEC-440 (the agent merge path); DEC-126 and DEC-386 (the maintenance window); sdd/records/ch01-deviations-2026-12-08.md (review M2 of T-CH01-01)
 owner: Stephen Cheng (Gate 1, and the adoption of constitution v0.13); Claude (analyst, draft)
 branch: analyst/revision-v0.27.2-2026-12-08
@@ -141,12 +141,12 @@ Recommendation: A. The text allows it now; the missing parts are a setting and t
 
 ### Q6. Work on T-MERGE01-12 before the verdict
 
-T-MERGE01-12 is a new task of this revision. C-10 says that Gate 1 approves the bounded tasks before implementation. An implementer lane has started the tools change of the rename in parallel.
+T-MERGE01-12 is a new task of this revision. C-10 says that Gate 1 approves the bounded tasks before implementation. The coordinator reports that an implementer lane has started the tools change of the rename in parallel; no record shows that work yet.
 
 - A. The lane stops. It starts T-MERGE01-12 after the verdict. Trade-off: the rename waits for Gate 1, then for the build.
-- B. The lane keeps its work on a local branch and pushes, opens and merges nothing before the verdict; after the verdict it checks the work against the approved T-MERGE01-12 and its review rounds run. Trade-off: faster, but code is written before its task is approved, which departs from C-10 for this task.
+- B. Stephen approves a GOD act row that sets C-10 aside for T-MERGE01-12 only (`override:C-10`, its subject, its risks stated, C-32). The lane keeps its work on a local branch and pushes, opens and merges nothing before the verdict; after the verdict it checks the work against the approved T-MERGE01-12, and its review rounds run. Risks: the work can follow a text that Gate 1 then changes, and the lane must redo it; code exists before its task is approved. Trade-off: faster, but one more GOD row.
 
-Recommendation: B, if Stephen says so with the verdict; the text does not settle it, so the manifest carries neither.
+Recommendation: A. The tools change is small, and A needs no GOD row. Until Stephen answers, the lane keeps what it has and writes no more code for T-MERGE01-12.
 
 ## 4. Where it lands, and the in-flight effect
 
@@ -184,5 +184,6 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 
 ## 7. Review history
 
+- Round 3 (independent agent review, candidate 3 at 09df70539 and the records commit fff6faaa0): 0 high, 2 medium, 3 low, none in an approved file; answered in the manifest and the records, so candidate 3 stays the package. M1: Q6 B names the GOD act row that a departure from C-10 needs, and the recommendation is now A. M2, L2: PRG-3078 corrected (PRG-3080). L1: PRG-3079 cites its read-back endpoints. L3: DEC-452 and DEC-453 corrected (PRG-3080).
 - Round 2 (independent agent review, candidate 2 at 46fbbb1e9): 0 high, 1 medium, 4 low, answered in candidate 3. M1: the manifest no longer lets a lane write T-MERGE01-12 before the verdict; Q6 asks it. L1: section 1 quotes the current words and names the ADR-014 derives_from entry, plan section 25 and row CH-01. L2: the spec's constitution line. L3: ADR-009 derives_from. L4: step numbers in section 5 and Q5.
 - Round 1 (independent agent review, candidate 1 at 6108ff177): 1 high, 8 medium, 8 low, answered in candidate 2. H1: the revision and its Gate 1 are step 1, the tools change is step 2 and merges after Gate 1 (C-10). M1: C-37 says when each rule of the period applies. M2: "which DEC-453 renames `main`" before the rename. M3: ADR-014 says that 0163's function still calls the guard. M4: T-CH01-01's files name the new migration, the schema snapshot, the operator's guide and its test. M5: T-MERGE01-12 names the workflow triggers and `dependabot.yml`. M6: T-MERGE01-14 names README.md and the e2e smoke specs. M7: a reading rule for `main` in plan section 31, and the risk corrected. M8: Q6 removed; L2 to L5 of v0.27.1 round 13 fixed (DEC-408). L1: plan section 22 says "to come". L2: full paths. L3: the constitution lines of the spec and the plan. L4: ADR-014 derives_from. L5: the tasks section 1 row names every place. L6: ADR-009 point 3. L7: the read-back row PRG-3079. L8: STE splits and active voice.
