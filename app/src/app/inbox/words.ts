@@ -5,8 +5,8 @@ import { ACT_REQUEST_KINDS, type RequestKind, type RequestState } from "@/domain
 
 /** What each kind asks for, in plain words. */
 export const REQUEST_KIND_WORDS = {
-  gate1: "Gate 1 approval of a revision",
-  gate2: "Gate 2 acceptance of a delivery version",
+  gate1: "Plan approval of a revision",
+  gate2: "Delivery acceptance of a delivery version",
   acceptance: "Acceptance of a delivery version",
   god_act: "Approval of an override act",
   spending: "Spending",
