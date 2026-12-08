@@ -583,8 +583,8 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
-    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0166. request_stale is
-    // never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
+    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0166, and agent_unattended
+    // and request_own_grant by 0167 (revision v0.27.4). request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
     ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale")
       .map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
   ]));
@@ -1193,7 +1193,8 @@ export const GOD_OUTSIDE_OPERATIONS = {
   credential: ["resolve_service_credential", "resolve_paired_credential", "approve_pairing", "redeem_pairing_code", "revoke_paired_credential"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
   // the approval inbox (ADR-019 points 2 and 3; T-AGT01-02): a request, its withdrawal, its grant and its decline. No GOD act runs
-  // them: a request names its own subject, and only the person who_grants names grants or declines it
+  // them: a request names its own subject, and only the person who_grants names grants or declines it. So their guards do not
+  // call god_set_aside until a revision settles agt01-inbox-setaside (revision v0.27.4 Q10; tests/god_declaration lists them)
   inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view", "requests_waiting"],
 } as const satisfies Record<string, readonly string[]>;
 

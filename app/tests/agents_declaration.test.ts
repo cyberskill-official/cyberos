@@ -40,8 +40,8 @@ describe("agents.ts declares each list once (ADR-019)", () => {
     expect(isIdentityPurpose("robot")).toBe(false);
   });
   it("the refusal codes of ADR-019 point 6, each with a sentence; approval_needs_session stays T-CH01-01's (channels.ts)", () => {
-    // revision v0.27.4 (DEC-459): agent_unattended (T-AGT01-01)
-    expect(Object.keys(AGENT_CODES).sort()).toEqual(["agent_unattended", "not_request_granter", "request_stale", "runner_cap_reached", "runner_stopped"]);
+    // revision v0.27.4 (DEC-459): agent_unattended (T-AGT01-01) and request_own_grant (T-AGT01-02)
+    expect(Object.keys(AGENT_CODES).sort()).toEqual(["agent_unattended", "not_request_granter", "request_own_grant", "request_stale", "runner_cap_reached", "runner_stopped"]);
     for (const [code, sentence] of Object.entries(AGENT_CODES)) {
       expect(isAgentCode(code)).toBe(true);
       expect(sentence).toMatch(/^This is refused because .+\.$/);

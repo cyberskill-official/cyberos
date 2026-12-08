@@ -6,8 +6,12 @@
 // agent account raises a request. 200 {status: raised, request, made_stale}.
 // - A request that names a project needs a current member of it. Else 404.
 // - For a gate, acceptance or GOD act request, the project is the subject's. Only a party to a GOD act raises a request on it.
-// - A new dangerous_merge request makes each earlier pending one for the same repository and pull request stale (DEC-456 Q2;
-//   ADR-019 point 2, revision v0.27.3). `made_stale` counts them.
+// - A new dangerous_merge request makes each earlier pending one that the same raiser raised for the same repository and pull
+//   request stale (DEC-456 Q2; revision v0.27.4, DEC-459 (1)). A new approved_text_change request makes each earlier pending one
+//   that the same raiser raised for the same project (or no project) and path stale (revision v0.27.4 Q5). `made_stale` counts
+//   them.
+// - 403 `agent:request_own_grant` when the rule names the raiser as the person who grants the request. No request is written
+//   (revision v0.27.4, DEC-459 (2)).
 // - 422 `core:input_shape` for a kind or a subject of the wrong shape. 404 when the subject's record does not exist.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

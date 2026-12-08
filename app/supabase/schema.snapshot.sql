@@ -8362,7 +8362,9 @@ AS $function$
      ('agent:runner_stopped', 'This is refused because the runner''s stop switch is set. The organization owner clears it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_cap_reached', 'This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-01 (revision v0.27.4, DEC-459 (4))
-     ('agent:agent_unattended', 'This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.', 'What the act lets through stays recorded; this act does not undo it.')
+     ('agent:agent_unattended', 'This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.', 'What the act lets through stays recorded; this act does not undo it.'),
+     -- T-AGT01-02 (revision v0.27.4, DEC-459 (2) and Q6)
+     ('agent:request_own_grant', 'This is refused because a person never grants or declines a request that the same person raised.', 'What the act lets through stays recorded; this act does not undo it.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_rule_texts()
 
@@ -11586,12 +11588,25 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('inbox:merge:' || (v_subject->>'repository') || '#' || (v_subject->>'pull_request'), 0));
     update approval_requests set state = 'stale', closed_at = now()
      where kind = 'dangerous_merge' and state = 'pending'
-       and subject->>'repository' = v_subject->>'repository' and subject->'pull_request' = v_subject->'pull_request';
+       and subject->>'repository' = v_subject->>'repository' and subject->'pull_request' = v_subject->'pull_request'
+       and raised_by = p_actor;   -- only the same raiser's (revision v0.27.4, DEC-459 (1))
+    get diagnostics v_stale = row_count;
+  elsif p_kind = 'approved_text_change' then
+    -- a new digest of a file: each earlier pending request of the same raiser for the same project and path is stale (revision
+    -- v0.27.4 Q5). The lock lets one call for a project and path run at a time, so the later call sees the earlier request.
+    perform pg_advisory_xact_lock(hashtextextended('inbox:text:' || coalesce(v_project::text, '-') || ':' || (v_subject->>'path'), 0));
+    update approval_requests set state = 'stale', closed_at = now()
+     where kind = 'approved_text_change' and state = 'pending' and raised_by = p_actor
+       and project_id is not distinct from v_project and subject->>'path' = v_subject->>'path';
     get diagnostics v_stale = row_count;
   end if;
   insert into approval_requests (id, kind, project_id, subject, subject_sha256, reason, if_granted, if_declined, raised_by)
   values (v_id, p_kind, v_project, v_subject, v_sha, btrim(p_reason), btrim(p_if_granted), btrim(p_if_declined), p_actor)
   returning * into r;
+  -- a person never grants their own request (revision v0.27.4, DEC-459 (2)): nothing stays written
+  if who_grants(v_id) = p_actor then
+    raise exception 'ERR_FORBIDDEN: [agent:request_own_grant] This is refused because a person never grants or declines a request that the same person raised.' using errcode = 'P0001';
+  end if;
   -- an act that is already recorded closes its request at once, as its trigger would (ADR-019 point 3): the inbox shows no stop
   -- that is gone
   if (p_kind = 'gate1' and exists (select 1 from decisions d where d.gate = 1 and d.verdict = 'approve'
@@ -12850,9 +12865,13 @@ begin
   if not found or p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
   end if;
-  -- the raiser never grants or declines its own request, a person included: the raiser withdraws it
-  if r.raised_by = p_actor or who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
+  -- first the person the rule names, a person (revision v0.27.4 Q6)
+  if who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
     raise exception 'ERR_FORBIDDEN: [agent:not_request_granter] This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.' using errcode = 'P0001';
+  end if;
+  -- then never the person who asked, when the rule names that person later (revision v0.27.4 Q6)
+  if r.raised_by = p_actor then
+    raise exception 'ERR_FORBIDDEN: [agent:request_own_grant] This is refused because a person never grants or declines a request that the same person raised.' using errcode = 'P0001';
   end if;
   if r.state <> 'pending' then   -- granted, declined, withdrawn or recorded stale: nothing changes
     return log_and_return(p_request_id, p_op, p_actor, jsonb_build_object('status', 'unchanged', 'request', request_json(r)));

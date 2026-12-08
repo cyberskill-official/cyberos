@@ -23,8 +23,9 @@
 --                    in its canonical text form and the repository in lower case.
 --                    Limit: for dangerous_merge and approved_text_change the digest is a field of the subject. The
 --                    database cannot read the current head or file, so request_state never finds these two kinds
---                    stale. A new dangerous_merge request makes the earlier ones stale (DEC-456 Q2). For
---                    approved_text_change this is an open question to the analyst.
+--                    stale. A new dangerous_merge request makes the earlier ones stale (DEC-456 Q2). Migration 0167 limits
+--                    this to the same raiser's requests (revision v0.27.4, DEC-459 (1)), and a new approved_text_change
+--                    request makes stale the same raiser's earlier ones for the same project and path (Q5).
 -- request_state      the one derived state (DEC-248 clause 2): a pending request whose subject's current digest differs
 --                    from its digest is `stale`. A pending request whose raiser can no longer raise it is `stale` too:
 --                    an agent account that is not current, a person who is not admitted, or a raiser who is no longer a
@@ -41,8 +42,8 @@
 --                    stale: the account was not current from the expiry, and a rotation does not make them pending again.
 --                    Limit: an agent account's credential that expires has no writer. request_state reads the request stale
 --                    from that time, and request_decide records the stale mark when a grant or decline finds it.
---                    Open item: REQ-INB-03 gives only the subject cause of stale. The raiser cause waits for revision
---                    v0.27.4 (raiser cause); the deviations of T-AGT01-02 record it.
+--                    Revision v0.27.4 (Q7) writes the raiser cause of stale into REQ-INB-03, so this is no longer an
+--                    open item.
 -- who_grants         the one function that names the person who grants or declines a request (REQ-INB-04):
 --                    gate1, gate2 and acceptance: the project's designated approver (DEC-456).
 --                    god_act: the act's approver.
@@ -82,6 +83,7 @@
 --                    the request does not exist. Each refuses a party who is not the person who_grants names
 --                    [agent:not_request_granter]. It always refuses an agent account, and the raiser of the request,
 --                    a person included: the raiser withdraws its request. The inbox does not list a request to its raiser.
+--                    Migration 0167 refuses the raiser with agent:request_own_grant, after the who_grants check (Q6).
 --                    A request that is not pending stays unchanged.
 --                    grant_request never grants a request of an act kind: its act grants it, on the act's own screen.
 --                    A stale request gets the stale mark. grant_request then refuses it [agent:request_stale], and
@@ -89,7 +91,7 @@
 --                    decline_request declines a request of any kind, an act kind included, with a decline record. It
 --                    writes no verdict.
 --                    No GOD act runs them: they are declared outside god_operations(). How a used GOD act sets aside
---                    their codes is open (ch01-session-setaside-mechanism). No GOD act ever sets aside
+--                    their codes is open (agt01-inbox-setaside; revision v0.27.4 Q10). No GOD act ever sets aside
 --                    agent:request_stale (REQ-INB-03): god_never_set_aside() holds it.
 -- requests_view      the actor's inbox and raised lists. A closed request stays in the inbox of the person who decided it.
 -- request_view       one request, for its raiser, the person who_grants names, and the person who decided it.

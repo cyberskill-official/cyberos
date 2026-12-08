@@ -3,9 +3,12 @@
 // second runs a raise and approve_god_act at the same time on real Postgres (staging only: PGlite is one connection, so nothing
 // interleaves there). The raise holds its share lock on the act's row, the approval waits for it, and after the raise commits the
 // approval closes the request as granted.
-// What the staging part leaves: the act, its GOD record entries, the request and the request_log rows are append-only. They
-// stay until the next reset of the staging tables (db.ts open, cyberos.staging_reset), as the rows of the other staging lock
-// tests do (admission_end_locks, audit4_races). The act turns S's email notices off; the test turns them on again at its end.
+// The act is a synthetic GOD holder's act on the holder's own record, and S raises its request: S is a party to every act, and the
+// holder is the act's approver, so the rule does not name the raiser (revision v0.27.4, DEC-459 (2) refuses a request whose
+// granter is its raiser). The test revokes the holder's GOD at its end.
+// What the staging part leaves: the act, its GOD record entries, the request, the synthetic holder and the request_log rows are
+// append-only. They stay until the next reset of the staging tables (db.ts open, cyberos.staging_reset), as the rows of the other
+// staging lock tests do (admission_end_locks, audit4_races).
 // A second staging case holds a raise open while end_admission of the raiser waits for the users row (review round 3, L-3). It
 // leaves a synthetic person whose admission ended, until the same reset.
 // Security-sensitive (access rules): reviewed at high effort.
@@ -63,23 +66,26 @@ async function blockedOn(waiter: Session, holder: Session, what: string) {
 
 describe.skipIf(!REMOTE)("a raise held open and the approval of its GOD act (staging)", () => {
   it("the approval waits for the raise; after the raise commits, the approval closes the request as granted", async () => {
-    const d = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.stephen])).rows[0].s;
+    const h = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [h, `holder-${h}@example.test`]);
+    await db.query(`select grant_god($1, $2, $3) as r`, [h, U.stephen, randomUUID()]);
+    const d = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [h])).rows[0].s;
     const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
       `select propose_god_act('set_notice_setting', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $2, $5) as r`,
-      [JSON.stringify(["C-26"]), U.stephen, d, JSON.stringify({ p_on: false }), randomUUID()])).rows[0].r;
+      [JSON.stringify(["C-26"]), h, d, JSON.stringify({ p_on: false }), randomUUID()])).rows[0].r;
     await withSessions(db, 2, async ([a, b]) => {
       await a.query("begin");
       const raised = await a.query<{ r: { request: { id: string; state: string } } }>(
         `select raise_request('god_act', null, $1::jsonb, 'r', 'g', 'd', $2, $3) as r`,
         [JSON.stringify({ act: act.act_id }), U.stephen, randomUUID()]);
       const id = raised.rows[0].r.request.id;
-      const approval = b.query(`select approve_god_act($1, $2, $3, $4) as r`, [act.act_id, act.statement_sha256, U.stephen, randomUUID()]);
+      const approval = b.query(`select approve_god_act($1, $2, $3, $4) as r`, [act.act_id, act.statement_sha256, h, randomUUID()]);
       await blockedOn(b, a, "approve_god_act waits for the raise's share lock");
       await a.query("commit");
       await approval;
       const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
       expect(s).toBe("granted");
-    }).finally(() => db.query(`select set_notice_setting(true, $1, $2)`, [U.stephen, randomUUID()]));   // S's setting as before
+    }).finally(() => db.query(`select revoke_god($1, $2, $3)`, [h, U.stephen, randomUUID()]));   // the holder holds GOD no more
   });
   it("an end of the raiser's admission waits for a raise held open; after the raise commits, the end marks the request stale (review round 3, L-3)", async () => {
     const x = randomUUID();

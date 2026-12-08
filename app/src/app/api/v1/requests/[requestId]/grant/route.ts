@@ -5,6 +5,8 @@
 // - This is an approval. The reader refuses any bearer 403 `channel:approval_needs_session` before this runs (REQ-CH-06).
 // - 404 for a person who is not a party to the request. 403 `agent:not_request_granter` for a party who is not that person, an
 //   agent account always.
+// - 403 `agent:request_own_grant` for the person who raised the request, when the rule names that person after the raise. This
+//   check comes after the check of who_grants and before the checks of the state and the kind (revision v0.27.4 Q6).
 // - 412 `agent:request_stale` when the subject changed after the request was raised, or when its raiser no longer passes the
 //   checks of a new request. The request is then stale.
 // - 422 `core:input_shape` for a gate, acceptance or GOD act request: its own act, on its own screen, grants it.

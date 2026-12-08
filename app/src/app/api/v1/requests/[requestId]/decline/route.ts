@@ -6,6 +6,8 @@
 // - This is an approval. The reader refuses any bearer 403 `channel:approval_needs_session` before this runs (REQ-CH-06).
 // - 404 for a person who is not a party to the request. 403 `agent:not_request_granter` for a party who is not that person, an
 //   agent account always.
+// - 403 `agent:request_own_grant` for the person who raised the request, when the rule names that person after the raise. This
+//   check comes after the check of who_grants and before the checks of the state and the kind (revision v0.27.4 Q6).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

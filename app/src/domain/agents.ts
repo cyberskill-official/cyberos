@@ -61,6 +61,9 @@ export const AGENT_CODES = {
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
   /** T-AGT01-01 (revision v0.27.4, DEC-459 (4)): register_service_identity's refusal of an unattended agent account. */
   agent_unattended: "This is refused because an agent account does not run unattended until an approved text allows it. Register it without the unattended mark.",
+  /** T-AGT01-02 (revision v0.27.4, DEC-459 (2) and Q6): raise_request when who_grants names the raiser; grant_request and
+   *  decline_request when the rule names the raiser after the raise. */
+  request_own_grant: "This is refused because a person never grants or declines a request that the same person raised.",
 } as const;
 export type AgentCode = keyof typeof AGENT_CODES;
 export const isAgentCode = (c: unknown): c is AgentCode => typeof c === "string" && Object.hasOwn(AGENT_CODES, c);
