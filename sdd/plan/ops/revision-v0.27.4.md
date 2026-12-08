@@ -277,7 +277,7 @@ Recommendation: A. The manifest carries A. It matches the built code, and a GOD 
 
 ## 4. Where it lands, and the in-flight effect
 
-The revision merges after revision v0.27.3. T-AGT01-01 (bound at e4d004b0b), T-AGT01-02 (bound at f625e3fd6, PRG-3156 on the lane; earlier bindings 3f2fd8414 and 20a18a6d9; lane head dddd4b236; PR #676) and T-AGT01-03 (bound at ccf3d291e) are built on the AGT-01 lane's branch (worktree-agent-aa860e42fc220aaad) and not merged. T-RUN01-03 is not built, so it builds the new text from the start. Before that branch merges, its tasks make these changes to the built code:
+The revision merges after revision v0.27.3. T-AGT01-01 (bound at e4d004b0b), T-AGT01-02 (bound at f625e3fd6, PRG-3156; earlier bindings 3f2fd8414 and 20a18a6d9) and T-AGT01-03 (bound at ccf3d291e) merged with PR #676 (origin/impl/first-wave 74d4b3915) before the Gate 1 of this revision (DEC-460). That code matches revision v0.27.3, the approved text when it merged. T-RUN01-03 is not built, so it builds the new text from the start. After this revision merges, a later AGT-01 pull request makes these changes to the built code (open item agt01-v0274-code):
 
 1. T-AGT01-02: a new `dangerous_merge` request marks stale only the pending requests of that kind that the same raiser raised (migration 0166 `raise_request` has no `raised_by` filter now; DEC-459 (1)).
 2. T-AGT01-02: `raise_request` refuses a request for which `who_grants` names the raiser, with `request_own_grant`; `agents.ts` declares the code, and a migration adds it to `god_rule_texts()` (DEC-459 (2)).
@@ -291,7 +291,7 @@ The revision merges after revision v0.27.3. T-AGT01-01 (bound at e4d004b0b), T-A
 
 Outside this revision: in `request_decide` and `withdraw_request` the built code answers "no such request" with one not-a-rule raise for a missing request and for a caller who is not a party. REQ-GOD-05 (DEC-385) asks for a fact raise and a rule raise there. This is a finding against the approved texts as they stand, so it goes to the next code review of T-AGT01-02 (open item agt01-inbox-notfound-split), not into this revision. Also outside this revision: the pairing functions `resolve_paired_credential`, `approve_pairing`, `redeem_pairing_code` and `revoke_paired_credential` are outside the act's operations in god.ts (T-CH01-01), but no approved text lists them, as Q10 does for the inbox's functions; a later revision lists them (open item ch01-pairing-outside-ops). Part 5 brings REQ-GOD-05 and ADR-016 up to migration 0163 for the record kinds only.
 
-DEC-459 (3) and (4) answer the open item agt01-03-questions (the lane's row that opens `pending:agt01-03-questions`), so the merge can write `resolves:agt01-03-questions`.
+DEC-459 (3) and (4) answer the open item agt01-03-questions (the lane's row that opens `pending:agt01-03-questions`), so the later AGT-01 pull request can write `resolves:agt01-03-questions`.
 
 The open item agt01-round2-questions (the lane's row that opens `pending:agt01-round2-questions`) has three parts. DEC-459 (1) answers the second (only the same raiser's `dangerous_merge` requests go stale). DEC-459 (2) and Q6 answer the third (the raiser rule stays). The first part stays open, owner the analyst session with Stephen, due before Gate 2 of SDD-AGT-01: whether S or a GOD holder raises a `god_act` request on a project without membership.
 
