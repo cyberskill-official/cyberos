@@ -441,8 +441,9 @@ describe("the guides' GOD parts name what exists (T-GOD02-08)", () => {
     // the three places where an act is applied or used refuse it in a window unless it names the maintenance rule: the approval, the
     // proposal of an identity that runs unattended (applied at once), and the use by a gate. Each function body is checked by name.
     const body = (name: string) => { const m = new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\([\\s\\S]*?\\$function\\$;`).exec(snapshot); expect(m, name).not.toBeNull(); return m![0]; };
-    expect(body("approve_god_act")).toContain("if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;");
-    expect(body("propose_god_act")).toContain("if v_unattended and not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
+    // an act that names core:maintenance takes maintenance_guard's ROW SHARE lock in its place (T-CH01-01, review of 8b9dc7e84, L-1)
+    expect(body("approve_god_act")).toContain("if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); else lock table maintenance_windows in row share mode; end if;");
+    expect(body("propose_god_act")).toMatch(/if v_unattended then\s+if not \('core:maintenance' = any\(v_codes\)\) then perform maintenance_guard\(\); else lock table maintenance_windows in row share mode; end if;\s+end if;/);
     expect(body("use_god_act")).toContain("if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;");
     expect(snapshot).toContain("raise exception 'ERR_MAINTENANCE: [core:maintenance]");
     // section 6's recovery flag and section 7's recovery mode point to it
