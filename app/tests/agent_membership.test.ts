@@ -36,7 +36,7 @@ const member = (project: string, user: string) => bool(`is_current_member($1, $2
 const newProject = async () => (await q<{ id: string }>(`insert into projects (name, created_by) values ('Agent', $1) returning id`, [U.stephen]))[0].id;
 
 beforeAll(async () => {
-  db = await open(); await seed(db); await db.exec(AUTH_STAND_IN);
+  db = await open(); await seed(db); if (!process.env.STAGING_DATABASE_URL) await db.exec(AUTH_STAND_IN);   // hosted Supabase has the real tables and grants no CREATE in auth
   f = teamFixtures(() => db);
 }, 120_000);
 

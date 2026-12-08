@@ -32,7 +32,9 @@ describe("POST /api/v1/god/record/corrections (AC-96)", () => {
     const seq = Number((await q<{ s: string }>(`select append_god_entry('grant', jsonb_build_object('operation', 'grant', 'holder_id', $1::text, 'holder_kind', 'person', 'approver_id', $1::text)) as s`, [U.demo]))[0].s);
     const r = await correct({ seq, reason: "The holder was named wrongly.", fields: { holder_id: U.stephen.toUpperCase() } });
     expect(r).toMatchObject({ status: 201, body: { status: "recorded", cites_seq: seq, fields: ["holder_id"] } });
-    expect((await q(`select holder_id, cites_seq from god_record where seq = $1`, [r.body.entry_seq]))[0]).toEqual({ holder_id: U.stephen, cites_seq: seq });
+    // cites_seq is bigint: node-postgres reads it as a string, PGlite as a number
+    const fixed = (await q<{ holder_id: string; cites_seq: string }>(`select holder_id, cites_seq from god_record where seq = $1`, [r.body.entry_seq]))[0];
+    expect({ ...fixed, cites_seq: Number(fixed.cites_seq) }).toEqual({ holder_id: U.stephen, cites_seq: seq });
     const n = await head();
     for (const who of [U.demo, U.pending]) {
       as(who);

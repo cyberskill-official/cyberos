@@ -40,7 +40,13 @@ async function act(operation: string, kind: string, id: string, rules: string[])
   return Number(a.entry_seq);
 }
 
+// PGlite only (staging run 2026-12-09): the probe changes the schema of this file's database. It renames god_operations() and
+// adds probe functions. On the staging branch, the change stays after the run. Thus this file runs on PGlite only. A transaction
+// that is rolled back cannot contain these tests: a refused call stops the transaction, and the harness uses no savepoint.
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+
 beforeAll(async () => {
+  if (REMOTE) return;
   await boot();
   // probe operations on a delivery version and on a decision, declared in this file's database only
   await state.db!.exec(`
@@ -87,7 +93,7 @@ const badge = (html: string, seq: number) => {
   return m ? unescape(m[1].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() : null;
 };
 
-describe("the badge where the set-aside rule's evidence appears (AC-GOD-02 badge part)", () => {
+describe.skipIf(REMOTE)("the badge where the set-aside rule's evidence appears (AC-GOD-02 badge part)", () => {
   it("an act on the version shows at the version, an act on its acceptance at the acceptance, each with the rule's sentence, the holder and the approver; an act on another version shows no badge here", async () => {
     for (const viewer of [U.stephen, U.demo, R]) {
       as(viewer);
@@ -104,7 +110,7 @@ describe("the badge where the set-aside rule's evidence appears (AC-GOD-02 badge
   });
 });
 
-describe("the project's Records tab (AC-GOD-03 readers part)", () => {
+describe.skipIf(REMOTE)("the project's Records tab (AC-GOD-03 readers part)", () => {
   const project = async (tab?: string) => renderToStaticMarkup(await ProjectPage({ params: Promise.resolve({ projectId: state.project }), searchParams: Promise.resolve({ tab }) }));
   it("lists the entries whose subject is in the project, newest first, with the rules, the holder and the approver", async () => {
     as(U.demo);

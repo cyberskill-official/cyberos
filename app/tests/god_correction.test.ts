@@ -62,7 +62,9 @@ describe("AC-96: S's correction is a new entry; the corrected entry and the chai
       expect(r).toMatchObject({ status: "recorded", cites_seq: e, fields: ["subject_id", "subject_kind"] });
       expect(r.entry_seq).toBe(e + 1);
       expect(await row(e)).toEqual(before);   // the corrected entry does not change
-      expect(await row(r.entry_seq)).toMatchObject({ entry_kind: "correction", cites_seq: e, approver_id: U.stephen, statement: reason,
+      // cites_seq is bigint: node-postgres reads it as a string, PGlite as a number
+      const fixed = await row(r.entry_seq);
+      expect({ ...fixed, cites_seq: Number(fixed.cites_seq) }).toMatchObject({ entry_kind: "correction", cites_seq: e, approver_id: U.stephen, statement: reason,
         statement_sha256: sha(reason), subject_kind: "projects", subject_id: projectB, holder_id: null, operation: null, rule_codes: [], act_id: null,
         prev_sha256: before.entry_sha256 });
       expect((await q<{ v: unknown }>(`select verify_god_chain(null, null) as v`))[0].v).toBeNull();   // the chain verifies

@@ -21,7 +21,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { boot, as, res, state, serverMock } from "./_harness";
-import { U } from "../db";
+import { U, withRollback } from "../db";
 vi.mock("@/db/server", () => serverMock());
 /** The Blob store the route reads: none (no Blob token) unless a test sets one. */
 const blob = vi.hoisted(() => ({ store: null as null | AnchorStore }));
@@ -183,13 +183,15 @@ const headNow = async (): Promise<GodHead> => {
 };
 const entryAt = async (seq: number): Promise<GodHead> => ({ seq, entry_sha256: (await q<{ e: string }>(`select entry_sha256 as e from god_record where seq = $1`, [seq])).rows[0].e });
 /** Runs `fn` in a transaction that is rolled back, after `change`: a direct change by the database's owner with the record's
- *  append-only trigger disabled, which nothing prevents and the chain finds (R-56), or a restore (record_god_restore). */
+ *  append-only trigger disabled, which nothing prevents and the chain finds (R-56), or a restore (record_god_restore).
+ *  withRollback keeps the transaction on one connection. On the staging branch, a pool connection other than the one that ran
+ *  "begin" would commit the change, and the change would stay in the GOD record (staging run 2026-12-09). */
 const OFF = `alter table god_record disable trigger god_record_no_change;`;
 const ON = `alter table god_record enable always trigger god_record_no_change;`;
 async function tampered<T>(change: string, fn: () => Promise<T>): Promise<T> {
-  await q("begin");
-  try { await state.db!.exec(`${OFF} ${change}; ${ON}`); return await fn(); }
-  finally { await q("rollback"); }
+  let out!: T;
+  await withRollback(state.db!, async () => { await state.db!.exec(`${OFF} ${change}; ${ON}`); out = await fn(); });
+  return out;
 }
 const check = (store: AnchorStore | null) => runGodCheck(transitionClient() as never, notifier(), { store, identity: store ? IDENTITY : null });
 /** The installer's client over the same database (QueryDb). */
@@ -314,7 +316,9 @@ describe("a restore and its entry (REQ-GOD-06 kind restore; REQ-GOD-07)", () => 
     const older = store.backup("20260101T000000000Z", at);
     const newest = store.backup("20260102T000000000Z", head, IDENTITY, { copy: true, held: true });
     const r = await tampered(restoreTo(at, older), async () => {
-      const entry = (await q<{ seq: string; statement: string; cites_seq: string; subject_sha256: string; prev_sha256: string }>(`select * from god_record where entry_kind = 'restore'`)).rows;
+      // seq and cites_seq are bigint: node-postgres reads them as strings, PGlite as numbers
+      const entry = (await q<{ seq: string; statement: string; cites_seq: string; subject_sha256: string; prev_sha256: string }>(`select * from god_record where entry_kind = 'restore'`)).rows
+        .map((e) => ({ ...e, seq: Number(e.seq), cites_seq: Number(e.cites_seq) }));
       expect(entry).toEqual([expect.objectContaining({ seq: 3, cites_seq: 2, subject_sha256: older.sha256, prev_sha256: at.entry_sha256,
         statement: `Restored from the backup ${older.name} (manifest SHA-256 ${older.sha256}), whose newest GOD record entry is 2 (${at.entry_sha256}).` })]);
       expect(entry[0].statement).toMatch(RESTORE_STATEMENT);

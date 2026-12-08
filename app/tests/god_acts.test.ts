@@ -64,7 +64,7 @@ let binding: string;
 let objectSha: string;
 
 beforeAll(async () => {
-  db = await open(); await seed(db); await db.exec(AUTH_STAND_IN);
+  db = await open(); await seed(db); if (!process.env.STAGING_DATABASE_URL) await db.exec(AUTH_STAND_IN);   // hosted Supabase has the real tables and grants no CREATE in auth
   f = teamFixtures(() => db);
   holder = await f.person("Holder Person"); approver = await f.person("Approver Person"); member = await f.person("Member Person");
   await rpc("grant_god", [holder, U.stephen, rid()]);

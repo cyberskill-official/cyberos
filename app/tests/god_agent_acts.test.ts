@@ -221,7 +221,7 @@ describe("AC-98: the approver of record of an unattended act is the granter in t
     await withRollback(db, async () => {
       await declareProbe();
       // the heir passes the first owner's checks: a verified Google sign-in for that address (the stand-in of tests/god_grants.test.ts)
-      await db.exec(AUTH_STAND_IN);
+      if (!process.env.STAGING_DATABASE_URL) await db.exec(AUTH_STAND_IN);   // hosted Supabase has the real tables and grants no CREATE in auth
       const email = "heir.synthetic@example.test";
       await q(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, now(), false, 'authenticated')`, [heir, email]);
       await q(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`, [`g-${heir}`, heir, JSON.stringify({ email, email_verified: true })]);

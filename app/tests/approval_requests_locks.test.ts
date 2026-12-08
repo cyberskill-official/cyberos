@@ -72,8 +72,8 @@ describe.skipIf(!REMOTE)("a raise held open and the approval of its GOD act (sta
     try {   // each step after the grant: the holder holds GOD no more at the end, also when a step fails
       const d = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [h])).rows[0].s;
       const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
-        `select propose_god_act('set_notice_setting', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $2, $5) as r`,
-        [JSON.stringify(["C-26"]), h, d, JSON.stringify({ p_on: false }), randomUUID()])).rows[0].r;
+        `select propose_god_act('set_notice_setting', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,   // the holder is $2 (text) and $5 (uuid): one parameter has one type
+        [JSON.stringify(["C-26"]), h, d, JSON.stringify({ p_on: false }), h, randomUUID()])).rows[0].r;
       await withSessions(db, 2, async ([a, b]) => {
         await a.query("begin");
         const raised = await a.query<{ r: { request: { id: string; state: string } } }>(

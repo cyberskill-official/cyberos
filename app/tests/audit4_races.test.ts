@@ -248,7 +248,7 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
     const p = await project(); const x = await person();
     await withSessions(db, 2, async ([a, b]) => {
       const r = await race(a, b, ["appoint_approver", [p, x, U.stephen, randomUUID()]], endAdmission(x));
-      expect(r.a.status).toBeDefined(); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "approver" });
+      expect(r.a.status).toBeDefined(); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "core:person_is_approver" });   // the code of 0164
     });
     expect(await currentApprover(p)).toEqual([x]);
     expect(await one(`select 1 from users where id = $1 and admitted_at is not null`, [x])).toBe(1);
@@ -298,7 +298,7 @@ describe.skipIf(!REMOTE)("audit: no grant outlives an admission end (0135, REQ-K
     const x = await person();
     await withSessions(db, 2, async ([a, b]) => {
       const r = await race(a, b, endAdmission(x), ["hand_over_org_admin", [x, U.stephen, randomUUID()]]);
-      expect(r.a.status).toBe("ended"); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "not-admitted" });
+      expect(r.a.status).toBe("ended"); expect(ok(r.b)).toMatchObject({ status: "refused", reason: "god:not_owner", cause: "not-admitted" });   // the code of 0163
     });
     expect(await one(`select 1 from org_admins where user_id = $1 and effective_to is null`, [U.stephen])).toBe(1);
   });
