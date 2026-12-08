@@ -299,6 +299,9 @@ export const GOD_STATUS_NEVER_CODES = {
   "sdd:pairing_invalid": "This pairing code is not valid: it is unknown, used or expired.",
   "sdd:pairing_locked": "Too many wrong pairing codes were tried. Wait, then try again.",
   "sdd:requester_not_member": "The person who made the AI request is no longer an admitted member of the project.",
+  // T-AGT01-02 (REQ-INB-03; review of fc0215f11..a9d9b3aa4, M-A): nobody grants a stale request, also not by a GOD act.
+  // grant_request answers it in status form. The text is agents.ts's AGENT_CODES.request_stale.
+  "agent:request_stale": "This is refused because the subject of the request changed after it was raised. The agent raises a new request.",
 } as const;
 export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
 /** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
@@ -529,6 +532,8 @@ export const GOD_CORE_CODES = {
   recovery_replaced: "This is refused because the pending owner recovery is not the one shown. Reload the page.",
   // revision v0.26.8 (T-GOD02-09): end_admission's status-form refusal of an answerable person (REQ-GOD-02)
   person_is_answerable: "This is refused because the person answers for an agent or service identity that is not retired. Give the identity another answerable person, or retire it, first.",
+  // T-AGT01-02 (REQ-INB-02; review of fc0215f11..a9d9b3aa4, L-5): raise_request refuses a person's dangerous_merge request
+  merge_request_not_agent: "This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);
@@ -578,8 +583,10 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
-    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0165
-    ...(Object.keys(AGENT_CODES) as AgentCode[]).map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
+    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0165. request_stale is
+    // never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
+    ...(Object.keys(AGENT_CODES) as AgentCode[]).filter((c) => c !== "request_stale")
+      .map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
   ]));
   return ruleCodes;
 }

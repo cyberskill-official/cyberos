@@ -415,11 +415,12 @@ GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any 
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
 # the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
 # approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
-# guard of a grant. request_state and request_subject_sha256 decide a stale request. is_admitted is not in the list: most
-# migrations name it, so each would be dangerous.
+# guard of a grant. request_state and request_subject_sha256 decide a stale request; request_state and raise_request read
+# agent_account_current. is_admitted and is_current_member are not in the list: most migrations name them (about 50 and 90),
+# so each of those migrations would be dangerous.
 GRANT_NAMES = ("who_grants", "grant_request", "decline_request", "request_grants", "approval_requests", "is_org_admin",
                "org_admins", "request_project_approver", "request_subject_sha256", "request_state", "request_decide",
-               "approver_assignments", "is_current_approver")
+               "approver_assignments", "is_current_approver", "agent_account_current")
 # the files of who_grants and grant_request (T-AGT01-02): any change of one, a deletion or a rename included, is dangerous
 GRANT_MIGRATION = ("app/supabase/migrations", "_approval_inbox.sql")   # the directory and the end of the file's name
 GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it

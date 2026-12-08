@@ -161,8 +161,11 @@ describe("raise_request: a person or an agent account, a member of the project i
     // the mark on another path only sends the request to S; a name with a space or a Vietnamese letter is a path too
     const elsewhere = await raiseAs("agent", "approved_text_change", { path: "docs/Hiến chương.md", sha256: sha("h"), constitution: true }, projectB);
     expect([elsewhere.status, elsewhere.body.request.granter]).toEqual([200, U.stephen]);
-    // only an agent account asks for a dangerous merge (REQ-INB-02): a person is refused
-    expect((await raiseAs(memberB, "dangerous_merge", merge(77), null)).status).toBe(422);
+    // only an agent account asks for a dangerous merge (REQ-INB-02): a person is refused 403 with its own code, before the shape
+    for (const subject of [merge(77), { repository: 7 }]) {
+      const p = await raiseAs(memberB, "dangerous_merge", subject, null);
+      expect([p.status, p.body.reason]).toEqual([403, "core:merge_request_not_agent"]);
+    }
     expect((await raiseAs("agent", "dangerous_merge", { repository: "r", pull_request: 1, head_sha: "abc" }, null)).status).toBe(422);
     expect((await raiseAs("agent", "approved_text_change", { path: "a", sha256: sha("a"), constitution: "yes" }, null)).status).toBe(422);
     expect((await raiseAs("agent", "gate1", { revision: randomUUID() }, null)).status).toBe(404);
@@ -338,6 +341,24 @@ describe("the act kinds: granted only by the act's own record for the same subje
     expect(await stateOf(r.body.request.id)).toBe("stale");
     expect(await grants(r.body.request.id)).toEqual([]);
   });
+  it("grant_request refuses 422 for each act kind, also to the person who_grants names (review of fc0215f11..a9d9b3aa4, L-1)", async () => {
+    const pkg = await newPackage();
+    const done = await f.revision(pkg, memberB); await f.approve(done, approverB);
+    const sub = await f.submit(pkg, done, memberB);
+    const open = await f.revision(await newPackage(), memberB);
+    const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+    const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: false }), null, null, holder, rid()]);
+    const subjects: Record<string, [string, unknown, string]> = {
+      gate1: [memberB, { revision: open.id }, approverB], gate2: [memberB, { submission: sub.id }, approverB],
+      acceptance: [memberB, { submission: sub.id }, approverB], god_act: [U.stephen, { act: act.act_id }, holder] };
+    for (const kind of ACT_REQUEST_KINDS) {
+      const [raiser, subject, granter] = subjects[kind];
+      const r = await raiseAs(raiser, kind, subject);
+      expect([kind, r.status, r.body.request.state, r.body.request.granter]).toEqual([kind, 200, "pending", granter]);
+      expect([kind, (await decide(grant, r.body.request.id, granter)).status]).toEqual([kind, 422]);
+      expect([kind, await stateOf(r.body.request.id), (await grants(r.body.request.id)).length]).toEqual([kind, "pending", 0]);
+    }
+  });
   it("every act kind is one of agents.ts's act kinds, and the others are its grant-record kinds", () => {
     expect([...ACT_REQUEST_KINDS]).toEqual(["gate1", "gate2", "acceptance", "god_act"]);
     expect(GRANT_RECORD_KINDS).toContain("dangerous_merge");
@@ -366,6 +387,25 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     expect([x.status, x.body.reason]).toEqual([412, "agent:request_stale"]);
     expect((await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s).toBe("stale");
     expect(await grants(id)).toEqual([]);
+  });
+  it("a request whose raiser can no longer raise it reads stale: a retired agent account, a person no longer a member (review of fc0215f11..a9d9b3aa4, L-4)", async () => {
+    const credential = newCredential();
+    const other = (await rpc("register_service_identity", ["Second agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, randomUUID(), "session"])).identity_id as string;
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [projectB, other, U.stephen]);
+    const byAgent = await rpc("raise_request", ["spending", projectB, JSON.stringify({ amount_usd: 4 }), words.reason, words.ifGranted, words.ifDeclined, other, rid()]);
+    expect(byAgent.request.state).toBe("pending");
+    await rpc("retire_service_identity", [other, U.stephen, rid()]);
+    expect(await stateOf(byAgent.request.id)).toBe("stale");
+    const x = await decide(grant, byAgent.request.id, U.stephen);
+    expect([x.status, x.body.reason]).toEqual([412, "agent:request_stale"]);
+    expect(await grants(byAgent.request.id)).toEqual([]);
+    const leaver = await f.person("Leaver B");
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [projectB, leaver, U.stephen]);
+    const byPerson = await raiseAs(leaver, "open_choice", { question: "Still here?" }, projectB);
+    expect(await stateOf(byPerson.body.request.id)).toBe("pending");
+    await rpc("remove_member", [projectB, leaver, approverB, rid()]);
+    expect(await stateOf(byPerson.body.request.id)).toBe("stale");
+    expect((await decide(grant, byPerson.body.request.id, approverB)).status).toBe(412);
   });
   it("a new dangerous_merge request for the same pull request makes the earlier pending ones stale; another pull request's stays", async () => {
     const first = await raiseAs("agent", "dangerous_merge", merge(42));
@@ -400,6 +440,20 @@ describe("the reads and the withdrawal (REQ-INB-03, REQ-INB-04)", () => {
     const read = async (who: string) => { as(who); try { return await res(one(get(`/api/v1/requests/${id}`), ctx({ requestId: id }))); } finally { as(U.stephen); } };
     expect((await read(approverB)).status).toBe(200);
     expect((await read(memberB)).status).toBe(404);
+  });
+  it("the person who decided a request still reads it after another person became its granter (review of fc0215f11..a9d9b3aa4, L-3)", async () => {
+    const first = await f.person("First approver");
+    const { project } = await f.project(first, [agent.id]);
+    const r = await raiseAs("agent", "open_choice", { question: "Which way?" }, project);
+    const id = r.body.request.id;
+    expect((await decide(decline, id, first)).status).toBe(200);
+    await q(`alter table approver_assignments disable trigger user`);
+    try { await q(`update approver_assignments set effective_to = now() where project_id = $1 and effective_to is null`, [project]); }
+    finally { await q(`alter table approver_assignments enable trigger user`); }
+    expect((await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g).toBeNull();
+    as(first);
+    try { expect((await res(one(get(`/api/v1/requests/${id}`), ctx({ requestId: id })))).status).toBe(200); }
+    finally { as(U.stephen); }
   });
   it("the raiser withdraws its pending request; anyone else gets 404; a closed request stays as it is", async () => {
     const r = await raiseAs("agent", "tag_release", { tag: "v9" }, projectB);

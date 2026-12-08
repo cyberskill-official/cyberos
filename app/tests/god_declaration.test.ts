@@ -195,7 +195,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     // god_set_aside and propose_god_act read it
     const body = /^CREATE OR REPLACE FUNCTION public\.god_never_set_aside\(\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
     expect([...body.matchAll(/'(god:[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...GOD_NEVER_SET_ASIDE].sort());
-    expect([...body.matchAll(/'((?:core|sdd):[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(GOD_STATUS_NEVER_CODES).sort());
+    expect([...body.matchAll(/'((?:core|sdd|agent):[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(GOD_STATUS_NEVER_CODES).sort());
     for (const fn of ["god_set_aside(p_code text, p_kind text, p_id text)", "propose_god_act("]) {
       const b = new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn.replace(/[()]/g, "\\$&")}[\\s\\S]*?\\$function\\$;`, "m").exec(snapshot)?.[0] ?? "";
       expect(b, fn).toMatch(/god_never_set_aside\(\)/);
@@ -242,7 +242,9 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
     expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
       ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`),
-      ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`), ...Object.keys(AGENT_CODES).map((c) => `agent:${c}`)].sort());
+      ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`),
+      // agent:request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
+      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale").map((c) => `agent:${c}`)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.undo, code).toBe(GOD_UNDO_RECORDED);

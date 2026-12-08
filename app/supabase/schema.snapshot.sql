@@ -7522,7 +7522,9 @@ AS $function$
     ('core:handover_verifier'),
     ('sdd:pairing_invalid'),
     ('sdd:pairing_locked'),
-    ('sdd:requester_not_member')
+    ('sdd:requester_not_member'),
+    -- T-AGT01-02: a stale request is never granted (REQ-INB-03)
+    ('agent:request_stale')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_never_set_aside()
 
@@ -8315,7 +8317,7 @@ AS $function$
     ('channel:paired_not_god', 'A paired credential is never a GOD holding.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (ADR-019 point 6): the agent codes of agents.ts
      ('agent:not_request_granter', 'This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.', 'What the act lets through stays recorded; this act does not undo it.'),
-     ('agent:request_stale', 'This is refused because the subject of the request changed after it was raised. The agent raises a new request.', 'What the act lets through stays recorded; this act does not undo it.'),
+     ('core:merge_request_not_agent', 'This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_stopped', 'This is refused because the runner''s stop switch is set. The organization owner clears it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_cap_reached', 'This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.', 'What the act lets through stays recorded; this act does not undo it.')
 $function$;
@@ -11443,12 +11445,16 @@ CREATE OR REPLACE FUNCTION public.raise_request(p_kind text, p_project uuid, p_s
  SET search_path TO 'public'
 AS $function$
 declare v_resp jsonb; v_project uuid := p_project; v_sha text; v_id uuid := gen_random_uuid(); v_stale integer := 0; r approval_requests;
-  v_subject jsonb := p_subject; a god_acts;
+  v_subject jsonb := p_subject; a god_acts; v_package uuid;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'raise_request', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not (is_admitted(p_actor) or agent_account_current(p_actor)) then
-    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an admitted person or a current agent account raises a request.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: a request is raised by an admitted person or by a current agent account, and by no other identity.' using errcode = 'P0001';
+  end if;
+  -- a runner under the agent account asks for its dangerous merge (REQ-INB-02): a person is refused before the subject is read
+  if p_kind = 'dangerous_merge' and not agent_account_current(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [core:merge_request_not_agent] This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.' using errcode = 'P0001';
   end if;
   if p_kind is null or p_kind not in ('gate1', 'gate2', 'acceptance', 'god_act', 'spending', 'db_push', 'tag_release',
                                       'approved_text_change', 'open_choice', 'refused_action', 'dangerous_merge') then
@@ -11467,21 +11473,23 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a gate1 subject is {revision}' using errcode = 'P0001';
     end if;
     v_subject := jsonb_build_object('revision', (p_subject->>'revision')::uuid::text);   -- the canonical form the act triggers compare
-    select project_id into v_project from package_revisions where id = (p_subject->>'revision')::uuid;
+    select project_id, package_id into v_project, v_package from package_revisions where id = (p_subject->>'revision')::uuid;
     if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: no such revision' using errcode = 'P0002'; end if;
+    perform 1 from packages where id = v_package for share;   -- after a Gate 1 act on the package, or before it
   elsif p_kind in ('gate2', 'acceptance') then
     if p_subject - 'submission' <> '{}'::jsonb or try_uuid(p_subject->>'submission') is null then
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a gate2 or acceptance subject is {submission}' using errcode = 'P0001';
     end if;
     v_subject := jsonb_build_object('submission', (p_subject->>'submission')::uuid::text);
-    select project_id into v_project from submissions where id = (p_subject->>'submission')::uuid;
+    select project_id, package_id into v_project, v_package from submissions where id = (p_subject->>'submission')::uuid;
     if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: no such delivery version' using errcode = 'P0002'; end if;
+    perform 1 from packages where id = v_package for share;   -- after a Gate 2 act on the package, or before it
   elsif p_kind = 'god_act' then
     if p_subject - 'act' <> '{}'::jsonb or try_uuid(p_subject->>'act') is null then
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a god_act subject is {act}' using errcode = 'P0001';
     end if;
     v_subject := jsonb_build_object('act', (p_subject->>'act')::uuid::text);
-    select * into a from god_acts where id = (p_subject->>'act')::uuid;
+    select * into a from god_acts where id = (p_subject->>'act')::uuid for share;   -- after a change of the act's state, or before it
     -- only a party to the act raises a request on it: its holder, the person directing it, or S; anyone else is told only that (DEC-160)
     if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
       raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
@@ -11492,10 +11500,8 @@ begin
        or jsonb_typeof(p_subject->'repository') is distinct from 'string'
        or coalesce(length(btrim(p_subject->>'repository')), 0) not between 1 and 200
        or jsonb_typeof(p_subject->'pull_request') is distinct from 'number' or coalesce(p_subject->>'pull_request', '') !~ '^[1-9][0-9]{0,9}$'
-       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$'
-       -- a runner under the agent account raises it for its dangerous pull request (REQ-INB-02): no person does
-       or not agent_account_current(p_actor) then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA, and only an agent account asks for a dangerous merge' using errcode = 'P0001';
+       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$' then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA' using errcode = 'P0001';
     end if;
     -- one form of the repository's name, so a request for " Org/Repo" makes the requests for "org/repo" stale
     v_subject := jsonb_set(p_subject, '{repository}', to_jsonb(lower(btrim(p_subject->>'repository'))));
@@ -12898,7 +12904,10 @@ CREATE OR REPLACE FUNCTION public.request_state(r approval_requests)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select case when r.state = 'pending' and request_subject_sha256(r.kind, r.subject) is distinct from r.subject_sha256 then 'stale'
+  -- stale also when its author no longer passes the checks a new request passes
+  select case when r.state = 'pending' and (request_subject_sha256(r.kind, r.subject) is distinct from r.subject_sha256
+                or not (is_admitted(r.raised_by) or agent_account_current(r.raised_by))
+                or (r.project_id is not null and not is_current_member(r.project_id, r.raised_by))) then 'stale'
               else r.state end
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.request_state(r approval_requests)
@@ -12934,7 +12943,8 @@ CREATE OR REPLACE FUNCTION public.request_view(p_request uuid, p_actor uuid)
  SET search_path TO 'public'
 AS $function$
   select request_json(r) from approval_requests r
-   where r.id = p_request and p_actor is not null and (r.raised_by = p_actor or who_grants(r.id) = p_actor)
+   where r.id = p_request and p_actor is not null and (r.raised_by = p_actor or who_grants(r.id) = p_actor
+          or exists (select 1 from request_grants g where g.request_id = r.id and g.person = p_actor))
 $function$;
 GRANT EXECUTE ON FUNCTION public.request_view(p_request uuid, p_actor uuid) TO service_role;
 

@@ -26,8 +26,10 @@
 --                    stale. A new dangerous_merge request makes the earlier ones stale (DEC-456 Q2). For
 --                    approved_text_change this is an open question to the analyst.
 -- request_state      the one derived state (DEC-248 clause 2): a pending request whose subject's current digest differs
---                    from its digest is `stale`. Else it is the stored state. The views, withdraw_request and
---                    request_decide call it.
+--                    from its digest is `stale`. A pending request whose raiser can no longer raise it is `stale` too:
+--                    an agent account that is not current, a person who is not admitted, or a raiser who is no longer a
+--                    current member of the request's project. Else it is the stored state. The views, withdraw_request
+--                    and request_decide call it.
 -- who_grants         the one function that names the person who grants or declines a request (REQ-INB-04):
 --                    gate1, gate2 and acceptance: the project's designated approver (DEC-456).
 --                    god_act: the act's approver.
@@ -41,10 +43,12 @@
 -- raise_request      open to an admitted person and to a current agent account. A request that names a project needs a
 --                    current member of it. A god_act request needs a party to the act: its holder, the person directing
 --                    it, or S. For an act on a project the party must also be a member (ADR-019 point 2).
---                    A request whose act is already recorded is closed at once, as its trigger closes it. Limit: the
---                    raise does not lock the act's table, so an act recorded while the raise runs leaves the request
---                    pending; its raiser withdraws it.
---                    Only a current agent account raises a dangerous_merge request (REQ-INB-02: its runner).
+--                    A request whose act is already recorded is closed at once, as its trigger closes it. The raise
+--                    holds a share lock on the act's record first: the package for gate1, gate2 and acceptance (each
+--                    gate act locks it for update), and the god_acts row for god_act. So an act and a raise on the same
+--                    subject run one after the other, and the second sees the first.
+--                    Only a current agent account raises a dangerous_merge request (REQ-INB-02: its runner). A person
+--                    gets 403 [core:merge_request_not_agent] before the subject's shape is read.
 --                    A new dangerous_merge request makes each earlier pending dangerous_merge request for the same
 --                    repository and pull request stale, in the same transaction (DEC-456 Q2; ADR-019 point 2 as revision
 --                    v0.27.3 writes it). First it takes a transaction advisory lock on the repository and the pull
@@ -56,8 +60,6 @@
 --                    the request does not exist. Each refuses a party who is not the person who_grants names
 --                    [agent:not_request_granter]. It always refuses an agent account, and the raiser of the request,
 --                    a person included: the raiser withdraws its request. The inbox does not list a request to its raiser.
--- requests_view      the actor's inbox and raised lists. A closed request stays in the inbox of the person who decided it.
--- requests_waiting   the number of requests that wait for the actor, for the email notice (REQ-INB-05).
 --                    A request that is not pending stays unchanged.
 --                    grant_request never grants a request of an act kind: its act grants it, on the act's own screen.
 --                    A stale request gets the stale mark. grant_request then refuses it [agent:request_stale], and
@@ -65,12 +67,17 @@
 --                    decline_request declines a request of any kind, an act kind included, with a decline record. It
 --                    writes no verdict.
 --                    No GOD act runs them: they are declared outside god_operations(). How a used GOD act sets aside
---                    their codes is open (ch01-session-setaside-mechanism).
+--                    their codes is open (ch01-session-setaside-mechanism). No GOD act ever sets aside
+--                    agent:request_stale (REQ-INB-03): god_never_set_aside() holds it.
+-- requests_view      the actor's inbox and raised lists. A closed request stays in the inbox of the person who decided it.
+-- request_view       one request, for its raiser, the person who_grants names, and the person who decided it.
+-- requests_waiting   the number of requests that wait for the actor, for the email notice (REQ-INB-05).
 -- the act triggers   A Gate 1 approval closes the pending gate1 requests of the same revision and digest. A Gate 2
 --                    acceptance closes the gate2 and acceptance requests of the same submission and digest (DEC-456 Q1).
 --                    An applied GOD act grants its god_act requests. A cancelled act declines them. A stale act makes
 --                    them stale. These write no grant record: the act's own record is the grant (ADR-019 point 3).
--- codes              god_rule_texts() adds the four agent: codes of agents.ts (ADR-019 point 6). propose_god_act's list of
+-- codes              god_rule_texts() adds three agent: codes of agents.ts (ADR-019 point 6) and core:merge_request_not_agent.
+--                    god_never_set_aside() adds agent:request_stale (REQ-INB-03). propose_god_act's list of
 --                    the approval functions adds grant_request and decline_request (channels.ts APPROVAL_FUNCTIONS).
 --                    god_owner_record_kinds() adds the two tables: no GOD act changes or deletes them. god_kind_names()
 --                    names them.
@@ -136,7 +143,10 @@ revoke execute on function request_subject_sha256(text, jsonb) from public, anon
 -- the one derived state (DEC-248 clause 2)
 create function request_state(r approval_requests) returns text
 language sql stable security definer set search_path = public as $$
-  select case when r.state = 'pending' and request_subject_sha256(r.kind, r.subject) is distinct from r.subject_sha256 then 'stale'
+  -- stale also when its author no longer passes the checks a new request passes
+  select case when r.state = 'pending' and (request_subject_sha256(r.kind, r.subject) is distinct from r.subject_sha256
+                or not (is_admitted(r.raised_by) or agent_account_current(r.raised_by))
+                or (r.project_id is not null and not is_current_member(r.project_id, r.raised_by))) then 'stale'
               else r.state end
 $$;
 revoke execute on function request_state(approval_requests) from public, anon, authenticated, service_role;
@@ -199,12 +209,16 @@ create function raise_request(p_kind text, p_project uuid, p_subject jsonb, p_re
   p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; v_project uuid := p_project; v_sha text; v_id uuid := gen_random_uuid(); v_stale integer := 0; r approval_requests;
-  v_subject jsonb := p_subject; a god_acts;
+  v_subject jsonb := p_subject; a god_acts; v_package uuid;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'raise_request', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not (is_admitted(p_actor) or agent_account_current(p_actor)) then
-    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: an admitted person or a current agent account raises a request.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: a request is raised by an admitted person or by a current agent account, and by no other identity.' using errcode = 'P0001';
+  end if;
+  -- a runner under the agent account asks for its dangerous merge (REQ-INB-02): a person is refused before the subject is read
+  if p_kind = 'dangerous_merge' and not agent_account_current(p_actor) then
+    raise exception 'ERR_FORBIDDEN: [core:merge_request_not_agent] This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.' using errcode = 'P0001';
   end if;
   if p_kind is null or p_kind not in ('gate1', 'gate2', 'acceptance', 'god_act', 'spending', 'db_push', 'tag_release',
                                       'approved_text_change', 'open_choice', 'refused_action', 'dangerous_merge') then
@@ -223,21 +237,23 @@ begin
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a gate1 subject is {revision}' using errcode = 'P0001';
     end if;
     v_subject := jsonb_build_object('revision', (p_subject->>'revision')::uuid::text);   -- the canonical form the act triggers compare
-    select project_id into v_project from package_revisions where id = (p_subject->>'revision')::uuid;
+    select project_id, package_id into v_project, v_package from package_revisions where id = (p_subject->>'revision')::uuid;
     if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: no such revision' using errcode = 'P0002'; end if;
+    perform 1 from packages where id = v_package for share;   -- after a Gate 1 act on the package, or before it
   elsif p_kind in ('gate2', 'acceptance') then
     if p_subject - 'submission' <> '{}'::jsonb or try_uuid(p_subject->>'submission') is null then
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a gate2 or acceptance subject is {submission}' using errcode = 'P0001';
     end if;
     v_subject := jsonb_build_object('submission', (p_subject->>'submission')::uuid::text);
-    select project_id into v_project from submissions where id = (p_subject->>'submission')::uuid;
+    select project_id, package_id into v_project, v_package from submissions where id = (p_subject->>'submission')::uuid;
     if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: no such delivery version' using errcode = 'P0002'; end if;
+    perform 1 from packages where id = v_package for share;   -- after a Gate 2 act on the package, or before it
   elsif p_kind = 'god_act' then
     if p_subject - 'act' <> '{}'::jsonb or try_uuid(p_subject->>'act') is null then
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a god_act subject is {act}' using errcode = 'P0001';
     end if;
     v_subject := jsonb_build_object('act', (p_subject->>'act')::uuid::text);
-    select * into a from god_acts where id = (p_subject->>'act')::uuid;
+    select * into a from god_acts where id = (p_subject->>'act')::uuid for share;   -- after a change of the act's state, or before it
     -- only a party to the act raises a request on it: its holder, the person directing it, or S; anyone else is told only that (DEC-160)
     if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
       raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
@@ -248,10 +264,8 @@ begin
        or jsonb_typeof(p_subject->'repository') is distinct from 'string'
        or coalesce(length(btrim(p_subject->>'repository')), 0) not between 1 and 200
        or jsonb_typeof(p_subject->'pull_request') is distinct from 'number' or coalesce(p_subject->>'pull_request', '') !~ '^[1-9][0-9]{0,9}$'
-       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$'
-       -- a runner under the agent account raises it for its dangerous pull request (REQ-INB-02): no person does
-       or not agent_account_current(p_actor) then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA, and only an agent account asks for a dangerous merge' using errcode = 'P0001';
+       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$' then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA' using errcode = 'P0001';
     end if;
     -- one form of the repository's name, so a request for " Org/Repo" makes the requests for "org/repo" stale
     v_subject := jsonb_set(p_subject, '{repository}', to_jsonb(lower(btrim(p_subject->>'repository'))));
@@ -434,7 +448,8 @@ grant execute on function requests_waiting(uuid) to service_role;
 create function request_view(p_request uuid, p_actor uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select request_json(r) from approval_requests r
-   where r.id = p_request and p_actor is not null and (r.raised_by = p_actor or who_grants(r.id) = p_actor)
+   where r.id = p_request and p_actor is not null and (r.raised_by = p_actor or who_grants(r.id) = p_actor
+          or exists (select 1 from request_grants g where g.request_id = r.id and g.person = p_actor))
 $$;
 revoke execute on function request_view(uuid, uuid) from public, anon, authenticated;
 grant execute on function request_view(uuid, uuid) to service_role;
@@ -478,7 +493,7 @@ declare v_def text;
   v_new constant text := $a$('channel:paired_not_god', 'A paired credential is never a GOD holding.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (ADR-019 point 6): the agent codes of agents.ts
      ('agent:not_request_granter', 'This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.', 'What the act lets through stays recorded; this act does not undo it.'),
-     ('agent:request_stale', 'This is refused because the subject of the request changed after it was raised. The agent raises a new request.', 'What the act lets through stays recorded; this act does not undo it.'),
+     ('core:merge_request_not_agent', 'This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_stopped', 'This is refused because the runner''s stop switch is set. The organization owner clears it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_cap_reached', 'This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.', 'What the act lets through stays recorded; this act does not undo it.')$a$;
   v_old2 constant text := $a$"paired_credentials": "paired credentials",$a$;
@@ -487,6 +502,11 @@ declare v_def text;
     "request_grants": "grants and declines of approval requests",$a$;
   v_old3 constant text := $a$'set_full_separation'])$a$;
   v_new3 constant text := $a$'set_full_separation', 'grant_request', 'decline_request'])$a$;
+  -- REQ-INB-03: nobody grants a stale request, also not by a GOD act (review of fc0215f11..a9d9b3aa4, M-A)
+  v_old4 constant text := $a$('sdd:requester_not_member')$a$;
+  v_new4 constant text := $a$('sdd:requester_not_member'),
+    -- T-AGT01-02: a stale request is never granted (REQ-INB-03)
+    ('agent:request_stale')$a$;
 begin
   v_def := pg_get_functiondef('god_rule_texts()'::regprocedure);
   if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then raise exception '0165: anchor not found exactly once in god_rule_texts'; end if;
@@ -498,6 +518,9 @@ begin
   v_def := pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure);
   if (length(v_def) - length(replace(v_def, v_old3, ''))) / length(v_old3) <> 1 then raise exception '0165: anchor not found exactly once in propose_god_act'; end if;
   execute replace(v_def, v_old3, v_new3);
+  v_def := pg_get_functiondef('god_never_set_aside()'::regprocedure);
+  if (length(v_def) - length(replace(v_def, v_old4, ''))) / length(v_old4) <> 1 then raise exception '0165: anchor not found exactly once in god_never_set_aside'; end if;
+  execute replace(v_def, v_old4, v_new4);
 end $patch$;
 
 CREATE OR REPLACE FUNCTION public.god_owner_record_kinds()
