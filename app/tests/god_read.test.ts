@@ -98,6 +98,26 @@ describe("god_change: the named fields of the subject, inside the act that names
       await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: { email: "member@example.test" } }), notOwner("user-email"));
     });
   });
+  it("a change of a person's admitted_at or admitted_by is refused user-admission at proposal, and nothing is written (revision v0.27.3, DEC-457)", async () => {
+    await withRollback(db, async () => {
+      const acts = async () => Number((await q<{ n: string }>(`select count(*) as n from god_acts`))[0].n);
+      const admission = async (id: string) => (await q<{ at: string | null; by: string | null }>(`select admitted_at::text as at, admitted_by::text as by from users where id = $1`, [id]))[0];
+      const waiting = randomUUID();
+      await q(`insert into users (id, email) values ($1, $2)`, [waiting, `waiting-${waiting.slice(0, 8)}@example.test`]);
+      await signIn(member, "member.admission@example.test");
+      const before = { acts: await acts(), member: await admission(member), waiting: await admission(waiting) };
+      // an end of the admission, a change of who admitted, and both, alone or with other fields, the own address included
+      for (const fields of [{ admitted_at: null }, { admitted_by: null }, { admitted_by: U.stephen }, { admitted_at: null, admitted_by: null },
+        { display_name: "Renamed", admitted_at: null }, { email: "member.admission@example.test", admitted_at: null }])
+        await refused(() => propose("god_change", ["C-26"], "users", member, { p_fields: fields }), notOwner("user-admission"));
+      // a start of an admission for a person who waits
+      await refused(() => propose("god_change", ["C-26"], "users", waiting, { p_fields: { admitted_at: new Date().toISOString(), admitted_by: U.stephen } }),
+        notOwner("user-admission"));
+      expect({ acts: await acts(), member: await admission(member), waiting: await admission(waiting) }).toEqual(before);
+      // another field of the same row is still proposed
+      expect(await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } })).toMatchObject({ status: "proposed" });
+    });
+  });
   it("a person who becomes a GOD holder after the proposal makes the act stale (DEC-370)", async () => {
     await withRollback(db, async () => {
       const a = await propose("god_change", ["C-26"], "users", member, { p_fields: { display_name: "Renamed" } });

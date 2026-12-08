@@ -19,7 +19,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
-import { AUTH_STAND_IN, asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AUTH_STAND_IN, asRole, open, openLocalAt, seed, U, withRollback, withSessions, type Db } from "./db";
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
@@ -156,7 +158,8 @@ describe("the declaration equals the database (DEC-248 clause 1; REQ-GOD-11)", (
   it("the record kinds no act changes or deletes are god.ts's, and each cause of god:not_owner is raised with its declared sentence (DEC-370, DEC-402)", async () => {
     expect((await q<{ k: string[] }>(`select god_owner_record_kinds() as k`))[0].k).toEqual([...GOD_OWNER_RECORD_KINDS]);
     expect((await q<{ k: string[] }>(`select god_change_refused_kinds() as k`))[0].k).toEqual([...GOD_CHANGE_REFUSED_KINDS]);
-    const causes = ["holding-record", "owner-settings", "sign-in-handover", "owner-row", "user-id", "user-email", "admission-account", "dependent", "answerable-change", "act-party"] as const;   // answerable-change with revision v0.26.8 (T-GOD02-09)
+    const causes = ["holding-record", "owner-settings", "sign-in-handover", "owner-row", "user-id", "user-email", "admission-account", "dependent", "answerable-change", "act-party",
+      "user-admission"] as const;   // answerable-change with revision v0.26.8 (T-GOD02-09); user-admission with revision v0.27.3 (DEC-457)
     for (const c of causes) {
       expect((await q<{ t: string }>(`select god_not_owner_cause_text($1) as t`, [c]))[0].t, c).toBe(GOD_NOT_OWNER_CAUSES[c].sentence);
       await withRollback(db, async () => {
@@ -1218,4 +1221,51 @@ describe("v0.26.2: the canonical form and the use of an applied act (row GOD-02)
     expect(await f.count(`god_acts`)).toBe(before);
     expect((await q<{ t: string }>(`select format_type(atttypid, atttypmod) as t from pg_attribute where attrelid = 'god_acts'::regclass and attname = 'subject_id'`))[0].t).toBe("text");
   });
+});
+
+describe("the end of an admission and a GOD change of an admission (revision v0.27.3, DEC-457; T-CH01-01)", () => {
+  const UNDO = "The record changes in place: the organization owner's admit act admits the person again, and the revoked paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before.";
+  const endArgs = JSON.stringify({ p_reason: "Left the organization" });
+  /** S proposes an act of end_admission for this person, with the channel code an approval needs (revision v0.27.1). */
+  const proposeEnd = async (d: Pick<Db, "query">, x: string) => {
+    const subject = (await d.query<{ d: string }>(`select god_act_subject_sha256('end_admission', 'users', $1, god_operation_input('end_admission', $2::jsonb, $1)) as d`, [x, endArgs])).rows[0].d;
+    return (await d.query<{ r: { act_id: string; statement_sha256: string; statement: string } }>(`select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, subject, endArgs, U.stephen, rid()])).rows[0].r;
+  };
+  it("the undo note of end_admission says that the admit act admits the person again and that the revoked credentials stay revoked; the act still ends the admission", async () => {
+    expect(GOD_OPERATIONS.end_admission.undo).toBe(UNDO);
+    await withRollback(db, async () => {
+      const x = await f.person("Leaving Person");
+      const act = await proposeEnd(db, x);
+      expect(part(act.statement, 2)[0]).toBe(UNDO);
+      // an act of end_admission stays allowed (revision v0.27.3 Q3 A)
+      expect(await approve(act.act_id, act.statement_sha256, U.stephen)).toMatchObject({ status: "applied" });
+      expect((await q<{ at: string | null }>(`select admitted_at as at from users where id = $1`, [x]))[0].at).toBeNull();
+    });
+  });
+  it("at the upgrade to the migration of revision v0.27.3, a proposed change of an admission and a proposed end of an admission become stale at approval", async () => {
+    const old = await openLocalAt("0167");
+    try {
+      await seed(old);
+      const x = randomUUID(); const y = randomUUID();
+      for (const id of [x, y]) await old.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [id, `upgrade-${id.slice(0, 8)}@example.test`]);
+      // before the migration, a GOD change of admitted_at is proposed: the gap of review H1
+      const args = JSON.stringify({ p_fields: { admitted_at: null } });
+      const subject = (await old.query<{ d: string }>(`select god_act_subject_sha256('god_change', 'users', $1, god_operation_input('god_change', $2::jsonb, $1)) as d`, [x, args])).rows[0].d;
+      const proposeChange = () => old.query<{ r: { act_id: string; statement_sha256: string } }>(`select propose_god_act('god_change', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+        [JSON.stringify(["C-26"]), x, subject, args, U.stephen, rid()]);
+      const change = (await proposeChange()).rows[0].r;
+      const end = await proposeEnd(old, y);
+      await old.exec(readFileSync(join(__dirname, "../supabase/migrations/0168_god_change_admission.sql"), "utf8"));
+      const approveOld = async (a: { act_id: string; statement_sha256: string }) =>
+        (await old.query<{ r: Record<string, unknown> }>(`select approve_god_act($1, $2, $3, $4) as r`, [a.act_id, a.statement_sha256, U.stephen, rid()])).rows[0].r;
+      // the change now has the cause user-admission, and the statement of the end has the new undo note: both are stale
+      expect(await approveOld(change)).toMatchObject({ status: "stale" });
+      expect(await approveOld(end)).toMatchObject({ status: "stale" });
+      const admitted = (await old.query<{ n: string }>(`select count(*) as n from users where id = any($1::uuid[]) and admitted_at is not null`, [[x, y]])).rows[0].n;
+      expect(Number(admitted)).toBe(2);
+      // the same change, proposed again, is refused at proposal
+      await expect(proposeChange()).rejects.toThrow(`ERR_FORBIDDEN: [god:not_owner] ${GOD_NOT_OWNER_CAUSES["user-admission"].sentence}`);
+    } finally { await old.close(); }
+  }, 120_000);
 });
