@@ -246,11 +246,15 @@ def content_digests(root, module):
     return project, own, skipped
 
 
+def gitleaks_cache():
+    """The one cache path the lookup checks: the default cache of setup_scanners.sh. SDD_TOOLS_CACHE is not read."""
+    return Path.home() / ".cache/sdd" / f"gitleaks-{GITLEAKS_VERSION}/gitleaks"
+
+
 def gitleaks_binary():
-    """The path of gitleaks at the pinned version, or None. The default cache of setup_scanners.sh first, then PATH.
-    The cache path is fixed: the tool does not read SDD_TOOLS_CACHE, so a variable cannot name the program it runs."""
-    cache = Path.home() / ".cache/sdd" / f"gitleaks-{GITLEAKS_VERSION}/gitleaks"
-    for cand in (str(cache), shutil.which("gitleaks")):
+    """The path of gitleaks at the pinned version, or None. It checks gitleaks_cache() first, then gitleaks on PATH.
+    HOME and PATH choose the program. The only check on the program is its version: it must be the pinned one."""
+    for cand in (str(gitleaks_cache()), shutil.which("gitleaks")):
         if not cand or not os.access(cand, os.X_OK): continue
         try: r = subprocess.run([cand, "version"], capture_output=True, text=True, timeout=30)
         except (OSError, subprocess.SubprocessError): continue
@@ -262,7 +266,7 @@ def secret_flags(text):
     """[(first line, last line, rule id)] that gitleaks finds in text, with the rules of RULES only. Refused when it
     cannot run, or when RULES is missing or is not the pinned file."""
     exe = gitleaks_binary()
-    if not exe: raise Refused("scan-unavailable", f"gitleaks {GITLEAKS_VERSION} is not in the setup_scanners.sh cache or on PATH")
+    if not exe: raise Refused("scan-unavailable", f"gitleaks {GITLEAKS_VERSION} is not at {gitleaks_cache()} or on PATH")
     try: rules = RULES.read_bytes() if not RULES.is_symlink() else None
     except OSError: rules = None
     if rules is None: raise Refused("scan-unavailable", f"no rules file at {RULES}")
