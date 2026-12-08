@@ -5,6 +5,8 @@
 // the projects in the same order before it locks its subject, the users row. So the act path agrees too (review of 23dbfb00c, H1).
 // If a membership starts between the act's project locks and its users row lock, the act refuses with god:subject_stale and
 // changes nothing (review of 071da7e15, M-1). The act locks the users row FOR UPDATE, so no membership starts after that.
+// An act that names core:maintenance takes the ROW SHARE lock of maintenance_windows before its row locks (review of 8b9dc7e84,
+// L-1). A third part checks that resolve_paired_credential takes the ROW SHARE lock of maintenance_windows before it reads (DEC-126).
 //
 // Two parts. The first reads the order of the locks in the function bodies of the schema snapshot; it runs everywhere. The second
 // runs the calls at the same time on real Postgres (staging only: PGlite is one connection, so nothing interleaves there). A
@@ -54,6 +56,8 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     // before the end_admission block, no lock of a projects row or a users row (review of 071da7e15, L-2)
     const before = b.slice(0, at[1]);
     expect(before.match(/from (projects|users)\b[^;]*\bfor (no key update|update|key share|share)\b/g) ?? []).toEqual([]);
+    // with core:maintenance the act still takes the ROW SHARE lock of maintenance_windows before the block (review of 8b9dc7e84, L-1)
+    expect(before).toMatch(/then perform maintenance_guard\(\); else lock table maintenance_windows in row share mode; end if;/);
   });
   it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {
     const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);
@@ -70,6 +74,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Settled = { ok: true; r: Record<string, unknown> } | { ok: false; e: Error & { code?: string } };
 const settle = (p: Promise<{ rows: { r: Record<string, unknown> }[] }>): Promise<Settled> =>
   p.then((x) => ({ ok: true as const, r: x.rows[0].r }), (e) => ({ ok: false as const, e }));
+const noDeadlock = (s: Settled, what: string) => {
+  if (!s.ok) expect(s.e.code === "40P01" || /deadlock/i.test(s.e.message), `${what}: ${s.e.message}`).toBe(false);
+};
 /** Waits until session `waiter` waits for session `holder`. */
 async function blockedOn(waiter: Session, holder: Session, what: string) {
   for (let t = 0; ; t += 50) {
@@ -133,9 +140,6 @@ describe.skipIf(!REMOTE)("end_admission at the same time as appoint_approver, ad
     await c.query("commit");
     return { a: await pa, b: await pb };
   }
-  const noDeadlock = (s: Settled, what: string) => {
-    if (!s.ok) expect(s.e.code === "40P01" || /deadlock/i.test(s.e.message), `${what}: ${s.e.message}`).toBe(false);
-  };
 
   for (const order of ["the end first", "the other call first"] as const) {
     it(`${order}: each of the three calls and the end both finish, no deadlock; no role outlives the admission`, async () => {
@@ -188,5 +192,26 @@ describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts w
     });
     expect((await db.query<{ state: string }>(`select state from god_acts where id = $1`, [act.act_id])).rows[0].state).toBe("proposed");
     expect((await db.query(`select 1 from memberships where user_id = $1 and effective_to is null`, [x])).rows.length).toBe(2);
+  }, 120_000);
+
+  it("a bare insert into memberships waits for the act's FOR UPDATE lock of the users row (review of 8b9dc7e84, L-3)", async () => {
+    const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act hold', $1) returning id`, [U.stephen])).rows[0].id;
+    const x = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `act-hold-${x.slice(0, 8)}@example.test`]);
+    const args = JSON.stringify({ p_reason: "act hold" });
+    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('end_admission', 'users', $1, god_operation_input('end_admission', $2::jsonb, $1)) as d`, [x, args])).rows[0].d;
+    const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
+      `select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, sha, args, U.stephen, randomUUID()])).rows[0].r;
+    await withSessions(db, 2, async ([a, c]) => {
+      // session a applies the act and keeps its transaction open; session c inserts a membership with no lock first, as
+      // bootstrap_load does. The foreign key check of c takes FOR KEY SHARE on the users row, which waits for FOR UPDATE.
+      await a.query("begin");
+      await a.query(call("approve_god_act", [0, 0, 0, 0]), [act.act_id, act.statement_sha256, U.stephen, randomUUID()]);
+      const pc = settle(c.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) returning 1 as r`, [p, x, U.stephen]));
+      await blockedOn(c, a, "the insert to wait for the act's users row lock");
+      await a.query("commit");
+      noDeadlock(await pc, "the insert after the act");
+    });
   }, 120_000);
 });

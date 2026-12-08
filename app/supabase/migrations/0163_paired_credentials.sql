@@ -776,7 +776,10 @@ begin
     end if;
   end if;
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
-  if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;
+  -- An act that names core:maintenance still takes the ROW SHARE lock of maintenance_windows here, before its row locks, as
+  -- maintenance_guard does. Else end_admission takes it after the users row, and set_maintenance (EXCLUSIVE, then FOR KEY SHARE
+  -- on its actor's users row) waits in a cycle with the act (review of 8b9dc7e84, L-1).
+  if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); else lock table maintenance_windows in row share mode; end if;
   select * into op from god_operations() o where o.name = a.operation;
   -- An act of end_admission locks the org_admins rows first. Then it locks each project where the person has a current
   -- membership, in id order. Then it locks its subject, the person's users row (DEC-421, DEC-447). Else the act holds the users
@@ -787,8 +790,9 @@ begin
       where p.id in (select ms.project_id from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null)
       order by p.id for no key update) x;
   end if;
-  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete, FOR NO KEY UPDATE
-  -- for any other operation (review rounds 2, M-A, and 3, L1 and M3); the installation and a job route are no row
+  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete and for end_admission,
+  -- FOR NO KEY UPDATE for any other operation (review rounds 2, M-A, and 3, L1 and M3; review of 736ca8df8, M-a); the installation
+  -- and a job route are no row
   if a.subject_kind not in ('installation', 'job_route') then
     execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,
                    a.subject_kind) using a.subject_id::uuid;
@@ -799,7 +803,7 @@ begin
   -- holds the row: the foreign key check of each insert into memberships takes FOR KEY SHARE on it (review of 736ca8df8, M-a).
   if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null
                                            and ms.project_id <> all(v_locked)) then
-    raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and the act stays proposed: approve it again' using errcode = 'P0001';
+    raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and the act stays proposed; try the approval again' using errcode = 'P0001';
   end if;
   -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
   v_input := god_operation_input(a.operation, a.args, a.subject_id);
@@ -1928,10 +1932,15 @@ begin
   end if;
   -- an act applied at once is applied only if it names core:maintenance during an open window: maintenance_guard's own refusal,
   -- before any write (DEC-387)
-  if v_unattended and not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); end if;
+  -- with core:maintenance, the ROW SHARE lock of maintenance_windows before the row locks, as in approve_god_act (review of
+  -- 8b9dc7e84, L-1)
+  if v_unattended then
+    if not ('core:maintenance' = any(v_codes)) then perform maintenance_guard(); else lock table maintenance_windows in row share mode; end if;
+  end if;
   if v_unattended then
     -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1).
-    -- FOR NO KEY UPDATE for any operation but a delete, FOR UPDATE for a delete (review rounds 2, M-A, and 3, L1 and M3)
+    -- FOR NO KEY UPDATE for any operation but a delete, FOR UPDATE for a delete and for end_admission (review rounds 2, M-A, and
+    -- 3, L1 and M3; review of 736ca8df8, M-a)
     -- An act of end_admission first locks the org_admins rows. Then it locks the person's projects in id order. Then it locks
     -- its subject (DEC-421, DEC-447; review of 23dbfb00c, H1).
     if op.fn = 'end_admission' then
@@ -1947,7 +1956,7 @@ begin
     -- a membership that started between the two locks: refused, as in approve_god_act (review of 071da7e15, M-1)
     if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null
                                              and ms.project_id <> all(v_locked)) then
-      raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and no act is written: propose it again' using errcode = 'P0001';
+      raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and no act is written; try the proposal again' using errcode = 'P0001';
     end if;
     v_input := god_operation_input(p_operation, v_args, p_subject_id);
     v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
