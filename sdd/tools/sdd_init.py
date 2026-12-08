@@ -358,6 +358,17 @@ def undo_command(target):
     return f"python3 {shlex.quote(str(HERE / 'sdd_init.py'))} undo {shlex.quote(str(target))}"
 
 
+def own_branch(text, names, branch):
+    """`text` of the kit repository's review-evidence.yml, with the project's working branch `branch` in place of the
+    kit repository's names `names` (sdd_config.working_branches). First, each list of all the names becomes `branch`.
+    The separator of a list is ", ", "|" or " or ". Then each other instance of the first name becomes `branch`. So an
+    alias of the kit repository (DEC-453, step 2) does not go into the project's copy."""
+    if not names: return text
+    for sep in (", ", "|", " or "):
+        text = text.replace(sep.join(names), branch)
+    return text.replace(names[0], branch)
+
+
 def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print, release=False):
     """init or adopt `target` through the install contract (install_contract.py, T-INST01-01): detect the case, show the
     setup report before any write, write nothing on a refusal, record the tree before writing, then write exactly the
@@ -441,8 +452,8 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
         text = src.read_text(encoding="utf-8")
         if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
-            own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
-            text = text.replace(own, v["branch"])
+            own = sdd_config.working_branches(sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"])   # review 6074616562, M-B
+            text = own_branch(text, own, v["branch"])
         put(f".github/workflows/{w}", stamped(text, release))
     if toml: plan.append((toml[0], toml[1], None))   # REC-AUDIT-005 tools-ci-2#4: sdd/sdd.toml, the marker adopt refuses on, last
     # the report, before any write
