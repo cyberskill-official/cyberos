@@ -10,7 +10,7 @@ branch: analyst/revision-v0.27.2-2026-12-08
 
 # Revision v0.27.2 - four small changes
 
-Numbers (DEC-178): this branch records its decisions as DEC-452 to DEC-456. Its rows were PRG-3076 to PRG-3085 until the merge of #672 (5ffeb09f4), which took those numbers; they are now PRG-3097 to PRG-3106, with their times kept, after PRG-3090 to PRG-3096, which PR #673 holds (PRG-3107).
+Numbers (DEC-178): this branch records its decisions as DEC-452 to DEC-456. Its rows were PRG-3076 to PRG-3085 until the merge of #672 (5ffeb09f4), which took those numbers; after the merge of #673 (b0fbf8560, rows PRG-3090 to PRG-3099) they are PRG-3100 to PRG-3109, with their times kept (PRG-3110, PRG-3111).
 
 This package has four parts. Stephen asked for all four in one revision.
 
@@ -116,7 +116,7 @@ Recommendation: A. The text carries A.
 
 ### Q5. The agent merge path of DEC-424 in practice (the proposal)
 
-Facts (read back from the GitHub API on 2026-12-08, about 18:45 +07; the read-back row is PRG-3100):
+Facts (read back from the GitHub API on 2026-12-08, about 18:45 +07; the read-back row is PRG-3103):
 
 - The approved text carries the agent merge path (revision v0.28, Gate 1 DEC-432; constitution v0.12, adopted DEC-439). It is in force from the merge of SDD-MERGE-01's second pull request, PR #670, merged at 2026-12-08T09:17:38Z. The open item `revision-agent-merge-path` closed with DEC-432 (PRG-2908).
 - PR #668, PR #670 and PR #671 are pull requests of cyberskill-agent. zintaen approved each one and merged each one.
@@ -184,6 +184,6 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 
 ## 7. Review history
 
-- Round 3 (independent agent review, candidate 3 at 09df70539 and the records commit fff6faaa0): 0 high, 2 medium, 3 low, none in an approved file; answered in the manifest and the records, so candidate 3 stays the package. M1: Q6 B names the GOD act row that a departure from C-10 needs, and the recommendation is now A. M2, L2: PRG-3099 corrected (PRG-3101). L1: PRG-3100 cites its read-back endpoints. L3: DEC-452 and DEC-453 corrected (PRG-3101).
+- Round 3 (independent agent review, candidate 3 at 09df70539 and the records commit fff6faaa0): 0 high, 2 medium, 3 low, none in an approved file; answered in the manifest and the records, so candidate 3 stays the package. M1: Q6 B names the GOD act row that a departure from C-10 needs, and the recommendation is now A. M2, L2: PRG-3102 corrected (PRG-3104). L1: PRG-3103 cites its read-back endpoints. L3: DEC-452 and DEC-453 corrected (PRG-3104).
 - Round 2 (independent agent review, candidate 2 at 46fbbb1e9): 0 high, 1 medium, 4 low, answered in candidate 3. M1: the manifest no longer lets a lane write T-MERGE01-12 before the verdict; Q6 asks it. L1: section 1 quotes the current words and names the ADR-014 derives_from entry, plan section 25 and row CH-01. L2: the spec's constitution line. L3: ADR-009 derives_from. L4: step numbers in section 5 and Q5.
-- Round 1 (independent agent review, candidate 1 at 6108ff177): 1 high, 8 medium, 8 low, answered in candidate 2. H1: the revision and its Gate 1 are step 1, the tools change is step 2 and merges after Gate 1 (C-10). M1: C-37 says when each rule of the period applies. M2: "which DEC-453 renames `main`" before the rename. M3: ADR-014 says that 0163's function still calls the guard. M4: T-CH01-01's files name the new migration, the schema snapshot, the operator's guide and its test. M5: T-MERGE01-12 names the workflow triggers and `dependabot.yml`. M6: T-MERGE01-14 names README.md and the e2e smoke specs. M7: a reading rule for `main` in plan section 31, and the risk corrected. M8: Q6 removed; L2 to L5 of v0.27.1 round 13 fixed (DEC-408). L1: plan section 22 says "to come". L2: full paths. L3: the constitution lines of the spec and the plan. L4: ADR-014 derives_from. L5: the tasks section 1 row names every place. L6: ADR-009 point 3. L7: the read-back row PRG-3100. L8: STE splits and active voice.
+- Round 1 (independent agent review, candidate 1 at 6108ff177): 1 high, 8 medium, 8 low, answered in candidate 2. H1: the revision and its Gate 1 are step 1, the tools change is step 2 and merges after Gate 1 (C-10). M1: C-37 says when each rule of the period applies. M2: "which DEC-453 renames `main`" before the rename. M3: ADR-014 says that 0163's function still calls the guard. M4: T-CH01-01's files name the new migration, the schema snapshot, the operator's guide and its test. M5: T-MERGE01-12 names the workflow triggers and `dependabot.yml`. M6: T-MERGE01-14 names README.md and the e2e smoke specs. M7: a reading rule for `main` in plan section 31, and the risk corrected. M8: Q6 removed; L2 to L5 of v0.27.1 round 13 fixed (DEC-408). L1: plan section 22 says "to come". L2: full paths. L3: the constitution lines of the spec and the plan. L4: ADR-014 derives_from. L5: the tasks section 1 row names every place. L6: ADR-009 point 3. L7: the read-back row PRG-3103. L8: STE splits and active voice.
