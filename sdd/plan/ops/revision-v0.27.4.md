@@ -50,7 +50,7 @@ Spec REQ-UI-03, after "My AI keys (REQ-KEY-03; added by SPEC v0.14),": "the Appr
 
 Spec, new line after the line that starts "| My account (`/account`; added by SPEC v0.27)": "| Approval inbox (`/inbox`; added by SPEC v0.32) | The requests that wait for this person, and the requests that this person raised (REQ-INB-01) | - | Grant the first waiting request, or open its act's own screen for an act kind; none when nothing waits |"
 
-Spec row "AC-89", after "that code aside (REQ-GOD-05, DEC-393; revision v0.27.1), and": "except the guards of the approval inbox's functions (`raise_request`, `withdraw_request`, `grant_request` and `decline_request`, with `request_decide`, which the grant and the decline call), which no GOD act runs, so no guard of these functions calls it (for example for `core:not_admitted`, `C-06-membership`, `agent:request_own_grant`, `agent:not_request_granter` and `channel:approval_needs_session`) until a revision settles the open item agt01-inbox-setaside, the maintenance check that they call staying its own (DEC-386; revision v0.27.4 Q10), and"
+Spec row "AC-89", after "that code aside (REQ-GOD-05, DEC-393; revision v0.27.1), and": "except the guards of the approval inbox's functions (`raise_request`, `withdraw_request`, `grant_request` and `decline_request`, with `request_decide`, which the grant and the decline call), which no GOD act runs, so no guard of these functions calls it (for example for `core:not_admitted`, `C-06-membership`, `agent:request_own_grant`, `agent:not_request_granter` and `channel:approval_needs_session`) until a revision settles the open item agt01-inbox-setaside; the maintenance check that they call stays its own (DEC-386; revision v0.27.4 Q10); and"
 
 Spec row "AC-AGT-01", after "not counted among the project's people for §23.": "(SPEC v0.32) The application refuses its registration marked unattended and writes no identity."
 
@@ -82,7 +82,7 @@ Spec, new line after the line that starts "| Revision v0.27.4 Q7 (SPEC v0.32) | 
 
 Spec, new line after the line that starts "| Revision v0.27.4 Q8 (SPEC v0.32) | REQ-INB-03;": "| Revision v0.27.4 Q9 (SPEC v0.32) | REQ-GOD-05 |"
 
-Spec, new line after the line that starts "| Revision v0.27.4 Q9 (SPEC v0.32) | REQ-GOD-05": "| Revision v0.27.4 Q10 (SPEC v0.32) | REQ-GOD-05; AC-89; ADR-016 point 4 |"
+Spec, new line after the line that starts "| Revision v0.27.4 Q9 (SPEC v0.32) | REQ-GOD-05": "| Revision v0.27.4 Q10 (SPEC v0.32) | REQ-GOD-05; REQ-AGT-03; AC-89; section 16; ADR-016 point 4 |"
 
 Spec REQ-GOD-02, in place of "credential)" (after "a scheduled job, and the expiry of its"): "credential; (SPEC v0.32, DEC-459) also its purpose, which is not its kind: `agent` for an agent account (REQ-AGT-01) or `job` for another service identity)"
 
@@ -92,9 +92,11 @@ Spec REQ-GOD-05, after "its credential or its answerable-person changes (revisio
 
 Spec REQ-GOD-05, in place of "lookup and" (after "device's and the identity's overloads alike), the credential"): "lookup,"
 
-Spec REQ-GOD-05, in place of "call;" (after "lookup and the functions only the job routes"): "call and (revision v0.27.4 Q10) the approval inbox's functions (`raise_request`, `withdraw_request`, `grant_request`, `decline_request` and their views; T-AGT01-02. `request_own_grant` and `not_request_granter` are product rules, so they stay settable rule codes (section 16). No guard of these functions calls the set-aside function until a revision settles agt01-inbox-setaside. The maintenance check that they call stays its own, DEC-386);"
+Spec REQ-GOD-05, in place of "call;" (after "lookup and the functions only the job routes"): "call and (revision v0.27.4 Q10) the approval inbox's functions (`raise_request`, `withdraw_request`, `grant_request`, `decline_request` and their views; T-AGT01-02. `request_own_grant` and `not_request_granter` are product rules, so they stay settable rule codes (section 16). No guard of these functions calls the set-aside function until a revision settles agt01-inbox-setaside. The maintenance check that they call stays its own (DEC-386));"
 
 Spec REQ-AGT-01, after "(REQ-GOD-02) that S registers with an answerable person.": "(SPEC v0.32, DEC-459) S cannot register an agent account that runs unattended. The application refuses such a registration until an approved text allows it."
+
+Spec REQ-AGT-03, after "its statement and its entry, the entitlement excepted.": "(SPEC v0.32, revision v0.27.4 Q10) Until a revision settles agt01-inbox-setaside, no GOD act sets aside a refusal of the approval inbox's functions (REQ-GOD-05)."
 
 Spec REQ-INB-02, after "push, and a new request of kind `dangerous_merge`": "makes each earlier pending one of that kind that the same raiser raised"
 
@@ -124,7 +126,7 @@ Plan, new line after the line that starts "- The package of revision v0.27.3 (DE
 
 Plan row "GOD-02", after "(a case changing a handover's `user_id` to S's),": "or a `paired_credentials` or `pairing_authorizations` row (revision v0.27.4, DEC-458 Q6; migration 0163), or an `approval_requests` or `request_grants` row (revision v0.27.4 Q9; T-AGT01-02),"
 
-Plan row "89", after "(REQ-GOD-05, DEC-393), is listed by function (revision v0.27.1),": "and (revision v0.27.4 Q10) the guards of `raise_request`, `withdraw_request`, `grant_request` and `decline_request` (with `request_decide`, which the grant and the decline call), which no GOD act runs and which do not call `god_set_aside` until a revision settles agt01-inbox-setaside, are listed by function,"
+Plan row "89", after "(REQ-GOD-05, DEC-393), is listed by function (revision v0.27.1),": "and (revision v0.27.4 Q10) the guards of `raise_request`, `withdraw_request`, `grant_request` and `decline_request` (with `request_decide`, which the grant and the decline call), which no GOD act runs and which do not call `god_set_aside` until a revision settles agt01-inbox-setaside (the maintenance check that they call stays its own, DEC-386), are listed by function,"
 
 Plan row "89", after "of who is S, the `installation_settings` and `shell_handovers`": "rows, the `paired_credentials` and `pairing_authorizations`"
 
@@ -162,7 +164,9 @@ Tasks row "T-AGT01-02", after "marks each earlier pending request of that kind":
 
 Tasks row "T-AGT01-02", in place of "transaction;" (after "repository and pull request `stale`, in the same"): "transaction (tasks v0.37, revision v0.27.4, DEC-459: a pending request of another raiser stays pending, with a test);"
 
-Tasks row "T-AGT01-02", after "and S where the request names no project.": "(tasks v0.37, revision v0.27.4, DEC-459) `raise_request` refuses a request for which `who_grants` names the raiser, raising `request_own_grant`, with a test. `agents.ts` declares the code, and a migration adds it to `god_rule_texts()`. The test is for a person whom the rule names. (tasks v0.37, revision v0.27.4 Q6) `grant_request` and `decline_request` refuse the caller who raised the request (`request_own_grant`), after the `who_grants` check, for every kind they serve, with a test. (tasks v0.37, revision v0.27.4 Q5) The `subject` of an `approved_text_change` request holds `path` and `sha256`, equal to `subject_sha256`. `raise_request` of that kind takes a transaction advisory lock on the project (or none) and the path. Then it marks `stale` each earlier pending request of that kind that the same raiser raised for the same project and path, in the same transaction. A test covers it. (tasks v0.37, revision v0.27.4 Q7) The stale check also reads a pending request `stale` when its raiser no longer passes the raiser checks of a new request (admitted or a current agent account, and a current member of the request's project). The check of who grants and the party check of a GOD act do not make a request stale. Triggers write the stale mark in the transaction that ends the admission, ends the membership, retires the identity or ends a credential of the agent account, when the raiser fails the checks. A test covers it, also that the request stays stale when the raiser is a member again. (tasks v0.37, revision v0.27.4 Q8) The trigger on the end of a credential runs at the commit, so a rotation leaves the agent account's pending requests pending, and an ended credential that had expired makes them stale, with a test of each. (tasks v0.37, revision v0.27.4 Q9) `god_owner_record_kinds()` lists `approval_requests` and `request_grants`, so no GOD change or delete applies to them. (tasks v0.37, revision v0.27.4 Q10) `god.ts` declares the inbox's functions outside the GOD act's operations. `request_own_grant` and `not_request_granter` stay settable rule codes, not on the never list. The guards of `raise_request`, `withdraw_request`, `grant_request` and `decline_request` (with `request_decide`, which the grant and the decline call) do not call `god_set_aside`, and `tests/god_declaration` lists them by function (plan row 89)."
+Tasks row "T-AGT01-02", after "and S where the request names no project.": "(tasks v0.37, revision v0.27.4, DEC-459) `raise_request` refuses a request for which `who_grants` names the raiser, raising `request_own_grant`, with a test. `agents.ts` declares the code, and a migration adds it to `god_rule_texts()`. The test is for a person whom the rule names. (tasks v0.37, revision v0.27.4 Q6) `grant_request` and `decline_request` refuse the caller who raised the request (`request_own_grant`), after the `who_grants` check, for every kind they serve, with a test. (tasks v0.37, revision v0.27.4 Q5) The `subject` of an `approved_text_change` request holds `path` and `sha256`, equal to `subject_sha256`. `raise_request` of that kind takes a transaction advisory lock on the project (or none) and the path. Then it marks `stale` each earlier pending request of that kind that the same raiser raised for the same project and path, in the same transaction. A test covers it. (tasks v0.37, revision v0.27.4 Q7) The stale check also reads a pending request `stale` when its raiser no longer passes the raiser checks of a new request (admitted or a current agent account, and a current member of the request's project). The check of who grants and the party check of a GOD act do not make a request stale. Triggers write the stale mark in the transaction that ends the admission, ends the membership, retires the identity or ends a credential of the agent account, when the raiser fails the checks. A test covers it, also that the request stays stale when the raiser is a member again. (tasks v0.37, revision v0.27.4 Q8) The trigger on the end of a credential runs at the commit, so a rotation leaves the agent account's pending requests pending, and an ended credential that had expired makes them stale, with a test of each. (tasks v0.37, revision v0.27.4 Q9) `god_owner_record_kinds()` lists `approval_requests` and `request_grants`, so no GOD change or delete applies to them. (tasks v0.37, revision v0.27.4 Q10) `god.ts` declares the inbox's functions outside the GOD act's operations. `request_own_grant` and `not_request_granter` stay settable rule codes, not on the never list. The guards of `raise_request`, `withdraw_request`, `grant_request` and `decline_request` (with `request_decide`, which the grant and the decline call) do not call `god_set_aside` until a revision settles agt01-inbox-setaside (the maintenance check that they call stays its own, DEC-386), and `tests/god_declaration` lists them by function (plan row 89)."
+
+Tasks row "T-AGT01-02", in place of "part)" (after "| plan §6 rows INB-01, 91 (the inbox's"): "part), 89 (the inbox's guards, tasks v0.37), GOD-02 (the inbox kinds, tasks v0.37)"
 
 Tasks row "T-AGT01-02", after "part) | QA → A | app/supabase/migrations/*_approval_inbox.sql, app/src/app/api/v1/requests/**,": "app/src/domain/agents.ts (tasks v0.37), app/src/domain/god.ts (tasks v0.37),"
 
@@ -180,7 +184,7 @@ ADR-016 header `status`, in place of "v0.27.3)" (after "by revision v0.27.1; poi
 
 ADR-016 header `derives_from`, in place of "v0.27.3)" (after "v0.29 (revision v0.27.1); DEC-457 and SPEC v0.31 (revision"): "v0.27.3); DEC-458 Q6, revision v0.27.4 Q9 and Q10 and SPEC v0.32 (revision v0.27.4)"
 
-ADR-016 point 4, in place of "changes;" (after "...) then raise ... end if`, without signature"): "changes (revision v0.27.4 Q10: except the guards of `raise_request`, `withdraw_request`, `grant_request` and `decline_request` (with `request_decide`, which the grant and the decline call), which no GOD act runs, until a revision settles agt01-inbox-setaside);"
+ADR-016 point 4, in place of "changes;" (after "...) then raise ... end if`, without signature"): "changes (revision v0.27.4 Q10: except the guards of `raise_request`, `withdraw_request`, `grant_request` and `decline_request` (with `request_decide`, which the grant and the decline call), which no GOD act runs, until a revision settles agt01-inbox-setaside (the maintenance check that they call stays its own, DEC-386));"
 
 ADR-016 point 4, removed (after "first owner's email and the pending owner recovery),"): "and"
 
@@ -302,14 +306,14 @@ The staleness of Q7 and Q8, the inbox kinds of Q9 and the declaration of the inb
 
 ## 6. Package candidate hashes
 
-SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here. Package commit: candidate 16 (4dfd486f0; earlier candidates 884ebac7d, 8ddbfcf53, 886e1f8ed, 472cc4e06, 5d1c8a867, 8cdd64922, 8c189bbdb, 40b4a7c60, 816f9e5d8, f0d005e2e, 8d2ef0d77, 0a50a3512, f4aa84dbc, a3e239dda and b8ac63a3d).
+SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here. Package commit: candidate 17 (b6713b946; earlier candidates 4dfd486f0, 884ebac7d, 8ddbfcf53, 886e1f8ed, 472cc4e06, 5d1c8a867, 8cdd64922, 8c189bbdb, 40b4a7c60, 816f9e5d8, f0d005e2e, 8d2ef0d77, 0a50a3512, f4aa84dbc, a3e239dda and b8ac63a3d).
 
 | File | SHA-256 |
 |---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | bc066572912e329add69ea78f1822f7af546c6f37a8bc4b7e12e50733838e342 |
-| `sdd/plan/plan.md` | 03f3a6127624b4a53a476379f20f3652267c85a7835500c04da41a6bf6380651 |
-| `sdd/tasks/tasks.md` | da4ca4f837ed88a0c2ec2135cfe7ebcae96819d77e068053e5d5a12de7213faa |
-| `sdd/plan/adr/ADR-016-god-record.md` | 2b05efdc38cfcf3071520e41575d422c7729a9bf254867a567c0e8a1988eae56 |
+| `sdd/specs/sdd-first-gui/spec.md` | c4782b4ca246571e78622125bf03ac6d3b480a6891614f4b451d37479bda56b4 |
+| `sdd/plan/plan.md` | 9a4185bea77a766ce4275f764a2f3f8ec21d768ac5d5c4a4bc16ea7a1784a7b9 |
+| `sdd/tasks/tasks.md` | af28f93d3c85ce1f70166d1ad620d85c9b0f98f399b5970298a5fa8e2349c510 |
+| `sdd/plan/adr/ADR-016-god-record.md` | 4cc1dd00970ffde03d9a3c57d2c67d28ef2e7bd742c4b444dc9d2e71a83c7e6d |
 | `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | 8d9e4204e48b71386a8040545628ea1d5629daa5d39f6078b15017da5ba0deeb |
 
 ## 7. Review history
