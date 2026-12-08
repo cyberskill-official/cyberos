@@ -200,12 +200,19 @@ def redact(ctx, text):
     return ctx['secrets'].sub('[REDACTED]', text)
 
 
+WITHHELD = '[a line that is not valid UTF-8 is withheld]'
+
+
 def run(ctx, args, *, env=None):
     process = subprocess.Popen(args, cwd=ctx['app'], env=env or ctx['env'], encoding='utf-8', errors='replace',
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = []
     try:
         for line in process.stdout:
+            if '\ufffd' in line:
+                # Bytes that are not valid UTF-8 can hold the password in a form the redaction does not match.
+                # The line is not printed and not kept, so it goes into no evidence file.
+                line = WITHHELD + '\n'
             line = redact(ctx, line)
             lines.append(line)
             print(line, end='', flush=True)
@@ -288,11 +295,15 @@ def main():
             # The earlier report goes into the evidence folder only after the redaction.
             # The guard refuses to save it if a form of the secret is still in it.
             # The name keeps the SHA-256 of the file as it was in tests/reports.
-            text = redact(ctx, report.read_bytes().decode('utf-8', errors='surrogateescape'))
+            # A report that is not valid UTF-8 is not saved, for the same reason as a withheld line in run().
+            try:
+                text = redact(ctx, report.read_bytes().decode('utf-8'))
+            except UnicodeDecodeError:
+                raise Refusal('the earlier vitest report is not valid UTF-8; it is not saved')
             require(not ctx['secrets'].search(text), 'the earlier vitest report still holds a secret after redaction')
             saved = Path(__file__).parent / ('previous-vitest-' + digest(report) + '.json')
             if not saved.exists():
-                saved.write_bytes(text.encode('utf-8', errors='surrogateescape'))
+                saved.write_bytes(text.encode('utf-8'))
         run(ctx, ['npm', 'test', '--', '--no-file-parallelism'], env=env)
     elif mode == 'readonly':
         run(ctx, ['node', 'scripts/readonly-checks.mjs', 'STAGING_DATABASE_URL'], env=env)
