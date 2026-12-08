@@ -3435,6 +3435,24 @@ class StatusCheck(unittest.TestCase):
                                               r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.")
                         for line in ("kit state read at", "kit off since"):   # review L-new-2: a refused run reads no kit state
                             self.assertNotIn(line, out)
+                with self.subTest("the default branch's names count, when the change and the other name list one name (review L-r3-1)"):
+                    # the change removes the alias from its own sdd.toml, and origin/main-fixture names a commit with one
+                    # name and the kit off: only origin/impl/first-wave, the default branch, lists both names (L-new-1)
+                    cur = g("rev-parse", "HEAD"); cfg = self.root / "sdd/sdd.toml"
+                    g("checkout", "-q", "--detach", tip); self.set_aliases()
+                    cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[kit]\noff = true\n", encoding="utf-8")
+                    self.commit(g, "one name and the kit off on the other name", "sdd/sdd.toml"); off1 = g("rev-parse", "HEAD")
+                    g("checkout", "-q", "-f", "--detach", cur); self.set_aliases()
+                    self.commit(g, "the change lists one name", "sdd/sdd.toml")
+                    try:
+                        with self.refs_at(g, {self.WK_REF: tip, "refs/remotes/origin/main-fixture": off1}):
+                            code, out = run(self.root, self.gate(base_ref="main-fixture"))
+                            self.assertEqual(code, 1, out[-3000:])
+                            self.assertRegex(out, r"FAIL — a pull-request run into main-fixture, but the default branch in GITHUB_EVENT_PATH is"
+                                                  r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.")
+                            self.assertNotIn("kit off since", out)
+                    finally:
+                        g("checkout", "-q", "-f", "--detach", cur)
                 with self.subTest("after the rename: only the alias has a ref"), self.refs_at(g, {**renamed, "refs/remotes/origin/main-fixture": tip}):
                     for env in (self.gate(base_ref="main-fixture", default="main-fixture"),
                                 self.gate("push", before=tip, ref="refs/heads/main-fixture", default="main-fixture"), None):
