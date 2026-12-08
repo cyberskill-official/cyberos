@@ -74,7 +74,7 @@ describe("the purpose (ADR-019 point 1; plan §6 row 91, the account's part)", (
     const a = await register("agent");
     await expect(asRole(db, "service_role", () => q(`update service_identities set purpose = 'job' where user_id = $1`, [a.id]))).rejects.toThrow(/permission denied/);
   });
-  it("in one transaction, the purpose of an agent registration does not reach a later registration by the old form", async () => {
+  it("in one transaction, the purpose of an agent registration does not reach a later registration by the form without the purpose", async () => {
     const rows = await q<{ a: { identity_id: string }; j: { identity_id: string } }>(`select
       register_service_identity('one tx agent', $1, false, 'agent', now() + interval '1 day', $2, $1, $3, 'session') as a,
       register_service_identity('one tx job', $1, false, now() + interval '1 day', $4, $1, $5) as j`,

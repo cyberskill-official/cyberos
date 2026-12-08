@@ -102,6 +102,7 @@ describe("the session-only acts of S refuse the agent account's credential (AC-9
     };
     expect(await refused(`select revoke_direction_token($1, $2, $3, 'agent')`, [tok.token_id, agent.id, randomUUID()])).toBe("channel:approval_needs_session");
     expect(await refused(`select set_answerable_person($1, $2, $3, $4, 'agent')`, [agent.id, U.demo, agent.id, randomUUID()])).toBe("god:session_only");
+    expect(await refused(`select correct_god_entry(1, 'agent correction', '{}'::jsonb, $1, $2, 'agent')`, [agent.id, randomUUID()])).toBe("god:session_only");
     expect(await refused(`select register_service_identity('Second agent', $1, false, 'agent', $2, $3, $1, $4, 'agent')`,
       [U.stephen, later(), sha("second-agent"), randomUUID()])).toBe("channel:approval_needs_session");
   });

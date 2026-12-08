@@ -7,13 +7,15 @@
 --                       is set at registration. No function changes it. No client role and not the service role holds a privilege
 --                       on the table (0147).
 -- register_service_identity  gains an overload that takes the purpose, between the unattended mark and the expiry. It takes
---                       p_channel last, as the form of 0163 does, and gives it to that form. It makes the existing form's first
---                       checks in the same order: the channel, the maintenance guard, the replay, who is S. Then it checks the
---                       purpose and runs the existing form. The insert takes the purpose from a setting local to the transaction
---                       (service_identities_purpose_at_insert). The existing form registers a `job` identity, as before.
---                       A call of the overload with eight positional arguments also fits the existing form, and Postgres refuses
---                       it as not unique. So call it with nine arguments or with named arguments. The application uses named
---                       arguments (identities.ts). SQL callers and tests give the channel.
+--                       p_channel last. The form without the purpose (0163) takes p_channel last too. The overload gives
+--                       p_channel to that form. The overload makes the first checks of that form in the same order: the
+--                       channel, the maintenance guard, the replay, who is S. Then it checks the purpose and runs the form
+--                       without the purpose. The insert takes the purpose from a setting local to the transaction
+--                       (service_identities_purpose_at_insert). The form without the purpose registers a `job` identity.
+--                       A call of the overload with eight positional arguments also fits the form without the purpose.
+--                       Postgres refuses that call as not unique. So call the overload with nine arguments or by name. SQL
+--                       callers and tests give the channel. The application calls only the form without the purpose, by
+--                       name (identities.ts).
 -- agent_account_current the one function that says whether a user is an agent account in the place of admission: an identity of
 --                       purpose `agent`, not retired, with a current credential (not ended, not expired). is_current_member,
 --                       add_member, the memberships trigger and inference_admitted read it.
@@ -41,13 +43,14 @@
 --                       for another person. A `job` identity is never a member, so for it nothing changes.
 -- Privileges: no new function has EXECUTE for PUBLIC, anon or authenticated. The two trigger functions have none for service_role.
 -- agent_account_current has EXECUTE for service_role, because the memberships trigger runs as the writer. The service role's direct
--- write must reach the declared refusal. The overload has EXECUTE for service_role, as the existing form has. Patched functions keep
+-- write must reach the declared refusal. The overload has EXECUTE for service_role, as the form without the purpose has. Patched functions keep
 -- their grants.
 --
 -- What this migration does not do:
 -- - It adds no refusal by channel. 0163 (T-CH01-01) gives revoke_direction_token, correct_god_entry and set_answerable_person
---   `p_channel`. An agent account's credential signs in with the channel agent, so those functions refuse it by a declared code:
---   [channel:approval_needs_session], or [god:session_only] for S's acts. tests/api/agent_accounts.test.ts checks this.
+--   `p_channel`. An agent account's credential signs in with the channel agent. Those functions refuse that channel by a
+--   declared code: [channel:approval_needs_session], or [god:session_only] for S's acts. tests/api/agent_accounts.test.ts checks
+--   this.
 -- - connector_identity still needs GOD: an identity is its own connector only while it holds GOD. ADR-019 point 1 may ask for
 --   "a current member, or holds GOD" there too. This is an open question for the analyst (pending agt01-analyst-m3-m5).
 
@@ -74,7 +77,7 @@ begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
-  -- the existing form's order: the channel (above), the maintenance guard, the replay, who is S, then the input
+  -- the order of the form without the purpose: the channel (above), the maintenance guard, the replay, who is S, then the input
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'register_service_identity', p_actor);
   if v_resp is not null then

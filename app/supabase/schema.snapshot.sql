@@ -12356,7 +12356,7 @@ begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
-  -- the existing form's order: the channel (above), the maintenance guard, the replay, who is S, then the input
+  -- the order of the form without the purpose: the channel (above), the maintenance guard, the replay, who is S, then the input
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'register_service_identity', p_actor);
   if v_resp is not null then
