@@ -7,7 +7,7 @@ derives_from: baseline v0.6 D-046, D-047, U-41 A, U-50 A, proposals 1, 2, 5 and 
 
 # ADR-014 - The module declaration and the module switch
 
-**Context.** Today (schema snapshot at migration 0142, app at `impl/first-wave`):
+**Context.** Today (schema snapshot at migration 0142, app at `impl/first-wave`, now named `main` by DEC-453):
 - The application is SDD alone: no record says which module a screen, route or job belongs to. Pages live under `app/src/app`, routes under `app/src/app/api/v1`, and six scheduled jobs are declared in `app/vercel.json` (export, mirror, inference, notices, health check, journal check).
 - Every write function calls `maintenance_guard()` first and is granted to service_role only, so every request reaches the database through the application server (`app/src/app/api/_lib.ts` for routes, `loadView` for pages). (Revision v0.27.2, DEC-452) A later function is an exception: `revoke_paired_credential` (migration 0163) makes no maintenance check, as ADR-017 point 2 says.
 - `end_admission` (and the handover and restore paths) write rows of tables that SDD's record kinds include: `memberships`, `devices`, `inference_jobs`, `allowance_reservations`, `provider_keys`.
