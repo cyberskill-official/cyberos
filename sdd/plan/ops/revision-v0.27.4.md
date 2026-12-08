@@ -92,7 +92,7 @@ Spec REQ-GOD-05, after "its credential or its answerable-person changes (revisio
 
 Spec REQ-GOD-05, in place of "lookup and" (after "device's and the identity's overloads alike), the credential"): "lookup,"
 
-Spec REQ-GOD-05, in place of "call;" (after "lookup and the functions only the job routes"): "call and (revision v0.27.4 Q10) the approval inbox's functions (`raise_request`, `withdraw_request`, `grant_request`, `decline_request` and their views; T-AGT01-02; `request_own_grant` and `not_request_granter` are raises, not status-form answers, so they stay settable rule codes, and their guards do not call the set-aside function until a revision settles agt01-inbox-setaside);"
+Spec REQ-GOD-05, in place of "call;" (after "lookup and the functions only the job routes"): "call and (revision v0.27.4 Q10) the approval inbox's functions (`raise_request`, `withdraw_request`, `grant_request`, `decline_request` and their views; T-AGT01-02; `request_own_grant` and `not_request_granter` are product rules, neither status-form answers nor terms of who is S or of the GOD record, so they stay settable rule codes; no guard of these functions calls the set-aside function until a revision settles agt01-inbox-setaside);"
 
 Spec REQ-AGT-01, after "(REQ-GOD-02) that S registers with an answerable person.": "(SPEC v0.32, DEC-459) S cannot register an agent account that runs unattended. The application refuses such a registration until an approved text allows it."
 
@@ -180,7 +180,7 @@ ADR-016 header `status`, in place of "v0.27.3)" (after "by revision v0.27.1; poi
 
 ADR-016 header `derives_from`, in place of "v0.27.3)" (after "v0.29 (revision v0.27.1); DEC-457 and SPEC v0.31 (revision"): "v0.27.3); DEC-458 Q6, revision v0.27.4 Q9 and Q10 and SPEC v0.32 (revision v0.27.4)"
 
-ADR-016 point 4, in place of "changes;" (after "...) then raise ... end if`, without signature"): "changes (revision v0.27.4 Q10: except the guards of `raise_request`, `grant_request` and `decline_request`, which no GOD act runs, until a revision settles agt01-inbox-setaside);"
+ADR-016 point 4, in place of "changes;" (after "...) then raise ... end if`, without signature"): "changes (revision v0.27.4 Q10: except the guards of `raise_request`, `grant_request` and `decline_request` (with `request_decide`, which they call), which no GOD act runs, until a revision settles agt01-inbox-setaside);"
 
 ADR-016 point 4, removed (after "first owner's email and the pending owner recovery),"): "and"
 
@@ -301,14 +301,14 @@ The staleness of Q7 and Q8, the inbox kinds of Q9 and the declaration of the inb
 
 ## 6. Package candidate hashes
 
-SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here. Package commit: candidate 14 (8ddbfcf53; earlier candidates 886e1f8ed, 472cc4e06, 5d1c8a867, 8cdd64922, 8c189bbdb, 40b4a7c60, 816f9e5d8, f0d005e2e, 8d2ef0d77, 0a50a3512, f4aa84dbc, a3e239dda and b8ac63a3d).
+SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here. Package commit: candidate 15 (884ebac7d; earlier candidates 8ddbfcf53, 886e1f8ed, 472cc4e06, 5d1c8a867, 8cdd64922, 8c189bbdb, 40b4a7c60, 816f9e5d8, f0d005e2e, 8d2ef0d77, 0a50a3512, f4aa84dbc, a3e239dda and b8ac63a3d).
 
 | File | SHA-256 |
 |---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | dd3fecfa67d1c9bb422d396e1dc7fe2e3ee30f5da61fcb7b86944104a34ee7b6 |
+| `sdd/specs/sdd-first-gui/spec.md` | d5325dd44a00b69443e357001718f968e1c7d7c2e07a1667ea3939400c4a12bb |
 | `sdd/plan/plan.md` | ba8f7f6b2734583e6d247e324eba1a02b1590ec0d151770eba66ca8271ce3bd2 |
 | `sdd/tasks/tasks.md` | b32b01da87669b95e18b4efa9b9d14118199af6dd6feb49769d88d4a83746e42 |
-| `sdd/plan/adr/ADR-016-god-record.md` | 31a4634b0229f325e110fc742018958bee85765b3c08c0aee5265007f5f8e087 |
+| `sdd/plan/adr/ADR-016-god-record.md` | b66dd05e522a0cbf9649772182551dfc438abdef1a68c8ca5451ddde75aa2c95 |
 | `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | 8d9e4204e48b71386a8040545628ea1d5629daa5d39f6078b15017da5ba0deeb |
 
 ## 7. Review history
