@@ -74,7 +74,8 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
       expect(increasing(at), fn).toBe(true);
     });
   it("an act of cancel_owner_recovery takes the owner lock before the GOD record's lock", () => {
-    expect(body("approve_god_act")).toMatch(/= 'cancel_owner_recovery' then\s+lock table installation_settings in exclusive mode;/);
+    // only for a party of a proposed act (review of c5448bb62, low 1)
+    expect(body("approve_god_act")).toMatch(/o\.fn = 'cancel_owner_recovery' and g\.state = 'proposed' and p_actor is not null\s+and \(p_actor = coalesce\(g\.directing_user_id, g\.holder\) or p_actor = g\.holder or is_org_admin\(p_actor\)\)\) then\s+lock table installation_settings in exclusive mode;/);
     expect(body("propose_god_act")).toMatch(/if v_unattended and op\.fn = 'cancel_owner_recovery' then lock table installation_settings in exclusive mode; end if;/);
   });
   it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {

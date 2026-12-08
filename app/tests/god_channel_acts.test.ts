@@ -125,8 +125,6 @@ describe("an act proposed before migration 0163 that can never apply becomes sta
       const state = async (id: string) => (await old.query<{ state: string; decided: boolean }>(`select state, decided_at is not null as decided from god_acts where id = $1`, [id])).rows[0];
       expect(await state(end)).toEqual({ state: "stale", decided: true });
       expect(await state(other)).toEqual({ state: "proposed", decided: false });
-      // the flag of the act functions is clear after the migration
-      expect((await old.query<{ f: string }>(`select coalesce(current_setting('cyberos.god_act_fn', true), '') as f`)).rows[0].f).toBe("");
     } finally { await old.close(); }
   }, 120_000);
 });

@@ -785,9 +785,13 @@ begin
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
   v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
   -- An act of cancel_owner_recovery takes the owner lock before the GOD record's lock. hand_over_org_admin and move_org_admin
-  -- take the two locks in this order. Else the act holds god:record and waits for installation_settings, and a handover holds
-  -- installation_settings and waits for god:record (review of e10bed65c, M1).
-  if (select o.fn from god_acts g join god_operations() o on o.name = g.operation where g.id = p_act) = 'cancel_owner_recovery' then
+  -- take the two locks in this order. Without this order, the act holds god:record and waits for installation_settings. Then a
+  -- handover holds installation_settings and waits for god:record (review of e10bed65c, M1).
+  -- Only a party of a proposed act takes the owner lock (review of c5448bb62, low 1). The checks under the GOD record's lock
+  -- below do not change.
+  if exists (select 1 from god_acts g join god_operations() o on o.name = g.operation
+              where g.id = p_act and o.fn = 'cancel_owner_recovery' and g.state = 'proposed' and p_actor is not null
+                and (p_actor = coalesce(g.directing_user_id, g.holder) or p_actor = g.holder or is_org_admin(p_actor))) then
     lock table installation_settings in exclusive mode;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
