@@ -1,10 +1,23 @@
 # Code owners (DEC-097; constitution v0.7 C-37; ADR-007 Decision 4; REV-SDD-008 section 2 step 1).
 # This file owns /.github/ only, itself included. GitHub reads code owners from the base branch, so a pull request
 # cannot remove its own requirement. It enforces nothing until the ruleset protect-impl-first-wave requires code-owner
-# review (REV-SDD-008 section 2 step 3, with its DEC row first and a read-back after, DEC-122); from then a pull request
-# that changes /.github/ needs an approval by a code owner other than its author: the agent sessions' pull requests,
-# opened by cyberskill-agent, need Stephen's (Justin's or Ryan's as backup), and Stephen's own need Justin's or
-# Ryan's (DEC-362, Demo has left).
+# review (REV-SDD-008 section 2 step 3, with its DEC row first and a read-back after, DEC-122). From then, a pull request
+# that changes /.github/ needs an approval by a code owner other than its author. The agent sessions' pull requests,
+# opened by cyberskill-agent, need Stephen's approval (Justin's or Ryan's as backup). Stephen's own pull requests need
+# Justin's or Ryan's (DEC-362).
 # Org owners Justin and Ryan are listed too, so a /.github/ change is never blocked on one account.
-# Everywhere else review-evidence alone decides (sdd/sdd.toml [review]). The agent never approves or merges.
+# Everywhere else review-evidence alone decides (sdd/sdd.toml [review]). cyberskill-agent is the agent account
+# ([roles] agent_account) and an exempt author. Its pull request passes review-evidence with no approval only when it
+# is not dangerous and each commit is its own signed commit (REQ-MERGE-01, REQ-MERGE-02). Any /.github/ path is
+# dangerous (governed_paths.dangerous_changes()). The agent merges a dangerous pull request only after Stephen's
+# approval on the head commit. It turns on auto-merge for another pull request only at zero review findings, and it
+# reads the auto-merge state back before each push. Before each merge that the agent makes itself, it reruns
+# review-evidence when the base moved after the last run (REQ-MERGE-03). Stephen withdraws this by a decision row.
+# Then he commits the agent's work again under his own name (AGENTS.md, agent merge path). The agent never approves.
+# Stephen commits and pushes each change under /.github/workflows/, because the agent account's token has no
+# Workflows permission (DEC-440). The agent fetches over SSH with a read-only deploy key and pushes only over HTTPS
+# with that token, to the https://github.com/ URL, not to origin, which is an SSH remote (AGENTS.md, Delivery). It
+# never pushes over SSH (DEC-444). Stephen's own pull requests can also merge by the Organization admin bypass of
+# protect-impl-first-wave. From the merge of SDD-MERGE-01's second pull request, the standing GOD row DEC-445 covers
+# each such merge.
 /.github/ @zintaen @Justin-CyberSkill @Ryan-LT
