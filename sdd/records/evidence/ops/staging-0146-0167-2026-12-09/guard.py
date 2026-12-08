@@ -10,12 +10,17 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[5]
-# The PR #679 merge on impl/first-wave (SDD-AGT-01, revision v0.27.4). Stephen's per-push word (DEC-066), 2026-12-09
-# 02:29 +07: the migrations 0146 to 0167, to staging only. It replaces his word of 02:21 +07 (0163 to 0167), because
-# the read-only list of this guard showed staging at 0145 with 0146 to 0167 pending.
-# The hold pending:god02-push-waits-04a (PRG-2778: no push past 0145 until T-GOD02-04a merges) is met: T-GOD02-04a is
-# merged, bound to 0f11e7cdf6b8da9ca1700ab1cee7cd9be1f9e9a4 (PRG-2961, PRG-2962). Check made on 2026-12-09:
-# `git merge-base --is-ancestor 0f11e7cdf a0cfaec1f` exits 0, so 0f11e7cdf is an ancestor of EXPECTED_HEAD.
+# EXPECTED_HEAD is the PR #679 merge on impl/first-wave (SDD-AGT-01, revision v0.27.4).
+# Authorization (DEC-066): Stephen's per-push word of 2026-12-09 02:29 +07 is "0146 to 0167, to staging only".
+# It widens his word of 02:21 +07, "cho phép đẩy staging 0163-0167".
+# He widened it because the read-only list of this guard showed staging at 0145, with 0146 to 0167 pending.
+# The suite mode is in the same word. The coordinator's 02:21 question asked for the push and then the staging-only tests.
+# Stephen answered that question with the 02:21 word.
+# The hold pending:god02-push-waits-04a (PRG-2778) does not stop this push.
+# Revision v0.26.5 item 13 holds only the pilot and main databases and releases, and says "staging may".
+# The hold is also met: T-GOD02-04a is merged and bound to 0f11e7cdf6b8da9ca1700ab1cee7cd9be1f9e9a4 (PRG-2961, PRG-2962).
+# Check made on 2026-12-09: `git merge-base --is-ancestor 0f11e7cdf a0cfaec1f` exits 0.
+# Thus 0f11e7cdf is an ancestor of EXPECTED_HEAD. The resolves: row for the hold is for the analyst.
 EXPECTED_HEAD = 'a0cfaec1fb191792272fac6ac3b88d071997db12'
 EXPECTED_TREE = '5e61acdabfc20be8697dad20ad99cc8b7c56ab23'
 EXPECTED_BRANCH = 'impl/staging-0163-0167-2026-12-09-run'   # a worktree branch at that merge, no commit of its own while the guard runs
@@ -73,16 +78,17 @@ PINS = [
 FILES = dict(zip(NAMES, PINS))
 BEFORE = 145   # staging must hold 0001 to 0145 before the push; any other state is refused (no other migration is authorized)
 AFTER = 167    # and 0001 to 0167 after it
-# The worktree has no env file of its own: the one STAGING_DATABASE_URL line is read from the main checkout's, never sourced.
-# No other line of the file is parsed, kept or printed.
+# The worktree has no env file of its own. The guard reads the env file of the main checkout and never sources it.
+# Only the key of each line is read. Only the STAGING_DATABASE_URL value is kept. No line is printed.
 ENV_FILE = Path('/Users/stephencheng/Projects/CyberSkill/cyberos/app/.env.local')
 ENV_KEY = 'STAGING_DATABASE_URL'
 CA_SHA = '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7'
 CONFIG_SHA = '5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca'
-# The Supabase CLI 2.119.0 of the earlier guards is no longer on this machine. The installed binary 3.5.0 is called by its
-# resolved path and pinned by hash: no download while the guard runs. In 3.5.0 --db-url is deprecated but accepted (its
-# help: "use --remote=<db-url>"). --agent no and --output-format text keep the text table and the dry-run list that the
-# parsers below read; agent detection would otherwise switch the output to JSON.
+# The Supabase CLI 2.119.0 of the earlier guards is no longer on this machine.
+# The guard calls the installed binary 3.5.0 by its full path and pins it by hash. Nothing is downloaded.
+# In 3.5.0, --db-url is deprecated but accepted. Its help says "use --remote=<db-url>".
+# --agent no and --output-format text keep the text table and the dry-run list that the parsers below read.
+# Without them, agent detection can change the output to JSON.
 CLI = Path('/opt/homebrew/Cellar/supabase/3.5.0/bin/supabase')
 CLI_VERSION = '3.5.0'
 CLI_SHA = '124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232'
@@ -109,7 +115,7 @@ def digest(path):
 
 
 def staging_url():
-    """The value of the one STAGING_DATABASE_URL line. Other lines are not parsed; their values are not kept."""
+    """The value of the one STAGING_DATABASE_URL line. Only the key of each line is read. Only this value is kept."""
     require(ENV_FILE.is_file() and not ENV_FILE.is_symlink(), 'env file missing or a link')
     entries = []
     with ENV_FILE.open() as f:
@@ -126,8 +132,8 @@ def staging_url():
 
 def validate(root=ROOT, ambient=None):
     ambient = os.environ if ambient is None else ambient
-    # PRODUCTION_DATABASE_URL and every other database or TLS variable must be absent from the environment: the guard
-    # and its children see only the staging URL it reads itself.
+    # PRODUCTION_DATABASE_URL and all other database or TLS variables must not be in the environment.
+    # The guard and its children see only the staging values that the guard reads itself.
     forbidden = {'DATABASE_URL', 'PRODUCTION_DATABASE_URL', 'STAGING_DATABASE_URL',
                  'SUPABASE_DB_URL', 'SUPABASE_DB_PASSWORD', 'SUPABASE_CA_FILE', 'NODE_TLS_REJECT_UNAUTHORIZED'}
     require(not (forbidden & ambient.keys()) and not any(k.startswith('PG') for k in ambient),
@@ -164,16 +170,21 @@ def validate(root=ROOT, ambient=None):
     segment = u.password   # the password as written in the URL (percent-encoded or not)
     password = unquote(segment)
     require(not any(c in password for c in '\r\n\x00'), 'invalid password encoding')
-    # Every form of the secret that output or a report can hold. The match is case-insensitive (secret_pattern).
-    secrets = {password, segment, quote(password, safe=''), quote(password), json.dumps(password)[1:-1],
-               json.dumps(password, ensure_ascii=False)[1:-1], raw}
+    # These are the forms of the secret that output or a report can hold.
+    # The match is case-insensitive (secret_pattern).
+    secrets = {password, segment, raw,
+               quote(password, safe=''), quote(password), quote(password, safe="!$&'()*+,;="),
+               quote(password, safe="!'()*-._~"),
+               json.dumps(password)[1:-1], json.dumps(password, ensure_ascii=False)[1:-1]}
     secrets.discard('')
     env = {k: ambient[k] for k in ('PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL') if k in ambient}
     env.update(PGPASSWORD=password, PGSSLMODE='verify-full', PGSSLROOTCERT=str(ca),
                SUPABASE_TELEMETRY_DISABLED='1', DO_NOT_TRACK='1', SUPABASE_NO_UPDATE_NOTIFIER='1')
-    # No child gets the URL from the env file. Each child gets the password only through PGPASSWORD, and a connection
-    # string without a password: the CLI with verify-full and the pinned CA in it; the node children (scripts/pg-connect.mjs,
-    # node-postgres reads PGPASSWORD) without TLS parameters, because pg-connect sets verify-full with the pinned CA itself.
+    # No child gets the URL from the env file.
+    # Each child gets the password only in PGPASSWORD, and a connection string without a password.
+    # The CLI string has sslmode=verify-full and the pinned CA.
+    # The node children use scripts/pg-connect.mjs, and node-postgres reads PGPASSWORD.
+    # Their string has no TLS parameters, because pg-connect sets verify-full with the pinned CA itself.
     base = 'postgresql://' + quote('postgres.' + STAGING_REF, safe='') + '@' + HOST + ':5432/postgres'
     cli_url = base + '?' + urlencode({'sslmode': 'verify-full', 'sslrootcert': str(ca)})
     return {'root': root, 'app': app, 'ca': ca, 'env': env, 'node_url': base, 'password': password,
@@ -190,13 +201,19 @@ def redact(ctx, text):
 
 
 def run(ctx, args, *, env=None):
-    process = subprocess.Popen(args, cwd=ctx['app'], env=env or ctx['env'],
-                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(args, cwd=ctx['app'], env=env or ctx['env'], encoding='utf-8', errors='replace',
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = []
-    for line in process.stdout:
-        line = redact(ctx, line)
-        lines.append(line)
-        print(line, end='', flush=True)
+    try:
+        for line in process.stdout:
+            line = redact(ctx, line)
+            lines.append(line)
+            print(line, end='', flush=True)
+    except BaseException:
+        # The read loop failed. Stop the child, so that it does not continue without the guard.
+        process.kill()
+        process.wait()
+        raise
     code = process.wait()
     require(code == 0, 'child command failed with exit ' + str(code))
     return ''.join(lines)
@@ -253,14 +270,24 @@ def main():
         if mode == 'push':
             validate()  # check again immediately before mutation
             at_before(ctx)   # and the remote state again, read only
-            cli(ctx, 'db', 'push', '--yes', '--skip-vault')
+            try:
+                cli(ctx, 'db', 'push', '--yes', '--skip-vault')
+            except Refusal:
+                # Show the state after the failed push in the evidence (read only), then refuse.
+                print('PUSH FAILED: migration list after it, read only:', flush=True)
+                try:
+                    cli(ctx, 'migration', 'list')
+                except Refusal as listing:
+                    print('the list after the failed push also failed: ' + str(listing), flush=True)
+                raise
             at_after(ctx)    # read only: 0001 to 0167 local = remote
     elif mode == 'suite':
         at_after(ctx)   # read only, before anything is written: the suite runs only on staging at 0167
         report = ctx['app'] / 'tests/reports/vitest.json'
         if report.exists():
-            # The earlier report goes into the evidence folder only after the redaction, and only when no form of the
-            # secret is left in it. The name keeps the SHA-256 of the file as it was in tests/reports.
+            # The earlier report goes into the evidence folder only after the redaction.
+            # The guard refuses to save it if a form of the secret is still in it.
+            # The name keeps the SHA-256 of the file as it was in tests/reports.
             text = redact(ctx, report.read_bytes().decode('utf-8', errors='surrogateescape'))
             require(not ctx['secrets'].search(text), 'the earlier vitest report still holds a secret after redaction')
             saved = Path(__file__).parent / ('previous-vitest-' + digest(report) + '.json')
