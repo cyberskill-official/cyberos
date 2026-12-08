@@ -2,7 +2,9 @@
 // only). Declared once here: the outcome codes, the message template, the decision to send, the canonical form of the five mail values
 // and its digest compare, and the one sending function. The notice job (runNotices) is the only sender, called by the scheduled route
 // GET /api/v1/cron/notices; nothing an act does waits for or calls it (ADR-012 point 7).
-// The template takes only the organization's name, the count and the origin, so a notice cannot carry a record (ADR-012 point 4).
+// The template takes only the organization's name, the counts and the origin, so a notice cannot carry a record (ADR-012 point 4).
+// The approval inbox's line (REQ-INB-05; T-AGT01-03) is content-free too: the number of requests that wait for the person and the
+// inbox's address, never a request's kind, subject or text.
 // Security: the password is read from the environment only, used to sign in to the provider and to compare the digest; it is never
 // stored, logged, returned or put in an alert. TLS is always required (465 implicit, 587 STARTTLS) and certificate verification is
 // never turned off; the test-only option of sendNotice adds a trusted CA and a port, it disables nothing.
@@ -61,11 +63,17 @@ export function mailSettings(v: MailValues): MailSettings | null {
 }
 
 export type NoticeMessage = { to: string; subject: string; text: string };
-/** The fixed template (ADR-012 point 4): the organization's name, the count and the origin, nothing else. */
-export function noticeMessage(to: string, x: { organization: string; count: number; origin: string }): NoticeMessage {
-  const what = x.count === 1 ? "1 item waits" : `${x.count} items wait`;
-  return { to, subject: `${x.count} waiting for you in ${x.organization}`,
-    text: `${what} for you in ${x.organization}.\n\nOpen My work: ${x.origin}/\n\nYou can turn these emails off on My work.\n` };
+/** The fixed template (ADR-012 point 4): the organization's name, the counts and the origin, nothing else. `count`: the items of
+ *  My work. `requests`: the approval requests that wait for the person (REQ-INB-05). Each count has its own line and its own
+ *  address, so each line matches the screen that it opens. The subject gives the sum. */
+export function noticeMessage(to: string, x: { organization: string; count: number; origin: string; requests?: number }): NoticeMessage {
+  const requests = x.requests ?? 0;
+  const work = x.count > 0 || requests === 0
+    ? `${x.count === 1 ? "1 item waits" : `${x.count} items wait`} for you in ${x.organization}.\n\nOpen My work: ${x.origin}/\n\n` : "";
+  const inbox = requests > 0
+    ? `${requests === 1 ? "1 approval request waits" : `${requests} approval requests wait`} for you in ${x.organization}. Open the approval inbox: ${x.origin}/inbox\n\n` : "";
+  return { to, subject: `${x.count + requests} waiting for you in ${x.organization}`,
+    text: `${work}${inbox}You can turn these emails off on My work.\n` };
 }
 
 export type Decision = "send" | "suppressed" | "no_growth" | "off";
@@ -184,10 +192,13 @@ export async function runNotices(db: SupabaseClient, d: NoticeDeps): Promise<Not
       if (clock().getTime() >= deadline) { run.complete = false; break; }
       let outcome: Outcome | null = null;
       try {
-        const count = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
+        // the approval inbox's waiting requests count too, so a new request is noticed (REQ-INB-05); the email names each count
+        const work = turnCount(await call<QueueView>(db, "resume_view", { p_actor: p.user_id }));
+        const requests = (await call<number | null>(db, "requests_waiting", { p_actor: p.user_id })) ?? 0;
+        const count = work + requests;
         const decision = decide({ on: p.email_on, count, lastCount: p.last_count, sentRecently: p.sent_recently,
           resumed: resumedSince(p, sdd.since) });
-        outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count, origin }), settings) : null;
+        outcome = decision === "send" ? await send(noticeMessage(p.email, { organization, count: work, origin, requests }), settings) : null;
         await call(db, "record_notice_reach", { p_user: p.user_id, p_count: count, p_advance: advances(decision, outcome),
           p_recipient: outcome ? p.email : null, p_outcome: outcome, ...at() });
       } catch (e) {

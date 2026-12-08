@@ -89,6 +89,17 @@ describe("S registers, rotates and retires an identity; the credential is shown 
     for (const expiresAt of [undefined, "soon", new Date(Date.now() - 1000).toISOString()])
       expect((await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: true, expiresAt, requestId: randomUUID() })))).status).toBe(422);
   });
+  it("the purpose: agent registers an agent account, no purpose a job identity, any other purpose is 422 (ADR-019 point 1; T-AGT01-03)", async () => {
+    as(U.stephen);
+    const purposeOf = async (id: string) => (await state.db!.query<{ p: string }>(`select purpose as p from service_identities where user_id = $1`, [id])).rows[0].p;
+    const agent = await res(register(post({ name: `agent ${randomUUID().slice(0, 8)}`, answerableUserId: U.stephen, unattended: false, purpose: "agent", expiresAt: later(), requestId: randomUUID() })));
+    if (agent.body?.credential) credentials.push(agent.body.credential);
+    expect(agent.status).toBe(201);
+    expect(await purposeOf(agent.body.identity_id)).toBe("agent");
+    const job = await registerOne();
+    expect(await purposeOf(job.body.identity_id)).toBe("job");
+    expect((await res(register(post({ name: "x", answerableUserId: U.stephen, unattended: false, purpose: "robot", expiresAt: later(), requestId: randomUUID() })))).status).toBe(422);
+  });
   it("rotation ends the old credential at once and shows the new one once; retirement ends it; each refused one answers 401 credential_expired", async () => {
     const { body } = await registerOne("rotated agent");
     const id = body.identity_id as string; const first = body.credential as string;

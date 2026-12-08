@@ -10,6 +10,7 @@ import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/re
 import { SEPARATION_STATEMENT, reviewerNeed } from "@/domain/team";
 import type { ModuleState } from "@/domain/modules";
 import type { DirectionTokenView } from "@/domain/godActs";
+import { IDENTITY_PURPOSES, type IdentityPurpose } from "@/domain/agents";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -73,11 +74,19 @@ export function ShownOnce({ credential }: { credential: string | false | null })
 /** The expiry field's value as the route expects it (ISO 8601), or "" while it is empty. */
 const expiryOf = (local: string) => (local ? new Date(local).toISOString() : "");
 
-/** S registers a service identity (REQ-GOD-02): a name, the admitted person who answers for it, whether it runs unattended as a
- *  scheduled job, and its credential's expiry; the credential is shown once in the answer. */
+/** What each purpose of an identity is, in plain words (ADR-019 point 1). Keyed by agents.ts's IDENTITY_PURPOSES. */
+export const IDENTITY_PURPOSE_WORDS = {
+  agent: "An agent account. The organization owner or the project's approver adds it to a project",
+  job: "A job identity: it runs scheduled jobs and is never a project member",
+} as const satisfies Record<IdentityPurpose, string>;
+
+/** S registers a service identity (REQ-GOD-02): a name, the admitted person who answers for it, its purpose (an agent account or a
+ *  job identity; ADR-019 point 1, T-AGT01-03), whether it runs unattended as a scheduled job, and its credential's expiry; the
+ *  credential is shown once in the answer. */
 export function IdentityRegister({ people }: { people: AdminUser[] }) {
   const { run, region, busy } = useAdminAction();
   const [name, setName] = useState(""); const [answerable, setAnswerable] = useState(people[0]?.user_id ?? "");
+  const [purpose, setPurpose] = useState<IdentityPurpose>("job");   // as before this choice: a job identity
   const [unattended, setUnattended] = useState(false); const [expires, setExpires] = useState(""); const [shown, setShown] = useState<string | false | null>(null);
   const toId = selectedDraft(answerable, people.map((p) => ({ id: p.user_id })));
   return (
@@ -85,10 +94,13 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
       <p><label>Name <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>{" "}
         <label>Answers for it <select value={toId} onChange={(e) => setAnswerable(e.target.value)}>
           {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
+        <label>Purpose <select value={purpose} onChange={(e) => setPurpose(e.target.value as IdentityPurpose)}>
+          {IDENTITY_PURPOSES.map((p) => <option key={p} value={p}>{IDENTITY_PURPOSE_WORDS[p]}</option>)}</select></label>{" "}
         <label><input type="checkbox" checked={unattended} onChange={(e) => setUnattended(e.target.checked)} /> Runs unattended, as a scheduled job</label>{" "}
         <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
       <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities",
-        body: { name, answerableUserId: toId, unattended, expiresAt: expiryOf(expires) } }, `${name} registered.`,
+        body: { name, answerableUserId: toId, unattended, purpose, expiresAt: expiryOf(expires) } },
+        (r) => `${name} registered as ${r.data?.purpose === "agent" ? "an agent account" : "a job identity"}.`,
         { onOk: (r) => { setShown(credentialShown(r)); setName(""); } })}>Register the identity</button>
       <ShownOnce credential={shown} />
       {region}

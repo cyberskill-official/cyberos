@@ -149,7 +149,8 @@ const CORE: ModuleEntry = {
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
   screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
-    "/account"],                                // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
+    "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
+    "/inbox"],                                  // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
   operations: [
     "/auth/*",
     "/api/v1/admin/users/*",            // admission and its end

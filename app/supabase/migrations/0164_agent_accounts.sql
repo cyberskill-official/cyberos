@@ -14,8 +14,8 @@
 --                       (service_identities_purpose_at_insert). The form without the purpose registers a `job` identity.
 --                       A call of the overload with eight positional arguments also fits the form without the purpose.
 --                       Postgres refuses that call as not unique. So call the overload with nine arguments or by name. SQL
---                       callers and tests give the channel. The application calls only the form without the purpose, by
---                       name (identities.ts).
+--                       callers and tests give the channel. The application calls both forms by name (identities.ts): the
+--                       overload when the Organization screen names a purpose (T-AGT01-03), else the form without it.
 -- agent_account_current the one function that says whether a user is an agent account in the place of admission: an identity of
 --                       purpose `agent`, not retired, with a current credential (not ended, not expired). is_current_member,
 --                       add_member, the memberships trigger and inference_admitted read it.
