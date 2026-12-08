@@ -7,7 +7,7 @@
 // service_role may execute and whose body contains a data-changing statement (INSERT INTO, UPDATE ... SET, DELETE FROM).
 // Nine are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set),
 // authorize_object_access (it records a read in object_access_log; reads keep working), resolve_paired_credential (the sign-in
-// by a paired credential, on reads too; it records only the time of last use; T-CH01-01) and the act functions propose_god_act,
+// by a paired credential, on reads too; it records the time of last use only when no window is open; T-CH01-01) and the act functions propose_god_act,
 // approve_god_act, cancel_god_act and use_god_act with create_direction_token (revision v0.26.5, DEC-387; T-GOD02-04a): none calls
 // maintenance_guard on entry, their request log is written through god_log_and_return, which calls none; approval, an unattended
 // proposal and use call maintenance_guard after their own checks, unless the act names core:maintenance, and proposing an act not

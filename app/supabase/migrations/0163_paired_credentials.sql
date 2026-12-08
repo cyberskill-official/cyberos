@@ -129,7 +129,7 @@ $$;
 grant execute on function is_valid_credential(text) to service_role;   -- read-only, declared outside god_operations() (god.ts)
 
 -- The sign-in by a paired credential. It reads the reason of paired_credential_refusal once. For no reason, it gives the person
--- and the source and records the use. For remote_mcp_off, it gives the person, the source and that reason. Else no row.
+-- and the source. It records the use when no maintenance window is open. For remote_mcp_off, it gives the person, the source and that reason. Else no row.
 -- It has no maintenance guard: each request with a credential calls it, reads too, and reads keep working while a maintenance
 -- window is open (DEC-126). While a window is open it writes nothing: it does not record the time of last use (review of
 -- 23dbfb00c, M1). The maintenance sweep exempts it by name only because its body has an update.
@@ -138,6 +138,7 @@ create function resolve_paired_credential(p_hash text) returns table(user_id uui
 declare
   v_refusal text := paired_credential_refusal(p_hash);
 begin
+  lock table maintenance_windows in row share mode;   -- as maintenance_guard: set_maintenance waits for this call (review of 071da7e15, L-1)
   if v_refusal is null and exists (select 1 from maintenance_windows w where w.ended_at is null) then
     return query select c.user_id, c.source, null::text from paired_credentials c where c.hash = p_hash;
   elsif v_refusal is null then
@@ -312,8 +313,9 @@ begin
   -- each project where the person has a current membership, in id order, before the users row (DEC-421; ADR-013 point 1;
   -- revision v0.27.1, DEC-447). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
   -- users row, so the two orders agree. An act of end_admission takes the same locks in the same order before its subject row
-  -- (approve_god_act, propose_god_act). No approver is appointed while this runs. FOR NO KEY UPDATE conflicts with their FOR
-  -- UPDATE, and lets an insert with a foreign key to the project go on (review of 23dbfb00c, L1).
+  -- (approve_god_act, propose_god_act). No approver is appointed while this runs. FOR NO KEY UPDATE conflicts with the FOR
+  -- UPDATE of appoint_approver, add_member and designate_evidence_reviewer. It lets an insert with a foreign key to the project
+  -- continue (review of 23dbfb00c, L1).
   perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = p_user and ms.effective_to is null)
    order by p.id for no key update;
   select email, admitted_at into v_email, v_admitted from users where id = p_user for update;
@@ -740,7 +742,7 @@ CREATE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_ac
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text;
+declare v_resp jsonb; a god_acts; op record; v_locked uuid[]; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text;
 begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
@@ -776,19 +778,27 @@ begin
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
   if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); end if;
   select * into op from god_operations() o where o.name = a.operation;
-  -- an act of end_admission locks as end_admission does, before its subject, the person's users row: the org_admins rows, then
-  -- each project where the person has a current membership, in id order (DEC-421, DEC-447). Else the act would hold the users
+  -- An act of end_admission locks the org_admins rows first. Then it locks each project where the person has a current
+  -- membership, in id order. Then it locks its subject, the person's users row (DEC-421, DEC-447). Else the act holds the users
   -- row while end_admission waits for a project that appoint_approver holds (review of 23dbfb00c, H1).
   if op.fn = 'end_admission' then
     perform 1 from org_admins where effective_to is null for update;
-    perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null)
-     order by p.id for no key update;
+    select coalesce(array_agg(x.id), '{}') into v_locked from (select p.id from projects p
+      where p.id in (select ms.project_id from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null)
+      order by p.id for no key update) x;
   end if;
   -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete, FOR NO KEY UPDATE
   -- for any other operation (review rounds 2, M-A, and 3, L1 and M3); the installation and a job route are no row
   if a.subject_kind not in ('installation', 'job_route') then
     execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
                    a.subject_kind) using a.subject_id::uuid;
+  end if;
+  -- A membership that started before the users row lock and after the project locks has a project that is not locked. Then
+  -- end_admission would lock it after the users row. So the act refuses, and it stays proposed. No membership starts while the
+  -- act holds the users row, because each writer of a membership locks that row FOR SHARE first (review of 071da7e15, M-1).
+  if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null
+                                           and ms.project_id <> all(v_locked)) then
+    raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: a membership of the person started after the act locked the person''s projects; approve the act again' using errcode = 'P0001';
   end if;
   -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
   v_input := god_operation_input(a.operation, a.args, a.subject_id);
@@ -1781,7 +1791,7 @@ CREATE FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_s
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; op record; v_codes text[]; c text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
+declare v_resp jsonb; op record; v_locked uuid[]; v_codes text[]; c text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
         v_sha text; v_kind text; s service_identities; t god_direction_tokens; v_unattended boolean := false; v_statement text;
         v_id uuid; v_ref text; v_granter uuid; v_grant_seq bigint; v_applied jsonb; v_input jsonb; v_fixed jsonb;
         v_table boolean := coalesce(p_subject_kind, '') not in ('installation', 'job_route'); v_cause text; v_state text;
@@ -1921,16 +1931,22 @@ begin
   if v_unattended then
     -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1).
     -- FOR NO KEY UPDATE for any operation but a delete, FOR UPDATE for a delete (review rounds 2, M-A, and 3, L1 and M3)
-    -- An act of end_admission first locks as end_admission does: the org_admins rows, then the person's projects in id order
-    -- (DEC-421, DEC-447; review of 23dbfb00c, H1).
+    -- An act of end_admission first locks the org_admins rows. Then it locks the person's projects in id order. Then it locks
+    -- its subject (DEC-421, DEC-447; review of 23dbfb00c, H1).
     if op.fn = 'end_admission' then
       perform 1 from org_admins where effective_to is null for update;
-      perform 1 from projects p where p.id in (select ms.project_id from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null)
-       order by p.id for no key update;
+      select coalesce(array_agg(x.id), '{}') into v_locked from (select p.id from projects p
+        where p.id in (select ms.project_id from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null)
+        order by p.id for no key update) x;
     end if;
     if v_table then
       execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
                      p_subject_kind) using try_uuid(p_subject_id);
+    end if;
+    -- a membership that started between the two locks: refused, as in approve_god_act (review of 071da7e15, M-1)
+    if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null
+                                             and ms.project_id <> all(v_locked)) then
+      raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: a membership of the person started after the act locked the person''s projects; approve the act again' using errcode = 'P0001';
     end if;
     v_input := god_operation_input(p_operation, v_args, p_subject_id);
     v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
