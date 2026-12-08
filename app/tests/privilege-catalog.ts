@@ -305,7 +305,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "function", object: "public.owner_never_service()", since: "0147",
     reason: "the trigger function that refuses a service identity as S, not set aside (REQ-GOD-02 'can never ... be S'; the section 2 matrix row; pending the analyst on REQ-GOD-05)" },
   { kind: "function", object: "public.role_holder_person_only()", since: "0147",
-    reason: "the trigger function that refuses a service identity as a member, an approver or an evidence reviewer (ADR-016 point 1; review round 1, L8); a current agent account may be a member (0164, ADR-019 point 1)" },
+    reason: "the trigger function that refuses a service identity as a member, an approver or an evidence reviewer (ADR-016 point 1; review round 1, L8); a current agent account may be a member (0165, ADR-019 point 1)" },
   { kind: "table", object: "public.god_acts", since: "0148",
     reason: "the GOD acts with their statements and states (REQ-GOD-04, REQ-GOD-11); written only by the act functions, read only by god_act_view and, for an entry's project, god_entry_project (0149)" },
   { kind: "table", object: "public.god_direction_tokens", since: "0148",
@@ -510,6 +510,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "a request as its raiser and its granter read it; called only by database functions" },
   { kind: "function", object: "public.approval_requests_close_by_decision()", since: "0166",
     reason: "the trigger function: a gate verdict closes its requests (ADR-019 point 3; DEC-456 Q1)" },
+  { kind: "function", object: "public.approval_requests_stale_by_raiser()", since: "0166",
+    reason: "the trigger function that writes the stale mark on a raiser's pending requests when the raiser stops passing the checks (DEC-248 clause 2); no EXECUTE beyond the owner" },
   { kind: "function", object: "public.approval_requests_close_by_god_act()", since: "0166",
     reason: "the trigger function: a decided GOD act closes its requests (ADR-019 point 3)" },
 ];

@@ -15,7 +15,7 @@ import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { teamFixtures, rid } from "../team-fixtures";
 import { credentialDigest, newCredential } from "@/domain/identities";
-import { ACT_REQUEST_KINDS, GRANT_DECISIONS, GRANT_RECORD_KINDS, REQUEST_KINDS, REQUEST_STATES, type RequestKind } from "@/domain/agents";
+import { ACT_REQUEST_KINDS, AGENT_CODES, GRANT_DECISIONS, GRANT_RECORD_KINDS, REQUEST_KINDS, REQUEST_STATES, type RequestKind } from "@/domain/agents";
 vi.mock("@/db/server", () => serverMock());
 import { GET as list, POST as raise } from "@/app/api/v1/requests/route";
 import { GET as one } from "@/app/api/v1/requests/[requestId]/route";
@@ -57,6 +57,7 @@ async function decide(route: typeof grant, id: string, who: string | "agent") {
   if (who === "agent") return asAgent(() => res(route(r, ctx({ requestId: id }))));
   as(who); try { return await res(route(r, ctx({ requestId: id }))); } finally { as(U.stephen); }
 }
+const stored = async (id: string) => (await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s;
 const stateOf = async (id: string) => (await q<{ s: string }>(`select request_state(r) as s from approval_requests r where id = $1`, [id]))[0].s;
 const grants = async (id: string) => q<{ decision: string; person: string }>(`select decision, person from request_grants where request_id = $1 order by at`, [id]);
 /** A package of its own, so that each test's revisions are approved apart from the others'. */
@@ -170,6 +171,14 @@ describe("raise_request: a person or an agent account, a member of the project i
     expect((await raiseAs("agent", "approved_text_change", { path: "a", sha256: sha("a"), constitution: "yes" }, null)).status).toBe(422);
     expect((await raiseAs("agent", "gate1", { revision: randomUUID() }, null)).status).toBe(404);
     expect((await raiseAs(U.pending, "open_choice", { question: "q" }, null)).status).toBe(403);   // not admitted
+  });
+  it("core:merge_request_not_agent is a fact: no GOD act sets it aside (review of a9d9b3aa4..bed4b5d4b, M-4)", async () => {
+    const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+    await expect(rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["core:merge_request_not_agent"]), "users", holder, d,
+      JSON.stringify({ p_on: false }), null, null, holder, rid()])).rejects.toThrow(/\[core:input_shape\].*core:merge_request_not_agent/);
+    const facts = (await q<{ code: string }>(`select code from god_not_a_rule_codes()`)).map((r) => r.code);
+    expect(facts).toContain("core:merge_request_not_agent");
+    expect((await q(`select 1 from god_rule_texts() where code = 'core:merge_request_not_agent'`))).toEqual([]);
   });
   it("the act kinds take the subject's project; another project named is refused 422", async () => {
     const rev = await f.revision(pkgB, memberB, { ready: false });
@@ -331,6 +340,34 @@ describe("the act kinds: granted only by the act's own record for the same subje
     // a request raised after the act is decided is closed at once
     expect((await raiseAs(holder, "god_act", { act: applied.act_id })).body.request.state).toBe("granted");
   });
+  it("an act closes a request that reads stale as stale, never granted: the Gate 1 approval and the applied GOD act (review of a9d9b3aa4..bed4b5d4b, M-1)", async () => {
+    const rev = await f.revision(await newPackage(), memberB);
+    const g = await raiseAs(memberB, "gate1", { revision: rev.id });
+    const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+    const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: false }), null, null, holder, rid()]);
+    const ga = await raiseAs(U.stephen, "god_act", { act: act.act_id });
+    // each request reads stale with no mark: its stored digest is not its subject's
+    for (const id of [g.body.request.id, ga.body.request.id]) {
+      await q(`update approval_requests set subject_sha256 = $2 where id = $1`, [id, sha(`other ${id}`)]);
+      expect([await stored(id), await stateOf(id)]).toEqual(["pending", "stale"]);
+    }
+    // the triggers match on the digest for a gate: the approval of the same revision closes no request of another digest
+    await f.approve(rev, approverB);
+    expect(await stored(g.body.request.id)).toBe("pending");
+    expect(await rpc("approve_god_act", [act.act_id, act.statement_sha256, holder, rid()])).toMatchObject({ status: "applied" });
+    expect(await stored(ga.body.request.id)).toBe("stale");
+    expect(await grants(ga.body.request.id)).toEqual([]);
+    // a gate request of the same digest whose raiser no longer passes the checks: the approval closes it as stale
+    const rev2 = await f.revision(await newPackage(), memberB);
+    const credential = newCredential();
+    const other = (await rpc("register_service_identity", ["Gate agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, randomUUID(), "session"])).identity_id as string;
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [projectB, other, U.stephen]);
+    const byAgent = (await rpc("raise_request", ["gate1", null, JSON.stringify({ revision: rev2.id }), words.reason, words.ifGranted, words.ifDeclined, other, rid()])).request.id as string;
+    await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 minute' where identity = $1`, [other]);   // no writer: no mark
+    expect([await stored(byAgent), await stateOf(byAgent)]).toEqual(["pending", "stale"]);
+    await f.approve(rev2, approverB);
+    expect(await stored(byAgent)).toBe("stale");
+  });
   it("god_act: a stale act makes its request stale", async () => {
     const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
     const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: true }), null, null, holder, rid()]);
@@ -385,6 +422,8 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     await q(`update approval_requests set subject_sha256 = $2 where id = $1`, [id, sha("another subject")]);
     const x = await decide(grant, id, U.stephen);
     expect([x.status, x.body.reason]).toEqual([412, "agent:request_stale"]);
+    expect(x.body.message).toBe(`[agent:request_stale] ${AGENT_CODES.request_stale}`);
+    expect(AGENT_CODES.request_stale).toMatch(/subject of the request changed .*, or its raiser can no longer raise it\./);
     expect((await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s).toBe("stale");
     expect(await grants(id)).toEqual([]);
   });
@@ -395,9 +434,10 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     const byAgent = await rpc("raise_request", ["spending", projectB, JSON.stringify({ amount_usd: 4 }), words.reason, words.ifGranted, words.ifDeclined, other, rid()]);
     expect(byAgent.request.state).toBe("pending");
     await rpc("retire_service_identity", [other, U.stephen, rid()]);
-    expect(await stateOf(byAgent.request.id)).toBe("stale");
+    // the retirement wrote the stale mark in its transaction (M-2): a grant changes nothing
+    expect([await stored(byAgent.request.id), await stateOf(byAgent.request.id)]).toEqual(["stale", "stale"]);
     const x = await decide(grant, byAgent.request.id, U.stephen);
-    expect([x.status, x.body.reason]).toEqual([412, "agent:request_stale"]);
+    expect([x.status, x.body.status]).toEqual([200, "unchanged"]);
     expect(await grants(byAgent.request.id)).toEqual([]);
     const leaver = await f.person("Leaver B");
     await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [projectB, leaver, U.stephen]);
@@ -405,7 +445,48 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     expect(await stateOf(byPerson.body.request.id)).toBe("pending");
     await rpc("remove_member", [projectB, leaver, approverB, rid()]);
     expect(await stateOf(byPerson.body.request.id)).toBe("stale");
-    expect((await decide(grant, byPerson.body.request.id, approverB)).status).toBe(412);
+    // the end of the membership wrote the stale mark: the request stays stale after the person is a member again (M-2)
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [projectB, leaver, U.stephen]);
+    expect(await stored(byPerson.body.request.id)).toBe("stale");
+    expect(await stateOf(byPerson.body.request.id)).toBe("stale");
+    // closed as stale: a grant now changes nothing
+    expect((await decide(grant, byPerson.body.request.id, approverB)).body.status).toBe("unchanged");
+    expect(await grants(byPerson.body.request.id)).toEqual([]);
+  });
+  it("a request with no project by a person whose admission ended stays stale after a new admission; a grant is refused 412 (review of a9d9b3aa4..bed4b5d4b, M-2, L-5)", async () => {
+    const person = await f.person("Ends B");
+    const r = await raiseAs(person, "spending", { amount_usd: 2 }, null);
+    const id = r.body.request.id;
+    expect(r.body.request.granter).toBe(U.stephen);
+    await rpc("end_admission", [person, "left the organization", U.stephen, rid(), "session"]);
+    expect([await stored(id), await stateOf(id)]).toEqual(["stale", "stale"]);
+    await q(`update users set admitted_at = now(), admitted_by = $2 where id = $1`, [person, U.stephen]);
+    expect([await stored(id), await stateOf(id)]).toEqual(["stale", "stale"]);
+    expect((await decide(grant, id, U.stephen)).body.status).toBe("unchanged");
+    // a request that reads stale but has no mark yet is refused 412 by the grant, which records the mark
+    const other = await f.person("Ends C");
+    const o = await raiseAs(other, "spending", { amount_usd: 2 }, null);
+    await q(`alter table users disable trigger users_stale_requests`);
+    try { await q(`update users set admitted_at = null where id = $1`, [other]); }
+    finally { await q(`alter table users enable trigger users_stale_requests`); }
+    expect([await stored(o.body.request.id), await stateOf(o.body.request.id)]).toEqual(["pending", "stale"]);
+    const x = await decide(grant, o.body.request.id, U.stephen);
+    expect([x.status, x.body.reason, await stored(o.body.request.id)]).toEqual([412, "agent:request_stale", "stale"]);
+  });
+  it("a request with no project by an agent account whose last credential ended is stale; one whose credential expired reads stale (review of a9d9b3aa4..bed4b5d4b, L-5)", async () => {
+    const mk = async (name: string) => (await rpc("register_service_identity", [name, U.stephen, false, "agent", later(),
+      credentialDigest(newCredential()), U.stephen, randomUUID(), "session"])).identity_id as string;
+    const ended = await mk("Ended agent"); const expired = await mk("Expired agent");
+    const raiseBy = async (who: string) => (await rpc("raise_request", ["open_choice", null, JSON.stringify({ question: `By ${who}?` }),
+      words.reason, words.ifGranted, words.ifDeclined, who, rid()])).request.id as string;
+    const a = await raiseBy(ended); const b = await raiseBy(expired);
+    await q(`update service_credentials set ended_at = now() where identity = $1 and ended_at is null`, [ended]);
+    expect([await stored(a), await stateOf(a)]).toEqual(["stale", "stale"]);
+    // an expiry has no writer (the known limit of the 0166 header): the request reads stale, and the grant records the mark
+    await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 minute' where identity = $1`, [expired]);
+    expect([await stored(b), await stateOf(b)]).toEqual(["pending", "stale"]);
+    expect((await decide(grant, b, U.stephen)).status).toBe(412);
+    expect(await stored(b)).toBe("stale");
   });
   it("a new dangerous_merge request for the same pull request makes the earlier pending ones stale; another pull request's stays", async () => {
     const first = await raiseAs("agent", "dangerous_merge", merge(42));

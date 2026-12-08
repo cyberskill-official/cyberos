@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 164: the agent account (T-AGT01-01; spec SPEC v0.23 §31 REQ-AGT-01 to REQ-AGT-03, AC-AGT-01; ADR-019
+-- CyberOS SDD — schema v0, part 165: the agent account (T-AGT01-01; spec SPEC v0.23 §31 REQ-AGT-01 to REQ-AGT-03, AC-AGT-01; ADR-019
 -- point 1; plan §29 and §6 rows AGT-01 and 91, the account's part; DEC-248). The number is provisional: it is taken as the next free
 -- one at merge (tasks §36). Security-sensitive (access rules): reviewed at high effort.
 --

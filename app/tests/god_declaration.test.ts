@@ -990,11 +990,12 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "verify_handoff#1": "handoffs",
       // the approval inbox (T-AGT01-02): the request's inputs, and the subject's record by its owner (a revision, a delivery
       // version and a project are SDD's; a GOD act is the core's)
+      // #1 is the person's dangerous_merge, core:merge_request_not_agent (review of a9d9b3aa4..bed4b5d4b, M-4)
       "raise_request#1": "approval_requests", "raise_request#2": "approval_requests", "raise_request#3": "approval_requests",
-      "raise_request#4": "approval_requests", "raise_request#5": "package_revisions", "raise_request#6": "approval_requests",
-      "raise_request#7": "submissions", "raise_request#8": "approval_requests", "raise_request#9": "approval_requests",
+      "raise_request#4": "approval_requests", "raise_request#5": "approval_requests", "raise_request#6": "package_revisions",
+      "raise_request#7": "approval_requests", "raise_request#8": "submissions", "raise_request#9": "approval_requests",
       "raise_request#10": "approval_requests", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
-      "raise_request#13": "projects", "raise_request#14": "approval_requests",
+      "raise_request#13": "approval_requests", "raise_request#14": "projects", "raise_request#15": "approval_requests",
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

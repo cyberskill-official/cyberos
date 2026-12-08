@@ -1,0 +1,71 @@
+// T-AGT01-02: a raise and the act on the same subject run one after the other (ADR-019 point 3; review of a9d9b3aa4..bed4b5d4b,
+// L-6). Two parts. The first reads the order of the locks in raise_request's body in the schema snapshot; it runs everywhere. The
+// second runs a raise and approve_god_act at the same time on real Postgres (staging only: PGlite is one connection, so nothing
+// interleaves there). The raise holds its share lock on the act's row, the approval waits for it, and after the raise commits the
+// approval closes the request as granted.
+// Security-sensitive (access rules): reviewed at high effort.
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { open, seed, U, withSessions, type Db, type Session } from "./db";
+
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+const snapshot = readFileSync(join(__dirname, "../supabase/schema.snapshot.sql"), "utf8");
+/** The body of the one form of a function in the snapshot, its comments left out. */
+const body = (fn: string) => {
+  const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$;`, "gm"))];
+  expect(forms.length, fn).toBe(1);
+  return forms[0][1].replace(/--.*$/gm, "");
+};
+const at = (text: string, p: RegExp) => { const i = text.search(p); expect(i, String(p)).toBeGreaterThan(-1); return i; };
+
+describe("raise_request locks the act's record before it reads whether the act is recorded", () => {
+  it("the package for gate1, gate2 and acceptance, and the god_acts row for god_act, each before the insert", () => {
+    const b = body("raise_request");
+    const insert = at(b, /insert into approval_requests/);
+    const locks = [...b.matchAll(/perform 1 from packages where id = v_package for share;/g)].map((m) => m.index ?? -1);
+    expect(locks).toHaveLength(2);
+    for (const i of locks) expect(i).toBeLessThan(insert);
+    expect(at(b, /select \* into a from god_acts where id = \(p_subject->>'act'\)::uuid for share;/)).toBeLessThan(insert);
+    // the immediate close reads the decisions and the act's state after the insert
+    expect(at(b, /exists \(select 1 from decisions d where d\.gate = 1/)).toBeGreaterThan(insert);
+  });
+});
+
+let db: Db;
+beforeAll(async () => { db = await open(); await seed(db); });
+afterAll(async () => { await db.close?.(); });
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits until session `waiter` waits for session `holder`. */
+async function blockedOn(waiter: Session, holder: Session, what: string) {
+  for (let t = 0; ; t += 50) {
+    const w = await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [holder.pid, waiter.pid]);
+    if (w.rows[0].w) return;
+    if (t > 15000) throw new Error(`timed out: ${what}`);
+    await sleep(50);
+  }
+}
+
+describe.skipIf(!REMOTE)("a raise held open and the approval of its GOD act (staging)", () => {
+  it("the approval waits for the raise; after the raise commits, the approval closes the request as granted", async () => {
+    const d = (await db.query<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [U.stephen])).rows[0].s;
+    const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
+      `select propose_god_act('set_notice_setting', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $2, $5) as r`,
+      [JSON.stringify(["C-26"]), U.stephen, d, JSON.stringify({ p_on: false }), randomUUID()])).rows[0].r;
+    await withSessions(db, 2, async ([a, b]) => {
+      await a.query("begin");
+      const raised = await a.query<{ r: { request: { id: string; state: string } } }>(
+        `select raise_request('god_act', null, $1::jsonb, 'r', 'g', 'd', $2, $3) as r`,
+        [JSON.stringify({ act: act.act_id }), U.stephen, randomUUID()]);
+      const id = raised.rows[0].r.request.id;
+      const approval = b.query(`select approve_god_act($1, $2, $3, $4) as r`, [act.act_id, act.statement_sha256, U.stephen, randomUUID()]);
+      await blockedOn(b, a, "approve_god_act waits for the raise's share lock");
+      await a.query("commit");
+      await approval;
+      const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
+      expect(s).toBe("granted");
+    });
+  });
+});

@@ -29,8 +29,8 @@ export const ACT_REQUEST_KINDS = ["gate1", "gate2", "acceptance", "god_act"] as 
 export const GRANT_RECORD_KINDS = REQUEST_KINDS.filter((k): k is Exclude<RequestKind, (typeof ACT_REQUEST_KINDS)[number]> =>
   !(ACT_REQUEST_KINDS as readonly string[]).includes(k));
 
-/** The states of a request (ADR-019 point 2; REQ-INB-03). Only `pending` is open. A request whose subject digest no longer matches
- *  is `stale` and cannot be granted. */
+/** The states of a request (ADR-019 point 2; REQ-INB-03). Only `pending` is open. A request whose subject digest no longer matches,
+ *  or whose raiser no longer passes the checks of a new request, is `stale` and cannot be granted. */
 export const REQUEST_STATES = ["pending", "granted", "declined", "withdrawn", "stale"] as const;
 export type RequestState = (typeof REQUEST_STATES)[number];
 export const REQUEST_OPEN_STATES = ["pending"] as const satisfies readonly RequestState[];
@@ -52,10 +52,11 @@ export const WORK_ITEM_LEASE_MINUTES = 15;
 export const WORK_ITEM_HEARTBEAT_SECONDS = 60;
 
 /** The refusal codes of the request, the grant and the runner (ADR-019 point 6), each with its sentence. They are ordinary rule codes:
- *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). */
+ *  a GOD act may set them aside for a customer's agent account that S granted GOD (REQ-AGT-03). request_stale is the exception: no
+ *  GOD act sets it aside (REQ-INB-03; god.ts GOD_STATUS_NEVER_CODES). */
 export const AGENT_CODES = {
   not_request_granter: "This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.",
-  request_stale: "This is refused because the subject of the request changed after it was raised. The agent raises a new request.",
+  request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The agent raises a new request.",
   runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
 } as const;

@@ -290,7 +290,8 @@ export const GOD_NEVER_SET_ASIDE = ["god:not_owner", "god:statement_not_approved
 
 /** The status-form codes no GOD act sets aside (REQ-GOD-05; revision v0.26.7, DEC-403; T-GOD02-04c): no declared operation answers
  *  them, directly or through a function it calls. The sign-in handover and the pairing are answered with no act in hand, and the
- *  requester's lost membership is only recorded by end_admission. Each has its sentence for the answer. god_never_set_aside()
+ *  requester's lost membership is only recorded by end_admission. agent:request_stale is grant_request's answer for a stale request
+ *  (REQ-INB-03; T-AGT01-02): grant_request is no declared operation. Each has its sentence for the answer. god_never_set_aside()
  *  declares these and GOD_NEVER_SET_ASIDE once in the database (tests/god_declaration.test.ts). */
 export const GOD_STATUS_NEVER_CODES = {
   "core:handover_used": "This sign-in handover was already used.",
@@ -299,9 +300,8 @@ export const GOD_STATUS_NEVER_CODES = {
   "sdd:pairing_invalid": "This pairing code is not valid: it is unknown, used or expired.",
   "sdd:pairing_locked": "Too many wrong pairing codes were tried. Wait, then try again.",
   "sdd:requester_not_member": "The person who made the AI request is no longer an admitted member of the project.",
-  // T-AGT01-02 (REQ-INB-03; review of fc0215f11..a9d9b3aa4, M-A): nobody grants a stale request, also not by a GOD act.
-  // grant_request answers it in status form. The text is agents.ts's AGENT_CODES.request_stale.
-  "agent:request_stale": "This is refused because the subject of the request changed after it was raised. The agent raises a new request.",
+  // T-AGT01-02 (REQ-INB-03): nobody grants a stale request, also not by a GOD act. grant_request answers it in status form
+  "agent:request_stale": AGENT_CODES.request_stale,
 } as const;
 export type GodStatusNeverCode = keyof typeof GOD_STATUS_NEVER_CODES;
 /** The causes of god:not_owner that status-form refusals answer as `cause` (who is or becomes S; DEC-403; T-GOD02-04c). Each has
@@ -383,6 +383,8 @@ export const GOD_NOT_A_RULE_CODES = {
   // security review of the T-GOD02-08 fix round: a run of another project is a fact, as a missing run is. No act sets it aside, so
   // an act never binds a run of another tenant.
   "sdd:run_not_of_project": "The run named is not a run manifest of this project.",
+  // T-AGT01-02 (REQ-INB-02): raise_request refuses a person's dangerous_merge request. A fact, so no act sets it aside
+  "core:merge_request_not_agent": "Only an agent account asks for a dangerous merge, for the pull request of its runner.",
 } as const;
 export type GodNotARuleCode = keyof typeof GOD_NOT_A_RULE_CODES;
 /** How long an applied act stays usable by use_god_act after its approval, in minutes (revision v0.26.2; ADR-016 point 1a): the
@@ -532,8 +534,6 @@ export const GOD_CORE_CODES = {
   recovery_replaced: "This is refused because the pending owner recovery is not the one shown. Reload the page.",
   // revision v0.26.8 (T-GOD02-09): end_admission's status-form refusal of an answerable person (REQ-GOD-02)
   person_is_answerable: "This is refused because the person answers for an agent or service identity that is not retired. Give the identity another answerable person, or retire it, first.",
-  // T-AGT01-02 (REQ-INB-02; review of fc0215f11..a9d9b3aa4, L-5): raise_request refuses a person's dangerous_merge request
-  merge_request_not_agent: "This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.",
 } as const;
 export type GodCoreCode = keyof typeof GOD_CORE_CODES;
 export const isGodCoreCode = (c: unknown): c is GodCoreCode => typeof c === "string" && Object.hasOwn(GOD_CORE_CODES, c);

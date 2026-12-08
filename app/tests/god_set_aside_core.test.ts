@@ -68,7 +68,7 @@ describe("the core's new rule codes are declared and asked of god_set_aside (DEC
   const added = Object.keys(GOD_CORE_CODES).filter((c) => !["not_owner", "not_admitted", "maintenance", ...statusForm].includes(c));
   it("each is a refusal and what the person can do, a rule code a GOD act names, in god_rule_texts() as god.ts says", async () => {
     expect(added.sort()).toEqual(["answerable_not_admitted", "catalog_entry_incomplete", "conditions_not_confirmed", "estimate_not_cloud",
-      "evaluation_missing", "identity_retired", "member_keys_cloud_only", "merge_request_not_agent", "not_project_reader", "range_ended_once", "record_immutable",
+      "evaluation_missing", "identity_retired", "member_keys_cloud_only", "not_project_reader", "range_ended_once", "record_immutable",
       "removal_cause_member_only", "run_starter_not_identity", "statement_not_confirmed", "tier_not_allowed", "workstation_route_local",
       "workstation_runtime"]);
     const rows = await q<{ code: string; sentence: string }>(`select code, sentence from god_rule_texts()`);

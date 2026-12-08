@@ -1,4 +1,4 @@
--- CyberOS SDD - schema v0, part 165: the approval inbox, its requests and its grant records (T-AGT01-02).
+-- CyberOS SDD - schema v0, part 166: the approval inbox, its requests and its grant records (T-AGT01-02).
 -- Sources: spec SPEC v0.23 §31 REQ-INB-01 to REQ-INB-04; SPEC v0.28 REQ-INB-02 and REQ-INB-04 for the dangerous merge; AC-INB-01;
 -- AC-91; ADR-019 points 2, 3 and 6; plan §29 and §6 rows INB-01 and 91, the inbox's part; DEC-248. DEC-456 gives the kind
 -- acceptance, the stale dangerous merge and the change to the constitution; revision v0.27.3 writes its answers into ADR-019
@@ -30,6 +30,13 @@
 --                    an agent account that is not current, a person who is not admitted, or a raiser who is no longer a
 --                    current member of the request's project. Else it is the stored state. The views, withdraw_request
 --                    and request_decide call it.
+-- the raiser's stale mark
+--                    When a raiser stops passing the checks, triggers write the stale mark on its pending requests in the
+--                    same transaction, so a request does not turn pending again when the facts come back: the end of an
+--                    admission (users.admitted_at), the end of a membership (memberships.effective_to, for that project), the
+--                    retirement of an identity, and the end of an agent account's last usable credential.
+--                    Limit: an agent account's credential that expires has no writer. request_state reads the request stale
+--                    from that time, and request_decide records the stale mark when a grant or decline finds it.
 -- who_grants         the one function that names the person who grants or declines a request (REQ-INB-04):
 --                    gate1, gate2 and acceptance: the project's designated approver (DEC-456).
 --                    god_act: the act's approver.
@@ -43,12 +50,13 @@
 -- raise_request      open to an admitted person and to a current agent account. A request that names a project needs a
 --                    current member of it. A god_act request needs a party to the act: its holder, the person directing
 --                    it, or S. For an act on a project the party must also be a member (ADR-019 point 2).
---                    A request whose act is already recorded is closed at once, as its trigger closes it. The raise
---                    holds a share lock on the act's record first: the package for gate1, gate2 and acceptance (each
---                    gate act locks it for update), and the god_acts row for god_act. So an act and a raise on the same
---                    subject run one after the other, and the second sees the first.
+--                    A request whose act is already recorded is closed at once, as its trigger closes it.
+--                    First the raise holds a share lock on the act's record. For gate1, gate2 and acceptance it is the
+--                    package: each gate act locks it for update. For god_act it is the god_acts row. So an act and a
+--                    raise on the same subject run one after the other. The second sees the first.
 --                    Only a current agent account raises a dangerous_merge request (REQ-INB-02: its runner). A person
---                    gets 403 [core:merge_request_not_agent] before the subject's shape is read.
+--                    gets 403 [core:merge_request_not_agent] before the subject's shape is read. The code is a fact,
+--                    declared not a rule (god_not_a_rule_codes()): no GOD act sets it aside.
 --                    A new dangerous_merge request makes each earlier pending dangerous_merge request for the same
 --                    repository and pull request stale, in the same transaction (DEC-456 Q2; ADR-019 point 2 as revision
 --                    v0.27.3 writes it). First it takes a transaction advisory lock on the repository and the pull
@@ -76,7 +84,8 @@
 --                    acceptance closes the gate2 and acceptance requests of the same submission and digest (DEC-456 Q1).
 --                    An applied GOD act grants its god_act requests. A cancelled act declines them. A stale act makes
 --                    them stale. These write no grant record: the act's own record is the grant (ADR-019 point 3).
--- codes              god_rule_texts() adds three agent: codes of agents.ts (ADR-019 point 6) and core:merge_request_not_agent.
+-- codes              god_rule_texts() adds three agent: codes of agents.ts (ADR-019 point 6). god_not_a_rule_codes() adds
+--                    core:merge_request_not_agent.
 --                    god_never_set_aside() adds agent:request_stale (REQ-INB-03). propose_god_act's list of
 --                    the approval functions adds grant_request and decline_request (channels.ts APPROVAL_FUNCTIONS).
 --                    god_owner_record_kinds() adds the two tables: no GOD act changes or deletes them. god_kind_names()
@@ -143,7 +152,7 @@ revoke execute on function request_subject_sha256(text, jsonb) from public, anon
 -- the one derived state (DEC-248 clause 2)
 create function request_state(r approval_requests) returns text
 language sql stable security definer set search_path = public as $$
-  -- stale also when its author no longer passes the checks a new request passes
+  -- stale also when its raiser no longer passes the checks a new request passes
   select case when r.state = 'pending' and (request_subject_sha256(r.kind, r.subject) is distinct from r.subject_sha256
                 or not (is_admitted(r.raised_by) or agent_account_current(r.raised_by))
                 or (r.project_id is not null and not is_current_member(r.project_id, r.raised_by))) then 'stale'
@@ -214,11 +223,11 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'raise_request', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not (is_admitted(p_actor) or agent_account_current(p_actor)) then
-    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: a request is raised by an admitted person or by a current agent account, and by no other identity.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: only an admitted person or a current agent account raises a request.' using errcode = 'P0001';
   end if;
   -- a runner under the agent account asks for its dangerous merge (REQ-INB-02): a person is refused before the subject is read
   if p_kind = 'dangerous_merge' and not agent_account_current(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [core:merge_request_not_agent] This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:merge_request_not_agent] Only an agent account asks for a dangerous merge, for the pull request of its runner.' using errcode = 'P0001';
   end if;
   if p_kind is null or p_kind not in ('gate1', 'gate2', 'acceptance', 'god_act', 'spending', 'db_push', 'tag_release',
                                       'approved_text_change', 'open_choice', 'refused_action', 'dangerous_merge') then
@@ -318,9 +327,11 @@ begin
                                     and d.revision_id = (v_subject->>'revision')::uuid and d.subject_sha256 = v_sha))
      or (p_kind in ('gate2', 'acceptance') and exists (select 1 from decisions d where d.gate = 2 and d.verdict = 'accept'
                                     and d.submission_id = (v_subject->>'submission')::uuid and d.subject_sha256 = v_sha)) then
-    update approval_requests set state = 'granted', closed_at = now() where id = v_id returning * into r;
+    update approval_requests set state = case when request_state(r) = 'stale' then 'stale' else 'granted' end, closed_at = now()
+     where id = v_id returning * into r;
   elsif p_kind = 'god_act' and a.state in ('applied', 'cancelled', 'stale') then
-    update approval_requests set state = case a.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end,
+    update approval_requests set state = case when request_state(r) = 'stale' then 'stale'
+                                              else case a.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end end,
                                  closed_at = now() where id = v_id returning * into r;
   end if;
   return log_and_return(p_request_id, 'raise_request', p_actor,
@@ -459,11 +470,12 @@ grant execute on function request_view(uuid, uuid) to service_role;
 create function approval_requests_close_by_decision() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- a request that reads stale (its raiser no longer passes the checks) closes as stale, never granted
   if new.gate = 1 and new.verdict = 'approve' then
-    update approval_requests set state = 'granted', closed_at = now()
+    update approval_requests q set state = case when request_state(q) = 'stale' then 'stale' else 'granted' end, closed_at = now()
      where kind = 'gate1' and state = 'pending' and subject->>'revision' = new.revision_id::text and subject_sha256 = new.subject_sha256;
   elsif new.gate = 2 and new.verdict = 'accept' and new.submission_id is not null then
-    update approval_requests set state = 'granted', closed_at = now()
+    update approval_requests q set state = case when request_state(q) = 'stale' then 'stale' else 'granted' end, closed_at = now()
      where kind in ('gate2', 'acceptance') and state = 'pending' and subject->>'submission' = new.submission_id::text
        and subject_sha256 = new.subject_sha256;
   end if;
@@ -475,7 +487,8 @@ create trigger decisions_close_requests after insert on decisions for each row e
 create function approval_requests_close_by_god_act() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  update approval_requests set state = case new.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end,
+  update approval_requests q set state = case when request_state(q) = 'stale' then 'stale'
+                                             else case new.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end end,
                                closed_at = now()
    where kind = 'god_act' and state = 'pending' and subject->>'act' = new.id::text;
   return null;
@@ -486,6 +499,35 @@ create trigger god_acts_close_requests after update of state on god_acts for eac
   execute function approval_requests_close_by_god_act();
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
+-- the raiser's stale mark (DEC-248 clause 2): written in the transaction that ends a check, so a request never turns pending again
+create function approval_requests_stale_by_raiser() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name = 'memberships' then
+    update approval_requests set state = 'stale', closed_at = now()
+     where raised_by = new.user_id and project_id = new.project_id and state = 'pending';
+  elsif tg_table_name = 'users' then
+    update approval_requests set state = 'stale', closed_at = now()
+     where raised_by = new.id and state = 'pending' and not agent_account_current(new.id);
+  elsif tg_table_name = 'service_identities' then
+    update approval_requests set state = 'stale', closed_at = now() where raised_by = new.user_id and state = 'pending';
+  elsif tg_table_name = 'service_credentials' then
+    update approval_requests set state = 'stale', closed_at = now()
+     where raised_by = new.identity and state = 'pending' and not agent_account_current(new.identity) and not is_admitted(new.identity);
+  end if;
+  return null;
+end $$;
+revoke execute on function approval_requests_stale_by_raiser() from public, anon, authenticated, service_role;
+create trigger memberships_stale_requests after update of effective_to on memberships for each row
+  when (old.effective_to is null and new.effective_to is not null) execute function approval_requests_stale_by_raiser();
+create trigger users_stale_requests after update of admitted_at on users for each row
+  when (old.admitted_at is not null and new.admitted_at is null) execute function approval_requests_stale_by_raiser();
+create trigger service_identities_stale_requests after update of retired_at on service_identities for each row
+  when (old.retired_at is null and new.retired_at is not null) execute function approval_requests_stale_by_raiser();
+create trigger service_credentials_stale_requests after update of ended_at on service_credentials for each row
+  when (old.ended_at is null and new.ended_at is not null) execute function approval_requests_stale_by_raiser();
+
+-- ---------------------------------------------------------------------------------------------------------------------------------
 -- the codes and the record kinds in the GOD declarations
 do $patch$
 declare v_def text;
@@ -493,7 +535,6 @@ declare v_def text;
   v_new constant text := $a$('channel:paired_not_god', 'A paired credential is never a GOD holding.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (ADR-019 point 6): the agent codes of agents.ts
      ('agent:not_request_granter', 'This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.', 'What the act lets through stays recorded; this act does not undo it.'),
-     ('core:merge_request_not_agent', 'This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_stopped', 'This is refused because the runner''s stop switch is set. The organization owner clears it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_cap_reached', 'This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.', 'What the act lets through stays recorded; this act does not undo it.')$a$;
   v_old2 constant text := $a$"paired_credentials": "paired credentials",$a$;
@@ -503,6 +544,10 @@ declare v_def text;
   v_old3 constant text := $a$'set_full_separation'])$a$;
   v_new3 constant text := $a$'set_full_separation', 'grant_request', 'decline_request'])$a$;
   -- REQ-INB-03: nobody grants a stale request, also not by a GOD act (review of fc0215f11..a9d9b3aa4, M-A)
+  v_old5 constant text := $a$('sdd:run_not_of_project', 'The run named is not a run manifest of this project.')$a$;
+  v_new5 constant text := $a$('sdd:run_not_of_project', 'The run named is not a run manifest of this project.'),
+     -- T-AGT01-02 (REQ-INB-02): only an agent account asks for a dangerous merge; a fact, so no act sets it aside
+     ('core:merge_request_not_agent', 'Only an agent account asks for a dangerous merge, for the pull request of its runner.')$a$;
   v_old4 constant text := $a$('sdd:requester_not_member')$a$;
   v_new4 constant text := $a$('sdd:requester_not_member'),
     -- T-AGT01-02: a stale request is never granted (REQ-INB-03)
@@ -521,6 +566,9 @@ begin
   v_def := pg_get_functiondef('god_never_set_aside()'::regprocedure);
   if (length(v_def) - length(replace(v_def, v_old4, ''))) / length(v_old4) <> 1 then raise exception '0166: anchor not found exactly once in god_never_set_aside'; end if;
   execute replace(v_def, v_old4, v_new4);
+  v_def := pg_get_functiondef('god_not_a_rule_codes()'::regprocedure);
+  if (length(v_def) - length(replace(v_def, v_old5, ''))) / length(v_old5) <> 1 then raise exception '0166: anchor not found exactly once in god_not_a_rule_codes'; end if;
+  execute replace(v_def, v_old5, v_new5);
 end $patch$;
 
 CREATE OR REPLACE FUNCTION public.god_owner_record_kinds()

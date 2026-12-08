@@ -1267,6 +1267,7 @@ CREATE TRIGGER memberships_module_guard BEFORE INSERT OR DELETE OR UPDATE OR TRU
 CREATE TRIGGER memberships_no_truncate BEFORE TRUNCATE ON public.memberships FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 CREATE TRIGGER memberships_person_only BEFORE INSERT OR UPDATE OF user_id ON public.memberships FOR EACH ROW EXECUTE FUNCTION role_holder_person_only();
 CREATE TRIGGER memberships_publish AFTER INSERT OR UPDATE ON public.memberships FOR EACH ROW EXECUTE FUNCTION module_event_trigger();
+CREATE TRIGGER memberships_stale_requests AFTER UPDATE OF effective_to ON public.memberships FOR EACH ROW WHEN (((old.effective_to IS NULL) AND (new.effective_to IS NOT NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();
 GRANT SELECT ON TABLE public.memberships TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.memberships TO service_role;
 
@@ -2297,6 +2298,7 @@ CREATE TABLE public.service_credentials (
 );
 ALTER TABLE public.service_credentials ENABLE ROW LEVEL SECURITY;
 CREATE UNIQUE INDEX service_credentials_one_current ON public.service_credentials USING btree (identity) WHERE (ended_at IS NULL);
+CREATE TRIGGER service_credentials_stale_requests AFTER UPDATE OF ended_at ON public.service_credentials FOR EACH ROW WHEN (((old.ended_at IS NULL) AND (new.ended_at IS NOT NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();
 
 CREATE TABLE public.service_identities (
   user_id uuid NOT NULL,
@@ -2320,6 +2322,7 @@ CREATE TABLE public.service_identities (
 ALTER TABLE public.service_identities ENABLE ROW LEVEL SECURITY;
 CREATE TRIGGER service_identities_purpose_at_insert BEFORE INSERT ON public.service_identities FOR EACH ROW EXECUTE FUNCTION service_identities_purpose_at_insert();
 CREATE TRIGGER service_identities_retired_memberships AFTER UPDATE OF retired_at ON public.service_identities FOR EACH ROW WHEN (((old.retired_at IS NULL) AND (new.retired_at IS NOT NULL))) EXECUTE FUNCTION service_identity_retired_memberships();
+CREATE TRIGGER service_identities_stale_requests AFTER UPDATE OF retired_at ON public.service_identities FOR EACH ROW WHEN (((old.retired_at IS NULL) AND (new.retired_at IS NOT NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();
 
 CREATE TABLE public.service_identity_answerable_changes (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -2484,6 +2487,7 @@ CREATE TABLE public.users (
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 CREATE POLICY users_self_read ON public.users AS PERMISSIVE FOR SELECT TO PUBLIC USING ((id = auth.uid()));
 CREATE TRIGGER users_kind_fixed BEFORE UPDATE OF kind ON public.users FOR EACH ROW EXECUTE FUNCTION users_kind_fixed();
+CREATE TRIGGER users_stale_requests AFTER UPDATE OF admitted_at ON public.users FOR EACH ROW WHEN (((old.admitted_at IS NOT NULL) AND (new.admitted_at IS NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();
 GRANT SELECT ON TABLE public.users TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.users TO service_role;
 
@@ -2502,7 +2506,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (450 names, 464 signatures): final definitions after all migrations
+-- Functions (451 names, 465 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2935,11 +2939,12 @@ CREATE OR REPLACE FUNCTION public.approval_requests_close_by_decision()
  SET search_path TO 'public'
 AS $function$
 begin
+  -- a request that reads stale (its raiser no longer passes the checks) closes as stale, never granted
   if new.gate = 1 and new.verdict = 'approve' then
-    update approval_requests set state = 'granted', closed_at = now()
+    update approval_requests q set state = case when request_state(q) = 'stale' then 'stale' else 'granted' end, closed_at = now()
      where kind = 'gate1' and state = 'pending' and subject->>'revision' = new.revision_id::text and subject_sha256 = new.subject_sha256;
   elsif new.gate = 2 and new.verdict = 'accept' and new.submission_id is not null then
-    update approval_requests set state = 'granted', closed_at = now()
+    update approval_requests q set state = case when request_state(q) = 'stale' then 'stale' else 'granted' end, closed_at = now()
      where kind in ('gate2', 'acceptance') and state = 'pending' and subject->>'submission' = new.submission_id::text
        and subject_sha256 = new.subject_sha256;
   end if;
@@ -2955,12 +2960,37 @@ CREATE OR REPLACE FUNCTION public.approval_requests_close_by_god_act()
  SET search_path TO 'public'
 AS $function$
 begin
-  update approval_requests set state = case new.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end,
+  update approval_requests q set state = case when request_state(q) = 'stale' then 'stale'
+                                             else case new.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end end,
                                closed_at = now()
    where kind = 'god_act' and state = 'pending' and subject->>'act' = new.id::text;
   return null;
 end $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.approval_requests_close_by_god_act()
+
+-- approval_requests_stale_by_raiser
+CREATE OR REPLACE FUNCTION public.approval_requests_stale_by_raiser()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if tg_table_name = 'memberships' then
+    update approval_requests set state = 'stale', closed_at = now()
+     where raised_by = new.user_id and project_id = new.project_id and state = 'pending';
+  elsif tg_table_name = 'users' then
+    update approval_requests set state = 'stale', closed_at = now()
+     where raised_by = new.id and state = 'pending' and not agent_account_current(new.id);
+  elsif tg_table_name = 'service_identities' then
+    update approval_requests set state = 'stale', closed_at = now() where raised_by = new.user_id and state = 'pending';
+  elsif tg_table_name = 'service_credentials' then
+    update approval_requests set state = 'stale', closed_at = now()
+     where raised_by = new.identity and state = 'pending' and not agent_account_current(new.identity) and not is_admitted(new.identity);
+  end if;
+  return null;
+end $function$;
+-- no EXECUTE beyond the owner: FUNCTION public.approval_requests_stale_by_raiser()
 
 -- approve_god_act
 CREATE OR REPLACE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid, p_channel text DEFAULT 'session'::text)
@@ -7562,7 +7592,9 @@ AS $function$
     -- T-GOD02-08 (audit M-4): the answerable person exists and is a person
     ('core:answerable_not_person', 'The answerable person named is not a person of this installation.'),
     -- security review of the T-GOD02-08 fix round: a run of another project is a fact, as a missing run is; no act sets it aside
-    ('sdd:run_not_of_project', 'The run named is not a run manifest of this project.')
+    ('sdd:run_not_of_project', 'The run named is not a run manifest of this project.'),
+     -- T-AGT01-02 (REQ-INB-02): only an agent account asks for a dangerous merge; a fact, so no act sets it aside
+     ('core:merge_request_not_agent', 'Only an agent account asks for a dangerous merge, for the pull request of its runner.')
 $function$;
 -- no EXECUTE beyond the owner: FUNCTION public.god_not_a_rule_codes()
 
@@ -8325,7 +8357,6 @@ AS $function$
     ('channel:paired_not_god', 'A paired credential is never a GOD holding.', 'What the act lets through stays recorded; this act does not undo it.'),
      -- T-AGT01-02 (ADR-019 point 6): the agent codes of agents.ts
      ('agent:not_request_granter', 'This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.', 'What the act lets through stays recorded; this act does not undo it.'),
-     ('core:merge_request_not_agent', 'This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_stopped', 'This is refused because the runner''s stop switch is set. The organization owner clears it.', 'What the act lets through stays recorded; this act does not undo it.'),
      ('agent:runner_cap_reached', 'This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.', 'What the act lets through stays recorded; this act does not undo it.')
 $function$;
@@ -11458,11 +11489,11 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'raise_request', p_actor); if v_resp is not null then return v_resp; end if;
   if p_actor is null or not (is_admitted(p_actor) or agent_account_current(p_actor)) then
-    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: a request is raised by an admitted person or by a current agent account, and by no other identity.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: only an admitted person or a current agent account raises a request.' using errcode = 'P0001';
   end if;
   -- a runner under the agent account asks for its dangerous merge (REQ-INB-02): a person is refused before the subject is read
   if p_kind = 'dangerous_merge' and not agent_account_current(p_actor) then
-    raise exception 'ERR_FORBIDDEN: [core:merge_request_not_agent] This is refused because only an agent account asks for a dangerous merge, for the pull request of its runner. A person merges the pull request through its own gate.' using errcode = 'P0001';
+    raise exception 'ERR_FORBIDDEN: [core:merge_request_not_agent] Only an agent account asks for a dangerous merge, for the pull request of its runner.' using errcode = 'P0001';
   end if;
   if p_kind is null or p_kind not in ('gate1', 'gate2', 'acceptance', 'god_act', 'spending', 'db_push', 'tag_release',
                                       'approved_text_change', 'open_choice', 'refused_action', 'dangerous_merge') then
@@ -11562,9 +11593,11 @@ begin
                                     and d.revision_id = (v_subject->>'revision')::uuid and d.subject_sha256 = v_sha))
      or (p_kind in ('gate2', 'acceptance') and exists (select 1 from decisions d where d.gate = 2 and d.verdict = 'accept'
                                     and d.submission_id = (v_subject->>'submission')::uuid and d.subject_sha256 = v_sha)) then
-    update approval_requests set state = 'granted', closed_at = now() where id = v_id returning * into r;
+    update approval_requests set state = case when request_state(r) = 'stale' then 'stale' else 'granted' end, closed_at = now()
+     where id = v_id returning * into r;
   elsif p_kind = 'god_act' and a.state in ('applied', 'cancelled', 'stale') then
-    update approval_requests set state = case a.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end,
+    update approval_requests set state = case when request_state(r) = 'stale' then 'stale'
+                                              else case a.state when 'applied' then 'granted' when 'cancelled' then 'declined' else 'stale' end end,
                                  closed_at = now() where id = v_id returning * into r;
   end if;
   return log_and_return(p_request_id, 'raise_request', p_actor,
@@ -12914,7 +12947,7 @@ CREATE OR REPLACE FUNCTION public.request_state(r approval_requests)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  -- stale also when its author no longer passes the checks a new request passes
+  -- stale also when its raiser no longer passes the checks a new request passes
   select case when r.state = 'pending' and (request_subject_sha256(r.kind, r.subject) is distinct from r.subject_sha256
                 or not (is_admitted(r.raised_by) or agent_account_current(r.raised_by))
                 or (r.project_id is not null and not is_current_member(r.project_id, r.raised_by))) then 'stale'
