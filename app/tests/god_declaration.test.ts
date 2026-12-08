@@ -460,8 +460,8 @@ describe("the act path's own refusals are never set aside (REQ-GOD-05, REQ-GOD-1
   const PASSED_ON = ["ERR_FORBIDDEN: [%] %", "ERR_NOT_FOUND: [%] %", "ERR_UNPROCESSABLE: [%] %", "ERR_CONFLICT: [%] %",
     "ERR_FORBIDDEN: [%] The operation refused this, and no GOD act sets it aside."];
   it("the act path's functions are declared once, each in the schema, and none calls god_set_aside", () => {
-    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_view",
-      "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
+    expect([...GOD_ACT_PATH_FUNCTIONS].sort()).toEqual(["approve_god_act", "cancel_god_act", "correct_god_entry", "create_direction_token", "god_act_subject_lock",
+      "god_act_view", "god_apply_act", "god_run_operation", "god_subject_digest", "grant_god", "propose_god_act", "revoke_direction_token", "revoke_god",
       "use_god_act", "use_god_read_act"]);
     for (const fn of GOD_ACT_PATH_FUNCTIONS) {
       expect(bodies(fn).length, fn).toBeGreaterThan(0);

@@ -36,6 +36,10 @@
 -- lock order     end_admission locks god:record, then the org_admins rows, then each project where the person has a current
 --                membership in id order, then the users row (DEC-421; revision v0.27.1, DEC-447). An act of end_admission
 --                takes the org_admins rows and the projects in the same order before its subject row.
+--                god_act_subject_lock() holds these locks of an act once, for approve_god_act and propose_god_act.
+--                An act of cancel_owner_recovery takes the owner lock (installation_settings) before god:record, as
+--                hand_over_org_admin and move_org_admin do.
+-- old acts       An act proposed before this migration that can never apply now becomes stale (see the end of the file).
 -- grant_god      grant_god has a person form and an identity form. Both take p_channel last, with a default. A call to the
 --                person form with four positional arguments also fits the identity form, and Postgres refuses it as not
 --                unique. So call the person form with five arguments or with named arguments. The application uses named
@@ -129,10 +133,11 @@ $$;
 grant execute on function is_valid_credential(text) to service_role;   -- read-only, declared outside god_operations() (god.ts)
 
 -- The sign-in by a paired credential. It reads the reason of paired_credential_refusal once. For no reason, it gives the person
--- and the source. It records the use when no maintenance window is open. For remote_mcp_off, it gives the person, the source and that reason. Else no row.
--- It has no maintenance guard: each request with a credential calls it, reads too, and reads keep working while a maintenance
--- window is open (DEC-126). While a window is open it writes nothing: it does not record the time of last use (review of
--- 23dbfb00c, M1). The maintenance sweep exempts it by name only because its body has an update.
+-- and the source. Then it records the use, but only when no maintenance window is open. For remote_mcp_off, it gives the
+-- person, the source and that reason. For each other reason, it gives no row.
+-- It has no maintenance guard. Each request with a credential calls it, and a read request too. Reads keep working while a
+-- maintenance window is open (DEC-126). While a window is open, it writes nothing: it does not record the time of last use
+-- (review of 23dbfb00c, M1). The maintenance sweep exempts it by name, because its body has an update.
 create function resolve_paired_credential(p_hash text) returns table(user_id uuid, source text, refusal text)
   language plpgsql security definer set search_path = public as $$
 declare
@@ -238,6 +243,36 @@ end $$;
 grant execute on function revoke_paired_credential(uuid, uuid, uuid) to service_role;   -- declared outside god_operations() (god.ts)
 
 -- ---------- the functions that take the channel (generated from the schema snapshot of 0162; channels.ts CHANNEL_FUNCTIONS) ----------
+-- The subject lock of a GOD act, in one function for approve_god_act and propose_god_act (review of 736ca8df8, L-c).
+-- An act of end_admission first locks the org_admins rows. Then it locks each project where the person has a current
+-- membership, in id order. Then it locks its subject, the users row, FOR UPDATE (DEC-421, DEC-447). Any other act locks its
+-- subject FOR UPDATE for a delete and FOR NO KEY UPDATE else. p_kind is null for the installation and a job route: no row.
+-- A membership that started after the project locks and before the users row lock has a project that is not locked. Then
+-- end_admission would lock it after the users row. So the act refuses with god:subject_stale and nothing changes (review of
+-- 071da7e15, M-1). After the users row lock no membership starts: the foreign key check of each insert into memberships takes
+-- FOR KEY SHARE on that row (review of 736ca8df8, M-a).
+create function god_act_subject_lock(p_fn text, p_change text, p_kind text, p_id uuid, p_at_approval boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_locked uuid[] := '{}';
+begin
+  if p_fn = 'end_admission' then
+    perform 1 from org_admins where effective_to is null for update;
+    select coalesce(array_agg(x.id), '{}') into v_locked from (select p.id from projects p
+      where p.id in (select ms.project_id from memberships ms where ms.user_id = p_id and ms.effective_to is null)
+      order by p.id for no key update) x;
+  end if;
+  if p_kind is not null then
+    execute format('select 1 from public.%I where id = $1 for ' || case when p_change = 'delete' or p_fn = 'end_admission' then 'update' else 'no key update' end,
+                   p_kind) using p_id;
+  end if;
+  if p_fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = p_id and ms.effective_to is null
+                                          and ms.project_id <> all(v_locked)) then
+    raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and %',
+      case when p_at_approval then 'the act stays proposed; try the approval again' else 'no act is written; try the proposal again' end using errcode = 'P0001';
+  end if;
+end $$;
+revoke execute on function god_act_subject_lock(text, text, text, uuid, boolean) from public, anon, authenticated, service_role;
+
 drop function public.gate1_approve(p_revision uuid, p_subject_sha256 text, p_actor uuid, p_request_id uuid, p_override uuid, p_rationale text);
 drop function public.gate2_accept(p_submission uuid, p_submission_sha256 text, p_actor uuid, p_request_id uuid, p_override uuid, p_generated_scope jsonb, p_rationale text);
 drop function public.approve_god_act(p_act uuid, p_statement_sha256 text, p_actor uuid, p_request_id uuid);
@@ -742,13 +777,19 @@ CREATE FUNCTION public.approve_god_act(p_act uuid, p_statement_sha256 text, p_ac
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; a god_acts; op record; v_locked uuid[]; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text;
+declare v_resp jsonb; a god_acts; op record; v_approver uuid; v_applied jsonb; v_sha text; v_input jsonb; v_state text;
 begin
   if p_channel is distinct from 'session' then
     raise exception 'ERR_FORBIDDEN: [channel:approval_needs_session] An approval is given only in the person''s signed-in browser session, never with a credential.' using errcode = 'P0001';
   end if;
   perform set_config('cyberos.god_act_fn', 'approve_god_act', true);   -- the act function of this transaction (N6, P3)
   v_resp := replay(p_request_id, 'approve_god_act', p_actor); if v_resp is not null then return god_act_fn_done(v_resp); end if;
+  -- An act of cancel_owner_recovery takes the owner lock before the GOD record's lock. hand_over_org_admin and move_org_admin
+  -- take the two locks in this order. Else the act holds god:record and waits for installation_settings, and a handover holds
+  -- installation_settings and waits for god:record (review of e10bed65c, M1).
+  if (select o.fn from god_acts g join god_operations() o on o.name = g.operation where g.id = p_act) = 'cancel_owner_recovery' then
+    lock table installation_settings in exclusive mode;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));      -- the GOD record's lock first (ADR-016 point 3)
   select * into a from god_acts where id = p_act for update;
   if not found then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;
@@ -776,35 +817,15 @@ begin
     end if;
   end if;
   -- during an open window an act not naming core:maintenance is refused, writing nothing and leaving it proposed (DEC-387)
-  -- An act that names core:maintenance still takes the ROW SHARE lock of maintenance_windows here, before its row locks, as
-  -- maintenance_guard does. Else end_admission takes it after the users row, and set_maintenance (EXCLUSIVE, then FOR KEY SHARE
-  -- on its actor's users row) waits in a cycle with the act (review of 8b9dc7e84, L-1).
+  -- An act that names core:maintenance still takes the ROW SHARE lock of maintenance_windows here, before its row locks.
+  -- maintenance_guard takes the same lock. Without it, end_admission takes this lock after the users row. set_maintenance takes
+  -- EXCLUSIVE on maintenance_windows, then FOR KEY SHARE on its actor's users row. Then the act and set_maintenance can wait
+  -- for each other (review of 8b9dc7e84, L-1).
   if not ('core:maintenance' = any(a.rule_codes)) then perform maintenance_guard(); else lock table maintenance_windows in row share mode; end if;
   select * into op from god_operations() o where o.name = a.operation;
-  -- An act of end_admission locks the org_admins rows first. Then it locks each project where the person has a current
-  -- membership, in id order. Then it locks its subject, the person's users row (DEC-421, DEC-447). Else the act holds the users
-  -- row while end_admission waits for a project that appoint_approver holds (review of 23dbfb00c, H1).
-  if op.fn = 'end_admission' then
-    perform 1 from org_admins where effective_to is null for update;
-    select coalesce(array_agg(x.id), '{}') into v_locked from (select p.id from projects p
-      where p.id in (select ms.project_id from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null)
-      order by p.id for no key update) x;
-  end if;
-  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete and for end_admission,
-  -- FOR NO KEY UPDATE for any other operation (review rounds 2, M-A, and 3, L1 and M3; review of 736ca8df8, M-a); the installation
-  -- and a job route are no row
-  if a.subject_kind not in ('installation', 'job_route') then
-    execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,
-                   a.subject_kind) using a.subject_id::uuid;
-  end if;
-  -- A membership that started before the users row lock and after the project locks has a project that is not locked. Then
-  -- end_admission would lock it after the users row. So the act refuses, and it stays proposed (review of 071da7e15, M-1).
-  -- The act locks the users row of end_admission FOR UPDATE, as end_admission does. Thus no membership starts while the act
-  -- holds the row: the foreign key check of each insert into memberships takes FOR KEY SHARE on it (review of 736ca8df8, M-a).
-  if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null
-                                           and ms.project_id <> all(v_locked)) then
-    raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and the act stays proposed; try the approval again' using errcode = 'P0001';
-  end if;
+  -- the subject's row, after the GOD record's lock and the act's (review round 1, M1), by the one function of the act path
+  perform god_act_subject_lock(op.fn, op.change, case when a.subject_kind not in ('installation', 'job_route') then a.subject_kind end,
+                               case when a.subject_kind not in ('installation', 'job_route') then a.subject_id::uuid end, true);
   -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
   v_input := god_operation_input(a.operation, a.args, a.subject_id);
   v_sha := god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input);
@@ -1796,7 +1817,7 @@ CREATE FUNCTION public.propose_god_act(p_operation text, p_rule_codes jsonb, p_s
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; op record; v_locked uuid[]; v_codes text[]; c text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
+declare v_resp jsonb; op record; v_codes text[]; c text; v_args jsonb := coalesce(p_args, '{}'::jsonb); k text;
         v_sha text; v_kind text; s service_identities; t god_direction_tokens; v_unattended boolean := false; v_statement text;
         v_id uuid; v_ref text; v_granter uuid; v_grant_seq bigint; v_applied jsonb; v_input jsonb; v_fixed jsonb;
         v_table boolean := coalesce(p_subject_kind, '') not in ('installation', 'job_route'); v_cause text; v_state text;
@@ -1877,11 +1898,12 @@ begin
   if p_subject_kind = 'users' and op.id_arg is null and p_subject_id is distinct from p_actor::text then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the operation % acts on its actor''s own record; name the holder as its subject', p_operation using errcode = 'P0001';
   end if;
-  -- the arguments: the operation's own parameters, never its actor, its request, its subject, its kind or a fixed argument
+  -- the arguments: the operation's own parameters, never its actor, its request, its subject, its kind or a fixed argument.
+  -- Never its channel either: god_run_operation gives the channel (review of e10bed65c, L3).
   if jsonb_typeof(v_args) <> 'object' then raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the arguments are an object' using errcode = 'P0001'; end if;
   select x.fixed into v_fixed from god_operation_extras() x where x.name = p_operation;
   for k in select jsonb_object_keys(v_args) loop
-    if k in ('p_actor', 'p_request_id', coalesce(op.id_arg, ''), coalesce(op.kind_arg, '')) or coalesce(v_fixed ? k, false) or op.fn is null
+    if k in ('p_actor', 'p_request_id', 'p_channel', coalesce(op.id_arg, ''), coalesce(op.kind_arg, '')) or coalesce(v_fixed ? k, false) or op.fn is null
        or not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                        where n.nspname = 'public' and p.proname = op.fn and k = any(p.proargnames)) then
       raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the argument % is not one of %', k, p_operation using errcode = 'P0001';
@@ -1924,6 +1946,8 @@ begin
   elsif p_direction_token_sha256 is not null or p_session_id is not null then
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a direction token goes with an act of an agent; a person approves their own act' using errcode = 'P0001';
   end if;
+  -- the owner lock before the GOD record's lock for an act of cancel_owner_recovery, as in approve_god_act (review of e10bed65c, M1)
+  if v_unattended and op.fn = 'cancel_owner_recovery' then lock table installation_settings in exclusive mode; end if;
   if v_unattended then perform pg_advisory_xact_lock(hashtextextended('god:record', 0)); end if;   -- the GOD record's lock first
   -- the holding as it is now, under the lock for an act applied here (review round 1, L1)
   v_ref := god_holding_ref(p_actor);
@@ -1939,25 +1963,8 @@ begin
   end if;
   if v_unattended then
     -- the subject's row next, then its digest read again: what the standing statement covers is the record as it is now (M1).
-    -- FOR NO KEY UPDATE for any operation but a delete, FOR UPDATE for a delete and for end_admission (review rounds 2, M-A, and
-    -- 3, L1 and M3; review of 736ca8df8, M-a)
-    -- An act of end_admission first locks the org_admins rows. Then it locks the person's projects in id order. Then it locks
-    -- its subject (DEC-421, DEC-447; review of 23dbfb00c, H1).
-    if op.fn = 'end_admission' then
-      perform 1 from org_admins where effective_to is null for update;
-      select coalesce(array_agg(x.id), '{}') into v_locked from (select p.id from projects p
-        where p.id in (select ms.project_id from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null)
-        order by p.id for no key update) x;
-    end if;
-    if v_table then
-      execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,
-                     p_subject_kind) using try_uuid(p_subject_id);
-    end if;
-    -- a membership that started between the two locks: refused, as in approve_god_act (review of 071da7e15, M-1)
-    if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null
-                                             and ms.project_id <> all(v_locked)) then
-      raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and no act is written; try the proposal again' using errcode = 'P0001';
-    end if;
+    -- The lock is the one function of the act path, as in approve_god_act (review of 736ca8df8, L-c).
+    perform god_act_subject_lock(op.fn, op.change, case when v_table then p_subject_kind end, try_uuid(p_subject_id), false);
     v_input := god_operation_input(p_operation, v_args, p_subject_id);
     v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);
     if v_sha is null then raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist.' using errcode = 'P0002'; end if;   -- deleted between the reads (L-d)
@@ -2390,3 +2397,23 @@ begin
   end if;
   return v_result;
 end $function$;
+
+-- An act proposed before this migration can name an operation that now refuses its channel: one of S's session-only acts,
+-- or an approval when the act does not name channel:approval_needs_session. propose_god_act now refuses such an act. An act
+-- of this kind that is still proposed can never apply, so it becomes stale here (review of e10bed65c, L1). The flag is the
+-- approval's: the guard of god_acts allows proposed to stale only for approve_god_act.
+do $$
+begin
+perform set_config('cyberos.god_act_fn', 'approve_god_act', true);
+update god_acts g set state = 'stale', decided_at = now()
+ where g.state = 'proposed'
+   and exists (select 1 from god_operations() o where o.name = g.operation
+                 and (o.fn = any(array['grant_god', 'revoke_god', 'correct_god_entry', 'set_answerable_person'])
+                      or (o.fn = any(array['gate1_approve', 'gate2_accept', 'approve_god_act', 'create_direction_token', 'revoke_direction_token',
+                                           'approve_pairing', 'register_service_identity', 'retire_service_identity', 'rotate_service_credential',
+                                           'create_pairing_code', 'hand_over_org_admin', 'admit_user', 'end_admission', 'appoint_approver',
+                                           'set_module_state', 'cancel_owner_recovery', 'create_project', 'designate_evidence_reviewer',
+                                           'set_full_separation'])
+                          and array_position(g.rule_codes, 'channel:approval_needs_session') is null)));
+perform set_config('cyberos.god_act_fn', '', true);
+end $$;

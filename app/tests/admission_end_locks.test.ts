@@ -6,7 +6,9 @@
 // If a membership starts between the act's project locks and its users row lock, the act refuses with god:subject_stale and
 // changes nothing (review of 071da7e15, M-1). The act locks the users row FOR UPDATE, so no membership starts after that.
 // An act that names core:maintenance takes the ROW SHARE lock of maintenance_windows before its row locks (review of 8b9dc7e84,
-// L-1). A third part checks that resolve_paired_credential takes the ROW SHARE lock of maintenance_windows before it reads (DEC-126).
+// L-1). A third part checks the ROW SHARE lock of resolve_paired_credential (DEC-126).
+// god_act_subject_lock holds the act's subject lock and the race check once (review of 736ca8df8, L-c). An act of
+// cancel_owner_recovery takes the owner lock before the GOD record's lock, as a handover does (review of e10bed65c, M1).
 //
 // Two parts. The first reads the order of the locks in the function bodies of the schema snapshot; it runs everywhere. The second
 // runs the calls at the same time on real Postgres (staging only: PGlite is one connection, so nothing interleaves there). A
@@ -44,20 +46,36 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     // no other lock of a projects row or a users row comes before the users row's
     expect(b.slice(0, at[3]).match(/\bfor (no key update|update|key share|share)\b/g)?.length).toBe(2);
   });
-  it.each(["approve_god_act", "propose_god_act"])("%s: an act of end_admission locks the org_admins rows and the projects before its subject row", (fn) => {
+  it("god_act_subject_lock, the one subject lock of the act path: the org_admins rows, the projects, the subject, then the race check", () => {
+    const b = body("god_act_subject_lock");
+    const at = places(b, [/if p_fn = 'end_admission' then\s+perform 1 from org_admins where effective_to is null for update;/,
+      /from projects p\s+where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = p_id and ms\.effective_to is null\)\s+order by p\.id for no key update/,
+      /execute format\('select 1 from public\.%I where id = \$1 for ' \|\| case when p_change = 'delete' or p_fn = 'end_admission' then 'update'/,
+      // a membership that started between the project locks and the users row lock: refused (review of 071da7e15, M-1)
+      /if p_fn = 'end_admission' and exists \(select 1 from memberships ms where ms\.user_id = p_id and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/]);
+    expect(increasing(at), JSON.stringify(at)).toBe(true);
+  });
+  it.each(["approve_god_act", "propose_god_act"])("%s: the GOD record's lock, then god_act_subject_lock, before the act applies or is written", (fn) => {
     const b = body(fn);
-    const at = places(b, [GOD_RECORD, /if op\.fn = 'end_admission' then\s+perform 1 from org_admins where effective_to is null for update;/,
-      /from projects p\s+where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = \S+ and ms\.effective_to is null\)\s+order by p\.id for no key update/,
-      /execute format\('select 1 from public\.%I where id = \$1 for ' \|\| case when op\.change = 'delete' or op\.fn = 'end_admission' then 'update'/,
-      // a membership that started between the project locks and the users row lock: refused before the operation runs (M-1)
-      /if op\.fn = 'end_admission' and exists \(select 1 from memberships ms where ms\.user_id = \S+ and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/,
+    const at = places(b, [GOD_RECORD, /\bgod_act_subject_lock\(op\.fn, op\.change, /,
       fn === "approve_god_act" ? /\bgod_apply_act\(/ : /\binsert into god_acts\b/]);
     expect(increasing(at), JSON.stringify(at)).toBe(true);
-    // before the end_admission block, no lock of a projects row or a users row (review of 071da7e15, L-2)
+    expect(b.match(/\bgod_act_subject_lock\(/g)).toHaveLength(1);
+    // before the subject lock, no lock of a projects row or a users row (review of 071da7e15, L-2)
     const before = b.slice(0, at[1]);
     expect(before.match(/from (projects|users)\b[^;]*\bfor (no key update|update|key share|share)\b/g) ?? []).toEqual([]);
-    // with core:maintenance the act still takes the ROW SHARE lock of maintenance_windows before the block (review of 8b9dc7e84, L-1)
+    // with core:maintenance the act still takes the ROW SHARE lock of maintenance_windows before it (review of 8b9dc7e84, L-1)
     expect(before).toMatch(/then perform maintenance_guard\(\); else lock table maintenance_windows in row share mode; end if;/);
+  });
+  it.each(["approve_god_act", "propose_god_act", "hand_over_org_admin", "move_org_admin"])(
+    "%s takes the owner lock before the GOD record's lock (review of e10bed65c, M1)", (fn) => {
+      const b = body(fn);
+      const at = places(b, [/lock table installation_settings in exclusive mode;/, GOD_RECORD]);
+      expect(increasing(at), fn).toBe(true);
+    });
+  it("an act of cancel_owner_recovery takes the owner lock before the GOD record's lock", () => {
+    expect(body("approve_god_act")).toMatch(/= 'cancel_owner_recovery' then\s+lock table installation_settings in exclusive mode;/);
+    expect(body("propose_god_act")).toMatch(/if v_unattended and op\.fn = 'cancel_owner_recovery' then lock table installation_settings in exclusive mode; end if;/);
   });
   it.each(["appoint_approver", "add_member", "designate_evidence_reviewer"])("%s locks the project, then the users row", (fn) => {
     const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);
@@ -212,6 +230,28 @@ describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts w
       await blockedOn(c, a, "the insert to wait for the act's users row lock");
       await a.query("commit");
       noDeadlock(await pc, "the insert after the act");
+    });
+  }, 120_000);
+});
+
+describe.skipIf(!REMOTE)("an act of cancel_owner_recovery and a handover at the same time (staging; review of e10bed65c, M1)", () => {
+  it("the approval waits for the owner lock before the GOD record's lock, so the handover's next lock does not wait for it", async () => {
+    const inst = (await db.query<{ id: string }>(`select god_installation_id()::text as id`)).rows[0].id;
+    const args = JSON.stringify({ p_decision_id: randomUUID() });
+    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('cancel_owner_recovery', 'installation', $1, god_operation_input('cancel_owner_recovery', $2::jsonb, $1)) as d`, [inst, args])).rows[0].d;
+    const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
+      `select propose_god_act('cancel_owner_recovery', $1::jsonb, 'installation', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), inst, sha, args, U.stephen, randomUUID()])).rows[0].r;
+    await withSessions(db, 2, async ([a, h]) => {
+      // session h does what hand_over_org_admin does first: the owner lock, then the GOD record's lock
+      await h.query("begin");
+      await h.query(`lock table installation_settings in exclusive mode`);
+      const pa = settle(a.query(call("approve_god_act", [0, 0, 0, 0]), [act.act_id, act.statement_sha256, U.stephen, randomUUID()]));
+      await blockedOn(a, h, "the approval to wait for the owner lock");
+      // the approval holds no GOD record's lock yet: h takes it at once
+      await h.query(`select pg_advisory_xact_lock(hashtextextended('god:record', 0))`);
+      await h.query("commit");
+      noDeadlock(await pa, "the approval after the handover");
     });
   }, 120_000);
 });

@@ -467,4 +467,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the redemption of an approved code with its PKCE verifier (ADR-017 point 2); the service role's; stores only the credential's digest" },
   { kind: "function", object: "public.revoke_paired_credential(uuid, uuid, uuid)", since: "0163",
     reason: "the person or the organization owner revokes a paired credential (REQ-CH-03); the service role's, called with the actor" },
+  { kind: "function", object: "public.god_act_subject_lock(text, text, text, uuid, boolean)", since: "0163",
+    reason: "the subject lock of a GOD act and its race check, once (review of 736ca8df8, L-c); called only by approve_god_act and propose_god_act" },
 ];

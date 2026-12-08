@@ -263,7 +263,9 @@ export const godCode = (c: GodCode) => `god:${c}` as const;
 export const GOD_ACT_PATH_FUNCTIONS = ["propose_god_act", "approve_god_act", "cancel_god_act", "god_act_view", "use_god_act", "use_god_read_act", "god_apply_act",
   "god_run_operation", "grant_god", "revoke_god", "god_subject_digest", "create_direction_token",
   // revision v0.26.8 (T-GOD02-09)
-  "revoke_direction_token", "correct_god_entry"] as const;
+  "revoke_direction_token", "correct_god_entry",
+  // revision v0.27.1 (T-CH01-01): the subject lock of approve_god_act and propose_god_act, once (review of 736ca8df8, L-c)
+  "god_act_subject_lock"] as const;
 
 /** The codes no GOD act ever sets aside (REQ-GOD-05; U-60 A, D-066): only the organization owner grants and revokes GOD, no act
  *  skips the statement of the risks, and the GOD record is append-only; and, with revision v0.26.7 (DEC-399), every god: code the

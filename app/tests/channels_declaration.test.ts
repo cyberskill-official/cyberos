@@ -200,10 +200,19 @@ describe("each route that calls an approval function is an approval route (REQ-C
     const heads = [...s.matchAll(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/gm)];
     return heads.map((h, i) => ({ method: h[1], text: s.slice(h.index, heads[i + 1]?.index ?? s.length) }));
   };
+  /** The text of a route file before its first method handler: a helper there is no handler's (review of e10bed65c, L2). */
+  const preamble = (file: string) => {
+    const s = readFileSync(file, "utf8");
+    return s.slice(0, s.search(/^export (?:const|async function) (GET|POST|PUT|PATCH|DELETE)\b/m));
+  };
   it("each method handler that names such a wrapper is marked with its method, and each mark names one (revision v0.27.1)", () => {
     const wrappers = new Set(srcCalls().filter((c) => (APPROVAL_FUNCTIONS as readonly string[]).includes(c.fn) && c.holder).map((c) => c.holder!));
     const callers = new Set<string>();
     for (const file of routeFiles) {
+      // a call of an approval outside every handler would reach no mark: so none is allowed there (review of e10bed65c, L2)
+      const pre = preamble(file).replace(/^import\b[^;]*;/gm, "").replace(/^\s*\/\/.*$/gm, "");
+      expect([...wrappers].filter((w) => new RegExp(`\\b${w}\\s*\\(`).test(pre)), file).toEqual([]);
+      expect((APPROVAL_FUNCTIONS as readonly string[]).filter((fn) => pre.includes(`"${fn}"`)), file).toEqual([]);
       for (const h of handlers(file)) {
         const usesWrapper = [...wrappers].some((w) => new RegExp(`\\b${w}\\s*\\(`).test(h.text));
         const callsDirect = (APPROVAL_FUNCTIONS as readonly string[]).some((fn) => h.text.includes(`"${fn}"`));

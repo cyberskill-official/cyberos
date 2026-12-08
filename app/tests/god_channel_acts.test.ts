@@ -3,9 +3,13 @@
 // god:session_only, `session` when the act names channel:approval_needs_session, else `agent`. The function raises its own
 // refusal. propose_god_act refuses with core:input_shape, at the proposal, an act whose operation would refuse its channel. No GOD
 // act runs hand_over_org_admin, so nothing sets its refusal aside (REQ-GOD-05, DEC-393).
+// A proposal that names p_channel among its arguments is refused. At the upgrade to 0163, a proposed act that can never apply
+// becomes stale (review of e10bed65c, L1 and L3).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { open, openLocalAt, seed, U, type Db } from "./db";
 import { APPROVAL_FUNCTIONS, SESSION_ONLY_GOD_FUNCTIONS } from "@/domain/channels";
 
 let db: Db;
@@ -87,4 +91,42 @@ describe("propose_god_act refuses at the proposal an act whose operation would r
     expect(await message(db.query(`select hand_over_org_admin($1, $2, $3, 'agent')`, [U.demo, U.stephen, randomUUID()])))
       .toMatch(/^ERR_FORBIDDEN: \[channel:approval_needs_session\]/);
   });
+});
+
+describe("the channel is never an argument of an act (review of e10bed65c, L3)", () => {
+  it("a proposal that names p_channel among the act's arguments is refused with core:input_shape, also for a function that takes it", async () => {
+    // appoint_approver takes p_channel, so only the refused key refuses it; the argument check comes before the subject digest
+    const fns = (await db.query<{ n: string[] }>(`select p.proargnames as n from god_operations() o join pg_proc p on p.proname = o.fn where o.name = 'appoint_approver'`)).rows;
+    expect(fns.every((r) => r.n.includes("p_channel"))).toBe(true);
+    const project = (await db.query<{ id: string }>(`select id from projects order by created_at limit 1`)).rows[0].id;
+    await expect(db.query(`select propose_god_act('appoint_approver', $1::jsonb, 'projects', $2, $3, $4::jsonb, null, null, $5, $6, 'session')`,
+      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), project, "0".repeat(64),
+       JSON.stringify({ p_user: U.demo, p_channel: "session" }), U.stephen, randomUUID()]))
+      .rejects.toThrow(/^ERR_UNPROCESSABLE: \[core:input_shape\] .*the argument p_channel is not one of appoint_approver/);
+  });
+});
+
+describe("an act proposed before migration 0163 that can never apply becomes stale (review of e10bed65c, L1)", () => {
+  it("at the upgrade, an end_admission act without channel:approval_needs_session becomes stale; another act stays proposed", async () => {
+    const old = await openLocalAt("0162");
+    try {
+      await seed(old);
+      const x = randomUUID();
+      await old.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `upgrade-${x.slice(0, 8)}@example.test`]);
+      const proposeOld = async (operation: string, codes: string[], id: string, args: Record<string, unknown>) => {
+        const a = JSON.stringify(args);
+        const sha = (await old.query<{ d: string }>(`select god_act_subject_sha256($1, 'users', $2, god_operation_input($1, $3::jsonb, $2)) as d`, [operation, id, a])).rows[0].d;
+        return (await old.query<{ r: { act_id: string } }>(`select propose_god_act($1, $2::jsonb, 'users', $3, $4, $5::jsonb, null, null, $6, $7) as r`,
+          [operation, JSON.stringify(codes), id, sha, a, U.stephen, randomUUID()])).rows[0].r.act_id;
+      };
+      const end = await proposeOld("end_admission", ["core:not_owner"], x, { p_reason: "upgrade" });
+      const other = await proposeOld("set_notice_setting", ["C-26"], U.stephen, { p_on: false });
+      await old.exec(readFileSync(join(__dirname, "../supabase/migrations/0163_paired_credentials.sql"), "utf8"));
+      const state = async (id: string) => (await old.query<{ state: string; decided: boolean }>(`select state, decided_at is not null as decided from god_acts where id = $1`, [id])).rows[0];
+      expect(await state(end)).toEqual({ state: "stale", decided: true });
+      expect(await state(other)).toEqual({ state: "proposed", decided: false });
+      // the flag of the act functions is clear after the migration
+      expect((await old.query<{ f: string }>(`select coalesce(current_setting('cyberos.god_act_fn', true), '') as f`)).rows[0].f).toBe("");
+    } finally { await old.close(); }
+  }, 120_000);
 });
