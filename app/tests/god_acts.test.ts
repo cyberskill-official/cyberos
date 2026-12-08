@@ -511,7 +511,7 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     // check answers not found, as for any non-member (DEC-160; review M-d).
     const r = await propose({ op: "gate2_accept", codes: ["C-12", "channel:approval_needs_session"], kind: "submissions", id: sub.id, actor: holder,
       args: { p_submission_sha256: sub.sha, p_generated_scope: { applies: false } } });
-    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/^ERR_NOT_FOUND/);
+    await expect(approve(r.act_id, r.statement_sha256, holder)).rejects.toThrow(/^ERR_NOT_FOUND: \[C-06-membership\]/);
     expect(await actRow(r.act_id)).toMatchObject({ state: "proposed", applying_txid: null, approved_by: null });
     expect(await f.count(`decisions where submission_id = $1`, [sub.id])).toBe(0);
     expect(await head()).toBe(before);

@@ -216,39 +216,109 @@ describe("the GOD act runner and the channel (REQ-CH-06; review M1)", () => {
 });
 
 describe("no device route and no job route reaches a function that takes the channel (review L4)", () => {
-  // The tracer starts at a route file. It follows each name the reached text uses: a top-level function, class or const of the
-  // same file, and a name the file imports. It reads `import { a, b as c }`, a default import, `import * as ns`, a dynamic
-  // `import("...")`, `export { a } from` and `export * from`. When it cannot find the text of a name, it takes the whole file.
-  // So it can reach too much, never too little, within src (review M-a). Code outside src (a package, app/installer) is not read.
-  type Chunk = { name: string; text: string };
-  type Binding = { local: string; file: string; imported: string };   // imported: a name, "default" or "*"
+  // The tracer starts at a route file and reads src as text (review M-a; review M1 of 23ef95cef).
+  //
+  // It follows each name that the reached text uses: a top-level function, class, const, type or destructuring of the same
+  // file, and a name the file imports. It reads named, default, namespace, bare and dynamic imports, and `export {..} from`,
+  // `export * from` and `export { a as b }`. When it reaches a whole file, it also follows that file's re-exports. When it
+  // reaches any part of a file, it also takes the file's top-level code. When it cannot find the text of a name, it takes the
+  // whole file. It removes comments, but never the contents of a string.
+  //
+  // A call is `.rpc(`, `rpc(`, `call(` or `loadView(`, with any type arguments. Its first or second argument names the
+  // function: a string, or a const that holds a string in the same file or in a file it imports.
+  //
+  // Thus it can reach too much. It reaches too little only in these cases, which src does not use: a function name made at
+  // run time, a call through another name (`const r = db.rpc; r("x")`), and code outside src and tests/fixtures (a package,
+  // app/installer). The canaries below plant one case of each hole that review found.
+  type Chunk = { names: string[]; text: string };   // names [] for top-level code that declares no name
+  type Binding = { local: string; file: string; imported: string };   // imported: a name, "default", "*" or "" (a bare import)
+  const FIXTURE = join(APP, "tests/fixtures/channel_tracer");
+  const tracedFiles = [...srcFiles, ...walk(FIXTURE).filter((f) => /\.(ts|tsx)$/.test(f))];
   const resolveSpec = (from: string, spec: string): string | null => {
     const base = spec.startsWith("@/") ? join(APP, "src", spec.slice(2)) : spec.startsWith(".") ? join(from, "..", spec) : null;
     if (!base) return null;
-    return [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find((f) => srcFiles.includes(f)) ?? null;
+    return [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find((f) => tracedFiles.includes(f)) ?? null;
   };
-  const fileCache = new Map<string, { text: string; chunks: Chunk[]; bindings: Binding[]; reexports: Binding[]; starFrom: string[]; dynamic: string[] }>();
+  /** The text without its comments. The contents of each string stay as they are. */
+  const stripComments = (t: string): string => {
+    let out = "", quote = "";
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (quote) {
+        out += c;
+        if (c === "\\") { out += t[++i] ?? ""; continue; }
+        if (c === quote || (c === "\n" && quote !== "`")) quote = "";
+        continue;
+      }
+      if (c === "/" && t[i + 1] === "/") { while (i < t.length && t[i] !== "\n") i++; out += "\n"; continue; }
+      if (c === "/" && t[i + 1] === "*") { const e = t.indexOf("*/", i + 2); i = e < 0 ? t.length : e + 1; out += " "; continue; }
+      if (c === '"' || c === "'" || c === "`") quote = c;
+      out += c;
+    }
+    return out;
+  };
+  /** The arguments of the call whose `(` is at `open`, split at the commas of depth 0, each trimmed. */
+  const callArgs = (t: string, open: number): string[] => {
+    const args: string[] = [];
+    let depth = 0, quote = "", cur = "";
+    for (let i = open + 1; i < t.length && i < open + 5000; i++) {
+      const c = t[i];
+      if (quote) { cur += c; if (c === "\\") cur += t[++i] ?? ""; else if (c === quote) quote = ""; continue; }
+      if (c === '"' || c === "'" || c === "`") quote = c;
+      else if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) { if (depth === 0) { args.push(cur.trim()); return args; } depth--; }
+      else if (c === "," && depth === 0) { args.push(cur.trim()); cur = ""; continue; }
+      cur += c;
+    }
+    return args;
+  };
+  /** The names a top-level `const`, `let` or `var` statement declares after its first: `a = 1, b = 2` gives b. */
+  const laterDeclarators = (t: string): string[] => {
+    const out: string[] = [];
+    let depth = 0, quote = "";
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (quote) { if (c === "\\") i++; else if (c === quote) quote = ""; continue; }
+      if (c === '"' || c === "'" || c === "`") quote = c;
+      else if ("([{".includes(c)) depth++;
+      else if (")]}".includes(c)) depth--;
+      else if (c === ";" && depth === 0) break;
+      else if (c === "," && depth === 0) {
+        const m = /^\s*([A-Za-z_$][\w$]*)\s*(?::[^=,;]*)?=(?![=>])/.exec(t.slice(i + 1));
+        if (m) out.push(m[1]);
+      }
+    }
+    return out;
+  };
+  type Parsed = { text: string; chunks: Chunk[]; bindings: Binding[]; reexports: Binding[]; starFrom: string[]; dynamic: string[];
+    consts: Map<string, string> };
+  const fileCache = new Map<string, Parsed>();
   const DECL = /^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:function\*?\s+|const\s+|let\s+|var\s+|class\s+|enum\s+|type\s+|interface\s+)([A-Za-z_$][\w$]*)/;
-  const parse = (file: string) => {
+  const DESTRUCTURE = /^(?:export\s+)?(?:const|let|var)\s*([{[][^=]*)=/;
+  const parse = (file: string): Parsed => {
     const hit = fileCache.get(file);
     if (hit) return hit;
-    const text = readFileSync(file, "utf8");
-    // top-level chunks: a chunk starts at a line that starts with a declaration or an export, and runs to the next such line
-    const lines = text.split("\n");
+    const text = stripComments(readFileSync(file, "utf8"));
+    // Top-level chunks. A chunk starts at line 1 and at each line that starts in column 0 with a declaration, an export, an
+    // import or other code; it runs to the next such line. A line that starts with a closing bracket stays in its chunk.
     const chunks: Chunk[] = [];
-    let cur: Chunk | null = null;
+    let cur: Chunk = { names: [], text: "" };
+    chunks.push(cur);
     let defaultName = "";
-    for (const line of lines) {
-      const m = DECL.exec(line);
-      const def = /^export\s+default\b/.test(line);
-      if (m || def || /^(?:export|import)\b/.test(line)) {
-        cur = { name: m ? m[1] : def ? "default" : "", text: "" };
+    for (const line of text.split("\n")) {
+      if (/^[^\s)\]}]/.test(line)) {
+        const m = DECL.exec(line);
+        const d = DESTRUCTURE.exec(line);
+        const def = /^export\s+default\b/.test(line);
+        const names = m ? [m[1]] : d ? [...d[1].matchAll(/([A-Za-z_$][\w$]*)\b(?!\s*:)/g)].map((x) => x[1]) : def ? ["default"] : [];
         if (def && m) defaultName = m[1];   // `export default function f`: f is also the default
+        cur = { names, text: "" };
         chunks.push(cur);
       }
-      if (cur) cur.text += line + "\n";
+      cur.text += line + "\n";
     }
-    if (defaultName) for (const c of chunks) if (c.name === defaultName) chunks.push({ name: "default", text: c.text });
+    for (const c of chunks) if (/^(?:export\s+)?(?:const|let|var)\b/.test(c.text)) c.names.push(...laterDeclarators(c.text));
+    if (defaultName) for (const c of chunks) if (c.names.includes(defaultName)) c.names.push("default");
     const names = (list: string) => list.split(",").map((n) => n.trim().replace(/^type\s+/, "")).filter(Boolean)
       .map((n) => { const [a, b] = n.split(/\s+as\s+/); return { imported: a.trim(), local: (b ?? a).trim() }; });
     const bindings: Binding[] = [];
@@ -262,6 +332,10 @@ describe("no device route and no job route reaches a function that takes the cha
       if (ns) bindings.push({ local: ns[1], file: target, imported: "*" });
       const def = /^([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause);
       if (def) bindings.push({ local: def[1], file: target, imported: "default" });
+    }
+    for (const m of text.matchAll(/^import\s+["']([^"']+)["'];?/gm)) {
+      const target = resolveSpec(file, m[1]);
+      if (target) bindings.push({ local: "", file: target, imported: "" });
     }
     const reexports: Binding[] = [];
     const starFrom: string[] = [];
@@ -280,18 +354,50 @@ describe("no device route and no job route reaches a function that takes the cha
       if (n.local !== n.imported) reexports.push({ local: n.local, file, imported: n.imported });
     }
     const dynamic = [...text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => resolveSpec(file, m[1])).filter((f): f is string => !!f);
-    const parsed = { text, chunks, bindings, reexports, starFrom, dynamic };
+    const consts = new Map([...text.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*["'`]([a-z_0-9]+)["'`]/g)].map((m) => [m[1], m[2]] as const));
+    const parsed = { text, chunks, bindings, reexports, starFrom, dynamic, consts };
     fileCache.set(file, parsed);
     return parsed;
   };
   const uses = (text: string, name: string) => new RegExp(`(?<![\\w$.])${name.replace(/\$/g, "\\$")}(?![\\w$])`).test(text);
-  const rpcIn = (text: string) =>
-    [...text.matchAll(/(?:\.rpc|\bcall|\brpc|\bloadView)\s*(?:<[^>()]*>)?\s*\(\s*(?:[A-Za-z_.]+\s*,\s*)?["'`]([a-z_0-9]+)["'`]/g)].map((m) => m[1]);
-  /** The texts that hold an exported `name` of `file`: its chunk, through re-exports, else the whole file. */
+  /** The string a const holds: in this file, else through the import of the name, else through a re-export. */
+  const constValue = (file: string, name: string, depth = 0): string | null => {
+    const f = parse(file);
+    if (f.consts.has(name)) return f.consts.get(name)!;
+    if (depth > 5) return null;
+    const via = f.bindings.find((b) => b.local === name && b.imported && b.imported !== "*")
+      ?? f.reexports.find((r) => r.local === name && r.file !== "" && r.imported !== "*");
+    if (via) return constValue(via.file, via.imported, depth + 1);
+    for (const star of f.starFrom) { const v = constValue(star, name, depth + 1); if (v) return v; }
+    return null;
+  };
+  /** The database functions the calls in a text of `file` name. */
+  const rpcIn = (file: string, text: string): string[] => {
+    const out: string[] = [];
+    for (const m of text.matchAll(/(?:\.rpc|\bcall|\brpc|\bloadView)\s*/g)) {
+      let i = m.index + m[0].length;
+      if (text[i] === "<") {   // type arguments, nested to any depth; the `>` of an arrow `=>` does not close them
+        let depth = 0;
+        for (; i < text.length; i++) {
+          if (text[i] === "<") depth++;
+          else if (text[i] === ">" && text[i - 1] !== "=" && --depth === 0) { i++; break; }
+        }
+        while (/\s/.test(text[i] ?? "")) i++;
+      }
+      if (text[i] !== "(") continue;
+      for (const a of callArgs(text, i).slice(0, 2)) {
+        const lit = /^["'`]([a-z_0-9]+)["'`]$/.exec(a);
+        const held = /^[A-Za-z_$][\w$]*$/.test(a) ? constValue(file, a) : null;
+        if (lit) out.push(lit[1]); else if (held) out.push(held);
+      }
+    }
+    return out;
+  };
+  /** The texts that hold an exported `name` of `file`: its chunks, through re-exports, else the whole file. */
   const exported = (file: string, name: string, depth = 0): { file: string; text: string }[] => {
     const f = parse(file);
     if (name === "*" || depth > 20) return [{ file, text: f.text }];
-    const own = f.chunks.filter((c) => c.name === name);
+    const own = f.chunks.filter((c) => c.names.includes(name));
     if (own.length) return own.map((c) => ({ file, text: c.text }));
     const re = f.reexports.find((r) => r.local === name);
     if (re) return re.file === "" ? [] : exported(re.file, re.imported, depth + 1);
@@ -301,29 +407,39 @@ describe("no device route and no job route reaches a function that takes the cha
     }
     return [{ file, text: f.text }];
   };
-  /** The database functions a route file calls, through every name its reached text uses, as far as src goes. */
+  /** The database functions a route file calls, through every name its reached text uses, as far as the traced files go. */
   const reachedFrom = (routeFile: string): Set<string> => {
     const fns = new Set<string>();
     const seen = new Set<string>();
-    const stack: { file: string; text: string }[] = [{ file: routeFile, text: parse(routeFile).text }];
+    const stack: { file: string; text: string }[] = [];
     const push = (file: string, text: string) => {
-      const key = `${file}#${text.length}#${text.slice(0, 120)}`;
+      const key = `${file}\u0000${text}`;   // the whole text: two chunks never share a key (review M1 (e))
       if (seen.has(key)) return;
       seen.add(key);
       stack.push({ file, text });
     };
+    push(routeFile, parse(routeFile).text);
     while (stack.length) {
       const { file, text } = stack.pop()!;
       const f = parse(file);
-      const body = text.replace(/^import\b[^;]*;/gm, "").replace(/\/\/.*$/gm, "");
-      for (const fn of rpcIn(body)) fns.add(fn);
-      for (const c of f.chunks) if (c.name && c.text !== text && uses(body, c.name)) push(file, c.text);
+      const body = text.replace(/^import\b[^;]*;/gm, "");
+      for (const fn of rpcIn(file, body)) fns.add(fn);
+      // the file's top-level code runs when the file loads
+      for (const c of f.chunks) if (c.names.length === 0) push(file, c.text);
+      for (const c of f.chunks) if (c.names.some((n) => uses(body, n))) push(file, c.text);
+      // a whole file: also each file it re-exports (review M1 (b))
+      if (text === f.text) {
+        for (const r of f.reexports) if (r.file !== "" && r.file !== file) for (const t of exported(r.file, r.imported)) push(t.file, t.text);
+        for (const star of f.starFrom) push(star, parse(star).text);
+      }
       for (const b of f.bindings) {
+        if (b.imported === "") { for (const c of parse(b.file).chunks) if (c.names.length === 0) push(b.file, c.text); continue; }
         if (!uses(body, b.local)) continue;
         if (b.imported === "*") {
           const members = [...body.matchAll(new RegExp(`(?<![\\w$.])${b.local}\\.([A-Za-z_$][\\w$]*)`, "g"))].map((m) => m[1]);
-          if (members.length) for (const n of members) for (const t of exported(b.file, n)) push(t.file, t.text);
-          else push(b.file, parse(b.file).text);
+          const whole = new RegExp(`(?<![\\w$.])${b.local}(?![\\w$]|\\.[A-Za-z_$])`).test(body);   // the namespace itself is used
+          if (whole || !members.length) push(b.file, parse(b.file).text);
+          for (const n of members) for (const t of exported(b.file, n)) push(t.file, t.text);
         } else for (const t of exported(b.file, b.imported)) push(t.file, t.text);
       }
       for (const d of f.dynamic) if (body.includes("import(")) push(d, parse(d).text);
@@ -343,6 +459,18 @@ describe("no device route and no job route reaches a function that takes the cha
     const reach = closure(join(APP, "src/app/api/v1/connector/claim/route.ts"));
     expect(reach.has("resolve_paired_credential"), "resolve_paired_credential").toBe(true);
     expect(reach.has("module_state"), "module_state").toBe(true);
+  });
+  it.each([
+    ["(a) a nested type argument, and a first argument that is not a plain name", ["planted_nested_generic", "planted_first_argument"]],
+    ["(b) a barrel's `export * from` and `export { a as b } from`", ["planted_barrel_star", "planted_barrel_named"]],
+    ["(c) top-level code, a top-level destructuring and a second declarator",
+      ["planted_top_level", "planted_destructuring", "planted_second_declarator"]],
+    ["(d) two slashes inside a string", ["planted_after_string_slashes"]],
+    ["(e) two statements with the same length and the same first 120 characters", ["planted_same_prefix_a", "planted_same_prefix_b"]],
+    ["(f) a function name held in a const of the same file or of an imported file", ["planted_local_const", "planted_imported_const"]],
+  ])("canary %s: the tracer finds the planted calls (review M1 of 23ef95cef)", (_hole, planted) => {
+    const reached = reachedFrom(join(FIXTURE, "route.ts"));
+    for (const fn of planted) expect(reached.has(fn), fn).toBe(true);
   });
   it("the device and job routes call no channel function, in src or through the database's named calls", () => {
     const lib = readFileSync(join(APP, "src/app/api/_lib.ts"), "utf8");
