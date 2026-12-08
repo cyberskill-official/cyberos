@@ -42,7 +42,7 @@ REFUSALS = {
     "changed-since-setup": "a file setup wrote has changed since; pass --force to remove it all the same",
     "tree-differs": "the tree after the undo would not match the tree before setup; nothing is removed",
     "tree-differs-after-removal": "the setup's files are removed, but the tree does not match the tree before setup; the record stays",
-    "bad-record": "the setup record is not in the form that setup writes, or names a path outside the repository, or a directory where setup wrote a file",
+    "bad-record": "the setup record is not in the form that setup writes, or names a path outside the repository, a path in .git or .sdd, or a directory where setup wrote a file",
     "kit-dir-unsafe": ".sdd is a symbolic link or not a directory",
 }
 
@@ -207,7 +207,9 @@ def record_refusal(root):
 
 
 def digests_of(root, paths):
-    return {p: file_entry(root, p)[1] for p in paths if p != RECORD}
+    """{path: SHA-256} of the written paths. A path that is not there gets no digest, so the undo counts a later
+    file there as changed."""
+    return {p: e[1] for p in paths if p != RECORD for e in [file_entry(root, p)] if e[0] != "missing"}
 
 
 class Undone(Exception):
@@ -238,17 +240,21 @@ def undo(root, force=False, out=print):
         raise Undone("bad-record", "digests is an object and tree is a string; nothing is removed")
     paths = [p for p in paths if p != RECORD]
     for p in paths + dirs + (files or []):   # a record names only paths inside the repository, through no link
-        if not isinstance(p, str) or not p or "\0" in p or Path(p).is_absolute() or ".." in Path(p).parts:
+        if not isinstance(p, str) or not p or "\0" in p or not Path(p).parts or Path(p).is_absolute() or ".." in Path(p).parts:
             raise Undone("bad-record", f"{p!r}; nothing is removed")
-        # never a path in .git or .sdd: casefolded, because a file system can ignore case (.GIT/HEAD is .git/HEAD)
-        # the one exception: ".sdd" itself in dirs, the directory the setup made for its record
-        if Path(p).parts[0].casefold() in OUTSIDE_TREE and not (p == ".sdd" and p in dirs and p not in paths + (files or [])): raise Undone("bad-record", f"{p} is outside the tree; nothing is removed")
+        # never a path in a .git (at any depth: a nested repository's too) or in .sdd: casefolded, because a file
+        # system can ignore case (.GIT/HEAD is .git/HEAD). The one exception: ".sdd" itself in dirs, the directory the
+        # setup made for its record.
+        parts = [x.casefold() for x in Path(p).parts]
+        sdd_dir = p == ".sdd" and p in dirs and p not in paths + (files or [])
+        if ".git" in parts or (parts[0] == ".sdd" and not sdd_dir): raise Undone("bad-record", f"{p} is in .git or .sdd; nothing is removed")
         bad = path_refusals(root, p)
         if bad: raise Undone(bad[0][0], f"{p}; nothing is removed")
     for p in paths:
         if (root / p).is_dir() and not (root / p).is_symlink(): raise Undone("bad-record", f"{p} is a directory; nothing is removed")
     # a path with no digest (a setup that stopped before it wrote them) counts as changed: the person may have made it
-    changed = [p for p in paths if os.path.lexists(root / p) and digests.get(p) != file_entry(root, p)[1]]
+    # an empty digest matches no file: a FIFO or a device at the path ("missing", "") counts as changed too
+    changed = [p for p in paths if os.path.lexists(root / p) and (not digests.get(p) or digests.get(p) != file_entry(root, p)[1])]
     if changed and not force: raise Undone("changed-since-setup", ", ".join(changed))
     if rec.get("tree") is not None:   # the result is checked before anything is removed (review M4)
         # The recorded paths of the tree before setup, and every path git shows now. A .gitignore that the setup

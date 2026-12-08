@@ -254,6 +254,7 @@ class Contract(unittest.TestCase):
         root = self.repo("form")
         for n in "abc": (root / n).write_text(n, encoding="utf-8")
         (root / ".sdd").mkdir(); os.symlink("/etc", root / "lnk")
+        (root / "vendor/lib/.git").mkdir(parents=True); (root / "vendor/lib/.git/HEAD").write_text("ref\n", encoding="utf-8")
         cases = {"[]": "bad-record", '{"paths": "abc", "dirs": [], "tree": null}': "bad-record",
                  '{"paths": [], "dirs": "x", "tree": null}': "bad-record", '{"paths": [], "dirs": [], "files": "abc", "tree": null}': "bad-record",
                  '{"paths": [], "dirs": [], "files": ["../x"], "tree": null}': "bad-record",
@@ -269,7 +270,12 @@ class Contract(unittest.TestCase):
                  '{"paths": ["a/x"], "dirs": [], "tree": null}': "path-blocked",
                  '{"paths": [], "dirs": [], "digests": [], "tree": null}': "bad-record",
                  '{"paths": [], "dirs": [], "tree": 3}': "bad-record",
-                 '{"paths": ["a\\u0000b"], "dirs": [], "tree": null}': "bad-record"}
+                 '{"paths": ["a\\u0000b"], "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": ["."], "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": ["./"], "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": [], "dirs": ["./."], "tree": null}': "bad-record",
+                 '{"paths": ["vendor/lib/.git/HEAD"], "dirs": [], "tree": null}': "bad-record",
+                 '{"paths": ["vendor/lib/.Git/HEAD"], "dirs": [], "tree": null}': "bad-record"}
         for text, code in cases.items():
             with self.subTest(record=text):
                 (root / ic.RECORD).write_text(text + "\n", encoding="utf-8")
@@ -277,6 +283,7 @@ class Contract(unittest.TestCase):
                 self.assertEqual(e.exception.code, code)
                 self.assertEqual([(root / n).exists() for n in "abc"], [True] * 3)
         self.assertTrue((root / ".git/HEAD").is_file() and (root / ".git/refs/tags").is_dir())
+        self.assertTrue((root / "vendor/lib/.git/HEAD").is_file(), "a nested repository's .git stays")
 
     def test_a_record_without_digests_needs_force(self):
         # a setup that stopped before it wrote the digests: a listed file can be the person's own (review round 5 N4)
@@ -289,6 +296,17 @@ class Contract(unittest.TestCase):
         self.assertEqual(e.exception.code, "changed-since-setup"); self.assertEqual(snapshot(root), snap)
         ic.undo(root, force=True, out=lambda *_: None)
         self.assertEqual(sorted(snapshot(root)), ["README.md"])
+
+    def test_a_path_the_setup_did_not_write_has_no_digest(self):
+        root = self.repo("nowrite")
+        self.assertEqual(ic.digests_of(root, ["absent.txt"]), {})
+        # a FIFO the person puts there later counts as changed, also under a record with an empty digest
+        (root / ".sdd").mkdir(); os.mkfifo(root / "absent.txt")
+        for digests in ("{}", '{"absent.txt": ""}'):
+            with self.subTest(digests=digests):
+                (root / ic.RECORD).write_text('{"paths": ["absent.txt"], "dirs": [], "digests": ' + digests + ', "tree": null}\n', encoding="utf-8")
+                with self.assertRaises(ic.Undone) as e: ic.undo(root, out=lambda *_: None)
+                self.assertEqual(e.exception.code, "changed-since-setup"); self.assertTrue(os.path.lexists(root / "absent.txt"))
 
     def test_a_sdd_file_is_path_blocked(self):
         root = self.repo("sddfile", {"README.md": "# x\n"})

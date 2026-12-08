@@ -471,7 +471,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
             else: p.write_text(text, encoding="utf-8")
     except BaseException as e:
         try: install_contract.write_record(target, report, dirs, install_contract.digests_of(target, written), now=now)
-        except Exception: pass   # the record of the first write stays; the undo then asks for --force
+        except BaseException: pass   # the record of the first write stays; the undo then asks for --force
         raise SystemExit(f"{mode} stopped before it finished ({type(e).__name__}: {e}); written so far, the last possibly cut short:\n  "
                          + "\n  ".join(written or ["nothing"]) + f"\nto recover: {undo_command(target)}, then run {mode} again") from e
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
