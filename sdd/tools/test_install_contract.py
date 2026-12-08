@@ -266,7 +266,6 @@ class Contract(unittest.TestCase):
                  '{"paths": [".git"], "dirs": [], "tree": null}': "bad-record",
                  '{"paths": [], "dirs": [".git/refs/tags"], "tree": null}': "bad-record",
                  '{"paths": [".sdd/kit/x"], "dirs": [], "tree": null}': "bad-record",
-                 '{"paths": [], "dirs": [], "files": [".git/config"], "tree": null}': "bad-record",
                  '{"paths": ["a/x"], "dirs": [], "tree": null}': "path-blocked",
                  '{"paths": [], "dirs": [], "digests": [], "tree": null}': "bad-record",
                  '{"paths": [], "dirs": [], "tree": 3}': "bad-record",
@@ -296,6 +295,19 @@ class Contract(unittest.TestCase):
         self.assertEqual(e.exception.code, "changed-since-setup"); self.assertEqual(snapshot(root), snap)
         ic.undo(root, force=True, out=lambda *_: None)
         self.assertEqual(sorted(snapshot(root)), ["README.md"])
+
+    def test_undo_in_a_plain_directory_that_holds_a_nested_repository(self):
+        # outside git, the tree before setup holds vendor/lib/.git/...: the undo reads it and must not refuse it
+        root = (self.tmp / "plain").resolve(); root.mkdir()
+        (root / "README.md").write_text("# x\n", encoding="utf-8")
+        nested = root / "vendor/lib"; nested.mkdir(parents=True); git(nested, "init", "-q", "-b", "main")
+        (nested / "lib.py").write_text("x = 1\n", encoding="utf-8")
+        before, tree = snapshot(root), ic.tree_hash(root)
+        self.assertTrue(any("/.git/" in p for p in ic.tree_files(root)), "the walk records the nested .git")
+        self.setup_run("adopt", root, ADOPT)
+        r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "undo", str(root)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(snapshot(root), before); self.assertEqual(ic.tree_hash(root), tree)
 
     def test_a_path_the_setup_did_not_write_has_no_digest(self):
         root = self.repo("nowrite")

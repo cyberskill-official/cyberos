@@ -247,7 +247,10 @@ def undo(root, force=False, out=print):
         # setup made for its record.
         parts = [x.casefold() for x in Path(p).parts]
         sdd_dir = p == ".sdd" and p in dirs and p not in paths + (files or [])
-        if ".git" in parts or (parts[0] == ".sdd" and not sdd_dir): raise Undone("bad-record", f"{p} is in .git or .sdd; nothing is removed")
+        # only for the lists the undo removes: "files" (the tree before setup, only read) can hold a nested .git when
+        # the directory is not the top of a git work tree
+        removed = p in paths or p in dirs
+        if removed and (".git" in parts or (parts[0] == ".sdd" and not sdd_dir)): raise Undone("bad-record", f"{p} is in .git or .sdd; nothing is removed")
         bad = path_refusals(root, p)
         if bad: raise Undone(bad[0][0], f"{p}; nothing is removed")
     for p in paths:
