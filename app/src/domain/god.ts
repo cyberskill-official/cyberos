@@ -5,6 +5,7 @@ import { DomainError, fromPostgres } from "./errors";
 import { MODULE_CODES, MODULE_REFUSAL_SENTENCES } from "./modules";
 import { TEAM_CODES, type TeamCode } from "./team";
 import { CHANNEL_CODES, CHANNEL_RULE_CODES } from "./channels";
+import { AGENT_CODES, type AgentCode } from "./agents";
 
 /** Closed list of overridable PROCESS rules (C-32). Mirrors override_rules() in the database, which is the authority. */
 export const OVERRIDE_RULES = ["C-10", "C-11", "C-12", "C-26", "C-06-membership"] as const;
@@ -577,6 +578,8 @@ export function godRuleCodes(): Readonly<Record<string, RuleText>> {
     ...(Object.keys(GOD_SDD_CODES) as GodSddCode[]).map((c) => [`sdd:${c}`, { sentence: GOD_SDD_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
     // the channel rule codes (ADR-017 point 4; T-CH01-01): only a used GOD act sets one aside
     ...CHANNEL_RULE_CODES.map((c) => [`channel:${c}`, { sentence: CHANNEL_CODES[c].sentence, undo: GOD_UNDO_RECORDED }] as const),
+    // the agent codes (ADR-019 point 6; T-AGT01-02): ordinary rule codes, written in god_rule_texts() by 0165
+    ...(Object.keys(AGENT_CODES) as AgentCode[]).map((c) => [`agent:${c}`, { sentence: AGENT_CODES[c], undo: GOD_UNDO_RECORDED }] as const),
   ]));
   return ruleCodes;
 }
@@ -1033,6 +1036,8 @@ export const GOD_RECORD_KIND_NAMES = {
   service_credentials: "agent credentials",
   paired_credentials: "paired credentials",
   pairing_authorizations: "approved pairings",
+  approval_requests: "approval requests",
+  request_grants: "grants and declines of approval requests",
   service_identities: "agent identities",
   service_identity_answerable_changes: "changes of an agent's answerable person",
   shell_handovers: "sign-in handovers",
@@ -1063,7 +1068,8 @@ export const GOD_KINDS_NEVER_NAMED = ["god_record", "god_acts", "god_direction_t
  *  database's god_owner_record_kinds() (tests/god_acts.test.ts). The users row of S, of a current holder or of an identity is
  *  refused with the cause `owner-row` (GOD_NOT_OWNER_CAUSES). */
 export const GOD_OWNER_RECORD_KINDS = ["god_holders", "org_admins", "service_credentials",
-  "paired_credentials", "pairing_authorizations"] as const;   // T-CH01-01: a paired credential changes only by pairing and revocation
+  "paired_credentials", "pairing_authorizations",   // T-CH01-01: a paired credential changes only by pairing and revocation
+  "approval_requests", "request_grants"] as const;   // T-AGT01-02: a request changes only by its raiser, its granter and its act
 /** The record kinds `god_change` and `god_delete` also never touch (revision v0.26.3, DEC-370): the agents, the installation
  *  settings and the sign-in handovers. Equal to the database's god_change_refused_kinds(). */
 export const GOD_CHANGE_REFUSED_KINDS = ["service_identities", "installation_settings", "shell_handovers",
@@ -1155,7 +1161,8 @@ export const GOD_JOB_ROUTE_NAME = "a scheduled job";
  *  functions that take no actor (pair_device, and cloud_claim, cloud_fail, cloud_result and record_object_mirror, which take none
  *  either; the key module's two are declared beside it, as KEY_FUNCTIONS_WITHOUT_ACTOR in keys.ts, so that no module but the key
  *  module and the sender names its secret function, REQ-KEY-08), the connector functions (the device-token and the p_actor
- *  overloads alike), the credential lookups and the pairing functions (T-CH01-01), and the functions only the job routes call. tests/god_declaration.test.ts fails on a called
+ *  overloads alike), the credential lookups and the pairing functions (T-CH01-01), the functions only the job routes call, and the
+ *  approval inbox's functions (T-AGT01-02). tests/god_declaration.test.ts fails on a called
  *  function neither in GOD_OPERATIONS nor here (with keys.ts KEY_FUNCTIONS_WITHOUT_ACTOR), or in both. */
 export const GOD_OUTSIDE_OPERATIONS = {
   act: ["propose_god_act", "approve_god_act", "cancel_god_act", "use_god_act", "use_god_read_act", "create_direction_token", "revoke_direction_token"],
@@ -1178,6 +1185,9 @@ export const GOD_OUTSIDE_OPERATIONS = {
   connector: ["connector_claim", "connector_renew", "connector_result", "connector_fail"],
   credential: ["resolve_service_credential", "resolve_paired_credential", "approve_pairing", "redeem_pairing_code", "revoke_paired_credential"],
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
+  // the approval inbox (ADR-019 points 2 and 3; T-AGT01-02): a request, its withdrawal, its grant and its decline. No GOD act runs
+  // them: a request names its own subject, and only the person who_grants names grants or declines it
+  inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

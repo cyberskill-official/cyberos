@@ -1,0 +1,387 @@
+// T-AGT01-02 deciding evidence, the requests and their grants (plan §6 rows INB-01 and 91, the inbox's part; spec SPEC v0.23 §31
+// REQ-INB-01 to REQ-INB-04, SPEC v0.28 REQ-INB-02 and REQ-INB-04, AC-INB-01, AC-91; ADR-019 points 2, 3 and 6; DEC-456
+// Q1 to Q3, written into ADR-019 points 2 and 3 and T-AGT01-02 by revision v0.27.3). For every kind: who_grants names the one person; that person, in a session,
+// grants a kind with no act of its own and declines any kind. A person who is not a party is told the request does not exist. A
+// party who is not that person is refused `agent:not_request_granter`, an agent account always. A bearer is refused
+// `channel:approval_needs_session` on the grant and decline routes, and the functions refuse the channel agent. A gate, acceptance
+// or GOD act request turns granted only when that act's own record is written for the same subject. A request whose subject
+// changed is stale and is not granted. A new dangerous_merge request for the same pull request makes the earlier ones stale
+// (DEC-456 Q2). The database's lists equal agents.ts's.
+// Security-sensitive (access rules): reviewed at high effort.
+import { describe, it, expect, beforeAll } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { vi } from "vitest";
+import { boot, as, ctx, res, state, serverMock } from "./_harness";
+import { U } from "../db";
+import { teamFixtures, rid } from "../team-fixtures";
+import { credentialDigest, newCredential } from "@/domain/identities";
+import { ACT_REQUEST_KINDS, GRANT_DECISIONS, GRANT_RECORD_KINDS, REQUEST_KINDS, REQUEST_STATES, type RequestKind } from "@/domain/agents";
+vi.mock("@/db/server", () => serverMock());
+import { GET as list, POST as raise } from "@/app/api/v1/requests/route";
+import { GET as one } from "@/app/api/v1/requests/[requestId]/route";
+import { POST as grant } from "@/app/api/v1/requests/[requestId]/grant/route";
+import { POST as decline } from "@/app/api/v1/requests/[requestId]/decline/route";
+import { POST as withdraw } from "@/app/api/v1/requests/[requestId]/withdrawal/route";
+
+const later = (days = 30) => new Date(Date.now() + days * 864e5).toISOString();
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await state.db!.query<T>(sql, p)).rows;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb answer of a transition function
+const rpc = async (fn: string, args: unknown[]): Promise<any> => (await q<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args))[0].r;
+const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`http://test.local${url}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const get = (url: string, headers: Record<string, string> = {}) => new Request(`http://test.local${url}`, { headers });
+const bearer = (credential: string) => ({ authorization: `Bearer ${credential}` });
+async function asAgent<T>(call: () => Promise<T>): Promise<T> {
+  as(null);
+  try { return await call(); } finally { as(U.stephen); }
+}
+const f = teamFixtures(() => state.db!);
+const words = { reason: "The agent needs this to go on.", ifGranted: "The agent goes on.", ifDeclined: "The agent stops and reports." };
+
+let agent: { id: string; credential: string };
+let approverB: string;      // the designated approver of project B, not S
+let memberB: string;        // a member of project B
+let projectB: string; let pkgB: string;
+let holder: string;         // a person holding GOD, not S
+
+/** Raise as `who` (a person's session, or the agent account by its credential): the route's answer. */
+async function raiseAs(who: string | "agent", kind: string, subject: unknown, projectId: string | null = null) {
+  const r = post("/api/v1/requests", { kind, projectId, subject, ...words, requestId: randomUUID() }, who === "agent" ? bearer(agent.credential) : {});
+  if (who === "agent") return asAgent(() => res(raise(r)));
+  as(who); try { return await res(raise(r)); } finally { as(U.stephen); }
+}
+async function decide(route: typeof grant, id: string, who: string | "agent") {
+  const verb = route === grant ? "grant" : "decline";
+  const r = post(`/api/v1/requests/${id}/${verb}`, { requestId: randomUUID() }, who === "agent" ? bearer(agent.credential) : {});
+  if (who === "agent") return asAgent(() => res(route(r, ctx({ requestId: id }))));
+  as(who); try { return await res(route(r, ctx({ requestId: id }))); } finally { as(U.stephen); }
+}
+const stateOf = async (id: string) => (await q<{ s: string }>(`select request_state(r) as s from approval_requests r where id = $1`, [id]))[0].s;
+const grants = async (id: string) => q<{ decision: string; person: string }>(`select decision, person from request_grants where request_id = $1 order by at`, [id]);
+/** A package of its own, so that each test's revisions are approved apart from the others'. */
+const newPackage = async () => (await rpc("create_package", [projectB, `Package ${randomUUID()}`, approverB, rid()])).package_id as string;
+const merge = (pr: number, head = sha(`head-${pr}-${randomUUID()}`).slice(0, 40)) => ({ repository: "cyberskill-official/cyberos", pull_request: pr, head_sha: head });
+
+beforeAll(async () => {
+  await boot();
+  const credential = newCredential();
+  const r = await rpc("register_service_identity", ["Inbox agent", U.stephen, false, "agent", later(), credentialDigest(credential), U.stephen, randomUUID(), "session"]);
+  agent = { id: r.identity_id, credential };
+  await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, agent.id, U.stephen]);
+  approverB = await f.person("Approver B"); memberB = await f.person("Member B"); holder = await f.person("Holder");
+  ({ project: projectB, pkg: pkgB } = await f.project(approverB, [memberB, agent.id]));
+  await rpc("grant_god", [holder, U.stephen, rid()]);
+}, 120_000);
+
+describe("the database's lists are agents.ts's (DEC-248 clause 1; plan §6 row 91)", () => {
+  const checkValues = async (name: string) => {
+    const def = (await q<{ d: string }>(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = $1`, [name]))[0].d;
+    return [...def.matchAll(/'([a-z_0-9]+)'::text/g)].map((m) => m[1]);
+  };
+  it("the kinds, the states and the decisions", async () => {
+    expect(await checkValues("approval_requests_kind_check")).toEqual([...REQUEST_KINDS]);
+    expect(await checkValues("approval_requests_state_check")).toEqual([...REQUEST_STATES]);
+    expect(await checkValues("request_grants_decision_check")).toEqual([...GRANT_DECISIONS]);
+  });
+  it("no client role holds a privilege on the tables or on the functions", async () => {
+    for (const t of ["approval_requests", "request_grants"]) for (const role of ["anon", "authenticated"]) {
+      const [r] = await q<{ s: boolean; i: boolean }>(`select has_table_privilege($1, $2, 'select') as s, has_table_privilege($1, $2, 'insert') as i`, [role, t]);
+      expect([t, role, r.s, r.i]).toEqual([t, role, false, false]);
+    }
+    for (const fn of ["who_grants(uuid)", "raise_request(text, uuid, jsonb, text, text, text, uuid, uuid)", "grant_request(uuid, uuid, uuid, text)",
+      "decline_request(uuid, uuid, uuid, text)", "withdraw_request(uuid, uuid, uuid)", "requests_view(uuid)", "request_view(uuid, uuid)"])
+      for (const role of ["anon", "authenticated"]) expect([fn, role, (await q<{ x: boolean }>(`select has_function_privilege($1, $2, 'execute') as x`, [role, fn]))[0].x]).toEqual([fn, role, false]);
+    for (const fn of ["who_grants(uuid)", "request_decide(uuid, text, uuid, uuid, text)", "request_subject_sha256(text, jsonb)",
+      "request_state(approval_requests)", "request_project_approver(uuid)", "request_json(approval_requests)"])
+      expect([fn, (await q<{ x: boolean }>(`select has_function_privilege('service_role', $1, 'execute') as x`, [fn]))[0].x]).toEqual([fn, false]);
+  });
+});
+
+describe("who_grants names one person by kind (REQ-INB-04; DEC-456 Q1 and Q3)", () => {
+  const granter = async (id: string) => (await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g;
+  it("the kinds with no act of their own: S for spending, db_push, tag_release and dangerous_merge; the approver for the others", async () => {
+    const cases: [RequestKind, unknown, string | null, string][] = [
+      ["spending", { amount_usd: 12.5, what: "a model run" }, projectB, U.stephen],
+      ["db_push", { migration: "0165" }, projectB, U.stephen],
+      ["tag_release", { tag: "v1.0.0" }, projectB, U.stephen],
+      ["dangerous_merge", merge(1), projectB, U.stephen],
+      ["approved_text_change", { path: "sdd/specs/spec.md", sha256: sha("spec") }, projectB, approverB],
+      ["approved_text_change", { path: "sdd/constitution.md", sha256: sha("const"), constitution: true }, projectB, U.stephen],   // Q3
+      ["approved_text_change", { path: "sdd/specs/spec.md", sha256: sha("spec"), constitution: false }, projectB, approverB],
+      ["approved_text_change", { path: "docs/x.md", sha256: sha("x") }, null, U.stephen],   // no project named: S
+      ["open_choice", { question: "Which one?" }, projectB, approverB],
+      ["open_choice", { question: "Which one?" }, null, U.stephen],
+      ["refused_action", { action: "push to main" }, projectB, approverB],
+    ];
+    for (const [kind, subject, project, who] of cases) {
+      const r = await raiseAs("agent", kind, subject, project);
+      expect([kind, r.status]).toEqual([kind, 200]);
+      expect([kind, await granter(r.body.request.id)]).toEqual([kind, who]);
+      expect(r.body.request).toMatchObject({ kind, state: "pending", granter: who, ...{ reason: words.reason, if_granted: words.ifGranted, if_declined: words.ifDeclined } });
+    }
+  });
+  it("the act kinds: the project's approver for gate1, gate2 and acceptance (Q1); the act's approver for god_act", async () => {
+    const rev = await f.revision(pkgB, memberB);
+    const g1 = await raiseAs(memberB, "gate1", { revision: rev.id });
+    expect([g1.status, g1.body.request.project_id, await granter(g1.body.request.id)]).toEqual([200, projectB, approverB]);
+    await f.approve(rev, approverB);
+    const sub = await f.submit(pkgB, rev, memberB);
+    for (const kind of ["gate2", "acceptance"]) {
+      const r = await raiseAs(memberB, kind, { submission: sub.id });
+      expect([kind, await granter(r.body.request.id)]).toEqual([kind, approverB]);
+    }
+  });
+  it("names no agent account and no one when the project has no current approver", async () => {
+    const lone = (await q<{ id: string }>(`insert into projects (name, created_by) values ('No approver', $1) returning id`, [U.stephen]))[0].id;
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [lone, U.demo, U.stephen]);
+    const r = await raiseAs(U.demo, "open_choice", { question: "Who decides?" }, lone);
+    expect(await granter(r.body.request.id)).toBeNull();
+    expect((await decide(grant, r.body.request.id, U.stephen)).status).toBe(404);   // S is not a party: no one grants it
+    expect((await decide(grant, r.body.request.id, U.demo)).body.reason).toBe("agent:not_request_granter");   // the raiser
+  });
+});
+
+describe("raise_request: a person or an agent account, a member of the project it names (ADR-019 point 2)", () => {
+  it("refuses a non-member 404, a kind or subject of the wrong shape 422, a subject that does not exist 404", async () => {
+    expect((await raiseAs(U.outsider, "open_choice", { question: "q" }, projectB)).status).toBe(404);
+    expect((await raiseAs("agent", "not_a_kind", { a: 1 }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "open_choice", {}, null)).status).toBe(422);
+    expect((await raiseAs("agent", "spending", { amount_usd: 0 }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "spending", { amount_usd: "12" }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "dangerous_merge", { repository: 7, pull_request: 1, head_sha: sha("h").slice(0, 40) }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "open_choice", { question: "x".repeat(16001) }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "dangerous_merge", { repository: "r", pull_request: 1, head_sha: "abc" }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "approved_text_change", { path: "a", sha256: sha("a"), constitution: "yes" }, null)).status).toBe(422);
+    expect((await raiseAs("agent", "gate1", { revision: randomUUID() }, null)).status).toBe(404);
+    expect((await raiseAs(U.pending, "open_choice", { question: "q" }, null)).status).toBe(403);   // not admitted
+  });
+  it("the act kinds take the subject's project; another project named is refused 422", async () => {
+    const rev = await f.revision(pkgB, memberB, { ready: false });
+    expect((await raiseAs(memberB, "gate1", { revision: rev.id }, state.project)).status).toBe(422);
+  });
+  it("an agent account that is not a member of the project is refused 404, as a person is (AC-AGT-01)", async () => {
+    const other = (await q<{ id: string }>(`insert into projects (name, created_by) values ('Not the agent''s', $1) returning id`, [U.stephen]))[0].id;
+    expect((await raiseAs("agent", "open_choice", { question: "q" }, other)).status).toBe(404);
+  });
+  it("the same requestId raises one request: the replay gives the first answer", async () => {
+    const requestId = randomUUID();
+    const body = { kind: "open_choice", projectId: projectB, subject: { question: "Once?" }, ...words, requestId };
+    const a = await asAgent(() => res(raise(post("/api/v1/requests", body, bearer(agent.credential)))));
+    const b = await asAgent(() => res(raise(post("/api/v1/requests", body, bearer(agent.credential)))));
+    expect([a.status, b.status, b.body.request.id]).toEqual([200, 200, a.body.request.id]);
+    expect((await q<{ n: number }>(`select count(*)::int as n from approval_requests where subject = '{"question":"Once?"}'::jsonb`))[0].n).toBe(1);
+  });
+});
+
+describe("grant and decline: only who_grants's person, in a session (REQ-INB-02, REQ-INB-04, REQ-CH-06; AC-INB-01)", () => {
+  it("S grants a spending request: one grant record, the request granted; a second grant changes nothing", async () => {
+    const r = await raiseAs("agent", "spending", { amount_usd: 5 }, projectB);
+    const id = r.body.request.id;
+    const g = await decide(grant, id, U.stephen);
+    expect([g.status, g.body.status, g.body.request.state]).toEqual([200, "granted", "granted"]);
+    expect(await grants(id)).toEqual([{ decision: "granted", person: U.stephen }]);
+    expect((await decide(grant, id, U.stephen)).body.status).toBe("unchanged");
+    expect((await decide(decline, id, U.stephen)).body.status).toBe("unchanged");
+    expect(await grants(id)).toHaveLength(1);
+  });
+  it("a person who is not a party gets 404, as for a request that does not exist; the raiser gets 403; nothing changes", async () => {
+    const r = await raiseAs(memberB, "db_push", { migration: "0165" }, projectB);
+    const id = r.body.request.id;
+    for (const who of [approverB, U.demo]) {   // the approver on an S kind, and a person of another project
+      for (const route of [grant, decline]) {
+        const x = await decide(route, id, who);
+        expect([who, x.status, x.body.reason]).toEqual([who, 404, undefined]);   // an unknown record: no reason is given
+      }
+    }
+    expect((await decide(grant, randomUUID(), approverB)).status).toBe(404);
+    for (const route of [grant, decline]) expect((await decide(route, id, memberB)).body.reason).toBe("agent:not_request_granter");
+    expect(await stateOf(id)).toBe("pending");
+    expect(await grants(id)).toEqual([]);
+  });
+  it("the agent account's credential and a paired credential are refused on both routes by the reader, 403 approval_needs_session", async () => {
+    const r = await raiseAs("agent", "open_choice", { question: "Go on?" }, projectB);
+    const id = r.body.request.id;
+    for (const route of [grant, decline]) {
+      const x = await decide(route, id, "agent");
+      expect([x.status, x.body.reason]).toEqual([403, "channel:approval_needs_session"]);
+      const verb = route === grant ? "grant" : "decline";
+      const paired = post(`/api/v1/requests/${id}/${verb}`, { requestId: randomUUID() }, bearer(`cyos_pat_${randomUUID().replace(/-/g, "")}`));
+      const y = await asAgent(() => res(route(paired, ctx({ requestId: id }))));
+      expect([y.status, y.body.reason]).toEqual([403, "channel:approval_needs_session"]);
+    }
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+  });
+  it("the functions refuse the channel agent and an agent account as the actor, also without the route", async () => {
+    const r = await raiseAs("agent", "open_choice", { question: "Go on?" }, projectB);
+    const id = r.body.request.id;
+    const refused = async (sql: string, args: unknown[]) => {
+      try { await q(sql, args); return "no refusal"; } catch (e) { return /\[([a-z_]+:[a-z_]+)\]/.exec((e as Error).message)?.[1]; }
+    };
+    for (const fn of ["grant_request", "decline_request"]) {
+      expect(await refused(`select ${fn}($1, $2, $3, 'agent')`, [id, approverB, randomUUID()])).toBe("channel:approval_needs_session");
+      expect(await refused(`select ${fn}($1, $2, $3, 'paired')`, [id, approverB, randomUUID()])).toBe("channel:approval_needs_session");
+      expect(await refused(`select ${fn}($1, $2, $3)`, [id, agent.id, randomUUID()])).toBe("agent:not_request_granter");
+    }
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+  });
+  it("the approver declines an approved_text_change request: one decline record, the request declined", async () => {
+    const r = await raiseAs("agent", "approved_text_change", { path: "sdd/plan/plan.md", sha256: sha("plan") }, projectB);
+    const d = await decide(decline, r.body.request.id, approverB);
+    expect([d.status, d.body.status, d.body.request.state]).toEqual([200, "declined", "declined"]);
+    expect(await grants(r.body.request.id)).toEqual([{ decision: "declined", person: approverB }]);
+  });
+});
+
+describe("the act kinds: granted only by the act's own record for the same subject (ADR-019 point 3; DEC-456 Q1)", () => {
+  it("gate1: grant_request refuses 422; a Gate 1 approval of another revision leaves it; the approval of its revision grants it", async () => {
+    const rev = await f.revision(await newPackage(), memberB);
+    const other = await f.revision(await newPackage(), memberB);
+    const r = await raiseAs("agent", "gate1", { revision: rev.id });
+    const id = r.body.request.id;
+    expect((await decide(grant, id, approverB)).status).toBe(422);
+    await f.approve(other, approverB);
+    expect(await stateOf(id)).toBe("pending");
+    await f.approve(rev, approverB);
+    expect(await stateOf(id)).toBe("granted");
+    expect(await grants(id)).toEqual([]);   // the decision is the grant: no grant record
+  });
+  it("gate1: a subject uuid in another form is stored canonical, so the approval closes it; a request raised after the approval is closed at once", async () => {
+    const rev = await f.revision(await newPackage(), memberB);
+    const upper = await raiseAs(memberB, "gate1", { revision: rev.id.toUpperCase() });
+    expect(upper.body.request.subject).toEqual({ revision: rev.id });
+    await f.approve(rev, approverB);
+    expect(await stateOf(upper.body.request.id)).toBe("granted");
+    const late = await raiseAs(memberB, "gate1", { revision: rev.id });
+    expect([late.status, late.body.request.state]).toEqual([200, "granted"]);
+  });
+  it("gate2 and acceptance: the Gate 2 acceptance of the same delivery version grants both", async () => {
+    const pkg = await newPackage();
+    const reviewer = await f.person("Evidence reviewer B");   // Gate 2 needs a designated evidence reviewer, a member (T-TEAM01-04)
+    await q(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [projectB, reviewer, U.stephen]);
+    await f.designate(projectB, reviewer);
+    const rev = await f.revision(pkg, memberB); await f.approve(rev, approverB);
+    const sub = await f.submit(pkg, rev, memberB);
+    const ids = [];
+    for (const kind of ["gate2", "acceptance"]) ids.push((await raiseAs(memberB, kind, { submission: sub.id })).body.request.id);
+    await f.assess(sub, reviewer);
+    const a = await f.accept(sub, approverB);
+    expect(a.status).toBe("accepted");
+    for (const id of ids) expect(await stateOf(id)).toBe("granted");
+  });
+  it("a declined gate request has a decline record and no verdict; the gate's own records stay as they were", async () => {
+    const rev = await f.revision(await newPackage(), memberB);
+    const r = await raiseAs(memberB, "gate1", { revision: rev.id });
+    const before = (await q<{ n: number }>(`select count(*)::int as n from decisions where revision_id = $1`, [rev.id]))[0].n;
+    const d = await decide(decline, r.body.request.id, approverB);
+    expect([d.status, d.body.request.state]).toEqual([200, "declined"]);
+    expect(await grants(r.body.request.id)).toEqual([{ decision: "declined", person: approverB }]);
+    expect((await q<{ n: number }>(`select count(*)::int as n from decisions where revision_id = $1`, [rev.id]))[0].n).toBe(before);
+    expect((await q<{ s: string }>(`select status as s from package_revisions where id = $1`, [rev.id]))[0].s).toBe("ready");
+  });
+  it("god_act: only a party raises; the act's approver is who_grants; an applied act grants it, a cancelled act declines it", async () => {
+    // an operation on the holder's own record (as tests/god_acts.test.ts applies one): no project, so the request names none
+    const propose = async () => {
+      const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+      return rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: false }), null, null, holder, rid()]);
+    };
+    const applied = await propose(); const cancelled = await propose();
+    const notParty = await raiseAs(memberB, "god_act", { act: applied.act_id });
+    expect([notParty.status, notParty.body.reason]).toEqual([404, undefined]);   // god:not_act_party, answered as an unknown record (REQ-GOD-11)
+    expect((await raiseAs(memberB, "god_act", { act: randomUUID() })).status).toBe(404);   // the same answer: nothing disclosed
+    const ra = await raiseAs(holder, "god_act", { act: applied.act_id });
+    const rc = await raiseAs(U.stephen, "god_act", { act: cancelled.act_id });   // S is a party to every act
+    expect([ra.status, ra.body.request.project_id, ra.body.request.granter]).toEqual([200, null, holder]);
+    expect((await decide(grant, ra.body.request.id, holder)).status).toBe(422);
+    expect((await decide(decline, ra.body.request.id, memberB)).status).toBe(404);
+    expect(await rpc("cancel_god_act", [cancelled.act_id, holder, rid()])).toMatchObject({ status: "cancelled" });
+    expect(await rpc("approve_god_act", [applied.act_id, applied.statement_sha256, holder, rid()])).toMatchObject({ status: "applied" });
+    expect([await stateOf(ra.body.request.id), await stateOf(rc.body.request.id)]).toEqual(["granted", "declined"]);
+    expect([...(await grants(ra.body.request.id)), ...(await grants(rc.body.request.id))]).toEqual([]);   // the act's record is the grant
+    // a request raised after the act is decided is closed at once
+    expect((await raiseAs(holder, "god_act", { act: applied.act_id })).body.request.state).toBe("granted");
+  });
+  it("god_act: a stale act makes its request stale", async () => {
+    const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+    const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: true }), null, null, holder, rid()]);
+    const r = await raiseAs(holder, "god_act", { act: act.act_id });
+    // the subject changes after the statement, so the approval finds the act stale (tests/god_acts.test.ts, the stale act)
+    await q(`update users set display_name = $2 where id = $1`, [holder, `Holder ${randomUUID().slice(0, 8)}`]);
+    expect(await rpc("approve_god_act", [act.act_id, act.statement_sha256, holder, rid()])).toMatchObject({ state: "stale" });
+    expect(await stateOf(r.body.request.id)).toBe("stale");
+    expect(await grants(r.body.request.id)).toEqual([]);
+  });
+  it("every act kind is one of agents.ts's act kinds, and the others are its grant-record kinds", () => {
+    expect([...ACT_REQUEST_KINDS]).toEqual(["gate1", "gate2", "acceptance", "god_act"]);
+    expect(GRANT_RECORD_KINDS).toContain("dangerous_merge");
+  });
+});
+
+describe("stale: a request whose subject changed is not granted (ADR-019 points 2 and 3; DEC-456 Q2)", () => {
+  it("a gate1 request on a digest that no longer matches reads stale; a decline records the stale mark and changes nothing more", async () => {
+    const rev = await f.revision(await newPackage(), memberB);
+    const r = await raiseAs(memberB, "gate1", { revision: rev.id });
+    const id = r.body.request.id;
+    await q(`alter table package_revisions disable trigger user`);
+    try { await q(`update package_revisions set content_sha256 = $2 where id = $1`, [rev.id, sha("changed")]); }
+    finally { await q(`alter table package_revisions enable trigger user`); }
+    expect(await stateOf(id)).toBe("stale");
+    const x = await decide(decline, id, approverB);
+    expect([x.status, x.body.status, x.body.request.state]).toEqual([200, "unchanged", "stale"]);
+    expect((await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s).toBe("stale");
+    expect(await grants(id)).toEqual([]);
+  });
+  it("a spending request whose stored digest no longer matches: a grant is refused 412 request_stale and the mark is recorded", async () => {
+    const r = await raiseAs("agent", "spending", { amount_usd: 3 }, projectB);
+    const id = r.body.request.id;
+    await q(`update approval_requests set subject_sha256 = $2 where id = $1`, [id, sha("another subject")]);
+    const x = await decide(grant, id, U.stephen);
+    expect([x.status, x.body.reason]).toEqual([412, "agent:request_stale"]);
+    expect((await q<{ s: string }>(`select state as s from approval_requests where id = $1`, [id]))[0].s).toBe("stale");
+    expect(await grants(id)).toEqual([]);
+  });
+  it("a new dangerous_merge request for the same pull request makes the earlier pending ones stale; another pull request's stays", async () => {
+    const first = await raiseAs("agent", "dangerous_merge", merge(42));
+    const elsewhere = await raiseAs("agent", "dangerous_merge", merge(43));
+    const second = await raiseAs("agent", "dangerous_merge", merge(42));
+    expect(second.body.made_stale).toBe(1);
+    expect([await stateOf(first.body.request.id), await stateOf(elsewhere.body.request.id), await stateOf(second.body.request.id)])
+      .toEqual(["stale", "pending", "pending"]);
+    const x = await decide(grant, first.body.request.id, U.stephen);
+    expect([x.status, x.body.status, x.body.request.state]).toEqual([200, "unchanged", "stale"]);   // closed as stale: nothing changes
+    expect(await grants(first.body.request.id)).toEqual([]);
+    // the repository in another form is the same pull request
+    const third = await raiseAs("agent", "dangerous_merge", { ...merge(42), repository: " CyberSkill-Official/CyberOS " });
+    expect([third.body.made_stale, third.body.request.subject.repository]).toEqual([1, "cyberskill-official/cyberos"]);
+    expect(await stateOf(second.body.request.id)).toBe("stale");
+    const g = await decide(grant, third.body.request.id, U.stephen);
+    expect([g.status, g.body.request.state, g.body.request.subject_sha256]).toEqual([200, "granted", third.body.request.subject.head_sha]);
+  });
+});
+
+describe("the reads and the withdrawal (REQ-INB-03, REQ-INB-04)", () => {
+  it("the inbox lists a request only to who_grants's person; the raiser sees it in raised; anyone else sees it nowhere", async () => {
+    const r = await raiseAs("agent", "refused_action", { action: "force-push" }, projectB);
+    const id = r.body.request.id;
+    const view = async (who: string) => { as(who); try { return (await res(list(get("/api/v1/requests")))).body; } finally { as(U.stephen); } };
+    const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+    expect(ids((await view(approverB)).inbox)).toContain(id);
+    expect(ids((await view(U.stephen)).inbox)).not.toContain(id);
+    expect(ids((await view(memberB)).inbox)).not.toContain(id);
+    const mine = await asAgent(() => res(list(get("/api/v1/requests", bearer(agent.credential)))));
+    expect(ids(mine.body.raised)).toContain(id);
+    const read = async (who: string) => { as(who); try { return await res(one(get(`/api/v1/requests/${id}`), ctx({ requestId: id }))); } finally { as(U.stephen); } };
+    expect((await read(approverB)).status).toBe(200);
+    expect((await read(memberB)).status).toBe(404);
+  });
+  it("the raiser withdraws its pending request; anyone else gets 404; a closed request stays as it is", async () => {
+    const r = await raiseAs("agent", "tag_release", { tag: "v9" }, projectB);
+    const id = r.body.request.id;
+    as(memberB);
+    try { expect((await res(withdraw(post(`/api/v1/requests/${id}/withdrawal`, { requestId: randomUUID() }), ctx({ requestId: id })))).status).toBe(404); }
+    finally { as(U.stephen); }
+    const w = await asAgent(() => res(withdraw(post(`/api/v1/requests/${id}/withdrawal`, { requestId: randomUUID() }, bearer(agent.credential)), ctx({ requestId: id }))));
+    expect([w.status, w.body.status, w.body.request.state]).toEqual([200, "withdrawn", "withdrawn"]);
+    expect((await decide(grant, id, U.stephen)).body.status).toBe("unchanged");
+  });
+});

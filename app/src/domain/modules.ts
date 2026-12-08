@@ -162,6 +162,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
+    "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
   ],
   approvals: [
     "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
@@ -178,6 +179,8 @@ const CORE: ModuleEntry = {
     "POST /api/v1/admin/users",                                             // admit_user
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
+    "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
+    "POST /api/v1/requests/[requestId]/decline",                            // decline_request
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
@@ -204,6 +207,7 @@ const CORE: ModuleEntry = {
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
+    "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
