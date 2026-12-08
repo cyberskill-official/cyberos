@@ -2,7 +2,7 @@
 id: REV-SDD-027-3
 title: Revision v0.27.3 - change manifest (a GOD change never starts or ends an admission; the undo note of the end of an admission; the staleness of a dangerous merge request and the other T-AGT01-02 answers)
 date: 2026-12-08
-status: package candidate 2 (review round 1 answered), for review rounds and Gate 1; not approved
+status: package candidate 3 (review rounds 1 and 2 answered), for review rounds and Gate 1; not approved
 derives_from: DEC-457 (Stephen: refuse a GOD change of users.admitted_at and users.admitted_by, as the coordinator reported it, PRG-3086); DEC-456 (Stephen's answers to the three T-AGT01-02 questions, as the coordinator reported them, PRG-3084); review of 08908d660 on branch impl/sdd-ch-01-fix-credential-revival, H1 and L5 (pending:ch01-godchange-admission, pending:ch01-end-admission-undo-text; sdd/records/ch01-deviations-2026-12-08.md on that branch); REQ-GOD-05; REQ-KEY-09; DEC-300; DEC-370
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0.27.3-2026-12-08
@@ -34,32 +34,32 @@ The constitution, the architecture and the other ADRs do not change.
 
 REQ-GOD-05, after "and an address changed since the proposal makes the act stale)": "(revision v0.27.3, DEC-457) no GOD change alters any `users` row's `admitted_at` or `admitted_by`, so an admission starts only by `admit_user` and ends only by `end_admission` (REQ-KEY-09), each run directly or as a GOD act,"
 
-REQ-KEY-09, after "(the last GOD holding is revoked by its own recorded act first, REQ-ACC-05).": "A GOD change of the person's `users` row never starts or ends an admission (REQ-GOD-05; revision v0.27.3, DEC-457)."
+REQ-KEY-09, after "It governs their next protected action and rewrites no attribution (REQ-ACC-02, AC-03).": "A GOD change of the person's `users` row never starts or ends an admission (REQ-GOD-05; revision v0.27.3, DEC-457)."
 
 REQ-INB-02, in place of "Its subject is the head commit's SHA, so a push makes it stale.": "Its subject is the head commit's SHA. (revision v0.27.3, DEC-456) The database cannot see a push: the runner raises a new request after each push, and a new request of kind `dangerous_merge` for the same repository and pull request makes each earlier pending one stale in the same transaction."
 
 AC-INB-01, in place of "and a push to the pull request makes the request stale.": "and the runner raises a new request after a push, and a new request of kind `dangerous_merge` for the same repository and pull request makes each earlier pending one stale in the same transaction (revision v0.27.3, DEC-456)."
 
-Spec section 16, new paragraph: "Decided for SPEC v0.31 (revision v0.27.3; DEC-457, Stephen's answer as the coordinator reported it; DEC-456). A GOD change never alters a person's `users.admitted_at` or `users.admitted_by`: an admission starts only by `admit_user` and ends only by `end_admission`, each run directly or as a GOD act; `end_admission` revokes the person's paired credentials once the credential fix of T-CH01-01 merges. REQ-GOD-05 and REQ-KEY-09 state it. The database cannot see a push, so a new request of kind `dangerous_merge` for the same repository and pull request makes each earlier pending one stale in the same transaction (REQ-INB-02, AC-INB-01)."
+Spec section 16, new paragraph: "Decided for SPEC v0.31 (revision v0.27.3; DEC-457, Stephen's answer as the coordinator reported it; DEC-456). A GOD change never alters a person's `users.admitted_at` or `users.admitted_by`: an admission starts only by `admit_user` and ends only by `end_admission`, each run directly or as a GOD act. REQ-GOD-05 and REQ-KEY-09 state it. The database cannot see a push, so a new request of kind `dangerous_merge` for the same repository and pull request makes each earlier pending one stale in the same transaction (REQ-INB-02, AC-INB-01)."
 
 Spec section 17, two new rows:
 
 | DEC-457 (SPEC v0.31, revision v0.27.3) | REQ-GOD-05; REQ-KEY-09 |
 | DEC-456 (SPEC v0.31, revision v0.27.3) | REQ-INB-02; AC-INB-01 |
 
-Spec, plan and tasks headers: "spec `version: 0.31`; plan `version: 0.36` and `derives_from: SPEC-SDD-001 v0.31;`; tasks `version: 0.36` and `derives_from: SPEC-SDD-001 v0.31; PLAN-SDD-001 v0.36;`; the constitution line of the spec and the plan ends "v0.13 drafted with revision v0.27.2 (C-37: the integration branch name), adopted DEC-455""
+Spec, plan and tasks headers: spec `version: 0.31`; plan `version: 0.36` and `derives_from: SPEC-SDD-001 v0.31;`; tasks `version: 0.36` and `derives_from: SPEC-SDD-001 v0.31; PLAN-SDD-001 v0.36;`; the constitution line of the spec and of the plan now ends `v0.13 drafted with revision v0.27.2 (C-37: the integration branch name), adopted DEC-455`.
 
-ADR-016 status and derives_from: "status ends "points 1, 1a, 3 and 4 qualified by revision v0.27.1; point 4 qualified by revision v0.27.3)"; derives_from ends "; DEC-457 and SPEC v0.31 (revision v0.27.3)""
+ADR-016 status and derives_from: the status line ends `points 1, 1a, 3 and 4 qualified by revision v0.27.1; point 4 qualified by revision v0.27.3)`; the derives_from line ends `; DEC-457 and SPEC v0.31 (revision v0.27.3)`.
 
 ADR-016 point 4, after "making the act `stale` at approval;": "(revision v0.27.3, DEC-457) a GOD change of any `users` row's `admitted_at` or `admitted_by` is refused `[god:not_owner]` at proposal (cause `user-admission`), so an admission starts only by `admit_user` and ends only by `end_admission`, each run directly or as an act;"
 
-ADR-019 status and derives_from: "status: proposed (revision v0.27; amended in revision v0.28; points 2 and 3 amended in revision v0.27.3); derives_from ends "; revision v0.27.3: DEC-456, spec v0.31 REQ-INB-02, AC-INB-01""
+ADR-019 status and derives_from: the status line is `status: proposed (revision v0.27; amended in revision v0.28; points 2 and 3 amended in revision v0.27.3)`; the derives_from line ends `; revision v0.27.3: DEC-456, spec v0.31 REQ-INB-02, AC-INB-01`.
 
-ADR-019 point 2, in place of "Its `subject_sha256` is the head commit's SHA, so a push to the pull request makes the request stale.": "Its `subject_sha256` is the head commit's SHA. (revision v0.27.3, DEC-456) The database cannot see a push: the runner raises a new request after each push. The `subject` of a `dangerous_merge` request holds `repository`, `pull_request` (its number) and `head_sha`; `raise_request` of that kind takes a transaction advisory lock on the repository and the pull request, then marks each earlier pending request of that kind for the same repository and pull request `stale`, in the same transaction. For an `approved_text_change` request, `who_grants` names S when its subject marks a change to the constitution (`constitution: true`), else the project's designated approver, and S where it names no project."
+ADR-019 point 2, in place of "Its `subject_sha256` is the head commit's SHA, so a push to the pull request makes the request stale.": "Its `subject_sha256` is the head commit's SHA. (revision v0.27.3, DEC-456) The database cannot see a push: the runner raises a new request after each push. The `subject` of a `dangerous_merge` request holds `repository`, `pull_request` (its number) and `head_sha`, equal to `subject_sha256`; `raise_request` of that kind takes a transaction advisory lock on the repository and the pull request, then marks each earlier pending request of that kind for the same repository and pull request `stale`, in the same transaction. For an `approved_text_change` request, `who_grants` names S when its subject marks a change to the constitution (`constitution: true`), else the project's designated approver, and S where it names no project."
 
 ADR-019 point 3: "a Gate 2 acceptance (`gate2_accept`; for a request of kind `gate2` or `acceptance`, revision v0.27.3, DEC-456)"
 
-Plan section 1, new bullet: "- The package of revision v0.27.3 (DEC-456, DEC-457; plan v0.36) comes as an ordered list with no dates (DEC-359). SDD-CH-01's T-CH01-01 gets one more change: a GOD change never alters a person's `admitted_at` or `admitted_by` (DEC-457, row CH-01), and the undo note of the end of an admission says that the revoked credentials stay revoked. SDD-AGT-01's T-AGT01-02 builds the three answers of DEC-456, and SDD-RUN-01's T-RUN01-03 and row RUN-01 say how a push makes the request stale. Rows GOD-02 and 89 name the new refusal."
+Plan section 1, new bullet: "- The package of revision v0.27.3 (DEC-456, DEC-457; plan v0.36) comes as an ordered list with no dates (DEC-359). SDD-CH-01's T-CH01-01 gets one more change: a GOD change never alters a person's `admitted_at` or `admitted_by` (DEC-457, row CH-01), and the undo note of the end of an admission says that the revoked credentials stay revoked. SDD-AGT-01's T-AGT01-02 builds the three answers of DEC-456, and SDD-RUN-01's T-RUN01-03 and row RUN-01 say how a push makes the request stale. Rows GOD-02 and 89 name the new refusal, and T-GOD02-05 points to it."
 
 Plan row GOD-02, after "one approved after that address changed, stale),": "a change of any `users` row's `admitted_at` or `admitted_by` refused `god:not_owner` (revision v0.27.3, DEC-457),"
 
@@ -71,6 +71,8 @@ Plan row RUN-01, in place of "a push making the request stale,": "after a push t
 
 Tasks section 1, new row:
 
+| v0.27.3 package: within SDD-CH-01's, SDD-AGT-01's, SDD-RUN-01's and SDD-GOD-02's approved scope. T-CH01-01 gets one more change: a GOD change never alters a person's `users.admitted_at` or `users.admitted_by` (DEC-457), and the undo note of the end of an admission is corrected. T-AGT01-02 states the answers of DEC-456, and T-RUN01-03 says how a push makes the request stale. Places: spec v0.31 REQ-GOD-05, REQ-KEY-09, REQ-INB-02, AC-INB-01, section 16, section 17; plan v0.36 section 1, row GOD-02, row 89, row CH-01, row RUN-01; ADR-016 point 4; ADR-019 points 2 and 3 | manifest sdd/plan/ops/revision-v0.27.3.md | tasks v0.36 section 1, T-GOD02-05 (section 34), T-CH01-01 (section 35), T-AGT01-02 (section 36), T-RUN01-03 (section 37) |
+
 | v0.27.3 package: within SDD-CH-01's, SDD-AGT-01's and SDD-RUN-01's approved scope. T-CH01-01 gets one more change: a GOD change never alters a person's `users.admitted_at` or `users.admitted_by` (DEC-457), and the undo note of the end of an admission is corrected. T-AGT01-02 states the answers of DEC-456, and T-RUN01-03 says how a push makes the request stale. Places: spec v0.31 REQ-GOD-05, REQ-KEY-09, REQ-INB-02, AC-INB-01, section 16, section 17; plan v0.36 section 1, row GOD-02, row 89, row CH-01, row RUN-01; ADR-016 point 4; ADR-019 points 2 and 3 | manifest sdd/plan/ops/revision-v0.27.3.md | tasks v0.36 section 1, T-GOD02-05 (section 34), T-CH01-01 (section 35), T-AGT01-02 (section 36), T-RUN01-03 (section 37) |
 
 T-GOD02-05, after "(both to `god_change` only), included": "(tasks v0.36: T-CH01-01 adds a `users` row's `admitted_at` and `admitted_by`, DEC-457)"
@@ -79,7 +81,7 @@ T-CH01-01, at the end of its task text: "(tasks v0.36, revision v0.27.3, DEC-457
 
 T-CH01-01, the files column, appended: "app/supabase/migrations (one more, tasks v0.36), app/tests/god_read.test.ts, app/tests/god_acts.test.ts and the tests that pin the undo note (tasks v0.36)"
 
-T-AGT01-02, after "and the head commit's SHA as its subject digest": "(tasks v0.36, revision v0.27.3, DEC-456) the `subject` of a `dangerous_merge` request holds `repository`, `pull_request` and `head_sha`; `raise_request` of that kind takes a transaction advisory lock on the repository and the pull request, then marks each earlier pending request of that kind for the same repository and pull request `stale`, in the same transaction; the `gate2_accept` trigger closes a request of kind `acceptance` as it closes one of kind `gate2`; `who_grants` names S for an `approved_text_change` request whose subject has `constitution: true`, else the project's designated approver, and S where the request names no project."
+T-AGT01-02, after "and the head commit's SHA as its subject digest": "(tasks v0.36, revision v0.27.3, DEC-456) the `subject` of a `dangerous_merge` request holds `repository`, `pull_request` (its number) and `head_sha`, equal to `subject_sha256`; `raise_request` of that kind takes a transaction advisory lock on the repository and the pull request, then marks each earlier pending request of that kind for the same repository and pull request `stale`, in the same transaction; the `gate2_accept` trigger closes a request of kind `acceptance` as it closes one of kind `gate2`; `who_grants` names S for an `approved_text_change` request whose subject has `constitution: true`, else the project's designated approver, and S where the request names no project."
 
 T-RUN01-03, in place of "a push makes the request stale;": "after a push the runner raises a new request, which makes each earlier pending one stale (DEC-456);"
 
@@ -91,7 +93,7 @@ Q1. Which code refuses the GOD change of `admitted_at` or `admitted_by`?
 Recommendation: A. The manifest carries A.
 
 Q2. Does a GOD delete of a person's `users` row need a rule too?
-- A. No. `paired_credentials` is a kind that no GOD act changes or deletes, so a GOD delete of a person's row is refused `god:not_owner` (cause `dependent`) while any paired credential row names the person. No valid credential stays for a person whose row is gone.
+- A. No. In the code (migration 0163, `god_owner_record_kinds()`), `paired_credentials` is a kind that no GOD act changes or deletes, so a GOD delete of a person's row is refused `god:not_owner` (cause `dependent`) while any paired credential row names the person. No valid credential stays for a person whose row is gone.
 - B. Yes: refuse a GOD delete of an admitted person's row.
 Recommendation: A. The manifest carries A.
 
@@ -110,9 +112,14 @@ Q5. Does this revision carry spec-debt-DEC-456 (the staleness and the two other 
 - B. No, a later revision.
 Recommendation: A. The change is small and T-AGT01-02 is not built yet.
 
+Q6. The code of migration 0163 makes `paired_credentials` and `pairing_authorizations` kinds that no GOD act changes or deletes. No approved text says so: REQ-GOD-05 lists the rows that a GOD change or delete does not touch, and these two kinds are not in the list. A GOD change that cleared `revoked_at` would make a revoked credential valid again, the same kind of gap as review H1. What do the texts do?
+- A. A later revision adds the two kinds to the list of REQ-GOD-05 and ADR-016 point 4 ("which change only by pairing and revocation"). Until then the open item `god-paired-credential-kinds` (owner analyst) records the deviation. Trade-off: this package stays as reviewed; the text lags the code for one more revision.
+- B. This revision adds them now. Trade-off: one more candidate and review round before the verdict.
+Recommendation: A, unless Stephen wants the text with this verdict. The code already refuses both, so no gap is open.
+
 ## 4. Where it lands, and the in-flight effect
 
-The revision merges after revision v0.27.2. T-CH01-01 builds the refusal and the undo note in a later migration on the branch of the credential fix, after this Gate 1. T-AGT01-02 builds the three answers of DEC-456. No other task changes. No database push comes with this revision; each push keeps its own authorization (DEC-066).
+The revision merges after revision v0.27.2. T-CH01-01 builds the refusal and the undo note in a later migration on the branch of the credential fix, after this Gate 1. T-AGT01-02 builds the three answers of DEC-456. T-RUN01-03 gets the push clause, and T-GOD02-05 a pointer to the new refusal; no other task changes. No database push comes with this revision; each push keeps its own authorization (DEC-066).
 
 ## 5. Risks
 
@@ -123,16 +130,17 @@ The revision merges after revision v0.27.2. T-CH01-01 builds the refusal and the
 
 ## 6. Package candidate hashes
 
-SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here. Package commit: candidate 2, the commit that answers review round 1.
+SHA-256 of each changed approved file at the package commit, as `git show <commit>:<path> | shasum -a 256` computes it. The manifest is not hashed here. Package commit: candidate 3, the commit that answers review round 2.
 
 | File | SHA-256 |
 |---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | 094267e1dadc7f9f6287b002589296ae91efd38b42a6b3e61ab892ce8e09c42b |
-| `sdd/plan/plan.md` | 8a75d88cc0c74a698953fb8935b13e3ccc44164067f3a7f51b468fae62cb48ca |
-| `sdd/tasks/tasks.md` | fc3c71e4c145ac32ad1448e95d1214ae91ab91f7dbb92a11ac73f96cfbde4b3f |
+| `sdd/specs/sdd-first-gui/spec.md` | 98c6e5fe96f876e612026faa3228ec231bf50081769f37dd94fd3ad08b5e97b9 |
+| `sdd/plan/plan.md` | c6e8cc158d14d93cbe77b8dbc9c1f834703f756071a9f14df0859c3cd00b70cc |
+| `sdd/tasks/tasks.md` | 2d78dc2739b0ef3821f4c3f53bf8b035f2775c18aaad6848e0da014aa728f610 |
 | `sdd/plan/adr/ADR-016-god-record.md` | 4d660ef1a3c3bb02f8a660cc933f3ddf67683f82cb9b66cc01dba877c0b83487 |
-| `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | 4aeed28455751401c786e00d920edf1541dab4e3fbb37003592900d6f012e954 |
+| `sdd/plan/adr/ADR-019-agent-account-inbox-runner.md` | 4f5bdbee151a98258620c4b2a5b105cb6e002514e40a79840ea36504eeb718db |
 
 ## 7. Review history
 
+- Round 2 (independent agent review, candidate 2 at f19ee8dec): 0 high, 2 medium, 4 low, all answered in candidate 3. M1: the REQ-KEY-09 sentence moved after "It governs their next protected action". M2: Q2 names the code exception, and the new question Q6 asks how the texts state it. L1: build status removed from section 16. L2: `head_sha` equal to `subject_sha256`. L3: the summaries name T-RUN01-03 and T-GOD02-05. L4: the header lines quoted in backticks.
 - Round 1 (independent agent review, candidate 1 at 671cb73b9): 0 high, 5 medium, 7 low, all answered in candidate 2. M1: plan row RUN-01. M2: REQ-KEY-09 as its own sentence. M3: plan row 89 and T-GOD02-05. M4: the planned files and declarations of T-CH01-01. M5: the subject keys and the lock of a `dangerous_merge` request. L1, L2: Q2 and Q3 corrected. L3: the full third answer in T-AGT01-02. L4: the summary rows. L5: section 2 quotes all new text. L6: one more risk. L7: one wording for one meaning.
