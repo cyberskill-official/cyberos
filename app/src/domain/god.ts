@@ -158,6 +158,9 @@ export const GOD_CODES = {
       clears: "Propose the change with the account's present sign-in address." },
     { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
       clears: "The person signs in first; then propose the admission with their sign-in address." },
+    // revision v0.27.3 (DEC-457; T-CH01-01): a GOD change never alters a person's admitted_at or admitted_by
+    { sentence: "A change of a person's record never changes their admission, also not by a GOD act.",
+      clears: "The organization owner admits the person, or ends the admission, on the People tab. A GOD act can also admit the person or end the admission." },
     { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
       clears: "Delete the other dependent records first, or leave the record as it is." },
     // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted
@@ -339,6 +342,9 @@ export const GOD_NOT_OWNER_CAUSES = {
     clears: "Propose the change with the account's present sign-in address." },
   "admission-account": { sentence: "Only a signed-in account is admitted, under that account's own sign-in address, also not by a GOD act.",
     clears: "The person signs in first; then propose the admission with their sign-in address." },
+  // revision v0.27.3 (DEC-457; T-CH01-01): a GOD change never alters a person's admitted_at or admitted_by
+  "user-admission": { sentence: "A change of a person's record never changes their admission, also not by a GOD act.",
+    clears: "The organization owner admits the person, or ends the admission, on the People tab. A GOD act can also admit the person or end the admission." },
   "dependent": { sentence: "This delete would also delete a record that is not changed or deleted, as the statement names it, also not by a GOD act.",
     clears: "Delete the other dependent records first, or leave the record as it is." },
   // review of 7977ca3a9 (database L-1): a person whom an act or a direction token names is not deleted. REQ-GOD-05 does not name
@@ -734,7 +740,8 @@ export const GOD_OPERATIONS = {
     undo: "The record changes in place: a discarded proposal is not applied again; the GOD record keeps the fingerprint of what was there before." },
   end_admission: { fn: "end_admission", subjectKind: "users", idArg: "p_user", change: "change",
     effect: "Ends the admission of the person named as the subject, with the reason below, and ends their memberships and roles.",
-    undo: "The record changes in place: the person is admitted again on the Organization screen; the GOD record keeps the fingerprint of what was there before." },
+    // revision v0.27.3 (T-CH01-01, review L5): a new admission does not bring back the revoked paired credentials
+    undo: "The record changes in place: the organization owner's admit act admits the person again, and the revoked paired credentials stay revoked; the GOD record keeps the fingerprint of what was there before." },
   export_project_archive: { fn: "export_project_archive", subjectKind: "projects", idArg: "p_project", change: "none",
     effect: "Exports the complete archive of the project named as the subject.",
     undo: "It cannot be undone: the archive made leaves the database with whoever receives it, and its export is recorded." },
