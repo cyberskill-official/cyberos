@@ -82,7 +82,7 @@ export const IDENTITY_PURPOSE_WORDS = {
 
 /** Whether the form offers "runs unattended" for a purpose: only for a job identity (revision v0.27.4, DEC-459 (4)). */
 export const offersUnattended = (purpose: IdentityPurpose): boolean => purpose === "job";
-/** The registration's body. An agent account is sent with unattended false, whatever mark a job choice left in the form. */
+/** The registration's body. The form sends an agent account with unattended false, also when a job choice left the mark. */
 export const identityBody = (f: { name: string; answerableUserId: string; purpose: IdentityPurpose; unattended: boolean; expiresAt: string }) =>
   ({ name: f.name, answerableUserId: f.answerableUserId, unattended: offersUnattended(f.purpose) && f.unattended, purpose: f.purpose, expiresAt: f.expiresAt });
 
