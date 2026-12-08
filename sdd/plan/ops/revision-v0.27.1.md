@@ -2,7 +2,7 @@
 id: REV-SDD-027-1
 title: Revision v0.27.1 - change manifest (ten more session-only acts; the channel of a GOD act's operation; five GOD spec debts and DEC-421's lock)
 date: 2026-12-08
-status: package candidate 12 (questions Q1 to Q7 answered by DEC-445, Q8 open; review rounds 1 to 10 answered), for review rounds and Gate 1; not approved
+status: package candidate 13 (questions Q1 to Q7 answered by DEC-445, Q8 open; review rounds 1 to 11 answered), for review rounds and Gate 1; not approved
 derives_from: DEC-444 (Stephen: "Both, via revision (Recommended)"); DEC-445 (Stephen: "Accept all (Recommended)" for Q1 to Q7); DEC-421; DEC-434 to DEC-437; DEC-384 (Gate 1 of revision v0.27, SDD-CH-01); DEC-415 (Gate 1 of revision v0.26.8, REQ-CH-06 as qualified); DEC-433; DEC-427 (the GOD developer mode direction); PRG-2838 (opens ch01-session-setaside-mechanism); the independent agent review of lane 1's T-CH01-01 (reported by the coordinator on 2026-12-08); lane 1's build e16e86670 on impl/sdd-ch-01
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0.27.1-2026-12-08
@@ -10,7 +10,7 @@ branch: analyst/revision-v0.27.1-2026-12-08
 
 # Revision v0.27.1 - ten more session-only acts
 
-A paired credential (the CLI or MCP token on a device) can do every act its person can do, except the approvals of REQ-CH-06. Two gaps follow. First, it can make a workstation pairing code. So a stolen token can make a device token that stays valid after the paired credential is revoked or expires. Second, it can hand over the owner role, appoint an approver, admit a person, end an admission or switch a module, with no browser session. Stephen chose to close both gaps by a revision (DEC-444). This package makes those six acts session-only, with the mechanism that REQ-CH-06 already states. It also states how a GOD act's operation gets its channel, because T-CH01-01 as first built passes none. Stephen then accepted every recommendation of section 3 (DEC-445). So the package also makes four more acts session-only (Q7), and it states five GOD spec debts as built and the lock of DEC-421 (Q1 A). Every new sentence follows ASD-STE100 (DEC-410).
+A paired credential (the CLI or MCP token on a device) can do every act its person can do, except the approvals of REQ-CH-06. Two gaps follow. First, it can make a workstation pairing code. So a stolen token can make a device token that stays valid after the paired credential is revoked or expires. Second, it can hand over the owner role, appoint an approver, admit a person, end an admission or switch a module, with no browser session. Stephen chose to close both gaps by a revision (DEC-444). This package makes those six acts session-only, with the mechanism that REQ-CH-06 already states. It also states how a GOD act's operation gets its channel, because T-CH01-01 as first built passes none. Stephen then accepted the recommendations of Q1 to Q7 of section 3 (DEC-445). So the package also makes four more acts session-only (Q7), and it states five GOD spec debts as built and the lock of DEC-421 (Q1 A). Review round 10 found that the lock order of DEC-421 can deadlock. Q8 asks Stephen to confirm the corrected order. Every new sentence follows ASD-STE100 (DEC-410).
 
 ## 1. Changes to the approved subject
 
@@ -20,7 +20,7 @@ A paired credential (the CLI or MCP token on a device) can do every act its pers
 | `sdd/specs/sdd-first-gui/spec.md` (DEC-445) | REQ-CH-06: four more acts (`cancel_owner_recovery`, `create_project`, `designate_evidence_reviewer`, `set_full_separation`), and only the writing method of a path that also has a read method is the approval route. AC-CH-01: the four acts, and the reads that still answer. REQ-GOD-02: the refusal of a person not admitted has `core:answerable_not_admitted`, which a GOD act may set aside (DEC-433). REQ-GOD-09 and AC-99: the token of a retired identity is not valid (DEC-434). REQ-GOD-05: the refusal with the cause `act-party` and the kinds no act names (DEC-435); a record of another project as a fact, also in the split rule (DEC-436); the admission check of `set_answerable_person` as an exception, and that function as a declared operation (DEC-433). REQ-GOD-11 (two places) and AC-89: that admission check asks `god_set_aside` (DEC-433). §16: three sentences. §17: one more row | DEC-445; DEC-433; DEC-435; DEC-436 |
 | `sdd/plan/adr/ADR-017-access-channels.md` | status: point 4 also qualified by revision v0.27.1; derives_from adds DEC-444. Point 4: the six acts join the approval routes and the list of functions. The used-act sentence now covers `paired_not_god` and `approval_needs_session` of `approve_god_act`, `create_direction_token` and `revoke_direction_token`. New sentences state the channel of an act's operation, the check at the proposal and the rule that every call names the channel. "A GOD act approved in a session" becomes "a GOD act approved as REQ-GOD-04 says", the words of REQ-CH-06 | DEC-444; section 3, Q3, Q5 |
 | `sdd/plan/adr/ADR-017-access-channels.md` (DEC-445) | derives_from adds DEC-445. Point 4: the four acts join the approval routes and the list of functions; the marking names the writing method of `/api/v1/projects` and `/api/v1/projects/[projectId]/evidence-reviewer` | DEC-445; Q7 |
-| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status: amended by revision v0.27.1; derives_from adds DEC-421. Point 1: `end_admission` locks each of the person's projects in id order | DEC-421; Q1 |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | status: amended by revision v0.27.1; derives_from adds DEC-421. Point 1: `end_admission` locks each project where the person has a current membership, in id order, after `god:record` and the `org_admins` rows and before the `users` row | DEC-421; Q1; Q8 |
 | `sdd/plan/adr/ADR-016-god-record.md` | status: points 1a and 4 also qualified by revision v0.27.1; derives_from adds DEC-444. Point 1a, pairing: the act of `create_pairing_code` also names `channel:approval_needs_session`. Point 4: the channel guard is a declared exception to `god_set_aside`. Points 1, 3 and 4 (DEC-445, Q1): one settable code for the answerable person (DEC-433); the token of a retired identity is not_directable (DEC-434); `set_answerable_person` is a declared operation that no act reaches yet (DEC-433); the act of `record_override` names `C-06-membership` for a holder who is not a member (DEC-437); the cause `act-party` (DEC-435) and a record of another project (DEC-436); in the "Nor do" sentence and the exception of the never list, the admission check of `set_answerable_person` (DEC-433). Status: points 1, 1a, 3 and 4 | DEC-444; DEC-433 to DEC-437; Q1, Q3 |
 | `sdd/plan/plan.md` | version 0.34 (derives from spec v0.29). §1: one order bullet for revision v0.27.1. §6 row GOD-05: the pairing act names the code. Row 89: the used-act mechanism is due with the SDD-GOD-03 package (Q3 (c)), and the test lists the channel guard beside the two declared exceptions. The summary row of the GOD record (§2 table) and §25 (Mechanism): the channel guard beside the two declared exceptions. Row CH-01: the ten acts, the act's channel, the check at the proposal and the call that names no channel. §25: the paragraph "Revision v0.27.1", with the four acts, the marked method and the lock of DEC-421; the v0.26.8 paragraph and row 89 name `set_answerable_person` as a declared operation whose admission check asks `god_set_aside` (DEC-433) | DEC-444; DEC-445 |
 | `sdd/tasks/tasks.md` | version 0.34 (derives from spec v0.29 and plan v0.34). §1: the row "v0.27.1 package". T-CH01-01: the ten functions gain `p_channel` and their routes are marked, with the method for the two shared paths; `end_admission` locks the person's projects (DEC-421); `god_run_operation` gives the channel explicitly; `propose_god_act` refuses at the proposal; which codes only a used act sets aside, and that nothing sets aside `approval_needs_session` of `hand_over_org_admin`; plan rows GOD-05 and 89 and the test files of the GOD acts join it. T-GOD02-04a: the declaration test lists the channel guard (built by T-CH01-01). T-GOD02-09: DEC-433 and DEC-434 as built (migrations 0160 and 0161), in its parts (2), (5) and (7) | DEC-444; DEC-445 |
@@ -31,7 +31,7 @@ Not changed: the constitution, the architecture, the baselines, every ADR other 
 
 ## 2. The exact changed text
 
-Section 2 carries every recommendation of section 3, which Stephen accepted (DEC-445).
+Section 2 carries the recommendations of Q1 to Q7, which Stephen accepted (DEC-445). Section 2 also carries Q8 A, which waits for Stephen's answer.
 
 Spec REQ-CH-06, the passage added after "and turning remote MCP, the update check or the entitlement fetch on.":
 
@@ -85,13 +85,13 @@ ADR-016 point 4, the sentence added after the gates' one-override rule (DEC-437)
 
 ADR-013 point 1, the words that replace ", so the admission end of T-KEYS01-06 needs no lock here;" (DEC-421), up to the next writer, `declare_contribution`:
 
-> . (Revision v0.27.1, DEC-421) But the admission end (`end_admission`) locks each of the person's projects. It locks them in id order, the order `appoint_approver` uses. It takes them after `god:record` and the `org_admins` rows, and before the `users` row and its refusal checks. `appoint_approver` and `add_member` lock the project and then the `users` row, so this order agrees with theirs and the calls cannot deadlock (Q8). So nobody appoints the person approver while their admission ends.
+> . (Revision v0.27.1, DEC-421) But the admission end (`end_admission`) locks each project where the person has a current membership. It locks them in id order, so two calls that lock the same projects take them in one order. It takes them after `god:record` and the `org_admins` rows, and before the `users` row and its refusal checks (revision v0.27.1, question Q8). `appoint_approver`, `add_member` and `designate_evidence_reviewer` lock the project and then the `users` row. So this order agrees with theirs, and the calls cannot deadlock. So nobody appoints the person approver while their admission ends.
 
 ADR-017 point 4 also adds the ten acts to its two lists, and the marking of the method. The spec's §16 line, ADR-016 point 1a, plan §1, plan rows GOD-05 and CH-01, plan §25, tasks §1 and T-CH01-01 say the same in their own words. `git diff origin/impl/first-wave -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks` on this branch shows every changed line.
 
 ## 3. Questions for Gate 1
 
-Answered: Stephen accepted every recommendation (DEC-445, "Accept all (Recommended)"). This is not the Gate 1 verdict. The questions stay here as asked; the text of section 2 carries the answers.
+Answered for Q1 to Q7: Stephen accepted every recommendation (DEC-445, "Accept all (Recommended)"). This is not the Gate 1 verdict. The questions stay here as asked; the text of section 2 carries the answers.
 
 ### Q1. Open spec debts block the verdict row (blocking)
 
@@ -198,12 +198,12 @@ Recommendation: add the first four.
 
 ### Q8. The lock order of `end_admission` (opened by review round 10, after DEC-445)
 
-DEC-421, as recorded, says that `end_admission` locks the person's projects "after god:record and the org_admins and users rows, before the refusal checks". The build of `end_admission` locks the `users` row for update (migration 0158). `appoint_approver` and `add_member` lock the project for update and then the `users` row for share (migration 0156). With the order of DEC-421, a concurrent `end_admission` and `appoint_approver` on the same person and project can deadlock, and PostgreSQL then stops one with an error that is not a declared answer.
+DEC-421, as recorded, says that `end_admission` locks the person's projects "after god:record and the org_admins and users rows, before the refusal checks". The build of `end_admission` locks the `users` row for update (migration 0158). `appoint_approver`, `add_member` and `designate_evidence_reviewer` lock the project for update and then the `users` row for share (migration 0156). With the order of DEC-421, a concurrent `end_admission` and `appoint_approver` on the same person and project can deadlock, and PostgreSQL then stops one with an error that is not a declared answer.
 
 - A. `end_admission` locks `god:record`, the `org_admins` rows, the person's projects in id order, and then the `users` row (the text). A test runs the calls at the same time. Trade-off: it moves one step of DEC-421, but its aim (no approver appointment while the admission ends) stays, and no deadlock is possible.
 - B. Keep the order of DEC-421, and retry on a deadlock. Trade-off: the order stays as recorded, but a retry is new code and a deadlock still costs a failed attempt.
 
-Recommendation: A. The analyst asks Stephen to confirm it with the Gate 1 verdict.
+Recommendation: A. The analyst asks Stephen to confirm it with the Gate 1 verdict. The analyst records his answer as a decision, and ADR-013 point 1 and T-CH01-01 then cite that decision next to DEC-421.
 
 ## 4. Where it lands, and the in-flight effect
 
@@ -237,11 +237,11 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 | File | SHA-256 |
 |---|---|
 | `sdd/specs/sdd-first-gui/spec.md` | 7f624800e6db2bb2664eefdc9da555ea54c4d40fd97cab43c7812d23222b299d |
-| `sdd/plan/plan.md` | 4168e49e088bb33cfbbd386d2b39d4bfdca24956d02e2e0c3a818c70141361d3 |
-| `sdd/tasks/tasks.md` | bc6c4bf5e2c0746a87b6dc4f234cb524cccc2f3afc199a00b035f4c8a2c7a4da |
+| `sdd/plan/plan.md` | 928e6b7fbf1c9d603da32f71e681733a2fb03454ec7f9a4f936dc010d2bee1dc |
+| `sdd/tasks/tasks.md` | b1fac798de25dab8326612cba3075fa2435e245149c9c35d317b96199b498cb0 |
 | `sdd/plan/adr/ADR-017-access-channels.md` | a76c5b0baf416d903545f623b4c83a6f9ea47983baad1756f47372bca30f0275 |
 | `sdd/plan/adr/ADR-016-god-record.md` | 5be2192f45dfe0773d1ef0d15eb3ea6bb795d8fa5d6132881efe24a61c7006aa |
-| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | 892bcd5e1daa7bd565a0340eb8b929b84f8ca8be2642beafff42b02ffe2743f2 |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` | 7d28acf3cf90c07ffde60f896d6d2e8fc42fad9d33c38d921c09ee0a2ab77105 |
 
 ## 7. Review history
 
@@ -255,3 +255,4 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 - Round 8 (independent agent review, candidate 9 at 4c140e723): 0 high, 2 medium, 6 low, answered in candidate 10. M1: the section 2 quote of DEC-436 corrected. M2: every list of functions that call no `god_set_aside` or that are declared outside `god_operations()` now says that the admission check of `set_answerable_person` asks `god_set_aside` and that it is a declared operation (spec REQ-GOD-05, REQ-GOD-11, AC-89; ADR-016 point 4; plan row 89 and §25; T-GOD02-09). L1: ADR-016 points 1, 1a, 3 and 4. L2: plan §25 says ten acts. L3: the ADR-017 test reads the route and the method. L4: T-GOD02-09's sentence of `set_answerable_person` written again. L5: the split rule names the DEC-436 exception. L6: ADR-013 and REQ-GOD-05 sentences split; derives_from and the §16 count corrected.
 - Round 9 (independent agent review, candidate 10 at 60a17dd69): 1 high, 0 medium, 6 low, answered in candidate 11. H1: REQ-GOD-02 states DEC-433 (the refusal of a person not admitted has `core:answerable_not_admitted`, which a GOD act may set aside), and §16, §17, plan §1, tasks §1 and section 1 name it. L1: T-GOD02-09 says that the three `god:` codes are on the never list. L2: REQ-GOD-05 and ADR-016 point 4 name two exceptions. L3: the tasks §1 row names ADR-016 point 3 and the spec requirements. L4: section 1 records every place of the round 8 fix. L5: the ADR-013 sentence ends before `declare_contribution`. L6: one parenthesis in plan row 89.
 - Round 10 (independent agent review, candidate 11 at 93824bfea): 1 high, 1 medium, 7 low, answered in candidate 12. H1: the lock order of DEC-421 could deadlock against `appoint_approver` and `add_member`; the text now locks the projects before the `users` row, with a test, and Q8 asks Stephen to confirm. M1: T-GOD02-09 (7) leaves `set_answerable_person` out of `GOD_ACT_PATH_FUNCTIONS`, as built. L1: REQ-GOD-02 says that no act reaches `set_answerable_person` until SDD-GOD-03. L2: REQ-GOD-09 and AC-99 name a retired identity (DEC-434). L3: DEC-436 cites migrations 0156, 0158 and 0160. L4: section 1 says why ADR-016's Context sentence stays. L5: section 2 quotes REQ-GOD-02. L6: the §16 line names ADR-016 once. L7: plan row 89 has one exception per clause.
+- Round 11 (independent agent review, candidate 12 at 933e81145): 0 high, 1 medium, 5 low, answered in candidate 13. The reviewer tried to refute the corrected lock order and found no cycle. M1: sections 1 and 3 said that Stephen accepted every recommendation, but Q8 is open; they now name Q1 to Q7, and the approved files cite revision v0.27.1 question Q8. L1: no bare "Q8". L2: ADR-013 no longer says that `appoint_approver` locks projects in id order. L3: `designate_evidence_reviewer` joins the sentence, Q8 and the test. L4: "the person's projects" are the projects where the person has a current membership. L5: the section 1 row of ADR-013 gives the order and Q8. L6: one idea per sentence.
