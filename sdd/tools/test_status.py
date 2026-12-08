@@ -64,12 +64,13 @@ def unset_god_key(root):
     first of them on: only that commit's parents are excluded. The same stream also exports the copy's ref of origin's
     working branch (working_ref), when it exists, even if it holds no such commit. The export takes the signatures out
     of every commit after the excluded ones, so a commit of that ref after them gets a new id too. With the ref in the
-    same stream, it names the same rewritten commit that HEAD holds, and the merge-base of the two stays where it was. It takes that line out of each blob that a commit of the
-    stream writes at sdd/sdd.toml, and only there, and imports the stream again. Each such ref, and HEAD, then names the
-    rewritten commit. The commits before the first of them keep their ids, so the gate commits, the custody tags and the
-    baselines do not change. Every rewritten commit, and every ref that holds one, gets a new id; the old commits stay
-    readable in the copy by their old ids. Commit and tag signatures are taken out of the rewritten objects; no status
-    check reads them. It returns True when HEAD names another commit afterwards, else False.
+    same stream, it names the same rewritten commit that HEAD holds. So the merge-base of the two stays where it was.
+    It takes that line out of each blob that a commit of the stream writes at sdd/sdd.toml, and only there. Then it
+    imports the stream again. Each such ref, and HEAD, then names the rewritten commit. The commits before the first
+    of them keep their ids, so the gate commits, the custody tags and the baselines do not change. Every rewritten
+    commit, and every ref that holds one, gets a new id. The old commits stay readable in the copy by their old ids.
+    Commit and tag signatures are taken out of the rewritten objects. No status check reads them.
+    It returns True when HEAD names another commit afterwards, else False.
 
     Known limits. (1) Ancestry: only the parents of the first commit that sets the key are excluded. A commit can set the
     key on a line that does not descend from that commit. Then the export goes back along that line to the excluded
