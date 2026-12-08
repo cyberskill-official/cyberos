@@ -90,7 +90,7 @@ describe("the database's lists are agents.ts's (DEC-248 clause 1; plan §6 row 9
       expect([t, role, r.s, r.i]).toEqual([t, role, false, false]);
     }
     for (const fn of ["who_grants(uuid)", "raise_request(text, uuid, jsonb, text, text, text, uuid, uuid)", "grant_request(uuid, uuid, uuid, text)",
-      "decline_request(uuid, uuid, uuid, text)", "withdraw_request(uuid, uuid, uuid)", "requests_view(uuid)", "request_view(uuid, uuid)"])
+      "decline_request(uuid, uuid, uuid, text)", "withdraw_request(uuid, uuid, uuid)", "requests_view(uuid)", "request_view(uuid, uuid)", "requests_waiting(uuid)"])
       for (const role of ["anon", "authenticated"]) expect([fn, role, (await q<{ x: boolean }>(`select has_function_privilege($1, $2, 'execute') as x`, [role, fn]))[0].x]).toEqual([fn, role, false]);
     for (const fn of ["who_grants(uuid)", "request_decide(uuid, text, uuid, uuid, text)", "request_subject_sha256(text, jsonb)",
       "request_state(approval_requests)", "request_project_approver(uuid)", "request_json(approval_requests)"])
@@ -151,6 +151,18 @@ describe("raise_request: a person or an agent account, a member of the project i
     expect((await raiseAs("agent", "spending", { amount_usd: "12" }, null)).status).toBe(422);
     expect((await raiseAs("agent", "dangerous_merge", { repository: 7, pull_request: 1, head_sha: sha("h").slice(0, 40) }, null)).status).toBe(422);
     expect((await raiseAs("agent", "open_choice", { question: "x".repeat(16001) }, null)).status).toBe(422);
+    // the constitution's file carries the flag, in one spelling, so it never goes to the approver (DEC-456 Q3; security review)
+    for (const subject of [{ path: "sdd/constitution.md", sha256: sha("c") }, { path: "sdd/constitution.md", sha256: sha("c"), constitution: false },
+      { path: "SDD/Constitution.md", sha256: sha("c") }, { path: " sdd/constitution.md", sha256: sha("c"), constitution: true },
+      { path: "sdd/./constitution.md", sha256: sha("c") }, { path: "sdd//constitution.md", sha256: sha("c") }, { path: "/sdd/constitution.md", sha256: sha("c") },
+      { path: "sdd/specs/../constitution.md", sha256: sha("c") }, { path: "sdd\\constitution.md", sha256: sha("c") }])
+      expect([subject.path, (await raiseAs("agent", "approved_text_change", subject, projectB)).status]).toEqual([subject.path, 422]);
+    expect((await raiseAs("agent", "approved_text_change", { path: ".claude/settings.json", sha256: sha("s") }, projectB)).status).toBe(200);
+    // the mark on another path only sends the request to S; a name with a space or a Vietnamese letter is a path too
+    const elsewhere = await raiseAs("agent", "approved_text_change", { path: "docs/Hiến chương.md", sha256: sha("h"), constitution: true }, projectB);
+    expect([elsewhere.status, elsewhere.body.request.granter]).toEqual([200, U.stephen]);
+    // only an agent account asks for a dangerous merge (REQ-INB-02): a person is refused
+    expect((await raiseAs(memberB, "dangerous_merge", merge(77), null)).status).toBe(422);
     expect((await raiseAs("agent", "dangerous_merge", { repository: "r", pull_request: 1, head_sha: "abc" }, null)).status).toBe(422);
     expect((await raiseAs("agent", "approved_text_change", { path: "a", sha256: sha("a"), constitution: "yes" }, null)).status).toBe(422);
     expect((await raiseAs("agent", "gate1", { revision: randomUUID() }, null)).status).toBe(404);
@@ -225,6 +237,21 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
     }
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
   });
+  it("the raiser never grants or declines its own request, also when the rule names the raiser; it is not in the raiser's inbox", async () => {
+    const r = await raiseAs(U.stephen, "spending", { amount_usd: 7 }, null);   // S raises a kind S grants
+    const id = r.body.request.id;
+    expect(r.body.request.granter).toBe(U.stephen);
+    for (const route of [grant, decline]) expect((await decide(route, id, U.stephen)).body.reason).toBe("agent:not_request_granter");
+    as(U.stephen);
+    const v = (await res(list(get("/api/v1/requests")))).body;
+    expect([v.inbox.some((x: { id: string }) => x.id === id), v.raised.some((x: { id: string }) => x.id === id)]).toEqual([false, true]);
+    // the email notice's count is the inbox's waiting requests: an agent's request counts, S's own does not
+    const before = (await q<{ n: number }>(`select requests_waiting($1) as n`, [U.stephen]))[0].n;
+    await raiseAs("agent", "db_push", { migration: "0166" }, null);
+    expect((await q<{ n: number }>(`select requests_waiting($1) as n`, [U.stephen]))[0].n).toBe(before + 1);
+    expect(before).toBe((v.inbox as { state: string }[]).filter((x) => x.state === "pending").length);
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+  });
   it("the approver declines an approved_text_change request: one decline record, the request declined", async () => {
     const r = await raiseAs("agent", "approved_text_change", { path: "sdd/plan/plan.md", sha256: sha("plan") }, projectB);
     const d = await decide(decline, r.body.request.id, approverB);
@@ -289,8 +316,8 @@ describe("the act kinds: granted only by the act's own record for the same subje
     const notParty = await raiseAs(memberB, "god_act", { act: applied.act_id });
     expect([notParty.status, notParty.body.reason]).toEqual([404, undefined]);   // god:not_act_party, answered as an unknown record (REQ-GOD-11)
     expect((await raiseAs(memberB, "god_act", { act: randomUUID() })).status).toBe(404);   // the same answer: nothing disclosed
-    const ra = await raiseAs(holder, "god_act", { act: applied.act_id });
-    const rc = await raiseAs(U.stephen, "god_act", { act: cancelled.act_id });   // S is a party to every act
+    const ra = await raiseAs(U.stephen, "god_act", { act: applied.act_id });   // S is a party to every act
+    const rc = await raiseAs(holder, "god_act", { act: cancelled.act_id });   // the holder too; the holder never grants it here
     expect([ra.status, ra.body.request.project_id, ra.body.request.granter]).toEqual([200, null, holder]);
     expect((await decide(grant, ra.body.request.id, holder)).status).toBe(422);
     expect((await decide(decline, ra.body.request.id, memberB)).status).toBe(404);

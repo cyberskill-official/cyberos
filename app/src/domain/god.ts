@@ -1187,7 +1187,7 @@ export const GOD_OUTSIDE_OPERATIONS = {
   job: ["notice_people", "record_export_run", "record_mail_state", "record_mirror_parity", "record_notice_reach"],
   // the approval inbox (ADR-019 points 2 and 3; T-AGT01-02): a request, its withdrawal, its grant and its decline. No GOD act runs
   // them: a request names its own subject, and only the person who_grants names grants or declines it
-  inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view"],
+  inbox: ["raise_request", "withdraw_request", "grant_request", "decline_request", "requests_view", "request_view", "requests_waiting"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The two declared exceptions to god_set_aside (revision v0.26.2, ADR-016 point 1a; DEC-368; T-GOD02-04a), by function: the job

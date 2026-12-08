@@ -498,6 +498,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the actor's inbox and raised requests (REQ-INB-04); the service role's, called with the actor" },
   { kind: "function", object: "public.request_view(uuid, uuid)", since: "0165",
     reason: "one request for its raiser or its granter (REQ-INB-04); the service role's, called with the actor" },
+  { kind: "function", object: "public.requests_waiting(uuid)", since: "0165",
+    reason: "the number of requests that wait for the actor (REQ-INB-05); the service role's, called by the email notice job" },
   { kind: "function", object: "public.request_subject_sha256(text, jsonb)", since: "0165",
     reason: "the current digest of a request's subject (ADR-019 point 3); called only by database functions" },
   { kind: "function", object: "public.request_state(approval_requests)", since: "0165",

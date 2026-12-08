@@ -33,13 +33,18 @@
 --                    god_act: the act's approver.
 --                    spending, db_push, tag_release and dangerous_merge: S.
 --                    approved_text_change: S when the subject marks a change to the constitution (DEC-456). Else the
---                    project's approver.
+--                    project's approver. raise_request refuses the path sdd/constitution.md, in its one spelling, without
+--                    the mark, so a raiser cannot send a change to the constitution to the project's approver.
 --                    open_choice and refused_action: the project's approver.
 --                    S for the last three kinds when the request names no project.
 --                    It names only a person, never an agent or service identity.
 -- raise_request      open to an admitted person and to a current agent account. A request that names a project needs a
 --                    current member of it. A god_act request needs a party to the act: its holder, the person directing
---                    it, or S. A request whose act is already recorded is closed at once, as its trigger closes it.
+--                    it, or S. For an act on a project the party must also be a member (ADR-019 point 2).
+--                    A request whose act is already recorded is closed at once, as its trigger closes it. Limit: the
+--                    raise does not lock the act's table, so an act recorded while the raise runs leaves the request
+--                    pending; its raiser withdraws it.
+--                    Only a current agent account raises a dangerous_merge request (REQ-INB-02: its runner).
 --                    A new dangerous_merge request makes each earlier pending dangerous_merge request for the same
 --                    repository and pull request stale, in the same transaction (DEC-456 Q2; ADR-019 point 2 as revision
 --                    v0.27.3 writes it). First it takes a transaction advisory lock on the repository and the pull
@@ -49,7 +54,10 @@
 --                    approvals (REQ-CH-06, ADR-017 point 4). Each takes p_channel last. Each refuses each channel but
 --                    session first, [channel:approval_needs_session]. Then each tells a person who is not a party that
 --                    the request does not exist. Each refuses a party who is not the person who_grants names
---                    [agent:not_request_granter]. It always refuses an agent account.
+--                    [agent:not_request_granter]. It always refuses an agent account, and the raiser of the request,
+--                    a person included: the raiser withdraws its request. The inbox does not list a request to its raiser.
+-- requests_view      the actor's inbox and raised lists. A closed request stays in the inbox of the person who decided it.
+-- requests_waiting   the number of requests that wait for the actor, for the email notice (REQ-INB-05).
 --                    A request that is not pending stays unchanged.
 --                    grant_request never grants a request of an act kind: its act grants it, on the act's own screen.
 --                    A stale request gets the stale mark. grant_request then refuses it [agent:request_stale], and
@@ -231,8 +239,7 @@ begin
     v_subject := jsonb_build_object('act', (p_subject->>'act')::uuid::text);
     select * into a from god_acts where id = (p_subject->>'act')::uuid;
     -- only a party to the act raises a request on it: its holder, the person directing it, or S; anyone else is told only that (DEC-160)
-    if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id
-                         or exists (select 1 from org_admins o where o.user_id = p_actor and o.effective_to is null), false) then
+    if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
       raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
     end if;
     v_project := a.subject_project;
@@ -241,8 +248,10 @@ begin
        or jsonb_typeof(p_subject->'repository') is distinct from 'string'
        or coalesce(length(btrim(p_subject->>'repository')), 0) not between 1 and 200
        or jsonb_typeof(p_subject->'pull_request') is distinct from 'number' or coalesce(p_subject->>'pull_request', '') !~ '^[1-9][0-9]{0,9}$'
-       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$' then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA' using errcode = 'P0001';
+       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$'
+       -- a runner under the agent account raises it for its dangerous pull request (REQ-INB-02): no person does
+       or not agent_account_current(p_actor) then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA, and only an agent account asks for a dangerous merge' using errcode = 'P0001';
     end if;
     -- one form of the repository's name, so a request for " Org/Repo" makes the requests for "org/repo" stale
     v_subject := jsonb_set(p_subject, '{repository}', to_jsonb(lower(btrim(p_subject->>'repository'))));
@@ -250,8 +259,15 @@ begin
     if p_subject - array['path', 'sha256', 'constitution'] <> '{}'::jsonb
        or jsonb_typeof(p_subject->'path') is distinct from 'string'
        or coalesce(length(btrim(p_subject->>'path')), 0) not between 1 and 500 or coalesce(p_subject->>'sha256', '') !~ '^[0-9a-f]{64}$'
-       or (p_subject ? 'constitution' and jsonb_typeof(p_subject->'constitution') is distinct from 'boolean') then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: an approved_text_change subject is {path, sha256, constitution?}' using errcode = 'P0001';
+       or (p_subject ? 'constitution' and jsonb_typeof(p_subject->'constitution') is distinct from 'boolean')
+       -- one form of the path: relative, with no space at an end, no empty, `.` or `..` part, no backslash and no control
+       -- character; so the constitution's path has one spelling
+       or p_subject->>'path' <> btrim(p_subject->>'path') or p_subject->>'path' !~ '^[^/\\[:cntrl:]]+(/[^/\\[:cntrl:]]+)*$'
+       or p_subject->>'path' ~ '(^|/)\.\.?(/|$)'
+       -- a change to sdd/constitution.md carries constitution: true, so who_grants names S (DEC-456 Q3): a raiser cannot send it
+       -- to the project's approver. The mark is accepted on any other path: it only sends the request to S.
+       or (lower(p_subject->>'path') = 'sdd/constitution.md' and (p_subject->'constitution') is distinct from 'true'::jsonb) then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: an approved_text_change subject is {path, sha256, constitution?}, the path relative with no . or .. part, and constitution true for sdd/constitution.md' using errcode = 'P0001';
     end if;
   elsif p_kind = 'spending' then
     if jsonb_typeof(p_subject->'amount_usd') is distinct from 'number' or (p_subject->>'amount_usd')::numeric <= 0 then
@@ -332,7 +348,8 @@ begin
   if not found or p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
   end if;
-  if who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
+  -- the raiser never grants or declines its own request, a person included: the raiser withdraws it
+  if r.raised_by = p_actor or who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
     raise exception 'ERR_FORBIDDEN: [agent:not_request_granter] This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.' using errcode = 'P0001';
   end if;
   if r.state <> 'pending' then   -- granted, declined, withdrawn or recorded stale: nothing changes
@@ -383,10 +400,15 @@ grant execute on function decline_request(uuid, uuid, uuid, text) to service_rol
 -- either party. Anyone else gets nothing (REQ-INB-04). The lists hold every pending request and the 100 latest closed requests of the person.
 create function requests_view(p_actor uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
+  -- a closed request stays in the inbox of the person who decided it, also after another person became its granter
   with mine as (
-    select r, (r.raised_by = p_actor) as raised, (who_grants(r.id) = p_actor) as inbox from approval_requests r
+    select r, (r.raised_by = p_actor) as raised,
+           (r.raised_by <> p_actor and (who_grants(r.id) = p_actor
+              or exists (select 1 from request_grants g where g.request_id = r.id and g.person = p_actor))) as inbox
+      from approval_requests r
      where p_actor is not null and (r.state = 'pending' or r.id in (
-       select c.id from approval_requests c where c.state <> 'pending' and (c.raised_by = p_actor or who_grants(c.id) = p_actor)
+       select c.id from approval_requests c where c.state <> 'pending' and (c.raised_by = p_actor or who_grants(c.id) = p_actor
+              or exists (select 1 from request_grants g where g.request_id = c.id and g.person = p_actor))
         order by c.closed_at desc, c.id limit 100))
   )
   select jsonb_build_object(
@@ -397,6 +419,17 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function requests_view(uuid) from public, anon, authenticated;
 grant execute on function requests_view(uuid) to service_role;
+
+-- the number of requests that wait for the person (REQ-INB-05): the email notice job reads it. The same rows as the inbox's
+-- pending requests, by the derived state
+create function requests_waiting(p_actor uuid) returns integer
+language sql stable security definer set search_path = public as $$
+  select count(*)::integer from approval_requests r
+   where p_actor is not null and r.state = 'pending' and r.raised_by <> p_actor and who_grants(r.id) = p_actor
+     and request_state(r) = 'pending'
+$$;
+revoke execute on function requests_waiting(uuid) from public, anon, authenticated;
+grant execute on function requests_waiting(uuid) to service_role;
 
 create function request_view(p_request uuid, p_actor uuid) returns jsonb
 language sql stable security definer set search_path = public as $$

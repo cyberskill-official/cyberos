@@ -413,10 +413,13 @@ GATE_INPUT_FILES = ("app/package.json", "app/package-lock.json", "app/vitest.con
                     "app/tsconfig.json", "app/scripts/schema-snapshot.mjs")
 GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any depth
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
-# the inbox's grant functions and their tables (ADR-019 point 2); who_grants reads is_org_admin, org_admins and
-# request_project_approver; request_decide is the guard of a grant, and request_state and request_subject_sha256 decide a stale request
+# the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
+# approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
+# guard of a grant. request_state and request_subject_sha256 decide a stale request. is_admitted is not in the list: most
+# migrations name it, so each would be dangerous.
 GRANT_NAMES = ("who_grants", "grant_request", "decline_request", "request_grants", "approval_requests", "is_org_admin",
-               "org_admins", "request_project_approver", "request_subject_sha256", "request_state", "request_decide")
+               "org_admins", "request_project_approver", "request_subject_sha256", "request_state", "request_decide",
+               "approver_assignments", "is_current_approver")
 # the files of who_grants and grant_request (T-AGT01-02): any change of one, a deletion or a rename included, is dangerous
 GRANT_MIGRATION = ("app/supabase/migrations", "_approval_inbox.sql")   # the directory and the end of the file's name
 GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it

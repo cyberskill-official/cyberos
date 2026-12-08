@@ -2502,7 +2502,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (449 names, 463 signatures): final definitions after all migrations
+-- Functions (450 names, 464 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -11483,8 +11483,7 @@ begin
     v_subject := jsonb_build_object('act', (p_subject->>'act')::uuid::text);
     select * into a from god_acts where id = (p_subject->>'act')::uuid;
     -- only a party to the act raises a request on it: its holder, the person directing it, or S; anyone else is told only that (DEC-160)
-    if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id
-                         or exists (select 1 from org_admins o where o.user_id = p_actor and o.effective_to is null), false) then
+    if not found or not coalesce(p_actor = a.holder or p_actor = a.directing_user_id or is_org_admin(p_actor), false) then
       raise exception 'ERR_NOT_FOUND: [god:not_act_party] Only a GOD act''s holder, its approver and the organization owner see the act.' using errcode = 'P0002';
     end if;
     v_project := a.subject_project;
@@ -11493,8 +11492,10 @@ begin
        or jsonb_typeof(p_subject->'repository') is distinct from 'string'
        or coalesce(length(btrim(p_subject->>'repository')), 0) not between 1 and 200
        or jsonb_typeof(p_subject->'pull_request') is distinct from 'number' or coalesce(p_subject->>'pull_request', '') !~ '^[1-9][0-9]{0,9}$'
-       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$' then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA' using errcode = 'P0001';
+       or coalesce(p_subject->>'head_sha', '') !~ '^([0-9a-f]{40}|[0-9a-f]{64})$'
+       -- a runner under the agent account raises it for its dangerous pull request (REQ-INB-02): no person does
+       or not agent_account_current(p_actor) then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: a dangerous_merge subject is {repository, pull_request, head_sha}, head_sha a commit SHA, and only an agent account asks for a dangerous merge' using errcode = 'P0001';
     end if;
     -- one form of the repository's name, so a request for " Org/Repo" makes the requests for "org/repo" stale
     v_subject := jsonb_set(p_subject, '{repository}', to_jsonb(lower(btrim(p_subject->>'repository'))));
@@ -11502,8 +11503,15 @@ begin
     if p_subject - array['path', 'sha256', 'constitution'] <> '{}'::jsonb
        or jsonb_typeof(p_subject->'path') is distinct from 'string'
        or coalesce(length(btrim(p_subject->>'path')), 0) not between 1 and 500 or coalesce(p_subject->>'sha256', '') !~ '^[0-9a-f]{64}$'
-       or (p_subject ? 'constitution' and jsonb_typeof(p_subject->'constitution') is distinct from 'boolean') then
-      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: an approved_text_change subject is {path, sha256, constitution?}' using errcode = 'P0001';
+       or (p_subject ? 'constitution' and jsonb_typeof(p_subject->'constitution') is distinct from 'boolean')
+       -- one form of the path: relative, with no space at an end, no empty, `.` or `..` part, no backslash and no control
+       -- character; so the constitution's path has one spelling
+       or p_subject->>'path' <> btrim(p_subject->>'path') or p_subject->>'path' !~ '^[^/\\[:cntrl:]]+(/[^/\\[:cntrl:]]+)*$'
+       or p_subject->>'path' ~ '(^|/)\.\.?(/|$)'
+       -- a change to sdd/constitution.md carries constitution: true, so who_grants names S (DEC-456 Q3): a raiser cannot send it
+       -- to the project's approver. The mark is accepted on any other path: it only sends the request to S.
+       or (lower(p_subject->>'path') = 'sdd/constitution.md' and (p_subject->'constitution') is distinct from 'true'::jsonb) then
+      raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: an approved_text_change subject is {path, sha256, constitution?}, the path relative with no . or .. part, and constitution true for sdd/constitution.md' using errcode = 'P0001';
     end if;
   elsif p_kind = 'spending' then
     if jsonb_typeof(p_subject->'amount_usd') is distinct from 'number' or (p_subject->>'amount_usd')::numeric <= 0 then
@@ -12781,7 +12789,8 @@ begin
   if not found or p_actor is null or (r.raised_by <> p_actor and who_grants(p_request) is distinct from p_actor) then
     raise exception 'ERR_NOT_FOUND: [core:record_missing] The record named does not exist: no such request' using errcode = 'P0002';
   end if;
-  if who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
+  -- the raiser never grants or declines its own request, a person included: the raiser withdraws it
+  if r.raised_by = p_actor or who_grants(p_request) is distinct from p_actor or not exists (select 1 from users where id = p_actor and kind = 'person') then
     raise exception 'ERR_FORBIDDEN: [agent:not_request_granter] This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.' using errcode = 'P0001';
   end if;
   if r.state <> 'pending' then   -- granted, declined, withdrawn or recorded stale: nothing changes
@@ -12936,10 +12945,15 @@ CREATE OR REPLACE FUNCTION public.requests_view(p_actor uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+  -- a closed request stays in the inbox of the person who decided it, also after another person became its granter
   with mine as (
-    select r, (r.raised_by = p_actor) as raised, (who_grants(r.id) = p_actor) as inbox from approval_requests r
+    select r, (r.raised_by = p_actor) as raised,
+           (r.raised_by <> p_actor and (who_grants(r.id) = p_actor
+              or exists (select 1 from request_grants g where g.request_id = r.id and g.person = p_actor))) as inbox
+      from approval_requests r
      where p_actor is not null and (r.state = 'pending' or r.id in (
-       select c.id from approval_requests c where c.state <> 'pending' and (c.raised_by = p_actor or who_grants(c.id) = p_actor)
+       select c.id from approval_requests c where c.state <> 'pending' and (c.raised_by = p_actor or who_grants(c.id) = p_actor
+              or exists (select 1 from request_grants g where g.request_id = c.id and g.person = p_actor))
         order by c.closed_at desc, c.id limit 100))
   )
   select jsonb_build_object(
@@ -12949,6 +12963,19 @@ AS $function$
                           from mine m where m.raised), '[]'::jsonb))
 $function$;
 GRANT EXECUTE ON FUNCTION public.requests_view(p_actor uuid) TO service_role;
+
+-- requests_waiting
+CREATE OR REPLACE FUNCTION public.requests_waiting(p_actor uuid)
+ RETURNS integer
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select count(*)::integer from approval_requests r
+   where p_actor is not null and r.state = 'pending' and r.raised_by <> p_actor and who_grants(r.id) = p_actor
+     and request_state(r) = 'pending'
+$function$;
+GRANT EXECUTE ON FUNCTION public.requests_waiting(p_actor uuid) TO service_role;
 
 -- reserve_allowance
 CREATE OR REPLACE FUNCTION public.reserve_allowance(p_job uuid, p_amount numeric, p_actor uuid, p_request_id uuid)
