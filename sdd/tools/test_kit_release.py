@@ -313,8 +313,8 @@ class Release(unittest.TestCase):
         self.assertNotIn("actions/checkout", sign); self.assertNotIn("python3", sign); self.assertNotIn("sdd/tools", sign)
         self.assertIn("/usr/bin/ssh-keygen -Y sign", sign); self.assertIn("needs.build.outputs.sha256", sign)
         import re   # L-1 and nit 4, review 6087007709: no other action beside the key; a .sig from the artifact is never kept
-        self.assertEqual(sorted(set(re.findall(r"uses: (\S+)", sign))), ["actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
-                         "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"])
+        self.assertEqual(sorted(set(re.findall(r"uses: (\S+)", sign))), ["actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+                         "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"])
         self.assertLess(sign.index('rm -f "$a.sig"'), sign.index("ssh-keygen -Y sign"))
         self.assertIn('"$a" </dev/null', sign)
         self.assertEqual(jobs.count("environment: kit-release"), 1)   # only sign
