@@ -15,5 +15,7 @@
 # review-evidence when the base moved after the last run (REQ-MERGE-03). Stephen withdraws this by a decision row.
 # Then he commits the agent's work again under his own name (AGENTS.md, agent merge path). The agent never approves.
 # Stephen commits and pushes each change under /.github/workflows/, because the agent account's token has no
-# Workflows permission (DEC-440).
+# Workflows permission (DEC-440). The agent fetches over SSH with a read-only deploy key and pushes only over HTTPS
+# with that token. It never pushes over SSH (DEC-444). Stephen's own pull requests can also merge by the
+# Organization admin bypass of protect-impl-first-wave. The standing GOD row DEC-445 covers each such merge.
 /.github/ @zintaen @Justin-CyberSkill @Ryan-LT
