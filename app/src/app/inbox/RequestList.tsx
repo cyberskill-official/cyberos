@@ -69,7 +69,7 @@ export function RequestList({ requests, list }: { requests: ApprovalRequest[]; l
             {list === "raised" && waiting && <>{" "}
               <button disabled={busy} {...about} onClick={() => void run({ url: `/api/v1/requests/${r.id}/withdrawal`, body: {} },
                 (x) => doneWords(x, "The request is withdrawn."))}>Withdraw this request</button></>}
-            {r.state === "stale" && <p>Nobody can grant a stale request. The agent raises a new request for the subject as it is now.</p>}
+            {r.state === "stale" && <p>Nobody can grant a stale request. The raiser raises a new request for the subject as it is now.</p>}
           </li>);
       })}</ul>
       {region}

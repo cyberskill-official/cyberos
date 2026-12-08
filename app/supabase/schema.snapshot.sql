@@ -2294,11 +2294,12 @@ CREATE TABLE public.service_credentials (
   CONSTRAINT service_credentials_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id),
   CONSTRAINT service_credentials_identity_fkey FOREIGN KEY (identity) REFERENCES service_identities(user_id),
   CONSTRAINT service_credentials_pkey PRIMARY KEY (id),
+  CONSTRAINT service_credentials_stale_requests TRIGGER DEFERRABLE INITIALLY DEFERRED,
   CONSTRAINT service_credentials_credential_sha256_key UNIQUE (credential_sha256)
 );
 ALTER TABLE public.service_credentials ENABLE ROW LEVEL SECURITY;
 CREATE UNIQUE INDEX service_credentials_one_current ON public.service_credentials USING btree (identity) WHERE (ended_at IS NULL);
-CREATE TRIGGER service_credentials_stale_requests AFTER UPDATE OF ended_at ON public.service_credentials FOR EACH ROW WHEN (((old.ended_at IS NULL) AND (new.ended_at IS NOT NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();
+CREATE CONSTRAINT TRIGGER service_credentials_stale_requests AFTER UPDATE OF ended_at ON public.service_credentials DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((old.ended_at IS NULL) AND (new.ended_at IS NOT NULL))) EXECUTE FUNCTION approval_requests_stale_by_raiser();
 
 CREATE TABLE public.service_identities (
   user_id uuid NOT NULL,
@@ -2985,8 +2986,11 @@ begin
   elsif tg_table_name = 'service_identities' then
     update approval_requests set state = 'stale', closed_at = now() where raised_by = new.user_id and state = 'pending';
   elsif tg_table_name = 'service_credentials' then
+    -- at the commit (a deferred trigger): a rotation adds the new credential first. An ended credential that had expired
+    -- was the account's one credential that had not ended, so the account was not current from its expiry.
     update approval_requests set state = 'stale', closed_at = now()
-     where raised_by = new.identity and state = 'pending' and not agent_account_current(new.identity) and not is_admitted(new.identity);
+     where raised_by = new.identity and state = 'pending' and not is_admitted(new.identity)
+       and (old.expires_at <= now() or not agent_account_current(new.identity));
   end if;
   return null;
 end $function$;
@@ -11488,6 +11492,7 @@ declare v_resp jsonb; v_project uuid := p_project; v_sha text; v_id uuid := gen_
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'raise_request', p_actor); if v_resp is not null then return v_resp; end if;
+  perform 1 from users where id = p_actor for key share;   -- before the admission check: the order of end_admission (0164)
   if p_actor is null or not (is_admitted(p_actor) or agent_account_current(p_actor)) then
     raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: only an admitted person or a current agent account raises a request.' using errcode = 'P0001';
   end if;
@@ -11567,7 +11572,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the project is the subject''s project' using errcode = 'P0001';
   end if;
   if v_project is not null then
-    perform 1 from projects where id = v_project;
+    perform 1 from projects where id = v_project for key share;   -- before the membership check: remove_member locks it for update
     if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: no such project' using errcode = 'P0002'; end if;
     if not is_current_member(v_project, p_actor) then
       raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002';

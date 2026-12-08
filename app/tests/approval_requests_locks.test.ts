@@ -3,6 +3,9 @@
 // second runs a raise and approve_god_act at the same time on real Postgres (staging only: PGlite is one connection, so nothing
 // interleaves there). The raise holds its share lock on the act's row, the approval waits for it, and after the raise commits the
 // approval closes the request as granted.
+// What the staging part leaves: the act, its GOD record entries, the request and the request_log rows are append-only. They
+// stay until the next reset of the staging tables (db.ts open, cyberos.staging_reset), as the rows of the other staging lock
+// tests do (admission_end_locks, audit4_races). The act turns S's email notices off; the test turns them on again at its end.
 // Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
@@ -30,6 +33,14 @@ describe("raise_request locks the act's record before it reads whether the act i
     expect(at(b, /select \* into a from god_acts where id = \(p_subject->>'act'\)::uuid for share;/)).toBeLessThan(insert);
     // the immediate close reads the decisions and the act's state after the insert
     expect(at(b, /exists \(select 1 from decisions d where d\.gate = 1/)).toBeGreaterThan(insert);
+  });
+  it("the raiser's users row before the admission check and the project before the membership check, FOR KEY SHARE (review of bed4b5d4b..33ea8e7f9, M-a)", () => {
+    const b = body("raise_request");
+    expect(at(b, /perform 1 from users where id = p_actor for key share;/)).toBeLessThan(at(b, /is_admitted\(p_actor\)/));
+    expect(at(b, /perform 1 from projects where id = v_project for key share;/)).toBeLessThan(at(b, /is_current_member\(v_project, p_actor\)/));
+    // end_admission and remove_member take the locks that conflict with these
+    expect(body("end_admission")).toMatch(/from users where id = p_user for update/);
+    expect(body("remove_member")).toMatch(/from projects where id = p_project for update/);
   });
 });
 
@@ -66,6 +77,6 @@ describe.skipIf(!REMOTE)("a raise held open and the approval of its GOD act (sta
       await approval;
       const s = (await db.query<{ s: string }>(`select state as s from approval_requests where id = $1`, [id])).rows[0].s;
       expect(s).toBe("granted");
-    });
+    }).finally(() => db.query(`select set_notice_setting(true, $1, $2)`, [U.stephen, randomUUID()]));   // S's setting as before
   });
 });

@@ -488,6 +488,21 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     expect((await decide(grant, b, U.stephen)).status).toBe(412);
     expect(await stored(b)).toBe("stale");
   });
+  it("a rotation of an agent account's credential leaves its requests pending; a rotation after the expiry leaves them stale (review of bed4b5d4b..33ea8e7f9, H-1)", async () => {
+    const mk = async (name: string) => (await rpc("register_service_identity", [name, U.stephen, false, "agent", later(),
+      credentialDigest(newCredential()), U.stephen, randomUUID(), "session"])).identity_id as string;
+    const rotated = await mk("Rotated agent"); const lapsed = await mk("Lapsed agent");
+    const raiseBy = async (who: string) => (await rpc("raise_request", ["open_choice", null, JSON.stringify({ question: `By ${who}?` }),
+      words.reason, words.ifGranted, words.ifDeclined, who, rid()])).request.id as string;
+    const a = await raiseBy(rotated); const b = await raiseBy(lapsed);
+    // the old credential ends before the new one is added: the deferred trigger reads the account at the commit
+    await rpc("rotate_service_credential", [rotated, later(), credentialDigest(newCredential()), U.stephen, rid()]);
+    expect([await stored(a), await stateOf(a)]).toEqual(["pending", "pending"]);
+    await q(`update service_credentials set created_at = now() - interval '2 days', expires_at = now() - interval '1 minute' where identity = $1`, [lapsed]);
+    expect([await stored(b), await stateOf(b)]).toEqual(["pending", "stale"]);
+    await rpc("rotate_service_credential", [lapsed, later(), credentialDigest(newCredential()), U.stephen, rid()]);
+    expect([await stored(b), await stateOf(b)]).toEqual(["stale", "stale"]);   // the rotation does not make it pending again
+  });
   it("a new dangerous_merge request for the same pull request makes the earlier pending ones stale; another pull request's stays", async () => {
     const first = await raiseAs("agent", "dangerous_merge", merge(42));
     const elsewhere = await raiseAs("agent", "dangerous_merge", merge(43));

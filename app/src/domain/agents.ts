@@ -56,7 +56,7 @@ export const WORK_ITEM_HEARTBEAT_SECONDS = 60;
  *  GOD act sets it aside (REQ-INB-03; god.ts GOD_STATUS_NEVER_CODES). */
 export const AGENT_CODES = {
   not_request_granter: "This is refused because only the person the rule names grants or declines this request. An agent account never grants or declines a request.",
-  request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The agent raises a new request.",
+  request_stale: "This is refused because the subject of the request changed after it was raised, or its raiser can no longer raise it. The raiser raises a new request.",
   runner_stopped: "This is refused because the runner's stop switch is set. The organization owner clears it.",
   runner_cap_reached: "This is refused because the runner reached its daily or monthly spending cap. The organization owner grants more by a spending request.",
 } as const;

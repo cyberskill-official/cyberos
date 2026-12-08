@@ -34,9 +34,15 @@
 --                    When a raiser stops passing the checks, triggers write the stale mark on its pending requests in the
 --                    same transaction, so a request does not turn pending again when the facts come back: the end of an
 --                    admission (users.admitted_at), the end of a membership (memberships.effective_to, for that project), the
---                    retirement of an identity, and the end of an agent account's last usable credential.
+--                    retirement of an identity, and the end of an agent account's credential.
+--                    The credential's trigger is a constraint trigger, deferred to the commit. rotate_service_credential
+--                    ends the old credential before it adds the new one, so at the commit the account is current and a
+--                    rotation leaves its requests pending. A credential that had expired before it ended makes the requests
+--                    stale: the account was not current from the expiry, and a rotation does not make them pending again.
 --                    Limit: an agent account's credential that expires has no writer. request_state reads the request stale
 --                    from that time, and request_decide records the stale mark when a grant or decline finds it.
+--                    Open item: REQ-INB-03 gives only the subject cause of stale. The raiser cause waits for revision
+--                    v0.27.4 (raiser cause); the deviations of T-AGT01-02 record it.
 -- who_grants         the one function that names the person who grants or declines a request (REQ-INB-04):
 --                    gate1, gate2 and acceptance: the project's designated approver (DEC-456).
 --                    god_act: the act's approver.
@@ -51,6 +57,12 @@
 --                    current member of it. A god_act request needs a party to the act: its holder, the person directing
 --                    it, or S. For an act on a project the party must also be a member (ADR-019 point 2).
 --                    A request whose act is already recorded is closed at once, as its trigger closes it.
+--                    Lock order: the raiser's users row FOR KEY SHARE before the admission check, then the act's record
+--                    (below), then the project's row FOR KEY SHARE before the membership check. end_admission locks the
+--                    users row FOR UPDATE, and remove_member and remove_member_by_owner lock the project FOR UPDATE, so an
+--                    end of the admission or of the membership comes fully before the raise or after it. Its trigger then
+--                    marks the new request stale. end_admission locks the projects FOR NO KEY UPDATE before the users row,
+--                    and FOR NO KEY UPDATE does not conflict with FOR KEY SHARE, so the two orders do not deadlock.
 --                    First the raise holds a share lock on the act's record. For gate1, gate2 and acceptance it is the
 --                    package: each gate act locks it for update. For god_act it is the god_acts row. So an act and a
 --                    raise on the same subject run one after the other. The second sees the first.
@@ -222,6 +234,7 @@ declare v_resp jsonb; v_project uuid := p_project; v_sha text; v_id uuid := gen_
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'raise_request', p_actor); if v_resp is not null then return v_resp; end if;
+  perform 1 from users where id = p_actor for key share;   -- before the admission check: the order of end_admission (0164)
   if p_actor is null or not (is_admitted(p_actor) or agent_account_current(p_actor)) then
     raise exception 'ERR_FORBIDDEN: [core:not_admitted] Only an admitted person does this: only an admitted person or a current agent account raises a request.' using errcode = 'P0001';
   end if;
@@ -301,7 +314,7 @@ begin
     raise exception 'ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the project is the subject''s project' using errcode = 'P0001';
   end if;
   if v_project is not null then
-    perform 1 from projects where id = v_project;
+    perform 1 from projects where id = v_project for key share;   -- before the membership check: remove_member locks it for update
     if not found then raise exception 'ERR_NOT_FOUND: [sdd:record_missing] The record named does not exist: no such project' using errcode = 'P0002'; end if;
     if not is_current_member(v_project, p_actor) then
       raise exception 'ERR_NOT_FOUND: [C-06-membership] This needs an admitted member of the project.' using errcode = 'P0002';
@@ -512,8 +525,11 @@ begin
   elsif tg_table_name = 'service_identities' then
     update approval_requests set state = 'stale', closed_at = now() where raised_by = new.user_id and state = 'pending';
   elsif tg_table_name = 'service_credentials' then
+    -- at the commit (a deferred trigger): a rotation adds the new credential first. An ended credential that had expired
+    -- was the account's one credential that had not ended, so the account was not current from its expiry.
     update approval_requests set state = 'stale', closed_at = now()
-     where raised_by = new.identity and state = 'pending' and not agent_account_current(new.identity) and not is_admitted(new.identity);
+     where raised_by = new.identity and state = 'pending' and not is_admitted(new.identity)
+       and (old.expires_at <= now() or not agent_account_current(new.identity));
   end if;
   return null;
 end $$;
@@ -524,7 +540,8 @@ create trigger users_stale_requests after update of admitted_at on users for eac
   when (old.admitted_at is not null and new.admitted_at is null) execute function approval_requests_stale_by_raiser();
 create trigger service_identities_stale_requests after update of retired_at on service_identities for each row
   when (old.retired_at is null and new.retired_at is not null) execute function approval_requests_stale_by_raiser();
-create trigger service_credentials_stale_requests after update of ended_at on service_credentials for each row
+create constraint trigger service_credentials_stale_requests after update of ended_at on service_credentials
+  deferrable initially deferred for each row
   when (old.ended_at is null and new.ended_at is not null) execute function approval_requests_stale_by_raiser();
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
