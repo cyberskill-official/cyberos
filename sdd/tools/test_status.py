@@ -158,12 +158,21 @@ class StatusCheck(unittest.TestCase):
         # A decision row with override: that HEAD adds and the base does not hold is history for the fixtures. Their own
         # cut-over comes after it, and an added override line before the cut-over fails 8c. So the copy's base moves to
         # HEAD. The rows stay in the repository and the gate judges them there (PR 2 review H1, DEC-441).
+        # The move is one merge commit: its first parent is the old base and its second parent is HEAD, with HEAD's tree.
+        # The base's first-parent line then shows each row of the branch once, in its last form. A row that the branch
+        # corrected before its merge (DEC-178, as DEC-446 corrects DEC-441) is then no edit of a row the base holds. The
+        # branch and the base both name the merge, so HEAD stays on the base's first-parent line.
         def committed(rev):
             r = subprocess.run(["git", "show", f"{rev}:sdd/records/decisions.md"], cwd=cls.root, capture_output=True, text=True)
             return set(r.stdout.splitlines()) if r.returncode == 0 else set()
         if subprocess.run(["git", "rev-parse", "-q", "--verify", wk], cwd=cls.root, capture_output=True).returncode == 0:
             if any(re.search(r"override:", l, re.I) for l in committed("HEAD") - committed(wk)):
-                subprocess.run(["git", "update-ref", wk, "HEAD"], cwd=cls.root, check=True)
+                git_ = lambda *a: subprocess.run(["git", *a], cwd=cls.root, capture_output=True, text=True, check=True).stdout.strip()
+                merge = git_("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit-tree", "--no-gpg-sign",
+                             "HEAD^{tree}", "-p", wk, "-p", "HEAD", "-m", "fixture: the base takes the branch")
+                git_("update-ref", wk, merge)
+                git_("update-ref", "HEAD", merge)   # through the branch's ref when HEAD names one
+                cls.head = merge
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
