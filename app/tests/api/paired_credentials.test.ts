@@ -299,6 +299,58 @@ describe("a paired credential reaches the channel functions with its channel (AD
   });
 });
 
+describe("the end of an admission revokes the person's credentials and uses up their approved pairings (REQ-CH-03, REQ-KEY-09; security review of 08ac048bb)", () => {
+  let seq = 0;
+  /** An admitted person who holds no role that refuses the end of the admission. */
+  async function admitted() {
+    const id = randomUUID(), email = `revival${++seq}@example.test`;
+    await q(`insert into users (id, email, admitted_at, admitted_by) values ($1, $2, now(), $3)`, [id, email, U.stephen]);
+    return { id, email };
+  }
+  const endAdmission = async (person: string) =>
+    (await q<{ r: Record<string, unknown> }>(`select end_admission($1, 'left the organization', $2, $3) as r`, [person, U.stephen, randomUUID()]))[0].r;
+  const admitAgain = (p: { id: string; email: string }) => q(`select admit_user($1, $2, $3, $4)`, [p.id, p.email, U.stephen, randomUUID()]);
+
+  it("a credential from before the end stays refused 401 channel:credential_invalid after S admits the person again", async () => {
+    const p = await admitted();
+    const { credential, id } = await pair(p.id, "revival laptop");
+    const other = await pair(p.id, "revival phone", "remote_mcp");
+    expect((await asBearer(credential, () => turn(withBearer(credential)))).status).toBe(200);
+    expect(await endAdmission(p.id)).toMatchObject({ status: "ended", credentials_revoked: 2 });
+    expect(await q(`select revoked_by from paired_credentials where id = any($1::uuid[]) and revoked_at is not null order by id`, [[id, other.id]]))
+      .toEqual([{ revoked_by: U.stephen }, { revoked_by: U.stephen }]);
+    await admitAgain(p);
+    const r = await asBearer(credential, () => turn(withBearer(credential)));
+    expect([r.status, r.body.reason]).toEqual([401, "channel:credential_invalid"]);
+    expect(await q(`select paired_credential_refusal($1) as r`, [sha(credential)])).toEqual([{ r: "credential_invalid" }]);
+    expect(await q(`select paired_credential_refusal($1) as r`, [sha(other.credential)])).toEqual([{ r: "credential_invalid" }]);
+    // a new pairing after the new admission works: only the old credentials stay dead
+    const fresh = await pair(p.id, "revival laptop");
+    expect((await asBearer(fresh.credential, () => turn(withBearer(fresh.credential)))).status).toBe(200);
+  });
+  it("an approved pairing that is not redeemed is used up: after S admits the person again, its code is refused and makes no credential", async () => {
+    const p = await admitted();
+    const code = newPairingCode(), verifier = randomBytes(32).toString("base64url");
+    await q(`select approve_pairing($1, 'cyberos cli', 'revival desk', 'cli', $2, 'http://127.0.0.1:5000/callback', $3, $4)`,
+      [sha(code), challengeOf(verifier), p.id, randomUUID()]);
+    expect(await endAdmission(p.id)).toMatchObject({ status: "ended", credentials_revoked: 0 });
+    expect(await q(`select used_at is not null as used, credential_id from pairing_authorizations where code_sha256 = $1`, [sha(code)]))
+      .toEqual([{ used: true, credential_id: null }]);
+    await admitAgain(p);
+    const [r] = await q<{ r: Record<string, unknown> }>(`select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3) as r`,
+      [sha(code), verifier, sha(newPairedCredential())]);
+    expect(r.r).toEqual({ status: "refused", reason: "channel:credential_invalid" });
+    expect(await q(`select count(*)::int as n from paired_credentials where user_id = $1`, [p.id])).toEqual([{ n: 0 }]);
+  });
+  it("a credential that the person revoked before keeps its own revocation; the count names only the credentials that this end revokes", async () => {
+    const p = await admitted();
+    const { id } = await pair(p.id, "revival tablet");
+    await q(`select revoke_paired_credential($1, $2, $3)`, [id, p.id, randomUUID()]);
+    expect(await endAdmission(p.id)).toMatchObject({ status: "ended", credentials_revoked: 0 });
+    expect(await q(`select revoked_by from paired_credentials where id = $1`, [id])).toEqual([{ revoked_by: p.id }]);
+  });
+});
+
 describe("two redemptions for the same person and device (review L1)", () => {
   // two connections are needed; PGlite has one, so this runs only on staging
   it.skipIf(!process.env.STAGING_DATABASE_URL)("the second waits for the first's lock, then revokes the first: one credential stays valid", async () => {
@@ -314,6 +366,7 @@ describe("two redemptions for the same person and device (review L1)", () => {
       await s1.query("begin"); await s2.query("begin");
       await s1.query(redeem, [sha(a.code), a.verifier, sha(a.credential)]);
       const second = s2.query(redeem, [sha(b.code), b.verifier, sha(b.credential)]);
+      second.catch(() => {});   // a handler now; the await below still fails the test on a rejection
       for (let i = 0; i < 100; i++) {
         if ((await q<{ w: string | null }>(`select wait_event as w from pg_stat_activity where pid = $1`, [s2.pid]))[0]?.w === "advisory") break;
         await new Promise((r) => setTimeout(r, 50));
@@ -324,5 +377,59 @@ describe("two redemptions for the same person and device (review L1)", () => {
     const rows = await q<{ hash: string; revoked: boolean }>(`select hash, revoked_at is not null as revoked from paired_credentials where hash = any($1::text[]) order by created_at`,
       [[sha(a.credential), sha(b.credential)]]);
     expect(rows.map((r) => r.revoked)).toEqual([true, false]);
+  });
+});
+
+describe("a redemption and the end of the admission at the same time (migration 0164; review of 08908d660, L1)", () => {
+  // two connections are needed; PGlite has one, so this runs only on staging
+  const redeem = `select redeem_pairing_code($1, $2, 'cyberos cli', 'http://127.0.0.1:5000/callback', $3) as r`;
+  const end = `select end_admission($1, 'left the organization', $2, $3) as r`;
+  /** An admitted person with an approved pairing that nobody redeemed. */
+  async function approved(device: string) {
+    const id = randomUUID();
+    await q(`insert into users (id, email, admitted_at, admitted_by) values ($1, $2, now(), $3)`, [id, `race-${id.slice(0, 8)}@example.test`, U.stephen]);
+    const code = newPairingCode(), verifier = randomBytes(32).toString("base64url"), credential = newPairedCredential();
+    await q(`select approve_pairing($1, 'cyberos cli', $2, 'cli', $3, 'http://127.0.0.1:5000/callback', $4, $5)`,
+      [sha(code), device, challengeOf(verifier), id, randomUUID()]);
+    return { id, code, verifier, credential };
+  }
+  /** Waits until session `waiter` waits for session `holder`. */
+  async function blockedOn(waiter: { pid: number }, holder: { pid: number }) {
+    for (let i = 0; i < 300; i++) {
+      if ((await q<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [holder.pid, waiter.pid]))[0].w) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error("the second session never waited for the first");
+  }
+  it.skipIf(!process.env.STAGING_DATABASE_URL)("the redemption first: the end waits for it, then revokes the new credential", async () => {
+    const p = await approved("race first redeem");
+    let ended: Record<string, unknown> = {};
+    await withSessions(state.db!, 2, async ([s1, s2]) => {
+      await s1.query("begin"); await s2.query("begin");
+      expect((await s1.query<{ r: { status: string } }>(redeem, [sha(p.code), p.verifier, sha(p.credential)])).rows[0].r.status).toBe("paired");
+      const second = s2.query<{ r: Record<string, unknown> }>(end, [p.id, U.stephen, randomUUID()]);
+      second.catch(() => {});   // a handler now; the await below still fails the test on a rejection
+      await blockedOn(s2, s1);
+      await s1.query("commit");
+      ended = (await second).rows[0].r; await s2.query("commit");
+    });
+    expect(ended).toMatchObject({ status: "ended", credentials_revoked: 1 });
+    expect(await q(`select paired_credential_refusal($1) as r`, [sha(p.credential)])).toEqual([{ r: "credential_invalid" }]);
+    expect(await q(`select revoked_by from paired_credentials where hash = $1`, [sha(p.credential)])).toEqual([{ revoked_by: U.stephen }]);
+  });
+  it.skipIf(!process.env.STAGING_DATABASE_URL)("the end first: the redemption waits for it, then is refused and makes no credential", async () => {
+    const p = await approved("race first end");
+    let redeemed: Record<string, unknown> = {};
+    await withSessions(state.db!, 2, async ([s1, s2]) => {
+      await s1.query("begin"); await s2.query("begin");
+      expect((await s1.query<{ r: { status: string } }>(end, [p.id, U.stephen, randomUUID()])).rows[0].r.status).toBe("ended");
+      const second = s2.query<{ r: Record<string, unknown> }>(redeem, [sha(p.code), p.verifier, sha(p.credential)]);
+      second.catch(() => {});   // a handler now; the await below still fails the test on a rejection
+      await blockedOn(s2, s1);
+      await s1.query("commit");
+      redeemed = (await second).rows[0].r; await s2.query("commit");
+    });
+    expect(redeemed).toEqual({ status: "refused", reason: "channel:credential_invalid" });
+    expect(await q(`select count(*)::int as n from paired_credentials where user_id = $1`, [p.id])).toEqual([{ n: 0 }]);
   });
 });

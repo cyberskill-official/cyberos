@@ -129,10 +129,12 @@ export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, a
   call<{ current: EvidenceReviewer; history: Array<{ user_id: string; email: string; effective_from: string; effective_to: string | null; designated_by: string; ended_by: string | null }> }>(
     db, "evidence_reviewer_history", { p_project: projectId, p_actor: actorId });
 
-// Ending a person's admission (REQ-KEY-09, DEC-300; migration 0116): S's recorded act on the People tab. One transaction records the
-// decision, takes the person out of the admitted state (the waiting statement at their next sign-in; admitted again only by S's admit
-// act), ends their memberships, revokes a GOD holding of theirs and their paired devices, ends their queued and handed-out requests
-// refused, and removes their AI keys. A refusal names its state in `reason` and changes nothing; the sentence for each is here.
+// Ending a person's admission (REQ-KEY-09, DEC-300; migration 0116) is S's recorded act on the People tab. One transaction does all
+// of this. It records the decision. It takes the person out of the admitted state. They see the waiting statement at their next
+// sign-in. Only S's admit act admits them again. It ends their memberships. It revokes their GOD holding, if they have one. It
+// revokes their paired devices. It revokes their paired CLI and MCP credentials (migration 0164). It ends their queued and
+// handed-out requests as refused. It removes their AI keys.
+// A refusal names its state in `reason`. A refusal changes nothing. The sentence for each refusal is here.
 export const ADMISSION_END_REFUSALS = {
   "core:not_owner": GOD_CORE_CODES.not_owner,   // anyone but S (migration 0147, review round 1, M3)
   // each refusal below is a rule a GOD act may set aside (T-GOD02-04c, DEC-398)
@@ -164,7 +166,7 @@ export function admissionEndMessage(reason: AdmissionEndRefusal, sddState: "on" 
     : `${what}; whether SDD is on could not be read; check the Organization screen's Modules tab, then ${act}`;
 }
 export type AdmissionEndResult =
-  | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; requests_ended: number; keys_removed: number }
+  | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; credentials_revoked: number; requests_ended: number; keys_removed: number }
   | { status: "refused"; reason: AdmissionEndRefusal };
 export const endAdmission = (db: SupabaseClient, a: { userId: string; reason: unknown; actorId: string; requestId: string }) =>
   call<AdmissionEndResult>(db, "end_admission", { p_user: a.userId, p_reason: requireText(a.reason, "reason", 1000), p_actor: a.actorId, p_request_id: a.requestId });
