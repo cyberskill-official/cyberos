@@ -1,9 +1,10 @@
 // T-KEYS01-06 deciding evidence (spec REQ-KEY-09, REQ-KEY-10; AC-KEY-03 admission part, AC-03, AC-74 S's removal; plan §6 rows
-// KEY-03, 03 and 74; DEC-300; migration 0116): S ends a person's admission in one transaction — the decision recorded with actor,
-// person, time and reason; out of the admitted state (listed as waiting again, admitted again only by S's admit act); memberships
-// ended, a GOD holding revoked as S's revocation, paired devices revoked, queued and handed-out requests ended refused
-// requester_not_member with their reservations released, key slots deleted with the cause admission_ended — and attribution is
-// untouched. Refused, one case each and changing nothing, for the owner, a current approver, a current evidence reviewer, the only
+// KEY-03, 03 and 74; DEC-300; migration 0116): S ends a person's admission in one transaction. The decision is recorded with actor,
+// person, time and reason. The person leaves the admitted state: they are listed as waiting again, and only S's admit act admits
+// them again. Their memberships end. Their GOD holding is revoked as S's revocation. Their paired devices are revoked. Their queued
+// and handed-out requests end refused requester_not_member, and their reservations are released. Their key slots are deleted with
+// the cause admission_ended. Their attribution does not change. From migration 0164, the end also revokes the person's paired credentials. The answer gives their count.
+// Refused, one case each and changing nothing, for the owner, a current approver, a current evidence reviewer, the only
 // GOD holder, and anyone but S. S removes one member's key with the cause removed_by_s; nobody else can. Real routes on PGlite.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -41,6 +42,7 @@ const footprint = async (u: string) => ({
   user: await one(`select admitted_at, admitted_by from users where id = $1`, [u]),
   memberships: await n(`memberships where user_id = $1 and effective_to is null`, [u]), god: await n(`god_holders where user_id = $1 and effective_to is null`, [u]),
   devices: await n(`devices where user_id = $1 and revoked_at is null`, [u]), keys: await n(`provider_keys where owner_user = $1`, [u]),
+  credentials: await n(`paired_credentials where user_id = $1 and revoked_at is null`, [u]),
   decisions: await n(`installation_decisions where subject_user = $1`, [u]),
 });
 
@@ -54,6 +56,7 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     await allow(p);
     await q(`insert into god_holders (user_id, granted_by) values ($1, $3), ($2, $3)`, [u, U.demo, U.stephen]);   // not the only holder
     await q(`insert into devices (user_id, name, token_hash) values ($1, 'laptop', $2)`, [u, `h-${randomUUID()}`]);
+    await q(`insert into paired_credentials (user_id, device_label, source, hash, expires_at) values ($1, 'laptop', 'cli', $2, now() + interval '1 day')`, [u, "c".repeat(64)]);   // migration 0164
     expect(await saveKey(transitionClient(), { profileId: p, ownerKind: "member", key: MKEY, actorId: u, requestId: randomUUID() })).toMatchObject({ status: "saved" });
     const draft = (await rpc("create_draft", [state.project, "Before the end", u, randomUUID()])).draft_id as string;
     const conv = (await one<{ id: string }>(`insert into conversations (project_id, draft_id, created_by) values ($1, $2, $3) returning id`, [state.project, draft, u])).id;
@@ -62,10 +65,10 @@ describe("S ends a person's admission in one change (REQ-KEY-09, AC-KEY-03)", ()
     await q(`insert into allowance_reservations (job_id, period, amount_usd, status, request_id, created_by) values ($1, current_period(), 0, 'reserved', $2, $3)`, [job, randomUUID(), u]);
 
     const r = await end(u);
-    expect(r).toMatchObject({ status: 200, body: { status: "ended", user_id: u, memberships_ended: 1, god_revoked: true, devices_revoked: 1, requests_ended: 1, keys_removed: 1 } });
+    expect(r).toMatchObject({ status: 200, body: { status: "ended", user_id: u, memberships_ended: 1, god_revoked: true, devices_revoked: 1, credentials_revoked: 1, requests_ended: 1, keys_removed: 1 } });
     expect(await one(`select method, actor_id, subject_user, email, reason, decided_at is not null as at from installation_decisions where id = $1`, [r.body.decision_id]))
       .toMatchObject({ method: "admission-ended", actor_id: U.stephen, subject_user: u, reason: "Left the organization on 2026-11-26", at: true });
-    expect(await footprint(u)).toMatchObject({ user: { admitted_at: null, admitted_by: null }, memberships: 0, god: 0, devices: 0, keys: 0 });
+    expect(await footprint(u)).toMatchObject({ user: { admitted_at: null, admitted_by: null }, memberships: 0, god: 0, devices: 0, keys: 0, credentials: 0 });
     expect(await one(`select revoked_by from god_holders where user_id = $1`, [u])).toEqual({ revoked_by: U.stephen });
     expect(await one(`select status, refusal_reason from inference_jobs where id = $1`, [job])).toEqual({ status: "refused", refusal_reason: "requester_not_member" });
     expect(await one(`select status from allowance_reservations where job_id = $1`, [job])).toEqual({ status: "released" });

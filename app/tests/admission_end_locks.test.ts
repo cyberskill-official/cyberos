@@ -6,7 +6,9 @@
 // If a membership starts between the act's project locks and its users row lock, the act refuses with god:subject_stale and
 // changes nothing (review of 071da7e15, M-1). The act locks the users row FOR UPDATE, so no membership starts after that.
 // An act that names core:maintenance takes the ROW SHARE lock of maintenance_windows before its row locks (review of 8b9dc7e84,
-// L-1). A third part checks the ROW SHARE lock of resolve_paired_credential (DEC-126).
+// L-1). A third part checks the ROW SHARE lock of resolve_paired_credential (DEC-126). From migration 0164, end_admission revokes
+// the person's paired credentials and uses up their open approved pairings after the users row. redeem_pairing_code,
+// approve_pairing and revoke_paired_credential lock that users row FOR KEY SHARE first (security review of 08ac048bb).
 // god_act_subject_lock holds the act's subject lock and the race check once (review of 736ca8df8, L-c). An act of
 // cancel_owner_recovery takes the owner lock before the GOD record's lock, as a handover does (review of e10bed65c, M1).
 //
@@ -18,7 +20,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
@@ -82,6 +84,27 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     const at = places(body(fn), [/from projects where id = p_project for update/, /from users where id = p_user for share/]);
     expect(increasing(at), fn).toBe(true);
   });
+  // migration 0164 (security review of 08ac048bb): end_admission revokes the person's paired credentials and uses up their open
+  // approved pairings after the users row. The pairing functions lock the users row first too, so the two orders agree.
+  it("end_admission: the users row, then the person's paired credentials and approved pairings", () => {
+    const at = places(body("end_admission"), [USERS_ROW,
+      /update paired_credentials set revoked_at = now\(\), revoked_by = p_actor where user_id = p_user and revoked_at is null;/,
+      /update pairing_authorizations set used_at = now\(\) where user_id = p_user and used_at is null and expires_at > now\(\);/]);
+    expect(increasing(at), JSON.stringify(at)).toBe(true);
+  });
+  it.each([
+    ["redeem_pairing_code", /from users u where u\.id = \(select x\.user_id from pairing_authorizations x where x\.code_sha256 = p_code_sha256\) for key share;/,
+      [/from pairing_authorizations where code_sha256 = p_code_sha256 for update;/, /not is_admitted\(a\.user_id\)/, /update paired_credentials set/]],
+    ["approve_pairing", /from users where id = p_actor for key share;/, [/not is_admitted\(p_actor\)/, /insert into pairing_authorizations/]],
+    ["revoke_paired_credential", /from users u where u\.id = \(select x\.user_id from paired_credentials x where x\.id = p_credential\) for key share;/,
+      [/is_admitted\(p_actor\) and \(user_id = p_actor or is_org_admin\(p_actor\)\) for update;/, /update paired_credentials set/]],
+  ] as const)("%s locks the person's users row FOR KEY SHARE before its admission check and its pairing rows", (fn, users, after) => {
+    const b = body(fn);
+    const at = places(b, [users, ...after]);
+    expect(increasing(at), JSON.stringify(at)).toBe(true);
+    // no other row lock comes before the users row's
+    expect(b.slice(0, at[0]).match(/\bfor (no key update|update|key share|share)\b/g) ?? []).toEqual([]);
+  });
 });
 
 let db: Db;
@@ -120,6 +143,12 @@ describe("an act of end_admission runs with the act-path locks (review of 071da7
     const x = randomUUID();
     await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `act-locks-${x.slice(0, 8)}@example.test`]);
     await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, x, U.stephen]);
+    // a paired credential and an open approved pairing of the person: the act revokes the one and uses up the other (migration 0164)
+    const hex = (s: string) => createHash("sha256").update(s).digest("hex");
+    const cred = (await db.query<{ id: string }>(`insert into paired_credentials (user_id, device_label, source, hash, expires_at)
+      values ($1, 'act laptop', 'cli', $2, now() + interval '1 day') returning id`, [x, hex(`cred-${x}`)])).rows[0].id;
+    await db.query(`insert into pairing_authorizations (code_sha256, user_id, client, device_label, source, code_challenge, redirect_uri, expires_at)
+      values ($1, $2, 'cyberos cli', 'act desk', 'cli', repeat('a', 43), 'http://127.0.0.1:5000/callback', now() + interval '5 minutes')`, [hex(`code-${x}`), x]);
     const args = JSON.stringify({ p_reason: "act locks" });
     const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('end_admission', 'users', $1, god_operation_input('end_admission', $2::jsonb, $1)) as d`, [x, args])).rows[0].d;
     const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
@@ -127,8 +156,10 @@ describe("an act of end_admission runs with the act-path locks (review of 071da7
       [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, sha, args, U.stephen, randomUUID()])).rows[0].r;
     const out = (await db.query<{ r: Record<string, unknown> }>(`select approve_god_act($1, $2, $3, $4) as r`,
       [act.act_id, act.statement_sha256, U.stephen, randomUUID()])).rows[0].r;
-    expect(out).toMatchObject({ status: "applied", result: { status: "ended" } });
+    expect(out).toMatchObject({ status: "applied", result: { status: "ended", credentials_revoked: 1 } });
     expect((await db.query(`select 1 from memberships where user_id = $1 and effective_to is null`, [x])).rows).toEqual([]);
+    expect((await db.query(`select revoked_by from paired_credentials where id = $1`, [cred])).rows).toEqual([{ revoked_by: U.stephen }]);
+    expect((await db.query(`select used_at is not null as used from pairing_authorizations where user_id = $1`, [x])).rows).toEqual([{ used: true }]);
   });
 });
 
