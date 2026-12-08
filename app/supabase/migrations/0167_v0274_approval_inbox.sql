@@ -29,8 +29,10 @@
 -- not found          (review of a1022cc16, H1; REQ-GOD-05, DEC-385) raise_request's god_act branch, withdraw_request and
 --                    request_decide answer a missing record and a caller who is not a party with two raises: first the
 --                    fact core:record_missing, then the rule (god:not_act_party for the act, agent:not_request_party for the
---                    request). Both answer 404, and the 404 gives the caller no reason (DEC-160). Stephen 01:31 answers on
---                    H1 name agent:not_request_party and its sentence. This closes the open item agt01-inbox-notfound-split.
+--                    request). Both answer 404, and the 404 gives the caller no reason (DEC-160). Stephen's answer of
+--                    2026-12-09 01:31 +07, recorded in progress row PRG-3183, names agent:not_request_party and its sentence.
+--                    No approved text names the code yet (pending:agt01-not-request-party-text: ADR-019 point 6 and AC-89).
+--                    This closes the open item agt01-inbox-notfound-split.
 -- codes              god_rule_texts() adds agent:agent_unattended (agents.ts AGENT_CODES; ADR-019 point 6),
 --                    agent:request_own_grant and agent:not_request_party. Each is a settable rule code, not on the never
 --                    list (Q1 A).
