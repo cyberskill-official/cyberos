@@ -248,7 +248,8 @@ While the base branch sets `[kit] off = true`, both checks still install the kit
   - an agent discipline file: `AGENTS.md` or `CLAUDE.md` at any depth, any path under `.claude/`, or `.mcp.json`;
   - a file that decides what the gate runs: `.npmrc` or `.semgrepignore` at any depth;
   - an added line that contains `nosem` in any letter case;
-  - an added line in a migration that names one of the inbox's grant functions or tables.
+  - an added line in a migration that names one of the inbox's grant functions or tables;
+  - a change to a file of `who_grants` or `grant_request`. A change is an edit, an addition, a deletion or a rename. The files are each migration in `app/supabase/migrations/` whose name ends `_approval_inbox.sql`, and each path under `app/src/app/api/v1/requests/`.
 
   A dangerous pull request of the agent account needs an approval on its head commit by a login in `review.approvers` other than the author. When the check cannot tell (git cannot read the head or the merge, the merge conflicts, or `governed_paths.py` is not installed), the pull request needs that approval too. Set `roles.agent_account` and `review.approval_optional_authors` together (section 6).
 - Every exempt author signs. The exemption of an author in `review.approval_optional_authors`, the agent account included, covers a pull request only when each of its commits shows as verified on GitHub and has that author as committer. When one commit does not, or when `review-evidence` cannot tell (the commit listing fails or is incomplete), the pull request needs an approval. When no other approver can give it, commit the work again, signed, on a new branch, and open a new pull request.

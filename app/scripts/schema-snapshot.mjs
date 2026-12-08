@@ -118,7 +118,7 @@ async function render(db, files) {
       from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
       where a.attrelid = $1 and a.attnum > 0 and not a.attisdropped order by a.attnum`, [t.oid]);
     const cons = await q(`select conname, pg_get_constraintdef(oid) as def from pg_constraint
-      where conrelid = $1 order by contype, conname`, [t.oid]);
+      where conrelid = $1 and contype <> 't' order by contype, conname`, [t.oid]);   // a constraint trigger shows once, under the triggers
     const body = [
       ...cols.map((c) => `  ${c.attname} ${c.type}` +
         (c.attgenerated === "s" ? ` GENERATED ALWAYS AS (${c.def}) STORED` : c.def ? ` DEFAULT ${c.def}` : "") +

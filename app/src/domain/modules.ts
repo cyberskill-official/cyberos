@@ -149,7 +149,8 @@ const CORE: ModuleEntry = {
   // sign-in, the waiting statement and the frame of My work; the Organization screen (its People, AI, Maintenance and Modules
   // tabs are the core's, its Projects tab SDD's); help's frame (REQ-MOD-02)
   screens: ["/", "/admin", "/help", "/god/*",   // /god/*: the GOD record screen /god (T-GOD02-06) and the statement of a GOD act (T-GOD02-03)
-    "/account"],                                // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
+    "/account",                                 // My account: a person's own direction tokens (revision v0.26.8, T-GOD02-09; T-STATE02-05 adds its part)
+    "/inbox"],                                  // the approval inbox: the requests a person grants and the requests a person raised (T-AGT01-03)
   operations: [
     "/auth/*",
     "/api/v1/admin/users/*",            // admission and its end
@@ -162,6 +163,7 @@ const CORE: ModuleEntry = {
     "/api/v1/admin/profiles/*",         // the AI tab (Gate 1 question Q-c, recommended answer)
     "/api/v1/health",
     "/api/v1/tools",                    // the tools a caller may use now (REQ-CH-05; T-CH01-03)
+    "/api/v1/requests/*",               // the approval inbox: raise, read, withdraw, grant, decline (ADR-019 point 2; T-AGT01-02)
   ],
   approvals: [
     "POST /api/v1/admin/god/grants", "POST /api/v1/admin/god/revocations",  // grant_god, revoke_god
@@ -178,6 +180,8 @@ const CORE: ModuleEntry = {
     "POST /api/v1/admin/users",                                             // admit_user
     "DELETE /api/v1/admin/users/[userId]/admission",                        // end_admission
     "PUT /api/v1/admin/modules/[module]",                                   // set_module_state
+    "POST /api/v1/requests/[requestId]/grant",                              // grant_request (ADR-019 point 3; T-AGT01-02)
+    "POST /api/v1/requests/[requestId]/decline",                            // decline_request
   ],
   tools: [
     { name: "god_act_view", kind: "read", method: "GET", route: "/api/v1/god/acts/[actId]", rights: "admitted",
@@ -204,6 +208,7 @@ const CORE: ModuleEntry = {
     "god_acts", "god_direction_tokens",            // GOD acts and the direction tokens of directed agents (migration 0148; ADR-016 point 3)
     "service_identity_answerable_changes",         // the changes of an identity's answerable person (migration god_state_gaps; revision v0.26.8)
     "paired_credentials", "pairing_authorizations",  // paired credentials and approved pairings (migration paired_credentials; T-CH01-01)
+    "approval_requests", "request_grants",         // the approval inbox's requests and grant records (migration approval_inbox; T-AGT01-02)
   ],
   eventKinds: [
     { kind: "module_switched", source: { fn: "set_module_state" } },
@@ -216,6 +221,8 @@ const CORE: ModuleEntry = {
   coreWriters: [
     { name: "end_admission", does: "ending a person's admission", by: "function" },
     { name: "hand_over_org_admin", does: "the organization owner's handover", by: "function" },
+    // the trigger of 0165 that ends a retired identity's memberships (T-AGT01-01, ADR-019 point 1)
+    { name: "service_identity_retired_memberships", does: "the end of a retired identity's memberships", by: "function" },
     { name: "restore", does: "the restore of a backup", by: "owner session", path: "installer/restore-export.mjs" },
     // the upgrade's migrations, pushed by the installer's apply step through the Supabase CLI (revision v0.26.1)
     { name: "upgrade", does: "the upgrade's migrations", by: "owner session", path: "installer/apply.mjs" },
@@ -305,7 +312,8 @@ const SDD: ModuleEntry = {
     { kind: "review_finding_resolved", source: { recordKind: "review_finding_resolutions", on: { insert: true }, actor: "actor_id" } },
     { kind: "release_recorded", source: { recordKind: "releases", on: { insert: true }, actor: "actor_id", digest: "content_sha256" } },
     { kind: "membership_started", source: { recordKind: "memberships", on: { insert: true }, actor: "created_by" } },
-    // ended_by (0145) is set with effective_to by its three writers: remove_member, remove_member_by_owner and end_admission
+    // ended_by (0145) is set with effective_to by its four writers: remove_member, remove_member_by_owner, end_admission and the
+    // retirement of an identity (0165)
     { kind: "membership_ended", source: { recordKind: "memberships", on: { column: "effective_to", set: true }, actor: "ended_by" } },
     // an approver change is a new assignment: appoint_approver, the only writer that ends one, assigns the next in the same
     // transaction, so approver_assigned is the change; T-MOD01-01's approver_ended, whose row names no actor either, is not declared

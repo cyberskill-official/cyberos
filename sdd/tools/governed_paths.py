@@ -401,6 +401,7 @@ DANGER_KINDS = {
     "gate-input": "a file that decides what the gate job runs",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
+    "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
 }
 # the agent discipline files (DEC-429): AGENTS.md and CLAUDE.md at any depth, every path under a .claude/ directory,
 # .mcp.json at any depth, the script of the SessionStart hook, and the agent guide
@@ -412,9 +413,17 @@ GATE_INPUT_FILES = ("app/package.json", "app/package-lock.json", "app/vitest.con
                     "app/tsconfig.json", "app/scripts/schema-snapshot.mjs")
 GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any depth
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
-# the inbox's grant functions and their tables (ADR-019 point 2); who_grants reads is_org_admin and org_admins
+# the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
+# approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
+# guard of a grant. request_state and request_subject_sha256 decide a stale request; request_state and raise_request read
+# agent_account_current. is_admitted and is_current_member are not in the list: most migrations name them (about 50 and 90),
+# so each of those migrations would be dangerous.
 GRANT_NAMES = ("who_grants", "grant_request", "decline_request", "request_grants", "approval_requests", "is_org_admin",
-               "org_admins")
+               "org_admins", "request_project_approver", "request_subject_sha256", "request_state", "request_decide",
+               "approver_assignments", "is_current_approver", "agent_account_current")
+# the files of who_grants and grant_request (T-AGT01-02): any change of one, a deletion or a rename included, is dangerous
+GRANT_MIGRATION = ("app/supabase/migrations", "_approval_inbox.sql")   # the directory and the end of the file's name
+GRANT_ROUTES = "app/src/app/api/v1/requests"   # every path under it
 RECORDS_KEYS = ("decisions", "progress", "standing")   # sdd/sdd.toml [paths]: the three records files
 
 
@@ -545,6 +554,8 @@ def path_kinds(path, approved):
     if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
         out.append("discipline")
     if path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES: out.append("gate-input")
+    folder, _, name = path.rpartition("/")
+    if (folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES): out.append("grant-file")
     return out
 
 
