@@ -265,12 +265,14 @@ def names_at(ref):
     return sdd_config.working_branches(impl) if isinstance(impl, dict) else []
 # A pull-request run into a name of the working branch that is not the default branch is refused here, before the kit
 # state is read (review 6074616562, M2). Otherwise a stale branch of the old name, with the kit off, makes the check
-# pass without checking. The rule applies when the change or the base branch gives more than one name
+# pass without checking. The rule applies when more than one name is given: by the change, by the base branch, or by
+# the default branch, which is the trusted one (review 6074616562, L-new-1). A refused run does not read the kit state
 BASE_REFUSED = False
 if CI_EVENT == "pull_request" and not REPLAY_UNIT:
     to_, default_ = os.environ.get("GITHUB_BASE_REF", ""), event_default_branch()
     listed_ = list(dict.fromkeys([*sdd_config.working_branches(CFG["implementation"]),
-                                  *(names_at(f"refs/remotes/origin/{to_}") if to_ else [])]))
+                                  *(names_at(f"refs/remotes/origin/{to_}") if to_ else []),
+                                  *(names_at(f"refs/remotes/origin/{default_}") if default_ else [])]))
     if len(listed_) > 1 and to_ != default_:
         BASE_REFUSED = True
         fail(f"a pull-request run into {to_ or '(GITHUB_BASE_REF unset)'}, but the default branch in GITHUB_EVENT_PATH is"
@@ -290,13 +292,13 @@ def kit_ref():
     return "HEAD", (f"kit state read at HEAD: {' and '.join(f'refs/remotes/origin/{n}' for n in names)} do"
                     f"{'es' if len(names) == 1 else ''} not resolve here. The gate reads the base branch. To read it here,"
                     f" run {' or '.join(f'git fetch origin {n}' for n in names)}, for the name that origin holds")
-KIT_REF, kit_ref_note = kit_ref()
+KIT_REF, kit_ref_note = kit_ref() if not BASE_REFUSED else ("HEAD", None)
 if kit_ref_note: print(kit_ref_note)
-KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT)
+KIT_OFF_SINCE, kit_notes = review_evidence.kit_state(KIT_REF, ROOT) if not BASE_REFUSED else (None, [])
 for n_ in kit_notes: print(n_)
 if KIT_OFF_SINCE:
     print(f"kit off since {KIT_OFF_SINCE} ([kit] off = true in sdd/sdd.toml on {KIT_REF})" + (": the check passes without checking" if CHECK else ""))
-    if CHECK and not REPLAY_UNIT and not BASE_REFUSED: sys.exit(0)
+    if CHECK and not REPLAY_UNIT: sys.exit(0)
 
 # 1. Repository
 h("Repository")
@@ -1514,8 +1516,9 @@ def god_base():
                  " default branch, and it must be one of these names (C-32 v0.11)")
         wks = [default] if default in wks else []
     ref = os.environ.get("GITHUB_REF", "")
-    if CI_EVENT == "push" and ref.startswith("refs/heads/") and wks and ref[len("refs/heads/"):] not in wks:
-        # review 6074616562 (M3): a push run judges only a push to the working branch, with one name too
+    if CI_EVENT == "push" and not REPLAY_UNIT and ref.startswith("refs/heads/") and wks and ref[len("refs/heads/"):] not in wks:
+        # review 6074616562 (M3): a push run judges only a push to the working branch, with one name too. A replayed
+        # push is not checked: the replay sets GITHUB_REF itself, from the working branch of the run (M-new-2)
         fail(f"a push run to {ref}, but the working branch is {' or '.join(wks)} ({source}). GOD rows and"
              " enforcement.god_risks_from_dec are judged only on a push to the working branch (C-32 v0.11)")
     wk = to if CI_EVENT == "pull_request" and to and to in wks else resolved(wks)

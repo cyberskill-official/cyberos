@@ -3429,9 +3429,12 @@ class StatusCheck(unittest.TestCase):
                     self.commit(g, "the kit off on the stale name", "sdd/sdd.toml"); off = g("rev-parse", "HEAD")
                     g("checkout", "-q", "-f", "--detach", cur)
                     with self.refs_at(g, {"refs/remotes/origin/main-fixture": off}):
-                        self.assertFailsIn(r"FAIL — a pull-request run into main-fixture, but the default branch in GITHUB_EVENT_PATH is"
-                                           r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.",
-                                           self.gate(base_ref="main-fixture"))
+                        code, out = run(self.root, self.gate(base_ref="main-fixture"))
+                        self.assertEqual(code, 1, out[-3000:])
+                        self.assertRegex(out, r"FAIL — a pull-request run into main-fixture, but the default branch in GITHUB_EVENT_PATH is"
+                                              r" impl/first-wave\. The working branch has the names impl/first-wave and main-fixture\.")
+                        for line in ("kit state read at", "kit off since"):   # review L-new-2: a refused run reads no kit state
+                            self.assertNotIn(line, out)
                 with self.subTest("after the rename: only the alias has a ref"), self.refs_at(g, {**renamed, "refs/remotes/origin/main-fixture": tip}):
                     for env in (self.gate(base_ref="main-fixture", default="main-fixture"),
                                 self.gate("push", before=tip, ref="refs/heads/main-fixture", default="main-fixture"), None):
@@ -3475,6 +3478,17 @@ class StatusCheck(unittest.TestCase):
                         # review 6074616562 (M3): with one name too, a push run to another branch fails
                         self.assertFailsIn(r"FAIL — a push run to refs/heads/main-fixture, but the working branch is impl/first-wave \(",
                                            self.gate("push", before=bare, ref="refs/heads/main-fixture"))
+                with self.subTest("a replayed push to the alias, the base lists one name (review M-new-2)"), self.refs_at(g, {
+                        self.WK_REF: bare, "refs/remotes/origin/main-fixture": bare}):
+                    # the replay sets GITHUB_REF to the name it reads (GOD_WK), so the push-ref check does not apply to it
+                    env = self.gate("push", before=bare, ref="refs/heads/main-fixture", default="main-fixture")
+                    nonce = "f" * 40; ev = Path(env["GITHUB_EVENT_PATH"])
+                    ev.write_text(json.dumps({**json.loads(ev.read_text(encoding="utf-8")), "sdd_replay_nonce": nonce}), encoding="utf-8")
+                    env.update(SDD_REPLAY_UNIT=nonce)
+                    code, out = run(self.root, env)
+                    self.assertIn("SDD_REPLAY_UNIT is set: this run is one replayed push", out)
+                    self.assertNotIn("a push run to refs/heads/main-fixture", out)
+                    self.assertEqual(code, 0, out[-3000:])
             finally:
                 self.leave_merge_ref(g)
 

@@ -363,7 +363,10 @@ def own_branch(text, names, branch):
     kit repository's names `names` (sdd_config.working_branches). First, each list of all the names becomes `branch`.
     The separator of a list is ", ", "|" or " or ". Then each other instance of the first name becomes `branch`. So an
     alias of the kit repository (DEC-453, step 2) does not go into the project's copy. Only a whole name is replaced:
-    a name inside a longer name (main in maintainer or main-fixture) stays (review 6074616562, L1)."""
+    a name inside a longer name (main in maintainer or main-fixture) stays (review 6074616562, L1). Each line that names
+    DEFAULT_BRANCH goes out of the copy: the check of the base against the repository's default branch is for the
+    kit repository's two names, and the project's copy checks its one branch by name (review M-new-1)."""
+    text = "".join(l for l in text.splitlines(keepends=True) if "DEFAULT_BRANCH" not in l)
     if not names: return text
     whole = lambda t: rf"(?:(?<=origin/)|(?<![\w/-])){re.escape(t)}(?![\w/-])"   # a ref origin/<name> too
     for sep in (", ", "|", " or "):

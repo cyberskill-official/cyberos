@@ -239,6 +239,14 @@ class WorkingBranchNames(unittest.TestCase):   # the rename of impl/first-wave t
         out = sdd_init.own_branch(real, sdd_config.working_branches(sdd_config.load(REAL)[0]["implementation"]), "develop")
         self.assertNotIn("impl/first-wave", out); self.assertNotRegex(out, r"(?<![\w-])main(?![\w-])")
         self.assertIn("develop", out)
+        self.assertNotIn("DEFAULT_BRANCH", out)   # review M-new-1: the project's copy checks only its own branch
+        # the lines of the default-branch check go out of the copy, and the check by name stays (review M-new-1)
+        rev = ('        env:\n          BASE_REF: ${{ github.base_ref }}\n          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}\n'
+               '        run: |\n          case "$BASE_REF" in impl/first-wave|main) ;; *) echo "::error::base is $BASE_REF"; exit 1 ;; esac\n'
+               '          test "$BASE_REF" = "$DEFAULT_BRANCH" || { echo "::error::not the default branch"; exit 1; }\n')
+        self.assertEqual(sdd_init.own_branch(rev, names, "develop"),
+                         '        env:\n          BASE_REF: ${{ github.base_ref }}\n'
+                         '        run: |\n          case "$BASE_REF" in develop) ;; *) echo "::error::base is $BASE_REF"; exit 1 ;; esac\n')
 
     def test_the_command_prints_the_names_one_for_each_line(self):
         import subprocess
