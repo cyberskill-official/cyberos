@@ -1,4 +1,4 @@
-// T-CH01-01 (spec REQ-CH-06; ADR-017 point 4; revision v0.27.1, DEC-446): god_run_operation gives an act's operation its channel
+// T-CH01-01 (spec REQ-CH-06; ADR-017 point 4; revision v0.27.1, DEC-450): god_run_operation gives an act's operation its channel
 // itself, never by the default and never from the act's arguments. It gives `agent` to a function that refuses with
 // god:session_only, `session` when the act names channel:approval_needs_session, else `agent`. The function raises its own
 // refusal. propose_god_act refuses with core:input_shape, at the proposal, an act whose operation would refuse its channel. No GOD
@@ -46,7 +46,7 @@ describe("god_run_operation gives the channel; the function refuses (REQ-CH-06; 
       expect(await message(run("set_answerable_person", codes)), codes.join()).toMatch(/^ERR_FORBIDDEN: \[god:session_only\]/);
   });
   it("an act that runs an approval function and does not name channel:approval_needs_session gets agent; the function refuses that code", async () => {
-    // the ten session-only acts of revision v0.27.1 that are declared operations are among them (DEC-444, DEC-445)
+    // the ten session-only acts of revision v0.27.1 that are declared operations are among them (DEC-448, DEC-449)
     const fns = approvalOps();
     expect(fns).toEqual(expect.arrayContaining(["create_pairing_code", "admit_user", "end_admission", "appoint_approver", "set_module_state",
       "cancel_owner_recovery", "create_project", "designate_evidence_reviewer", "set_full_separation", "gate1_approve"]));

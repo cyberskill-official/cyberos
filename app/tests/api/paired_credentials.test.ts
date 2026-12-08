@@ -200,7 +200,7 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
   });
 
   it("the declaration marks each approval route of REQ-CH-06 and of revision v0.27.1 by its method, and each mark names a route file", () => {
-    expect(routes.length).toBe(22);   // 12, and the ten session-only acts of revision v0.27.1 (DEC-444, DEC-445)
+    expect(routes.length).toBe(22);   // 12, and the ten session-only acts of revision v0.27.1 (DEC-448, DEC-449)
     for (const r of routes) expect(r.file, `${r.method} ${r.path}`).toBeDefined();
     for (const r of routes) expect(isApprovalRoute(r.method, r.path), `${r.method} ${r.path}`).toBe(true);
   });
@@ -213,7 +213,7 @@ describe("approvals are never given with a credential (REQ-CH-06; ADR-017 point 
       }
     }
   });
-  it("a paired credential still reads the project list and a project's evidence reviewer: only the write of these paths is marked (AC-CH-01; DEC-445)", async () => {
+  it("a paired credential still reads the project list and a project's evidence reviewer: only the write of these paths is marked (AC-CH-01; DEC-449)", async () => {
     const { credential } = await pair(U.demo, "reader");
     const list = await asBearer(credential, () => listProjects(withBearer(credential, "http://test.local/api/v1/projects")));
     expect(list.status).toBe(200);

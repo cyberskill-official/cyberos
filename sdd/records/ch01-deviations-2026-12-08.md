@@ -49,7 +49,7 @@ One function, `paired_credential_refusal`, gives the reason of a refusal: null, 
 
 Commit e16e86670 holds the review fixes of T-CH01-01 and of T-CH01-03 (M3, the input schemas). The first review named findings of both tasks in one list, and the fixes were made and tested together. That joined two tasks in one commit, against the rule of one commit for each task. Amend is not allowed, so the commit stays. Each later commit holds one task only.
 
-## Revision v0.27.1 (DEC-446, DEC-447): deviations and notes
+## Revision v0.27.1 (DEC-450, DEC-451): deviations and notes
 
 The build is commit 23dbfb00c. Commits 071da7e15, 736ca8df8, 8b9dc7e84, 911836703 and the commit of review round 5 hold the review fixes. The build follows T-CH01-01 as changed by revision v0.27.1. These parts differ from the task row or need a note.
 
@@ -57,7 +57,7 @@ Deviation: files outside the task row. `app/src/domain/export.ts` sets `SCHEMA_M
 
 Deviation: the maintenance guard on the pairing functions. The first build of 0163 gave `approve_pairing`, `redeem_pairing_code` and `revoke_paired_credential` no maintenance guard. DEC-126 says that every write function refuses while a maintenance window is open. So these three now carry the guard. `resolve_paired_credential` has no guard. Each request with a credential calls it, and a read request too. While a window is open, it writes nothing (review M1). The sweep of tests/audit4_maintenance.test.ts exempts it by name, because its body has an update.
 
-Note: the act path of `end_admission` (review H1). An act of `end_admission` locks the `org_admins` rows first. Then it locks the person's projects in id order. Then it locks its subject row, the `users` row. So the act path keeps the order of DEC-447. One function, `god_act_subject_lock`, holds these locks for `approve_god_act` and for `propose_god_act` (review of 736ca8df8, L-c). It is declared among the act-path functions in god.ts, and the privilege catalog has its row.
+Note: the act path of `end_admission` (review H1). An act of `end_admission` locks the `org_admins` rows first. Then it locks the person's projects in id order. Then it locks its subject row, the `users` row. So the act path keeps the order of DEC-451. One function, `god_act_subject_lock`, holds these locks for `approve_god_act` and for `propose_god_act` (review of 736ca8df8, L-c). It is declared among the act-path functions in god.ts, and the privilege catalog has its row.
 
 Note: the membership race. A membership of the person can start after the act's project locks and before its users row lock. Then the act refuses with `[god:subject_stale]` and the new sentence "A membership of the person started while the act ran." Nothing changes. At the approval, the act stays proposed, and the approver approves it again. For an act applied at once, no act is written, and the holder proposes it again. The act locks the users row FOR UPDATE, as `end_admission` does. So no membership starts after that lock (reviews of 071da7e15 and 736ca8df8).
 

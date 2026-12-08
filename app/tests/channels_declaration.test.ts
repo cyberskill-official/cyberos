@@ -235,7 +235,7 @@ describe("each route that calls an approval function is an approval route (REQ-C
       expect(others.every((x) => x === "GET"), `${pattern}: ${others}`).toBe(true);
       for (const x of others) expect(isApprovalRoute(x, pattern), `${x} ${pattern}`).toBe(false);
     }
-    // the two shared paths (ADR-017 point 4; DEC-445): the write is marked, the read is not (AC-CH-01)
+    // the two shared paths (ADR-017 point 4; DEC-449): the write is marked, the read is not (AC-CH-01)
     expect(isApprovalRoute("POST", "/api/v1/projects")).toBe(true);
     expect(isApprovalRoute("GET", "/api/v1/projects")).toBe(false);
     expect(isApprovalRoute("POST", `/api/v1/projects/${"0".repeat(8)}/evidence-reviewer`)).toBe(true);

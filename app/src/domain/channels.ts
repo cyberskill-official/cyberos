@@ -59,7 +59,7 @@ export const channelRefusal = (c: ChannelCode) => `[channel:${c}] ${CHANNEL_CODE
 
 /** The functions behind an approval or a session-only act (REQ-CH-06; ADR-017 point 4). Each takes `p_channel` and refuses
  *  every channel but `session`. Each refuses with `[channel:approval_needs_session]`, except those in
- *  SESSION_ONLY_GOD_FUNCTIONS. The last ten are the session-only acts of revision v0.27.1 (DEC-444, DEC-445): a workstation
+ *  SESSION_ONLY_GOD_FUNCTIONS. The last ten are the session-only acts of revision v0.27.1 (DEC-448, DEC-449): a workstation
  *  pairing code, the owner's handover, an admission and its end, an approver, a module switch, the cancel of an owner
  *  recovery, a new project, an evidence reviewer and full separation. Later packages add their functions to this list.
  *  Examples are the inbox's grant and decline, a runner's caps, the switches of remote MCP, the update check and the

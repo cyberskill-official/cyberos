@@ -172,7 +172,7 @@ const CORE: ModuleEntry = {
     "POST /api/v1/god/acts/[actId]/approval",                               // approve_god_act
     "POST /api/v1/god/direction-tokens", "POST /api/v1/god/direction-tokens/[tokenId]/revocation",   // create_ and revoke_direction_token
     "POST /api/v1/god/record/corrections",                                  // correct_god_entry
-    // the session-only acts of revision v0.27.1 (DEC-444, DEC-445)
+    // the session-only acts of revision v0.27.1 (DEC-448, DEC-449)
     "POST /api/v1/admin/owner/handover",                                    // hand_over_org_admin
     "POST /api/v1/admin/owner/recovery/cancel",                             // cancel_owner_recovery
     "POST /api/v1/admin/users",                                             // admit_user
@@ -239,7 +239,7 @@ const SDD: ModuleEntry = {
   ],
   approvals: [
     "POST /api/v1/revisions/[revisionId]/approve", "POST /api/v1/submissions/[submissionId]/accept",   // gate1_approve, gate2_accept
-    // the session-only acts of revision v0.27.1 (DEC-444, DEC-445); the two shared paths keep their GET open (AC-CH-01)
+    // the session-only acts of revision v0.27.1 (DEC-448, DEC-449); the two shared paths keep their GET open (AC-CH-01)
     "POST /api/v1/devices/pairing-codes",                                   // create_pairing_code
     "POST /api/v1/projects",                                                // create_project; GET is projects_list
     "POST /api/v1/projects/[projectId]/approver",                           // appoint_approver

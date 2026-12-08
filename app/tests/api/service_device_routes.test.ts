@@ -356,7 +356,7 @@ describe("a lapsed claim of a job whose act was used ends expired; only a claime
 
 describe("pairing is a person's: the identity is its own connector", () => {
   it("create_pairing_code refuses it `[connector:pair_person_only]`; its route, an approval route, refuses its credential first", async () => {
-    // the route is an approval route (REQ-CH-06; revision v0.27.1, DEC-444): any bearer is refused before anything runs
+    // the route is an approval route (REQ-CH-06; revision v0.27.1, DEC-448): any bearer is refused before anything runs
     const r = await call(credential, codes, { requestId: rid() });
     expect(r).toMatchObject({ status: 403, body: { error: "FORBIDDEN", reason: "channel:approval_needs_session" } });
     // the function itself, in a session, refuses the identity: only a person pairs a workstation

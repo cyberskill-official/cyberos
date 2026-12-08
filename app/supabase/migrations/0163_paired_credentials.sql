@@ -28,13 +28,13 @@
 --                one of them (app/src/db/channel.ts). Each refuses [channel:approval_needs_session] unless the channel is
 --                session. grant_god, revoke_god, correct_god_entry and set_answerable_person refuse [god:session_only] in its
 --                place, a code on the never list. Their service role grants and the privilege catalog do not change.
--- ten acts       Revision v0.27.1 (DEC-444, DEC-445) adds ten session-only acts: create_pairing_code, hand_over_org_admin,
+-- ten acts       Revision v0.27.1 (DEC-448, DEC-449) adds ten session-only acts: create_pairing_code, hand_over_org_admin,
 --                admit_user, end_admission, appoint_approver, set_module_state, cancel_owner_recovery, create_project,
 --                designate_evidence_reviewer and set_full_separation. Each takes p_channel in the same way and refuses
 --                [channel:approval_needs_session] unless the channel is session. No GOD act runs hand_over_org_admin, so
 --                nothing sets its refusal aside (REQ-GOD-05, DEC-393).
 -- lock order     end_admission locks god:record, then the org_admins rows, then each project where the person has a current
---                membership in id order, then the users row (DEC-421; revision v0.27.1, DEC-447). An act of end_admission
+--                membership in id order, then the users row (DEC-421; revision v0.27.1, DEC-451). An act of end_admission
 --                takes the org_admins rows and the projects in the same order before its subject row.
 --                god_act_subject_lock() holds these locks of an act once, for approve_god_act and propose_god_act.
 --                An act of cancel_owner_recovery takes the owner lock (installation_settings) before god:record, as
@@ -245,7 +245,7 @@ grant execute on function revoke_paired_credential(uuid, uuid, uuid) to service_
 -- ---------- the functions that take the channel (generated from the schema snapshot of 0162; channels.ts CHANNEL_FUNCTIONS) ----------
 -- The subject lock of a GOD act, in one function for approve_god_act and propose_god_act (review of 736ca8df8, L-c).
 -- An act of end_admission first locks the org_admins rows. Then it locks each project where the person has a current
--- membership, in id order. Then it locks its subject, the users row, FOR UPDATE (DEC-421, DEC-447). Any other act locks its
+-- membership, in id order. Then it locks its subject, the users row, FOR UPDATE (DEC-421, DEC-451). Any other act locks its
 -- subject FOR UPDATE for a delete and FOR NO KEY UPDATE else. p_kind is null for the installation and a job route: no row.
 -- A membership that started after the project locks and before the users row lock has a project that is not locked. Then
 -- end_admission would lock it after the users row. So the act refuses with god:subject_stale and nothing changes (review of
@@ -346,7 +346,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));   -- before the first lock of a row and the first write (0147)
   perform 1 from org_admins where effective_to is null for update;   -- serializes with the owner moves (0110)
   -- each project where the person has a current membership, in id order, before the users row (DEC-421; ADR-013 point 1;
-  -- revision v0.27.1, DEC-447). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
+  -- revision v0.27.1, DEC-451). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
   -- users row, so the two orders agree. An act of end_admission takes the same locks in the same order before its subject row
   -- (approve_god_act, propose_god_act). No approver is appointed while this runs. FOR NO KEY UPDATE conflicts with the FOR
   -- UPDATE of appoint_approver, add_member and designate_evidence_reviewer. It lets an insert with a foreign key to the project

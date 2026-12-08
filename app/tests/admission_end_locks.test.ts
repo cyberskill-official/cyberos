@@ -1,4 +1,4 @@
-// T-CH01-01 (DEC-421; ADR-013 point 1; revision v0.27.1 question Q8, DEC-447): end_admission locks the GOD record, then the
+// T-CH01-01 (DEC-421; ADR-013 point 1; revision v0.27.1 question Q8, DEC-451): end_admission locks the GOD record, then the
 // org_admins rows, then each project where the person has a current membership in id order, then the users row and its refusal
 // checks. appoint_approver, add_member and designate_evidence_reviewer lock the project and then the users row. So the two orders
 // agree. An act of end_admission (approve_god_act, and propose_god_act for an act applied at once) takes the org_admins rows and
@@ -38,7 +38,7 @@ const OWNER_ROWS = /from org_admins where effective_to is null for update/;
 const PROJECTS = /from projects p where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = p_user and ms\.effective_to is null\)\s+order by p\.id for no key update/;
 const USERS_ROW = /from users where id = p_user for update/;
 
-describe("the lock order of end_admission and of the calls it meets (DEC-421, DEC-447)", () => {
+describe("the lock order of end_admission and of the calls it meets (DEC-421, DEC-451)", () => {
   it("end_admission: the GOD record, the org_admins rows, the person's projects in id order, then the users row and its checks", () => {
     const b = body("end_admission");
     const at = places(b, [GOD_RECORD, OWNER_ROWS, PROJECTS, USERS_ROW, /v_refusal := case/]);

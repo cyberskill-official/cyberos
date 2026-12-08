@@ -5250,7 +5250,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('god:record', 0));   -- before the first lock of a row and the first write (0147)
   perform 1 from org_admins where effective_to is null for update;   -- serializes with the owner moves (0110)
   -- each project where the person has a current membership, in id order, before the users row (DEC-421; ADR-013 point 1;
-  -- revision v0.27.1, DEC-447). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
+  -- revision v0.27.1, DEC-451). appoint_approver, add_member and designate_evidence_reviewer lock the project and then the
   -- users row, so the two orders agree. An act of end_admission takes the same locks in the same order before its subject row
   -- (approve_god_act, propose_god_act). No approver is appointed while this runs. FOR NO KEY UPDATE conflicts with the FOR
   -- UPDATE of appoint_approver, add_member and designate_evidence_reviewer. It lets an insert with a foreign key to the project
