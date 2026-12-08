@@ -20,7 +20,7 @@ export default async function InboxPage() {
       <h1>Approval inbox</h1>
       <p data-purpose>The points where an agent stopped and you must act. For a gate, an acceptance or an override act, open the
         act&apos;s own screen and make the act there. For the other requests, grant or decline here. Nobody can grant a stale
-        request: its subject changed.</p>
+        request: its subject changed, or the one who asked for it can no longer ask.</p>
       <Panel title="Waiting for you">
         <RequestList requests={v.data.inbox} list="inbox" />
       </Panel>
