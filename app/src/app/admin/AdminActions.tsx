@@ -534,8 +534,9 @@ export function AdmissionEnd({ userId, email }: { userId: string; email: string 
   const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [confirmed, setConfirmed] = useState(false);
   return (
     <details><summary>End admission of {email}</summary>
-      <p>Ending the admission takes {email} out of the organization at once: their memberships end, an override right of theirs, their
-        paired workstations and their paired CLI and MCP credentials are revoked, their waiting AI requests end, and their own AI keys are removed. Their past actions stay as they are.
+      <p>Ending the admission takes {email} out of the organization at once. Their memberships end. If they have an override right, it is revoked.
+        Their paired workstations are revoked. Their paired CLI and MCP credentials are revoked. Their waiting AI requests end. Their own
+        AI keys are removed. Their past actions stay as they are.
         They see the waiting statement at their next sign-in and are admitted again only by you.</p>
       <label>Reason <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>{" "}
       <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand what ends with it</label>{" "}
