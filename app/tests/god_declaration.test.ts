@@ -408,6 +408,31 @@ describe("every function a route calls is declared, as an operation or outside (
     expect(GOD_OUTSIDE_OPERATIONS.owner).toContain("hand_over_org_admin");
     expect(GOD_NEVER_SET_ASIDE).toContain("god:session_only");
   });
+  it("the guards of the approval inbox's functions are listed by function: no GOD act runs them, so none calls god_set_aside (plan row 89; revision v0.27.4 Q10)", async () => {
+    // AC-89's exception: raise_request, withdraw_request, grant_request and decline_request, with request_decide, which the grant
+    // and the decline call. Their rule codes stay settable (not on the never list) until a revision settles agt01-inbox-setaside.
+    const rules = new Set((await db.query<{ code: string }>(`select code from god_rule_texts()`)).rows.map((r) => r.code));
+    const ops = new Set((await db.query<{ fn: string }>(`select fn from god_operations() where fn is not null`)).rows.map((r) => r.fn));
+    const guards: Record<string, string[]> = {
+      raise_request: ["C-06-membership", "agent:request_own_grant", "core:not_admitted"],
+      withdraw_request: ["agent:not_request_party"],
+      grant_request: ["channel:approval_needs_session"],
+      decline_request: ["channel:approval_needs_session"],
+      request_decide: ["agent:not_request_granter", "agent:not_request_party", "agent:request_own_grant"],
+    };
+    for (const [fn, codes] of Object.entries(guards)) {
+      const forms = [...snapshot.matchAll(new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn}\\([\\s\\S]*?^AS \\$function\\$([\\s\\S]*?)\\$function\\$`, "gm"))].map((m) => m[1].replace(/--.*$/gm, ""));
+      expect(forms.length, fn).toBe(1);
+      expect(forms[0], fn).not.toMatch(/god_set_aside/);
+      const raised = [...new Set([...forms[0].matchAll(/raise exception '[A-Z_]+: \[([A-Za-z_0-9:-]+)\]/g)].map((m) => m[1]))].filter((c) => rules.has(c)).sort();
+      expect([fn, raised]).toEqual([fn, codes]);
+      for (const c of codes) expect(GOD_NEVER_SET_ASIDE, `${fn}: ${c}`).not.toContain(c);
+      expect(ops.has(fn), fn).toBe(false);
+      if (fn !== "request_decide") expect(GOD_OUTSIDE_OPERATIONS.inbox, fn).toContain(fn);
+      // the maintenance check stays its own (DEC-386): the raise, the withdrawal and request_decide call it
+      expect([fn, /maintenance_guard\(/.test(forms[0])]).toEqual([fn, ["raise_request", "withdraw_request", "request_decide"].includes(fn)]);
+    }
+  });
   it("pair_device uses the act before it locks the code's row, so use_god_act's shared lock comes first (T-GOD02-04a review round 12, L1)", () => {
     const pair = functionSource(GOD_DECLARED_EXCEPTIONS.pair_device).replace(/--.*$/gm, "");
     const use = pair.indexOf("use_god_act("), lock = pair.search(/\bfor update\b/);
@@ -994,8 +1019,10 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "raise_request#1": "approval_requests", "raise_request#2": "approval_requests", "raise_request#3": "approval_requests",
       "raise_request#4": "approval_requests", "raise_request#5": "approval_requests", "raise_request#6": "package_revisions",
       "raise_request#7": "approval_requests", "raise_request#8": "submissions", "raise_request#9": "approval_requests",
-      "raise_request#10": "approval_requests", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
-      "raise_request#13": "approval_requests", "raise_request#14": "projects", "raise_request#15": "approval_requests",
+      // #10 is the missing GOD act, the fact before the party rule god:not_act_party (review of a1022cc16, H1)
+      "raise_request#10": "god_acts", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
+      "raise_request#13": "approval_requests", "raise_request#14": "approval_requests", "raise_request#15": "projects",
+      "raise_request#16": "approval_requests",
       "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);

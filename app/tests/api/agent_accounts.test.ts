@@ -12,6 +12,8 @@ import { vi } from "vitest";
 import { boot, as, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 import { credentialDigest, newCredential } from "@/domain/identities";
+import { AGENT_CODES } from "@/domain/agents";
+import { GOD_INSTALLATION_ID, GOD_INSTALLATION_KIND } from "@/domain/god";
 vi.mock("@/db/server", () => serverMock());
 import { POST as addMember } from "@/app/api/v1/projects/[projectId]/members/route";
 import { POST as createDraft } from "@/app/api/v1/projects/[projectId]/drafts/route";
@@ -71,6 +73,35 @@ describe("S adds the agent account; it works on its project under its own name (
     const r = await asAgent(() => res(addMember(post(url, { userId: U.outsider, requestId: randomUUID() }, bearer(agent.credential)), ctx({ projectId: state.project }))));
     expect(r.status).toBe(403);
     expect(await q(`select 1 from memberships where project_id = $1 and user_id = $2 and effective_to is null`, [state.project, U.outsider])).toHaveLength(0);
+  });
+});
+
+describe("S cannot register an agent account that runs unattended (revision v0.27.4, DEC-459 (4); AC-AGT-01)", () => {
+  it("purpose agent with unattended true: 403 agent:agent_unattended, no identity written; purpose job unattended and agent attended pass", async () => {
+    const before = (await q<{ n: number }>(`select count(*)::int as n from service_identities`))[0].n;
+    await expect(rpc("register_service_identity", ["Unattended agent", U.stephen, true, "agent", later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"]))
+      .rejects.toThrow(`[agent:agent_unattended] ${AGENT_CODES.agent_unattended}`);
+    expect((await q<{ n: number }>(`select count(*)::int as n from service_identities`))[0].n).toBe(before);
+    const job = await rpc("register_service_identity", ["Unattended job", U.stephen, true, "job", later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"]);
+    expect(job).toMatchObject({ purpose: "job" });
+    const [row] = await q<{ unattended: boolean }>(`select unattended from service_identities where user_id = $1`, [job.identity_id]);
+    expect(row.unattended).toBe(true);
+    const attended = await rpc("register_service_identity", ["Attended agent", U.stephen, false, "agent", later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"]);
+    expect(attended).toMatchObject({ purpose: "agent" });
+    expect((await q<{ unattended: boolean }>(`select unattended from service_identities where user_id = $1`, [attended.identity_id]))[0].unattended).toBe(false);
+  });
+  it("a GOD act of S that names agent:agent_unattended registers an unattended agent account (revision v0.27.4 Q1 A)", async () => {
+    const args = JSON.stringify({ p_name: "Unattended agent by act", p_answerable: U.stephen, p_unattended: true, p_purpose: "agent",
+      p_expires_at: later(), p_credential_sha256: credentialDigest(newCredential()) });
+    const digest = (await q<{ d: string }>(`select god_act_subject_sha256($1, $2, god_operation_input('register_service_identity', $3::jsonb)) as d`,
+      [GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, args]))[0].d;
+    // register_service_identity is a session-only act, so its GOD act names channel:approval_needs_session too (revision v0.27.1)
+    const act = await rpc("propose_god_act", ["register_service_identity", JSON.stringify(["agent:agent_unattended", "channel:approval_needs_session"]),
+      GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest, args, null, null, U.stephen, randomUUID()]);
+    const a = await rpc("approve_god_act", [act.act_id, act.statement_sha256, U.stephen, randomUUID()]);
+    expect(a).toMatchObject({ status: "applied", result: { purpose: "agent" } });
+    const [row] = await q<{ unattended: boolean; purpose: string }>(`select unattended, purpose from service_identities where user_id = $1`, [a.result.identity_id]);
+    expect(row).toEqual({ unattended: true, purpose: "agent" });
   });
 });
 

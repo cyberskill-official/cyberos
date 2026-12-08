@@ -16,8 +16,9 @@ export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
 );
 /** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
- *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), the
- *  signed-in account, which opens My account (/account), and sign-out. Each page passes the account (frameData in @/ui/load). */
+ *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), for every
+ *  signed-in person the Approval inbox (/inbox; REQ-INB-01; revision v0.27.4, T-AGT01-03), the signed-in account, which opens
+ *  My account (/account), and sign-out. Each page passes the account (frameData in @/ui/load). */
 export type FrameData = { account: string; owner: boolean; keys?: boolean; workstation?: boolean;
   /** The count of waiting items beside My work (REQ-DAY-04; T-DAY01-04): null when the read failed ("not known"); `admitted` false
    *  shows 0 and asks nothing. Left out (a screen that does not pass it), no count is shown. */
@@ -41,7 +42,7 @@ export const Frame = ({ account = "", owner = false, keys = false, workstation =
   return (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
-    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}<Link href="/inbox">Approval inbox</Link>{owner ? <Link href="/admin">Organization</Link> : null}
       {up.includes("My workstation") || !ws ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
     {/* the signed-in account opens My account (REQ-UI-03 (1); revision v0.26.8, T-GOD02-09) */}
     {account ? <Link href="/account" className="app-account" aria-current={here === "/account" ? "page" : undefined}>{account}</Link> : null}

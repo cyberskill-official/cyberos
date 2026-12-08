@@ -5,8 +5,11 @@
 // party who is not that person is refused `agent:not_request_granter`, an agent account always. A bearer is refused
 // `channel:approval_needs_session` on the grant and decline routes, and the functions refuse the channel agent. A gate, acceptance
 // or GOD act request turns granted only when that act's own record is written for the same subject. A request whose subject
-// changed is stale and is not granted. A new dangerous_merge request for the same pull request makes the earlier ones stale
-// (DEC-456 Q2). The database's lists equal agents.ts's.
+// changed is stale and is not granted. A new dangerous_merge request for the same pull request makes the same raiser's earlier
+// ones stale (DEC-456 Q2; revision v0.27.4, DEC-459 (1)). A new approved_text_change request makes the same raiser's earlier ones
+// for the same project and path stale (revision v0.27.4 Q5). The rule never names the raiser: a request whose granter is its
+// raiser is refused at the raise, and a grant or decline by the raiser is refused (DEC-459 (2), Q6). The database's lists equal
+// agents.ts's.
 // Security-sensitive (access rules): reviewed at high effort.
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
@@ -223,6 +226,32 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
     expect(await stateOf(id)).toBe("pending");
     expect(await grants(id)).toEqual([]);
   });
+  it("a missing record is a fact and a caller who is not a party is a rule: two codes, one 404 with no reason (REQ-GOD-05, DEC-385; review of a1022cc16, H1)", async () => {
+    const code = async (sql: string, args: unknown[]) => {
+      try { await q(sql, args); return "no refusal"; } catch (e) { return /^ERR_NOT_FOUND: \[([A-Za-z_0-9:-]+)\]/.exec((e as Error).message)?.[1]; }
+    };
+    const r = await raiseAs(memberB, "db_push", { migration: "0167" }, projectB);
+    const id = r.body.request.id;
+    for (const fn of ["grant_request", "decline_request"]) {
+      expect([fn, await code(`select ${fn}($1, $2, $3)`, [randomUUID(), approverB, randomUUID()])]).toEqual([fn, "core:record_missing"]);
+      expect([fn, await code(`select ${fn}($1, $2, $3)`, [id, approverB, randomUUID()])]).toEqual([fn, "agent:not_request_party"]);
+    }
+    expect(await code(`select withdraw_request($1, $2, $3)`, [randomUUID(), memberB, randomUUID()])).toBe("core:record_missing");
+    expect(await code(`select withdraw_request($1, $2, $3)`, [id, approverB, randomUUID()])).toBe("agent:not_request_party");
+    // the act: no such act is the fact, a person who is not a party the act's own rule
+    const raiseAct = (act: string) => code(`select raise_request('god_act', null, $1::jsonb, 'r', 'g', 'd', $2, $3)`, [JSON.stringify({ act }), memberB, randomUUID()]);
+    expect(await raiseAct(randomUUID())).toBe("core:record_missing");
+    const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
+    const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: false }), null, null, holder, rid()]);
+    expect(await raiseAct(act.act_id)).toBe("god:not_act_party");
+    // the routes give no reason for either: the caller cannot tell a missing request from another person's
+    for (const target of [randomUUID(), id]) for (const route of [grant, decline]) {
+      const x = await decide(route, target, approverB);
+      expect([x.status, x.body.reason]).toEqual([404, undefined]);
+    }
+    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    expect((await q<{ code: string }>(`select code from god_rule_texts() where code = 'agent:not_request_party'`)).map((x) => x.code)).toEqual(["agent:not_request_party"]);
+  });
   it("the agent account's credential and a paired credential are refused on both routes by the reader, 403 approval_needs_session", async () => {
     const r = await raiseAs("agent", "open_choice", { question: "Go on?" }, projectB);
     const id = r.body.request.id;
@@ -249,20 +278,60 @@ describe("grant and decline: only who_grants's person, in a session (REQ-INB-02,
     }
     expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
   });
-  it("the raiser never grants or declines its own request, also when the rule names the raiser; it is not in the raiser's inbox", async () => {
-    const r = await raiseAs(U.stephen, "spending", { amount_usd: 7 }, null);   // S raises a kind S grants
-    const id = r.body.request.id;
-    expect(r.body.request.granter).toBe(U.stephen);
-    for (const route of [grant, decline]) expect((await decide(route, id, U.stephen)).body.reason).toBe("agent:not_request_granter");
+  it("a request whose granter is its raiser is refused at the raise, 403 request_own_grant, and nothing is written (revision v0.27.4, DEC-459 (2))", async () => {
+    const count = async () => (await q<{ n: number }>(`select count(*)::int as n from approval_requests`))[0].n;
+    const before = await count();
+    const cases: [string, RequestKind, unknown, string | null][] = [
+      [U.stephen, "spending", { amount_usd: 7 }, null],   // S raises a kind S grants
+      [U.stephen, "approved_text_change", { path: "docs/own.md", sha256: sha("own") }, null],   // no project named: S grants it
+      [approverB, "open_choice", { question: "Mine?" }, projectB],   // the project's approver
+    ];
+    for (const [who, kind, subject, project] of cases) {
+      const r = await raiseAs(who, kind, subject, project);
+      expect([kind, r.status, r.body.reason]).toEqual([kind, 403, "agent:request_own_grant"]);
+    }
+    expect(await count()).toBe(before);
+    // the email notice's count is the inbox's waiting requests: an agent's request counts
     as(U.stephen);
     const v = (await res(list(get("/api/v1/requests")))).body;
-    expect([v.inbox.some((x: { id: string }) => x.id === id), v.raised.some((x: { id: string }) => x.id === id)]).toEqual([false, true]);
-    // the email notice's count is the inbox's waiting requests: an agent's request counts, S's own does not
-    const before = (await q<{ n: number }>(`select requests_waiting($1) as n`, [U.stephen]))[0].n;
+    const waiting = (await q<{ n: number }>(`select requests_waiting($1) as n`, [U.stephen]))[0].n;
+    expect(waiting).toBe((v.inbox as { state: string }[]).filter((x) => x.state === "pending").length);
     await raiseAs("agent", "db_push", { migration: "0166" }, null);
-    expect((await q<{ n: number }>(`select requests_waiting($1) as n`, [U.stephen]))[0].n).toBe(before + 1);
-    expect(before).toBe((v.inbox as { state: string }[]).filter((x) => x.state === "pending").length);
-    expect([await stateOf(id), (await grants(id)).length]).toEqual(["pending", 0]);
+    expect((await q<{ n: number }>(`select requests_waiting($1) as n`, [U.stephen]))[0].n).toBe(waiting + 1);
+  });
+  it("a raiser whom the rule names after the raise never grants or declines it, a gate request included; it is not in the raiser's inbox (revision v0.27.4 Q6)", async () => {
+    const first = await f.person("Approver at the raise"); const turned = await f.person("Raiser, then approver");
+    const { project, pkg } = await f.project(first, [turned]);
+    const path = `sdd/plan/own-${randomUUID().slice(0, 8)}.md`;
+    const oc = await raiseAs(turned, "open_choice", { question: "Who decides?" }, project);
+    const text = await raiseAs(turned, "approved_text_change", { path, sha256: sha("own 1") }, project);
+    const rev = await f.revision(pkg, turned);
+    const g1 = await raiseAs(turned, "gate1", { revision: rev.id });
+    expect([oc.status, text.status, g1.status]).toEqual([200, 200, 200]);
+    // before the appointment the rule does not name the raiser: who_grants's check refuses first
+    for (const route of [grant, decline]) expect((await decide(route, oc.body.request.id, turned)).body.reason).toBe("agent:not_request_granter");
+    await rpc("appoint_approver", [project, turned, U.stephen, rid()]);
+    for (const r of [oc, text, g1]) {
+      const id = r.body.request.id; const kind = r.body.request.kind;
+      expect([kind, (await q<{ g: string | null }>(`select who_grants($1) as g`, [id]))[0].g]).toEqual([kind, turned]);
+      for (const route of [grant, decline]) {   // before the 422 of an act kind's grant
+        const x = await decide(route, id, turned);
+        expect([kind, x.status, x.body.reason]).toEqual([kind, 403, "agent:request_own_grant"]);
+      }
+      expect([kind, await stateOf(id), (await grants(id)).length]).toEqual([kind, "pending", 0]);
+    }
+    as(turned);
+    try {
+      const v = (await res(list(get("/api/v1/requests")))).body;
+      const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+      expect(ids(v.inbox)).not.toContain(oc.body.request.id);
+      expect(ids(v.raised)).toEqual(expect.arrayContaining([oc.body.request.id, text.body.request.id, g1.body.request.id]));
+    } finally { as(U.stephen); }
+    expect((await q<{ n: number }>(`select requests_waiting($1) as n`, [turned]))[0].n).toBe(0);
+    // a new request for the same file, now granted by its raiser, is refused: the stale mark rolls back with it
+    const again = await raiseAs(turned, "approved_text_change", { path, sha256: sha("own 2") }, project);
+    expect([again.status, again.body.reason]).toEqual([403, "agent:request_own_grant"]);
+    expect(await stored(text.body.request.id)).toBe("pending");
   });
   it("the approver declines an approved_text_change request: one decline record, the request declined", async () => {
     const r = await raiseAs("agent", "approved_text_change", { path: "sdd/plan/plan.md", sha256: sha("plan") }, projectB);
@@ -329,7 +398,10 @@ describe("the act kinds: granted only by the act's own record for the same subje
     expect([notParty.status, notParty.body.reason]).toEqual([404, undefined]);   // god:not_act_party, answered as an unknown record (REQ-GOD-11)
     expect((await raiseAs(memberB, "god_act", { act: randomUUID() })).status).toBe(404);   // the same answer: nothing disclosed
     const ra = await raiseAs(U.stephen, "god_act", { act: applied.act_id });   // S is a party to every act
-    const rc = await raiseAs(holder, "god_act", { act: cancelled.act_id });   // the holder too; the holder never grants it here
+    const rc = await raiseAs(U.stephen, "god_act", { act: cancelled.act_id });
+    // the holder is a party too, but the act's approver: the rule names the raiser, so the raise is refused (DEC-459 (2))
+    const own = await raiseAs(holder, "god_act", { act: cancelled.act_id });
+    expect([own.status, own.body.reason]).toEqual([403, "agent:request_own_grant"]);
     expect([ra.status, ra.body.request.project_id, ra.body.request.granter]).toEqual([200, null, holder]);
     expect((await decide(grant, ra.body.request.id, holder)).status).toBe(422);
     expect((await decide(decline, ra.body.request.id, memberB)).status).toBe(404);
@@ -338,7 +410,7 @@ describe("the act kinds: granted only by the act's own record for the same subje
     expect([await stateOf(ra.body.request.id), await stateOf(rc.body.request.id)]).toEqual(["granted", "declined"]);
     expect([...(await grants(ra.body.request.id)), ...(await grants(rc.body.request.id))]).toEqual([]);   // the act's record is the grant
     // a request raised after the act is decided is closed at once
-    expect((await raiseAs(holder, "god_act", { act: applied.act_id })).body.request.state).toBe("granted");
+    expect((await raiseAs(U.stephen, "god_act", { act: applied.act_id })).body.request.state).toBe("granted");
   });
   it("an act closes a request that reads stale as stale, never granted: the Gate 1 approval and the applied GOD act (review of a9d9b3aa4..bed4b5d4b, M-1)", async () => {
     const rev = await f.revision(await newPackage(), memberB);
@@ -371,7 +443,7 @@ describe("the act kinds: granted only by the act's own record for the same subje
   it("god_act: a stale act makes its request stale", async () => {
     const d = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [holder]))[0].s;
     const act = await rpc("propose_god_act", ["set_notice_setting", JSON.stringify(["C-26"]), "users", holder, d, JSON.stringify({ p_on: true }), null, null, holder, rid()]);
-    const r = await raiseAs(holder, "god_act", { act: act.act_id });
+    const r = await raiseAs(U.stephen, "god_act", { act: act.act_id });   // S is a party; the holder approves the act
     // the subject changes after the statement, so the approval finds the act stale (tests/god_acts.test.ts, the stale act)
     await q(`update users set display_name = $2 where id = $1`, [holder, `Holder ${randomUUID().slice(0, 8)}`]);
     expect(await rpc("approve_god_act", [act.act_id, act.statement_sha256, holder, rid()])).toMatchObject({ state: "stale" });
@@ -503,7 +575,7 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     await rpc("rotate_service_credential", [lapsed, later(), credentialDigest(newCredential()), U.stephen, rid()]);
     expect([await stored(b), await stateOf(b)]).toEqual(["stale", "stale"]);   // the rotation does not make it pending again
   });
-  it("a new dangerous_merge request for the same pull request makes the earlier pending ones stale; another pull request's stays", async () => {
+  it("a new dangerous_merge request for the same pull request makes the same raiser's earlier pending ones stale; another pull request's and another raiser's stay", async () => {
     const first = await raiseAs("agent", "dangerous_merge", merge(42));
     const elsewhere = await raiseAs("agent", "dangerous_merge", merge(43));
     const second = await raiseAs("agent", "dangerous_merge", merge(42));
@@ -517,8 +589,31 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     const third = await raiseAs("agent", "dangerous_merge", { ...merge(42), repository: " CyberSkill-Official/CyberOS " });
     expect([third.body.made_stale, third.body.request.subject.repository]).toEqual([1, "cyberskill-official/cyberos"]);
     expect(await stateOf(second.body.request.id)).toBe("stale");
+    // another agent account's request for the same pull request leaves this raiser's pending (revision v0.27.4, DEC-459 (1))
+    const other = (await rpc("register_service_identity", ["Merge agent", U.stephen, false, "agent", later(), credentialDigest(newCredential()), U.stephen, randomUUID(), "session"])).identity_id as string;
+    const theirs = await rpc("raise_request", ["dangerous_merge", null, JSON.stringify(merge(42)), words.reason, words.ifGranted, words.ifDeclined, other, rid()]);
+    expect([theirs.made_stale, await stateOf(third.body.request.id), await stateOf(theirs.request.id)]).toEqual([0, "pending", "pending"]);
     const g = await decide(grant, third.body.request.id, U.stephen);
     expect([g.status, g.body.request.state, g.body.request.subject_sha256]).toEqual([200, "granted", third.body.request.subject.head_sha]);
+  });
+  it("a new approved_text_change request makes the same raiser's earlier pending one for the same project and path stale; the others stay (revision v0.27.4 Q5)", async () => {
+    const path = `sdd/specs/q5-${randomUUID().slice(0, 8)}.md`;
+    const first = await raiseAs("agent", "approved_text_change", { path, sha256: sha("v1") }, projectB);
+    const theirs = await raiseAs(memberB, "approved_text_change", { path, sha256: sha("v1") }, projectB);   // another raiser
+    const otherPath = await raiseAs("agent", "approved_text_change", { path: `${path}.x`, sha256: sha("v1") }, projectB);
+    const noProject = await raiseAs("agent", "approved_text_change", { path, sha256: sha("v1") }, null);
+    for (const r of [first, theirs, otherPath, noProject]) expect([r.status, r.body.made_stale]).toEqual([200, 0]);
+    const second = await raiseAs("agent", "approved_text_change", { path, sha256: sha("v2") }, projectB);
+    expect(second.body.made_stale).toBe(1);
+    const states: string[] = [];
+    for (const r of [first, theirs, otherPath, noProject, second]) states.push(await stateOf(r.body.request.id));
+    expect(states).toEqual(["stale", "pending", "pending", "pending", "pending"]);
+    const x = await decide(grant, first.body.request.id, approverB);
+    expect([x.status, x.body.status, x.body.request.state]).toEqual([200, "unchanged", "stale"]);   // closed as stale
+    expect(await grants(first.body.request.id)).toEqual([]);
+    // no project named is a project of its own: the raiser's earlier request with no project goes stale
+    const third = await raiseAs("agent", "approved_text_change", { path, sha256: sha("v2") }, null);
+    expect([third.body.made_stale, await stateOf(noProject.body.request.id), await stateOf(second.body.request.id)]).toEqual([1, "stale", "pending"]);
   });
 });
 
