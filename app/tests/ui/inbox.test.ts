@@ -2,14 +2,17 @@
 // points 1 to 3). The approval inbox lists each request with its kind, subject, reason and both outcomes and the state the server
 // gave. For a gate, acceptance or override act request it links to the act's own screen and offers no grant control; for the other
 // kinds it offers grant and decline; the raiser's list offers withdraw. The words of each kind and state are keyed by agents.ts. The
-// email notice carries one content-free line for waiting requests. The Organization screen registers an agent account by its purpose.
+// email notice carries one content-free line for waiting requests. The Organization screen registers an agent account by its purpose,
+// and offers "runs unattended" only for a job identity (revision v0.27.4, DEC-459 (4)). The frame links to the Approval inbox for
+// every signed-in person (REQ-UI-03; DEC-459 (3)).
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { RequestList, actScreen, doneWords } from "@/app/inbox/RequestList";
 import { REQUEST_KIND_WORDS, REQUEST_STATE_WORDS } from "@/app/inbox/words";
-import { IDENTITY_PURPOSE_WORDS, IdentityRegister } from "@/app/admin/AdminActions";
+import { IDENTITY_PURPOSE_WORDS, IdentityRegister, identityBody, offersUnattended } from "@/app/admin/AdminActions";
+import { Frame } from "@/ui/Shell";
 import { IDENTITY_PURPOSES, REQUEST_KINDS, REQUEST_STATES, type RequestKind, type RequestState } from "@/domain/agents";
 import { noticeMessage } from "@/domain/notices";
 import type { ApprovalRequest } from "@/app/api/v1/requests/_inbox";
@@ -117,5 +120,24 @@ describe("the Organization screen registers an agent account (ADR-019 point 1)",
     for (const p of IDENTITY_PURPOSES) expect(html).toContain(`<option value="${p}"`);
     expect(html).toMatch(/<option value="job" selected="">/);
     expect(html).toContain(IDENTITY_PURPOSE_WORDS.agent.replace(/'/g, "&#x27;"));
+  });
+  it("offers \"runs unattended\" only for a job identity, and sends an agent account with unattended false (revision v0.27.4, DEC-459 (4))", () => {
+    expect(IDENTITY_PURPOSES.map((p) => [p, offersUnattended(p)])).toEqual([["agent", false], ["job", true]]);
+    // the default purpose is a job identity, so the form shows the mark
+    expect(renderToStaticMarkup(createElement(IdentityRegister, { people: [{ user_id: "u1", email: "owner@example.test" } as never] }))).toContain("Runs unattended, as a scheduled job");
+    const f = { name: "N", answerableUserId: "u1", unattended: true, expiresAt: "2027-01-01T00:00:00.000Z" };
+    expect(identityBody({ ...f, purpose: "agent" })).toEqual({ ...f, purpose: "agent", unattended: false });   // a mark left from a job choice
+    expect(identityBody({ ...f, purpose: "job" })).toEqual({ ...f, purpose: "job", unattended: true });
+  });
+});
+
+describe("the frame links to the Approval inbox for every signed-in person (REQ-UI-03; revision v0.27.4, DEC-459 (3))", () => {
+  it("a member and the owner both get the link, after My AI keys and before Organization", () => {
+    const link = 'href="/inbox">Approval inbox</a>';
+    const member = renderToStaticMarkup(createElement(Frame, { hidden: [], account: "Member", owner: false }));
+    const owner = renderToStaticMarkup(createElement(Frame, { hidden: [], account: "Owner", owner: true, keys: true }));
+    for (const html of [member, owner]) expect(html).toContain(link);
+    expect(owner.indexOf('href="/keys"')).toBeLessThan(owner.indexOf(link));
+    expect(owner.indexOf(link)).toBeLessThan(owner.indexOf('href="/admin"'));
   });
 });

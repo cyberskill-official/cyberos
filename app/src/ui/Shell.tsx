@@ -41,7 +41,7 @@ export const Frame = ({ account = "", owner = false, keys = false, workstation =
   return (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
-    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link>{count !== undefined && shown(PART_OPERATIONS.turnCount) ? <TurnCount initial={admitted ? count : 0} poll={admitted} /> : null}{up.includes("My workstation") ? ws : null}{keys && shown("/keys") ? <Link href="/keys">My AI keys</Link> : null}<Link href="/inbox">Approval inbox</Link>{owner ? <Link href="/admin">Organization</Link> : null}
       {up.includes("My workstation") || !ws ? null : <More open={here === "/devices"}>{ws}</More>}<Link href="/help">Help</Link></nav>
     {/* the signed-in account opens My account (REQ-UI-03 (1); revision v0.26.8, T-GOD02-09) */}
     {account ? <Link href="/account" className="app-account" aria-current={here === "/account" ? "page" : undefined}>{account}</Link> : null}

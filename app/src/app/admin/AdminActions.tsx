@@ -80,9 +80,16 @@ export const IDENTITY_PURPOSE_WORDS = {
   job: "A job identity: it runs scheduled jobs and is never a project member",
 } as const satisfies Record<IdentityPurpose, string>;
 
+/** Whether the form offers "runs unattended" for a purpose: only for a job identity (revision v0.27.4, DEC-459 (4)). */
+export const offersUnattended = (purpose: IdentityPurpose): boolean => purpose === "job";
+/** The registration's body. An agent account is sent with unattended false, whatever mark a job choice left in the form. */
+export const identityBody = (f: { name: string; answerableUserId: string; purpose: IdentityPurpose; unattended: boolean; expiresAt: string }) =>
+  ({ name: f.name, answerableUserId: f.answerableUserId, unattended: offersUnattended(f.purpose) && f.unattended, purpose: f.purpose, expiresAt: f.expiresAt });
+
 /** S registers a service identity (REQ-GOD-02): a name, the admitted person who answers for it, its purpose (an agent account or a
  *  job identity; ADR-019 point 1, T-AGT01-03), whether it runs unattended as a scheduled job, and its credential's expiry; the
- *  credential is shown once in the answer. */
+ *  credential is shown once in the answer. An agent account never runs unattended until an approved text allows it, so the form
+ *  offers "runs unattended" only for a job identity and sends it as false for an agent account (revision v0.27.4, DEC-459 (4)). */
 export function IdentityRegister({ people }: { people: AdminUser[] }) {
   const { run, region, busy } = useAdminAction();
   const [name, setName] = useState(""); const [answerable, setAnswerable] = useState(people[0]?.user_id ?? "");
@@ -96,10 +103,10 @@ export function IdentityRegister({ people }: { people: AdminUser[] }) {
           {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.email}</option>)}</select></label>{" "}
         <label>Purpose <select value={purpose} onChange={(e) => setPurpose(e.target.value as IdentityPurpose)}>
           {IDENTITY_PURPOSES.map((p) => <option key={p} value={p}>{IDENTITY_PURPOSE_WORDS[p]}</option>)}</select></label>{" "}
-        <label><input type="checkbox" checked={unattended} onChange={(e) => setUnattended(e.target.checked)} /> Runs unattended, as a scheduled job</label>{" "}
+        {offersUnattended(purpose) ? <><label><input type="checkbox" checked={unattended} onChange={(e) => setUnattended(e.target.checked)} /> Runs unattended, as a scheduled job</label>{" "}</> : null}
         <label>Credential expires <input type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></label></p>
       <button disabled={busy || !name.trim() || !toId || !expires} onClick={() => void run({ url: "/api/v1/admin/identities",
-        body: { name, answerableUserId: toId, unattended, purpose, expiresAt: expiryOf(expires) } },
+        body: identityBody({ name, answerableUserId: toId, purpose, unattended, expiresAt: expiryOf(expires) }) },
         (r) => `${name} registered as ${r.data?.purpose === "agent" ? "an agent account" : "a job identity"}.`,
         { onOk: (r) => { setShown(credentialShown(r)); setName(""); } })}>Register the identity</button>
       <ShownOnce credential={shown} />
