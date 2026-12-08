@@ -70,3 +70,13 @@ Note: the concurrent part of tests/admission_end_locks.test.ts runs only on stag
 Open, outside the task row (review of e10bed65c, L4): `move_org_admin` is granted to the service role. It checks no actor and takes no channel. So it is a second SQL entry point for the effect of `hand_over_org_admin`. This task does not change it (pending:move-org-admin-grant).
 
 Open for a revision (review M2): during a maintenance window nobody can revoke a paired credential, but the credential still reads. The coordinator reports Stephen's answer: allow the revocation. To build that, approved texts must change. The spec's row "Recovery in progress" (section 13) and its maintenance window text name the only writes that a window allows. ADR-014 says that every write function calls `maintenance_guard()` first. So this build does not change `revoke_paired_credential` (pending:ch01-revoke-during-maintenance). An analyst session records the decision and the revision.
+
+## Security fix after PR #671: the end of an admission revokes paired credentials
+
+Branch impl/sdd-ch-01-fix-credential-revival, commit 90b515089, rows PRG-3076 and PRG-3077. The task row of T-CH01-01 names one migration, `NNNN_paired_credentials.sql`. The fix is a second migration, `0164_admission_end_credentials.sql`, because 0163 is merged. Its number is provisional and is taken at merge.
+
+The fix also changes files that the task row of T-CH01-01 does not name: `app/src/domain/membership.ts` (the answer type of `end_admission` adds `credentials_revoked`), `app/src/app/admin/AdminActions.tsx` (S's confirmation names the paired CLI and MCP credentials), `app/tests/api/admission_end.test.ts` (it counts the credentials) and `docs/guide/org-admin.md`. `redeem_pairing_code`, `approve_pairing` and `revoke_paired_credential` now lock the person's users row FOR KEY SHARE first. Without this lock, a pairing at the same time as the end could make a credential after the end, or deadlock with it.
+
+Open for the analyst (review of 08908d660, H1): a GOD change of an ordinary person's `users` row can set `admitted_at` to null without `end_admission`. That path does not revoke the credentials. REQ-GOD-05 says that such a row "is changed or deleted like any record", except its id and its email. So the build does not refuse it (pending:ch01-godchange-admission).
+
+Open for the analyst (review of 08908d660, L5): the undo sentence of the `end_admission` act in `god_operations()` and god.ts says "the person is admitted again". After 0164, a new admission does not bring back the revoked credentials. The build does not change the text (pending:ch01-end-admission-undo-text).
