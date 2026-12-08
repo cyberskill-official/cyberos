@@ -2906,15 +2906,16 @@ begin
   -- the subject's row, after the GOD record's lock and the act's (review round 1, M1): FOR UPDATE for a delete, FOR NO KEY UPDATE
   -- for any other operation (review rounds 2, M-A, and 3, L1 and M3); the installation and a job route are no row
   if a.subject_kind not in ('installation', 'job_route') then
-    execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
+    execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,
                    a.subject_kind) using a.subject_id::uuid;
   end if;
   -- A membership that started before the users row lock and after the project locks has a project that is not locked. Then
-  -- end_admission would lock it after the users row. So the act refuses, and it stays proposed. No membership starts while the
-  -- act holds the users row, because each writer of a membership locks that row FOR SHARE first (review of 071da7e15, M-1).
+  -- end_admission would lock it after the users row. So the act refuses, and it stays proposed (review of 071da7e15, M-1).
+  -- The act locks the users row of end_admission FOR UPDATE, as end_admission does. Thus no membership starts while the act
+  -- holds the row: the foreign key check of each insert into memberships takes FOR KEY SHARE on it (review of 736ca8df8, M-a).
   if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = a.subject_id::uuid and ms.effective_to is null
                                            and ms.project_id <> all(v_locked)) then
-    raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: a membership of the person started after the act locked the person''s projects; approve the act again' using errcode = 'P0001';
+    raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and the act stays proposed: approve it again' using errcode = 'P0001';
   end if;
   -- the operation's input as it is now: a record it depends on changed since the proposal makes the act stale (DEC-385 S2)
   v_input := god_operation_input(a.operation, a.args, a.subject_id);
@@ -11070,13 +11071,13 @@ begin
         order by p.id for no key update) x;
     end if;
     if v_table then
-      execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,
+      execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,
                      p_subject_kind) using try_uuid(p_subject_id);
     end if;
     -- a membership that started between the two locks: refused, as in approve_god_act (review of 071da7e15, M-1)
     if op.fn = 'end_admission' and exists (select 1 from memberships ms where ms.user_id = try_uuid(p_subject_id) and ms.effective_to is null
                                              and ms.project_id <> all(v_locked)) then
-      raise exception 'ERR_STALE: [god:subject_stale] The subject fingerprint does not match the record as it is now. Detail: a membership of the person started after the act locked the person''s projects; approve the act again' using errcode = 'P0001';
+      raise exception 'ERR_STALE: [god:subject_stale] A membership of the person started while the act ran. Detail: a membership started after the act locked the person''s projects; nothing changed, and no act is written: propose it again' using errcode = 'P0001';
     end if;
     v_input := god_operation_input(p_operation, v_args, p_subject_id);
     v_sha := god_act_subject_sha256(p_operation, p_subject_kind, p_subject_id, v_input);

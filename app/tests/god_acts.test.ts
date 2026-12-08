@@ -558,15 +558,16 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     const def = (await q<{ d: string }>(`select pg_get_functiondef('approve_god_act(uuid, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
     const lock = def.indexOf("pg_advisory_xact_lock(hashtextextended('god:record', 0))");
     const act = def.indexOf("from god_acts where id = p_act for update");
-    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
+    const subject = def.indexOf("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,");
     const read = def.indexOf("god_act_subject_sha256(a.operation, a.subject_kind, a.subject_id, v_input)");
     // FOR NO KEY UPDATE on the subject for any operation but a delete: FOR UPDATE would conflict with the FOR KEY SHARE an ordinary
     // gate2_accept on the same submission takes by inserting its decision after locking the package, against the act's order
     // (the submission, then the package): a deadlock between two transactions. A transaction never conflicts with its own locks
     // (review rounds 2, M-A, and 3, L1). A delete takes FOR UPDATE, so no foreign-key insert naming the subject slips in (round 3, M3).
-    // The unattended path of the proposal the same.
+    // The unattended path of the proposal the same. An act of end_admission takes FOR UPDATE, the lock end_admission takes on the
+    // same row a moment later, so no membership starts while the act holds it (revision v0.27.1; review of 736ca8df8, M-a).
     const propose = (await q<{ d: string }>(`select pg_get_functiondef('propose_god_act(text, jsonb, text, text, text, jsonb, text, text, uuid, uuid, text)'::regprocedure) as d`))[0].d;
-    expect(propose).toContain("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' then 'update' else 'no key update' end,");
+    expect(propose).toContain("execute format('select 1 from public.%I where id = $1 for ' || case when op.change = 'delete' or op.fn = 'end_admission' then 'update' else 'no key update' end,");
     expect(def).not.toMatch(/for update', a\.subject_kind/);
     expect(propose).not.toMatch(/for update', p_subject_kind/);
     expect(lock).toBeGreaterThan(0);

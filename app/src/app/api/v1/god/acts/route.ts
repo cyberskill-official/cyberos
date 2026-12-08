@@ -7,7 +7,8 @@
 // grant's entry names them (revision v0.26.8), not the current organization owner. 403
 // `not_god_holder` for anyone without GOD; 403 `direction_missing` for an agent not marked unattended without a valid token for its
 // session; 403 with the code itself for a rule no act sets aside (`not_owner`, `statement_not_approved`, `god_record_append_only`);
-// 412 `subject_stale` when the subject digest is not the record's now; 422 `core:input_shape` for any other code no act sets aside;
+// 412 `subject_stale` when the subject digest is not the record's now, or for an act of end_admission applied at once when a
+// membership of the person started while it ran (revision v0.27.1), no act written; 422 `core:input_shape` for any other code no act sets aside;
 // 422 for an undeclared operation, rule code or argument. subjectId is a
 // record's id, the installation's fixed id, or for subjectKind job_route the route's path (T-GOD02-04d, revision v0.26.6).
 import { NextResponse } from "next/server";

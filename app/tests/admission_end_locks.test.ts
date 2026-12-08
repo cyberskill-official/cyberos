@@ -3,6 +3,8 @@
 // checks. appoint_approver, add_member and designate_evidence_reviewer lock the project and then the users row. So the two orders
 // agree. An act of end_admission (approve_god_act, and propose_god_act for an act applied at once) takes the org_admins rows and
 // the projects in the same order before it locks its subject, the users row. So the act path agrees too (review of 23dbfb00c, H1).
+// If a membership starts between the act's project locks and its users row lock, the act refuses with god:subject_stale and
+// changes nothing (review of 071da7e15, M-1). The act locks the users row FOR UPDATE, so no membership starts after that.
 //
 // Two parts. The first reads the order of the locks in the function bodies of the schema snapshot; it runs everywhere. The second
 // runs the calls at the same time on real Postgres (staging only: PGlite is one connection, so nothing interleaves there). A
@@ -44,7 +46,7 @@ describe("the lock order of end_admission and of the calls it meets (DEC-421, DE
     const b = body(fn);
     const at = places(b, [GOD_RECORD, /if op\.fn = 'end_admission' then\s+perform 1 from org_admins where effective_to is null for update;/,
       /from projects p\s+where p\.id in \(select ms\.project_id from memberships ms where ms\.user_id = \S+ and ms\.effective_to is null\)\s+order by p\.id for no key update/,
-      /execute format\('select 1 from public\.%I where id = \$1 for '/,
+      /execute format\('select 1 from public\.%I where id = \$1 for ' \|\| case when op\.change = 'delete' or op\.fn = 'end_admission' then 'update'/,
       // a membership that started between the project locks and the users row lock: refused before the operation runs (M-1)
       /if op\.fn = 'end_admission' and exists \(select 1 from memberships ms where ms\.user_id = \S+ and ms\.effective_to is null\s+and ms\.project_id <> all\(v_locked\)\) then\s+raise exception 'ERR_STALE: \[god:subject_stale\]/,
       fn === "approve_god_act" ? /\bgod_apply_act\(/ : /\binsert into god_acts\b/]);
@@ -77,6 +79,14 @@ async function blockedOn(waiter: Session, holder: Session, what: string) {
     await sleep(50);
   }
 }
+
+describe("resolve_paired_credential and a maintenance window (DEC-126; review of 736ca8df8, L-b)", () => {
+  it("takes the ROW SHARE lock of maintenance_guard before it reads whether a window is open", () => {
+    const b = body("resolve_paired_credential");
+    const at = places(b, [/lock table maintenance_windows in row share mode;/, /exists \(select 1 from maintenance_windows/]);
+    expect(increasing(at)).toBe(true);
+  });
+});
 
 describe("an act of end_admission runs with the act-path locks (review of 071da7e15, L-2)", () => {
   it("S's approved act ends the admission of a member of a project; the act applies", async () => {
@@ -150,4 +160,33 @@ describe.skipIf(!REMOTE)("end_admission at the same time as appoint_approver, ad
       }
     }, 120_000);
   }
+});
+
+describe.skipIf(!REMOTE)("an act of end_admission and a membership that starts while it runs (staging; review of 736ca8df8, L-a)", () => {
+  it("the act refuses god:subject_stale, changes nothing and stays proposed", async () => {
+    const p = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act race', $1) returning id`, [U.stephen])).rows[0].id;
+    const q2 = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('act race 2', $1) returning id`, [U.stephen])).rows[0].id;
+    const x = randomUUID();
+    await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [x, `act-race-${x.slice(0, 8)}@example.test`]);
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [p, x, U.stephen]);
+    const args = JSON.stringify({ p_reason: "act race" });
+    const sha = (await db.query<{ d: string }>(`select god_act_subject_sha256('end_admission', 'users', $1, god_operation_input('end_admission', $2::jsonb, $1)) as d`, [x, args])).rows[0].d;
+    const act = (await db.query<{ r: { act_id: string; statement_sha256: string } }>(
+      `select propose_god_act('end_admission', $1::jsonb, 'users', $2, $3, $4::jsonb, null, null, $5, $6) as r`,
+      [JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), x, sha, args, U.stephen, randomUUID()])).rows[0].r;
+    await withSessions(db, 2, async ([a, c]) => {
+      // session c starts a membership as add_member does: the users row FOR SHARE, then the insert
+      await c.query("begin");
+      await c.query(`select 1 from users where id = $1 for share`, [x]);
+      const pa = settle(a.query(call("approve_god_act", [0, 0, 0, 0]), [act.act_id, act.statement_sha256, U.stephen, randomUUID()]));
+      await blockedOn(a, c, "the act to wait for the users row");
+      await c.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [q2, x, U.stephen]);
+      await c.query("commit");
+      const out = await pa;
+      expect(out.ok).toBe(false);
+      if (!out.ok) expect(out.e.message).toMatch(/^ERR_STALE: \[god:subject_stale\] A membership of the person started while the act ran\./);
+    });
+    expect((await db.query<{ state: string }>(`select state from god_acts where id = $1`, [act.act_id])).rows[0].state).toBe("proposed");
+    expect((await db.query(`select 1 from memberships where user_id = $1 and effective_to is null`, [x])).rows.length).toBe(2);
+  }, 120_000);
 });

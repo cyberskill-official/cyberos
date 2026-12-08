@@ -202,7 +202,10 @@ export const GOD_CODES = {
   act_not_proposed: { sentence: "Only a proposed GOD act is approved or cancelled.",
     clears: "The holder proposes the act again." },
   subject_stale: { sentence: "The subject fingerprint does not match the record as it is now.",
-    clears: "The holder reads the record again and proposes the act with its fingerprint as it is now." },
+    clears: "The holder reads the record again and proposes the act with its fingerprint as it is now.",
+    // revision v0.27.1 (T-CH01-01): an act of end_admission and a membership that starts while it runs (DEC-447)
+    also: [{ sentence: "A membership of the person started while the act ran.",
+      clears: "The approver approves the act again; for an act applied at once, the holder proposes it again." }] },
   holder_not_admitted: { sentence: "Only an admitted person is granted GOD.",
     clears: "The organization owner admits the person first." },
   statement_not_for_person: { sentence: "A person is granted GOD without a standing statement; it goes with a grant to an agent or service identity.",

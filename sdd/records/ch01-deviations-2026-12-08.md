@@ -48,3 +48,19 @@ One function, `paired_credential_refusal`, gives the reason of a refusal: null, 
 ## Note: one commit for two tasks (review L-h)
 
 Commit e16e86670 holds the review fixes of T-CH01-01 and of T-CH01-03 (M3, the input schemas). The first review named findings of both tasks in one list, and the fixes were made and tested together. That joined two tasks in one commit, against the rule of one commit for each task. Amend is not allowed, so the commit stays. Each later commit holds one task only.
+
+## Revision v0.27.1 (DEC-446, DEC-447): deviations and notes
+
+Commits 23dbfb00c (the build), and 071da7e15, 736ca8df8 and the next commit (the fixes of three review rounds). The build follows T-CH01-01 as changed by revision v0.27.1. These parts differ from the task row or need a note.
+
+Deviation: files outside the task row. `app/src/domain/export.ts` sets `SCHEMA_MIGRATION` to 0163, because tests/logical_export.test.ts fails when a newer migration is not named there. The tests `tests/modules_switch.test.ts`, `tests/api/separation.test.ts`, `tests/api/service_device_routes.test.ts` and `tests/audit4_maintenance.test.ts` change because the signatures and the routes of the ten functions change.
+
+Deviation: the maintenance guard on the pairing functions. The first build of 0163 gave `approve_pairing`, `redeem_pairing_code` and `revoke_paired_credential` no maintenance guard. DEC-126 says that every write function refuses while a maintenance window is open. These three now carry the guard. `resolve_paired_credential` has no guard, because each request with a credential calls it, reads too. While a window is open it writes nothing (review M1). The sweep of tests/audit4_maintenance.test.ts exempts it by name, because its body has an update.
+
+Note: the act path of `end_admission` (review H1). An act of `end_admission` locks the `org_admins` rows and the person's projects in id order before its subject row, the `users` row. `approve_god_act` and `propose_god_act` (for an act applied at once) do this. So the act path keeps the order of DEC-447. If a membership of the person starts between the act's project locks and its users row lock, the act refuses with `[god:subject_stale]` and the new sentence "A membership of the person started while the act ran." Nothing changes. At the approval the act stays proposed, and the approver approves it again. For an act applied at once no act is written, and the holder proposes it again. The act locks the users row of `end_admission` FOR UPDATE, as `end_admission` does, so no membership starts after that lock (reviews of 071da7e15 and 736ca8df8).
+
+Note: the concurrent part of tests/admission_end_locks.test.ts runs only on staging (`STAGING_DATABASE_URL`). PGlite has one connection. Here only the check of the lock order in the function bodies runs. The staging run waits for the migration on staging.
+
+Open, low (review of 736ca8df8, L-c): the lock block and the check of an act of `end_admission` are in two copies, in `approve_god_act` and in `propose_god_act`. One helper function would hold them once. It needs a declaration among the act functions and a row in the privilege catalog, so it waits for the next fix round before Gate 2.
+
+Open for Stephen (review M2): during a maintenance window nobody can revoke a paired credential, but the credential still reads. REQ-CH-03 says that a revocation is effective at the next request, and DEC-126 refuses every write during the window. The approved texts do not decide this case.
