@@ -2,7 +2,7 @@
 id: REV-SDD-027-3
 title: Revision v0.27.3 - change manifest (a GOD change never starts or ends an admission; the undo note of the end of an admission; the staleness of a dangerous merge request and the other T-AGT01-02 answers)
 date: 2026-12-08
-status: package candidate 3 (review rounds 1 and 2 answered), for review rounds and Gate 1; not approved
+status: package candidate 3 (review rounds 1 to 3 answered; round 3 found nothing in an approved file), for review rounds and Gate 1; not approved
 derives_from: DEC-457 (Stephen: refuse a GOD change of users.admitted_at and users.admitted_by, as the coordinator reported it, PRG-3086); DEC-456 (Stephen's answers to the three T-AGT01-02 questions, as the coordinator reported them, PRG-3084); review of 08908d660 on branch impl/sdd-ch-01-fix-credential-revival, H1 and L5 (pending:ch01-godchange-admission, pending:ch01-end-admission-undo-text; sdd/records/ch01-deviations-2026-12-08.md on that branch); REQ-GOD-05; REQ-KEY-09; DEC-300; DEC-370
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/revision-v0.27.3-2026-12-08
@@ -73,8 +73,6 @@ Tasks section 1, new row:
 
 | v0.27.3 package: within SDD-CH-01's, SDD-AGT-01's, SDD-RUN-01's and SDD-GOD-02's approved scope. T-CH01-01 gets one more change: a GOD change never alters a person's `users.admitted_at` or `users.admitted_by` (DEC-457), and the undo note of the end of an admission is corrected. T-AGT01-02 states the answers of DEC-456, and T-RUN01-03 says how a push makes the request stale. Places: spec v0.31 REQ-GOD-05, REQ-KEY-09, REQ-INB-02, AC-INB-01, section 16, section 17; plan v0.36 section 1, row GOD-02, row 89, row CH-01, row RUN-01; ADR-016 point 4; ADR-019 points 2 and 3 | manifest sdd/plan/ops/revision-v0.27.3.md | tasks v0.36 section 1, T-GOD02-05 (section 34), T-CH01-01 (section 35), T-AGT01-02 (section 36), T-RUN01-03 (section 37) |
 
-| v0.27.3 package: within SDD-CH-01's, SDD-AGT-01's and SDD-RUN-01's approved scope. T-CH01-01 gets one more change: a GOD change never alters a person's `users.admitted_at` or `users.admitted_by` (DEC-457), and the undo note of the end of an admission is corrected. T-AGT01-02 states the answers of DEC-456, and T-RUN01-03 says how a push makes the request stale. Places: spec v0.31 REQ-GOD-05, REQ-KEY-09, REQ-INB-02, AC-INB-01, section 16, section 17; plan v0.36 section 1, row GOD-02, row 89, row CH-01, row RUN-01; ADR-016 point 4; ADR-019 points 2 and 3 | manifest sdd/plan/ops/revision-v0.27.3.md | tasks v0.36 section 1, T-GOD02-05 (section 34), T-CH01-01 (section 35), T-AGT01-02 (section 36), T-RUN01-03 (section 37) |
-
 T-GOD02-05, after "(both to `god_change` only), included": "(tasks v0.36: T-CH01-01 adds a `users` row's `admitted_at` and `admitted_by`, DEC-457)"
 
 T-CH01-01, at the end of its task text: "(tasks v0.36, revision v0.27.3, DEC-457) a later migration adds the cause `user-admission` to the `users`-row refusal of `god_change`: a change of `admitted_at` or `admitted_by` is refused `[god:not_owner]` at proposal, with a test; `GOD_NOT_OWNER_CAUSES` in `god.ts`, `god_not_owner_cause_text` and `god_raise_not_owner` get the cause with its sentence; the undo note of the `end_admission` operation in `god.ts` and `god_operations()` says that S's admit act admits the person again and that the revoked paired credentials stay revoked"
@@ -113,7 +111,7 @@ Q5. Does this revision carry spec-debt-DEC-456 (the staleness and the two other 
 Recommendation: A. The change is small and T-AGT01-02 is not built yet.
 
 Q6. The code of migration 0163 makes `paired_credentials` and `pairing_authorizations` kinds that no GOD act changes or deletes. No approved text says so: REQ-GOD-05 lists the rows that a GOD change or delete does not touch, and these two kinds are not in the list. A GOD change that cleared `revoked_at` would make a revoked credential valid again, the same kind of gap as review H1. What do the texts do?
-- A. A later revision adds the two kinds to the list of REQ-GOD-05 and ADR-016 point 4 ("which change only by pairing and revocation"). Until then the open item `god-paired-credential-kinds` (owner analyst) records the deviation. Trade-off: this package stays as reviewed; the text lags the code for one more revision.
+- A. A later revision adds the two kinds to the list of REQ-GOD-05 and ADR-016 point 4 ("which change only by pairing, revocation and the end of an admission"). Until then the open item `god-paired-credential-kinds` (owner analyst, opened by PRG-3087) records the deviation. Trade-off: this package stays as reviewed; the text lags the code for one more revision.
 - B. This revision adds them now. Trade-off: one more candidate and review round before the verdict.
 Recommendation: A, unless Stephen wants the text with this verdict. The code already refuses both, so no gap is open.
 
@@ -142,5 +140,6 @@ SHA-256 of each changed approved file at the package commit, as `git show <commi
 
 ## 7. Review history
 
+- Round 3 (independent agent review, candidate 3 at c64cbdedf): 0 high, 0 medium, 3 low, none in an approved file; answered in the manifest and the records, so candidate 3 stays the package. L1: the old tasks row removed from section 2. L2: PRG-3087 opens god-paired-credential-kinds. L3: the Q6 A wording names the end of an admission.
 - Round 2 (independent agent review, candidate 2 at f19ee8dec): 0 high, 2 medium, 4 low, all answered in candidate 3. M1: the REQ-KEY-09 sentence moved after "It governs their next protected action". M2: Q2 names the code exception, and the new question Q6 asks how the texts state it. L1: build status removed from section 16. L2: `head_sha` equal to `subject_sha256`. L3: the summaries name T-RUN01-03 and T-GOD02-05. L4: the header lines quoted in backticks.
 - Round 1 (independent agent review, candidate 1 at 671cb73b9): 0 high, 5 medium, 7 low, all answered in candidate 2. M1: plan row RUN-01. M2: REQ-KEY-09 as its own sentence. M3: plan row 89 and T-GOD02-05. M4: the planned files and declarations of T-CH01-01. M5: the subject keys and the lock of a `dangerous_merge` request. L1, L2: Q2 and Q3 corrected. L3: the full third answer in T-AGT01-02. L4: the summary rows. L5: section 2 quotes all new text. L6: one more risk. L7: one wording for one meaning.
