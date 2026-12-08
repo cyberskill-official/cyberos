@@ -194,7 +194,7 @@ def _pieces(line):
     row holds its body in one cell."""
     out = [line]
     if line.lstrip().startswith("|"):
-        out += [c.replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+        out += [c.replace("\\|", "|") for c in sdd_config.raw_cells(line)]   # the shared row grammar
     return [p for p in out if len(normalized(p)) >= MIN_LINE]
 
 
@@ -247,8 +247,9 @@ def content_digests(root, module):
 
 
 def gitleaks_binary():
-    """The path of gitleaks at the pinned version, or None. The setup_scanners.sh cache first, then PATH."""
-    cache = Path(os.environ.get("SDD_TOOLS_CACHE") or Path.home() / ".cache/sdd") / f"gitleaks-{GITLEAKS_VERSION}/gitleaks"
+    """The path of gitleaks at the pinned version, or None. The default cache of setup_scanners.sh first, then PATH.
+    The cache path is fixed: the tool does not read SDD_TOOLS_CACHE, so a variable cannot name the program it runs."""
+    cache = Path.home() / ".cache/sdd" / f"gitleaks-{GITLEAKS_VERSION}/gitleaks"
     for cand in (str(cache), shutil.which("gitleaks")):
         if not cand or not os.access(cand, os.X_OK): continue
         try: r = subprocess.run([cand, "version"], capture_output=True, text=True, timeout=30)
