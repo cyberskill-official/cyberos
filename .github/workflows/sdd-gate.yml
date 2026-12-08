@@ -21,13 +21,14 @@
 #                      exactly success (a failure, a cancellation, a skip or a missing result all fail it). gate is the
 #                      required status check of the branch ruleset (RW-ENF-03), with review-evidence; the other jobs
 #                      reach the ruleset only through gate.
-# Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
-# the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
+# Superseded pull-request runs are cancelled. Push runs on the working branch are never cancelled: they are the
+# evidence for the merged commit. The working branch is impl/first-wave, or main after its rename (DEC-453).
+# Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
 # Local rehearsal: sdd/tools/precheck.sh (fast, no Docker) or `act` (docs/guide/local-ci.md).
 name: sdd gate
 on:
   push:
-    branches: [impl/first-wave]
+    branches: [impl/first-wave, main]   # main: after the rename (DEC-453)
   pull_request:
 permissions:
   contents: read

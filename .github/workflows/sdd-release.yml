@@ -1,10 +1,10 @@
-# SDD self-hosted release (T-DIST01-03, T-DIST01-12, T-VER01-01; ADR-009 Decision 1; DEC-193, DEC-225, DEC-242): Stephen pushes a tag
-# sdd-vX.Y.Z (a release) or sdd-vX.Y.Z-candidate.N (release candidate N, numbered so in release.json, DEC-247), X.Y.Z
-# being YEAR.MONTH.BUILD (spec §22; he runs `release_names.py check` on it first, since a tag cannot be moved), on a commit of
-# impl/first-wave; this workflow builds the archive from that commit (sdd/tools/sdd_release.py, over a vercel build made
-# in the same job), signs it with the release key and verifies the signature against the signer pinned in
-# app/installer/signer.pub. The signed archive is kept as this run's artifact; publishing it to the release channel
-# comes with that channel (T-DIST01-12), under its own decision rows.
+# SDD self-hosted release (T-DIST01-03, T-DIST01-12, T-VER01-01; ADR-009 Decision 1; DEC-193, DEC-225, DEC-242): Stephen
+# pushes a tag sdd-vX.Y.Z (a release) or sdd-vX.Y.Z-candidate.N (release candidate N, numbered so in release.json,
+# DEC-247), X.Y.Z being YEAR.MONTH.BUILD (spec §22; he runs `release_names.py check` on it first, since a tag cannot be
+# moved), on a commit of the working branch (DEC-453); this workflow builds the archive from that commit
+# (sdd/tools/sdd_release.py, over a vercel build made in the same job), signs it with the release key and verifies the
+# signature against the signer pinned in app/installer/signer.pub. The signed archive is kept as this run's artifact;
+# publishing it to the release channel comes with that channel (T-DIST01-12), under its own decision rows.
 # The signing key (OpenSSH ed25519, no passphrase, namespace sdd-release) is the secret SDD_RELEASE_SIGNING_KEY of the
 # environment release, never of the repository or the organization: such a secret reaches every workflow any writer pushes.
 # On this plan (a private repository, GitHub Team) an environment has no required reviewers, so the control is the tag
@@ -48,8 +48,10 @@ jobs:
         with:
           fetch-depth: 0   # every commit and tag: a shallow clone drops commits from the release notes
           persist-credentials: false
-      - name: The tag names a version and a commit of impl/first-wave
+      - name: The tag names a version and a commit of the working branch
         id: tag
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}   # impl/first-wave, or main after the rename (DEC-453)
         run: |
           set -euo pipefail
           # sdd-vX.Y.Z is a release, sdd-vX.Y.Z-candidate.N candidate N of it (N 1, 2, ..., no leading zero: DEC-247);
@@ -60,12 +62,22 @@ jobs:
           fi
           case "$v" in *-candidate.*) candidate="${v##*.}"; v="${v%-candidate.*}" ;; esac
           # no fetch: the checkout (fetch-depth 0) already holds every branch and keeps no credentials (kit run 37976777960)
-          if ! git rev-parse -q --verify refs/remotes/origin/impl/first-wave >/dev/null; then
-            echo "::error::the checkout holds no origin/impl/first-wave"; exit 1
+          # The working branch is the repository's default branch (DEC-453). This step runs no code of the repository
+          if [ -z "$DEFAULT_BRANCH" ]; then
+            echo "::error::the event gives no default branch"; exit 1
           fi
-          # the full ref: a tag named origin/impl/first-wave would shadow the short name (kit review 6087815755, M-1)
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave; then
-            echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
+          if ! git rev-parse -q --verify "refs/remotes/origin/$DEFAULT_BRANCH" >/dev/null; then
+            echo "::error::the checkout holds no origin/$DEFAULT_BRANCH"; exit 1
+          fi
+          # the full ref: a tag named origin/<branch> would shadow the short name (kit review 6087815755, M-1)
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"; then
+            echo "::error::$GITHUB_SHA is not on $DEFAULT_BRANCH: a release is built only from reviewed, merged code"; exit 1
+          fi
+          # The sdd.toml of the tagged commit, read as data, must list the default branch as implementation.branch or
+          # as one of implementation.branch_aliases
+          names="$(git show "$GITHUB_SHA:sdd/sdd.toml" | python3 -I -c 'import sys,tomllib; i=tomllib.loads(sys.stdin.read()).get("implementation",{}); print(i.get("branch","")); [print(a) for a in i.get("branch_aliases",[])]')"
+          if ! printf '%s\n' "$names" | grep -Fqx -- "$DEFAULT_BRANCH"; then
+            echo "::error::the default branch $DEFAULT_BRANCH is not a name of the working branch in sdd/sdd.toml: $(printf '%s' "$names" | tr '\n' ' ')"; exit 1
           fi
           # the notes run from the newest release tag on this history (sdd-vX.Y.Z exactly: a candidate, or a stray tag
           # the check above refuses, never starts them, so a release's notes cover everything since the last release),
