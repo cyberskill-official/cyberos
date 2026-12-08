@@ -28,7 +28,8 @@ let nightly: string;   // an unattended identity holding GOD: its act applies at
 /** The identity's pairing act on its own record, applied at once; the code it issued. */
 const pairingAct = async (codes: string[]) => {
   const s = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [nightly]))[0].s;
-  const r = await rpc("propose_god_act", ["create_pairing_code", JSON.stringify(codes), "users", nightly, s, "{}", null, null, nightly, rid()]);
+  // the pairing act names channel:approval_needs_session (ADR-016 point 1a; revision v0.27.1)
+  const r = await rpc("propose_god_act", ["create_pairing_code", JSON.stringify([...codes, "channel:approval_needs_session"]), "users", nightly, s, "{}", null, null, nightly, rid()]);
   expect(r).toMatchObject({ status: "applied", state: "applied", result: { status: "issued" } });
   return { act: r.act_id as string, code: r.result.code as string };
 };
@@ -38,7 +39,7 @@ beforeAll(async () => {
   db = await open(); await seed(db);
   const person = await teamFixtures(() => db).person("Answering Person");
   nightly = (await rpc("register_service_identity", ["Nightly Job", person, true, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
-  await rpc("grant_god", [nightly, "Standing statement: the nightly job may pair its workstation.", U.stephen, rid()]);
+  await rpc("grant_god", [nightly, "Standing statement: the nightly job may pair its workstation.", U.stephen, rid(), "session"]);
 }, 120_000);
 
 describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
@@ -62,7 +63,7 @@ describe("the pairing act (ADR-016 point 1a, DEC-368)", () => {
       // an act naming only core:not_admitted is refused at issue by pair_person_only, nothing issued
       const n = Number((await q<{ n: number }>(`select count(*)::int as n from pairing_codes where user_id = $1`, [nightly]))[0].n);
       const s = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [nightly]))[0].s;
-      expect(await refused(() => rpc("propose_god_act", ["create_pairing_code", JSON.stringify(["core:not_admitted"]), "users", nightly, s, "{}", null, null, nightly, rid()])))
+      expect(await refused(() => rpc("propose_god_act", ["create_pairing_code", JSON.stringify(["core:not_admitted", "channel:approval_needs_session"]), "users", nightly, s, "{}", null, null, nightly, rid()])))
         .toMatch(/\[connector:pair_person_only\]/);
       expect(Number((await q<{ n: number }>(`select count(*)::int as n from pairing_codes where user_id = $1`, [nightly]))[0].n)).toBe(n);
     });

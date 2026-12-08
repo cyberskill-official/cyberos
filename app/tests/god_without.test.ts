@@ -40,7 +40,8 @@ async function proposeProject(codes: string[], name: string) {
   const args = JSON.stringify({ p_name: name, p_approver: approverP });
   const digest = (await db.query<{ d: string }>(`select god_act_subject_sha256($1, $2, god_operation_input('create_project', $3::jsonb)) as d`,
     [GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, args])).rows[0].d;
-  return rpc("propose_god_act", ["create_project", JSON.stringify(codes), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest, args, null, null, holder, rid()]);
+  // create_project is a session-only act; its GOD act names channel:approval_needs_session (revision v0.27.1)
+  return rpc("propose_god_act", ["create_project", JSON.stringify([...codes, "channel:approval_needs_session"]), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest, args, null, null, holder, rid()]);
 }
 
 /** Declares, in this transaction only, the probe operation: it reads the user named by p_target (DEC-385 S2) and changes nothing. */
@@ -121,7 +122,7 @@ describe("create_project on the installation (DEC-385 S2)", () => {
     await withRollback(db, async () => {
       const args = JSON.stringify({ p_name: "No digest", p_approver: approverP });
       for (const digest of [null, "0".repeat(64)])
-        expect(await refused(() => rpc("propose_god_act", ["create_project", JSON.stringify(["core:not_owner"]), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest,
+        expect(await refused(() => rpc("propose_god_act", ["create_project", JSON.stringify(["core:not_owner", "channel:approval_needs_session"]), GOD_INSTALLATION_KIND, GOD_INSTALLATION_ID, digest,
           args, null, null, holder, rid()]))).toMatch(/^ERR_STALE: \[god:subject_stale\] The subject fingerprint does not match/);
       expect((await q(`select 1 from god_acts where operation = 'create_project' and args->>'p_name' = 'No digest'`)).length).toBe(0);
     });
@@ -186,7 +187,7 @@ describe("an open maintenance window (DEC-386, DEC-387)", () => {
       await declareProbe();
       const person = await f.person("Answering Person");
       const nightly = (await rpc("register_service_identity", ["Nightly Job", person, true, later(86_400_000), sha(randomUUID()), U.stephen, rid()])).identity_id as string;
-      await rpc("grant_god", [nightly, "Standing statement: the nightly job may run the probe.", U.stephen, rid()]);
+      await rpc("grant_god", [nightly, "Standing statement: the nightly job may run the probe.", U.stephen, rid(), "session"]);
       const s = (await q<{ s: string }>(`select god_subject_sha256('users', $1) as s`, [person]))[0].s;
       const propose = (codes: string[]) => rpc("propose_god_act", ["probe", JSON.stringify(codes), "users", person, s, JSON.stringify({ p_target: person }), null, null, nightly, rid()]);
       await openWindow();

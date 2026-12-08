@@ -11,10 +11,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NextResponse } from "next/server";
 import { currentUserId, transitionClient } from "@/db/server";
+import { runWithChannel, setChannel } from "@/db/channel";
+import { channelRefusal, loggableUrl, PAIRED_CREDENTIAL_PREFIX, type Channel } from "@/domain/channels";
 import { bearer, deviceTokenValid, type Claimant } from "@/domain/connector";
 import { DomainError } from "@/domain/errors";
 import { CREDENTIAL_PREFIX, resolveCredential } from "@/domain/identities";
-import { moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
+import { isApprovalRoute, moduleOf, moduleOffMessage, moduleStates, pathMatches, servedPath, type ModuleEntry } from "@/domain/modules";
+import { resolvePairedCredential } from "@/domain/pairing";
 import { jobGate } from "./_jobGate";
 import { refusalWords } from "../../../connector/refusal.ts";
 
@@ -27,9 +30,10 @@ export const SIGN_IN_BY: { device: readonly string[]; none: readonly string[] } 
   none: ["/api/v1/connector/pair"],
 };
 
-/** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `service` is set
- *  when the actor is a service identity signed in by its credential (REQ-GOD-02; serviceActor below). */
-const signedIn = new AsyncLocalStorage<{ actor?: string | null; service?: true }>();
+/** The request's actor, read once per request: the guard's sign-in and the route's own call to actor() share it. `bearer` is set
+ *  when the actor was signed in by a bearer: `agent` for a service identity's credential (REQ-GOD-02), `paired` for a person's
+ *  paired credential (REQ-CH-03; bearerActor below). */
+const signedIn = new AsyncLocalStorage<{ actor?: string | null; bearer?: Exclude<Channel, "session"> }>();
 
 export async function actor(): Promise<string> {
   const store = signedIn.getStore();
@@ -39,12 +43,16 @@ export async function actor(): Promise<string> {
   return id;
 }
 /** True while the request's actor is a service identity (its credential, not a person's session). */
-export const actorIsService = (): boolean => signedIn.getStore()?.service === true;
+export const actorIsService = (): boolean => signedIn.getStore()?.bearer === "agent";
+/** True while a bearer signed in the request's actor. The bearer is a service identity's credential or a paired credential.
+ *  A browser session is not a bearer. */
+export const actorIsBearer = (): boolean => signedIn.getStore()?.bearer !== undefined;
 
-/** A service identity's credential on the request: `Authorization: Bearer cyos_svc_...` (identities.ts), else null. */
-function presentedCredential(req: Request): string | null {
-  const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.get("authorization") ?? "");
-  return m && m[1].startsWith(CREDENTIAL_PREFIX) ? m[1] : null;
+/** The one bearer on the request (`Authorization: Bearer <value>`), else null. The reader reads it once and tells its kind by its
+ *  prefix (ADR-017 point 1): `cyos_svc_` a service identity's credential, `cyos_pat_` a paired credential. Any other value is the
+ *  connector's device token or the scheduler's secret, which their routes read. */
+function presentedBearer(req: Request): string | null {
+  return /^Bearer\s+(\S+)\s*$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
 }
 /** Removes the credential from the request before anything can log it (REQ-GOD-02: never in request_log or any log); a request
  *  whose headers cannot change keeps it, and nothing in the application logs a request's headers. */
@@ -52,7 +60,21 @@ function stripCredential(req: Request) {
   try { req.headers.delete("authorization"); } catch { /* immutable headers: nothing here logs them */ }
 }
 
-/** The service identity's sign-in (REQ-GOD-02; ADR-016 points 1 and 1a; T-GOD02-02; revision v0.26.2, DEC-366): its credential is
+/** The sign-in by a bearer (ADR-016 points 1 and 1a; ADR-017 points 1, 2 and 4; T-GOD02-02, T-CH01-01). An approval route
+ *  (modules.ts approvals: the method and the path) refuses any bearer first, 403 `[channel:approval_needs_session]`, whatever the
+ *  bearer holds: an approval is given only in a browser session (REQ-CH-06). The read of a path that also has an approval, for
+ *  example `GET /api/v1/projects`, is not refused (AC-CH-01).
+ *
+ *  A paired credential (`cyos_pat_`) signs its person in on every other route of the application, with the channel `paired`.
+ *  paired_credential_refusal decides it; resolve_paired_credential gives its reason. The route then makes the checks it makes
+ *  for that person's session. The refusals:
+ *  - 401 `[channel:credential_invalid]`: an unknown, expired or revoked credential, or a credential of a person who is no
+ *    longer admitted.
+ *  - 403 `[channel:remote_mcp_off]`: a remote MCP credential that is valid in all other ways, while S's switch is off.
+ *  - 401 `[channel:credential_wrong_route]`: a paired credential on a connector device route or a job route. These routes sign
+ *    in only by a device token, an identity's credential or the scheduler's secret.
+ *
+ *  The service identity's sign-in (REQ-GOD-02; ADR-016 points 1 and 1a; T-GOD02-02; revision v0.26.2, DEC-366): its credential is
  *  accepted on every route, as a person's session is, and the actor is the identity's users row, passed to the database function,
  *  which makes every check: no admission or membership check is made here for an identity (review round 2, N9). A bearer that
  *  starts with `cyos_svc_` is a service credential and nothing else, on every route: on a device route the identity is its own
@@ -61,16 +83,32 @@ function stripCredential(req: Request) {
  *  and is removed before anything runs. Refused 401: with a person's session on the same request (ambiguous: whose act it is
  *  would be a guess); an unknown credential; an expired or ended one, or one of a retired identity, `[god:credential_expired]`.
  *  Returns whether the request was signed in this way. */
-async function serviceActor(req: Request): Promise<boolean> {
+async function bearerActor(req: Request): Promise<boolean> {
   const path = servedPath(req.url);
   if (SIGN_IN_BY.none.some((p) => pathMatches(p, path))) { stripCredential(req); return false; }   // pairing: no bearer plays a part
-  const credential = presentedCredential(req);
-  if (!credential) return false;
+  const presented = presentedBearer(req);
+  if (presented !== null && isApprovalRoute(req.method, path)) {
+    stripCredential(req);
+    throw new DomainError("FORBIDDEN", channelRefusal("approval_needs_session"));
+  }
+  const kind = presented?.startsWith(CREDENTIAL_PREFIX) ? "agent" : presented?.startsWith(PAIRED_CREDENTIAL_PREFIX) ? "paired" : null;
+  if (!presented || !kind) return false;   // a device token or the scheduler's secret: their routes read it
   stripCredential(req);
-  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", "a request carries either a session or a service credential, not both");
-  const id = await resolveCredential(transitionClient(), credential);
+  if (await currentUserId()) throw new DomainError("UNAUTHENTICATED", "a request carries either a session or a credential, not both");
+  let id: string;
+  if (kind === "agent") id = await resolveCredential(transitionClient(), presented);
+  else {
+    const m = moduleOf(path, ["operations", "jobs"]);
+    if (SIGN_IN_BY.device.some((p) => pathMatches(p, path)) || (m?.jobs ?? []).some((p) => pathMatches(p, path)))
+      throw new DomainError("UNAUTHENTICATED", channelRefusal("credential_wrong_route"));
+    const r = await resolvePairedCredential(transitionClient(), presented);
+    if (!r) throw new DomainError("UNAUTHENTICATED", channelRefusal("credential_invalid"));
+    if (r.refusal === "remote_mcp_off") throw new DomainError("FORBIDDEN", channelRefusal("remote_mcp_off"));
+    id = r.userId;
+  }
   const store = signedIn.getStore();
-  if (store) { store.actor = id; store.service = true; }
+  if (store) { store.actor = id; store.bearer = kind; }
+  setChannel(kind);
   return true;
 }
 
@@ -115,10 +153,11 @@ async function moduleGuard(req: Request): Promise<NextResponse | null> {
   throw new DomainError("UNPROCESSABLE", moduleOffMessage(m));
 }
 
-/** Every route's wrapper: a service identity's sign-in by its credential, the module guard, then the route, its errors answered
- *  with the fixed codes. */
+/** Every route's wrapper: the sign-in by a bearer, the module guard, then the route, its errors answered with the fixed codes. The
+ *  route runs with the reader's channel (`session` unless a bearer signed the request in). Every call of a channel function
+ *  carries it to the database (app/src/db/channel.ts). */
 export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<NextResponse> {
-  return signedIn.run({}, async () => { await serviceActor(req); return (await moduleGuard(req)) ?? (await fn()); }).catch((e: unknown) => {
+  return runWithChannel("session", () => signedIn.run({}, async () => { await bearerActor(req); return (await moduleGuard(req)) ?? (await fn()); })).catch((e: unknown) => {
     if (e instanceof DomainError) {
       const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
       const reason = e.reason ? { reason: e.reason } : {};   // a team-size refusal's code (REQ-TEAM-10); absent otherwise, so other answers are as before
@@ -126,7 +165,8 @@ export function handle(req: Request, fn: () => Promise<NextResponse>): Promise<N
       const token = e.tokenState ? { token_state: e.tokenState } : {};   // a refused direction token's state (REQ-GOD-09; audit L-1)
       return NextResponse.json({ error: e.code, message: e.message, ...reason, ...module, ...token, ...extra }, { status: e.status });
     }
-    console.error(e);
+    // the address without the flow's parameters (REQ-CH-08); the bearer's header is never logged and was removed by bearerActor
+    console.error(`internal error: ${req.method} ${loggableUrl(req.url)}`, e);
     return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
   });
 }

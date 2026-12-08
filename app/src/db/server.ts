@@ -11,6 +11,7 @@ import { createServerClient, combineChunks, stringFromBase64URL } from "@supabas
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
 import { configuredAppOrigin, runtimeEnv } from "@/config/installation";
+import { withChannel } from "./channel";
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -77,10 +78,12 @@ export async function sessionClient(): Promise<SupabaseClient> {
   return cookieClient(store, { set: (n, v, o) => { try { store.set(n, v, o); } catch { /* server component: read-only */ } } }, origin);
 }
 
+/** The service role's client for the transition functions. Each call of a function that takes the channel carries the request
+ *  reader's channel (withChannel; ADR-017 point 4). */
 export function transitionClient(): SupabaseClient {
-  return createClient(supabaseUrl(), process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  return withChannel(createClient(supabaseUrl(), process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
-  });
+  }));
 }
 
 /** Session client for the auth routes (sign-in, callback, sign-out): reads the request's cookies and queues every

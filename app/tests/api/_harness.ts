@@ -4,6 +4,7 @@
 // Storage signed URLs (a fake URL carrying the path and TTL), and the small `from(...)` reads used by pages.
 import { stringToBase64URL } from "@supabase/ssr";
 import { asRole, open, seed, U, type Db } from "../db";
+import { withChannel } from "../../src/db/channel";
 
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
   signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string> } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map() };
@@ -75,7 +76,10 @@ function fromTable(rls: boolean) {
  *  every other function keeps the harness's one-value answer. module_status: migration 0143, read by src/ops/moduleStatus.ts;
  *  resolve_service_credential: migration 0147, read by src/domain/identities.ts; my_projects: read by the home page
  *  (src/app/page.tsx), so the home page renders over the real resume_view for the organization owner (DB1-9). */
-export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential", "my_projects"]);
+export const ROW_FUNCTIONS = new Set(["module_status", "resolve_service_credential", "resolve_paired_credential", "my_projects"]);
+
+/** Each rpc call as the database gets it: after withChannel adds the channel (review M4). A test empties it as it needs. */
+export const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
 
 function fakeClient(rls = false) {
   /** A function call runs as PostgREST runs it, never as the database's owner (which the module guard accepts as an owner
@@ -85,6 +89,7 @@ function fakeClient(rls = false) {
   return {
     from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
+      rpcCalls.push({ fn, args: { ...args } });
       const keys = Object.keys(args);
       const call = `${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`;
       if (ROW_FUNCTIONS.has(fn)) {   // as PostgREST answers a function returning a table: every row, as an array of objects
@@ -110,7 +115,7 @@ function fakeClient(rls = false) {
 /** Pass to vi.mock("@/db/server", serverMock) in each test file (vi.mock is hoisted per test file). */
 export const serverMock = () => ({
   currentUserId: async () => state.actor,
-  transitionClient: () => fakeClient(),
+  transitionClient: () => withChannel(fakeClient()),   // as the real transition client: the reader's channel on each channel function
   sessionClient: async () => fakeClient(true),
   authClient: async () => fakeClient(),
 });

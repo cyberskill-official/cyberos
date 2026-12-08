@@ -262,8 +262,9 @@ describe("AC-23 forged authority: imported assertions remain claims and never gr
       // the GOD act machinery (0148) on an act's subject row, named by its kind: a lock, a digest, the statement's copy of the row,
       // the operation's function by name, and the rows that reference the subject (kind, key and digest only); none decides who may
       // do what, and an act on a claim needs a GOD approval first
-      approve_god_act: "locks the subject row",
-      propose_god_act: "locks the subject row",
+      // god_act_subject_lock (T-CH01-01): the one subject lock of approve_god_act and propose_god_act, and the race check of
+      // an act of end_admission; it reads the person's memberships and projects, never a claim
+      god_act_subject_lock: "locks the subject row",
       god_subject_sha256: "the subject row's digest",
       god_statement: "the subject row for the act's statement",
       god_run_operation: "the operation's function, by name",
