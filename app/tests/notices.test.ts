@@ -64,6 +64,21 @@ describe("cadence (plan §6 row DAY-04, on a fake clock)", () => {
     expect((await w.run()).sent).toBe(0);
     expect(w.to(EMAIL.stephen)).toBe(1);
   });
+  it("a waiting approval request counts and adds the inbox's content-free line (REQ-INB-05; T-AGT01-03)", async () => {
+    const w = await world();
+    const secret = "the-request-text-that-stays-out-of-the-email";
+    const subject = JSON.stringify({ amount_usd: 9, what: secret });
+    await w.q(`insert into approval_requests (kind, subject, subject_sha256, reason, if_granted, if_declined, raised_by)
+               values ('spending', $1::jsonb, request_subject_sha256('spending', $1::jsonb), $2, 'Goes on.', 'Stops.', $3)`, [subject, secret, U.demo]);
+    const r = await w.run();
+    expect(r.sent).toBe(1);
+    expect(await w.kept(U.stephen)).toBe(2);   // the seed's waiting person and the request
+    const mail = sink.messages.filter((m) => m.to.includes(EMAIL.stephen)).at(-1)!.data.replace(/=\r\n/g, "");   // quoted-printable soft breaks
+    expect(mail).toContain("Subject: 2 waiting for you in Example Organization");
+    expect(mail).toContain("1 item waits for you in Example Organization.");
+    expect(mail).toMatch(/1 approval request waits for you in Example Organization\. Open the approval inbox: \S+\/inbox/);
+    expect(mail).not.toContain(secret);
+  });
   it("sent at 10:00:12, grown at 10:05: the next goes at the first run at or after 11:00:12, none earlier", async () => {
     const w = await world();
     await w.run();

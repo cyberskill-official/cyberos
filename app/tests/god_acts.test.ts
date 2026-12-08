@@ -23,7 +23,7 @@ import { AUTH_STAND_IN, asRole, open, seed, U, withRollback, withSessions, type 
 import { teamFixtures, rid } from "./team-fixtures";
 import {
   GOD_ACT_STATES, GOD_ACT_TRANSITIONS, GOD_CODES, GOD_OPERATIONS, GOD_OWNER_RECORD_KINDS, GOD_CHANGE_REFUSED_KINDS, GOD_NOT_OWNER_CAUSES, GOD_STATEMENT_LINE_PREFIXES,
-  GOD_ACT_APPROVAL_STATES, GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, GOD_KINDS_NEVER_NAMED, godRuleCodes, type GodActState,
+  GOD_ACT_APPROVAL_STATES, GOD_ACT_USE_STATES, GOD_INSTALLATION_KIND, GOD_NEVER_SET_ASIDE, GOD_RECORD_KIND_NAMES, GOD_STATUS_NEVER_CODES, GOD_STATEMENT_PARTS, GOD_STATEMENT_SUBJECT_TEXT, GOD_STATEMENT_TEXT, GOD_KINDS_NEVER_NAMED, godRuleCodes, type GodActState,
 } from "@/domain/god";
 import { statementSections } from "@/app/god/statement";
 import { wordingProblems } from "../e2e/support/wording";
@@ -813,7 +813,9 @@ describe("refusals at proposal store nothing (REQ-GOD-04, REQ-GOD-05, REQ-GOD-11
   it("every other code of the never list is refused as one no act sets aside, not as undeclared (revision v0.26.7; review round 5, L1)", async () => {
     const n = await count();
     const named = ["god:not_owner", "god:statement_not_approved", "god:god_record_append_only"];
-    for (const code of GOD_NEVER_SET_ASIDE.filter((c) => !named.includes(c))) {
+    // with the status-form codes, agent:request_stale among them (REQ-INB-03; T-AGT01-02)
+    expect(Object.keys(GOD_STATUS_NEVER_CODES)).toContain("agent:request_stale");
+    for (const code of [...GOD_NEVER_SET_ASIDE.filter((c) => !named.includes(c)), ...Object.keys(GOD_STATUS_NEVER_CODES)]) {
       const e = await propose({ op: "set_notice_setting", codes: [code], kind: "users", id: holder, actor: holder }).catch((x: Error) => x);
       expect((e as Error).message).toBe(`ERR_UNPROCESSABLE: [core:input_shape] An input is not of the shape the operation takes: the rule code ${code} is never set aside by a GOD act`);
     }

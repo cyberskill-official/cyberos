@@ -22,6 +22,7 @@ import { APPROVAL_FUNCTIONS, CHANNEL_RULE_CODES, SESSION_ONLY_GOD_FUNCTIONS } fr
 import { readdirSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { MODULES } from "@/domain/modules";
+import { AGENT_CODES } from "@/domain/agents";
 import { DomainError, fromPostgres } from "@/domain/errors";
 import { TEAM_CODES } from "@/domain/team";
 import { termUses } from "@/ui/terms";
@@ -194,7 +195,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     // god_set_aside and propose_god_act read it
     const body = /^CREATE OR REPLACE FUNCTION public\.god_never_set_aside\(\)[\s\S]*?\$function\$;/m.exec(snapshot)?.[0] ?? "";
     expect([...body.matchAll(/'(god:[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual([...GOD_NEVER_SET_ASIDE].sort());
-    expect([...body.matchAll(/'((?:core|sdd):[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(GOD_STATUS_NEVER_CODES).sort());
+    expect([...body.matchAll(/'((?:core|sdd|agent):[a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(Object.keys(GOD_STATUS_NEVER_CODES).sort());
     for (const fn of ["god_set_aside(p_code text, p_kind text, p_id text)", "propose_god_act("]) {
       const b = new RegExp(`^CREATE OR REPLACE FUNCTION public\\.${fn.replace(/[()]/g, "\\$&")}[\\s\\S]*?\\$function\\$;`, "m").exec(snapshot)?.[0] ?? "";
       expect(b, fn).toMatch(/god_never_set_aside\(\)/);
@@ -205,7 +206,7 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     expect(keys).toEqual(expect.arrayContaining(["team:not_owner", "module:not_owner"]));
     for (const k of keys) expect((GOD_NEVER_SET_ASIDE as readonly string[]).includes(k), k).toBe(false);
     // every rule code is qualified by its declaration, except the override rules, kept as recorded; none is a bare code name
-    for (const k of keys) expect(/^(team|module|core|sdd|connector|job|inference|channel):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
+    for (const k of keys) expect(/^(team|module|core|sdd|connector|job|inference|channel|agent):[a-z_]+$/.test(k) || (OVERRIDE_RULES as readonly string[]).includes(k), k).toBe(true);
     expect(keys.filter((k) => k === "not_owner")).toEqual([]);
   });
   it("the act's states are REQ-GOD-11's five, with applying; each declared change leads from one declared state to another", () => {
@@ -241,7 +242,9 @@ describe("the declaration equals the database (AC-89 declaration part; DEC-248 c
     const inDb = (await db.query<{ r: string[] }>(`select override_rules() as r`)).rows[0].r;
     expect(Object.keys(codes).sort()).toEqual([...inDb, ...Object.keys(TEAM_CODES).map((c) => `team:${c}`), ...MODULE_CODES.map((c) => `module:${c}`),
       ...Object.keys(GOD_CORE_CODES).map((c) => `core:${c}`), ...Object.keys(GOD_ROUTE_CODES), ...Object.keys(GOD_SDD_CODES).map((c) => `sdd:${c}`),
-      ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`)].sort());
+      ...CHANNEL_RULE_CODES.map((c) => `channel:${c}`),
+      // agent:request_stale is never set aside (GOD_STATUS_NEVER_CODES; REQ-INB-03)
+      ...Object.keys(AGENT_CODES).filter((c) => c !== "request_stale").map((c) => `agent:${c}`)].sort());
     for (const [code, c] of Object.entries(codes)) {
       expect(c.sentence, code).toMatch(/^[A-Z].*\.$/);
       expect(c.undo, code).toBe(GOD_UNDO_RECORDED);
@@ -594,6 +597,8 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "register_service_identity#3": "service_identities",
       "register_service_identity#4": "service_identities",
       "register_service_identity#5": "users",   // the answerable person named is not a person: a fact of the data (T-GOD02-08, audit M-4)
+      "register_service_identity#6": "service_identities",   // the purpose is agent or job: the overload of 0165 (T-AGT01-01)
+      "add_member#1": "projects",   // S adds an agent account to a project that does not exist (0165, T-AGT01-01)
       "retire_service_identity#1": "service_identities",
       "rotate_service_credential#1": "service_credentials",
       "rotate_service_credential#2": "service_credentials",
@@ -983,6 +988,15 @@ describe("the schema scan (DEC-385 S1 and S3; T-GOD02-04a)", () => {
       "record_independent_review#1": "independent_reviews",
       "record_independent_review#2": "independent_reviews",
       "verify_handoff#1": "handoffs",
+      // the approval inbox (T-AGT01-02): the request's inputs, and the subject's record by its owner (a revision, a delivery
+      // version and a project are SDD's; a GOD act is the core's)
+      // #1 is the person's dangerous_merge, core:merge_request_not_agent (review of a9d9b3aa4..bed4b5d4b, M-4)
+      "raise_request#1": "approval_requests", "raise_request#2": "approval_requests", "raise_request#3": "approval_requests",
+      "raise_request#4": "approval_requests", "raise_request#5": "approval_requests", "raise_request#6": "package_revisions",
+      "raise_request#7": "approval_requests", "raise_request#8": "submissions", "raise_request#9": "approval_requests",
+      "raise_request#10": "approval_requests", "raise_request#11": "approval_requests", "raise_request#12": "approval_requests",
+      "raise_request#13": "approval_requests", "raise_request#14": "projects", "raise_request#15": "approval_requests",
+      "request_decide#1": "approval_requests", "request_decide#2": "approval_requests", "withdraw_request#1": "approval_requests",
     };
     expect(notARuleOwnerProblems(snapshot, ABOUT)).toEqual([]);
     expect(Object.keys(ABOUT)).toContain("create_project#1");

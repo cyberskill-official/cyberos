@@ -3,6 +3,7 @@
 import { moduleOffIn, moduleOffMessage } from "./modules";
 import { carriesTokenState, declaredCodeSentence, isDirectionTokenState, isGodCode, isGodRouteCode, type DirectionTokenState } from "./god";
 import { isChannelCode } from "./channels";
+import { isAgentCode } from "./agents";
 export class DomainError extends Error {
   /** A team-size refusal's code (`[team:<code>]` first after the tag; spec REQ-TEAM-10), a module refusal's (`[module:<code>]`,
    *  e.g. not_owner; spec REQ-MOD-03, DEC-248 clause 4) or a GOD refusal's (`[god:<code>]`, read against god.ts's GOD_CODES, so an
@@ -11,7 +12,8 @@ export class DomainError extends Error {
    *  (`[connector:<code>]`, `[job:<code>]`, `[inference:<code>]`, read against god.ts's GOD_ROUTE_CODES and kept qualified;
    *  revision v0.26.2), carried to the API answer; unset otherwise. An `[sdd:<code>]`, a core not-a-rule or never-list code and an
    *  override rule (`[C-06-membership]`) set their reason too, when the declarations hold the code (god.ts declaredCodeSentence;
-   *  T-GOD02-04c, audit C-3). */
+   *  T-GOD02-04c, audit C-3). A channel refusal (`[channel:<code>]`) and an agent refusal (`[agent:<code>]`) keep the qualified
+   *  code, read against channels.ts and agents.ts. */
   readonly reason?: string;
   /** The module an off-module refusal names (`[module:<id>:off]`, reason `module_off`; REQ-MOD-04, AC-85), carried to the answer
    *  with its state; unset otherwise. */
@@ -30,7 +32,10 @@ export class DomainError extends Error {
     const route = /^\[((?:connector|job|inference):[a-z_]+)\]/.exec(message ?? "");
     // a channel refusal (`[channel:<code>]`, read against channels.ts and kept qualified; ADR-017; T-CH01-01)
     const channel = /^\[channel:([a-z_]+)\]/.exec(message ?? "");
+    // an agent refusal (`[agent:<code>]`, read against agents.ts and kept qualified; ADR-019 point 6; T-AGT01-02)
+    const agent = /^\[agent:([a-z_]+)\]/.exec(message ?? "");
     if (channel) { if (isChannelCode(channel[1])) this.reason = `channel:${channel[1]}`; }
+    else if (agent) { if (isAgentCode(agent[1])) this.reason = `agent:${agent[1]}`; }
     else if (off) { this.reason = "module_off"; this.module = off[1]; }
     else if (god) {
       if (isGodCode(god[1])) this.reason = god[1];
