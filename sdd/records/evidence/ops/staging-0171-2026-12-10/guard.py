@@ -82,12 +82,51 @@ CLI_VERSION = '3.5.0'
 CLI_SHA = '124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232'
 CLI_FLAGS = ['--agent', 'no', '--output-format', 'text']
 MODES = {'validate', 'list', 'dry-run', 'push', 'postcheck', 'readonly', 'suite-file'}
-# The test files of the suite-file mode, in this order, one at a time. Each runs in remote mode: STAGING_DATABASE_URL is set
-# only in its child's environment. npx --no refuses to download a package; vitest comes from app/node_modules (npm ci of the
-# pinned lock). first_owner.test.ts holds the tests of 0171: the handover through hand_over_org_admin as service_role (AC-64
-# block) and the catalog entry of move_org_admin. In remote mode, its PGlite-only cases skip (it.skipIf(REMOTE)), and its
-# real-Postgres cases run (it.skipIf(!REMOTE)).
-SUITE_FILES = ['tests/first_owner.test.ts', 'tests/service_role_grants.test.ts']
+# The test steps of the suite-file mode, in this order, one at a time: (file, vitest arguments, tests that must pass).
+# Each runs in remote mode: STAGING_DATABASE_URL is set only in its child's environment. npx --no refuses to download a
+# package; vitest comes from app/node_modules (npm ci of the pinned lock).
+# Step 1 runs only the 0171 test of first_owner.test.ts (-t 0171; line 538, the one test name with "0171"): the EXECUTE facts
+# of move_org_admin in pg_proc, and the handover through hand_over_org_admin as service_role. Exactly 1 test must pass, and
+# no test may fail. Thus a -t filter that matches no test refuses (vitest_counts). Step 2 runs all of service_role_grants.test.ts;
+# its local-only cases skip (it.skipIf(!LOCAL)).
+# What the steps write on staging:
+# - Each file, when it opens (tests/db.ts open()): one reset. The reset truncates the public tables, except
+#   schema_migrations, the module declaration tables and the GOD record (which refuses TRUNCATE). Then it inserts the
+#   org_policy row 1 if it is not there.
+# - first_owner.test.ts, in its beforeAll: it deletes the auth.users rows on the two synthetic first-owner domains.
+#   The 0171 test writes only in one transaction that withRollback rolls back: the auth.users, auth.identities, users and
+#   org_admins rows and the handover. It appends nothing to god_record. Its afterAll deletes the auth.users rows of its ids;
+#   after the rollback there are none.
+# - service_role_grants.test.ts: its tests write only inside withRollback transactions, which roll back.
+SUITE_STEPS = [('tests/first_owner.test.ts', ['-t', '0171'], 1), ('tests/service_role_grants.test.ts', [], None)]
+SUITE_FILES = [name for name, _, _ in SUITE_STEPS]
+ANSI = re.compile(r'\x1b\[[0-9;]*m')
+VITEST_TESTS = re.compile(r'^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$')
+VITEST_FILES = re.compile(r'^\s*Test Files\s+(.+?)\s+\((\d+)\)\s*$')
+
+
+def vitest_counts(out):
+    """The counts of the one 'Test Files' and the one 'Tests' summary line of a vitest run (colors removed).
+    It refuses when a line is missing, is there twice, or has a part that is not '<n> <word>'."""
+    lines = [ANSI.sub('', line) for line in out.split('\n')]
+    counts = []
+    for pattern, what in ((VITEST_FILES, 'Test Files'), (VITEST_TESTS, 'Tests')):
+        found = [pattern.match(line) for line in lines if pattern.match(line)]
+        require(len(found) == 1, 'the vitest output has ' + str(len(found)) + ' "' + what + '" summary lines, not 1')
+        parts = [p.strip() for p in found[0].group(1).split('|')]
+        require(all(re.fullmatch(r'\d+ [a-z]+', p) for p in parts), 'the vitest "' + what + '" line has another shape')
+        c = {p.split(' ')[1]: int(p.split(' ')[0]) for p in parts}
+        require(len(c) == len(parts) and sum(c.values()) == int(found[0].group(2)), 'the vitest "' + what + '" counts do not add up')
+        counts.append(c)
+    return counts[0], counts[1]
+
+
+def require_passed(out, want):
+    """Exactly one test file passed, and exactly want tests passed; the other tests skipped; none failed or did not run."""
+    files, tests = vitest_counts(out)
+    require(files == {'passed': 1}, 'vitest test files: ' + json.dumps(files) + ', not 1 passed')
+    require(tests.get('passed') == want and set(tests) <= {'passed', 'skipped'},
+            'vitest tests: ' + json.dumps(tests) + ', not exactly ' + str(want) + ' passed and the rest skipped')
 # The four privileges that service_role never holds on a public table. The one declaration is
 # SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES in app/scripts/privilege-catalog.mjs; validate checks this copy against it.
 # The probe does not use this copy: it imports the helpers of privilege-catalog.mjs.
@@ -951,15 +990,17 @@ def main():
     elif mode == 'suite-file':
         at_after(ctx)                       # read only, before anything is written: the tests run only on staging at 0171
         probe(ctx, env, 'expect-pushed')    # read only: and only in the state "pushed"
-        for name in SUITE_FILES:            # one file at a time, in the order of SUITE_FILES
+        for name, extra, want in SUITE_STEPS:   # one file at a time, in the order of SUITE_STEPS
             failure = None
             try:
                 # remote mode: STAGING_DATABASE_URL is set only in this child's environment (env); the test file opens it
-                print('TEST FILE: ' + name, flush=True)
-                run(ctx, ['npx', '--no', 'vitest', 'run', name], env=env)
+                print('TEST FILE: ' + ' '.join([name, *extra]), flush=True)
+                out = run(ctx, ['npx', '--no', 'vitest', 'run', name, *extra], env=env)
+                if want is not None:
+                    require_passed(out, want)   # fail closed: a filter that matches no test does not pass
             except Refusal as e:
                 failure = e                 # the read after the test file runs also when the test file fails
-            # A test file writes only synthetic rows, and the GOD record only by appends. The state must stay "pushed".
+            # The test files write as SUITE_STEPS says: the reset and synthetic rows only. The state must stay "pushed".
             # If it does not, the guard reports it and refuses; it repairs nothing.
             print('AFTER THE TEST FILE ' + name + ': the read again (read only)', flush=True)
             try:

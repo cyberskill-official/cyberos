@@ -57,6 +57,12 @@ check(len(local) == guard.AFTER and local[guard.BEFORE:] == list(guard.FILES), '
 for name in guard.SUITE_FILES:
     check((APP / name).is_file(), 'suite file exists: ' + name)
 check(guard.SUITE_FILES == ['tests/first_owner.test.ts', 'tests/service_role_grants.test.ts'], 'the suite files and their order')
+check(guard.SUITE_STEPS == [('tests/first_owner.test.ts', ['-t', '0171'], 1), ('tests/service_role_grants.test.ts', [], None)],
+      'the suite steps: only the 0171 test of first_owner (exactly 1 must pass), then all of service_role_grants')
+# -t 0171 matches exactly one test name of first_owner.test.ts (vitest matches the full name: the describe titles and the test name)
+fo = (APP / 'tests/first_owner.test.ts').read_text(encoding='utf-8').split('\n')
+names = [n for n, line in enumerate(fo, 1) if '0171' in line and (line.lstrip().startswith(('it(', 'it.', 'describe(', 'test(')))]
+check(names == [538], 'first_owner.test.ts: the one test or describe title with "0171" is at line 538: ' + str(names))
 # both suite files run in remote mode: they open the database through tests/db.ts (open() uses STAGING_DATABASE_URL when it is set)
 for name in guard.SUITE_FILES:
     text = (APP / name).read_text(encoding='utf-8')
@@ -343,8 +349,28 @@ want = {
 for k, v in want.items():
     check(out.get(k) == v, f'{k}: {json.dumps(out.get(k))[:300]}' + ('' if out.get(k) == v else f' (expected {json.dumps(v)})'))
 
+# 2b. The vitest summary parser, against the real output of the 0170 suite-file run (colors included) and changed copies.
+real = (OPS / 'staging-0170-2026-12-09/suite-file.txt').read_text(encoding='utf-8')
+first, second = real.split('TEST FILE: tests/service_role_grants.test.ts')
+check(guard.vitest_counts(first) == ({'passed': 1}, {'passed': 27}), 'vitest_counts: the real paired_credentials summary')
+check(guard.vitest_counts(second) == ({'passed': 1}, {'passed': 10, 'skipped': 4}), 'vitest_counts: the real service_role_grants summary')
+OK1 = ' Test Files  1 passed (1)\n      Tests  1 passed | 60 skipped (61)\n'
+check(refused(guard.require_passed, OK1, 1) is None, 'require_passed: 1 passed and the rest skipped passes')
+for text, what in ((' Test Files  1 skipped (1)\n      Tests  61 skipped (61)\n', 'a filter that matches no test'),
+                   (' Test Files  1 passed (1)\n      Tests  2 passed | 59 skipped (61)\n', 'two tests passed'),
+                   (' Test Files  1 failed (1)\n      Tests  1 failed | 60 skipped (61)\n', 'a failed test'),
+                   (' Test Files  1 passed (1)\n      Tests  1 passed | 1 todo | 59 skipped (61)\n', 'a todo test'),
+                   (' Test Files  1 passed (1)\n', 'no Tests line'),
+                   ('', 'no summary'),
+                   (OK1 + OK1, 'two summaries'),
+                   (' Test Files  1 passed (1)\n      Tests  1 passed | 60 skipped (62)\n', 'counts that do not add up')):
+    check(refused(guard.require_passed, text, 1) is not None, 'require_passed refuses ' + what)
+
 # 3. The order of the steps of main() in push mode, with recorders in place of the database steps (L5 of the review).
-def run_main(mode, push_fails=False, run_fails=(), probe_fails_after=None):
+SUMMARY_OK = ' Test Files  1 passed (1)\n      Tests  1 passed | 60 skipped (61)\n'
+
+
+def run_main(mode, push_fails=False, run_fails=(), probe_fails_after=None, summary=SUMMARY_OK):
     names = ('validate', 'at_before', 'at_after', 'exact_dry_run', 'probe', 'cli', 'run')
     calls, saved = [], {n: getattr(guard, n) for n in names}
     ctx = {'env': {}, 'node_url': 'postgresql://x', 'password': 'p', 'ca': Path('/nonexistent/ca')}
@@ -363,12 +389,15 @@ def run_main(mode, push_fails=False, run_fails=(), probe_fails_after=None):
             raise guard.Refusal('child command failed with exit 1')
     def run(c, args, *, env=None):
         # the secret goes only in the child env: the test checks the env of each child
-        calls.append('run ' + (args[-1] if args[:4] == ['npx', '--no', 'vitest', 'run'] else ' '.join(args)))
+        vitest = args[:4] == ['npx', '--no', 'vitest', 'run']
+        calls.append('run ' + (args[4] if vitest else ' '.join(args)))
+        if vitest:
+            argv.append(args)
         envs.append(env)
-        if args[-1] in run_fails:
+        if (args[4] if vitest else args[-1]) in run_fails:
             raise guard.Refusal('child command failed with exit 1')
-        return ''
-    envs = []
+        return summary if vitest and args[4] == 'tests/first_owner.test.ts' else ''
+    envs, argv = [], []
     guard.probe = probe
     guard.cli = cli
     guard.run = run
@@ -380,7 +409,7 @@ def run_main(mode, push_fails=False, run_fails=(), probe_fails_after=None):
     finally:
         for n, f in saved.items():
             setattr(guard, n, f)
-    run_main.envs = envs
+    run_main.envs, run_main.argv = envs, argv
     return calls, err
 
 
@@ -399,9 +428,16 @@ calls, err = run_main('suite-file')
 P, G = 'tests/first_owner.test.ts', 'tests/service_role_grants.test.ts'
 check(err is None and calls == ['validate', 'at_after', 'probe expect-pushed', 'run ' + P, 'probe expect-pushed', 'run ' + G,
                                 'probe expect-pushed'], 'suite-file mode order: ' + ', '.join(calls))
+check(run_main.argv == [['npx', '--no', 'vitest', 'run', P, '-t', '0171'], ['npx', '--no', 'vitest', 'run', G]],
+      'suite-file runs first_owner with -t 0171 and service_role_grants whole')
 check(len(run_main.envs) == 2 and all(e is not None and e.get('STAGING_DATABASE_URL') == 'postgresql://x' and e.get('PGPASSWORD') == 'p'
                                       for e in run_main.envs), 'each test file gets the URL and the password only in its child env')
 check(not any(k.startswith('PG') or k == 'STAGING_DATABASE_URL' for k in os.environ), 'the test process itself has no database variable')
+calls, err = run_main('suite-file', summary=' Test Files  1 skipped (1)\n      Tests  61 skipped (61)\n')
+check((err or '').startswith(P + ' failed') and ('not 1 passed' in err or 'not exactly 1 passed' in err) and calls[-2:] == ['run ' + P, 'probe expect-pushed']
+      and 'run ' + G not in calls, 'a -t filter that matches no test is refused after the read, and the second file does not run: ' + (err or ''))
+calls, err = run_main('suite-file', summary='')
+check((err or '').startswith(P + ' failed') and 'run ' + G not in calls, 'a first_owner run without a vitest summary is refused')
 calls, err = run_main('suite-file', run_fails=(P,))
 check((err or '').startswith(P + ' failed') and calls[-2:] == ['run ' + P, 'probe expect-pushed'] and 'run ' + G not in calls,
       'a failed first test file is read after, refused, and the second file does not run: ' + ', '.join(calls))
