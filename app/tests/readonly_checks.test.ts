@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, withRollback, type Db } from "./db";
 import { PRIVILEGE_CATALOG } from "./privilege-catalog";
-import { loadPrivilegeCatalog, executableBy, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, type ExecutableFunction } from "../scripts/privilege-catalog.mjs";
+import { loadPrivilegeCatalog, executableBy, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, type ExecutableFunction,
+  serviceRoleForbiddenKnown, serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults } from "../scripts/privilege-catalog.mjs";
 
 let db: Db;
 beforeAll(async () => { db = await open(); });
@@ -50,5 +51,29 @@ describe("readonly-checks: function grants as the privilege catalog declares the
     const without = PRIVILEGE_CATALOG.filter((e) => e.object !== "public.module_readable(text)");
     const rows = (await db.query<ExecutableFunction>(EXECUTABLE_FUNCTIONS_SQL)).rows;
     expect(rows.flatMap((f) => undeclaredExecutors(f, without).map((role) => `${f.object} ${role}`))).toEqual(["public.module_readable(text) authenticated"]);
+  });
+});
+
+describe("readonly-checks: service_role table privileges (0169, batch 12 G1 A)", () => {
+  it("the script reads the forbidden privileges through the shared helpers and fails on them, the platform default excepted", () => {
+    const script = readFileSync(join(__dirname, "..", "scripts", "readonly-checks.mjs"), "utf8");
+    expect(script).toMatch(/serviceRoleForbiddenTableGrants\(client\)/);
+    expect(script).toMatch(/serviceRoleForbiddenDefaults\(client\)/);
+    expect(script).toMatch(/problems\.push\(`service_role holds \$\{g\.privilege\} on \$\{g\.object\}`\)/);
+    expect(script).toMatch(/if \(!d\.platform\) problems\.push\(/);
+    expect(script).not.toMatch(/\["MAINTAIN", "REFERENCES"/);   // no second list of the four
+  });
+
+  it("the migrated database passes; each of the four privileges granted to service_role fails", async () => {
+    expect(await serviceRoleForbiddenTableGrants(db)).toEqual([]);
+    expect((await serviceRoleForbiddenDefaults(db)).filter((d) => !d.platform)).toEqual([]);
+    const known = await serviceRoleForbiddenKnown(db);
+    expect(known.length).toBeGreaterThanOrEqual(3);
+    for (const p of known) {
+      await withRollback(db, async () => {
+        await db.exec(`grant ${p} on public.memberships to service_role`);
+        expect(await serviceRoleForbiddenTableGrants(db)).toEqual([{ object: "public.memberships", privilege: p }]);
+      });
+    }
   });
 });
