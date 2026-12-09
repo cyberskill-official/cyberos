@@ -1,7 +1,7 @@
 ---
 id: ADR-008
 title: Security baseline and database privileges
-status: proposed (revision v0.4; the catalog path of points 4 and 5 updated by revision v0.28.1, DEC-477)
+status: proposed (revision v0.4; revision v0.28.1, DEC-477, changes the catalog path of points 4 and 5)
 derives_from: constitution C-38 (proposed v0.4); spec §15 AC-37 to AC-40 (v0.4); REC-AUDIT-002 F-09, F-11, G1, G3; PLAN-RW-001 RW-SEC-01, RW-SAFE-07 (PRG-208); plan §2, §3.1, §6; DEC-477 (revision v0.28.1)
 ---
 
