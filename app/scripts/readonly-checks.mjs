@@ -7,7 +7,8 @@
 // tests/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
 // and module_readable (0144) for authenticated, nothing for anon; trigger functions included — 0012, 0025); public tables without row-level security; default
 // privileges that would grant EXECUTE on future functions; the forbidden service_role table privileges (0169,
-// SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables; per-table row counts and project names (main must hold only
+// SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables, with the roles of
+// service_role that give one through a membership (PRG-3247); per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
 import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, PLATFORM_DEFAULT_OWNER, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES,
@@ -78,10 +79,10 @@ try {
   console.log(`\nservice_role ${SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.join(", ")} on public tables: ${srTables.length}`);
   for (const g of srTables) {
     console.log(`  FAIL ${g.object} ${g.privilege}`);
-    problems.push(`service_role holds ${g.privilege} on ${g.object}`);
+    problems.push(`service_role holds or can get ${g.privilege} on ${g.object}`);
   }
   // The roles that give service_role a privilege above through a membership, with or without INHERIT (PRG-3247). The rows
-  // above already fail; these lines name the role, and a role that owns a relation is shown once.
+  // above already fail. These lines name the role. A role that owns a relation is shown once.
   const srMembers = new Set((await serviceRoleForbiddenMemberHolds(client))
     .map((h) => h.owner ? `member of ${h.role}, which owns ${h.object}` : `member of ${h.role}, which holds ${h.privilege} on ${h.object}`));
   for (const line of srMembers) console.log(`  FAIL service_role is a ${line}`);

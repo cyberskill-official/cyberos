@@ -141,8 +141,8 @@ describe("service_role table privileges through a role membership (PRG-3247)", (
     expect(await serviceRoleForbiddenTableGrants(db)).toEqual([]);
   });
 
-  it.skipIf(!LOCAL)("service_role without INHERIT and a pg_maintain membership without INHERIT: MAINTAIN on each public relation is found", async () => {
-    if (!(await serviceRoleForbiddenKnown(db)).includes("MAINTAIN")) return;   // pg_maintain and MAINTAIN: PostgreSQL 17 and later
+  it.skipIf(!LOCAL)("service_role without INHERIT and a pg_maintain membership without INHERIT: MAINTAIN on each public relation is found", async (ctx) => {
+    if (!(await serviceRoleForbiddenKnown(db)).includes("MAINTAIN")) ctx.skip();   // pg_maintain and MAINTAIN: PostgreSQL 17 and later
     await withRollback(db, async () => {
       await db.exec(`alter role service_role noinherit; grant pg_maintain to service_role with inherit false`);
       // has_table_privilege alone does not see it: the membership is not inherited
@@ -185,6 +185,17 @@ describe("service_role table privileges through a role membership (PRG-3247)", (
         grant references (id) on public.drafts to sr_probe_inner`);
       expect(await serviceRoleForbiddenTableGrants(db)).toEqual([{ object: "public.drafts", privilege: "REFERENCES" }]);
       expect((await serviceRoleForbiddenMemberHolds(db)).map((h) => h.role)).toEqual(["sr_probe_inner"]);
+    });
+  });
+
+  it.skipIf(!LOCAL)("a public relation that service_role owns is found, also after the owner revokes its own privileges (review of cda8970c2, M2)", async () => {
+    const privs = await serviceRoleForbiddenKnown(db);
+    await withRollback(db, async () => {
+      await db.exec(`create table public.sr_probe_self (id int); alter table public.sr_probe_self owner to service_role;
+        revoke all on public.sr_probe_self from service_role`);
+      const has = await db.query<{ ok: boolean }>(`select has_table_privilege('service_role', 'public.sr_probe_self', 'TRUNCATE') as ok`);
+      expect(has.rows[0].ok).toBe(false);
+      expect(await serviceRoleForbiddenTableGrants(db)).toEqual(privs.map((privilege) => ({ object: "public.sr_probe_self", privilege })));
     });
   });
 });
