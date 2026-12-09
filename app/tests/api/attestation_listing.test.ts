@@ -109,7 +109,7 @@ describe("the administration screen lists the attestations (AC-63, REQ-UI-01, RE
   });
   it("a failed read is stated, not shown as an empty list", async () => {
     as(U.stephen);
-    await withRollback(state.db!, async () => {   // the rename is undone by the rollback, on one connection
+    await withRollback(state.db!, async () => {   // the rollback undoes the rename, on one connection
       await state.db!.exec("alter function attestation_listing(uuid) rename to attestation_listing_off");
       expect(await admin()).toContain("The attestation list is unavailable right now.");
     });

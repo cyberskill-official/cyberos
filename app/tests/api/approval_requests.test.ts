@@ -476,7 +476,7 @@ describe("the act kinds: granted only by the act's own record for the same subje
 
 describe("stale: a request whose subject changed is not granted (ADR-019 points 2 and 3; DEC-456 Q2)", () => {
   it("a gate1 request on a digest that no longer matches reads stale; a decline records the stale mark and changes nothing more", async () => {
-    // This case turns a trigger off. Thus it runs in one transaction on one connection, and the transaction is rolled back.
+    // This case turns a trigger off. Thus it runs in one transaction on one connection. The test rolls back that transaction.
     await withRollback(state.db!, async () => {
       const rev = await f.revision(await newPackage(), memberB);
       const r = await raiseAs(memberB, "gate1", { revision: rev.id });
@@ -529,7 +529,7 @@ describe("stale: a request whose subject changed is not granted (ADR-019 points 
     expect(await grants(byPerson.body.request.id)).toEqual([]);
   });
   it("a request with no project by a person whose admission ended stays stale after a new admission; a grant is refused 412 (review of a9d9b3aa4..bed4b5d4b, M-2, L-5)", async () => {
-    // This case turns a trigger off. Thus it runs in one transaction on one connection, and the transaction is rolled back.
+    // This case turns a trigger off. Thus it runs in one transaction on one connection. The test rolls back that transaction.
     await withRollback(state.db!, async () => {
       const person = await f.person("Ends B");
       const r = await raiseAs(person, "spending", { amount_usd: 2 }, null);
@@ -639,7 +639,7 @@ describe("the reads and the withdrawal (REQ-INB-03, REQ-INB-04)", () => {
     expect((await read(memberB)).status).toBe(404);
   });
   it("the person who decided a request still reads it after another person became its granter (review of fc0215f11..a9d9b3aa4, L-3)", async () => {
-    // This case turns a trigger off. Thus it runs in one transaction on one connection, and the transaction is rolled back.
+    // This case turns a trigger off. Thus it runs in one transaction on one connection. The test rolls back that transaction.
     await withRollback(state.db!, async () => {
       const first = await f.person("First approver");
       const { project } = await f.project(first, [agent.id]);

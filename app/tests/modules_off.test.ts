@@ -86,7 +86,7 @@ describe("the guard at the jobs, on its own (ADR-014 point 3, point 6)", () => {
   it("a state that cannot be read: 500 and the job does not run (never a guess)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const db = state.db!; const f = ran();
-    await withRollback(db, async () => {   // the rename is undone by the rollback, on one connection
+    await withRollback(db, async () => {   // the rollback undoes the rename, on one connection
       await db.query(`alter function module_state(text) rename to module_state_hidden`);
       expect(await res(handle(cron(SDD.jobs[0]), f))).toEqual({ status: 500, body: { error: "INTERNAL" } });
     });

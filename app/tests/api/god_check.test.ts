@@ -1011,7 +1011,6 @@ describe("every backup held against the record, the retention and the exports' w
   const OTHER = "fedcba9876543210";
   /** The job's answer and the alert's severity. */
   const run = async (store: AnchorStore) => { const n = notifier(); const r = await runGodCheck(transitionClient() as never, n, { store, identity: IDENTITY }); return { r, severity: n.sent[0]?.severity }; };
-  /** Runs `fn` in a transaction that is rolled back. */
 
   // P1 (H-A): no restore entry at all; the newest entries removed, then the next 30-minute backup records the shortened record
   it("entries removed with no restore entry stay a break after the next backup: the backup that held them is still held against the record, and the break named exactly", async () => {
