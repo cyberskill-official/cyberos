@@ -52,9 +52,17 @@ CLI = Path('/opt/homebrew/Cellar/supabase/3.5.0/bin/supabase')
 CLI_VERSION = '3.5.0'
 CLI_SHA = '124d96159873a5f64d060cee3bb0bce054af513e0ef568a37fe717b1a6ec7232'
 CLI_FLAGS = ['--agent', 'no', '--output-format', 'text']
-MODES = {'validate', 'list', 'dry-run', 'push', 'readonly', 'postcheck'}
+MODES = {'validate', 'list', 'dry-run', 'push', 'readonly', 'postcheck', 'godchange-readback', 'suite'}
+# god_record as postcheck read it after the push of 0168 (postcheck.txt): 0168 adds no entry. godchange-readback requires
+# this count, these seq and the recompute with 0 problems, so its read covers the record as it was before 0168.
+# The suite appends entries, so godchange-readback runs before the suite.
+GOD_RECORD_AT_PUSH = {'n': '212', 'lo': '1', 'hi': '212',
+                      'kinds': [{'entry_kind': 'act', 'n': 99}, {'entry_kind': 'correction', 'n': 1},
+                                {'entry_kind': 'credential', 'n': 1}, {'entry_kind': 'grant', 'n': 92},
+                                {'entry_kind': 'revocation', 'n': 19}]}
 # god_operations() at 0167: the body that 0160 wrote and 0161 to 0167 kept (repair guard DECLARED_BODY_SHA).
 # At 0168: the same body with v_old4 replaced by v_new4, as 0168 does it. The header and the ACL do not change.
+# 0168 also changes god_not_owner_cause, god_not_owner_cause_text and god_raise_not_owner; the compare with the 0168 snapshot checks them.
 DECLARED_BODY_SHA = 'b02d05cb185421f96e5cff3b97ff6b0eb1a1afa6b2d9654714b611ce90a5b5f1'
 DECLARED_0168_BODY_SHA = '7d6fb297e0e650e46b9f8e0cce5c328ae234ff359ae80432e5320aadf29e3b1e'
 DECLARED_RESULT = ('TABLE(name text, fn text, subject_kind text, id_arg text, kind_arg text, change text, effect text, '
@@ -258,7 +266,8 @@ EVENT_TRIGGERS = [
 # The read. Node, through scripts/pg-connect.mjs: TLS verify-full with the pinned CA. The password comes only from
 # PGPASSWORD. One READ ONLY transaction. The script prints hashes and catalog facts, never a function body.
 # PROBE_MODE read: print the facts and the state. expect-before and expect-pushed: as read, and exit 1 unless the state is
-# that state.
+# that state. godchange: as read, and in the same transaction the godchange readback (GODCHANGE_SQL). It prints the
+# readback only in the state "pushed", and exits 1 unless god_record is as at the push of 0168 (GOD_RECORD_AT_PUSH).
 # Each state needs, in the same transaction:
 # - the migrations 0001 to 0167 (before) or 0001 to 0168 (pushed) in supabase_migrations.schema_migrations;
 # - schema public, as the snapshot generator's own render() gives it from staging, equal to the snapshot of that state in
@@ -268,6 +277,8 @@ EVENT_TRIGGERS = [
 #   Default privileges are printed, not compared: they hold the Supabase environment;
 # - god_operations() alone of its names, with the body of that state, its header facts and no EXECUTE beyond the owner,
 #   and the anchor v_old4 once (before) or v_new4 once (pushed);
+#   0168 also changes god_not_owner_cause, god_not_owner_cause_text and god_raise_not_owner; the compare with the 0168
+#   snapshot checks them. The 0167 snapshot holds them as 0167 left them.
 # - every trigger in schema public enabled as the migrations set it: ALWAYS ('A') for TRIGGERS_ALWAYS, else 'O';
 # - the event triggers exactly EVENT_TRIGGERS;
 # - god_record, recomputed without any function of schema public: seq 1 to N, each entry hash and each link.
@@ -527,6 +538,8 @@ function common(F, k, n, latest) {
 
 // before: staging at 0167 in the repaired state (the state that the repair guard calls "repaired").
 // pushed: staging at 0168, with god_operations() as 0168 left it and nothing else different from the 0168 snapshot.
+// 0168 also changes god_not_owner_cause, god_not_owner_cause_text and god_raise_not_owner;
+// the compare with the 0168 snapshot checks them.
 function classify(F) {
   const key = (f) => `${f.schema}.${f.name}(${f.args})`;
   const W = F.fns.find((f) => key(f) === 'public.god_operations()');
@@ -552,13 +565,48 @@ function report(C) {
   }
 }
 
-async function readOnly(title) {
+// godchange-readback (PRG-3194, item ch01-admission-godchange-readback, revision v0.27.3 section 5): every god_record
+// entry of an applied god_change of a users row whose fields name admitted_at or admitted_by. An applied act appends one
+// entry: entry_kind 'act', operation 'god_change', subject_kind 'users', act_id the act (god_apply_act). The changed fields
+// are the keys of god_acts.args->'p_fields' (god_change(p_kind, p_id, p_fields, ...), and god_not_owner_cause reads
+// p_args->'p_fields'). No id is printed; act_id and subject_id are printed only as a 12-character sha256 prefix.
+const GODCHANGE_SQL = `select r.seq::text as seq, r.entry_kind, r.operation, r.subject_kind, r.occurred_at::text as occurred_at,
+    a.created_at::text as act_created_at, a.state as act_state, a.id is not null as act_found,
+    left(encode(sha256(convert_to(coalesce(r.act_id::text, ''), 'UTF8')), 'hex'), 12) as act_ref,
+    left(encode(sha256(convert_to(coalesce(r.subject_id::text, ''), 'UTF8')), 'hex'), 12) as subject_ref,
+    coalesce(a.args->'p_fields' ? 'admitted_at', false) as names_admitted_at,
+    coalesce(a.args->'p_fields' ? 'admitted_by', false) as names_admitted_by
+  from god_record r left join god_acts a on a.id = r.act_id
+  where r.entry_kind = 'act' and r.operation = 'god_change' and r.subject_kind = 'users'
+  order by r.seq`;
+async function godchange() {
+  const rows = await q(GODCHANGE_SQL);
+  const hits = rows.filter((r) => r.names_admitted_at || r.names_admitted_by);
+  const [head] = await q('select max(seq)::text as hi, count(*)::bigint::text as n from god_record');
+  return { rows, hits, missing: rows.filter((r) => !r.act_found), head };
+}
+function showGodchange(G, F) {
+  console.log(`\nGODCHANGE READBACK (in the same READ ONLY transaction)`);
+  console.log(`god_record: ${G.head.n} entries, head seq ${G.head.hi}`);
+  const same = F.rec.n === X.atPush.n && F.rec.lo === X.atPush.lo && F.rec.hi === X.atPush.hi &&
+    JSON.stringify(F.kinds) === JSON.stringify(X.atPush.kinds) && F.ent.bad.length === 0 && F.ent.n === +X.atPush.n;
+  console.log(same ? `god_record has the same ${X.atPush.n} entries (seq ${X.atPush.lo} to ${X.atPush.hi}, the same count per entry_kind, recompute 0 problems) as at the push of 0168, which adds no entry; so this read covers the record as it was before 0168`
+    : `DIFFERENT: god_record is not as at the push of 0168 (${F.rec.n} entries, seq ${F.rec.lo} to ${F.rec.hi}, kinds ${JSON.stringify(F.kinds)}, recompute problems ${F.ent.bad.length}); this read does not cover only the record before 0168`);
+  console.log(`applied god_change entries of a users row: ${G.rows.length}; without their god_acts row: ${G.missing.length}`);
+  console.log(`of them, a change that names admitted_at or admitted_by: ${G.hits.length}`);
+  for (const r of G.hits) console.log(`  seq ${r.seq}; entry_kind ${r.entry_kind}; operation ${r.operation}; subject kind ${r.subject_kind}; occurred_at ${r.occurred_at}; act created_at ${r.act_created_at}; act state ${r.act_state}; names ${[r.names_admitted_at && 'admitted_at', r.names_admitted_by && 'admitted_by'].filter(Boolean).join(' and ')}; act ref ${r.act_ref}; subject ref ${r.subject_ref}`);
+  for (const r of G.missing) console.log(`  seq ${r.seq}: no god_acts row for act ref ${r.act_ref}; its fields cannot be read`);
+  return same;
+}
+
+async function readOnly(title, extra) {
   await c.query('begin transaction read only');
   try {
     await c.query("set local statement_timeout = '60s'");
     console.log(`read only: ${(await q('show transaction_read_only'))[0].transaction_read_only}; session role ${(await q('select session_user::text as u'))[0].u}; at ${(await q('select now()::text as t'))[0].t}`);
     const F = await facts();
     show(F, title);
+    if (extra) F.extra = await extra();
     return F;
   } finally { await c.query('rollback'); }
 }
@@ -566,8 +614,17 @@ async function readOnly(title) {
 let code = 0;
 await c.connect();
 try {
-  const C = classify(await readOnly('READ'));
+  const F = await readOnly('READ', mode === 'godchange' ? godchange : null);
+  const C = classify(F);
   report(C);
+  if (mode === 'godchange') {
+    if (C.state !== 'pushed') { console.log('RESULT: refused, the state is not "pushed"; the readback is not printed'); code = 1; }
+    else {
+      const same = showGodchange(F.extra, F);
+      if (!same || F.extra.missing.length) code = 1;
+      console.log(code === 0 ? 'RESULT: readback complete' : 'RESULT: readback printed, but the record is not as at the push or an act row is missing; see above');
+    }
+  }
   const want = { 'expect-before': 'before', 'expect-pushed': 'pushed' }[mode];
   if (want && C.state !== want) { console.log(`RESULT: refused, the state is not "${want}"`); code = 1; }
   else if (want) console.log(`RESULT: the state is "${want}"`);
@@ -846,7 +903,7 @@ def probe(ctx, env, mode):
               'anchorOld': V_OLD4, 'anchorNew': V_NEW4, 'snapBefore': SNAPSHOT_0167_SHA, 'snapAfter': SNAPSHOT_0168_SHA,
               'always': TRIGGERS_ALWAYS, 'canonicalExpr': expr, 'canonicalSettings': settings,
               'grantPairs': GRANT_PAIRS, 'rlsDefSha': RLS_AUTO_ENABLE_DEF_SHA, 'rlsBlockSha': RLS_AUTO_ENABLE_BLOCK_SHA,
-              'rlsFacts': RLS_AUTO_ENABLE_FACTS, 'events': EVENT_TRIGGERS}
+              'rlsFacts': RLS_AUTO_ENABLE_FACTS, 'events': EVENT_TRIGGERS, 'atPush': GOD_RECORD_AT_PUSH}
     # the 0167 snapshot goes to the node child in a private temporary file, removed after the read
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'schema.snapshot.0167.sql'
@@ -872,6 +929,43 @@ def main():
         cli(ctx, 'migration', 'list')
     elif mode == 'readonly':
         run(ctx, ['node', 'scripts/readonly-checks.mjs', 'STAGING_DATABASE_URL'], env=env)
+    elif mode == 'godchange-readback':
+        at_after(ctx)                       # read only
+        probe(ctx, env, 'expect-pushed')    # read only: refuse unless the state is "pushed"
+        probe(ctx, env, 'godchange')        # one READ ONLY transaction: the state again, and the readback
+    elif mode == 'suite':
+        at_after(ctx)                       # read only, before anything is written: the suite runs only on staging at 0168
+        probe(ctx, env, 'expect-pushed')    # read only: and only in the state "pushed"
+        report = ctx['app'] / 'tests/reports/vitest.json'
+        if report.exists():
+            # The earlier report goes into the evidence folder only after the redaction.
+            # The guard refuses to save it if a form of the secret is still in it.
+            # The name keeps the SHA-256 of the file as it was in tests/reports.
+            # A report that is not valid UTF-8 is not saved, for the same reason as a withheld line in run().
+            try:
+                text = redact(ctx, report.read_bytes().decode('utf-8'))
+            except UnicodeDecodeError:
+                raise Refusal('the earlier vitest report is not valid UTF-8; it is not saved')
+            require(not ctx['secrets'].search(text), 'the earlier vitest report still holds a secret after redaction')
+            saved = Path(__file__).parent / ('previous-vitest-' + digest(report) + '.json')
+            if not saved.exists():
+                saved.write_bytes(text.encode('utf-8'))
+        failure = None
+        try:
+            run(ctx, ['npm', 'test', '--', '--no-file-parallelism'], env=env)
+        except Refusal as e:
+            failure = e                     # the read after the suite runs also when tests fail
+        # The tests now pin what they change. The state must stay "pushed". If it does not, the guard reports it and
+        # refuses; it repairs nothing.
+        print('AFTER THE SUITE: the read again (read only)', flush=True)
+        try:
+            probe(ctx, env, 'expect-pushed')
+        except Refusal:
+            # The probe printed STATE other (or before). Report it with the suite result; do not repair.
+            raise Refusal('after the suite the state is not "pushed"; nothing is repaired'
+                          + ('; the suite also failed: ' + str(failure) if failure else ''))
+        if failure:
+            raise failure
     elif mode == 'postcheck':
         at_after(ctx)                       # read only: 0001 to 0168 local = remote, nothing pending
         probe(ctx, env, 'expect-pushed')    # read only: refuse unless the state is "pushed"
