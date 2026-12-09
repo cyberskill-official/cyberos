@@ -2,7 +2,7 @@
 id: REV-SDD-027-5
 title: Revision v0.27.5 - change manifest (the not-party refusal of the approval inbox, agent:not_request_party; the paired credential's functions outside the GOD act)
 date: 2026-12-09
-status: package candidate 2 (review round 1 answered), for review rounds and Gate 1; not approved
+status: approved at Gate 1 on candidate 4, commit 1042fe97b (DEC-462, Stephen's verdict of 2026-12-09 17:38 +07)
 derives_from: DEC-461 (Stephen's answer of 2026-12-09 01:31 +07, as the coordinator reported it, PRG-3186; the open item agt01-not-request-party-text); the open item ch01-pairing-outside-ops (PRG-3163, revision v0.27.4 section 4); REQ-INB-04; REQ-GOD-05; AC-89; ADR-016 point 4; ADR-019 point 6
 owner: Stephen Cheng (Gate 1); Claude (analyst, draft)
 branch: analyst/gate2-path-2026-12-09
