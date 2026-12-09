@@ -21,7 +21,7 @@ from pathlib import Path
 ADVISORY = "GHSA-fc5q-39xc-vjpf"   # picomatch ReDoS, high, no patched version (Stephen's choice A, PRG-2094)
 PACKAGE = "picomatch"
 RANGE = "<=4.0.7"                  # the vulnerable range when excepted; a changed range means a patch, re-review
-EXPIRES = datetime.date(2027, 2, 16)   # renewed 30 days from 2027-01-17, same conditions (Stephen, batch 13 E1 B; DEC-413)
+EXPIRES = datetime.date(2027, 2, 16)   # renewed 30 days from 2027-01-17, same conditions (Stephen, batch 13 E1 B, DEC-472; the conditions of DEC-413)
 WARN_DAYS = 7                          # the warning starts EXPIRES - WARN_DAYS (UTC), the last week of the exception
 FAIL_AT = ("high", "critical")
 

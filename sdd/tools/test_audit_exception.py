@@ -63,11 +63,11 @@ class AuditException(unittest.TestCase):
         fails, _ = ae.judge(full(), CLEAN, "4.0.7", DAY + datetime.timedelta(days=1))
         self.assertTrue(any("expired" in f for f in fails))
 
-    def test_renewed_to_2027_02_16_with_the_same_conditions(self):   # Stephen's renewal, batch 13 E1 B (as REC-AUDIT-006 TOOL-5)
+    def test_renewed_to_2027_02_16_with_the_same_conditions(self):   # Stephen's renewal, batch 13 E1 B, DEC-472, in the same form as REC-AUDIT-006 TOOL-5
         self.assertEqual(ae.EXPIRES, datetime.date(2027, 2, 16))
         self.assertEqual((ae.ADVISORY, ae.PACKAGE, ae.RANGE, ae.FAIL_AT), ("GHSA-fc5q-39xc-vjpf", "picomatch", "<=4.0.7", ("high", "critical")))
-        self.assertEqual(ae.judge(full(), CLEAN, "4.0.7", datetime.date(2027, 1, 18))[0], [])   # the old expiry passed
-        self.assertTrue(any("expired" in f for f in ae.judge(full(), CLEAN, "4.0.7", datetime.date(2027, 2, 17))[0]))   # the new expiry fails
+        self.assertEqual(ae.judge(full(), CLEAN, "4.0.7", datetime.date(2027, 1, 18))[0], [])   # the day after the old expiry passes
+        self.assertTrue(any("expired" in f for f in ae.judge(full(), CLEAN, "4.0.7", datetime.date(2027, 2, 17))[0]))   # the day after the new expiry fails
 
     def test_expiry_warning_covers_the_last_seven_days_only(self):
         day = datetime.timedelta(days=1)
