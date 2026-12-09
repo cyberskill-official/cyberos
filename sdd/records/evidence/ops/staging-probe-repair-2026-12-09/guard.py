@@ -280,9 +280,13 @@ GRANT_PAIRS = [
 ]
 # The Supabase platform function rls_auto_enable, only on staging. It is allowed only when the sha256 of its
 # pg_get_functiondef and the sha256 of its rendered snapshot block (the definition and its GRANT lines) are these values.
-# Empty: not pinned yet; the function is then a difference, and probe-read prints the two values to pin.
-RLS_AUTO_ENABLE_DEF_SHA = ''
-RLS_AUTO_ENABLE_BLOCK_SHA = ''
+# The values and the header facts are from probe-read with guard a7197907 (probe-read-3.txt). The facts are checked
+# one by one too, so that a difference is named, not only seen as another hash.
+RLS_AUTO_ENABLE_DEF_SHA = 'dd9ce3fd3905d621611cf0ea2e7591bada6d61f827445cfa2afe27e69b03f271'
+RLS_AUTO_ENABLE_BLOCK_SHA = 'a278279793c09ca21bb772cfdd8b64f5c7367ccea965ece436a9242a0bbe640c'
+RLS_AUTO_ENABLE_FACTS = {'args': '', 'owner': 'postgres', 'security_definer': True, 'language': 'plpgsql',
+                         'volatility': 'v', 'config': ['search_path=pg_catalog'], 'result': 'event_trigger',
+                         'acl': ['postgres=X/postgres', 'service_role=X/postgres']}
 # The repair, word for word. It runs in one transaction with the checks of PROBE_SCRIPT before and after it.
 REPAIR_SQL = [
     'drop function public.god_operations()',
@@ -393,10 +397,20 @@ function allowedEnv(d, F) {
       d.hidden_body_lines === 0 && !d.order_only && d.snapshot_lines === d.staging_lines;
   }
   if (d.section === 'Functions' && d.key === '-- rls_auto_enable' && d.kind === 'only on staging') {
-    return !!X.rlsDefSha && !!X.rlsBlockSha && F.rlsAuto.length === 1 &&
-      F.rlsAuto[0].def_sha256 === X.rlsDefSha && d.block_sha256 === X.rlsBlockSha;
+    return rlsAutoReasons(F, d).length === 0;
   }
   return false;
+}
+// Why rls_auto_enable is not the pinned function; empty when it is.
+function rlsAutoReasons(F, d) {
+  const r = [];
+  if (!X.rlsDefSha || !X.rlsBlockSha) r.push('rls_auto_enable is not pinned');
+  if (F.rlsAuto.length !== 1) { r.push(`${F.rlsAuto.length} functions named rls_auto_enable`); return r; }
+  const f = F.rlsAuto[0];
+  for (const [k, v] of Object.entries(X.rlsFacts)) if (JSON.stringify(f[k]) !== JSON.stringify(v)) r.push(`rls_auto_enable ${k} ${JSON.stringify(f[k])}, pinned ${JSON.stringify(v)}`);
+  if (f.def_sha256 !== X.rlsDefSha) r.push(`rls_auto_enable sha256 of pg_get_functiondef ${f.def_sha256}, pinned ${X.rlsDefSha}`);
+  if (d.block_sha256 !== X.rlsBlockSha) r.push(`rls_auto_enable block sha256 ${d.block_sha256}, pinned ${X.rlsBlockSha}`);
+  return r;
 }
 // The differences the suite left and Stephen's word of 10:39 covers: the wrapper in place of god_operations(), and the
 // two extra functions; with rls_auto_enable, the Functions title counts 3 names and 3 signatures more.
@@ -524,7 +538,10 @@ function isDeclared(f) {
 function common(F, allowSchema) {
   const r = [];
   if (!(F.mig.n === 167 && F.mig.latest === '0167')) r.push(`staging is not at 0167 (${F.mig.n} applied, latest ${F.mig.latest}): a migration after 0167 may have re-created god_operations; this needs a different repair and a new word`);
-  for (const d of F.schema.diffs.filter((d) => !allowSchema(d))) r.push('schema differs from the snapshot: ' + JSON.stringify(d));
+  for (const d of F.schema.diffs.filter((d) => !allowSchema(d))) {
+    r.push('schema differs from the snapshot: ' + JSON.stringify(d));
+    if (d.key === '-- rls_auto_enable' && d.kind === 'only on staging') for (const x of rlsAutoReasons(F, d)) r.push('  ' + x);
+  }
   for (const t of F.triggerBad) r.push('trigger: ' + t);
   for (const e of F.ent.bad) r.push('god_record: ' + e);
   return r;
@@ -678,7 +695,8 @@ def probe_pins(app):
         require(snap.count('\n' + old + '\n') == 1 and ('\n' + old) in ('\n' + block) and
                 old.endswith(' ON TABLE public.' + table + ' TO service_role;') and
                 new.endswith(' ON TABLE public.' + table + ' TO service_role;'), 'GRANT_PAIRS does not agree with the snapshot: ' + table)
-    require(all(re.fullmatch(r'[0-9a-f]{64}|', v) for v in (RLS_AUTO_ENABLE_DEF_SHA, RLS_AUTO_ENABLE_BLOCK_SHA)),
+    require(all(re.fullmatch(r'[0-9a-f]{64}', v) for v in (RLS_AUTO_ENABLE_DEF_SHA, RLS_AUTO_ENABLE_BLOCK_SHA)) and
+            '-- rls_auto_enable\n' not in snap,
             'the rls_auto_enable pins are not sha256 values')
     # the entry hash helpers
     head, body = snapshot_function(snap, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
@@ -844,7 +862,8 @@ def probe(ctx, env, mode):
     expect = {'declared': DECLARED_BODY_SHA, 'result': DECLARED_RESULT, 'wrapper': WRAPPER_BODY_SHA,
               'probe': PROBE_BODY_SHA, 'probeArgs': PROBE_ARGS, 'anchor': V_OLD4, 'repair': REPAIR_SQL,
               'always': TRIGGERS_ALWAYS, 'canonicalExpr': expr, 'canonicalSettings': settings,
-              'grantPairs': GRANT_PAIRS, 'rlsDefSha': RLS_AUTO_ENABLE_DEF_SHA, 'rlsBlockSha': RLS_AUTO_ENABLE_BLOCK_SHA}
+              'grantPairs': GRANT_PAIRS, 'rlsDefSha': RLS_AUTO_ENABLE_DEF_SHA, 'rlsBlockSha': RLS_AUTO_ENABLE_BLOCK_SHA,
+              'rlsFacts': RLS_AUTO_ENABLE_FACTS}
     run(ctx, ['node', '--input-type=module', '-e', PROBE_SCRIPT],
         env={**env, 'PROBE_MODE': mode, 'PROBE_EXPECT': json.dumps(expect)})
 
