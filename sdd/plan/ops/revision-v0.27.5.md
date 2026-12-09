@@ -60,4 +60,6 @@ Review round 1 (independent agent, on 1a7c69e9d): 1 high, 2 medium, 5 low. H1: Q
 
 Candidate 2 (650b6a320). Review round 2 (independent agent, on 650b6a320): 0 high, 1 medium, 4 low. M1: ADR-017 point 4 now names the pairing codes among those a used act sets aside, and the table lists ADR-017. L1: plan row 89 and T-CH01-01 name the exception for `revoke_paired_credential`. L2: a progress row opens ch01-revoke-notfound-split. L3: "actor" in R2. L4: the active voice ("until a revision settles"), and plan row 89 has no sentence inside a parenthesis. Batching: the coordinator splits the other records commits into their own pull request or keeps them with this one; the manifest does not decide it.
 
-Candidate 3 (this commit). Review round 3 follows.
+Candidate 3 (8b409bdc1). Review round 3 (independent agent, on 8b409bdc1): 0 high, 0 medium, 2 low. L1: ADR-017 point 4 says who uses the act for `core:not_admitted` of `approve_pairing`. L2: PRG-3230 is committed with candidate 4.
+
+Candidate 4 (this commit): the two lows of round 3 fixed; no finding of medium or higher is open. A confirmation round on this commit may run before the Gate 1 question.
