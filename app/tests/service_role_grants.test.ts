@@ -8,12 +8,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, withRollback, type Db } from "./db";
 import { SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES, SERVICE_ROLE_DECLARABLE_TABLE_PRIVILEGES, serviceRoleForbiddenKnown,
-  serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults } from "../scripts/privilege-catalog.mjs";
+  serviceRoleForbiddenTableGrants, serviceRoleForbiddenMemberHolds, serviceRoleForbiddenDefaults } from "../scripts/privilege-catalog.mjs";
 
 const MIGRATION = readFileSync(join(__dirname, "..", "supabase", "migrations", "0169_service_role_table_grants.sql"), "utf8");
 const SNAPSHOT = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
 /** The privileges a migration can declare for service_role on a public table: the table privileges minus the forbidden ones. */
 const DECLARABLE = [...SERVICE_ROLE_DECLARABLE_TABLE_PRIVILEGES].sort();
+/** The membership tests change roles: on PGlite only. On Supabase the migration role cannot alter service_role. */
+const LOCAL = !process.env.STAGING_DATABASE_URL;
 
 let db: Db;
 beforeAll(async () => { db = await open(); });
@@ -126,6 +128,62 @@ describe("service_role table privileges (0169, batch 12 G1 A)", () => {
       // the seeded `grant all` added INSERT, UPDATE and DELETE on god_holders, which 0169 does not touch
       const after = Object.fromEntries(await held());
       expect({ ...after, god_holders: before.god_holders }).toEqual(before);
+    });
+  });
+});
+
+// PRG-3247: a membership without INHERIT also gives service_role the privileges of the role, through SET ROLE. The helpers
+// find a forbidden privilege that service_role can get that way (the logic of the 0169 guard, membershipBad).
+describe("service_role table privileges through a role membership (PRG-3247)", () => {
+  it("on a clean database no role of service_role owns a public relation or holds a forbidden privilege on one", async () => {
+    expect(await serviceRoleForbiddenMemberHolds(db)).toEqual([]);
+    expect(await serviceRoleForbiddenTableGrants(db)).toEqual([]);
+  });
+
+  it.skipIf(!LOCAL)("service_role without INHERIT and a pg_maintain membership without INHERIT: MAINTAIN on each public relation is found", async () => {
+    if (!(await serviceRoleForbiddenKnown(db)).includes("MAINTAIN")) return;   // pg_maintain and MAINTAIN: PostgreSQL 17 and later
+    await withRollback(db, async () => {
+      await db.exec(`alter role service_role noinherit; grant pg_maintain to service_role with inherit false`);
+      // has_table_privilege alone does not see it: the membership is not inherited
+      const direct = await db.query<{ n: number }>(`select count(*)::int as n from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and has_table_privilege('service_role', c.oid, 'MAINTAIN')`);
+      expect(direct.rows[0].n).toBe(0);
+      const rels = (await db.query<{ object: string }>(`select n.nspname || '.' || c.relname as object from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') order by 1`)).rows;
+      expect(rels.length).toBeGreaterThan(70);
+      const found = await serviceRoleForbiddenTableGrants(db);
+      expect(found).toEqual(rels.map((r) => ({ object: r.object, privilege: "MAINTAIN" })));
+      const holds = await serviceRoleForbiddenMemberHolds(db);
+      expect([...new Set(holds.map((h) => h.role))]).toEqual(["pg_maintain"]);
+      expect(holds.length).toBe(rels.length);
+    });
+  });
+
+  it.skipIf(!LOCAL)("a role of service_role that owns a public relation, or holds a forbidden privilege on one, is found", async () => {
+    const privs = await serviceRoleForbiddenKnown(db);
+    await withRollback(db, async () => {
+      await db.exec(`alter role service_role noinherit;
+        create role sr_probe_owner nologin; create role sr_probe_holder nologin;
+        grant sr_probe_owner to service_role with inherit false; grant sr_probe_holder to service_role with inherit false;
+        create table public.sr_probe_owned (id int); alter table public.sr_probe_owned owner to sr_probe_owner;
+        grant trigger on public.drafts to sr_probe_holder`);
+      const found = await serviceRoleForbiddenTableGrants(db);
+      expect(found).toEqual([{ object: "public.drafts", privilege: "TRIGGER" },
+        ...privs.map((privilege) => ({ object: "public.sr_probe_owned", privilege })).sort((a, b) => a.privilege.localeCompare(b.privilege))]);
+      const holds = await serviceRoleForbiddenMemberHolds(db);
+      expect(holds.filter((h) => h.role === "sr_probe_holder")).toEqual([{ role: "sr_probe_holder", object: "public.drafts", privilege: "TRIGGER", owner: false }]);
+      expect(holds.filter((h) => h.role === "sr_probe_owner").map((h) => [h.object, h.owner]))
+        .toEqual(privs.map(() => ["public.sr_probe_owned", true]));
+    });
+  });
+
+  it.skipIf(!LOCAL)("a REFERENCES grant on one column to a role of service_role, and a membership through a second role, are found", async () => {
+    await withRollback(db, async () => {
+      await db.exec(`create role sr_probe_outer nologin; create role sr_probe_inner nologin;
+        grant sr_probe_inner to sr_probe_outer with inherit false; grant sr_probe_outer to service_role with inherit false;
+        grant references (id) on public.drafts to sr_probe_inner`);
+      expect(await serviceRoleForbiddenTableGrants(db)).toEqual([{ object: "public.drafts", privilege: "REFERENCES" }]);
+      expect((await serviceRoleForbiddenMemberHolds(db)).map((h) => h.role)).toEqual(["sr_probe_inner"]);
     });
   });
 });

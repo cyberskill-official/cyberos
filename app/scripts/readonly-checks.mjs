@@ -11,7 +11,7 @@
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
 import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, PLATFORM_DEFAULT_OWNER, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES,
-  serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults } from "./privilege-catalog.mjs";
+  serviceRoleForbiddenTableGrants, serviceRoleForbiddenMemberHolds, serviceRoleForbiddenDefaults } from "./privilege-catalog.mjs";
 
 const varName = process.argv[2];
 if (!varName || !process.env[varName]) {
@@ -80,6 +80,11 @@ try {
     console.log(`  FAIL ${g.object} ${g.privilege}`);
     problems.push(`service_role holds ${g.privilege} on ${g.object}`);
   }
+  // The roles that give service_role a privilege above through a membership, with or without INHERIT (PRG-3247). The rows
+  // above already fail; these lines name the role, and a role that owns a relation is shown once.
+  const srMembers = new Set((await serviceRoleForbiddenMemberHolds(client))
+    .map((h) => h.owner ? `member of ${h.role}, which owns ${h.object}` : `member of ${h.role}, which holds ${h.privilege} on ${h.object}`));
+  for (const line of srMembers) console.log(`  FAIL service_role is a ${line}`);
   const srDefaults = await serviceRoleForbiddenDefaults(client);
   console.log(`service_role ${SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.join(", ")} in default privileges for new tables: ${srDefaults.length}`);
   for (const d of srDefaults) {
