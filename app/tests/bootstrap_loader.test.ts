@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, open, seed, U, withRollback, type Db } from "./db";
-import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "./privilege-catalog";
+import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "../supabase/privilege-catalog";
 
 let db: Db;
 type Json = Record<string, unknown>;

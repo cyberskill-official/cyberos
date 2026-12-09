@@ -368,7 +368,7 @@ class Builder(unittest.TestCase):
                 return real(*a)
             sdd_release.git = g
             self.assertRegex(sdd_release.clean_checkout(), r"^[0-9a-f]{40}$")
-            for key, value, why in (("status", " M app/tests/privilege-catalog.ts\n", "changes or untracked"),
+            for key, value, why in (("status", " M app/supabase/privilege-catalog.ts\n", "changes or untracked"),
                                     ("status", "?? app/src/app/extra/page.tsx\n", "changes or untracked"),
                                     ("ls-files -v", "h app/src/app/page.tsx\n", "assume-unchanged"),
                                     ("ls-files -v", "S app/src/app/page.tsx\n", "skip-worktree"),

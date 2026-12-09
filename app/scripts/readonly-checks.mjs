@@ -4,7 +4,7 @@
 // The argument names the environment variable that holds the connection string; the string itself is never printed.
 // Everything runs inside one READ ONLY transaction with a statement timeout: nothing can be written.
 // Reports: migration level; public functions that anon or authenticated can EXECUTE (only what the privilege catalog,
-// tests/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
+// supabase/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
 // and module_readable (0144) for authenticated, nothing for anon; trigger functions included — 0012, 0025); public tables without row-level security; default
 // privileges that would grant EXECUTE on future functions; the forbidden service_role table privileges (0169,
 // SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES) on a table and in the default privileges for new tables, with the roles of
@@ -48,7 +48,7 @@ try {
     const extra = undeclaredExecutors(f, catalog);   // roles that can execute it without a catalog entry
     const note = f.is_trigger ? " (trigger function)" : "";
     console.log(`  ${extra.length ? "FAIL" : "ok  "} ${f.name}(${f.args}) anon=${f.anon} authenticated=${f.authenticated}${note}`);
-    // since 0025 (T-SEC01-05) trigger functions count too: nothing beyond the catalog (app/tests/privilege-catalog.ts)
+    // since 0025 (T-SEC01-05) trigger functions count too: nothing beyond the catalog (app/supabase/privilege-catalog.ts)
     if (extra.length) problems.push(`function ${f.name} executable by ${extra.join(" and ")}${note}`);
   }
 
@@ -64,7 +64,7 @@ try {
   console.log(`\ndefault privileges for future functions in public:`);
   for (const d of defacl) {
     const grantsOpen = /(^|[{,])(anon|authenticated)=X/.test(d.acl) || /(^|[{,])=X/.test(d.acl);
-    // supabase_admin's open defaults are the platform default the privilege catalog declares (app/tests/privilege-catalog.ts,
+    // supabase_admin's open defaults are the platform default the privilege catalog declares (app/supabase/privilege-catalog.ts,
     // PLATFORM_DEFAULTS; PRG-208, PRG-343): they apply only to objects supabase_admin creates, our migrations run as postgres,
     // and the migration role cannot alter them. Any other owner with open defaults is still a WARN.
     const platform = grantsOpen && d.owner === PLATFORM_DEFAULT_OWNER;

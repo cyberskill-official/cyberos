@@ -3,7 +3,7 @@
 // the tables, views, sequences, columns and functions of schema public, every default privilege granted to them (explicit
 // rows of pg_default_acl, and the built-in defaults of the migration role and of every owner of public objects where no
 // global row replaces them), and every privilege anon or authenticated hold effectively (through PUBLIC or role
-// membership). Compares them with a declared catalog (tests/privilege-catalog.ts, shipped in a release as
+// membership). Compares them with a declared catalog (supabase/privilege-catalog.ts, shipped in a release as
 // privilege-catalog.json): any privilege outside it, and any declared privilege the database does not hold, is reported.
 // `db` is anything with query(sql, params) → {rows}: a pg client, or the test harness's PGlite.
 

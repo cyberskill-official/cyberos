@@ -98,6 +98,13 @@ KIT_COPY = ".sdd/kit/"
 GATE_TOOLS = ("governed_paths.py", "sdd_config.py", "records_grammar.py", "review_evidence.py", "kit.py", "status.py",
               "sdd_docs.py", "records_archive.py", "archive_evidence.py", "audit_exception.py", "sdd_view.py")
 TOOL_DIRS = ("sdd/tools", f"{KIT_COPY}sdd/tools")
+# the files outside a tools directory that a tool runs: sdd_release.py runs app/scripts/privilege-catalog-json.mjs, which
+# loads app/scripts/privilege-catalog.mjs and runs the catalog app/supabase/privilege-catalog.ts, before the release is
+# signed. A module that a tool runs is a tool for a dangerous change (REQ-MERGE-01 (d); Stephen's answer A to
+# sdd-release-privilege-catalog, 2026-12-10). Compared casefolded. TOOL_RUN_SCRIPTS: the folder, and the start and the end
+# of the file's name, so a new app/scripts/privilege-catalog-x.mjs counts too.
+TOOL_RUN_FILES = ("app/supabase/privilege-catalog.ts",)
+TOOL_RUN_SCRIPTS = ("app/scripts", "privilege-catalog", ".mjs")
 # sdd/kit.py: the installer of a project that installs the kit; its gate and review-evidence workflows run it
 WATCHED = (tuple(f"sdd/tools/{n}" for n in GATE_TOOLS) + tuple(f"{KIT_COPY}sdd/tools/{n}" for n in GATE_TOOLS)
            + ("sdd/kit.py",))
@@ -394,7 +401,8 @@ DANGER_KINDS = {
     "gate-rule": "an enforcement change of the gate (the set that needs the [gate-change] token)",
     "github": "a path under .github/",
     "config": "sdd/sdd.toml, any part of it",
-    "tool": "a WATCHED tool, or any other file in a tools directory except a test module and fixtures/ (tool_path)",
+    "tool": "a WATCHED tool, any other file in a tools directory except a test module and fixtures/, or a file outside it "
+            "that a tool runs (tool_path)",
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
@@ -531,10 +539,16 @@ def records_act(kind, line, people):
 
 
 def tool_path(path):
-    """True when a change of `path` is a change of the gate's tools: a WATCHED file, or any file in a tools directory
-    (TOOL_DIRS) other than a test module (test_*.py) or a file under fixtures/. Python finds a module in the tools
-    directory before the standard library, so any new module there can change what a tool runs."""
+    """True when a change of `path` is a change of the gate's tools: a WATCHED file, any file in a tools directory
+    (TOOL_DIRS) other than a test module (test_*.py) or a file under fixtures/, or a file outside a tools directory that
+    a tool runs (TOOL_RUN_FILES, TOOL_RUN_SCRIPTS). Python finds a module in the tools directory before the standard
+    library, so any new module there can change what a tool runs."""
     if path in WATCHED:
+        return True
+    low = path.casefold()
+    folder, _, name = low.rpartition("/")
+    if low in TOOL_RUN_FILES or (folder == TOOL_RUN_SCRIPTS[0] and name.startswith(TOOL_RUN_SCRIPTS[1])
+                                 and name.endswith(TOOL_RUN_SCRIPTS[2])):
         return True
     root = next((d for d in TOOL_DIRS if path.startswith(d + "/")), None)
     if root is None:

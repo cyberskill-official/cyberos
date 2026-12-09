@@ -1,5 +1,5 @@
 // The privilege catalog as data for a release (T-DIST01-03; ADR-009 Decision 1, ADR-008 point 5): reads the ONE catalog,
-// tests/privilege-catalog.ts, that the catalog sweep imports, so the sweep and the installer's verify step read one source.
+// supabase/privilege-catalog.ts, that the catalog sweep imports, so the sweep and the installer's verify step read one source.
 //   npm run -s privilege-catalog:json > privilege-catalog.json      (sdd/tools/sdd_release.py build runs it itself)
 // The catalog is loaded by scripts/privilege-catalog.mjs (compiled in memory, nothing written; it may import nothing).
 // Output: PRIVILEGE_CATALOG as a JSON list, sorted, one key order.

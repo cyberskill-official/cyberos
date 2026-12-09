@@ -1183,6 +1183,24 @@ class DangerousChanges(unittest.TestCase):
                 self.assertFalse(gp.tool_path(rel))
         self.assertFalse(gp.tool_path("sdd/toolsx/json.py")); self.assertFalse(gp.tool_path("app/sdd/tools/json.py"))
 
+    def test_kind_tool_run_outside_the_tools_directory(self):   # (d) a module that a tool runs: the release's catalog
+        # sdd_release.py runs app/scripts/privilege-catalog-json.mjs, which runs app/supabase/privilege-catalog.ts
+        for rel in ("app/supabase/privilege-catalog.ts", "app/scripts/privilege-catalog.mjs", "app/scripts/privilege-catalog-json.mjs",
+                    "app/scripts/privilege-catalog-x.mjs", "APP/Supabase/Privilege-Catalog.ts", "app/scripts/Privilege-Catalog.MJS"):
+            with self.subTest(rel):
+                self.assertTrue(gp.tool_path(rel))
+                if rel == rel.casefold():   # a letter-case variant is checked by name only: the file system may fold it
+                    self.assertEqual(self.kinds({rel: "x\n"}), {"tool"})
+        # a deletion counts, so a move away from the place counts too
+        self.write("app/supabase/privilege-catalog.ts", "x\n"); self.commit("the catalog on the base")
+        self.base = git(self.root, "rev-parse", "HEAD")
+        self.assertEqual(self.kinds({"app/supabase/privilege-catalog.ts": None}), {"tool"})
+        # not the old place, not the types file, not a name that only looks alike, not another folder
+        for rel in ("app/tests/privilege-catalog.ts", "app/scripts/privilege-catalog.d.mts", "app/scripts/x-privilege-catalog.mjs",
+                    "app/scripts/sub/privilege-catalog.mjs", "app/supabase/privilege-catalog.ts.bak", "app/supabase/migrations/privilege-catalog.ts"):
+            with self.subTest(rel):
+                self.assertFalse(gp.tool_path(rel))
+
     def test_kind_approved_text_read_from_the_base(self):   # (e) by [approved] paths of the base branch
         self.assertEqual(self.kinds({"sdd/tasks/tasks.md": "# Tasks, changed\n"}), {"approved-text"})
         # the pull request's own list does not judge it: it drops sdd/tasks and changes the file, and both count

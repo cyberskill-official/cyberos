@@ -1,9 +1,9 @@
 // T-DIST01-03 (ADR-009 Decision 1, ADR-008 point 5): the release's privilege-catalog.json is generated from the one catalog
-// the sweep imports (tests/privilege-catalog.ts), so the release and the sweep cannot disagree.
+// the sweep imports (supabase/privilege-catalog.ts), so the release and the sweep cannot disagree.
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { PRIVILEGE_CATALOG } from "./privilege-catalog";
+import { PRIVILEGE_CATALOG } from "../supabase/privilege-catalog";
 
 describe("privilege-catalog-json: the release's catalog is the sweep's catalog", () => {
   it("prints every PRIVILEGE_CATALOG entry, sorted, as JSON with the same fields", () => {

@@ -243,7 +243,7 @@ While the base branch sets `[kit] off = true`, both checks still install the kit
   - a change that the gate counts as a change of its own enforcement;
   - any path under `.github/`;
   - any part of `sdd/sdd.toml`;
-  - a tool that a required check runs, each module that it imports, and the `.sdd/kit/` copy of each; any other new or changed file in `sdd/tools/` or `.sdd/kit/sdd/tools/` too, except a `test_*.py` module and a file under `fixtures/`;
+  - a tool that a required check runs, each module that it imports, and the `.sdd/kit/` copy of each; any other new or changed file in `sdd/tools/` or `.sdd/kit/sdd/tools/` too, except a `test_*.py` module and a file under `fixtures/`; and a file outside those directories that a tool runs: `app/supabase/privilege-catalog.ts` and each `app/scripts/privilege-catalog*.mjs`, which `sdd_release.py` runs before it signs a release;
   - an approved text (by `approved.paths` of the base branch);
   - a records line of the approver's act: a decision row, a gate verdict, a constitution adoption, an `override:` or `main-schema:` token, a progress row whose actor cell names the approver or a GOD holder, or an `authorized-packages:` line;
   - an agent discipline file: `AGENTS.md` or `CLAUDE.md` at any depth, any path under `.claude/`, or `.mcp.json`;

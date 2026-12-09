@@ -1,4 +1,4 @@
-// The privilege catalog for the scripts: reads the ONE catalog, tests/privilege-catalog.ts, that the catalog sweep imports,
+// The privilege catalog for the scripts: reads the ONE catalog, supabase/privilege-catalog.ts, that the catalog sweep imports,
 // so privilege-catalog-json.mjs (the release's privilege-catalog.json) and readonly-checks.mjs read one source and keep no
 // hand-written list of their own. The TypeScript file is compiled in memory with the project's own typescript (no build
 // step, nothing written); it may import nothing, so the compiled module runs alone.
@@ -7,13 +7,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-export const CATALOG_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "tests", "privilege-catalog.ts");
+export const CATALOG_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "supabase", "privilege-catalog.ts");
 
-/** PRIVILEGE_CATALOG of tests/privilege-catalog.ts. Throws when the file imports another module or the list is empty. */
+/** PRIVILEGE_CATALOG of supabase/privilege-catalog.ts. Throws when the file imports another module or the list is empty. */
 export async function loadPrivilegeCatalog(file = CATALOG_FILE) {
   const source = readFileSync(file, "utf8");
   if (/^\s*import\s|^\s*export\s[^;]*\sfrom\s|\bimport\s*\(|\brequire\s*\(/m.test(source))   // a static, re-exported or dynamic import (review L6)
-    throw new Error("tests/privilege-catalog.ts imports another module; the catalog must stand alone");
+    throw new Error("supabase/privilege-catalog.ts imports another module; the catalog must stand alone");
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
   const entries = mod.PRIVILEGE_CATALOG;

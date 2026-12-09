@@ -1,5 +1,5 @@
-// Types for scripts/privilege-catalog.mjs (the scripts' reader of tests/privilege-catalog.ts).
-import type { CatalogEntry } from "../tests/privilege-catalog";
+// Types for scripts/privilege-catalog.mjs (the scripts' reader of supabase/privilege-catalog.ts).
+import type { CatalogEntry } from "../supabase/privilege-catalog";
 
 export declare const CATALOG_FILE: string;
 export declare function loadPrivilegeCatalog(file?: string): Promise<CatalogEntry[]>;
