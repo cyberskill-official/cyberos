@@ -6,10 +6,12 @@
 // Reports: migration level; public functions that anon or authenticated can EXECUTE (only what the privilege catalog,
 // tests/privilege-catalog.ts, declares for that role, read through scripts/privilege-catalog.mjs; today is_member_here (0047)
 // and module_readable (0144) for authenticated, nothing for anon; trigger functions included — 0012, 0025); public tables without row-level security; default
-// privileges that would grant EXECUTE on future functions; per-table row counts and project names (main must hold only
+// privileges that would grant EXECUTE on future functions; service_role table privileges beyond SELECT, INSERT, UPDATE and
+// DELETE, on a table or as a default for new tables (0169, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES); per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
-import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors } from "./privilege-catalog.mjs";
+import { loadPrivilegeCatalog, EXECUTABLE_FUNCTIONS_SQL, undeclaredExecutors, PLATFORM_DEFAULT_OWNER, SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES,
+  serviceRoleForbiddenTableGrants, serviceRoleForbiddenDefaults } from "./privilege-catalog.mjs";
 
 const varName = process.argv[2];
 if (!varName || !process.env[varName]) {
@@ -64,11 +66,26 @@ try {
     // supabase_admin's open defaults are the platform default the privilege catalog declares (app/tests/privilege-catalog.ts,
     // PLATFORM_DEFAULTS; PRG-208, PRG-343): they apply only to objects supabase_admin creates, our migrations run as postgres,
     // and the migration role cannot alter them. Any other owner with open defaults is still a WARN.
-    const platform = grantsOpen && d.owner === "supabase_admin";
+    const platform = grantsOpen && d.owner === PLATFORM_DEFAULT_OWNER;
     console.log(`  ${platform ? "plat" : grantsOpen ? "WARN" : "ok  "} owner ${d.owner}: ${d.acl}`);
     if (platform) console.log("       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role");
   }
   if (!defacl.length) console.log("  none set");
+
+  // 0169: service_role holds SELECT, INSERT, UPDATE and DELETE at most on a public table. Any of the four forbidden
+  // privileges fails, on a table or as a default for new tables; the platform owner's default is shown, not failed.
+  const srTables = await serviceRoleForbiddenTableGrants(client);
+  console.log(`\nservice_role ${SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.join(", ")} on public tables: ${srTables.length}`);
+  for (const g of srTables) {
+    console.log(`  FAIL ${g.object} ${g.privilege}`);
+    problems.push(`service_role holds ${g.privilege} on ${g.object}`);
+  }
+  const srDefaults = await serviceRoleForbiddenDefaults(client);
+  console.log(`service_role ${SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.join(", ")} in default privileges for new tables: ${srDefaults.length}`);
+  for (const d of srDefaults) {
+    console.log(`  ${d.platform ? "plat" : "FAIL"} owner ${d.owner} schema ${d.scope}: ${d.privilege}`);
+    if (!d.platform) problems.push(`default privileges of ${d.owner} (schema ${d.scope}) give service_role ${d.privilege} on new tables`);
+  }
 
   const tables = await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
                           where n.nspname = 'public' and c.relkind = 'r' order by 1`);

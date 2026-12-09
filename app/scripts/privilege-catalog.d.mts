@@ -7,3 +7,12 @@ export declare function executableBy(catalog: readonly CatalogEntry[], role: "an
 export declare const EXECUTABLE_FUNCTIONS_SQL: string;
 export type ExecutableFunction = { object: string; name: string; args: string; anon: boolean; authenticated: boolean; is_trigger: boolean };
 export declare function undeclaredExecutors(row: ExecutableFunction, catalog: readonly CatalogEntry[]): Array<"anon" | "authenticated">;
+
+type Queryable = { query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> };
+export declare const SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES: readonly ["MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE"];
+export declare const PLATFORM_DEFAULT_OWNER: "supabase_admin";
+export declare function serviceRoleForbiddenKnown(db: Queryable): Promise<string[]>;
+export type ForbiddenTableGrant = { object: string; privilege: string };
+export declare function serviceRoleForbiddenTableGrants(db: Queryable): Promise<ForbiddenTableGrant[]>;
+export type ForbiddenDefault = { owner: string; scope: "public" | "*"; privilege: string; platform: boolean };
+export declare function serviceRoleForbiddenDefaults(db: Queryable): Promise<ForbiddenDefault[]>;

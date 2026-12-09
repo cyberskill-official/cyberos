@@ -46,3 +46,47 @@ export function undeclaredExecutors(row, catalog) {
   for (const role of ["anon", "authenticated"]) if (row[role] && !executableBy(catalog, role).has(row.object)) out.push(role);
   return out;
 }
+
+// ---------- service_role: the four table privileges it never holds (0169; Stephen's answer of 2026-12-09 17:38 +07, batch 12 G1 A) ----------
+// service_role is outside the catalog above: it holds SELECT, INSERT, UPDATE and DELETE at most on a public table (0011).
+// This list is the one declaration of the privileges it never holds. Migration 0169 revokes them, readonly-checks.mjs fails
+// on them and tests/service_role_grants.test.ts checks both against this list.
+
+/** The table privileges service_role never holds on a public relation. MAINTAIN exists from PostgreSQL 17 only. */
+export const SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES = Object.freeze(["MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE"]);
+
+/** The owner of the Supabase platform defaults. The migration role cannot alter them (readonly-checks.mjs, PRG-208). */
+export const PLATFORM_DEFAULT_OWNER = "supabase_admin";
+
+/** The forbidden privileges that the connected server knows: without MAINTAIN before PostgreSQL 17. */
+export async function serviceRoleForbiddenKnown(db) {
+  const v = Number((await db.query(`select current_setting('server_version_num')::int as n`)).rows[0].n);
+  return SERVICE_ROLE_FORBIDDEN_TABLE_PRIVILEGES.filter((p) => p !== "MAINTAIN" || v >= 170000);
+}
+
+/** Each forbidden privilege service_role holds on a public table, view or materialized view: by a direct grant, through
+ *  PUBLIC or through a role it is a member of. Sorted rows { object, privilege }; empty when there is none. */
+export async function serviceRoleForbiddenTableGrants(db) {
+  const privs = await serviceRoleForbiddenKnown(db);
+  const r = await db.query(`
+    select n.nspname || '.' || c.relname as object, p.priv as privilege
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join unnest($1::text[]) as p(priv)
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f') and has_table_privilege('service_role', c.oid, p.priv)
+    order by 1, 2`, [privs]);
+  return r.rows;
+}
+
+/** Each default privilege that gives service_role a forbidden privilege on a new table in schema public: the entries for
+ *  schema public and the entries for all schemas. Sorted rows { owner, scope, privilege, platform }; platform is true for
+ *  the Supabase platform owner, whose defaults the migration role cannot alter. */
+export async function serviceRoleForbiddenDefaults(db) {
+  const privs = await serviceRoleForbiddenKnown(db);
+  const r = await db.query(`
+    select pg_get_userbyid(d.defaclrole) as owner, case when d.defaclnamespace = 0 then '*' else 'public' end as scope,
+           a.privilege_type as privilege
+    from pg_default_acl d cross join lateral aclexplode(d.defaclacl) a
+    where d.defaclobjtype = 'r' and (d.defaclnamespace = 0 or d.defaclnamespace = 'public'::regnamespace)
+      and a.grantee = (select oid from pg_roles where rolname = 'service_role') and a.privilege_type = any($1::text[])
+    order by 1, 2, 3`, [privs]);
+  return r.rows.map((x) => ({ ...x, platform: x.owner === PLATFORM_DEFAULT_OWNER }));
+}
