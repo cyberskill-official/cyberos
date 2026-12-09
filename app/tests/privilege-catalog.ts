@@ -125,7 +125,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
   { kind: "function", object: "public.owner_identity_refusal(uuid, text)", since: "0110",
     reason: "the first owner's identity checks, read inside first_owner and move_org_admin; reads auth.users and auth.identities" },
   { kind: "function", object: "public.move_org_admin(uuid, text, uuid, uuid)", since: "0110",
-    reason: "the one move of the owner role, called inside hand_over_org_admin (and the recovered sign-in); it checks no actor itself" },
+    reason: "the one move of the owner role, called inside hand_over_org_admin (and the recovered sign-in); it checks no actor itself; since 0171 no role's, the service role's neither: called only by hand_over_org_admin and recover_owner as definer (batch 13 S1 A, DEC-470)" },
   { kind: "function", object: "public.hand_over_org_admin(uuid, uuid, uuid, text)", since: "0110",
     reason: "S's handover of the owner role, called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.owner_recovery_pending()", since: "0111",
