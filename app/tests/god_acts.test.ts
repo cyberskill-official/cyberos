@@ -639,7 +639,9 @@ describe("states: proposed, cancelled, stale, applied; nothing changes until app
     expect(await q(`select 1 from person_notice_settings where user_id = $1 and not email_on`, [U.stephen])).toHaveLength(0);
   });
 
-  it("a subject deleted after the statement: the act goes stale, as for any change, and adds no entry (review round 3, M1)", async () => {
+  // PGlite only (staging run 2026-12-09, 42501): this case sets session_replication_role. Hosted Supabase refuses that setting,
+  // because its postgres role is not a superuser.
+  it.skipIf(!!process.env.STAGING_DATABASE_URL)("a subject deleted after the statement: the act goes stale, as for any change, and adds no entry (review round 3, M1)", async () => {
     await withRollback(db, async () => {
       const gone = "8".repeat(64);
       await q(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 8, 'text/plain', 'attachments/eight', $2)`, [gone, member]);
@@ -879,7 +881,9 @@ describe("only the act functions change an act's state (review round 2, N6; roun
       expect((await actRow(b.act_id)).state).toBe("proposed");
     });
   });
-  it("the restore of a backup, the declared core writer, loads an act in any state; the same insert without it is refused (H1)", async () => {
+  // PGlite only (staging run 2026-12-09, 42501): this case sets session_replication_role. Hosted Supabase refuses that setting,
+  // because its postgres role is not a superuser.
+  it.skipIf(!!process.env.STAGING_DATABASE_URL)("the restore of a backup, the declared core writer, loads an act in any state; the same insert without it is refused (H1)", async () => {
     const [row] = await q<Record<string, unknown>>(`select * from god_acts where state = 'applied' limit 1`);
     expect(row).toBeDefined();
     const copy = { ...row, id: randomUUID(), request_id: randomUUID(), run_request_id: randomUUID() };
