@@ -119,10 +119,10 @@ CANONICAL_BODY_SHA = '3af088e0cb2670e5f9f9b9d8b12f053763c52a0160d74703b929da5686
 CANONICAL_HEAD_SHA = 'b8a8f9555f0f7c0196d8fccad5adf9ab167154cf9de122c24e8dd11fcafa0ec3'
 ENTRY_SHA_BODY = '\n  select canonical_sha256(god_entry_canonical(r))\n'
 CANONICAL_SHA_BODY = "\n  select encode(sha256(convert_to(p::text, 'UTF8')), 'hex');\n"
-# The two environment differences that Stephen allowed at 11:10 +07 (AskUserQuestion), read on staging by probe-read with
-# guard 922a844e (probe-read-2.txt). Supabase's default privileges give service_role more table privileges than the
-# snapshot shows. For each table: the exact GRANT line of the snapshot and the exact GRANT line of staging. A table
-# block that differs in any other way, or a GRANT line that is not exactly this pair, stays a difference.
+# Stephen allowed two environment differences at 11:10 +07. Probe-read with guard 922a844e read them on staging
+# (probe-read-2.txt). Supabase's default privileges give service_role more table privileges than the snapshot shows.
+# For each table: the exact GRANT line of the snapshot and the exact GRANT line of staging. The table block must have the
+# same lines in the same order, except this one line at the same position. Any other difference stays a difference.
 GRANT_PAIRS = [
     ('allowance_reservations',
      'GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.allowance_reservations TO service_role;',
@@ -366,16 +366,22 @@ function schemaDiff(rendered) {
     const ba = blocks(sa.lines), bb = blocks(sb.lines);
     for (const k of new Set([...ba.keys(), ...bb.keys()])) {
       const la = ba.get(k), lb = bb.get(k);
-      if (!la) { into.push({ section: name, key: k, kind: 'only on staging', block_sha256: sha(lb.join('\n')) }); continue; }
-      if (!lb) { into.push({ section: name, key: k, kind: 'missing on staging' }); continue; }
+      // a Functions block key that is not a '-- name' header is a body line: it is not printed, only its sha256
+      const id = name === 'Functions' && !k.startsWith('-- ') ? { key_sha256: sha(k) } : { key: k };
+      if (!la) { into.push({ section: name, ...id, kind: 'only on staging', block_sha256: sha(lb.join('\n')) }); continue; }
+      if (!lb) { into.push({ section: name, ...id, kind: 'missing on staging' }); continue; }
       if (la.join('\n') === lb.join('\n')) continue;
       const setA = new Set(la), setB = new Set(lb);
       const show = (l) => name !== 'Functions' || HEADER_LINE.test(l);
       const onlyA = la.filter((l) => !setB.has(l)), onlyB = lb.filter((l) => !setA.has(l));
-      into.push({ section: name, key: k, kind: 'changed',
+      // one_swap: the same number of lines, and exactly one position where the lines differ
+      const at = la.length === lb.length ? la.map((l, i) => i).filter((i) => la[i] !== lb[i]) : [];
+      const oneSwap = at.length === 1;
+      into.push({ section: name, ...id, kind: 'changed',
         snapshot_only: onlyA.filter(show), staging_only: onlyB.filter(show),
         hidden_body_lines: onlyA.filter((l) => !show(l)).length + onlyB.filter((l) => !show(l)).length,
-        order_only: !onlyA.length && !onlyB.length, snapshot_lines: la.length, staging_lines: lb.length });
+        order_only: !onlyA.length && !onlyB.length, snapshot_lines: la.length, staging_lines: lb.length, one_swap: oneSwap,
+        ...(oneSwap && name !== 'Functions' ? { swap_snapshot: la[at[0]], swap_staging: lb[at[0]] } : {}) });
     }
   }
   return { diffs, info };
@@ -393,7 +399,8 @@ const PAIRS = new Map(X.grantPairs.map(([t, a, b]) => [`CREATE TABLE public.${t}
 function allowedEnv(d, F) {
   if (d.section === 'Tables' && d.kind === 'changed' && PAIRS.has(d.key)) {
     const [a, b] = PAIRS.get(d.key);
-    return d.snapshot_only.length === 1 && d.snapshot_only[0] === a && d.staging_only.length === 1 && d.staging_only[0] === b &&
+    return d.one_swap === true && d.swap_snapshot === a && d.swap_staging === b &&
+      d.snapshot_only.length === 1 && d.snapshot_only[0] === a && d.staging_only.length === 1 && d.staging_only[0] === b &&
       d.hidden_body_lines === 0 && !d.order_only && d.snapshot_lines === d.staging_lines;
   }
   if (d.section === 'Functions' && d.key === '-- rls_auto_enable' && d.kind === 'only on staging') {
@@ -473,7 +480,6 @@ async function facts() {
   const kinds = await q('select entry_kind, count(*)::int as n from god_record group by 1 order by 1');
   const gaps = await q(`select s::text from generate_series(1, coalesce((select max(seq) from god_record), 0)) s
                         where not exists (select 1 from god_record g where g.seq = s) order by s limit 20`);
-  const [chain] = await q('select verify_god_chain(null, null)::text as first_bad');
   const [rls] = await q(`select relrowsecurity as rls, relforcerowsecurity as force_rls from pg_class where oid = 'public.god_record'::regclass`);
   const wrapperProbe = fns.some((f) => f.schema === 'public' && f.name === 'god_operations' && f.args === '' && f.src_sha256 === X.wrapper)
     ? (await q(`select count(*)::int as n from god_operations() o where o.name = 'probe'`))[0].n : null;
@@ -482,13 +488,18 @@ async function facts() {
     .map((t) => `${t.table}.${t.name} is '${t.enabled}', expected '${X.always.includes(`${t.table}.${t.name}`) ? 'A' : 'O'}'`);
   for (const a of X.always) if (!triggers.some((t) => `${t.table}.${t.name}` === a)) triggerBad.push(`${a} is missing`);
   const schema = schemaDiff(await render(c, FILES));
+  // verify_god_chain is called only when its definition is the one of the snapshot
+  const chain = schema.diffs.some((d) => d.key === '-- verify_god_chain') ? { first_bad: 'not called' }
+    : (await q('select verify_god_chain(null, null)::text as first_bad'))[0];
+  const events = await q(`select evtname, evtevent, evtenabled, evttags, evtfoid::regprocedure::text as fn
+    from pg_event_trigger order by 1`);
   const rlsAuto = (await q(`select pg_get_function_identity_arguments(p.oid) as args, pg_get_userbyid(p.proowner) as owner,
       p.prosecdef as security_definer, l.lanname as language, p.provolatile as volatility, p.proconfig as config,
       pg_get_function_result(p.oid) as result, p.proacl::text[] as acl, pg_get_functiondef(p.oid) as def
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
     where n.nspname = 'public' and p.proname = 'rls_auto_enable' order by 1`)).map(({ def, ...f }) => ({ ...f, def_sha256: sha(def) }));
   const ent = await entries();
-  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe, triggers, triggerBad, schema, ent, rlsAuto };
+  return { fns, mig, rec, kinds, gaps: gaps.map((g) => g.s), chain: chain.first_bad, rls, wrapperProbe, triggers, triggerBad, schema, ent, rlsAuto, events };
 }
 
 function show(F, title) {
@@ -506,7 +517,9 @@ function show(F, title) {
   console.log(`god_record: ${F.rec.n} entries, seq ${F.rec.lo} to ${F.rec.hi}; by entry_kind ${JSON.stringify(F.kinds)}`);
   console.log(`god_record restore entries: ${(F.kinds.find((k) => k.entry_kind === 'restore') ?? { n: 0 }).n}`);
   console.log(`god_record seq contiguous from 1: ${F.gaps.length === 0 && (F.rec.n === '0' || F.rec.lo === '1')}; first missing seq (up to 20): ${JSON.stringify(F.gaps)}`);
-  console.log(`verify_god_chain(null, null): ${F.chain === null ? 'null (the chain is whole)' : F.chain + ' (the first bad or missing seq)'}`);
+  console.log(`verify_god_chain(null, null): ${F.chain === null ? 'null (the chain is whole)' : F.chain === 'not called' ? 'not called, because its definition differs from the snapshot' : F.chain + ' (the first bad or missing seq)'}`);
+  console.log(`event triggers (all schemas): ${F.events.length}`);
+  for (const e of F.events) console.log(`  ${e.evtname}: event ${e.evtevent}; enabled '${e.evtenabled}'; tags ${JSON.stringify(e.evttags)}; function ${e.fn}`);
   console.log(`god_record row-level security ${F.rls.rls}, forced ${F.rls.force_rls}`);
   console.log(`god_record recomputed without schema public functions: ${F.ent.n} entries, last seq ${F.ent.last}; problems ${F.ent.bad.length}`);
   for (const b of F.ent.bad.slice(0, LIMIT)) console.log('  ' + b);
@@ -568,8 +581,8 @@ function classify(F) {
 }
 
 function report(C) {
-  if (C.state === 'bad') console.log('STATE: bad, exactly the expected state after the suite (wrapper, god_operations_declared with the 0160 body, god_probe); nothing else differs from the snapshot');
-  else if (C.state === 'repaired') console.log('STATE: repaired (god_operations() with the 0160 body, its ACL and the 0168 anchor once; no wrapper, no god_probe, no god_operations_declared); nothing differs from the snapshot');
+  if (C.state === 'bad') console.log('STATE: bad, exactly the expected state after the suite (wrapper, god_operations_declared with the 0160 body, god_probe); nothing else differs in the compared sections (Types, Tables, Views, Sequences, Functions), except the allowed environment differences');
+  else if (C.state === 'repaired') console.log('STATE: repaired (god_operations() with the 0160 body, its ACL and the 0168 anchor once; no wrapper, no god_probe, no god_operations_declared); nothing differs in the compared sections (Types, Tables, Views, Sequences, Functions), except the allowed environment differences');
   else {
     console.log('STATE: other, neither the expected bad state nor the repaired state. Stephen\'s word of 10:39 +07 does not cover it.');
     for (const r of C.reasons.slice(0, LIMIT)) console.log('  not the bad state: ' + r);
@@ -695,9 +708,9 @@ def probe_pins(app):
         require(snap.count('\n' + old + '\n') == 1 and ('\n' + old) in ('\n' + block) and
                 old.endswith(' ON TABLE public.' + table + ' TO service_role;') and
                 new.endswith(' ON TABLE public.' + table + ' TO service_role;'), 'GRANT_PAIRS does not agree with the snapshot: ' + table)
-    require(all(re.fullmatch(r'[0-9a-f]{64}', v) for v in (RLS_AUTO_ENABLE_DEF_SHA, RLS_AUTO_ENABLE_BLOCK_SHA)) and
-            '-- rls_auto_enable\n' not in snap,
+    require(all(re.fullmatch(r'[0-9a-f]{64}', v) for v in (RLS_AUTO_ENABLE_DEF_SHA, RLS_AUTO_ENABLE_BLOCK_SHA)),
             'the rls_auto_enable pins are not sha256 values')
+    require('\n-- rls_auto_enable\n' not in snap, 'the snapshot has an rls_auto_enable block')
     # the entry hash helpers
     head, body = snapshot_function(snap, 'god_entry_canonical', 'FUNCTION public.god_entry_canonical(r god_record)')
     require(text_sha(body) == CANONICAL_BODY_SHA and text_sha(head) == CANONICAL_HEAD_SHA, 'god_entry_canonical changed')
