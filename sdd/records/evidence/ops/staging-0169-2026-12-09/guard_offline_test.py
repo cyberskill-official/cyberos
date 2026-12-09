@@ -153,8 +153,15 @@ ok('classify: 0169 with a forbidden privilege is "other"', classify(base(169, '0
 ok('classify: 0169 with a GRANT difference is "other"', classify(base(169, '0169', at0168, at0168)).state);
 ok('classify: 0168 with the GRANT differences gone is "other"', classify(base(168, '0168', titleRls, titleRls)).state);
 ok('classify: a god_operations with v_old4 is "other"', classify({ ...base(169, '0169', at0168, titleRls), fns: [{ ...godOps, anchor_old: 1 }] }).state);
-ok('grantsBad', grantsBad({ forbidden: [{ object: 'public.users', privilege: 'MAINTAIN' }],
+const noMaint = { exists: true, member: false, usage: false };
+ok('grantsBad', grantsBad({ forbidden: [{ object: 'public.users', privilege: 'MAINTAIN' }], maintainRole: noMaint, memberHolds: [],
   defaults: [{ owner: 'supabase_admin', scope: 'public', privilege: 'TRUNCATE', platform: true }, { owner: 'postgres', scope: 'public', privilege: 'TRIGGER', platform: false }] }));
+ok('grantsBad: nothing', grantsBad({ forbidden: [], defaults: [], maintainRole: noMaint, memberHolds: [] }));
+// M1: a membership without INHERIT, which has_table_privilege does not see
+ok('grantsBad: pg_maintain member without usage', grantsBad({ forbidden: [], defaults: [], memberHolds: [], maintainRole: { exists: true, member: true, usage: false } }));
+ok('grantsBad: a role of service_role holds a forbidden privilege or owns a relation', grantsBad({ forbidden: [], defaults: [], maintainRole: noMaint,
+  memberHolds: [{ role: 'holder_r', object: 'public.t1', privilege: 'TRUNCATE', owner: false },
+                { role: 'owner_r', object: 'public.t2', privilege: 'MAINTAIN', owner: true }, { role: 'owner_r', object: 'public.t2', privilege: 'TRIGGER', owner: true }] }));
 // schemaDiff on renderings made from the two snapshots
 const S = fixtures.snaps;
 const F = (n, latest, rendered) => ({ ...base(n, latest, schemaDiff(rendered, S.s0168).diffs, schemaDiff(rendered, S.s0169).diffs),
@@ -205,6 +212,9 @@ want = {
     'classify: 0168 with the GRANT differences gone is "other"': 'other',
     'classify: a god_operations with v_old4 is "other"': 'other',
     'grantsBad': ['holds MAINTAIN on public.users', 'the default privileges of postgres (schema public) give TRIGGER on new tables'],
+    'grantsBad: nothing': [],
+    'grantsBad: pg_maintain member without usage': ['is a member of pg_maintain (privileges usable without SET ROLE: false); pg_maintain can MAINTAIN every relation'],
+    'grantsBad: a role of service_role holds a forbidden privilege or owns a relation': ['is a member of holder_r, which holds TRUNCATE on public.t1', 'is a member of owner_r, which owns public.t2'],
     'rendering at 0168: differences against the 0168 snapshot': 53,
     'rendering at 0168: before reasons': [],
     'rendering at 0168: pushed reasons (51 pairs and 17 grant-all tables)': 68,
@@ -215,6 +225,41 @@ want = {
 }
 for k, v in want.items():
     check(out.get(k) == v, f'{k}: {json.dumps(out.get(k))[:300]}' + ('' if out.get(k) == v else f' (expected {json.dumps(v)})'))
+
+# 3. The order of the steps of main() in push mode, with recorders in place of the database steps (L5 of the review).
+def run_main(mode, push_fails=False):
+    calls, saved = [], {n: getattr(guard, n) for n in ('validate', 'at_before', 'at_after', 'exact_dry_run', 'probe', 'cli')}
+    ctx = {'env': {}, 'node_url': 'postgresql://x', 'password': 'p', 'ca': Path('/nonexistent/ca')}
+    def cli(c, *args):
+        calls.append('push' if args[:2] == ('db', 'push') else 'cli ' + ' '.join(args))
+        if push_fails and args[:2] == ('db', 'push'):
+            raise guard.Refusal('child command failed with exit 1')
+        return ''
+    guard.validate = lambda *a, **k: calls.append('validate') or ctx
+    guard.at_before = lambda c: calls.append('at_before')
+    guard.at_after = lambda c: calls.append('at_after')
+    guard.exact_dry_run = lambda c: calls.append('dry run')
+    guard.probe = lambda c, env, m: calls.append('probe ' + m)
+    guard.cli = cli
+    sys.argv = ['guard.py', mode]
+    try:
+        err = refused(guard.main)
+    finally:
+        for n, f in saved.items():
+            setattr(guard, n, f)
+    return calls, err
+
+
+calls, err = run_main('push')
+check(err is None and calls == ['validate', 'at_before', 'probe expect-before', 'dry run', 'validate', 'at_before',
+                                'probe expect-before', 'push', 'at_after', 'probe expect-pushed'], 'push mode order: ' + ', '.join(calls))
+calls, err = run_main('push', push_fails=True)
+check(err == 'child command failed with exit 1' and calls[-2:] == ['push', 'cli migration list'] and 'at_after' not in calls,
+      'a failed push lists the migrations, refuses and reads nothing after: ' + ', '.join(calls))
+calls, err = run_main('dry-run')
+check(err is None and calls == ['validate', 'at_before', 'probe expect-before', 'dry run'], 'dry-run mode order: ' + ', '.join(calls))
+calls, err = run_main('postcheck')
+check(err is None and calls == ['validate', 'at_after', 'probe expect-pushed'], 'postcheck mode order: ' + ', '.join(calls))
 
 print(f'\n{len(FAILS)} failed' if FAILS else '\nall offline checks passed')
 sys.exit(1 if FAILS else 0)

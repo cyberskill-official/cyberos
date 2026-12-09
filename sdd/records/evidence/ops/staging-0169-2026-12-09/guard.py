@@ -11,8 +11,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[5]
-# EXPECTED_HEAD is the head of PR #684 (branch impl/service-role-grants-2026-12-09), the merge of impl/first-wave at
-# c31a3647f into that branch. It adds migration 0169 and no other migration after 0168.
+# EXPECTED_HEAD is the head of PR #684. The branch of PR #684 is impl/service-role-grants-2026-12-09.
+# EXPECTED_HEAD merges impl/first-wave at c31a3647f into that branch.
+# EXPECTED_HEAD adds migration 0169. It adds no other migration after 0168.
 # Authorization (DEC-066): Stephen's word of 2026-12-09 19:18 +07 (AskUserQuestion, the recommended option "Đẩy 0169") is:
 # push 0169_service_role_table_grants.sql to staging only, through a new guard that an independent review checks before it
 # runs. After the push: the read-only check (it must pass, MAINTAIN through a pg_maintain membership included) and
@@ -32,9 +33,10 @@ PINS = ['86e01aac4db20b9c6ad61db2f15e969b995c375ef4e5f9776a8b951412159037']
 FILES = dict(zip(NAMES, PINS))
 BEFORE = 168   # staging must hold 0001 to 0168 before the push; any other state is refused (no other migration is authorized)
 AFTER = 169    # and 0001 to 0169 after it
-# The schema at 0168 is schema.snapshot.sql at 69d40fe7b, the PR #681 merge (an ancestor of EXPECTED_HEAD), the snapshot that
-# the 0168 guard pinned. The guard reads this blob from git; it writes no file of the tree. The schema at 0169 is
-# schema.snapshot.sql of EXPECTED_HEAD. Between the two commits, supabase/ and scripts/ changed only in 0169, the snapshot,
+# The schema at 0168 is schema.snapshot.sql at 69d40fe7b. 69d40fe7b is the PR #681 merge.
+# 69d40fe7b is an ancestor of EXPECTED_HEAD. The 0168 guard pinned this snapshot.
+# The guard reads this blob from git. The guard writes no file of the tree.
+# The schema at 0169 is schema.snapshot.sql of EXPECTED_HEAD. Between the two commits, supabase/ and scripts/ changed only in 0169, the snapshot,
 # scripts/privilege-catalog.mjs (.d.mts) and scripts/readonly-checks.mjs (checked when this guard was made).
 SNAPSHOT_0168_COMMIT = '69d40fe7bc79f0f21bb1d44e6931399df6268d1f'
 SNAPSHOT_0168_BLOB = '0732b77273efad99bf58f29f274faf882b93c378'
@@ -265,12 +267,14 @@ EVENT_TRIGGERS = [
     {'evtname': 'pgrst_ddl_watch', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': None, 'fn': 'pgrst_ddl_watch()'},
     {'evtname': 'pgrst_drop_watch', 'evtevent': 'sql_drop', 'evtenabled': 'O', 'evttags': None, 'fn': 'pgrst_drop_watch()'},
 ]
-# The read. Node, through scripts/pg-connect.mjs: TLS verify-full with the pinned CA. The password comes only from
-# PGPASSWORD. One READ ONLY transaction. The script prints hashes and catalog facts, never a function body.
-# The script has two parts. PROBE_LIB holds the comparison and the classification; it makes no connection, so
-# guard_offline_test.py runs it against fixtures. PROBE_MAIN connects and reads.
-# PROBE_MODE read: print the facts and the state. expect-before and expect-pushed: as read, and exit 1 unless the state is
-# that state. grants: only the service_role privilege facts, and exit 1 when service_role holds a forbidden privilege.
+# The read. Node reads staging through scripts/pg-connect.mjs.
+# The connection uses TLS verify-full with the pinned CA. The password comes only from PGPASSWORD.
+# The read is one READ ONLY transaction. The script prints hashes and catalog facts. It never prints a function body.
+# The script has two parts. PROBE_LIB holds the comparison and the classification. PROBE_LIB makes no connection.
+# Thus guard_offline_test.py runs PROBE_LIB against fixtures. PROBE_MAIN connects and reads.
+# The guard sends one of three values of PROBE_MODE:
+# - expect-before and expect-pushed: print the facts and the state. Exit 1 unless the state is that state.
+# - grants: print only the service_role privilege facts. Exit 1 when service_role can get a forbidden privilege.
 # Each state needs, in the same transaction:
 # - the migrations 0001 to 0168 (before) or 0001 to 0169 (pushed) in supabase_migrations.schema_migrations;
 # - schema public, as the snapshot generator's own render() gives it from staging, equal to the snapshot of that state in
@@ -284,6 +288,9 @@ EVENT_TRIGGERS = [
 # - god_record, recomputed without any function of schema public: seq 1 to N, each entry hash and each link.
 # The state "pushed" also needs: service_role holds none of the four privileges on a public relation (directly, through
 # PUBLIC or through a role membership, such as pg_maintain), and no default privilege outside the platform owner gives them.
+# has_table_privilege does not see a membership without INHERIT (Supabase makes service_role NOINHERIT). With SET, the role
+# can still take the privileges of that role. Thus "pushed" also needs: service_role is not a member of pg_maintain, and no
+# role that service_role is a member of (with or without INHERIT) owns a public relation or holds a forbidden privilege on one.
 PROBE_LIB = r'''
 const { createHash } = await import('node:crypto');
 const X = JSON.parse(process.env.PROBE_EXPECT);
@@ -432,9 +439,12 @@ function classify(F) {
 
 // What service_role holds, from the facts that grantsFacts() reads: the forbidden privileges on a relation and in the
 // default privileges (outside the platform owner); empty when there is none.
+// A membership counts also without INHERIT: SET ROLE gives the privileges of the role (M1 of the review of df445eefa).
 function grantsBad(G) {
   return [...G.forbidden.map((g) => `holds ${g.privilege} on ${g.object}`),
-          ...G.defaults.filter((d) => !d.platform).map((d) => `the default privileges of ${d.owner} (schema ${d.scope}) give ${d.privilege} on new tables`)];
+          ...G.defaults.filter((d) => !d.platform).map((d) => `the default privileges of ${d.owner} (schema ${d.scope}) give ${d.privilege} on new tables`),
+          ...(G.maintainRole.member ? [`is a member of pg_maintain (privileges usable without SET ROLE: ${G.maintainRole.usage}); pg_maintain can MAINTAIN every relation`] : []),
+          ...new Set(G.memberHolds.map((h) => h.owner ? `is a member of ${h.role}, which owns ${h.object}` : `is a member of ${h.role}, which holds ${h.privilege} on ${h.object}`))];
 }
 function showGrants(G) {
   console.log(`service_role privilege facts (server_version_num ${G.server}; forbidden privileges this server knows: ${G.known.join(', ')})`);
@@ -448,6 +458,8 @@ function showGrants(G) {
   if (!G.known.includes('MAINTAIN')) console.log('  MAINTAIN: this server does not know the privilege (PostgreSQL before 17)');
   console.log(`  forbidden privileges that service_role holds on a public relation (scripts/privilege-catalog.mjs): ${G.forbidden.length}`);
   for (const g of G.forbidden.slice(0, LIMIT)) console.log(`    ${g.object} ${g.privilege}`);
+  console.log(`  roles of service_role (any membership) that own a public relation or hold a forbidden privilege on one: ${G.memberHolds.length} row(s)`);
+  for (const h of G.memberHolds.slice(0, LIMIT)) console.log(`    ${h.role}: ${h.owner ? 'owns' : 'holds ' + h.privilege + ' on'} ${h.object}`);
   console.log(`  forbidden privileges in the default privileges for new tables: ${G.defaults.length}`);
   for (const d of G.defaults) console.log(`    ${d.platform ? 'platform owner, shown, not failed' : 'FAIL'}: owner ${d.owner} schema ${d.scope}: ${d.privilege}`);
 }
@@ -566,13 +578,23 @@ const PRIVS_SQL = `with x as (
     count(*) filter (where direct)::int as direct, count(*) filter (where pub)::int as public,
     count(*) filter (where eff and not direct and not pub)::int as other
   from x group by 1 order by 1`;
+// Each role that service_role is a member of (with or without INHERIT), and each public relation that this role owns or
+// holds a forbidden privilege on. A role that owns a relation gives one row per privilege; grantsBad counts it once.
+const MEMBER_HOLDS_SQL = `select r.rolname as role, n.nspname || '.' || c.relname as object, p.priv as privilege,
+    c.relowner = r.oid as owner
+  from pg_roles r cross join pg_class c join pg_namespace n on n.oid = c.relnamespace cross join unnest($1::text[]) as p(priv)
+  where r.oid <> ${SR} and pg_has_role('service_role', r.oid, 'MEMBER')
+    and n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+    and (c.relowner = r.oid or has_table_privilege(r.oid, c.oid, p.priv)
+         or (p.priv = 'REFERENCES' and has_any_column_privilege(r.oid, c.oid, 'REFERENCES')))
+  order by 1, 2, 3`;
 
 async function grantsFacts() {
   const known = await serviceRoleForbiddenKnown(c);
   const G = { known, server: (await q(`select current_setting('server_version_num') as n`))[0].n,
     self: (await q(`select rolinherit, rolbypassrls from pg_roles where rolname = 'service_role'`))[0],
     memberships: await q(MEMBERSHIPS_SQL), memberOf: await q(MEMBER_OF_SQL), maintainRole: (await q(MAINTAIN_ROLE_SQL))[0],
-    privs: await q(PRIVS_SQL, [known]),
+    privs: await q(PRIVS_SQL, [known]), memberHolds: await q(MEMBER_HOLDS_SQL, [known]),
     forbidden: await serviceRoleForbiddenTableGrants(c), defaults: await serviceRoleForbiddenDefaults(c) };
   G.bad = grantsBad(G);
   return G;
@@ -647,8 +669,8 @@ try {
   if (mode === 'grants') {
     const G = await readOnly(grantsFacts);
     showGrants(G);
-    if (G.bad.length) { code = 1; console.log(`RESULT: service_role holds a forbidden privilege (${G.bad.length}); see above`); }
-    else console.log('RESULT: service_role holds none of the forbidden privileges on a public relation or in a default outside the platform owner');
+    if (G.bad.length) { code = 1; console.log(`RESULT: service_role can get a forbidden privilege (${G.bad.length}); see above`); }
+    else console.log('RESULT: service_role cannot get a forbidden privilege: not by a grant, a default outside the platform owner or a role membership');
   } else {
     const F = await readOnly(facts);
     show(F, 'READ');
@@ -904,7 +926,7 @@ def run(ctx, args, *, env=None):
     lines = []
     try:
         for line in process.stdout:
-            if '�' in line:
+            if '\ufffd' in line:
                 # Bytes that are not valid UTF-8 can hold the password in a form the redaction does not match.
                 # The line is not printed and not kept, so it goes into no evidence file.
                 line = WITHHELD + '\n'
