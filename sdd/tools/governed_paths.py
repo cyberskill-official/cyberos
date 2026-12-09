@@ -407,7 +407,7 @@ DANGER_KINDS = {
     "approved-text": "an approved text, by [approved] paths of the base branch",
     "records": "a records line of the approver's act",
     "discipline": "an agent discipline file",
-    "gate-input": "a file that decides what the gate job runs, a tracked file under a node_modules folder included",
+    "gate-input": "a file that decides what the gate job runs: a tracked file under a node_modules folder, and a package or lock file in the root, app/ or app/scripts/, included",
     "nosem": "an added line that contains nosem, in any letter case",
     "grant-migration": "an added migration line that names a grant function or its tables",
     "grant-file": "a file of who_grants or grant_request: the approval_inbox migration or a route under the requests API",
@@ -424,6 +424,14 @@ GATE_INPUT_NAMES = (".npmrc", ".semgrepignore")   # compared casefolded, at any 
 # a tracked file under a node_modules folder, at any depth, compared casefolded: Node finds a package there before the one that
 # npm installs, so it can replace a package that the gate job or the release build runs (review of 1ff41a9e6, M1)
 GATE_INPUT_DIR = "node_modules"
+# the files that change how npm installs and how Node resolves a module, in each folder from app/scripts up to the root of the
+# repository, compared casefolded (security review of c902a1ea4). The gate job and the release job run `npm ci` in app/, and
+# npm looks up to the root for a workspace root: a root package.json with "workspaces" and its lock file change what npm ci
+# installs, and then Node finds typescript in the root node_modules. Node reads the nearest package.json for each module.
+# The package files of another package (app/installer, app/connector) stay ordinary: these jobs do not install or run it.
+RESOLUTION_DIRS = ("", "app", "app/scripts")
+RESOLUTION_NAMES = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
+                    ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock")
 NOSEM = "nosem"   # an added line that contains it, casefolded, turns off a Semgrep finding
 # the inbox's grant functions and their tables (ADR-019 point 2). who_grants reads org_admins, request_project_approver,
 # approver_assignments and is_current_approver. raise_request reads is_org_admin for a GOD act's party. request_decide is the
@@ -571,7 +579,8 @@ def path_kinds(path, approved):
     if any(under(path, a) for a in approved): out.append("approved-text")
     if parts[-1] in DISCIPLINE_NAMES or DISCIPLINE_DIR in parts[:-1] or parts[-1] == DISCIPLINE_DIR or path in DISCIPLINE_FILES:
         out.append("discipline")
-    if path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES or GATE_INPUT_DIR in parts: out.append("gate-input")
+    if (path in GATE_INPUT_FILES or parts[-1] in GATE_INPUT_NAMES or GATE_INPUT_DIR in parts
+            or ("/".join(parts[:-1]) in RESOLUTION_DIRS and parts[-1] in RESOLUTION_NAMES)): out.append("gate-input")
     folder, _, name = path.rpartition("/")
     if (folder == GRANT_MIGRATION[0] and name.endswith(GRANT_MIGRATION[1])) or under(path, GRANT_ROUTES): out.append("grant-file")
     return out

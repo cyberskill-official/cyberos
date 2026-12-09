@@ -248,7 +248,7 @@ While the base branch sets `[kit] off = true`, both checks still install the kit
   - an approved text (by `approved.paths` of the base branch);
   - a records line of the approver's act: a decision row, a gate verdict, a constitution adoption, an `override:` or `main-schema:` token, a progress row whose actor cell names the approver or a GOD holder, or an `authorized-packages:` line;
   - an agent discipline file: `AGENTS.md` or `CLAUDE.md` at any depth, any path under `.claude/`, or `.mcp.json`;
-  - a file that decides what the gate runs: `.npmrc` or `.semgrepignore` at any depth, and a tracked file under a `node_modules` folder at any depth;
+  - a file that decides what the gate runs: `.npmrc` or `.semgrepignore` at any depth, a tracked file under a `node_modules` folder at any depth, and a package or lock file (`package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `.pnp.cjs`, `.pnp.loader.mjs`, `.yarnrc`, `.yarnrc.yml`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `yarn.lock`) in the root, `app/` or `app/scripts/`;
   - an added line that contains `nosem` in any letter case;
   - an added line in a migration that names one of the inbox's grant functions or tables;
   - a change to a file of `who_grants` or `grant_request`. A change is an edit, an addition, a deletion or a rename. The files are each migration in `app/supabase/migrations/` whose name ends `_approval_inbox.sql`, and each path under `app/src/app/api/v1/requests/`.

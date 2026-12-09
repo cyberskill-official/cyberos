@@ -1254,6 +1254,19 @@ class DangerousChanges(unittest.TestCase):
             with self.subTest(rel):
                 self.assertEqual(gp.path_kinds(rel, []), [])
 
+    def test_kind_gate_input_module_resolution(self):   # security review of c902a1ea4: a workspace root changes what npm ci installs
+        names = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".pnp.cjs", ".pnp.loader.mjs", ".yarnrc",
+                 ".yarnrc.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml", "yarn.lock", "Package.JSON")
+        for folder in ("", "app/", "app/scripts/", "App/Scripts/"):
+            for name in names:
+                with self.subTest(folder + name):
+                    self.assertIn("gate-input", gp.path_kinds(folder + name, []))
+        self.assertEqual(self.kinds({"package.json": '{"workspaces": ["app"]}\n'}), {"gate-input"})
+        # the package files of another package stay ordinary: npm ci and node run in app/ and app/scripts/ only
+        for rel in ("app/installer/package.json", "app/connector/package.json", "app/src/package.json", "docs/package.json"):
+            with self.subTest(rel):
+                self.assertNotIn("gate-input", gp.path_kinds(rel, []))
+
     def test_the_catalog_scripts_imports_are_tool_paths(self):   # review of 1ff41a9e6, L5: as WATCHED follows the Python imports
         scripts = REPO / "app" / "scripts"
         if not (scripts / "privilege-catalog.mjs").is_file(): self.skipTest("no app/scripts here: a project that installs the kit")
