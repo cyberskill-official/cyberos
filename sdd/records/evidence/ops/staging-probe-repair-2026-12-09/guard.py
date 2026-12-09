@@ -287,6 +287,17 @@ RLS_AUTO_ENABLE_BLOCK_SHA = 'a278279793c09ca21bb772cfdd8b64f5c7367ccea965ece436a
 RLS_AUTO_ENABLE_FACTS = {'args': '', 'owner': 'postgres', 'security_definer': True, 'language': 'plpgsql',
                          'volatility': 'v', 'config': ['search_path=pg_catalog'], 'result': 'event_trigger',
                          'acl': ['postgres=X/postgres', 'service_role=X/postgres']}
+# The event triggers of staging (all schemas), exactly as probe-read with guard 6295a79b read them (probe-read-5.txt,
+# lines 54 to 60), in the order of evtname. Both states require exactly this list. ensure_rls calls rls_auto_enable.
+EVENT_TRIGGERS = [
+    {'evtname': 'ensure_rls', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO'], 'fn': 'rls_auto_enable()'},
+    {'evtname': 'issue_graphql_placeholder', 'evtevent': 'sql_drop', 'evtenabled': 'O', 'evttags': ['DROP EXTENSION'], 'fn': 'set_graphql_placeholder()'},
+    {'evtname': 'issue_pg_cron_access', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE EXTENSION'], 'fn': 'grant_pg_cron_access()'},
+    {'evtname': 'issue_pg_graphql_access', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE EXTENSION'], 'fn': 'grant_pg_graphql_access()'},
+    {'evtname': 'issue_pg_net_access', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': ['CREATE EXTENSION'], 'fn': 'grant_pg_net_access()'},
+    {'evtname': 'pgrst_ddl_watch', 'evtevent': 'ddl_command_end', 'evtenabled': 'O', 'evttags': None, 'fn': 'pgrst_ddl_watch()'},
+    {'evtname': 'pgrst_drop_watch', 'evtevent': 'sql_drop', 'evtenabled': 'O', 'evttags': None, 'fn': 'pgrst_drop_watch()'},
+]
 # The repair, word for word. It runs in one transaction with the checks of PROBE_SCRIPT before and after it.
 REPAIR_SQL = [
     'drop function public.god_operations()',
@@ -556,6 +567,7 @@ function common(F, allowSchema) {
     if (d.key === '-- rls_auto_enable' && d.kind === 'only on staging') for (const x of rlsAutoReasons(F, d)) r.push('  ' + x);
   }
   for (const t of F.triggerBad) r.push('trigger: ' + t);
+  if (JSON.stringify(F.events) !== JSON.stringify(X.events)) r.push('the event triggers are not the pinned list: ' + JSON.stringify(F.events));
   for (const e of F.ent.bad) r.push('god_record: ' + e);
   return r;
 }
@@ -876,7 +888,7 @@ def probe(ctx, env, mode):
               'probe': PROBE_BODY_SHA, 'probeArgs': PROBE_ARGS, 'anchor': V_OLD4, 'repair': REPAIR_SQL,
               'always': TRIGGERS_ALWAYS, 'canonicalExpr': expr, 'canonicalSettings': settings,
               'grantPairs': GRANT_PAIRS, 'rlsDefSha': RLS_AUTO_ENABLE_DEF_SHA, 'rlsBlockSha': RLS_AUTO_ENABLE_BLOCK_SHA,
-              'rlsFacts': RLS_AUTO_ENABLE_FACTS}
+              'rlsFacts': RLS_AUTO_ENABLE_FACTS, 'events': EVENT_TRIGGERS}
     run(ctx, ['node', '--input-type=module', '-e', PROBE_SCRIPT],
         env={**env, 'PROBE_MODE': mode, 'PROBE_EXPECT': json.dumps(expect)})
 
